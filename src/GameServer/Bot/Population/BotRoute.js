@@ -47,6 +47,13 @@ const ColdTrip = require('./ColdTrip');
 const PartyRequestPlanner = require('./PartyRequestPlanner');
 const EconomyDiagnostics = require('../Economy/EconomyDiagnostics');
 const WishNetwork = require('../Economy/WishNetwork');
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPopRouteIsOutleveledGround', 'botPopRouteOccupationHolds', 'botPopRouteNoHuntHere',
+    'botPopRouteRecordGate', 'botPopRouteRecordMeta', 'botPopRouteTripOccupationHolds', 'botPopRouteTripShouldAskEmpty'
+]);
+const addon = loadNative();
+const numOrNaN = (v) => (v == null || v === '' ? NaN : Number(v));
+const strOpt = (v) => (v == null ? undefined : String(v));
 
 // The gates: a bot that may be routed now. Checked by choose and again by
 // record at every read (activity, travel and the duties move step by step).
@@ -81,19 +88,12 @@ function arrivedAt(spot, loc) {
     return inTownZone(loc) ? false : SpotService.arrivedAt(spot, loc);
 }
 
-function positiveLevel(value) {
-    if (value == null || value === '') return NaN;
-    const numeric = Number(value);
-    return Number.isFinite(numeric) && numeric > 0 ? numeric : NaN;
-}
-
 // A ground whose monsters are past the deep-blue level gap below the bot no longer
 // holds a non-hunting errand when the bot's route already points to another hunting camp.
 function isOutleveledGround(ground, level) {
-    const spotLevel = positiveLevel(ground?.maxLevel) || positiveLevel(ground?.avgLevel);
-    const botLevel = positiveLevel(level);
-    return Number.isFinite(spotLevel) && Number.isFinite(botLevel)
-        && (botLevel - spotLevel) > ProgressionRates.DEEP_BLUE_LEVEL_GAP;
+    if (!ground || level == null || level === '') return false;
+    return addon.botPopRouteIsOutleveledGround(numOrNaN(ground.maxLevel), numOrNaN(ground.avgLevel),
+        numOrNaN(level), ProgressionRates.DEEP_BLUE_LEVEL_GAP);
 }
 
 // The spot the bot stands on now (standingSpot, the one rule), its party's
@@ -340,18 +340,15 @@ function record(state, chosen, party, partyMembers = [], { spots, currentSpot = 
     if (!chosen?.spotId || !routable(state, party, partyMembers, { allowResting })) return null;
     const selected = SpotIndex.spotById(spots, chosen.spotId);
     if (!selected) return null;
-    const partyRoute = !!party;
-    const currentId = currentSpotId(state, party, spots);
+    const partyRoute = !!party, currentId = currentSpotId(state, party, spots);
     const repairingPartyPosition = partyRoute && String(selected.id) === String(party.spotId || '')
-        && partyMembers.every(member => member.phase === 'cold' && member.vitals?.hp > 0
-            && !member.stats?.pvpEncounter && !member.stats?.travel)
+        && partyMembers.every((m) => m.phase === 'cold' && m.vitals?.hp > 0 && !m.stats?.pvpEncounter && !m.stats?.travel)
         && !PartyHuntingAssembly.gathered(partyMembers, selected);
     const sharedSpot = party?.stats?.objective?.spotId;
-    const materialEvacuation = partyRoute && !chosen.materialRoute
-        && CraftMaterialParty.isObjective(party.stats?.objective) && String(selected.id) !== String(sharedSpot);
-    if (String(selected.id) === String(currentId || '') && !repairingPartyPosition
-        && !chosen.materialRoute && !materialEvacuation
-        && (!partyRoute || String(party.spotId || '') === String(selected.id))) return null;
+    const gate = addon.botPopRouteRecordGate(partyRoute, String(selected.id), strOpt(currentId), strOpt(party?.spotId),
+        repairingPartyPosition, Boolean(chosen.materialRoute),
+        partyRoute && !chosen.materialRoute && CraftMaterialParty.isObjective(party.stats?.objective), strOpt(sharedSpot));
+    if (gate.shouldSkip) return null;
 
     const members = partyRoute ? partyMembers : [state];
     const destinations = partyRoute ? SpotService.arrivalPointsForParty(members, selected) : {};
@@ -365,27 +362,19 @@ function record(state, chosen, party, partyMembers = [], { spots, currentSpot = 
     frame = frame || frameFor(state, party, partyMembers, timestamp);
     const spotBackoff = partyRoute ? PartySpotRiskPolicy.backoff(party, currentId, timestamp)
         : SpotRiskPolicy.backoffForStates(frame.routedMembers, currentId, timestamp);
-    const unsafe = unsafeSoloGround(state, currentSpot, frame);
-    const activeEquipmentPlan = state.stats?.equipmentPlan?.status === 'active';
+    const meta = addon.botPopRouteRecordMeta(partyRoute, selected.name ? String(selected.name) : undefined,
+        state.currentRegion ? String(state.currentRegion) : undefined, unsafeSoloGround(state, currentSpot, frame),
+        Boolean(spotBackoff), state.stats?.equipmentPlan?.status === 'active', repairingPartyPosition);
     return {
-        needed: true,
-        mode: partyRoute ? 'party' : 'solo',
-        currentSpotId: currentId,
-        spotId: selected.id,
-        regionName: selected.name || state.currentRegion || 'Hunting Ground',
+        needed: true, mode: meta.mode, currentSpotId: currentId, spotId: selected.id, regionName: meta.regionName,
         // The routed bot's trip time; a party's members all take it.
         travelMs: ColdTrip.spotPlan(state, destinations[String(state.characterId)] || selected.center).durationMs,
-        reason: partyRoute
-            ? 'party_spot_replan'
-            : unsafe ? 'unsafe_ground_evacuation'
-                : spotBackoff ? 'death_pressure_replan'
-                    : activeEquipmentPlan ? 'equipment_source_replan' : 'level_replan',
-        ...(spotBackoff ? { cause: 'death_pressure', spotBackoff }
-            : repairingPartyPosition ? { cause: 'position_mismatch' } : {}),
-        to: destinations[String(state.characterId)] || null,
-        destinations,
+        reason: meta.reason,
+        ...(meta.cause === 'death_pressure' ? { cause: 'death_pressure', spotBackoff }
+            : meta.cause ? { cause: meta.cause } : {}),
+        to: destinations[String(state.characterId)] || null, destinations,
         ...(chosen.materialRoute ? { materialSources: chosen.materialSources }
-            : materialEvacuation ? { materialEvacuation: true } : {})
+            : gate.materialEvacuation ? { materialEvacuation: true } : {})
     };
 }
 
@@ -415,9 +404,8 @@ function route(state, currentSpot, party, partyMembers = [], { spots, timestamp,
 // camp. One rule for the cold trip (trip) and the hot body (BotDecisionService).
 function occupationHolds(leaf, ground, excludedSpotIds, { emptyGround = null, heldSpotId = null, outleveled = false } = {}) {
     if (!leaf?.activity || leaf.activity === 'hunting' || !ground) return false;
-    const id = String(ground.id);
-    if (excludedSpotIds.has(id)) return false;
-    return !(heldSpotId != null && String(heldSpotId) !== id && (String(emptyGround ?? '') === id || outleveled));
+    return addon.botPopRouteOccupationHolds(String(leaf.activity), String(ground.id),
+        excludedSpotIds.has(String(ground.id)), strOpt(emptyGround), strOpt(heldSpotId), Boolean(outleveled));
 }
 
 // Whether the ground under a bot holds no hunt for it: it has no ground, it stands on
@@ -425,9 +413,7 @@ function occupationHolds(leaf, ground, excludedSpotIds, { emptyGround = null, he
 // is asked again there. The cold trip and the hot body (BotDecisionService.offGroundSpot)
 // both read it. Our choice: a C4 player finding nothing he can fight leaves his camp.
 function noHuntHere(ground, excludedSpotIds, emptyGround = null) {
-    if (!ground) return true;
-    const id = String(ground.id);
-    return excludedSpotIds.has(id) || String(emptyGround ?? '') === id;
+    return !ground || addon.botPopRouteNoHuntHere(String(ground.id), excludedSpotIds.has(String(ground.id)), strOpt(emptyGround));
 }
 
 // The solo trip of a step: to the spot the bot's one choice names (heldHuntSpot,
@@ -452,17 +438,16 @@ function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = 
     const frame = frameFor(state, null, [], timestamp);
     frame.owner = owner || null;
     const leafId = activityLeaf ?? state.stats?.activityLeaf;
-    const occupationConsumed = Boolean(owner?.heldOccupation && leaf?.activity && leafId != null
-        && owner.heldOccupation === `${leaf.activity}:${leafId}`);
+    const groundId = ground ? String(ground.id) : undefined;
+    const groundExcluded = Boolean(ground && frame.excludedSpotIds.has(groundId));
+    const emptyGround = strOpt(state.stats?.emptyGround);
+    const maxLvl = numOrNaN(ground?.maxLevel), avgLvl = numOrNaN(ground?.avgLevel), botLvl = numOrNaN(state.level);
     // The accepted occupation owns this round on the bot's camp. A routine hunting
     // replan must not turn a pending purchase/craft/sale into another field trip
     // before the native economy executor gets to carry it out (occupationHolds).
-    if (!occupationConsumed
-        && occupationHolds(leaf, ground, frame.excludedSpotIds, {
-            emptyGround: state.stats?.emptyGround,
-            heldSpotId: held?.spotId,
-            outleveled: isOutleveledGround(ground, state.level)
-        })
+    if (addon.botPopRouteTripOccupationHolds(owner?.heldOccupation ? String(owner.heldOccupation) : undefined,
+        leaf?.activity ? String(leaf.activity) : undefined, strOpt(leafId), groundId, groundExcluded,
+        emptyGround, strOpt(held?.spotId), maxLvl, avgLvl, botLvl, ProgressionRates.DEEP_BLUE_LEVEL_GAP)
         && !unsafeSoloGround(state, ground, frame)) {
         EconomyDiagnostics.count('route', 'trip', 'occupation');
         return null;
@@ -475,14 +460,12 @@ function trip(owner, state, leaf, { spots, currentSpot = null, timestamp, out = 
     } else {
         EconomyDiagnostics.count('route', 'trip', 'held_choice');
         if (chosen?.spotId) { if (owner?.spotAsk) owner.spotAsk = null; }
-        // Ground that holds no hunt (excluded by its marks: a contest lost, danger, deaths there; raised empty this stay;
-        // or outleveled past the deep-blue gap below the bot) is no ground to stay on with no held spot: it asks again
-        // unless earning_spot is already actively woken (ignoring STOP/TOWN-plane waiting bits such as field gear_changed).
-        else if ((noHuntHere(ground, frame.excludedSpotIds, state.stats?.emptyGround)
-                || isOutleveledGround(ground, state.level))
+        // Ground that holds no hunt (excluded by its marks, raised empty, or outleveled) asks again
+        // unless earning_spot is already actively woken (ignoring STOP/TOWN-plane waiting bits).
+        else if (addon.botPopRouteTripShouldAskEmpty(groundId, groundExcluded, emptyGround,
+                maxLvl, avgLvl, botLvl, ProgressionRates.DEEP_BLUE_LEVEL_GAP)
             && Situations.spotAsk(owner || {}, state.stats?.earning, state.characterId, {
-                now: timestamp,
-                pending: Situations.woken(state.stats, 'earning_spot')
+                now: timestamp, pending: Situations.woken(state.stats, 'earning_spot')
             }) === 'ask') {
             return { needed: false, ask: 'spot_empty' };
         }

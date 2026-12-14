@@ -20,84 +20,68 @@
 const Visible = require('../../Social/VisibleStrength');
 const Trace = require('../DecisionTrace');
 const Situations = require('../Situations');
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'BotPopSpotRecordsStore',
+    'botPopSpotRecArrived',
+    'botPopSpotRecRepels'
+]);
+const addon = loadNative();
+const store = new addon.BotPopSpotRecordsStore();
 // Contested arrivals before a spot is held.
 const HELD = 5;
 // The share of the room at or under which an arrival clears the spot's record.
 const CLEAR = 0.8;
-// spotId -> { contested, holder: { look, people }, heldSeq (the hold's number, once held) };
-// at most one per catalogue spot. heardAt: botId -> the last hold's number at its last town
-// arrival; arriving: botId -> its town-arriving far step's proposal, until its ack; at most
-// one per bot each. holds: the holds numbered so far.
-const records = new Map(), heardAt = new Map(), arriving = new Map();
-let holds = 0;
 
-// The record after an arrival: pressure (SpotContest's, the arriving species' demand over its
-// room), units (the units standing there that the arrival met, and the arriving one when it
-// stays). null: no record (cleared, or never contested).
+const packLook = (l) => ({ weapon: Number(l?.weapon ?? 0), glow: Number(l?.glow ?? 0), body: Number(l?.body ?? 0) });
+const packUnit = (u) => ({ memberCount: (u?.members?.length || 0) >>> 0, memberLooks: (u?.members || []).map((m) => packLook(Visible.stateLook(m))) });
+const packRecord = (r) => (r ? {
+    contested: Number(r.contested || 0),
+    holder: r.holder ? { look: packLook(r.holder.look), people: (r.holder.people || 0) >>> 0 } : undefined,
+    heldSeq: r.heldSeq ? Number(r.heldSeq) : undefined
+} : undefined);
+const optNum = (v) => (v == null ? undefined : Number(v));
+
 function arrived(record, pressure, units) {
     if (pressure <= CLEAR) return null;
     if (!(pressure > 1)) return record;
-    let people = 0;
-    const looks = [];
-    for (const unit of units) {
-        people = Math.max(people, unit.members.length);
-        for (const member of unit.members) looks.push(Visible.stateLook(member));
-    }
-    return { contested: (record?.contested || 0) + 1, holder: { look: Visible.best(looks), people },
-        ...(record?.heldSeq ? { heldSeq: record.heldSeq } : {}) };
+    return addon.botPopSpotRecArrived(packRecord(record), Number(pressure), (units || []).map(packUnit)) ?? null;
 }
-const trait = (traits, key) => Math.max(0, Math.min(1, Number(traits?.[key] ?? 0.5) || 0));
-// Whether a held record repels a unit { look, people, traits } (VisibleStrength's look).
+
 function repels(record, unit) {
     if (!(record?.contested >= HELD)) return false;
-    const looks = Visible.compare(unit.look, record.holder.look);
-    if (looks < 0 || record.holder.people > unit.people) return true;
-    return looks === 0 && record.holder.people === unit.people && trait(unit.traits, 'caution') > trait(unit.traits, 'assertiveness');
+    return addon.botPopSpotRecRepels(packRecord(record), {
+        look: packLook(unit.look), people: (unit.people || 0) >>> 0,
+        caution: optNum(unit.traits?.caution), assertiveness: optNum(unit.traits?.assertiveness)
+    });
 }
-// The worker's arrival: the spot's record moved, traced when it becomes held or a held one clears.
+
 function note(spotId, pressure, units) {
-    const id = String(spotId), record = records.get(id) || null;
-    let next = arrived(record, pressure, units);
-    if (next === record) return;
-    if (next?.contested === HELD) next = { ...next, heldSeq: ++holds };
-    if (next) records.set(id, next); else records.delete(id);
-    if (!Trace.on()) return;
-    if (next?.contested === HELD) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'held', spot: id, people: next.holder.people });
-    else if (!next && record?.contested >= HELD) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'cleared', spot: id, contested: record.contested });
+    const id = String(spotId);
+    const res = store.note(id, Number(pressure), pressure > 1 ? (units || []).map(packUnit) : []);
+    if (res.traceKind === 1 && Trace.on()) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'held', spot: id, people: res.people });
+    else if (res.traceKind === 2 && Trace.on()) Trace.record({ kind: 'raise', name: 'spot_reputation', reason: 'cleared', spot: id, contested: res.contested });
 }
-// A bot's town arrival (its raised arrived_town, either kind): it hears the holds so far once
-// the arrival is taken: a near body's raise at once (the worker took its post), a far step's
-// at its commit ack (proposalId, acked; a refused step heard nothing). Counted spot:heard when
-// a held record is heard.
+
 function heard(botId, proposalId = null) {
-    if (proposalId) arriving.set(Number(botId), proposalId);
-    else hear(Number(botId));
+    if (store.heard(Number(botId), proposalId ? String(proposalId) : undefined)) Situations.note('spot:heard');
 }
-// The commit acks (ColdSimulationKernel.onCommitAck's results): a town-arriving step committed hears.
+
 function acked(results) {
-    if (!arriving.size) return;
-    for (const result of results || []) {
-        const id = Number(result?.characterId), proposalId = arriving.get(id);
-        if (proposalId === undefined) continue;
-        arriving.delete(id);
-        if (result.ok && result.proposalId === proposalId) hear(id);
-    }
+    if (!results?.length) return;
+    const count = store.acked(results.map((r) => ({
+        characterId: Number(r?.characterId), ok: Boolean(r?.ok),
+        proposalId: r?.proposalId ? String(r.proposalId) : undefined
+    })));
+    for (let i = 0; i < count; i++) Situations.note('spot:heard');
 }
-function hear(id) {
-    heardAt.set(id, holds);
-    for (const record of records.values()) if (record.heldSeq) { Situations.note('spot:heard'); return; }
-}
-// A solo bot's filter for a search (state: the bot; persona: its BotPersona): spotId -> repelled,
-// or null when it has heard of no hold. Counted spot:repelled by the search per candidate it drops.
+
 function reader(state, persona) {
-    const known = heardAt.get(Number(state.characterId));
-    if (!known || !records.size) return null;
-    const unit = { look: Visible.stateLook(state), people: 1, traits: persona?.traits || {} }, own = String(state.spotId ?? '');
-    return spotId => {
-        if (String(spotId) === own) return false;
-        const record = records.get(String(spotId));
-        return record?.heldSeq <= known && repels(record, unit);
-    };
+    const blocked = store.repelledSpots(Number(state.characterId), String(state.spotId ?? ''),
+        packLook(Visible.stateLook(state)), optNum(persona?.traits?.caution), optNum(persona?.traits?.assertiveness));
+    if (blocked == null) return null;
+    const set = new Set(blocked);
+    return (spotId) => set.has(String(spotId));
 }
-function clear() { records.clear(); heardAt.clear(); arriving.clear(); holds = 0; }
+
+function clear() { store.clear(); }
 module.exports = { arrived, repels, note, heard, acked, reader, clear, HELD, CLEAR };

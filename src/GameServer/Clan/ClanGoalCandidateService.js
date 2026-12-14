@@ -1,3 +1,7 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'botPopCbCandidateFingerprint', 'botPopCbGoalStallAssessment',
+    'botPopCbRankedCandidates', 'botPopCbNetworkCandidates', 'botPopCbAssembleSnapshot'
+]);
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
 const EquipmentService = invoke('GameServer/Clan/ClanEquipmentService');
 const EquipmentPolicy = invoke('GameServer/Clan/ClanEquipmentPolicy');
@@ -9,6 +13,7 @@ const MAX_CACHE_ENTRIES = 128;
 const DEFAULT_LIMIT = 8;
 const cache = new Map();
 const cacheGroups = new Map();
+const metrics = { builds: 0, cacheHits: 0, buildMs: 0, buildMaxMs: 0, candidates: 0 };
 
 function removeCache(key) {
     const entry = cache.get(key);
@@ -19,236 +24,172 @@ function removeCache(key) {
     if (!group?.size) cacheGroups.delete(entry.clanId);
 }
 
-require('./ClanReviewEvents').subscribe(clanId => {
+require('./ClanReviewEvents').subscribe((clanId) => {
     const group = cacheGroups.get(clanId);
     if (!group) return;
     for (const key of group) cache.delete(key);
     cacheGroups.delete(clanId);
 });
 
-const metrics = {
-    builds: 0,
-    cacheHits: 0,
-    buildMs: 0,
-    buildMaxMs: 0,
-    candidates: 0
-};
-
-function number(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function memberId(member) {
-    return number(member?.characterId ?? member?.id);
-}
-
-function equipmentFingerprint(member = {}) {
-    return Object.values(member.inventory || {})
-        .filter((item) => item?.equipped === true)
-        .map((item) => [
-            number(item.selfId),
-            number(item.slot),
-            String(item.rank || item.etc?.rank || '')
-        ].join('.'))
-        .sort()
-        .join(',');
-}
-
-function fingerprint(clan, previousGoal = null) {
-    const members = (clan?.members || []).map((member) => [
-        memberId(member),
-        number(member.level),
-        number(member.simulationRevision),
-        String(member.phase || ''),
-        String(member.partyId || ''),
-        equipmentFingerprint(member)
-    ].join('.')).join(',');
-    return [
-        number(clan?.id),
-        number(clan?.level),
-        number(clan?.state?.updatedAt),
-        number(clan?.state?.warehouseRevision),
-        String(previousGoal?.goalKey || ''),
-        String(previousGoal?.status || ''),
-        number(previousGoal?.updatedAt),
-        members
-    ].join(':');
-}
+const number = (value, fallback = 0) => { const p = Number(value); return Number.isFinite(p) ? p : fallback; };
+const memberId = (member) => number(member?.characterId ?? member?.id);
 
 function prune(now = Date.now()) {
-    for (const [key, entry] of cache) {
-        if (now - entry.createdAt > CACHE_TTL_MS) removeCache(key);
-    }
+    for (const [key, entry] of cache) if (now - entry.createdAt > CACHE_TTL_MS) removeCache(key);
     while (cache.size > MAX_CACHE_ENTRIES) removeCache(cache.keys().next().value);
 }
 
-function routeSnapshot(plan = {}) {
-    const kind = EquipmentPolicy.routeFor(plan);
+function packMemberPlan(member, plan) {
+    const hasPlan = Boolean(plan);
+    const role = ClanPolicy.rosterRole(member);
+    const isAcquisition = hasPlan && EquipmentPolicy.isAcquisitionPlan(plan);
     return {
-        kind,
-        available: kind !== 'prepare' && String(plan.status || '') !== 'blocked',
-        status: String(plan.status || ''),
-        expectedKills: Math.max(0, Math.ceil(number(plan.expectedKills))),
-        expectedEffort: Math.max(0, Math.ceil(number(plan.expectedEffort, number(plan.expectedKills)))),
-        partyNeed: String(plan.partyNeed || (plan.requiresParty ? 'required' : 'solo_ok')),
-        source: plan.next ? {
-            spotId: plan.next.spotId || null,
-            npcId: number(plan.next.npcId) || null,
-            npcName: plan.next.npcName || null,
-            sourceKind: plan.next.sourceKind || plan.next.kind || null,
+        memberId: memberId(member),
+        memberName: String(member?.name || member?.memberName || ''),
+        level: number(member?.level),
+        hasLevel: member?.level !== undefined && member?.level !== null && Number.isFinite(Number(member.level)),
+        phase: String(member?.phase || ''),
+        role: String(role || ''),
+        hasPlan,
+        isAcquisition,
+        priority: isAcquisition ? EquipmentPolicy.equipmentPriority(member, plan, { roleFor: ClanPolicy.rosterRole }) : 0,
+        planPriority: isAcquisition ? EquipmentPolicy.planPriority(plan) : 0,
+        routeKind: hasPlan ? String(EquipmentPolicy.routeFor(plan) || 'prepare') : 'prepare',
+        targetSelfId: number(plan?.target?.selfId),
+        targetName: String(plan?.target?.name || ''),
+        targetSlot: number(plan?.target?.slot),
+        grade: String(plan?.grade || 'none'),
+        planStatus: String(plan?.status || ''),
+        expectedKills: number(plan?.expectedKills),
+        expectedEffort: plan?.expectedEffort !== undefined && plan?.expectedEffort !== null && Number.isFinite(Number(plan.expectedEffort))
+            ? Number(plan.expectedEffort) : undefined,
+        partyNeed: String(plan?.partyNeed || (plan?.requiresParty ? 'required' : 'solo_ok')),
+        reason: String(plan?.reason || ''),
+        partyNeedReason: String(plan?.partyNeedReason || ''),
+        source: plan?.next ? {
+            spotId: String(plan.next.spotId || ''),
+            npcId: number(plan.next.npcId),
+            npcName: String(plan.next.npcName || ''),
+            sourceKind: String(plan.next.sourceKind || plan.next.kind || ''),
             raidBoss: plan.next.raidBoss === true,
-            raidRosterSize: Math.max(0, number(plan.next.raidRosterSize))
-        } : null,
-        market: plan.market ? {
-            town: plan.market.town || null,
-            price: Math.max(0, number(plan.market.price)),
-            sourceType: plan.market.sourceType || null
-        } : null
+            raidRosterSize: number(plan.next.raidRosterSize)
+        } : undefined,
+        market: plan?.market ? {
+            town: String(plan.market.town || ''),
+            price: number(plan.market.price),
+            sourceType: String(plan.market.sourceType || '')
+        } : undefined
     };
 }
 
-function candidateFor(clan, member, plan, previousGoal, rank) {
-    const id = memberId(member);
-    const targetId = number(plan?.target?.selfId);
-    const slot = number(plan?.target?.slot);
-    const role = ClanPolicy.rosterRole(member);
-    const priority = EquipmentPolicy.equipmentPriority(member, plan, { roleFor: ClanPolicy.rosterRole });
-    const current = previousGoal?.type === 'equipment'
-        && number(previousGoal.target?.memberId) === id
-        && number(previousGoal.target?.itemId) === targetId
-        && number(previousGoal.target?.slot) === slot;
-    const route = routeSnapshot(plan);
+function packPrevGoal(prev) {
     return {
-        id: `equipment:${number(clan.id)}:${id}:${targetId}:${slot}`,
-        type: 'equipment',
-        memberId: id,
-        itemId: targetId,
-        slot,
-        beneficiary: {
-            id,
-            name: String(member.name || member.memberName || `Member ${id}`),
-            level: Math.max(1, number(member.level, 1)),
-            role
-        },
-        item: {
-            id: targetId,
-            name: String(plan.target?.name || `Item ${targetId}`),
-            grade: String(plan.grade || 'none'),
-            slot
-        },
-        assessment: {
-            serverRank: rank,
-            priority: Math.round(priority),
-            current,
-            reason: String(plan.reason || plan.partyNeedReason || plan.status || '')
-        },
-        route,
-        blockers: route.available ? [] : [String(plan.reason || plan.partyNeedReason || 'no_executable_route')]
+        isEquipment: prev?.type === 'equipment',
+        status: String(prev?.status || ''),
+        key: String(prev?.goalKey || ''),
+        memberId: number(prev?.target?.memberId),
+        itemId: number(prev?.target?.itemId),
+        slot: number(prev?.target?.slot),
+        progressAt: number(prev?.progressAt),
+        createdAt: number(prev?.createdAt),
+        updatedAt: number(prev?.updatedAt),
+        assignedMemberIds: (prev?.assignedMemberIds || []).map((v) => number(v))
     };
+}
+
+function packStallMembers(clan) {
+    return (clan?.members || []).map((m) => {
+        const obj = m?.stats?.clanPartyObjective;
+        return {
+            memberId: memberId(m),
+            partyId: String(m?.partyId || ''),
+            spotId: String(m?.spotId || ''),
+            hasObjective: Boolean(obj),
+            objectiveGoalKey: String(obj?.clanGoalKey || ''),
+            objectivePriority: String(obj?.priority || ''),
+            objectiveStatus: String(obj?.status || ''),
+            objectiveLastMatchedAt: number(obj?.lastMatchedAt)
+        };
+    });
+}
+
+function normalizeCandidate(c) {
+    const r = c.route;
+    r.source = r.source ? { ...r.source, spotId: r.source.spotId ?? null, npcId: r.source.npcId ?? null, npcName: r.source.npcName ?? null, sourceKind: r.source.sourceKind ?? null } : null;
+    r.market = r.market ? { ...r.market, town: r.market.town ?? null, sourceType: r.market.sourceType ?? null } : null;
+    return c;
+}
+
+function normalizeStall(s) {
+    const out = { ...s, reason: s.reason ?? null };
+    if (out.hasSourceSpotId) out.sourceSpotId = out.sourceSpotId ?? null;
+    delete out.hasSourceSpotId;
+    return out;
+}
+
+function fingerprint(clan, previousGoal = null) {
+    return loadNative().botPopCbCandidateFingerprint({
+        clanId: number(clan?.id),
+        clanLevel: number(clan?.level),
+        stateUpdatedAt: number(clan?.state?.updatedAt),
+        warehouseRevision: number(clan?.state?.warehouseRevision),
+        prevGoalKey: String(previousGoal?.goalKey || ''),
+        prevGoalStatus: String(previousGoal?.status || ''),
+        prevGoalUpdatedAt: number(previousGoal?.updatedAt),
+        members: (clan?.members || []).map((member) => ({
+            memberId: memberId(member),
+            level: number(member?.level),
+            simulationRevision: number(member?.simulationRevision),
+            phase: String(member?.phase || ''),
+            partyId: String(member?.partyId || ''),
+            equipped: Object.values(member?.inventory || {})
+                .filter((item) => item?.equipped === true)
+                .map((item) => ({ selfId: number(item.selfId), slot: number(item.slot), rank: String(item.rank || item.etc?.rank || '') }))
+        }))
+    });
 }
 
 function goalStallAssessment(clan, previousGoal, candidates, options = {}) {
     if (!previousGoal || previousGoal.type !== 'equipment' || previousGoal.status !== 'executing') {
         return { stalled: false, reason: null };
     }
-    const now = number(options.now, Date.now());
-    const goalUpdatedAt = number(previousGoal.progressAt || previousGoal.createdAt || previousGoal.updatedAt);
-    const ageMs = goalUpdatedAt > 0 ? Math.max(0, now - goalUpdatedAt) : 0;
-    const current = candidates.find((candidate) => candidate.assessment.current) || null;
-    if (current && !current.route.available) {
-        return { stalled: true, reason: 'goal_route_unavailable', ageMs };
-    }
-    const hardStallMs = Math.max(1000, number(options.hardStallMs, Config.equipmentHardStallMs));
-    if (ageMs >= hardStallMs) {
-        return { stalled: true, reason: 'goal_hard_stalled', ageMs, hardStallMs };
-    }
-    const assignedIds = new Set((previousGoal.assignedMemberIds || []).map(number).filter(Boolean));
-    const assigned = (clan?.members || []).filter((member) => assignedIds.has(memberId(member)));
-    const goalKey = String(previousGoal.goalKey || '');
-    const clanRequired = assigned.some(member => member.stats?.clanPartyObjective?.clanGoalKey === goalKey
-        && member.stats.clanPartyObjective.priority === 'required');
-    if (!current || current.route.partyNeed !== 'required' && !clanRequired) {
-        return { stalled: false, reason: null, ageMs };
-    }
-    const partyStallMs = Math.max(1000, number(options.partyStallMs, Config.equipmentPartyStallMs));
-    if (ageMs < partyStallMs) return { stalled: false, reason: null, ageMs, partyStallMs };
-
-    const sourceSpotId = String(current.route.source?.spotId || '');
-    const matchingObjective = (member) => {
-        const objective = member?.stats?.clanPartyObjective;
-        return objective && String(objective.clanGoalKey || '') === goalKey ? objective : null;
-    };
-    const activeAtObjective = assigned.some((member) => member.partyId
-        && sourceSpotId
-        && String(member.spotId || '') === sourceSpotId);
-    if (activeAtObjective) {
-        return { stalled: false, reason: null, ageMs, partyStallMs, activeAtObjective: true };
-    }
-    const objectives = assigned.map(matchingObjective).filter(Boolean);
-    const recentMatchAt = objectives.reduce((latest, objective) => (
-        Math.max(latest, number(objective.lastMatchedAt))
-    ), 0);
-    if (recentMatchAt > 0 && now - recentMatchAt < partyStallMs) {
-        return { stalled: false, reason: null, ageMs, partyStallMs, recentMatchAt };
-    }
-    const conflictingPartyCount = assigned.filter((member) => member.partyId
-        && (!sourceSpotId || String(member.spotId || '') !== sourceSpotId)).length;
-    return {
-        stalled: true,
-        reason: 'goal_party_stalled',
-        ageMs,
-        partyStallMs,
-        assignedMembers: assigned.length,
-        openObjectives: objectives.filter((objective) => objective.status === 'open').length,
-        conflictingPartyCount,
-        sourceSpotId: sourceSpotId || null
-    };
-}
-
-function decisionReason(previousGoal, planning, candidates, stall = null) {
-    if (!previousGoal || previousGoal.type !== 'equipment') return 'no_equipment_goal';
-    if (planning.previousFulfilled) return 'goal_fulfilled';
-    if (previousGoal.status === 'blocked') return 'goal_blocked';
-    if (stall?.stalled) return stall.reason || 'goal_stalled';
-    if (!candidates.some((candidate) => candidate.assessment.current)) return 'current_candidate_missing';
-    return 'goal_progressing';
+    const current = (candidates || []).find((c) => c.assessment?.current) || null;
+    return normalizeStall(loadNative().botPopCbGoalStallAssessment({
+        hasPrevGoal: true,
+        prevGoalType: 'equipment',
+        prevGoalStatus: 'executing',
+        prevGoalKey: String(previousGoal.goalKey || ''),
+        prevGoalProgressAt: number(previousGoal.progressAt),
+        prevGoalCreatedAt: number(previousGoal.createdAt),
+        prevGoalUpdatedAt: number(previousGoal.updatedAt),
+        prevGoalAssignedMemberIds: (previousGoal.assignedMemberIds || []).map((v) => number(v)),
+        now: number(options.now, Date.now()),
+        hardStallMs: number(options.hardStallMs, Config.equipmentHardStallMs),
+        partyStallMs: number(options.partyStallMs, Config.equipmentPartyStallMs),
+        members: packStallMembers(clan),
+        currentCandidate: current ? {
+            routeAvailable: Boolean(current.route?.available),
+            partyNeed: String(current.route?.partyNeed || ''),
+            sourceSpotId: String(current.route?.source?.spotId || '')
+        } : undefined
+    }));
 }
 
 function rankedCandidates(clan, previousGoal, planning, limit = DEFAULT_LIMIT) {
-    const ranked = (clan?.members || [])
-        .filter((member) => member?.phase === 'cold')
-        .map((member) => {
-            const plan = planning.plans.get(memberId(member));
-            return {
-                member,
-                plan,
-                priority: EquipmentPolicy.equipmentPriority(member, plan, { roleFor: ClanPolicy.rosterRole })
-            };
-        })
-        .filter((entry) => EquipmentPolicy.isAcquisitionPlan(entry.plan))
-        .sort((left, right) => right.priority - left.priority
-            || EquipmentPolicy.planPriority(right.plan) - EquipmentPolicy.planPriority(left.plan)
-            || number(left.member.level) - number(right.member.level)
-            || memberId(left.member) - memberId(right.member));
-    const safeLimit = Math.max(1, Math.min(12, Math.floor(number(limit, DEFAULT_LIMIT))));
-    return ranked.slice(0, safeLimit).map((entry, index) => (
-        candidateFor(clan, entry.member, entry.plan, previousGoal, index + 1)
-    ));
+    const entries = (clan?.members || []).map((m) => packMemberPlan(m, planning?.plans?.get(memberId(m))));
+    return loadNative().botPopCbRankedCandidates(number(clan?.id), entries, packPrevGoal(previousGoal), number(limit, DEFAULT_LIMIT))
+        .map(normalizeCandidate);
 }
 
 function networkCandidates(clan, previousGoal, planning) {
-    const members = new Map((clan.members || []).map(member => [memberId(member), member]));
-    const candidates = [];
-    for (const wish of planning.economy.network.queue) {
-        if (wish.object?.kind !== 'equipment') continue;
-        const id = number(wish.object.memberId), member = members.get(id), plan = planning.plans.get(id);
-        if (!member || !EquipmentPolicy.isAcquisitionPlan(plan)
-            || number(plan.target?.selfId) !== number(wish.object.itemId)) continue;
-        candidates.push(candidateFor(clan, member, plan, previousGoal, candidates.length + 1));
-        if (candidates.length === 5) break;
-    }
-    return candidates;
+    const entries = (clan?.members || []).map((m) => packMemberPlan(m, planning?.plans?.get(memberId(m))));
+    const wishes = (planning?.economy?.network?.queue || []).map((w) => ({
+        kind: String(w.object?.kind || ''),
+        memberId: number(w.object?.memberId),
+        itemId: number(w.object?.itemId)
+    }));
+    return loadNative().botPopCbNetworkCandidates(number(clan?.id), entries, wishes, packPrevGoal(previousGoal))
+        .map(normalizeCandidate);
 }
 
 async function snapshotFor(clan, previousGoal = null, options = {}) {
@@ -264,57 +205,36 @@ async function snapshotFor(clan, previousGoal = null, options = {}) {
     const group = cacheGroups.get(clanId) || new Set();
     cacheGroups.set(clanId, group);
     const planning = await EquipmentService.planningForClan(clan, previousGoal, options);
-    let candidates = planning.economy ? networkCandidates(clan, previousGoal, planning)
-        : rankedCandidates(clan, previousGoal, planning, options.limit);
-    const selectedMember = planning.selection?.member;
-    const selectedPlan = planning.selection?.plan;
-    if (selectedMember && EquipmentPolicy.isAcquisitionPlan(selectedPlan)) {
-        const selectedMemberId = memberId(selectedMember);
-        const selectedItemId = number(selectedPlan.target?.selfId);
-        const selectedSlot = number(selectedPlan.target?.slot);
-        const selectedPresent = candidates.some((candidate) => (
-            candidate.memberId === selectedMemberId
-            && candidate.itemId === selectedItemId
-            && candidate.slot === selectedSlot
-        ));
-        if (!selectedPresent) {
-            const selectedCandidate = candidateFor(
-                clan,
-                selectedMember,
-                selectedPlan,
-                previousGoal,
-                candidates.length + 1
-            );
-            const safeLimit = Math.max(1, Math.min(12, Math.floor(number(options.limit, DEFAULT_LIMIT))));
-            candidates = candidates.length < safeLimit
-                ? [...candidates, selectedCandidate]
-                : [...candidates.slice(0, Math.max(0, safeLimit - 1)), selectedCandidate];
-        }
-    }
-    const stall = goalStallAssessment(clan, previousGoal, candidates, options);
-    if (stall.stalled) {
-        const alternatives = candidates.filter((candidate) => !candidate.assessment.current);
-        if (alternatives.length) candidates = alternatives;
-    }
-    const reason = decisionReason(previousGoal, planning, candidates, stall);
-    const deterministic = planning.selection
-        ? candidates.find((candidate) => candidate.memberId === memberId(planning.selection.member)
-            && candidate.itemId === number(planning.selection.plan?.target?.selfId)
-            && candidate.slot === number(planning.selection.plan?.target?.slot)) || candidates[0] || null
-        : candidates[0] || null;
+    const entries = (clan?.members || []).map((m) => packMemberPlan(m, planning.plans.get(memberId(m))));
+    const wishes = (planning.economy?.network?.queue || []).map((w) => ({
+        kind: String(w.object?.kind || ''),
+        memberId: number(w.object?.memberId),
+        itemId: number(w.object?.itemId)
+    }));
+    const assembled = loadNative().botPopCbAssembleSnapshot({
+        clanId,
+        hasEconomy: Boolean(planning.economy),
+        previousFulfilled: Boolean(planning.previousFulfilled),
+        limit: number(options.limit, DEFAULT_LIMIT),
+        now: number(options.now, Date.now()),
+        hardStallMs: number(options.hardStallMs, Config.equipmentHardStallMs),
+        partyStallMs: number(options.partyStallMs, Config.equipmentPartyStallMs),
+        prev: packPrevGoal(previousGoal),
+        entries,
+        wishes,
+        selection: planning.selection?.member ? packMemberPlan(planning.selection.member, planning.selection.plan) : undefined,
+        stallMembers: packStallMembers(clan)
+    });
+    const candidates = assembled.candidates.map(normalizeCandidate);
     const value = {
         key,
         planning,
         candidates,
-        deterministicCandidateId: deterministic?.id || null,
-        stall,
-        decisionReason: reason,
-        decisionNeeded: stall.stalled
-            ? candidates.length > 0
-            : candidates.length > 1 && reason !== 'goal_progressing'
+        deterministicCandidateId: assembled.deterministicCandidateId ?? null,
+        stall: normalizeStall(assembled.stall),
+        decisionReason: assembled.decisionReason,
+        decisionNeeded: assembled.decisionNeeded
     };
-    // An input event received while planning was awaiting belongs to a fresh
-    // review; it must not reinstall this older candidate snapshot in the cache.
     if (cacheGroups.get(clanId) === group && !planning.recruitment?.continuation && !clan.state?.recruitmentDemand) {
         cache.set(key, { clanId, createdAt: Date.now(), value });
         group.add(key);
@@ -337,11 +257,7 @@ module.exports = {
     snapshotFor,
     metrics() {
         if (!DiagnosticConfig.developerDiagnostics) return { enabled: false };
-        return {
-            ...metrics,
-            buildAvgMs: metrics.builds ? metrics.buildMs / metrics.builds : 0,
-            cacheEntries: cache.size
-        };
+        return { ...metrics, buildAvgMs: metrics.builds ? metrics.buildMs / metrics.builds : 0, cacheEntries: cache.size };
     },
     reset() {
         cache.clear();

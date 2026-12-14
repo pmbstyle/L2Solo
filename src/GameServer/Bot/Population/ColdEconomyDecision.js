@@ -1,16 +1,10 @@
 'use strict';
 
-// A cold bot's wish network is built in the worker when it projects a
-// resolve. Main then commits that state and needs the bot's decided activity
-// (where to hunt, which mob, which improvement) for its next context, route
-// and post-commit improvement. It reads the
-// worker's decision made on exactly that state instead of building the
-// network again on the main thread. The native actor retains accepted
-// advice; one bounded saved prefix can cross a restart until its original
-// market deadline. Every use still takes the economy owner's event verdict.
+// A cold bot's wish network is built in the worker when it projects a resolve.
+// Main then commits that state and reads the worker's decision made on exactly
+// that state instead of rebuilding the network on the main thread.
 const FailureLog = require('../../../FailureLog');
 const { isMainThread } = require('node:worker_threads');
-const { fnv1a32 } = require('../Fnv1a');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 const Packet = require('../Economy/StatsPacket');
 const RestartDecision = require('./EconomyRestartDecision');
@@ -19,21 +13,28 @@ const Situations = require('../Situations');
 const PurchaseFunding = require('../Economy/PurchaseFunding');
 const EconomicValuation = require('../Economy/EconomicValuation');
 const Trace = require('../DecisionTrace');
-const kinds = [undefined, 'improvement', 'book', 'resale', 'shots', 'potions'];
-const SHOT_RECIPE_WATCH = 128 | kinds.indexOf('resale');
-function kindCode(kind) { const code = kinds.indexOf(kind); return code < 0 ? 255 : code; }
-function kindFor(code) { return kinds[code === SHOT_RECIPE_WATCH ? kinds.indexOf('resale') : code]; }
-// A wish row carrying only the urgent root's urgency: the leaf has no root of
-// its own, so no amount or price is published, only gapHorizonHours.
-const URGENCY_ONLY = 62;
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPopColdEconDecKindCode', 'botPopColdEconDecKindFor', 'botPopColdEconDecCompactPack',
+    'botPopColdEconDecCapturePack', 'botPopColdEconDecCardWithShot', 'botPopColdEconDecSameEconomicOutput',
+    'botPopColdEconDecValidateCard', 'botPopColdEconDecWatch', 'botPopColdEconDecMaterials',
+    'botPopColdEconDecWish', 'botPopColdEconDecUrgency', 'botPopColdEconDecClan',
+    'botPopColdEconDecShotJson', 'botPopColdEconDecActivityJson', 'botPopColdEconDecPersonalUsefulness',
+    'botPopColdEconDecPreparedCardWorth', 'botPopColdEconDecUsefulnessVersion', 'botPopColdEconDecHeldFor',
+    'botPopColdEconDecProgressSince', 'botPopColdEconDecRemainingToOrder', 'botPopColdEconDecMaterialHunt',
+    'botPopColdEconDecOwnItemOk', 'botPopColdEconDecValidEcho', 'botPopColdEconDecAdvisoryPubHolds'
+])();
+
+const SHOT_RECIPE_WATCH = 128 | 3;
+const kindCode = kind => addon.botPopColdEconDecKindCode(kind === undefined ? undefined : typeof kind === 'string' ? kind : '__other__');
+const kindFor = code => { const k = addon.botPopColdEconDecKindFor(typeof code === 'number' ? code : Number.NaN); return k == null ? undefined : k; };
+const numOrNan = v => (typeof v === 'number' ? v : Number.NaN);
+
 class CompactActivity {
     constructor(leaf) {
         this.activity = leaf.activity || null; this.spotId = leaf.spotId ?? null; this.npcId = leaf.npcId ?? null;
         this.itemId = Number(leaf.itemId || (typeof leaf.object === 'number' ? leaf.object : leaf.object?.itemId) || 0);
         this.amount = Number(leaf.amount || 0); this.price = Number(leaf.price || 0);
         if (leaf.unitPrice !== undefined && leaf.unitPrice !== null) this.unitPrice = Number(leaf.unitPrice);
-        // The funded root's money-packet ratio: a material bought for a root whose
-        // packet row has no item id (henna, merged tail) is funded by this ratio.
         if (Number(leaf.r) > 0 && Number.isFinite(Number(leaf.r))) this.r = Number(leaf.r);
         if (leaf.heldAtDecision !== undefined && leaf.heldAtDecision !== null) this.heldAtDecision = Number(leaf.heldAtDecision);
         if (leaf.rootKey) this.rootKey = leaf.rootKey;
@@ -44,35 +45,24 @@ class CompactActivity {
         if (leaf.targetId) this.targetId = leaf.targetId;
         if (leaf.funding) this.funding = true;
         if (leaf.items) this.items = leaf.items.slice(0, 8).map(Number);
-        // A shop step's own root bids its buyer may take back to pay it (WishNetwork).
         if (leaf.bids?.length) this.bids = leaf.bids.slice(0, PurchaseFunding.STEP_BIDS).map(Number);
         if (leaf.weaponBridge === true) this.weaponBridge = true;
         if (leaf.activity === 'improving' && leaf.improvement) this.improvement = { ...leaf.improvement };
     }
 }
-// ARCH-NOTE: tuple arrays plus their JS headers exceed the 0.8 KB budget.
-// One binary record keeps exact watch/material numbers, leaf fields and Float32 usefulness;
-// the public tuple fields are decoded on demand and are never retained twice.
-const encoder = new TextEncoder(), decoder = new TextDecoder();
-const WEAPON_BRIDGE = 16384;
-const SHOT = 32768;
-// Keep the original two watch-count bits and use two spare header bits for
-// the shop's three requests plus five meeting adverts.
-const watchCount = counts => ((counts >>> 6) & 3) | (((counts >>> 17) & 3) << 2);
-const URGENCY_STAGE = 1, URGENCY_SHOTS = 2, URGENCY_POTIONS = 3;
-const MAX_BYTES = 800, MAX_SHOT_BYTES = 128;
+
+const SHOT = 32768, URGENCY_SHOTS = 2, URGENCY_POTIONS = 3, MAX_BYTES = 800, MAX_SHOT_BYTES = 128;
 const COMMAND_HEADER_BYTES = Buffer.byteLength(JSON.stringify(['00000000-0000-0000-0000-000000000000', 5, Number.MAX_SAFE_INTEGER]));
 const MAX_SHOT_PAYLOAD_BYTES = MAX_SHOT_BYTES - COMMAND_HEADER_BYTES;
-// The echo and the object/ArrayBuffer wire tags share the card's cap with the payload.
-const cardWireRoom = echo => MAX_BYTES - 48 - encoder.encode(JSON.stringify(echo ?? null)).length;
-function shotOffset(counts) {
-    return 28 + (counts & 63) * 8 + watchCount(counts) * 21 + ((counts >>> 8) & 15) * 12
-        + (counts & 4096 ? 17 : 0) + (counts & 8192 ? 32 : 0);
-}
-function encodeShot(value) {
-    const encoded = value ? encoder.encode(JSON.stringify(value)) : null;
-    return encoded?.length > MAX_SHOT_PAYLOAD_BYTES ? encoder.encode(JSON.stringify({ unknown: true })) : encoded;
-}
+const activityJsonOf = leaf => leaf ? JSON.stringify([leaf.activity, leaf.spotId, leaf.npcId, leaf.kind, leaf.rootKey,
+    leaf.itemId, leaf.amount, leaf.price, leaf.recipeId, leaf.targetId, leaf.funding, leaf.items, leaf.improvement,
+    ...(leaf.bids?.length ? [leaf.heldAtDecision ?? null, leaf.town || null, leaf.sourceType || null,
+        leaf.unitPrice ?? null, leaf.r ?? null, null, leaf.bids]
+        : leaf.town || leaf.sourceType || leaf.unitPrice !== undefined || leaf.r !== undefined
+        ? [leaf.heldAtDecision ?? null, leaf.town || null, leaf.sourceType || null, leaf.unitPrice ?? null,
+            ...(leaf.r !== undefined ? [leaf.r] : [])]
+        : leaf.heldAtDecision !== undefined ? [leaf.heldAtDecision] : [])]) : undefined;
+
 class CompactDecision {
     constructor(updatedAt, echo, riskWeight, activity, data, flags) {
         this.echo = echo; this.data = data;
@@ -82,14 +72,13 @@ class CompactDecision {
         if (flags !== undefined) view.setUint32(24, flags, true);
     }
     get activity() {
-        const counts = this.counts;
-        let at = shotOffset(counts);
-        if (counts & SHOT) at += 2 + new DataView(this.data).getUint16(at, true);
-        if (at === this.data.byteLength) return null;
-        const row = JSON.parse(decoder.decode(new Uint8Array(this.data, at)));
+        const res = addon.botPopColdEconDecActivityJson(new Uint8Array(this.data));
+        if (res == null) return null;
+        const row = JSON.parse(res.json);
         return new CompactActivity({ activity: row[0], spotId: row[1], npcId: row[2], kind: row[3], rootKey: row[4],
-            itemId: row[5], amount: row[6], price: row[7], recipeId: row[8], targetId: row[9], funding: row[10], items: row[11], improvement: row[12], heldAtDecision: row[13], town: row[14], sourceType: row[15], unitPrice: row[16], r: row[17], bids: row[19],
-            ...(counts & WEAPON_BRIDGE ? { weaponBridge: true } : {}) });
+            itemId: row[5], amount: row[6], price: row[7], recipeId: row[8], targetId: row[9], funding: row[10], items: row[11],
+            improvement: row[12], heldAtDecision: row[13], town: row[14], sourceType: row[15], unitPrice: row[16], r: row[17], bids: row[19],
+            ...(res.weaponBridge ? { weaponBridge: true } : {}) });
     }
     get updatedAt() { return new DataView(this.data).getFloat64(8, true); }
     get riskWeight() { return new DataView(this.data).getFloat64(16, true); }
@@ -99,53 +88,19 @@ class CompactDecision {
     set stale(value) { this.flags = value ? this.flags | 1 : this.flags & ~1; }
     get held() { return !!(this.flags & 2); }
     set held(value) { this.flags = value ? this.flags | 2 : this.flags & ~2; }
-    // Decided on a near body's post (its hot row), not on the far bot's row.
     get near() { return !!(this.flags & 4); }
     set near(value) { this.flags = value ? this.flags | 4 : this.flags & ~4; }
     get counts() { return new DataView(this.data).getUint32(0, true); }
     get inputHash() { return new DataView(this.data).getUint32(4, true); }
     get usefulness() { return new Float32Array(this.data, 28, (this.counts & 63) * 2); }
-    get watch() {
-        const counts = this.counts, n = counts & 63, w = watchCount(counts), view = new DataView(this.data);
-        return Array.from({ length: w }, (_, i) => { const at = 28 + n * 8 + i * 21;
-            return [view.getUint32(at, true), view.getFloat64(at + 4, true), view.getFloat64(at + 12, true), view.getUint8(at + 20)]; });
-    }
-    get materials() {
-        const counts = this.counts, n = counts & 63, w = watchCount(counts), m = (counts >>> 8) & 15, view = new DataView(this.data);
-        return Array.from({ length: m }, (_, i) => { const at = 28 + n * 8 + w * 21 + i * 12;
-            return [view.getUint32(at, true), view.getFloat64(at + 4, true)]; });
-    }
-    get wish() {
-        const counts = this.counts;
-        if (!(counts & 4096)) return null;
-        const at = 28 + (counts & 63) * 8 + watchCount(counts) * 21 + ((counts >>> 8) & 15) * 12;
-        const view = new DataView(this.data);
-        const kind = view.getUint8(at) & 63;
-        if (kind === URGENCY_ONLY) return null;
-        return [kind === 63 ? 255 : kind, view.getFloat64(at + 1, true), view.getFloat64(at + 9, true)];
-    }
-    get urgency() {
-        const counts = this.counts;
-        if (!(counts & 4096)) return 0;
-        const at = 28 + (counts & 63) * 8 + watchCount(counts) * 21 + ((counts >>> 8) & 15) * 12;
-        return new DataView(this.data).getUint8(at) >>> 6;
-    }
-    get clan() {
-        const counts = this.counts;
-        if (!(counts & 8192)) return null;
-        const at = 28 + (counts & 63) * 8 + watchCount(counts) * 21 + ((counts >>> 8) & 15) * 12 + (counts & 4096 ? 17 : 0);
-        const view = new DataView(this.data), itemId = view.getFloat64(at + 16, true);
-        return { horizonHours: view.getFloat64(at, true), huntPerHour: view.getFloat64(at + 8, true),
-            plan: itemId ? { itemId, valueHours: view.getFloat64(at + 24, true) } : null };
-    }
-    get shot() {
-        const counts = this.counts;
-        if (!(counts & SHOT) || this.stale || this.held) return null;
-        const at = shotOffset(counts);
-        const bytes = new DataView(this.data).getUint16(at, true);
-        return JSON.parse(decoder.decode(new Uint8Array(this.data, at + 2, bytes)));
-    }
+    get watch() { return addon.botPopColdEconDecWatch(new Uint8Array(this.data)).map(r => [r.itemId, r.amount, r.worth, r.kindCode]); }
+    get materials() { return addon.botPopColdEconDecMaterials(new Uint8Array(this.data)).map(r => [r.itemId, r.amount]); }
+    get wish() { const w = addon.botPopColdEconDecWish(new Uint8Array(this.data)); return w != null ? [w.kind, w.amount, w.price] : null; }
+    get urgency() { return addon.botPopColdEconDecUrgency(new Uint8Array(this.data)); }
+    get clan() { const c = addon.botPopColdEconDecClan(new Uint8Array(this.data)); return c != null ? { horizonHours: c.horizonHours, huntPerHour: c.huntPerHour, plan: c.plan ?? null } : null; }
+    get shot() { const s = addon.botPopColdEconDecShotJson(new Uint8Array(this.data), Boolean(this.stale || this.held)); return s != null ? JSON.parse(s) : null; }
 }
+
 function compact(record) {
     if (record.data instanceof ArrayBuffer) {
         const result = new CompactDecision(record.updatedAt, record.echo, record.riskWeight, null, record.data, record.flags);
@@ -153,206 +108,130 @@ function compact(record) {
         if (Object.hasOwn(record, 'held')) result.held = record.held;
         return result;
     }
-    const pairs = record.usefulness || [], watch = record.watch || [], materials = record.materials || [], wish = record.wish;
-    const w = Math.min(8, watch.length), m = Math.min(8, materials.length);
     const leaf = record.activity;
-    const activity = leaf ? encoder.encode(JSON.stringify([leaf.activity, leaf.spotId, leaf.npcId, leaf.kind, leaf.rootKey,
-        leaf.itemId, leaf.amount, leaf.price, leaf.recipeId, leaf.targetId, leaf.funding, leaf.items, leaf.improvement,
-        // Slot 18 is empty: a card saved before keeps its craft inputs there, which no reader
-        // reads (the bot's craft hold carries them: CraftInputReservations).
-        ...(leaf.bids?.length ? [leaf.heldAtDecision ?? null, leaf.town || null, leaf.sourceType || null,
-            leaf.unitPrice ?? null, leaf.r ?? null, null, leaf.bids]
-            : leaf.town || leaf.sourceType || leaf.unitPrice !== undefined || leaf.r !== undefined
-            ? [leaf.heldAtDecision ?? null, leaf.town || null, leaf.sourceType || null, leaf.unitPrice ?? null,
-                ...(leaf.r !== undefined ? [leaf.r] : [])]
-            : leaf.heldAtDecision !== undefined ? [leaf.heldAtDecision] : [])])) : [];
-    const clan = record.clan;
-    const shot = encodeShot(record.shot);
-    const fixed = 28 + w * 21 + m * 12 + (wish ? 17 : 0) + (clan ? 32 : 0)
-        + (shot ? shot.length + 2 : 0) + activity.length;
-    const wireRoom = cardWireRoom(record.echo);
-    const n = Math.min(40, Math.floor(pairs.length / 2), Math.max(0, Math.floor((wireRoom - fixed) / 8)));
-    const data = new ArrayBuffer(fixed + n * 8), view = new DataView(data);
-    view.setUint32(0, n | ((w & 3) << 6) | ((w >>> 2) << 17) | (m << 8) | (wish ? 4096 : 0) | (clan ? 8192 : 0)
-        | (leaf?.weaponBridge === true ? WEAPON_BRIDGE : 0) | (shot ? SHOT : 0), true);
-    view.setUint32(4, record.inputHash >>> 0, true);
-    new Float32Array(data, 28, n * 2).set(pairs.subarray ? pairs.subarray(0, n * 2) : pairs.slice(0, n * 2));
-    let at = 28 + n * 8;
-    for (const row of watch.slice(0, w)) { view.setUint32(at, row[0], true); view.setFloat64(at + 4, row[1], true);
-        view.setFloat64(at + 12, row[2], true); view.setUint8(at + 20, row[3]); at += 21; }
-    for (const row of materials.slice(0, m)) { view.setUint32(at, row[0], true); view.setFloat64(at + 4, row[1], true); at += 12; }
-    if (wish) { view.setUint8(at, wish[0]); view.setFloat64(at + 1, wish[1], true); view.setFloat64(at + 9, wish[2], true); at += 17; }
-    if (clan) { view.setFloat64(at, clan.horizonHours, true); view.setFloat64(at + 8, clan.huntPerHour, true);
-        view.setFloat64(at + 16, clan.plan?.itemId || 0, true); view.setFloat64(at + 24, clan.plan?.valueHours || 0, true); at += 32; }
-    if (shot) { view.setUint16(at, shot.length, true); new Uint8Array(data, at + 2, shot.length).set(shot); at += shot.length + 2; }
-    new Uint8Array(data, at).set(activity);
-    return new CompactDecision(record.updatedAt, record.echo, record.riskWeight, record.activity, data);
-}
-// A completed native preparation replaces only this binary section. A thin
-// served view cannot recreate the original graph's valuation or quantities.
-// The card with its craft step replaced (null when it no longer fits).
-function cardWithShot(before, shot) {
-    const counts = before.counts;
-    // No shot to add or strip: the card as is (no copy per step).
-    if (!shot && !(counts & SHOT)) return before;
-    const at = shotOffset(counts);
-    const previousEnd = at + (counts & SHOT ? 2 + new DataView(before.data).getUint16(at, true) : 0);
-    const encoded = encodeShot(shot), size = before.data.byteLength - (previousEnd - at) + (encoded ? encoded.length + 2 : 0);
-    if (previousEnd > before.data.byteLength || size > cardWireRoom(before.echo)) return null;
-    const data = new ArrayBuffer(size), bytes = new Uint8Array(data), source = new Uint8Array(before.data);
-    bytes.set(source.subarray(0, at));
-    new DataView(data).setUint32(0, encoded ? counts | SHOT : counts & ~SHOT, true);
-    let next = at;
-    if (encoded) {
-        new DataView(data).setUint16(next, encoded.length, true); bytes.set(encoded, next + 2); next += encoded.length + 2;
-    }
-    bytes.set(source.subarray(previousEnd), next);
-    return compact({ echo: before.echo, data });
+    const buf = addon.botPopColdEconDecCompactPack({
+        echoJsonLen: Buffer.byteLength(JSON.stringify(record.echo ?? null)),
+        updatedAt: record.updatedAt === undefined ? 0 : Number(record.updatedAt),
+        riskWeight: record.riskWeight === undefined ? 0 : Number(record.riskWeight),
+        inputHash: record.inputHash >>> 0,
+        usefulnessPairs: Array.from(record.usefulness || [], Number),
+        watch: (record.watch || []).slice(0, 8).map(r => ({ itemId: Number(r[0]), amount: Number(r[1]), worth: Number(r[2]), kindCode: Number(r[3]) >>> 0 })),
+        materials: (record.materials || []).slice(0, 8).map(r => ({ itemId: Number(r[0]), amount: Number(r[1]) })),
+        wish: record.wish ? { byte0: Number(record.wish[0]) >>> 0, amount: Number(record.wish[1]), price: Number(record.wish[2]) } : undefined,
+        clan: record.clan ? { horizonHours: Number(record.clan.horizonHours), huntPerHour: Number(record.clan.huntPerHour),
+            itemId: Number(record.clan.plan?.itemId || 0), valueHours: Number(record.clan.plan?.valueHours || 0) } : undefined,
+        shotJson: record.shot ? JSON.stringify(record.shot) : undefined,
+        activityJson: activityJsonOf(leaf), weaponBridge: leaf?.weaponBridge === true, maxShotPayloadBytes: MAX_SHOT_PAYLOAD_BYTES
+    });
+    return new CompactDecision(record.updatedAt, record.echo, record.riskWeight, leaf, buf.buffer);
 }
 
-// What a decision depends on beyond updatedAt: its echo, [decisionSeq,
-// activityLeaf, focus]. A card belongs to the decision whose echo it carries;
-// it holds while the state's build is not woken (a situation raised for it: a
-// new decision comes) and carries the same echo (echoHolds).
+function cardWithShot(before, shot) {
+    if (!shot && !(before.counts & SHOT)) return before;
+    const out = addon.botPopColdEconDecCardWithShot(new Uint8Array(before.data), Buffer.byteLength(JSON.stringify(before.echo ?? null)),
+        shot ? JSON.stringify(shot) : undefined, MAX_SHOT_PAYLOAD_BYTES);
+    return out != null ? compact({ echo: before.echo, data: out.buffer }) : null;
+}
+
 function stateEcho(state = {}) {
     const stats = state.stats || {};
     return [Number(stats.decisionSeq || 0), Number(stats.activityLeaf || 0), stats.wishFocus?.[0] ?? null];
 }
 function echoHolds(state, echo) {
-    return Array.isArray(echo) && !buildWoken(state)
-        && !Sections.decisionRefusal(state || {}, echo[0], echo[1], echo[2]);
+    return Array.isArray(echo) && !buildWoken(state) && !Sections.decisionRefusal(state || {}, echo[0], echo[1], echo[2]);
 }
-// A raise for the build waits on the state (its woken bit as raised; a card names a
-// build that published, so a held answer the row lacks is no raise here).
 const buildWoken = state => !!((Number(state?.stats?.woken) || 0) & Situations.BITS.build);
-// A received or saved echo: two safe non-negative integers and a focus
-// that is null or a string of at most 128 characters.
 const validEcho = echo => Array.isArray(echo) && echo.length === 3
-    && Number.isSafeInteger(echo[0]) && echo[0] >= 0 && Number.isSafeInteger(echo[1]) && echo[1] >= 0
-    && (echo[2] === null || typeof echo[2] === 'string' && echo[2].length <= 128);
+    && addon.botPopColdEconDecValidEcho(numOrNan(echo[0]), numOrNan(echo[1]), echo[2] === null, typeof echo[2] === 'string' ? echo[2] : undefined);
 
-// Units a bot holds against a card's item: the bag and accepted incoming,
-// the two amounts the core subtracts from an order.
 function heldFor(state, itemId) {
-    return Math.max(0, Number(state?.inventory?.[itemId]?.amount || 0))
-        + Math.max(0, Number(state?.acceptedIncoming?.[itemId] || 0));
+    return addon.botPopColdEconDecHeldFor(Number(state?.inventory?.[itemId]?.amount || 0), Number(state?.acceptedIncoming?.[itemId] || 0));
 }
-// A leaf's own progress: what reached the bag or accepted incoming since the
-// decision (heldAtDecision; a full worker leaf is read against its own decided state).
 function progressSince(leaf, state, decided = state, itemId = leaf?.itemId) {
-    const id = Number(itemId), baseline = Number(leaf?.heldAtDecision ?? heldFor(decided, id));
-    return Math.max(0, heldFor(state, id) - baseline);
+    const id = Number(itemId), hasHeld = leaf?.heldAtDecision !== undefined && leaf?.heldAtDecision !== null;
+    return addon.botPopColdEconDecProgressSince(hasHeld, hasHeld ? Number(leaf.heldAtDecision) : 0,
+        Number(state?.inventory?.[id]?.amount || 0), Number(state?.acceptedIncoming?.[id] || 0),
+        Number(decided?.inventory?.[id]?.amount || 0), Number(decided?.acceptedIncoming?.[id] || 0));
 }
-// What a shopping leaf still orders now: the core's amount less its progress.
 function remainingToOrder(leaf, state, decided = state, itemId = leaf?.itemId) {
-    return Math.max(0, Math.ceil(Number(leaf?.amount) || 0) - progressSince(leaf, state, decided, itemId));
+    const id = Number(itemId), hasHeld = leaf?.heldAtDecision !== undefined && leaf?.heldAtDecision !== null;
+    return addon.botPopColdEconDecRemainingToOrder(Number(leaf?.amount), hasHeld, hasHeld ? Number(leaf.heldAtDecision) : 0,
+        Number(state?.inventory?.[id]?.amount || 0), Number(state?.acceptedIncoming?.[id] || 0),
+        Number(decided?.inventory?.[id]?.amount || 0), Number(decided?.acceptedIncoming?.[id] || 0));
 }
 function materialHunt(leaf) {
-    return leaf?.activity === 'hunting' && leaf.funding !== true
-        && Number.isSafeInteger(leaf.itemId) && leaf.itemId > 0 && Number.isFinite(leaf.amount) && leaf.amount > 0;
+    return addon.botPopColdEconDecMaterialHunt(typeof leaf?.activity === 'string' ? leaf.activity : undefined,
+        leaf?.funding === true, numOrNan(leaf?.itemId), numOrNan(leaf?.amount));
 }
-// The item a leaf itself brings in (a purchase, material hunt or conversion): its bag
-// and incoming count is the leaf's own progress, measured from the decision
-// (heldAtDecision on the card, heldUnits on the held build).
-// The count a step's progress is read against: the decision's, else this state's.
 function heldAtDecisionOf(leaf, state) {
     const own = ownItem(leaf);
     return leaf?.heldAtDecision ?? (own === null ? undefined : heldFor(state, own));
 }
 function ownItem(leaf) {
-    return leaf?.activity === 'shopping' || materialHunt(leaf)
-        || leaf?.activity === 'improving' && ['luxury_exchange', 'crystallize'].includes(leaf.improvement?.kind)
-            && Number.isSafeInteger(leaf.itemId) && leaf.itemId > 0 ? leaf.itemId : null;
+    return addon.botPopColdEconDecOwnItemOk(typeof leaf?.activity === 'string' ? leaf.activity : undefined,
+        leaf?.funding === true, numOrNan(leaf?.itemId), numOrNan(leaf?.amount),
+        typeof leaf?.improvement?.kind === 'string' ? leaf.improvement.kind : undefined) ? leaf.itemId : null;
 }
 
-// economy: the network built on `seen` (the state before the projection's
-// last changes); state: the projected state main will commit.
 function capture(economy, state, seen = state) {
-    const leaf = economy?.network?.activity || null;
-    const queue = economy?.network?.queue || [];
+    const leaf = economy?.network?.activity || null, queue = economy?.network?.queue || [];
     const urgent = economy?.network?.gap || queue.find(row => row.key === economy?.network?.focus?.[0]) || queue[0];
-    // The card's wish is the leaf's own root or none: another root's amount
-    // and price never stand in for the core's step.
     const wish = queue.find(row => row.key === leaf?.rootKey) || null;
-    const urgency = !urgent ? 0 : urgent.key === 'stock:shots' ? URGENCY_SHOTS
-        : urgent.key === 'stock:potions' ? URGENCY_POTIONS : URGENCY_STAGE;
-    const useful = new Map(economy?.projection?.values || []);
-    for (const [key, value] of economy?.network?.demands || []) {
-        if (key.startsWith('item:') && value > 0) useful.set(Number(key.slice(5)), value);
-    }
-    const recipeValues = new Set();
-    for (const row of economy?.watchList || []) if (row.shotRecipeInvestment === true) {
-        recipeValues.add(Number(row.itemId));
-        useful.set(Number(row.itemId), Number(row.valueHours) / Number(row.amount));
-    }
-    const usefulness = new Float32Array([...useful].filter(([id, value]) => id > 0 && (value > 0 || recipeValues.has(id)))
-        .sort((a, b) => Number(recipeValues.has(b[0])) - Number(recipeValues.has(a[0]))
-            || b[1] - a[1] || a[0] - b[0]).slice(0, 40).flat());
-    // The core's craft inputs to order only: a quantity-prepared
-    // network (a stock reader) holds each input's remaining amount, stock and
-    // accepted incoming subtracted once. A network without a stock reader has
-    // no missing amounts, and no recipe walk guesses them.
-    const missing = new Map();
+    const missingPairs = [];
     const visit = (plan, depth = 0) => {
         if (!plan || depth > 8) return;
         if (plan.kind === 'craft' || plan.improvement) for (const row of plan.requirements || []) {
             const gap = Math.max(0, Number(row.plan?.missingAmount || 0));
-            if (row.key?.startsWith('item:') && row.amount > 0 && gap > 0) {
-                const id = Number(row.key.slice(5));
-                missing.set(id, Math.max(missing.get(id) || 0, gap));
-            }
+            if (row.key?.startsWith('item:') && row.amount > 0 && gap > 0) missingPairs.push({ id: Number(row.key.slice(5)), value: gap });
         }
         for (const row of plan.requirements || []) visit(row.plan, depth + 1);
     };
     if (economy?.network?.quantityPrepared) for (const row of queue) visit(row.plan);
-    // What the plan's own steps already bought is no input to order.
-    for (const [id, bought] of economy?.network?.filled || []) {
-        const left = (missing.get(id) || 0) - bought;
-        if (left > 0) missing.set(id, left); else missing.delete(id);
-    }
     const activity = leaf ? new CompactActivity(leaf) : null;
-    // A served plan keeps its decision's count (withHeldUnits): stamped anew, a
-    // partial fill would order the whole amount again and a hunt lose its progress.
     const held = activity ? heldAtDecisionOf(activity, seen) : undefined;
     if (held !== undefined) activity.heldAtDecision = held;
     if (activity?.activity === 'shopping') PurchaseFunding.stampRatio(activity, wish);
     let clan = null;
-    // Workshop-only publications carry no hunting valuation. Clan membership
-    // cannot turn that partial source into a second, fabricated economy review.
     if (Number(state?.stats?.clanId) > 0 && economy?.hunt) {
-        const horizonHours = economy.horizonHours ?? EconomicValuation
-            .stageHours(state, economy.hunt.expPerHour, economy.persona);
+        const horizonHours = economy.horizonHours ?? EconomicValuation.stageHours(state, economy.hunt.expPerHour, economy.persona);
         const itemId = Number(state.stats.equipmentPlan?.target?.selfId || 0);
         let valueHours = itemId ? Math.max(0, Number(economy.itemUsefulness(itemId)) || 0) : 0;
         if (itemId && !valueHours) {
             const item = invoke('GameServer/Item/ItemTemplateIndex').find(invoke('GameServer/DataCache').items, itemId);
             if (item?.etc?.slot) {
-                // ARCH-NOTE: PERF: Wall time expired this resolve's buffs and
-                // evicted 159-209 evaluated gains per actor. Sharing the clock
-                // reduced paired added P95 6.465 -> 3.335 ms on 300 native actors;
-                // the measured maximum 6.569 ms still exceeds the strict +5 ms limit.
                 const gain = invoke('GameServer/Bot/Economy/WishProviders').gearGain(state, item, economy.timestamp);
                 valueHours = Math.max(0, (gain.attack + gain.defence * economy.deathHours) * horizonHours);
             }
         }
         clan = { horizonHours, huntPerHour: economy.hunt.perHour, plan: itemId ? { itemId, valueHours } : null };
     }
-    const decision = compact({
-        updatedAt: Number(state?.updatedAt || 0),
-        // A capture without a network (the worker's hot workshop card) is
-        // made for the state's own decision: its echo is the state's.
-        echo: economy?.network ? [Number(economy.network.decisionSeq || 0), Number(economy.network.activityLeaf || 0),
-            economy.network.focus?.[0] ?? null] : stateEcho(state),
-        riskWeight: Number(economy?.riskWeight) || 0,
-        activity,
-        // Upper two bits reuse the existing byte; amount and price remain exact.
-        wish: wish ? [(kindCode(wish.object?.kind) & 63) | (urgency << 6),
-            Number(wish.object?.amount || 0), Number(wish.price || 0)] : urgency ? [URGENCY_ONLY | (urgency << 6), 0, 0] : null,
-        watch: (economy?.watchList || []).slice(0, 8).map(row => [Number(row.itemId), Number(row.amount), Number(row.worth),
-            row.shotRecipeInvestment === true ? SHOT_RECIPE_WATCH : kindCode(row.kind)]),
-        materials: [...missing].slice(0, 8), usefulness, inputHash: fnv1a32(economy?.inputKey || ''), clan,
-        shot: economy?.shot || null
+    const demandPairs = [];
+    for (const [k, v] of economy?.network?.demands || []) if (k.startsWith('item:') && v > 0) demandPairs.push({ id: Number(k.slice(5)), value: Number(v) });
+    const echo = economy?.network ? [Number(economy.network.decisionSeq || 0), Number(economy.network.activityLeaf || 0),
+        economy.network.focus?.[0] ?? null] : stateEcho(state);
+    const updatedAt = Number(state?.updatedAt || 0), riskWeight = Number(economy?.riskWeight) || 0;
+    const buf = addon.botPopColdEconDecCapturePack({
+        echoJsonLen: Buffer.byteLength(JSON.stringify(echo ?? null)), updatedAt, riskWeight, inputKey: String(economy?.inputKey || ''),
+        urgentKey: typeof urgent?.key === 'string' ? urgent.key : undefined, wishPresent: Boolean(wish),
+        wishKindPresent: wish?.object?.kind !== undefined,
+        wishKind: typeof wish?.object?.kind === 'string' ? wish.object.kind : wish?.object?.kind === undefined ? undefined : '__other__',
+        wishAmount: Number(wish?.object?.amount || 0), wishPrice: Number(wish?.price || 0),
+        projectionPairs: [...(economy?.projection?.values || [])].map(([id, value]) => ({ id: Number(id), value: Number(value) })),
+        demandPairs,
+        watchList: (economy?.watchList || []).map(row => ({
+            itemId: Number(row.itemId), amount: Number(row.amount), worth: Number(row.worth), valueHours: Number(row.valueHours),
+            kindPresent: row.kind !== undefined,
+            kind: typeof row.kind === 'string' ? row.kind : row.kind === undefined ? undefined : '__other__',
+            shotRecipeInvestment: row.shotRecipeInvestment === true
+        })),
+        missingPairs,
+        filledPairs: [...(economy?.network?.filled || [])].map(([id, value]) => ({ id: Number(id), value: Number(value) })),
+        clan: clan ? { horizonHours: Number(clan.horizonHours), huntPerHour: Number(clan.huntPerHour),
+            itemId: Number(clan.plan?.itemId || 0), valueHours: Number(clan.plan?.valueHours || 0) } : undefined,
+        shotJson: economy?.shot ? JSON.stringify(economy.shot) : undefined,
+        activityJson: activityJsonOf(activity), weaponBridge: activity?.weaponBridge === true, maxShotPayloadBytes: MAX_SHOT_PAYLOAD_BYTES
     });
+    const decision = new CompactDecision(updatedAt, echo, riskWeight, activity, buf.buffer);
     if (Diagnostics.active()) Diagnostics.count('ready_card', 'build', 'decision_pack');
     if (Trace.detailed(state?.characterId)) Trace.detail({ owner: state.characterId,
         caller: 'cold_decision_capture', trigger: 'decision_pack', phase: 'decision_preparation',
@@ -360,78 +239,42 @@ function capture(economy, state, seen = state) {
         decisionSeq: economy?.network?.decisionSeq, activityLeaf: economy?.network?.activityLeaf,
         wishKey: activity?.rootKey, item: activity?.itemId, planned: activity?.amount,
         owned: activity?.heldAtDecision, quote: activity?.price, town: activity?.town,
-        source: activity?.sourceType || activity?.kind, npcId: activity?.npcId,
-        recipeId: activity?.recipeId });
+        source: activity?.sourceType || activity?.kind, npcId: activity?.npcId, recipeId: activity?.recipeId });
     return decision;
 }
 
-// Shared error adjustment of an already prepared usefulness scalar. Neither
-// the compact-card reader nor the full worker builds a second wish graph.
 function personalUsefulness(value, state, understanding, enabled, id) {
-    return value * (enabled ? 1 + (1 - Number(understanding ?? .3))
-        * (2 * invoke('GameServer/Bot/AI/TendencyRoll').roll('usefulness', state.characterId, id) - 1) : 1);
+    return addon.botPopColdEconDecPersonalUsefulness(Number(value), state?.characterId == null ? '' : String(state.characterId),
+        id == null ? '' : String(id), Number(understanding ?? 0.3), Boolean(enabled));
 }
 function preparedCardWorth(decision, id, state, moneyPrice, understanding, enabled) {
-    if (!decision || decision.stale || !(moneyPrice > 0)) return NaN;
-    const data = decision.data, count = decision.counts & 63;
-    if (!data || data.byteLength > MAX_BYTES) return NaN;
-    // A finite production cap is already the accepted monetary value. Keep
-    // its exact watch price; applying persona error again can exceed it.
-    const view = new DataView(data);
-    for (let row = 0; row < watchCount(decision.counts); row++) {
-        const at = 28 + count * 8 + row * 21;
-        if (view.getUint32(at, true) === Number(id) && view.getUint8(at + 20) === SHOT_RECIPE_WATCH)
-            return view.getFloat64(at + 12, true);
-    }
-    const pairs = new Float32Array(data, 28, count * 2);
-    for (let n = 0; n < pairs.length; n += 2) if (pairs[n] === Number(id)) {
-        return personalUsefulness(pairs[n + 1], state, understanding, enabled, id) / moneyPrice;
-    }
-    return NaN;
+    if (!decision || decision.stale || !(moneyPrice > 0) || !decision.data) return Number.NaN;
+    return addon.botPopColdEconDecPreparedCardWorth(new Uint8Array(decision.data), Number(id), Number(moneyPrice),
+        state?.characterId == null ? '' : String(state.characterId), id == null ? '' : String(id),
+        Number(understanding ?? 0.3), Boolean(enabled));
 }
-
-// What preparedCardWorth reads of a card (the stale flag, its usefulness
-// pairs) as one version: worths read from one card stand for the next card
-// that reads the same (a flag write copies the buffer, a new decision brings a
-// new one). null: no card.
 function usefulnessVersion(decision) {
     if (!decision) return null;
-    const data = decision.data;
-    if (decision.stale || !data || data.byteLength > MAX_BYTES) return 'none';
-    const certified = decision.watch.filter(row => row[3] === SHOT_RECIPE_WATCH);
-    const text = new Float32Array(data, 28, (decision.counts & 63) * 2).join(',')
-        + (certified.length ? `|${certified.map(row => `${row[0]}:${row[2]}`).join(',')}` : '');
-    return fnv1a32(text) * 2 ** 21 + (fnv1a32(text, 0x9e3779b9) & 0x1fffff);
+    const out = addon.botPopColdEconDecUsefulnessVersion(true, Boolean(decision.stale),
+        decision.data instanceof ArrayBuffer ? new Uint8Array(decision.data) : undefined);
+    return out.kind === 'none' ? 'none' : out.kind === 'null' ? null : out.hash;
 }
 
-// The basics' enumerable keys, learned from the first build: basics() always
-// returns the same shape, so a later view defines them without a build.
 let basicsKeys = null;
-// The keys a view reads with no income search (EconomyContext.personal).
 const PERSONAL = new Set(['persona', 'price', 'timestamp']);
-// The view's basics (the hour-value foundation with its income route search)
-// are built on first read: a goal read (NeedsEvaluator) reads
-// only the card's leaf. The build takes the view's timestamp and board, as
-// the eager build did. Without the money packet or before the first build the
-// view's own fields need them at once. An urgent bot's gap horizon reads them
-// on first read too (MarketPricing.traderContext).
 function view(state, decision, deps = {}, preparedBase = null) {
-    // lazy: worker main thread only: the worker passes its board in deps; the service reaches the Database and World.
     const board = deps.board || (isMainThread ? invoke('GameServer/AfkTrade/AfkTradeService').boardIndex() : null);
     const timestamp = Number(deps.timestamp || Date.now());
     const baseDeps = deps.board === board && deps.timestamp === timestamp ? deps : { ...deps, board, timestamp };
     let base = preparedBase, light = null;
-    // lazy: cycle EconomyContext reads this module at its load
     const personal = () => base || (light ||= invoke('GameServer/Bot/Economy/EconomyContext').personal(state, baseDeps));
     const basics = () => {
         if (base) return base;
-        // lazy: cycle EconomyContext constructs and validates these cards
         base = invoke('GameServer/Bot/Economy/EconomyContext').basics(state, baseDeps);
         basicsKeys ||= Object.keys(base);
         return base;
     };
-    const packet = state.stats?.money;
-    const valid = Packet.hasMoney(packet);
+    const packet = state.stats?.money, valid = Packet.hasMoney(packet);
     if (!valid || !basicsKeys) basics();
     const hourAdena = valid ? Number(Packet.hourAdena(packet)) : base.hourAdena;
     const moneyPrice = valid ? Number(Packet.moneyPrice(packet)) : hourAdena > 0 ? 1 / hourAdena : 0;
@@ -446,13 +289,10 @@ function view(state, decision, deps = {}, preparedBase = null) {
         : personalUsefulness(known(id) || 0, state, personal().persona.understanding, enabled, id);
     const activity = decision?.activity || null;
     const wish = decision?.wish ? { object: { kind: kindFor(decision.wish[0]), amount: decision.wish[1] }, price: decision.wish[2] } : null;
-    // The hours an urgent want may wait for a better price (PriceDecision.waitRate):
-    // the build's (its kit rates); a kit want before any build rated the kit waits none.
     const publishedHorizon = () => Packet.gapHorizonHours(state.stats?.kitRates);
     const gapHorizonHours = () => !decision?.urgency ? 0 : Number.isFinite(publishedHorizon()) ? publishedHorizon()
         : decision.urgency === URGENCY_SHOTS || decision.urgency === URGENCY_POTIONS ? 0
             : EconomicValuation.stageHours(state, basics().hunt.expPerHour, basics().persona);
-    // The kit: the build's own when it prepared these basics, else its published rates over the bag (EconomyContext.keptKit).
     let kit = preparedBase;
     const kitOf = () => kit ||= invoke('GameServer/Bot/Economy/EconomyContext').keptKit(state, baseDeps);
     const own = { state, hourAdena, moneyPrice, refillReserve: valid ? Number(Packet.refillReserve(packet)) : base.refillReserve,
@@ -464,87 +304,51 @@ function view(state, decision, deps = {}, preparedBase = null) {
             : known(id) !== null && moneyPrice > 0 ? itemUsefulness(id) / moneyPrice : personal().price(id),
         stock: kind => kitOf().stock(kind), kitCost: (id, unitPrice) => kitOf().kitCost(id, unitPrice) };
     if (base) return { ...base, ...own, gapHorizonHours: gapHorizonHours() };
-    // Own enumerable getters: a spread or a key walk of the view sees the
-    // basics as before (and builds them); a write replaces the getter.
     const economy = {};
     const lazy = (key, get) => Object.defineProperty(economy, key, { enumerable: true, configurable: true, get,
         set: value => { Object.defineProperty(economy, key, { value, writable: true, enumerable: true, configurable: true }); } });
     for (const key of basicsKeys) if (!Object.hasOwn(own, key)) lazy(key, () => (PERSONAL.has(key) ? personal() : basics())[key]);
-    // Defined after the assign: Object.assign would invoke a getter in the literal.
     Object.assign(economy, own);
-    // Kept on first read: a spread or a second read does not compute it again.
     lazy('gapHorizonHours', () => (economy.gapHorizonHours = gapHorizonHours()));
     return economy;
 }
-// The view main reads for a bot that is not far (a near body's card, or none
-// before its first one; a player). Its worth is the full build's
-// (EconomyContext valueReaders): usefulness over the money price, 0 for an
-// item off the card, so a near bot never bids or budgets an item at its market
-// price. A far bot's view keeps that price for an item off its card.
 function nearView(state, decision, deps = {}) {
     const economy = view(state, decision, deps);
     economy.worth = id => economy.moneyPrice > 0 ? economy.itemUsefulness(id) / economy.moneyPrice : null;
     return economy;
 }
-// A bot's economy as main reads it: a far bot's from its card, a near bot's
-// the decision its body holds (DecisionEvents.held), a state without a body
-// a view without a card. The background thread builds it.
 function economyFor(state, deps = {}) {
-    // lazy: cycle EconomyContext requires this module at its top.
     if (!isMainThread) return invoke('GameServer/Bot/Economy/EconomyContext').forState(state, deps);
     if (state?.phase === 'cold') return view(state,
         (deps.decisions || invoke('GameServer/Bot/Population/ColdSimulationCoordinator').economyDecisions).decided(state), deps);
-    // lazy: worker World is main-thread only and this module loads in the worker.
     const World = invoke('GameServer/World/World');
     const session = World.registeredActorById(state?.characterId)?.session;
-    // A near bot's view is the held decision "as of its arrival": deps such as
-    // the timestamp or the board are not reapplied; the next near decision
-    // refreshes it (1-4 per minute). A player's session never holds one.
-    // lazy: cycle DecisionEvents requires this module at its top.
     return session?.actor && World.isBotSession(session) ? invoke('GameServer/Bot/AI/DecisionEvents').held(session) : nearView(state, null, deps);
 }
-// A compact accepted decision is advisory calculation data, never a lease,
-// quote or permission to spend. Keep it at the existing worker entry owner;
-// there is no saved per-bot graph and no second decision map.
-// activity: the state the economy was built on, when the published state
-// already left it (a trip started after the build).
 function advisory(economy, state, activity = state.activity) {
-    const card = capture(economy, state);
-    const eventProof = economy?.eventProof?.() || null;
-    // lazy: cycle EconomyContext creates accepted cards after its full build.
+    const card = capture(economy, state), eventProof = economy?.eventProof?.() || null;
     const Economy = eventProof ? invoke('GameServer/Bot/Economy/EconomyContext') : null;
-    const packet = economy?.statsPacket;
-    const diagnostic = Diagnostics.active();
-    // A card is held only by its event proof (the economy verdict).
+    const packet = economy?.statsPacket, diagnostic = Diagnostics.active();
     if (!eventProof) { if (diagnostic) Diagnostics.count('card', 'drop', 'no_proof'); return null; }
     if (diagnostic) {
-        // the real size of every card, dropped or kept.
         const total = card.data.byteLength;
         Diagnostics.count('card', 'size', total <= 2048 ? 'le2k' : total <= 4096 ? '2-4k' : total <= 8192 ? '4-8k' : '8k+');
         if (total > MAX_BYTES) Diagnostics.count('card', 'drop', 'oversize_card');
     }
     if (card.data.byteLength > MAX_BYTES) return null;
-    // Acceptance belongs to the build's output, even before its caller has
-    // published that packet.
     const accepted = { card, eventProof, characterId: Number(state.characterId), decisionSeq: packet ? Number(packet.decisionSeq || 0) : undefined,
         activityLeaf: packet ? Number(packet.activityLeaf || 0) : undefined,
         focus: packet ? packet.wishFocus?.[0] ?? null : undefined, baseline: packet?.wishSections,
-        // The build's own wish fields, re-proposed while its commit has not landed (pendingCommit).
         decided: packet ? { wishFocus: packet.wishFocus, dormantWishes: packet.dormantWishes, craftHold: packet.craftHold } : null,
         activity, mp: Number(state.vitals?.mp), preparedMp: Number(state.vitals?.mp) };
     const restartProof = Economy.restartEventProof(eventProof, accepted);
     accepted.saved = restartProof ? RestartDecision.encode({ ...accepted, eventProof: restartProof },
         Sections.baselineIdentity(accepted.baseline)) : null;
-    // A card saved as null is rebuilt at restart: no prefix, or one over the saved field.
-    if (diagnostic) Diagnostics.count('card', 'restart', accepted.saved ? 'armed'
-        : restartProof ? 'oversize' : 'unarmed');
+    if (diagnostic) Diagnostics.count('card', 'restart', accepted.saved ? 'armed' : restartProof ? 'oversize' : 'unarmed');
     if (packet) packet.wishAdvisory = accepted.saved;
     if (publishedPacket(state, packet)) state.stats.wishAdvisory = accepted.saved;
     return accepted;
 }
-
-// Decode once at the existing actor publication boundary. No graph or route
-// is rebuilt here; the first consumer must still pass the shared verdict.
 function restoreAdvisory(state, timestamp = Date.now()) {
     const baseline = state.stats?.wishSections;
     const decoded = RestartDecision.decode(state.stats?.wishAdvisory, timestamp, MAX_BYTES, Number(state.characterId),
@@ -555,77 +359,49 @@ function restoreAdvisory(state, timestamp = Date.now()) {
     const { data, ...accepted } = decoded;
     const card = readAdvisoryCard({ echo: [decoded.decisionSeq, decoded.activityLeaf, decoded.focus], data });
     if (!card) return null;
-    // lazy: cycle the native owner rehydrates its opaque saved proof.
     const eventProof = invoke('GameServer/Bot/Economy/EconomyContext').restoreEventProof(accepted.eventProof, { ...accepted, card });
-    if (!eventProof) {
-        if (Diagnostics.active()) Diagnostics.count('card', 'drop', 'restart_prefix');
-        return null;
-    }
+    if (!eventProof) { if (Diagnostics.active()) Diagnostics.count('card', 'drop', 'restart_prefix'); return null; }
     if (card.activity === null && (accepted.activityLeaf !== 0 || eventProof.activity !== null)) return null;
     if (Diagnostics.active()) Diagnostics.count('card', 'restart', 'candidate');
     return { ...accepted, eventProof, card, preparedMp: accepted.mp };
 }
 function publishedPacket(state, packet) {
     if (!packet?.wishSections || state.stats?.wishSections !== packet.wishSections) return false;
-    return !Sections.decisionRefusal(state, Number(packet.decisionSeq || 0), Number(packet.activityLeaf || 0),
-        packet.wishFocus?.[0] ?? null);
+    return !Sections.decisionRefusal(state, Number(packet.decisionSeq || 0), Number(packet.activityLeaf || 0), packet.wishFocus?.[0] ?? null);
 }
 function readAdvisoryCard(record) {
     try {
         if (!validEcho(record?.echo)) return null;
         const data = record.data instanceof ArrayBuffer ? record.data : RestartDecision.cardData(record.data, MAX_BYTES);
-        if (!data || data.byteLength < 28 || data.byteLength > MAX_BYTES) return null;
+        if (!data || !addon.botPopColdEconDecValidateCard(new Uint8Array(data))) return null;
         const card = compact({ echo: record.echo.slice(), data });
         const activity = card.activity;
-        if (card.counts & ~131071 || (card.counts & 63) > 40 || ((card.counts >>> 8) & 15) > 8
-            || card.flags || activity !== null && !activity?.activity) return null;
-        // Validate all binary ranges before this becomes retained native data.
+        if (activity !== null && !activity?.activity) return null;
         void card.usefulness; void card.watch; void card.materials; void card.shot;
         return card;
     } catch (error) { FailureLog.note('economy.codec:advisory_card', error); return null; }
 }
-// carried: the commit the card rides is in flight (the kernel's cardInFlight).
 function advisoryMatches(state, accepted, carried = false) {
     if (!accepted || accepted.characterId !== Number(state?.characterId)) return false;
     return !Sections.decisionRefusal(state, accepted.decisionSeq, accepted.activityLeaf, accepted.focus)
         || pendingCommit(state, accepted, carried);
 }
-// A card this thread built whose decision the row does not carry yet: the row is the
-// decision the build replaced (one decisionSeq behind: only that build moved it).
 const unlanded = (state, accepted) => !!accepted?.decided && Number(state?.stats?.decisionSeq || 0) === accepted.decisionSeq - 1;
-// Such a card is still the answer to that row only while the commit it rides is in flight
-// (carried): main's rows sent before it lands (a write of the visit) or its command
-// answered that it waits (a trade preparation). A commit refused or dropped ends it: the
-// card goes and the bot builds, as for any card its row refuses. A restored card (no
-// build fields) or any other echo is refused.
-function pendingCommit(state, accepted, carried) {
-    return carried === true && unlanded(state, accepted);
-}
-// A publication dropped a card whose commit had not landed (counted: its commit was refused or dropped).
+function pendingCommit(state, accepted, carried) { return carried === true && unlanded(state, accepted); }
 function noteDropped(state, accepted) {
     if (Diagnostics.active() && unlanded(state, accepted)) Diagnostics.count('card', 'drop', 'commit_unlanded');
 }
 function advisoryPublicationHolds(state, advice, previous = null, carried = false) {
-    return advisoryMatches(state, advice, carried) && !(Number(previous?.baseline?.at) > advice.baseline.at
-        || Number(state.updatedAt || 0) > advice.card.updatedAt
-            && Number(state.stats?.wishSections?.at) > advice.baseline.at);
+    return addon.botPopColdEconDecAdvisoryPubHolds(advisoryMatches(state, advice, carried),
+        Number(previous?.baseline?.at), Number(advice?.baseline?.at), Number(state?.updatedAt || 0),
+        Number(advice?.card?.updatedAt), Number(state?.stats?.wishSections?.at));
 }
-// The card a far bot's step serves while no situation woke its build:
-// its proof's identity (EconomyContext.proofIdentity: the owner, the
-// recompute generation, the decision echo, the leaf) and the field guards its
-// execution needs. Nothing else is judged: what ended its leaf is raised by the
-// executor (EconomyContext.leafOutcome). refusal: the first failing check's name,
-// '' when the card holds; canReuse is its boolean.
 function refusal(state, accepted, deps = {}, options = {}) {
     if (!accepted || !accepted.card) return 'no_card';
     if (accepted.characterId !== undefined && accepted.characterId !== Number(state.characterId)) return 'no_card';
     if (!accepted.baseline) return 'no_sections';
-    // A card holds only by its proof.
     if (!accepted.eventProof) return 'no_card';
-    // lazy: cycle EconomyContext constructs and validates these cards.
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
-    // A card without a leaf reuses only as a completed (null) activity its
-    // proof names. Commands still prepare via their native owner.
     const leaf = accepted.card.activity;
     const completedNull = leaf === null && accepted.activityLeaf === 0 && accepted.eventProof.activity === null;
     if (!leaf && !completedNull) {
@@ -635,38 +411,22 @@ function refusal(state, accepted, deps = {}, options = {}) {
     const identity = Economy.proofIdentity(state, accepted.eventProof, leaf);
     if (identity && !(identity === 'decision_seq' && pendingCommit(state, accepted, options.carried))) return identity;
     if (state.incomingPending) return 'incoming';
-    // A card serves wherever the bot stands (the field, a town visit, a stall, a craft,
-    // death): its situations wake the build (an arrival its leaf did not order raises
-    // arrived_town). A far bot's held build lost (a restart, eviction) has no answer to
-    // serve: it builds.
     if (Situations.reactive(state) && !Economy.heldBuild(state, deps)) return 'no_held';
     if (!options.afterResult && state.activity === 'traveling'
-        && !invoke('GameServer/Bot/Population/BackgroundResolver').travelRecord(state.stats.travel)) return 'travel_record'; // lazy: load order unchecked
+        && !invoke('GameServer/Bot/Population/BackgroundResolver').travelRecord(state.stats.travel)) return 'travel_record';
     return '';
 }
-function canReuse(state, accepted, deps = {}, options = {}) {
-    return !refusal(state, accepted, deps, options);
-}
-// options.why: an array that receives the refusal's name. The served card's view
-// reads its basics only when a reader asks them (view: lazily), its kit from the
-// published rates (keptKit): a served step builds nothing.
+function canReuse(state, accepted, deps = {}, options = {}) { return !refusal(state, accepted, deps, options); }
 function refreshAdvisory(state, accepted, deps = {}, options = {}) {
     const refused = refusal(state, accepted, deps, options);
     if (refused) { options.why?.push(refused); return null; }
-    // This new result is fenced to the actual publication and the accepted
-    // decision's echo; never relax ColdEconomyDecisions.matches or any
-    // native write guard.
     const decision = compact({ data: accepted.card.data.slice(0), updatedAt: Number(state.updatedAt || 0),
         echo: [accepted.decisionSeq, accepted.activityLeaf, accepted.focus], flags: 0 });
     const economy = view(state, decision, deps);
     economy.inputKey = String(decision.inputHash);
-    // Served, no decision taken: the step re-decides none of the build's answers
-    // (its bids stand: ColdEconomyPlan).
     economy.served = true;
-    // The craft step the decision holds: a town visit's plan carries it out.
     economy.shot = decision.shot;
     economy.wallet = PurchaseFunding.budget(state, deps.buyOrderEscrow);
-    // A card whose commit has not landed proposes its own decision again; else the row's.
     const pending = pendingCommit(state, accepted, options.carried);
     if (pending && Diagnostics.active()) Diagnostics.count('card', 'pending', 'served');
     const held = pending ? { ...accepted.decided, decisionSeq: accepted.decisionSeq,
@@ -675,48 +435,22 @@ function refreshAdvisory(state, accepted, deps = {}, options = {}) {
         decisionSeq: held.decisionSeq, activityLeaf: held.activityLeaf, money: state.stats.money,
         kitRates: state.stats.kitRates, dangerPrice: state.stats.dangerPrice, wishSections: accepted.baseline,
         wishAdvisory: accepted.saved || null };
-    // A served card is counted and clears no bit: only the decision taken does.
     Situations.decided(state.stats, 'build', { caller: deps.caller || 'card', served: true });
     Object.assign(economy.network, { focus: held.wishFocus, dormant: held.dormantWishes,
         decisionSeq: held.decisionSeq, activityLeaf: held.activityLeaf });
     Object.defineProperty(economy, 'eventProof', { value: () => accepted.eventProof });
     return { economy, decision, advisory: { ...accepted, card: decision } };
 }
-
-// Compare the existing compact economic output, without decoding it or
-// keeping another per-owner snapshot. Input digest, publication clock and
-// validity/held flags are metadata.
 function sameEconomicOutput(before, after) {
-    if (before.data.byteLength > MAX_BYTES || after.data.byteLength > MAX_BYTES) return null;
-    if (before.data.byteLength !== after.data.byteLength || before.counts !== after.counts) return false;
-    const left = new Uint8Array(before.data), right = new Uint8Array(after.data);
-    for (let at = 16; at < left.length; at++) {
-        if (at >= 24 && at < 28) continue;
-        if (left[at] !== right[at]) return false;
-    }
-    return true;
+    return addon.botPopColdEconDecSameEconomicOutput(new Uint8Array(before.data), new Uint8Array(after.data));
 }
-
-// A published card made on exactly this state: the one check of decided().
-// A hot bot's card is current by its post
-// number (nearSeq, checked on arrival), not by updatedAt: the body's row moves
-// on between posts.
 function current(state, entry) {
     return !!entry && !entry.stale && (state?.phase === 'hot' || entry.updatedAt === Number(state?.updatedAt || 0) && echoHolds(state, entry.echo));
 }
-// The held leaf a step's plan carries out, read by the step's projection (BotLifeState.prepareResolve
-// → Situations.detect: its own trip and arrival raise nothing): the worker's economy where the
-// worker projects the step, the plan's card where main applies it (a worker command's
-// precomputedPlan). One reader for both threads; none (a step without a plan): every move is an event.
 function stepLeaf(plan) {
     if (plan?.economy) return plan.economy.network?.activity ?? null;
     return plan?.economyDecision ? compact(plan.economyDecision).activity : null;
 }
-// A far bot's card that replaced one of another decision (its decisionSeq moved, the
-// echo's first field): the new answer is news for its clan (BotClanChat.onDecision). The
-// first card after a restart replaces none and tells nothing; so does the first after a
-// near body's card (the bot left a player's sight): that card was decided on another row,
-// its goal is no earlier goal of the far bot's. Main only.
 function told(state, card, previous) {
     if (state?.phase !== 'cold' || !previous || previous.near || card.echo?.[0] === previous.echo?.[0]) return;
     invoke('GameServer/Bot/AI/BotClanChat').onDecision(state, card, previous);
@@ -727,16 +461,9 @@ class ColdEconomyDecisions {
         this.hits = Diagnostics.active() ? 0 : null;
         this.misses = Diagnostics.active() ? 0 : null;
     }
-
-    // committed: the commit's result. A commit that merged board deals or PK
-    // drops into the bag keeps the worker's updatedAt, but the decision was
-    // made on the bag before them: keep its numbers, but defer its wishes.
-    // Returns the compact card (a near body's view reads the same one).
-    // state: the far bot's row the card was decided on (its clan hears a moved decision).
     accept(characterId, decision, committed = null, state = null) {
         const id = Number(characterId);
         if (!id) return;
-        // One compact: the stale flag's setter copies the buffer it changes.
         const incoming = decision ? compact(decision) : null;
         const bagChanged = !!committed?.settled || !!committed?.pkDrops?.length;
         if (Diagnostics.active() && incoming && Number.isFinite(Number(incoming.updatedAt))) {
@@ -758,24 +485,17 @@ class ColdEconomyDecisions {
         }
         if (incoming && Number.isFinite(Number(incoming.updatedAt))) {
             const card = incoming;
-            // A card made before the round its state's event dirtied (loot,
-            // level) is not served: decided() misses and main reads the
-            // basics view until the next decision point.
             card.stale = bagChanged || buildWoken(state);
             const previous = this.byId.get(id);
             this.byId.set(id, card);
             told(state, card, previous);
-        }
-        else if (this.byId.has(id)) this.byId.get(id).stale = true;
+        } else if (this.byId.has(id)) this.byId.get(id).stale = true;
         return incoming;
     }
-
-    // The worker's decision made on exactly this state, or held for a command.
     decided(state) {
         const diagnostic = Diagnostics.active();
         if (diagnostic) Diagnostics.count('ready_card', 'request');
-        const id = Number(state?.characterId);
-        const decision = this.byId.get(id);
+        const decision = this.byId.get(Number(state?.characterId));
         if (this.matches(state, decision)) {
             if (diagnostic) { this.hits += 1; Diagnostics.count('ready_card', 'hit', decision.held ? 'held_command' : 'same_inputs'); }
             return decision;
@@ -787,48 +507,22 @@ class ColdEconomyDecisions {
         }
         return null;
     }
-
-    // A miss waits for the next worker decision.
-    matches(state, decision) {
-        return !!decision && (decision.held || current(state, decision));
-    }
-    // A near body's decision, taken on its post: held as a far one, marked as of the hot row.
-    acceptNear(characterId, decision) {
-        const card = this.accept(characterId, decision);
-        if (card) card.near = true;
-        return card;
-    }
-    // An observer's read (a status window, the clan's chat, the world observer): the card the
-    // bot holds, current or not (it outlives its row's next publication, a loot or a level,
-    // until the next decision), never counted as a request. Never a permission to act: decided() is.
-    inspect(state) {
-        return this.byId.get(Number(state?.characterId)) || null;
-    }
+    matches(state, decision) { return !!decision && (decision.held || current(state, decision)); }
+    acceptNear(characterId, decision) { const card = this.accept(characterId, decision); if (card) card.near = true; return card; }
+    inspect(state) { return this.byId.get(Number(state?.characterId)) || null; }
     activity(state) { return this.decided(state)?.activity || null; }
-    // state: the far bot's row the command holds the card on (as accept's).
     hold(id, decision, state = null) {
         if (!decision) return;
-        const card = compact(decision);
-        card.held = true;
+        const card = compact(decision); card.held = true;
         const previous = this.byId.get(Number(id));
         this.byId.set(Number(id), card);
         told(state, card, previous);
     }
-    // A held card ends with its command: stale (served no more) unless the command left
-    // the row it was decided on as it was (moved false: a plan that changed nothing).
     release(id, moved = true) { const decision = this.byId.get(Number(id)); if (decision) { decision.held = false; decision.stale ||= moved; } }
-    forget(id) {
-        if (this.byId.delete(Number(id)) && Diagnostics.active()) Diagnostics.count('ready_card', 'eviction', 'owner_release');
-    }
+    forget(id) { if (this.byId.delete(Number(id)) && Diagnostics.active()) Diagnostics.count('ready_card', 'eviction', 'owner_release'); }
     size() { return this.byId.size; }
-    clanNumbers(id) {
-        const entry = this.byId.get(Number(id)), clan = entry?.clan;
-        return clan ? { ...clan, updatedAt: entry.updatedAt } : null;
-    }
-    clear() {
-        if (Diagnostics.active() && this.byId.size) Diagnostics.count('ready_card', 'eviction', 'reset', this.byId.size);
-        this.byId.clear();
-    }
+    clanNumbers(id) { const entry = this.byId.get(Number(id)), clan = entry?.clan; return clan ? { ...clan, updatedAt: entry.updatedAt } : null; }
+    clear() { if (Diagnostics.active() && this.byId.size) Diagnostics.count('ready_card', 'eviction', 'reset', this.byId.size); this.byId.clear(); }
 }
 
 module.exports = { stepLeaf, personalUsefulness, preparedCardWorth, usefulnessVersion, capture, heldFor, heldAtDecisionOf, progressSince, remainingToOrder, materialHunt, ownItem, stateEcho, echoHolds, CompactActivity, ColdEconomyDecisions, economyFor, view, nearView, advisory, restoreAdvisory, readAdvisoryCard, advisoryPublicationHolds, noteDropped, sameEconomicOutput, current, canReuse, refusal, refreshAdvisory, cardWithShot, kindCode, kindFor, compact,

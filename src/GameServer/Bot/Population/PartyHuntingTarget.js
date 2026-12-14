@@ -1,4 +1,5 @@
 const Material = require('./CraftMaterialParty');
+const addon = require('../../../NativeAddon').createRequiredLoader(['botPopHuntTgtPickSpawn'])();
 function activePlanTarget(plan) {
     return plan?.status === 'active' ? Number(plan.next?.npcId || plan.targetNpcId || 0) : 0;
 }
@@ -42,17 +43,14 @@ function competitionNpcId(party, leader, spot, stateOf = cachedState) {
     if (!spot) spot = invoke('GameServer/Bot/Population/SpotProfiles').findById(party?.spotId || leader.spotId);
     const spawns = (spot?.npcEntries || []).filter(e => Number(e.selfId) > 0);
     if (!spawns.length) return planned;
-    if (planned && spawns.some(e => Number(e.selfId) === planned)) return planned;
     const level = Number(leader.level || 1);
     const { MIN_LEVEL_GAP, MAX_LEVEL_ADVANTAGE } = scorer ||= require('../AI/BotTargetScorer');
-    const levelOf = e => Number(e.level ?? spot.avgLevel ?? level);
-    const fitting = spawns.filter(e => levelOf(e) >= level + MIN_LEVEL_GAP && levelOf(e) <= level + MAX_LEVEL_ADVANTAGE);
-    const entries = (fitting.length ? fitting : spawns).sort((a, b) => Number(a.selfId) - Number(b.selfId));
-    let hash = 2166136261;
-    for (const c of `${party?.partyId || leader.characterId}:${spot.id}`) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-    const weight = e => Math.max(1, Number(e.count) || 1);
-    let roll = (hash >>> 0) / 4294967296 * entries.reduce((sum, e) => sum + weight(e), 0);
-    return Number((entries.find(e => (roll -= weight(e)) < 0) || entries.at(-1)).selfId);
+    return addon.botPopHuntTgtPickSpawn(
+        `${party?.partyId || leader.characterId}:${spot.id}`, level, MIN_LEVEL_GAP, MAX_LEVEL_ADVANTAGE, planned,
+        Float64Array.from(spawns, e => Number(e.selfId)),
+        Float64Array.from(spawns, e => Number(e.level ?? spot.avgLevel ?? level)),
+        Float64Array.from(spawns, e => Number(e.count))
+    );
 }
 // The mob a solo hunt prefers on a spot that spawns it (killDraw's preferredNpcId on
 // the worker, the target scan of a hot body): its gear plan's next hunt, else its

@@ -1,5 +1,10 @@
 'use strict';
 
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPopRaidPrioTankScore', 'botPopRaidPrioDamageWindow', 'botPopRaidPrioDamageScore',
+    'botPopRaidPrioBuffBenefit', 'botPopRaidPrioHealerScore', 'botPopRaidPrioTargetScore'
+]);
+const addon = loadNative();
 const Combat = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const Gear = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 const Shots = invoke('GameServer/Inventory/ShotStock');
@@ -14,9 +19,8 @@ const Enchant = invoke('GameServer/Items/C4EnchantRules');
 const Henna = invoke('GameServer/Henna/HennaRules');
 const Capabilities = require('../../Clan/ClanCandidateCapabilities');
 const Healing = require('./RaidHealingEstimate');
-const Minions = require('../../../../data/Npcs/Minions/c4_raid_bosses.json');
 const guardsByBoss = new Map();
-for (const row of Minions) {
+for (const row of require('../../../../data/Npcs/Minions/c4_raid_bosses.json')) {
     const id = Number(row.bossId);
     if (!guardsByBoss.has(id)) guardsByBoss.set(id, []);
     guardsByBoss.get(id).push(row);
@@ -27,12 +31,10 @@ for (const row of Minions) {
 // Admission still hydrates all nine and runs the unchanged native forecast.
 function facts(state, role, timestamp = Date.now()) {
     let armor = 0, weapon, weaponAttack = 0;
-    const armorKinds = [], worn = new Map();
-    const data = invoke('GameServer/DataCache');
+    const armorKinds = [], worn = new Map(), data = invoke('GameServer/DataCache');
     for (const row of Object.values(state.inventory || {})) {
         if (!(row.amount > 0) || !(row.equipped || row.equippedCount > 0)) continue;
-        const item = Items.find(data.items, row.selfId);
-        const slots = Gear.equippedSlotsFor(row, item?.etc?.slot);
+        const item = Items.find(data.items, row.selfId), slots = Gear.equippedSlotsFor(row, item?.etc?.slot);
         const adapter = { ...row, slot: slots[0] ?? item?.etc?.slot, rank: item?.etc?.rank, model: { kind: item?.template?.kind },
             isWeapon: () => String(item?.template?.kind).startsWith('Weapon.') };
         for (const slot of slots) worn.set(slot, item?.template?.kind);
@@ -43,7 +45,7 @@ function facts(state, role, timestamp = Date.now()) {
             weapon = item; weaponAttack = Number(item?.stats?.pAtk || 0) + Enchant.statBonus(adapter, 'pAtk');
         }
     }
-    if (role === 'tank') return { score: armor * Math.max(1, Number(state.vitals?.maxHp) || 0) };
+    if (role === 'tank') return { score: addon.botPopRaidPrioTankScore(armor, Number(state.vitals?.maxHp) || 0) };
     if (role === 'damage') {
         const template = Classes.firstClassRow(data.classTemplates || [], Number(state.stats?.classId || state.classId)) || {};
         const base = { ...template.base, ...template.stats, ...state.stats?.coldCombat?.base };
@@ -63,19 +65,15 @@ function facts(state, role, timestamp = Date.now()) {
         }
         // Allow for party haste while ranking the wallet's shot duration.
         const speed = F.calcAtkSpd(Number(base.dex || 20), Number(weapon?.stats?.atkSpd || 300)) * speedMul * 1.5;
-        const cycle = F.normalAttackMs(speed, { bow: weapon?.template?.kind === 'Weapon.Bow',
-            reuseDelay: weapon?.stats?.reuseDelay || 1500 });
         const shot = Shots.planForState(state);
         const stock = Number(state.inventory?.[shot.selfId]?.amount || 0) + Shots.beginnerAmount(state, shot);
-        const required = Math.ceil(720 * 1000 / cycle * Math.max(1, shot.perAction) * 1.3);
-        const missing = Math.max(0, required - stock);
-        const purchasable = missing ? Supply.quote(state, shot.selfId, missing, { timestamp, money: Supply.cash(state) })?.units || 0 : 0;
-        const seconds = (stock + purchasable) * cycle / (1000 * Math.max(1, shot.perAction) * 1.3);
+        const win = addon.botPopRaidPrioDamageWindow(Number(speed), Boolean(weapon?.template?.kind === 'Weapon.Bow'),
+            Number(weapon?.stats?.reuseDelay || 1500), stock, Number(shot.perAction));
+        const purchasable = win.missing ? Supply.quote(state, shot.selfId, win.missing, { timestamp, money: Supply.cash(state) })?.units || 0 : 0;
         const attack = F.calcPAtk(Number(state.level), Number(base.str || 20), weaponAttack) * attackMul + attackAdd;
         // No shot stock still leaves real weapon damage; it must not collapse
         // every otherwise different DD to the same zero ordering hint.
-        return { score: attack * 1000 / cycle
-            * (.5 + .5 * Math.min(1, seconds / 720)) };
+        return { score: addon.botPopRaidPrioDamageScore(Number(attack), win.cycle, stock, Number(purchasable), Number(shot.perAction)) };
     }
     const buffs = new Map();
     let efficiency = 0;
@@ -84,16 +82,14 @@ function facts(state, role, timestamp = Date.now()) {
         efficiency = Math.max(efficiency, Healing.efficiency(skill, Math.max(0, Number(state.vitals?.maxHp) || 0)));
         const semantic = Rules.resolveCached(skill), stats = semantic?.stats || {};
         if (!Capabilities.mainBuffSkill(skill)) continue;
-        const benefit = ['pAtkMul', 'pDefMul', 'maxHpMul', 'pAtkSpdMul'].reduce((sum, key) =>
-            sum + Math.max(0, Number(stats[key] || 1) - 1) * 4, 0)
-            + Math.max(0, Number(stats.pCritDamageMul || 1) - 1)
-            + Math.max(0, Number(stats.pCritRateMul || 1) - 1)
-            + Math.max(0, Number(stats.pCritRateAdd || 0)) / 100;
+        const benefit = addon.botPopRaidPrioBuffBenefit(Number(stats.pAtkMul || 1), Number(stats.pDefMul || 1),
+            Number(stats.maxHpMul || 1), Number(stats.pAtkSpdMul || 1), Number(stats.pCritDamageMul || 1),
+            Number(stats.pCritRateMul || 1), Number(stats.pCritRateAdd || 0));
         if (!benefit) continue;
         const family = Buffs.family(semantic.effect, semantic.stackFamily);
         buffs.set(family, Math.max(buffs.get(family) || 0, benefit));
     }
-    return { score: efficiency * Math.max(0, Number(state.vitals?.maxMp) || 0) / 5000, buffs };
+    return { score: addon.botPopRaidPrioHealerScore(Number(efficiency), Number(state.vitals?.maxMp) || 0), buffs };
 }
 
 // Two linear scans favour complementary learned buffs over two copies of
@@ -124,8 +120,7 @@ function targetScore(spot) {
     const templates = invoke('GameServer/DataCache').npcs;
     const npc = Items.find(templates, spot.raidBossTemplateId);
     if (!npc) return Infinity;
-    const p = Combat.npcCombatStats(npc);
-    let durability = p.maxHp * p.pDef, pressure = p.pAtk * p.atkSpd;
+    const guards = [];
     // Cheap template-only hint: work to clear the encounter times its opening
     // attack pressure. Use the same maximum guard counts as admission. Exact
     // weapon matchups, regeneration and respawning waves stay in the forecast.
@@ -134,11 +129,9 @@ function targetScore(spot) {
         if (!count) continue;
         const guard = Items.find(templates, row.minionId);
         if (!guard) return Infinity;
-        const g = Combat.npcCombatStats(guard);
-        durability += g.maxHp * g.pDef * count;
-        pressure += g.pAtk * g.atkSpd * count;
+        guards.push({ ...Combat.npcCombatStats(guard), count });
     }
-    return durability * pressure;
+    return addon.botPopRaidPrioTargetScore(Combat.npcCombatStats(npc), guards);
 }
 
 module.exports = { facts, supportPair, targetScore };

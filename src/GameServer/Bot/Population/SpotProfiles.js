@@ -6,37 +6,24 @@ const BotLifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const SpotRiskPolicy = invoke('GameServer/Bot/Population/SpotRiskPolicy');
 const SpotSearch = invoke('GameServer/Bot/AI/SpotSearch');
 const { huntersOn } = require('./SpotOccupancyIndex');
-
-function rewardForLevel(level) {
-    const value = Math.max(1, Number(level || 1));
-    return {
-        exp: Math.round(value * 13),
-        sp: Math.round(value * 2.2),
-        adenaMin: Math.round(value * 2),
-        adenaMax: Math.round(value * 7)
-    };
-}
-
-function combatForLevel(level) {
-    const value = Math.max(1, Number(level || 1));
-    return {
-        hp: Math.round(60 + value * 42),
-        damage: Math.round(4 + value * 2.8),
-        hitDelayMs: 1600
-    };
-}
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'botPopSpotProfMetrics',
+    'botPopSpotProfEconomicHuntFits'
+]);
+const addon = loadNative();
 
 function profileFromSpot(spot) {
-    const avgLevel = Math.max(1, Math.round(spot.avgLevel || spot.minLevel || 1));
-
+    const m = addon.botPopSpotProfMetrics(
+        Number(spot.minLevel),
+        Number(spot.avgLevel),
+        Number(spot.density),
+        Number(spot.spawnArea),
+        Number(spot.capacity),
+        Number(spot.localUntilLevel)
+    );
     return {
-        id: spot.id,
-        name: spot.name,
-        center: { ...spot.center },
-        minLevel: spot.minLevel,
-        maxLevel: spot.maxLevel,
-        avgLevel,
-        density: spot.density,
+        id: spot.id, name: spot.name, center: { ...spot.center },
+        minLevel: spot.minLevel, maxLevel: spot.maxLevel, avgLevel: m.avgLevel, density: spot.density,
         npcNames: [...(spot.npcNames || [])],
         npcSelfIds: [...(spot.npcSelfIds || [])],
         npcEntries: (spot.npcEntries || []).map((entry) => ({ ...entry })),
@@ -44,19 +31,19 @@ function profileFromSpot(spot) {
         levelCounts: { ...(spot.levelCounts || {}) },
         dominantLevels: (spot.dominantLevels || []).map((entry) => ({ ...entry })),
         area: spot.area ? { ...spot.area } : null,
-        spawnArea: Number(spot.spawnArea) || null,
+        spawnArea: m.spawnArea ?? null,
         // The cell pieces the spot covers (SpotIndex.piecesOf).
         floor: spot.floor ? { ...spot.floor } : null,
         joins: spot.joins ? spot.joins.map((piece) => ({ ...piece })) : null,
         tags: [...(spot.tags || [])],
         tagsAuthoritative: spot.tagsAuthoritative === true,
-        capacity: Number(spot.capacity || 0) || null,
+        capacity: m.capacity ?? null,
         localStarterRegions: [...(spot.localStarterRegions || [])],
-        localUntilLevel: Number(spot.localUntilLevel || 0) || null,
+        localUntilLevel: m.localUntilLevel ?? null,
         route: spot.route || null,
-        rewards: rewardForLevel(avgLevel),
-        mob: combatForLevel(avgLevel),
-        risk: Math.max(0, avgLevel - spot.minLevel) + Math.max(0, 5 - Math.min(5, spot.density))
+        rewards: m.rewards,
+        mob: m.mob,
+        risk: m.risk
     };
 }
 
@@ -87,33 +74,22 @@ const spotsNearLevelByCatalog = new WeakMap();
 // catalogue releases its lists. No bot, state or matchup is retained here.
 const lowerSpotsByCatalog = new WeakMap();
 
-function lowerSpots(profiles, targetLevel) {
-    let byLevel = lowerSpotsByCatalog.get(profiles);
-    if (!byLevel) lowerSpotsByCatalog.set(profiles, byLevel = new Map());
+function cachedLevelWindow(cache, profiles, targetLevel, maxEntries, match) {
+    let byLevel = cache.get(profiles);
+    if (!byLevel) cache.set(profiles, byLevel = new Map());
     let spots = byLevel.get(targetLevel);
     if (!spots) {
-        // Below the near window by the same level mix (spotsNearLevel).
-        spots = profiles.filter(profile => profile.raidBoss !== true && SpotService.levelMix(profile).high < targetLevel - 4);
+        spots = profiles.filter((profile) => profile.raidBoss !== true && match(SpotService.levelMix(profile)));
         byLevel.set(targetLevel, spots);
-        if (byLevel.size > 80) byLevel.delete(byLevel.keys().next().value);
+        if (maxEntries && byLevel.size > maxEntries) byLevel.delete(byLevel.keys().next().value);
     }
     return spots;
 }
 
-function spotsNearLevel(profiles, targetLevel) {
-    let byLevel = spotsNearLevelByCatalog.get(profiles);
-    if (!byLevel) spotsNearLevelByCatalog.set(profiles, byLevel = new Map());
-    let spots = byLevel.get(targetLevel);
-    if (!spots) {
-        spots = profiles.filter((profile) => {
-            if (profile.raidBoss === true) return false;
-            const mix = SpotService.levelMix(profile);
-            return mix.low <= targetLevel + 4 && mix.high >= targetLevel - 4;
-        });
-        byLevel.set(targetLevel, spots);
-    }
-    return spots;
-}
+const lowerSpots = (profiles, targetLevel) => cachedLevelWindow(
+    lowerSpotsByCatalog, profiles, targetLevel, 80, (mix) => mix.high < targetLevel - 4);
+const spotsNearLevel = (profiles, targetLevel) => cachedLevelWindow(
+    spotsNearLevelByCatalog, profiles, targetLevel, 0, (mix) => mix.low <= targetLevel + 4 && mix.high >= targetLevel - 4);
 
 // The occupancy index of this thread: main's world index; a cold worker
 // registers its kernel's once at its start (ColdSimulationWorker.startKernel),
@@ -194,7 +170,7 @@ const SpotProfiles = {
                 && (!currentSpot || !Number.isFinite(Number(planned.minLevel)) || !Number.isFinite(Number(planned.maxLevel))
                     || SpotService.isSuitable(planned, targetLevel, options)
                     || invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').economicHunt(state)
-                        && Number(planned.avgLevel || planned.minLevel || 1) - state.level >= -15);
+                        && addon.botPopSpotProfEconomicHuntFits(Number(planned.avgLevel), Number(planned.minLevel), Number(state.level)));
             // A gear objective may have several valid drop sources: the first allowed one, else the persisted route.
             const source = GearAcquisitionPlanner.bestSourceForPlan(state, plan, profiles,
                 { excludedSpotIds, timestamp, mode, matchupProfiles: routeOptions.matchupProfiles,

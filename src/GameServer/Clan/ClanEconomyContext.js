@@ -7,13 +7,22 @@ const Rules = require('./ClanRules');
 const Contributions = invoke('GameServer/Clan/ClanContributionPolicy');
 const WishProviders = require('../Bot/Economy/WishProviders');
 const Packet = require('../Bot/Economy/StatsPacket');
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'botPopClanEconTreasury', 'botPopClanEconRestFraction', 'botPopClanEconEvaluateHalls',
+    'botPopClanEconBudgetFor', 'botPopClanEconHallBid'
+]);
+const addon = loadNative();
 const engine = new WishNetwork();
 const positive = value => Math.max(0, Number(value) || 0);
 const trait = (persona, name) => Math.max(0, Math.min(1, Number(persona?.traits?.[name] ?? 0.5)));
 
 function treasury(rows = []) {
-    return rows.filter(row => Number(row.selfId) === 57)
-        .reduce((sum, row) => sum + Math.max(0, positive(row.amount) - positive(row.reservedAmount)), 0);
+    if (!rows.length) return 0;
+    return addon.botPopClanEconTreasury(
+        Float64Array.from(rows, row => Number(row?.selfId)),
+        Float64Array.from(rows, row => Number(row?.amount)),
+        Float64Array.from(rows, row => Number(row?.reservedAmount))
+    );
 }
 
 // Each member supplies its own visible wishes and hour, evaluated by the same
@@ -24,14 +33,12 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
     const Strategy = require('./ClanStrategyPolicy');
     const strategy = Strategy.active(clan);
     const leaderIndex = members.findIndex(member => Number(member.characterId ?? member.id) === Number(clan.leaderId ?? clan.state?.leaderId));
-    const leader = memberContexts[Math.max(0, leaderIndex)];
-    const persona = leader?.persona || members[Math.max(0, leaderIndex)]?.persona || {};
+    const persona = memberContexts[Math.max(0, leaderIndex)]?.persona || members[Math.max(0, leaderIndex)]?.persona || {};
     const mean = values => values.length ? values.reduce((sum, value) => sum + positive(value), 0) / values.length : 0;
     const horizons = memberContexts.map(context => positive(context.clanHorizon));
     const horizon = Math.max(1, mean(horizons));
-    const memberHours = memberContexts.reduce((sum, context) => sum + positive(context.hunt?.perHour), 0);
-    const duesRate = Contributions.duesRate(memberContexts.map(context => context.persona?.traits || {}));
-    const income = memberHours * duesRate;
+    const income = memberContexts.reduce((sum, context) => sum + positive(context.hunt?.perHour), 0)
+        * Contributions.duesRate(memberContexts.map(context => context.persona?.traits || {}));
     const wallet = treasury(warehouse);
     const owned = halls.find(hall => Number(hall.ownerId) === Number(clan.id));
     const reserve = owned ? HallPolicy.reserve(owned, owned.functions || {}) : 0;
@@ -44,8 +51,7 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
             && positive(row.amount) > positive(row.reservedAmount));
         if (!held) nodes.push({ key: `clan-level:${level + 1}`, need: 'status', object: { kind: 'level', level: level + 1, itemId: requirement.itemId || 0 },
             valueHours: horizon * Math.max(1, Rules.memberLimit(level + 1) - Rules.memberLimit(level)) * trait(persona, 'ambition'),
-            paths: [{ kind: 'market', activity: 'clan_level', price,
-                available: level <= 1 || !!proofOffer }] });
+            paths: [{ kind: 'market', activity: 'clan_level', price, available: level <= 1 || !!proofOffer }] });
     }
     for (const entry of equipment) {
         const memberIndex = members.findIndex(member => Number(member.characterId ?? member.id) === Number(entry.memberId));
@@ -62,8 +68,7 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
                 costHours: positive(entry.costHours), available: entry.plan?.status !== 'blocked' }] });
     }
     if (owned) {
-        const wanted = HallPolicy.desired(owned, members);
-        const installed = owned.functions || {};
+        const wanted = HallPolicy.desired(owned, members), installed = owned.functions || {};
         const next = Object.entries(wanted).find(([kind, amount]) => positive(installed[kind]) < amount);
         if (next) {
             const activation = Math.max(0, HallPolicy.fee(owned, ...next) - (HallPolicy.fee(owned, next[0], positive(installed[next[0]])) || 0));
@@ -75,40 +80,27 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
         }
     }
     const hallValues = new Map();
-    const memberTowns = !owned && level >= 2 ? members.map(HallPolicy.memberTown) : [];
-    if (!owned && level >= 2) for (const hall of halls) {
-        if (Number(hall.ownerId)) continue;
+    const openHalls = !owned && level >= 2 ? halls.filter(h => !Number(h.ownerId)).map(hall => {
         const upgrades = HallPolicy.desired(hall, members);
-        const hallTown = String(hall.town || '').toLowerCase();
-        // Recovery shortens the members' existing rest, while a residence is
-        // public status for the leader. Rent is a cost, not extra usefulness.
-        const recovery = memberContexts.reduce((sum, context, index) => {
-            const rest = Math.max(0, Math.min(1, Number(context.hunt?.restFraction || 0)));
-            const recoveryGain = Math.max(positive(upgrades.hp) / (100 + positive(upgrades.hp)),
-                positive(upgrades.mp) / (100 + positive(upgrades.mp)));
-            const local = Boolean(hallTown) && memberTowns[index] === hallTown;
-            return sum + (horizons[index] || 0) * rest * recoveryGain * (local ? 1 : 0);
-        }, 0);
-        const value = recovery + horizon * members.length * trait(persona, 'ambition') * positive(hall.grade) / 3;
-        const maintenance = HallPolicy.reserve(hall, upgrades);
-        hallValues.set(Number(hall.id), { valueHours: value, maintenance });
-        nodes.push({ key: `clan-hall:${hall.id}`, need: 'status', object: { kind: 'hall', hallId: Number(hall.id) },
-            valueHours: value, paths: [{ kind: 'auction', activity: 'clan_hall', price: positive(hall.minimumBid) + maintenance }] });
-    }
-    // One hall alternative enters the purse; competing lots are not separate
-    // promises to buy several residences. The native bid still checks funds.
-    const hallNodes = nodes.filter(node => node.object.kind === 'hall').sort((a, b) => {
-        const aScore = a.valueHours / Math.max(1, a.paths[0].price);
-        const bScore = b.valueHours / Math.max(1, b.paths[0].price);
-        const diff = bScore - aScore;
-        if (Math.abs(diff) > 1e-12 * Math.max(aScore, bScore)) return diff;
-        return a.paths[0].price - b.paths[0].price
-            || HallPolicy.lotTieBreak(clan.id, a.object.hallId) - HallPolicy.lotTieBreak(clan.id, b.object.hallId)
-            || a.object.hallId - b.object.hallId;
-    });
-    const chosenHall = strategy?.objective === 'clan_hall'
-        ? hallNodes.find(node => Number(node.object.hallId) === Number(strategy.target.hallId)) : hallNodes[0];
-    const selected = nodes.filter(node => node.object.kind !== 'hall').sort((a, b) => b.valueHours / Math.max(1, b.paths[0].price)
+        return { hallId: Number(hall.id), ownerId: 0, town: String(hall.town || '').toLowerCase(),
+            grade: Number(hall.grade), minimumBid: Number(hall.minimumBid),
+            upgradeHp: Number(upgrades.hp || 0), upgradeMp: Number(upgrades.mp || 0),
+            maintenance: Number(HallPolicy.reserve(hall, upgrades)) };
+    }) : [];
+    const hallEval = openHalls.length ? addon.botPopClanEconEvaluateHalls({
+        clanId: Number(clan.id), horizon: Number(horizon), memberCount: members.length >>> 0,
+        ambition: persona?.traits?.ambition == null ? undefined : Number(persona.traits.ambition),
+        strategyHallId: strategy?.objective === 'clan_hall' ? Number(strategy.target.hallId) : undefined,
+        memberHorizons: Float64Array.from(horizons),
+        memberRestFractions: Float64Array.from(memberContexts, c => Number(c.hunt?.restFraction || 0)),
+        memberTowns: members.map(HallPolicy.memberTown), halls: openHalls
+    }) : null;
+    if (hallEval) for (const h of hallEval.halls) hallValues.set(h.hallId, { valueHours: h.valueHours, maintenance: h.maintenance });
+    const chosenMeta = hallEval?.chosenHallId != null ? hallEval.halls.find(h => h.hallId === hallEval.chosenHallId) : null;
+    const chosenHall = chosenMeta ? { key: `clan-hall:${chosenMeta.hallId}`, need: 'status',
+        object: { kind: 'hall', hallId: chosenMeta.hallId }, valueHours: chosenMeta.valueHours,
+        paths: [{ kind: 'auction', activity: 'clan_hall', price: chosenMeta.price }] } : null;
+    const selected = nodes.sort((a, b) => b.valueHours / Math.max(1, b.paths[0].price)
         - a.valueHours / Math.max(1, a.paths[0].price) || a.key.localeCompare(b.key)).slice(0, chosenHall ? 11 : 12);
     if (chosenHall) selected.push(chosenHall);
     const eligible = selected.filter(node => Strategy.spendingAllowed(clan, node.object.kind)
@@ -121,49 +113,41 @@ function build(clan, { warehouse = [], memberContexts = [], equipment = [], hall
         playedHours: mean(members.map(member => member.stats?.playedHours)),
         previous: clan.state?.goal?.economy || { focus: clan.state?.wishFocus, dormant: clan.state?.dormantWishes },
         moneyPaths: income > 0 ? [{ kind: 'dues', activity: 'clan_dues', incomePerHour: income }] : [] });
-    function budgetFor(kind, id, memberId) {
-        let left = Math.max(0, wallet - reserve);
-        for (const wish of network.queue) {
-            // An unsupported wish holds no money and blocks none.
-            const fundable = fundableWish(wish);
-            if (wish.object.kind === kind && (id === undefined || Number(wish.object.itemId ?? wish.object.hallId) === Number(id))
-                && (memberId === undefined || Number(wish.object.memberId) === Number(memberId))) return fundable ? left : 0;
-            if (!fundable) continue;
-            if (!wish.funded) return 0;
-            left -= wish.price;
-        }
-        return 0;
-    }
-    function hallBid(hall) {
-        const key = `clan-hall:${hall.id}`;
-        const wish = network.queue.find(row => row.key === key);
+    const packedQueue = network.queue.map(w => ({
+        key: String(w.key), kind: String(w.object.kind),
+        targetId: Number(w.object.itemId ?? w.object.hallId), memberId: Number(w.object.memberId),
+        fundable: Boolean(fundableWish(w)), funded: Boolean(w.funded),
+        price: Number(w.price), valueHours: Number(w.valueHours)
+    }));
+    const budgetFor = (kind, id, memberId) => addon.botPopClanEconBudgetFor(
+        packedQueue, Number(wallet), Number(reserve), String(kind),
+        id === undefined ? undefined : Number(id), memberId === undefined ? undefined : Number(memberId)
+    );
+    const hallBid = hall => {
         const value = hallValues.get(Number(hall.id));
-        if (!wish || !value) return 0;
-        const purse = Math.max(0, budgetFor('hall', hall.id) - value.maintenance);
-        const worth = network.moneyPrice > 0 ? wish.valueHours / network.moneyPrice : purse;
-        return Math.max(0, Math.floor(Math.min(purse, worth)));
-    }
+        return value ? addon.botPopClanEconHallBid(
+            packedQueue, Number(wallet), Number(reserve), Number(network.moneyPrice),
+            Number(hall.id), `clan-hall:${hall.id}`, Number(value.maintenance)
+        ) : 0;
+    };
     return { actorKey: `clan:${clan.id}`, inputKey, wallet, reserve, incomePerHour: income, network,
         focusObject: eligible.find(node => node.key === network.focus?.[0])?.object || null,
         moneyPrice: network.moneyPrice, hourAdena: network.hourAdena, persona, budgetFor, hallBid,
-        preferredHall: hallNodes[0] ? halls.find(hall => Number(hall.id) === hallNodes[0].object.hallId) || null : null,
+        preferredHall: hallEval?.preferredHallId != null ? halls.find(hall => Number(hall.id) === hallEval.preferredHallId) || null : null,
         hall: chosenHall && Strategy.spendingAllowed(clan, 'hall') ? halls.find(hall => Number(hall.id) === chosenHall.object.hallId) : null,
         statsPacket: { wishFocus: network.focus, dormantWishes: network.dormant } };
 }
 
 function memberRestFraction(member) {
     const Table = invoke('GameServer/Bot/AI/SpotValueTable');
-    const role = Table.roleFor(member);
-    const level = Math.max(1, Number(member.level) || 1);
-    const shots = member.stats?.earning?.shots !== false;
-    const spotId = member.stats?.earning?.spotId || member.spotId;
+    const role = Table.roleFor(member), level = Math.max(1, Number(member.level) || 1);
+    const shots = member.stats?.earning?.shots !== false, spotId = member.stats?.earning?.spotId || member.spotId;
     let row = spotId ? Table.cycle(spotId, role, level, shots) : null;
     if (!row) {
         const fallbackSpot = Table.best(role, level, shots, 'exp')?.spotId;
         if (fallbackSpot) row = Table.cycle(fallbackSpot, role, level, shots);
     }
-    const total = positive(row?.fight) + positive(row?.rest);
-    return total > 0 ? Math.max(0, Math.min(1, positive(row.rest) / total)) : 0;
+    return row ? addon.botPopClanEconRestFraction(Number(row.fight || 0), Number(row.rest || 0)) : 0;
 }
 
 function forClan(clan, inputs = {}) {

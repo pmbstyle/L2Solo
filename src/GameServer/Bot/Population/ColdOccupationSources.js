@@ -12,9 +12,16 @@ const { personalOfferAllowed } = require('./PartyAdmission');
 const Price = require('../Economy/PriceDecision');
 const OfferQuery = require('../Economy/OfferQuery');
 const ShotSalePolicy = require('../Economy/ProductionSalePolicy');
+const EconomicTrip = require('../Economy/EconomicTrip');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPopOccSrcValidatePrepare', 'botPopOccSrcCraftLabour', 'botPopOccSrcIsUnknownClanCraft',
+    'botPopOccSrcTripCost', 'botPopOccSrcStockAfterTarget', 'botPopOccSrcExitStockSummary',
+    'botPopOccSrcMoneyForTown', 'botPopOccSrcOtherTowns', 'botPopOccSrcFinalizeExitValue'
+])();
 const { QUOTE_DEPTH } = Price;
+const { regionalTown, details: tripDetails } = EconomicTrip;
 const EMPTY = Object.freeze([]);
-let npcOfferView, mpRates, townByName, townOrdinal, gearByRank;
+let npcOfferView, mpRates, townByName, townOrdinal, gearByRank, ShotTradeDemandMod = null;
 const npcOffersFor = id => npcOfferView?.offersFor(id) || EMPTY;
 
 function initialise() {
@@ -33,15 +40,15 @@ function initialise() {
     require('../../Knowledge/RecoveryCatalog').seatedMpRates(Data.classTemplates, Rest, mpRates);
 }
 
-// What a build holds back is the owner's reading, the one the act and the
-// commit read.
+// What a build holds back is the owner's reading, the one the act and the commit read.
 function* reservations(state) {
     const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
     const plan = Disposition.equipmentInputPlan(state);
-    // ARCH-NOTE: accepted clan/provider allocations belong to their existing
-    // owner. Missing immutable allocation adapter makes this forecast unknown.
-    if (['active', 'component_ready', 'ready_to_craft'].includes(plan?.status) && plan.strategy === 'craft'
-        && plan.clanGoal?.clanId && plan.recipeId) return null;
+    // ARCH-NOTE: accepted clan/provider allocations belong to their existing owner.
+    if (addon.botPopOccSrcIsUnknownClanCraft(
+        typeof plan?.status === 'string' ? plan.status : undefined,
+        typeof plan?.strategy === 'string' ? plan.strategy : undefined,
+        plan?.clanGoal?.clanId ? 1 : 0, plan?.recipeId ? 1 : 0)) return null;
     yield 'ingredient';
     return Disposition.reservedEquipmentAmounts(state);
 }
@@ -65,18 +72,14 @@ function canSell(state, lines) {
     };
 }
 
-const EconomicTrip = require('../Economy/EconomicTrip');
-const { regionalTown, details: tripDetails } = EconomicTrip;
-let ShotTradeDemandMod = null;
 function recipeIndex(board) {
     initialise();
     return invoke('GameServer/Bot/Economy/RecipeProductionIndex').forBoard(board, {
         standingDemand: recipe => !!(ShotTradeDemandMod ||= require('../Economy/ShotTradeDemand')).forecast(recipe.productId) });
 }
 
-// One value of an owned item for the wish and the producer:
-// what the bot gets selling one unit now. NPC buyback, the top
-// QUOTE_DEPTH board bids of others (a bot sells to no fixed buyer).
+// One value of an owned item for the wish and the producer: what the bot gets selling
+// one unit now. NPC buyback, the top QUOTE_DEPTH board bids of others.
 function* exitValue(state, id, board = null) {
     initialise();
     const item = ItemIndex.find(Data.items, Number(id));
@@ -87,7 +90,7 @@ function* exitValue(state, id, board = null) {
         if (Number(line.ownerId) === Number(state.characterId)) { yield 'quote'; continue; }
         value = Math.max(value, Number(line.price || 0)); yield 'quote';
     }
-    return Number.isFinite(value) ? Math.max(0, value) : NaN;
+    return addon.botPopOccSrcFinalizeExitValue(Number(value));
 }
 
 // Seated MP recovery per hour, one reader for the wish and the producer.
@@ -96,21 +99,16 @@ function mpPerHour(state) {
     return mpRates.get(Number(state.stats?.classId ?? state.classId))?.[Number(state.level)];
 }
 
-// The native craft executor's facts, one reader for the wish and the
-// producer: a hot bot crafts one batch per command; a cold command is bound
-// by the MP cap the executor's vitals carry (the combat profile only when
-// none is stored); seated recovery prices the labour.
+// The native craft executor's facts, one reader for the wish and the producer.
 function craftLabour(state, timestamp = Date.now(), profile = null) {
-    if (state.phase === 'hot') return { executor: 'hot', mpCapacity: Infinity, mpPerHour: mpPerHour(state) };
-    const stored = Number(state.vitals?.maxMp);
-    const mpCapacity = stored > 0 ? stored : Number((profile ? profile()
+    const isHot = state.phase === 'hot', stored = Number(state.vitals?.maxMp);
+    const profMp = isHot || stored > 0 ? 0 : Number((profile ? profile()
         : invoke('GameServer/Bot/Population/ColdCombatProfile').profileFor(state, timestamp))?.maxMp);
-    return { executor: 'cold', mpCapacity, mpPerHour: mpPerHour(state) };
+    const rate = mpPerHour(state);
+    const out = addon.botPopOccSrcCraftLabour(isHot, stored, profMp, Number(rate ?? 0));
+    return rate === undefined && !isHot ? { ...out, mpPerHour: undefined } : out;
 }
 
-// A bot with no plan hunts on and shops nothing: each reason says so once per
-// thread, with the first bot it met, for the live log; told (prepare's onNoPlan): the
-// asker that counts its own unknown answer by the reason.
 const noPlanSeen = new Set();
 function noPlan(reason, state, told = null) {
     told?.(reason);
@@ -124,10 +122,9 @@ function noPlan(reason, state, told = null) {
 function* prepare(state, { board, timestamp, read = () => {}, readScope = () => {}, stock = null, economy = null,
     routeRows = null, routeKey = null, targetRecipe = null, onNoPlan = null } = {}) {
     const packet = state.stats?.money;
-    if (!board) return noPlan('no_board', state, onNoPlan);
-    if (!Packet.hasMoney(packet)) return noPlan('no_money_packet', state, onNoPlan);
-    if (!(Packet.hourAdena(packet) > 0)) return noPlan('no_hour_value', state, onNoPlan);
-    if (!(Packet.moneyPrice(packet) > 0)) return noPlan('no_money_price', state, onNoPlan);
+    const reason = addon.botPopOccSrcValidatePrepare(Boolean(board), Boolean(Packet.hasMoney(packet)),
+        Number(Packet.hourAdena(packet)), Number(Packet.moneyPrice(packet)));
+    if (reason != null) return noPlan(reason, state, onNoPlan);
     const admission = targetRecipe ? null : recipeIndex(board);
     const craftLevel = invoke('GameServer/Bot/Economy/CraftShopService').craftLevelFor(state);
     if (admission) readScope(admission.scopeFor(craftLevel));
@@ -137,13 +134,13 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
         ...(targetRecipe.materials || []).map(row => Number(row.selfId))]) : null;
     const ownStock = new Map(), routes = [];
     const key = EconomicTrip.key(state);
-    const directRows = routeKey === key && Array.isArray(routeRows) && routeRows.length === EconomicTrip.towns.length
-        ? routeRows : null;
+    const directRows = routeKey === key && Array.isArray(routeRows) && routeRows.length === EconomicTrip.towns.length ? routeRows : null;
     const readyRows = directRows || (economy?.routeKey === key ? economy.routeRows : null);
     const readyTrip = Array.isArray(readyRows) && readyRows.length === EconomicTrip.towns.length
         ? EconomicTrip.preparedReader(readyRows, { hourAdena: Number(Packet.hourAdena(packet)) }) : null;
-    const context = { timestamp, state, insideContext: true, hourAdena: Number(Packet.hourAdena(packet)), moneyPrice: Number(Packet.moneyPrice(packet)),
-        refillReserve: Number(Packet.refillReserve(packet)), ...craftLabour(state, timestamp),
+    const context = { timestamp, state, insideContext: true, hourAdena: Number(Packet.hourAdena(packet)),
+        moneyPrice: Number(Packet.moneyPrice(packet)), refillReserve: Number(Packet.refillReserve(packet)),
+        ...craftLabour(state, timestamp),
         independentPrice: id => ownStock.get(Number(id))?.unitValue ?? NaN, worth: id => ownStock.get(Number(id))?.unitValue ?? NaN };
     const ensureTrip = function* (town) {
         const index = townOrdinal.get(town);
@@ -152,20 +149,19 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
         return routes[index];
     };
     const trip = town => {
-        const row = routes[townOrdinal.get(town)];
-        return row?.known ? row.hours * context.hourAdena + row.fees : Infinity;
+        const r = routes[townOrdinal.get(town)];
+        return addon.botPopOccSrcTripCost(Boolean(r?.known), Number(r?.hours), Number(r?.fees), context.hourAdena);
     };
     trip.details = town => routes[townOrdinal.get(town)] || { known: false, hours: NaN, fees: NaN };
     context.trip = trip;
-    for (const key in state.inventory || {}) {
-        const id = Number(state.inventory[key].selfId || key);
+    for (const invKey in state.inventory || {}) {
+        const id = Number(state.inventory[invKey].selfId || invKey);
         if (targetItems && !targetItems.has(id)) { yield 'stock'; continue; }
         read(id);
         const value = yield* exitValue(state, id, board);
-        let amount = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(state, state.inventory[key], reserved);
-        if (Number(stock?.itemId) === id) amount = Math.max(0, amount - Math.min(amount,
-            Math.max(0, Number(stock.target || 0))));
-        ownStock.set(id, { count: amount, unitValue: value }); yield 'stock';
+        const free = invoke('GameServer/Bot/Economy/WealthCraftDecision').freeAmount(state, state.inventory[invKey], reserved);
+        ownStock.set(id, { count: addon.botPopOccSrcStockAfterTarget(Number(free), Number(stock?.itemId), id, Number(stock?.target || 0)), unitValue: value });
+        yield 'stock';
     }
     const prepareExits = function* (owner, recipe) {
         const result = []; read(recipe.productId);
@@ -173,8 +169,8 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
             if (Number(line.ownerId) === Number(owner.characterId) || Number(line.enchant || 0)
                 || !personalOfferAllowed(line, owner)) { yield 'quote'; continue; }
             const details = yield* ensureTrip(line.town);
-            result.push({ type: 'afk', conditional: line.custodyPolicy === 1, offer: line, price: Number(line.price), count: Number(line.count), town: line.town,
-                trip: trip(line.town), tripDetails: details, repeatable: false });
+            result.push({ type: 'afk', conditional: line.custodyPolicy === 1, offer: line, price: Number(line.price),
+                count: Number(line.count), town: line.town, trip: trip(line.town), tripDetails: details, repeatable: false });
             yield 'quote';
         }
         for (const exit of result) {
@@ -188,66 +184,50 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
             yield 'exit';
         }
         const own = ownStock.get(Number(recipe.productId));
-        result.push(...yield* ShotSalePolicy.exits(state, recipe, { board, timestamp,
-            trip, prepareTrip: ensureTrip, npcOffersFor, read,
-            reserve: Number(stock?.itemId) === Number(recipe.productId)
-                ? Math.max(0, Number(stock.target || 0) - Number(state.inventory?.[recipe.productId]?.amount || 0)
-                    - Number(state.acceptedIncoming?.[recipe.productId] || 0)) : 0,
-            existing: Number(own?.count || 0) + Number(state.acceptedIncoming?.[recipe.productId] || 0)
-                + (board.ownerLines(state.characterId) || []).filter(line => line.storeType === 1
-                    && line.custodyPolicy !== 1 && line.selfId === Number(recipe.productId)).reduce((sum, line) => sum + line.count, 0) }));
+        const { reserve, existing } = addon.botPopOccSrcExitStockSummary(
+            Number(stock?.itemId), Number(recipe.productId), Number(stock?.target || 0),
+            Number(state.inventory?.[recipe.productId]?.amount || 0), Number(state.acceptedIncoming?.[recipe.productId] || 0),
+            Number(own?.count || 0), (board.ownerLines(state.characterId) || []).map(l => ({
+                storeType: Number(l.storeType), custodyPolicy: Number(l.custodyPolicy), selfId: Number(l.selfId), count: Number(l.count) }))
+        );
+        result.push(...yield* ShotSalePolicy.exits(state, recipe, { board, timestamp, trip, prepareTrip: ensureTrip,
+            npcOffersFor, read, reserve, existing }));
         return result;
     };
-    // One town table per item and NPC admission for this request: a craft
-    // search prices the same input for batches 1..64 and across recipes.
-    // A board change of a read item invalidates the request (planner
-    // validation), so a table never outlives the board it was read from.
-    // A crafter buys its inputs and recipe only in the town it stands in (no
-    // errand to another town, ColdMarketService.acquire; temporary: cross-town
-    // craft errands return when the market is redesigned): none in the field.
     const Refusals = require('../Economy/MeetingPriceRefusals');
     const { MAX_INSPECTED } = require('../Economy/ReadyTradeChoice');
     const purchaseTables = new Map();
     const preparePurchase = function* (owner, id, amount, query = {}) {
         read(id);
-        const npc = query.npc === true && Production.allowsNpcShot(id);
-        const hasRefusal = Refusals.hasFor(owner, id);
+        const npc = query.npc === true && Production.allowsNpcShot(id), hasRefusal = Refusals.hasFor(owner, id);
         const tableKey = `${Number(owner.characterId)}:${Number(id)}:${npc ? 1 : 0}:${hasRefusal ? 1 : 0}`;
         let table = purchaseTables.get(tableKey);
         if (!table) {
             const here = owner.activity === 'shopping' ? owner.currentRegion : null;
-            // Static NPC stock is the only unlimited ingredient source admitted here.
             const npcOffers = npc && here ? npcOffersFor(id).filter(offer => offer.town === here) : EMPTY;
             if (here && townOrdinal.has(here)) yield* ensureTrip(here);
             yield 'quote';
-            // The units other bots' trips claim are gone for this buyer (OfferQuery.takeableUnits).
             table = OfferQuery.townTable(board, id, { towns: [here], quoteDepth: QUOTE_DEPTH, excludeOwner: owner.characterId,
                 accept: OfferQuery.admitsFor(owner, { excludeEnchant: true }),
                 ...(hasRefusal ? { acceptFill: (line, count) => !(line.custodyPolicy === 1 && Refusals.rejects(line, count, owner)) } : {}),
                 countOf: line => OfferQuery.takeableUnits(line, owner), npcOffers, cost: trip });
             purchaseTables.set(tableKey, table);
         }
-        let best = OfferQuery.cheapestIn(table, amount);
-        let dominated = false, dominatedTown = null;
+        let best = OfferQuery.cheapestIn(table, amount), dominated = false, dominatedTown = null;
         if (best?.whole && best.lines?.some(entry => entry.line.custodyPolicy === 1)) {
             const here = owner.activity === 'shopping' ? owner.currentRegion : null;
-            const otherTowns = new Set();
-            const inspectDepth = Math.max(QUOTE_DEPTH, MAX_INSPECTED);
-            for (const line of (board.list(id, 1) || []).slice(0, inspectDepth)) {
-                if (line.custodyPolicy !== 1 && line.town && line.town !== here) otherTowns.add(line.town);
-            }
-            const allNpc = npc ? npcOffersFor(id) : EMPTY;
-            for (const offer of allNpc) if (offer.town && offer.town !== here) otherTowns.add(offer.town);
-            if (otherTowns.size) {
+            const inspectDepth = Math.max(QUOTE_DEPTH, MAX_INSPECTED), allNpc = npc ? npcOffersFor(id) : EMPTY;
+            const otherTowns = addon.botPopOccSrcOtherTowns(here ?? undefined,
+                (board.list(id, 1) || []).slice(0, inspectDepth).map(l => ({
+                    custodyPolicy: Number(l.custodyPolicy), town: typeof l.town === 'string' ? l.town : undefined })),
+                allNpc.map(o => (typeof o.town === 'string' ? o.town : '')));
+            if (otherTowns.length) {
                 for (const where of otherTowns) if (townOrdinal.has(where)) yield* ensureTrip(where);
                 const ownerAdena = Math.max(0, Number(owner.adena || 0));
                 const alt = OfferQuery.cheapestTown(board, id, {
                     amount, cost: trip, excludeOwner: owner.characterId, quoteDepth: inspectDepth,
-                    towns: [...otherTowns], npcOffers: allNpc,
-                    moneyForTown: where => {
-                        const route = trip.details(where);
-                        return route?.known && Number.isFinite(route.fees) && route.fees <= ownerAdena ? ownerAdena - route.fees : 0;
-                    },
+                    towns: otherTowns, npcOffers: allNpc,
+                    moneyForTown: where => { const r = trip.details(where); return addon.botPopOccSrcMoneyForTown(Boolean(r?.known), Number(r?.fees), ownerAdena); },
                     accept: line => line.custodyPolicy !== 1 && !Number(line.enchant || 0) && OfferQuery.admits(line, owner),
                     countOf: line => OfferQuery.takeableUnits(line, owner)
                 });
@@ -261,9 +241,7 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
                             countOf: line => OfferQuery.takeableUnits(line, owner), npcOffers: npcLocal, cost: trip });
                         purchaseTables.set(backedKey, backedTable);
                     }
-                    best = OfferQuery.cheapestIn(backedTable, amount);
-                    dominated = true;
-                    dominatedTown = here;
+                    best = OfferQuery.cheapestIn(backedTable, amount); dominated = true; dominatedTown = here;
                 }
             }
         }
@@ -274,13 +252,10 @@ function* prepare(state, { board, timestamp, read = () => {}, readScope = () => 
     preparePurchase.monotonic = !Refusals.hasAnyFor(state);
     const gearRowsFor = function* (rank) {
         for (const gear of gearByRank.get(rank) || []) {
-            // Null is one static adjacency edge. The consumer yields before
-            // skipping it, including catalogue entries with no observed quote.
             yield null; read(gear.selfId);
             for (const offer of npcOffersFor(gear.selfId)) {
                 const price = Number(offer.price);
-                if (price > 0) yield { ...gear, source: 'npc', price, cash: price, count: 1,
-                    town: offer.town, ownerId: 0 };
+                if (price > 0) yield { ...gear, source: 'npc', price, cash: price, count: 1, town: offer.town, ownerId: 0 };
                 else yield null;
             }
             let depth = 0;

@@ -1,6 +1,8 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
+const { Worker } = require('node:worker_threads');
 require('./helpers/databaseIsolation');
 const isolated = require('./helpers/isolatedSocialDatabase')('clan-pure-helpers');
 require('../src/Global');
@@ -63,3 +65,58 @@ try {
 } finally {
     fs.rmSync(isolated.directory, { recursive: true, force: true });
 }
+
+(async () => {
+    const workerRes = await new Promise((resolve, reject) => {
+        const w = new Worker(`
+            const assert = require('node:assert/strict');
+            const path = require('node:path');
+            const { parentPort, workerData } = require('node:worker_threads');
+            const root = workerData.root;
+            const addon = require(path.join(root, 'src/NativeAddon')).createRequiredLoader([])();
+            const StableOwnerSet = require(path.join(root, 'src/GameServer/Bot/Population/StableOwnerSet'));
+            const StepLateness = require(path.join(root, 'src/GameServer/Bot/Population/StepLateness'));
+            const PlayerActivitySignal = require(path.join(root, 'src/GameServer/Bot/Population/PlayerActivitySignal'));
+            const SpotRecords = require(path.join(root, 'src/GameServer/Bot/Population/SpotRecords'));
+            const Monogram = require(path.join(root, 'src/GameServer/Clan/CrestGeneration/Monogram'));
+
+            // Positive and negative controls across all 10 l2-bot-population-core submodules in a clean worker thread.
+            assert.equal(addon.botPopCbNormalizeMonogram('a'), 'A');
+            assert.equal(addon.botPopCbNormalizeMonogram('ab'), null);
+            assert.equal(typeof Monogram.normalizeMonogram, 'function');
+            assert.equal(addon.botPopClanEconRestFraction(60, 40), 0.4);
+            assert.equal(addon.botPopClanEconRestFraction(0, 0), 0);
+            assert.equal(addon.botPopColdEconDecKindCode('improvement'), 1);
+            assert.equal(addon.botPopColdEconDecKindCode(undefined), 0);
+            assert.equal(addon.botPopRestMidpointBand('1-19'), 10);
+            assert.equal(addon.botPopRestMidpointBand('unknown'), 1);
+            assert.equal(typeof StableOwnerSet.StableOwnerSet, 'function');
+            assert.equal(typeof StepLateness.percentile, 'function');
+            assert.equal(typeof PlayerActivitySignal.observe, 'function');
+            assert.deepEqual(addon.botPopHuntManaMusic(['song_of_earth', 'dance_of_warrior'], [264, 271], 2, 0, 0, false), [1, 0]);
+            assert.deepEqual(addon.botPopHuntManaMusic([], [], 0, 0, 0, false), []);
+            const sweep = new addon.BotPopAoSafetySweep(30000, 10, 65536);
+            assert.equal(sweep.isRunning(), false);
+            assert.ok(addon.botPopMaConfigEnvKeys().length > 0);
+            assert.equal(addon.botPopPsRaidKeyFor(25001, 0), 'raid:25001');
+            assert.equal(addon.botPopPsRaidKeyFor(0, 0), null);
+            assert.equal(addon.botPopPartyRiskRosterKey([3, 1, 2]), '1,2,3');
+            assert.equal(addon.botPopPartyRiskRosterKey([]), '');
+            assert.equal(addon.botPopSpotProfEconomicHuntFits(40, 38, 40), true);
+            assert.equal(addon.botPopSpotProfEconomicHuntFits(40, 38, 70), false);
+            assert.equal(typeof SpotRecords.reader, 'function');
+
+            const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
+            assert.deepEqual(forbidden, [], 'worker-safe bot-population modules must load zero forbidden modules');
+            parentPort.postMessage({ ok: true });
+        `, { eval: true, workerData: { root: path.resolve(__dirname, '..') } });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => { if (code !== 0) reject(new Error(`BotPopulation worker exited ${code}`)); });
+    });
+    assert.equal(workerRes.ok, true);
+    console.log('PASS l2-bot-population-core 10-submodule worker purity and positive/negative controls');
+})().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});
