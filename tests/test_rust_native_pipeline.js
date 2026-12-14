@@ -24,7 +24,9 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Population', 'ColdCombatProfileNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'BotTargetMatchupNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'GearAcquisitionPlannerNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'C4RulesNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'EconomyNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -523,6 +525,115 @@ function testLiveAdapters() {
     assert.equal(C4RulesNative.raidCurseApplies(48, 40), false);
     assert.equal(C4RulesNative.npcBuyPrice(0), 0);
     assert.equal(C4RulesNative.npcBuyPrice(100), 50);
+
+    // Wave 6B EconomyNative (l2-economy-verified + l2-sim-clock) contracts + negative controls.
+    const EconomyNative = require('../src/GameServer/EconomyNative');
+    assert.deepEqual(EconomyNative.transferAdena(1000, 500, 400), { fromAdena: 600, toAdena: 900 });
+    assert.equal(EconomyNative.transferAdena(100, 500, 101), null, 'insufficient funds must reject');
+    assert.equal(EconomyNative.transferAdena(100, EconomyNative.MAX_ADENA, 1), null, 'Int32 cap overflow must reject');
+    assert.equal(EconomyNative.transferAdena(100, 0, -1), null, 'negative transfer must reject');
+    assert.equal(EconomyNative.transferAdena(100, 0, 1.5), null, 'fractional transfer must reject');
+    assert.equal(EconomyNative.transferAdena(100, 0, Number.NaN), null, 'NaN transfer must reject');
+    assert.equal(EconomyNative.transferAdena(100, 0, Infinity), null, 'Infinity transfer must reject');
+
+    assert.deepEqual(EconomyNative.splitStack(10, 4), { remaining: 6, taken: 4 });
+    assert.equal(EconomyNative.splitStack(10, 0), null, 'zero split must reject');
+    assert.equal(EconomyNative.splitStack(10, 11), null, 'oversplit must reject');
+    assert.deepEqual(EconomyNative.mergeStacks(EconomyNative.MAX_STACK - 2, 5), { dst: EconomyNative.MAX_STACK, leftover: 3 });
+    assert.deepEqual(EconomyNative.mergeStacks(100, 50, 200), { dst: 150, leftover: 0 });
+    assert.equal(EconomyNative.mergeStacks(100, 50, 0), null, 'zero maxStack must reject');
+
+    assert.equal(EconomyNative.warehouseDepositFee(0), 0);
+    assert.equal(EconomyNative.warehouseDepositFee(3), 90);
+    assert.equal(EconomyNative.warehouseDepositFee(-1), null);
+    assert.deepEqual(
+        EconomyNative.warehouseDeposit({ invAdena: 100, whAdena: 0, invItem: 10, whItem: 5 }, 4, 30),
+        { invAdena: 70, whAdena: 0, invItem: 6, whItem: 9 }
+    );
+    assert.equal(
+        EconomyNative.warehouseDeposit({ invAdena: 29, whAdena: 0, invItem: 10, whItem: 5 }, 4, 30),
+        null,
+        'insufficient adena for warehouse fee must reject'
+    );
+    assert.deepEqual(
+        EconomyNative.warehouseWithdraw({ invAdena: 70, whAdena: 0, invItem: 6, whItem: 9 }, 4),
+        { invAdena: 70, whAdena: 0, invItem: 10, whItem: 5 }
+    );
+    assert.equal(
+        EconomyNative.warehouseWithdraw({ invAdena: 70, whAdena: 0, invItem: 6, whItem: 9 }, 10),
+        null,
+        'over-withdraw must reject'
+    );
+
+    assert.deepEqual(EconomyNative.applyEnchant(3, 3, 20, true, false), { level: 4, broken: false });
+    assert.deepEqual(EconomyNative.applyEnchant(3, 3, 20, false, false), { level: 0, broken: true });
+    assert.deepEqual(EconomyNative.applyEnchant(5, 3, 20, false, true), { level: 0, broken: false });
+    assert.deepEqual(EconomyNative.applyEnchant(2, 3, 20, false, false), { level: 3, broken: false },
+        'safe enchant below safeLevel always succeeds without breaking');
+    assert.equal(EconomyNative.applyEnchant(20, 3, 20, true, false), null, 'at maxEnchant must reject');
+    assert.equal(EconomyNative.applyEnchant(-1, 3, 20, true, false), null, 'negative enchant must reject');
+    assert.equal(EconomyNative.applyEnchant(10, 3, Number.NaN, true, false), null, 'NaN maxLevel must reject instead of unlimited');
+    assert.deepEqual(EconomyNative.applyEnchant(10, 3, undefined, true, false), { level: 11, broken: false });
+
+    assert.equal(EconomyNative.siegeMassTeleporterDelayMs(false), 30_000);
+    assert.equal(EconomyNative.siegeMassTeleporterDelayMs(true), 480_000);
+
+    // Deterministic NativeSimClock, NativeSimRng, and O(1) NativeTimingWheel contracts.
+    const clock = EconomyNative.createSimClock(1_000);
+    assert.equal(clock.nowMs(), 1_000);
+    assert.equal(clock.currentTick(), 0);
+    assert.equal(clock.advanceTick(250), 1_250);
+    assert.equal(clock.currentTick(), 1);
+    clock.setNowMs(2_000);
+    assert.equal(clock.nowMs(), 2_000);
+    assert.throws(() => clock.advanceTick(-1), /safe non-negative integer/);
+    assert.throws(() => clock.setNowMs(Number.NaN), /safe non-negative integer/);
+    const nearMaxClock = EconomyNative.createSimClock(Number.MAX_SAFE_INTEGER - 2);
+    assert.throws(() => nearMaxClock.advanceTick(5), /JS safe integer range/);
+    assert.equal(nearMaxClock.nowMs(), Number.MAX_SAFE_INTEGER - 2);
+
+    const rngA = EconomyNative.createSimRng(42, 0);
+    const rngB = EconomyNative.createSimRng(42, 0);
+    const seqA = [rngA.nextFloat(), rngA.nextFloat(), rngA.rangeU32(10, 100)];
+    const seqB = [rngB.nextFloat(), rngB.nextFloat(), rngB.rangeU32(10, 100)];
+    assert.deepEqual(seqA, seqB, 'identical seeds must produce bit-identical RNG streams');
+    assert.ok(seqA[0] >= 0 && seqA[0] < 1 && seqA[1] >= 0 && seqA[1] < 1);
+    assert.ok(seqA[2] >= 10 && seqA[2] < 100);
+
+    const wheel = EconomyNative.createTimingWheel(100);
+    assert.equal(wheel.nowMs(), 100);
+    const tImmediate = wheel.schedule(0, 99);
+    assert.equal(wheel.nextDeadlineMs(), 100);
+    assert.deepEqual(wheel.advanceTo(50), [], 'advancing to past timestamp is a safe no-op');
+    assert.deepEqual(wheel.advanceTo(100), [99], 'zero-delay timer fires immediately at current timestamp');
+    assert.ok(tImmediate > 0);
+    const tLate = wheel.schedule(1_000_000, 101);
+    const tPromoteCancel = wheel.schedule(70_000, 102);
+    const tEarlyB = wheel.schedule(50, 202);
+    const tEarlyA = wheel.schedule(50, 201);
+    const tCanceled = wheel.schedule(40, 203);
+    assert.equal(wheel.pendingCount(), 5);
+    assert.equal(wheel.nextDeadlineMs(), 140);
+    assert.equal(wheel.cancel(tCanceled), true);
+    assert.equal(wheel.cancel(tCanceled), false);
+    assert.equal(wheel.pendingCount(), 4);
+    assert.equal(wheel.nextDeadlineMs(), 150);
+    assert.deepEqual(wheel.advanceTo(149), []);
+    assert.deepEqual(wheel.advanceTo(150), [202, 201], 'same-deadline timers fire in ascending timer_id order');
+    assert.equal(wheel.pendingCount(), 2);
+    assert.equal(wheel.nextDeadlineMs(), 70_100);
+    // Advance across WHEEL_SPAN_MS boundary so tPromoteCancel promotes into near wheel, then cancel it cleanly.
+    assert.deepEqual(wheel.advanceTo(66_000), []);
+    assert.equal(wheel.cancel(tPromoteCancel), true, 'canceling promoted overflow timer succeeds');
+    assert.equal(wheel.pendingCount(), 1);
+    assert.equal(wheel.nextDeadlineMs(), 1_000_100);
+    assert.deepEqual(wheel.advanceTo(1_000_100), [101], 'overflow BTreeMap timers fire cleanly at exact deadline');
+    assert.equal(wheel.pendingCount(), 0);
+    assert.equal(wheel.nextDeadlineMs(), null);
+    assert.ok(tLate > 0 && tEarlyA > tEarlyB);
+    const maxWheel = EconomyNative.createTimingWheel(Number.MAX_SAFE_INTEGER - 5);
+    assert.throws(() => maxWheel.schedule(10, 42), /JS safe integer range/);
+    assert.equal(maxWheel.pendingCount(), 0);
 }
 
 async function main() {

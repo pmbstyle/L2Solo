@@ -21,6 +21,7 @@ const databasePath = path.resolve('tmp', `test-account-warehouse-${process.pid}.
 const historyPath = path.resolve('tmp', `test-account-warehouse-${process.pid}-history.sqlite`);
 const petData = JSON.stringify({ name: 'SharedWolf', level: 20, hp: 99 });
 const templates = [
+    { selfId: 57, name: 'Adena', kind: 'Other.Currency', stackable: true, class1: 4, class2: 5, mass: 0 },
     { selfId: 1864, name: 'Stem', kind: 'Other.Material', stackable: true, class1: 4, class2: 5, mass: 1 },
     { selfId: 627, name: 'Aspis', kind: 'Armor.Shield', stackable: false, class1: 1, class2: 1, slot: 8, mass: 1350 },
     { selfId: 2375, name: 'Wolf Collar', kind: 'Other', stackable: false, class1: 4, class2: 5, mass: 1 }
@@ -103,9 +104,51 @@ async function main() {
 
         await reload(first);
         await WarehouseWindow(first, ['warehouse', 'deposit']);
+        // Negative control: C4 30-Adena/slot deposit fee blocks unpaid deposits with SystemMessage 279.
+        const sentBeforeUnpaid = first.sent.length;
+        await Request.warehouseDeposit(first, packet(201, 3));
+        const unpaidPackets = first.sent.slice(sentBeforeUnpaid);
+        assert.ok(unpaidPackets.some(buf => buf[0] === 0x64 && buf.readInt32LE(1) === 279),
+            'unpaid personal warehouse deposit must send SystemMessage 279 (not enough adena)');
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 201).fetchAmount(), 5);
+        assert.equal((await Warehouse.list(second)).find(item => item.fetchId() === 101).fetchAmount(), 10);
+
+        // Positive control: seed Adena, verify exact 30-Adena/slot deduction (and Adena deposit + fee).
+        await Database.execute([`INSERT INTO items (id, selfId, name, amount, enchant, characterId)
+            VALUES (204, 57, 'Adena', 500, 0, 1)`]);
+        await reload(first);
+        await WarehouseWindow(first, ['warehouse', 'deposit']);
         await Request.warehouseDeposit(first, packet(201, 3));
         assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 201).fetchAmount(), 2);
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 204).fetchAmount(), 470,
+            '1-slot personal deposit must deduct 30 Adena from live backpack');
+        assert.equal((await Database.fetchItems(1)).find(row => row.id === 204).amount, 470,
+            '1-slot personal deposit must persist 30 Adena fee deduction');
         assert.equal((await Warehouse.list(second)).find(item => item.fetchId() === 101).fetchAmount(), 13);
+        // Depositing Adena itself still requires 30 Adena left for the fee.
+        await assert.rejects(Warehouse.deposit(first, [{ objectId: 204, amount: 450 }]), /not enough adena/);
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 204).fetchAmount(), 470);
+        await assert.rejects(
+            Database.transferPlayerWarehouseBatch(1, 'Shared', [{ id: 201, selfId: 1864, amount: 1, stackable: true }], 'deposit', undefined, { feePerSlot: Number.NaN }),
+            /invalid warehouse deposit fee/
+        );
+        // Same-batch Adena deposit + 30-Adena fee updates both DB and live backpack, then exact-fee deletion removes the stack.
+        await Warehouse.deposit(first, [{ objectId: 204, amount: 100 }]);
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 204).fetchAmount(), 340,
+            'depositing 100 Adena deducts 100 deposited + 30 fee from live backpack');
+        assert.equal((await Database.fetchItems(1)).find(row => row.id === 204).amount, 340);
+        assert.equal((await Warehouse.list(second)).find(item => item.fetchSelfId() === 57).fetchAmount(), 100);
+        // Withdraw the 100 Adena back so account stock slot count remains unchanged for the capacity assertions below.
+        const whAdena = (await Warehouse.list(first)).find(item => item.fetchSelfId() === 57);
+        await Warehouse.withdraw(first, [{ objectId: whAdena.fetchId(), amount: 100 }]);
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 204).fetchAmount(), 440);
+        // Exact-fee depletion: deposit 410 Adena (410 + 30 = 440) removes row 204 completely, then withdraw back.
+        await Warehouse.deposit(first, [{ objectId: 204, amount: 410 }]);
+        assert.equal(first.actor.backpack.items.find(item => item.fetchId() === 204), undefined,
+            'exact deposit + fee must delete depleted Adena row from live backpack');
+        assert.equal((await Database.fetchItems(1)).find(row => row.id === 204), undefined);
+        const whAdenaAll = (await Warehouse.list(first)).find(item => item.fetchSelfId() === 57);
+        await Warehouse.withdraw(first, [{ objectId: whAdenaAll.fetchId(), amount: 410 }]);
         await WarehouseWindow(second, ['warehouse', 'withdraw']);
         const offered = second.sent.findLast(buffer => buffer[0] === 0x42);
         assert.equal(offered.readInt16LE(1), 1);

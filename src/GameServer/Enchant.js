@@ -7,6 +7,7 @@ const ServerResponse = invoke('GameServer/Network/Response');
 const ConsoleText = invoke('GameServer/ConsoleText');
 const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
 const EnchantLimits = invoke('GameServer/EnchantLimits');
+const EconomyNative = require('./EconomyNative');
 const ToggleSkills = invoke('GameServer/Skills/ToggleSkills');
 
 function send(session, packet) {
@@ -149,13 +150,26 @@ async function runEnchant(session, expectedActor, objectId, options = {}) {
         return { ok: false, result: 'invalid' };
     }
 
-    const chance = EnchantRules.isSafe(target, oldLevel, config)
+    const isSafe = EnchantRules.isSafe(target, oldLevel, config);
+    const chance = isSafe
         ? 100
         : EnchantRules.chanceFor(category, scrollRule.scrollType, config, target);
     const random = typeof options.rng === 'function' ? options.rng : Math.random;
-    const success = (Number(random()) * 100) < chance;
-    const result = success ? 'success' : (scrollRule.scrollType === 'blessed' ? 'blessed-fail' : 'break');
-    const nextLevel = success ? oldLevel + 1 : (result === 'blessed-fail' ? 0 : oldLevel);
+    const rolled = (Number(random()) * 100) < chance;
+    const outcome = EconomyNative.applyEnchant(
+        oldLevel,
+        isSafe ? oldLevel + 1 : 0,
+        max,
+        rolled,
+        scrollRule.scrollType === 'blessed'
+    );
+    if (!outcome) {
+        finish();
+        sendFailure(session);
+        return { ok: false, result: 'invalid' };
+    }
+    const result = outcome.broken ? 'break' : (outcome.level > oldLevel ? 'success' : 'blessed-fail');
+    const nextLevel = outcome.broken ? oldLevel : outcome.level;
     const crystalId = EnchantRules.CRYSTAL_IDS[EnchantRules.gradeOf(target)];
     const crystalAmount = result === 'break'
         ? Math.max(1, EnchantRules.crystalCount(target, oldLevel) - Math.floor((Number(target.fetchCristals?.() || 0) + 1) / 2))

@@ -54,6 +54,7 @@ async function main() {
         fetchTitle: () => 'Warehouse Keeper', fetchLocX: () => 0, fetchLocY: () => 0 }] };
     const session = { actor: player, activeNpcTalk: { objectId: 900, selfId: 30001, title: 'Warehouse Keeper' },
         activeWarehouse: { type: 'clan', clanId: 71, mode: 'deposit' } };
+    await execute('INSERT INTO items(id,characterId,selfId,name,amount,enchant,equipped,slot) VALUES (99,11,57,?,1000,0,0,0)', ['Adena']);
     async function deposit(id, enchant) {
         await insert(id, 11, enchant);
         player.backpack.items.push(Policy.materialize({ id, selfId: swordId, amount: 1, enchant, equipped: false }));

@@ -1,0 +1,7 @@
+[package]
+name = "l2-economy-verified"
+version = "0.1.0"
+edition = "2021"
+description = "Pure integer Chronicle 4 economy, warehouse, stack, enchant, and siege timing kernel (zero unsafe, zero dependencies)"
+
+[dependencies]

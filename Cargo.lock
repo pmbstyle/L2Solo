@@ -58,6 +58,10 @@ name = "l2-combat-verified"
 version = "0.1.0"
 
 [[package]]
+name = "l2-economy-verified"
+version = "0.1.0"
+
+[[package]]
 name = "l2-geodata-core"
 version = "0.1.0"
 dependencies = [
@@ -81,9 +85,11 @@ name = "l2-napi"
 version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
+ "l2-economy-verified",
  "l2-geodata-core",
  "l2-matchup-core",
  "l2-planner-core",
+ "l2-sim-clock",
  "l2-stat-core",
  "l2-wish-core",
  "l2-wish-verified",
@@ -102,6 +108,10 @@ dependencies = [
 
 [[package]]
 name = "l2-planner-verified"
+version = "0.1.0"
+
+[[package]]
+name = "l2-sim-clock"
 version = "0.1.0"
 
 [[package]]

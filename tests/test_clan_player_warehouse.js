@@ -141,18 +141,36 @@ async function main() {
         const unchanged = await Database.execute(['SELECT amount FROM items WHERE id = 7400001']);
         assert.equal(Number(unchanged[0].amount), 10, 'rejected batch must not write inventory');
         leader.backpack.items.pop();
+        // Negative control: C4 30-Adena/slot deposit fee blocks unpaid clan warehouse deposits.
+        await assert.rejects(
+            ClanWarehouse.deposit(depositSession, [{ objectId: 7400001, amount: 6 }]),
+            /not enough adena/,
+            'unpaid clan warehouse deposit must reject'
+        );
+        assert.strictEqual(stem.fetchAmount(), 10, 'rejected fee check must keep live backpack unchanged');
+        const adenaTemplate = DataCache.items.find((item) => Number(item.selfId) === 57);
+        await Database.execute([`INSERT INTO items(id, selfId, name, amount, enchant, equipped, slot, characterId)
+            VALUES (7400099, 57, 'Adena', 1000, 0, 0, 0, 5400001)`]);
+        const adena = new Item(7400099, { ...utils.crushOb(adenaTemplate), amount: 1000, equipped: false, slot: 0 });
+        leader.backpack.items.push(adena);
         await ClanWarehouse.deposit(depositSession, [{ objectId: 7400001, amount: 6 }]);
         assert.strictEqual(stem.fetchAmount(), 4, 'successful clan deposit must update the live backpack');
+        assert.strictEqual(adena.fetchAmount(), 970, '1-slot clan deposit must deduct 30 Adena from live backpack');
         let [stored] = await Database.execute([`SELECT id, amount, reservedAmount FROM clan_warehouse_items
             WHERE clanId = 6400001 AND selfId = 1864`]);
         assert.strictEqual(Number(stored.amount), 6);
         let [inventory] = await Database.execute(['SELECT amount FROM items WHERE id = 7400001']);
         assert.strictEqual(Number(inventory.amount), 4);
+        let [adenaDb] = await Database.execute(['SELECT amount FROM items WHERE id = 7400099']);
+        assert.strictEqual(Number(adenaDb.amount), 970, '1-slot clan deposit must persist 30 Adena fee');
 
         await ClanWarehouse.deposit(depositSession, [
             { objectId: 7400002, amount: 1 },
             { objectId: 7400003, amount: 1 }
         ]);
+        assert.strictEqual(adena.fetchAmount(), 910, '2-slot clan deposit must deduct 60 Adena from live backpack');
+        [adenaDb] = await Database.execute(['SELECT amount FROM items WHERE id = 7400099']);
+        assert.strictEqual(Number(adenaDb.amount), 910, '2-slot clan deposit must persist 60 Adena fee');
         const storedEquipment = await Database.execute([`SELECT id, amount FROM clan_warehouse_items
             WHERE clanId = 6400001 AND selfId = 850 AND enchant = 0 ORDER BY id`]);
         assert.deepStrictEqual(storedEquipment.map((row) => Number(row.amount)), [1, 1],

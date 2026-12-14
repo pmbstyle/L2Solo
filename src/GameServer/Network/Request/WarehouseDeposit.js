@@ -26,6 +26,9 @@ module.exports = async function warehouseDeposit(session, buffer) {
     } catch (error) {
         utils.infoWarn('Warehouse', 'deposit rejected: %s', error.message);
         if (session && session.actor === actor && !session.characterLeaving) {
+            if (/not enough adena/i.test(String(error?.message || ''))) {
+                session.dataSendToMe(ServerResponse.systemMessage(279));
+            }
             session.dataSendToMe(ServerResponse.actionFailed());
         }
     }
