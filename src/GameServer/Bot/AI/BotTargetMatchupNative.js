@@ -26,13 +26,25 @@ const MAX_TARGET_LEVEL_REJECT_ALL = 0xFFFFFFFF;
 const UNKNOWN_NPC_SENTINEL = 0xFFFFFFFF;
 const NPC_STATS_STRIDE = 23;
 const PROFILE_I32_STRIDE = 4;
-const PROFILE_F64_STRIDE = 58;
+const PROFILE_F64_STRIDE = 62;
 const BOT_SKILL_I32_STRIDE = 2;
 const BOT_SKILL_F64_STRIDE = 9;
 const NPC_SKILL_I32_STRIDE = 2;
 const NPC_SKILL_F64_STRIDE = 6;
+const CUSTOM_CHANNEL_F64_STRIDE = 6;
 const NUM_VULNS = 9;
 const NUM_BONUSES = 8;
+
+const VITALS_FLAG_WHOLE_BAR = 1;
+const VITALS_FLAG_CHECK_POTION = 2;
+const VITALS_FLAG_DEDUCT_POTION = 4;
+const VITALS_FLAG_HAS_OWNER_VITALS = 8;
+const PET_MODE_COMPILED = 0;
+const PET_MODE_NONE = 1;
+const PET_MODE_OVERRIDE_FIRST = 2;
+
+const EMPTY_I32 = new Int32Array(0);
+const EMPTY_F64 = new Float64Array(0);
 
 const VULN_STAT_LIST = Object.freeze([
     'bowWpnVuln',
@@ -90,7 +102,7 @@ function mods() {
         ColdCombatProfile: invoke('GameServer/Bot/Population/ColdCombatProfile'),
         ColdMobAction: invoke('GameServer/Bot/Population/ColdMobAction'),
         BotClassPolicy: invoke('GameServer/Bot/AI/BotClassPolicy'),
-        EncounterReadiness: invoke('GameServer/Bot/AI/BotEncounterReadiness')
+        PotionStock: invoke('GameServer/Bot/AI/HealingPotionStock')
     };
     return modCache;
 }
@@ -125,7 +137,11 @@ let botSkillF64Buf = new Float64Array(128 * BOT_SKILL_F64_STRIDE);
 
 let evalScratchBusy = false;
 const spotOutF64 = new Float64Array(4);
+const survivalOutF64 = new Float64Array(4);
 const entryOutF64 = new Float64Array(2);
+let customChCountsBuf = new Int32Array(8);
+let customChFlagsBuf = new Int32Array(64);
+let customChF64Buf = new Float64Array(64 * CUSTOM_CHANNEL_F64_STRIDE);
 let spotEntrySelfIdsBuf = new Uint32Array(32);
 let spotEntryWeightsBuf = new Float64Array(32);
 let spotEntryPullStartsBuf = new Uint32Array(32);
@@ -143,10 +159,12 @@ let catalog = null;
 let spotCatalog = null;
 let lastNpcRowsMap = null;
 let registeredNpcs = new Map(); // known DataCache selfId (u32) -> true
+let catalogNpcStats = new Map(); // known DataCache selfId (u32) -> ColdCombatProfile.npcCombatStats(npc) or null
 let spotHandles = new WeakMap(); // spot -> { handle, gen, entriesRef, entriesLen, selfIds, counts, pullsRefs, pullsLens, pullVals }
 let nextSpotHandle = 0;
-let compiledSets = new WeakMap(); // profiles -> NativeMatchupProfileSet
+let compiledSets = new WeakMap(); // profiles -> { nativeSet, firstPetIdx, firstPet }
 let spotMatchupCache = new WeakMap(); // profiles -> Map<optionsKey, WeakMap<spot, { gen, result }>>
+const vitalsOverlays = new WeakMap(); // derived profiles array -> verified vitals overlay over baseProfiles
 let catalogEpoch = 0;
 
 function resetCatalogState() {
@@ -155,6 +173,7 @@ function resetCatalogState() {
     spotCatalog = null;
     lastNpcRowsMap = null;
     registeredNpcs = new Map();
+    catalogNpcStats = new Map();
     spotHandles = new WeakMap();
     nextSpotHandle = 0;
     compiledSets = new WeakMap();
@@ -170,6 +189,7 @@ function ensureCatalogCurrent(m) {
         spotCatalog = new mod.NativeSpotCatalog();
         lastNpcRowsMap = rowsMap;
         registeredNpcs = new Map();
+        catalogNpcStats = new Map();
         spotHandles = new WeakMap();
         nextSpotHandle = 0;
         compiledSets = new WeakMap();
@@ -178,28 +198,7 @@ function ensureCatalogCurrent(m) {
     return { cat: catalog, spotCat: spotCatalog, rowsMap };
 }
 
-function ensureNpcRegistered(m, cat, rowsMap, selfId) {
-    if (registeredNpcs.get(selfId) === true) return true;
-
-    const npc = rowsMap.get(selfId);
-    if (!npc) {
-        // Unknown IDs do not need storage in NativeNpcCatalog (missing => known: false),
-        // keeping catalog and registeredNpcs strictly bounded by DataCache.npcs.
-        return true;
-    }
-    if (!m.HuntingTargetPolicy.canHunt(npc)) {
-        cat.registerUnhuntable(selfId);
-        registeredNpcs.set(selfId, true);
-        return true;
-    }
-
-    const stats = m.ColdCombatProfile.npcCombatStats(npc);
-    if (!stats) {
-        cat.registerUnhuntable(selfId);
-        registeredNpcs.set(selfId, true);
-        return true;
-    }
-
+function packNpcStatsIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF) {
     const { HitRules, ColdCombatProfile, ColdMobAction, NpcSkills, NpcCombatChoice } = m;
     const rawSkills = selfId ? NpcSkills.combatSkillsFor({ fetchSelfId: () => selfId }) : [];
     const aiType = rawSkills.length ? NpcCombatChoice.aiTypeFor(stats.aiType, rawSkills, stats.atkRadius) : 'fighter';
@@ -217,85 +216,113 @@ function ensureNpcRegistered(m, cat, rowsMap, selfId) {
         throw new RangeError(`NPC ${selfId} damage skill count (${dmgSkills.length}) exceeds native bound (${MAX_SKILLS_PER_NPC})`);
     }
 
+    let maxVuln = 1;
+    for (let i = 0; i < NUM_VULNS; i++) {
+        const v = ColdCombatProfile.npcVulnerability(stats, VULN_STAT_LIST[i]);
+        vBuf[i] = v;
+        if (v > maxVuln) maxVuln = v;
+    }
+
+    const basePDef = number(stats.basePDef, 0);
+    const pDef = number(stats.pDef, 0);
+    const baseMDef = number(stats.baseMDef, 0);
+    const mDef = number(stats.mDef, 0);
+    const pDefRatio = basePDef > 0 && pDef > 0 ? basePDef / pDef : 1;
+    const mDefRatio = baseMDef > 0 && mDef > 0 ? baseMDef / mDef : 1;
+
+    sBuf[0] = Number(stats.level);
+    sBuf[1] = Number(stats.maxHp);
+    sBuf[2] = Number(stats.pAtk);
+    sBuf[3] = Number(stats.mAtk);
+    sBuf[4] = Number(stats.pDef);
+    sBuf[5] = Number(stats.basePDef);
+    sBuf[6] = Number(stats.mDef);
+    sBuf[7] = Number(stats.baseMDef);
+    sBuf[8] = positive(stats.basePDef || stats.pDef);
+    sBuf[9] = positive(stats.baseMDef || stats.mDef);
+    sBuf[10] = pDefRatio;
+    sBuf[11] = mDefRatio;
+    sBuf[12] = stats.accur !== null && stats.accur !== undefined && Number.isFinite(Number(stats.accur))
+        ? Number(stats.accur) : NaN;
+    sBuf[13] = stats.evasion !== null && stats.evasion !== undefined && Number.isFinite(Number(stats.evasion))
+        ? Number(stats.evasion) : NaN;
+    sBuf[14] = Math.max(0, Number(stats.critical) || 0);
+    sBuf[15] = Math.max(0, Number(stats.mCritRate) || 0);
+    sBuf[16] = Number(stats.dex) || 0;
+    sBuf[17] = Math.max(0, Number(stats.shieldPDef) || 0);
+    sBuf[18] = Math.max(0, Number(stats.shieldRate) || 0);
+    sBuf[19] = number(stats.atkRadius, 0);
+    sBuf[20] = number(stats.runSpd, 0);
+    sBuf[21] = meleeMs;
+    sBuf[22] = maxVuln;
+
+    const wpnKind = String(stats.weaponKind || '');
+    const mobWpnStat = HitRules.weaponVulnStat(wpnKind, '', false);
+    const mobWpnVulnIdx = mobWpnStat ? (VULN_INDEX[mobWpnStat] || 0) : 0;
+    const raceIdx = RACE_INDEX[String(stats.race || '').toLowerCase()] || 0;
+
+    for (let i = 0; i < dmgSkills.length; i++) {
+        const sk = dmgSkills[i];
+        const semantic = sk.fetchSemantic?.() || {};
+        const spell = sk.fetchSpell?.() === true;
+        const blow = !spell && semantic.skillType === m.Rules.BLOW;
+        const rollsMagic = spell && HitRules.rollsMagicLevel(semantic, true);
+        const statName = spell
+            ? HitRules.elementVulnStat(semantic.trait)
+            : HitRules.weaponVulnStat(wpnKind, semantic.trait, true);
+        const vulnIdx = statName ? (VULN_INDEX[statName] || 0) : 0;
+
+        const bi = i * NPC_SKILL_I32_STRIDE;
+        const bf = i * NPC_SKILL_F64_STRIDE;
+        skI[bi] = (spell ? 1 : 0) | (blow ? 2 : 0) | (rollsMagic ? 4 : 0);
+        skI[bi + 1] = vulnIdx;
+        skF[bf] = Number(sk.fetchPower?.()) || 0;
+        skF[bf + 1] = ColdMobAction.mobSkillCastMs(stats, sk);
+        skF[bf + 2] = NpcCombatChoice.reuseMs(sk);
+        skF[bf + 3] = NpcCombatChoice.chance(sk, 'damage', aiType);
+        skF[bf + 4] = Number.isFinite(Number(semantic.magicLevel)) ? Number(semantic.magicLevel) : 0;
+        skF[bf + 5] = Number.isFinite(Number(semantic.levelDepend)) ? Number(semantic.levelDepend) : 0;
+    }
+
+    const flags = (meleeOnly ? 1 : 0) | (isBow ? 2 : 0) | (stats.undead === true ? 4 : 0);
+    return { flags, raceIdx, mobWpnVulnIdx, nSkills: dmgSkills.length };
+}
+
+function ensureNpcRegistered(m, cat, rowsMap, selfId) {
+    if (registeredNpcs.get(selfId) === true) return true;
+
+    const npc = rowsMap.get(selfId);
+    if (!npc) {
+        // Unknown IDs do not need storage in NativeNpcCatalog (missing => known: false),
+        // keeping catalog and registeredNpcs strictly bounded by DataCache.npcs.
+        return true;
+    }
+    if (!m.HuntingTargetPolicy.canHunt(npc)) {
+        cat.registerUnhuntable(selfId);
+        registeredNpcs.set(selfId, true);
+        catalogNpcStats.set(selfId, null);
+        return true;
+    }
+
+    const stats = m.ColdCombatProfile.npcCombatStats(npc);
+    if (!stats) {
+        cat.registerUnhuntable(selfId);
+        registeredNpcs.set(selfId, true);
+        catalogNpcStats.set(selfId, null);
+        return true;
+    }
+
     const useLocal = npcScratchBusy;
     if (!useLocal) npcScratchBusy = true;
     try {
         const sBuf = useLocal ? new Float64Array(NPC_STATS_STRIDE) : npcStatsBuf;
         const vBuf = useLocal ? new Float64Array(NUM_VULNS) : npcVulnBuf;
-        const skI = useLocal ? new Int32Array(Math.max(1, dmgSkills.length) * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
-        const skF = useLocal ? new Float64Array(Math.max(1, dmgSkills.length) * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
-
-        let maxVuln = 1;
-        for (let i = 0; i < NUM_VULNS; i++) {
-            const v = ColdCombatProfile.npcVulnerability(stats, VULN_STAT_LIST[i]);
-            vBuf[i] = v;
-            if (v > maxVuln) maxVuln = v;
-        }
-
-        const basePDef = number(stats.basePDef, 0);
-        const pDef = number(stats.pDef, 0);
-        const baseMDef = number(stats.baseMDef, 0);
-        const mDef = number(stats.mDef, 0);
-        const pDefRatio = basePDef > 0 && pDef > 0 ? basePDef / pDef : 1;
-        const mDefRatio = baseMDef > 0 && mDef > 0 ? baseMDef / mDef : 1;
-
-        sBuf[0] = Number(stats.level);
-        sBuf[1] = Number(stats.maxHp);
-        sBuf[2] = Number(stats.pAtk);
-        sBuf[3] = Number(stats.mAtk);
-        sBuf[4] = Number(stats.pDef);
-        sBuf[5] = Number(stats.basePDef);
-        sBuf[6] = Number(stats.mDef);
-        sBuf[7] = Number(stats.baseMDef);
-        sBuf[8] = positive(stats.basePDef || stats.pDef);
-        sBuf[9] = positive(stats.baseMDef || stats.mDef);
-        sBuf[10] = pDefRatio;
-        sBuf[11] = mDefRatio;
-        sBuf[12] = stats.accur !== null && stats.accur !== undefined && Number.isFinite(Number(stats.accur))
-            ? Number(stats.accur) : NaN;
-        sBuf[13] = stats.evasion !== null && stats.evasion !== undefined && Number.isFinite(Number(stats.evasion))
-            ? Number(stats.evasion) : NaN;
-        sBuf[14] = Math.max(0, Number(stats.critical) || 0);
-        sBuf[15] = Math.max(0, Number(stats.mCritRate) || 0);
-        sBuf[16] = Number(stats.dex) || 0;
-        sBuf[17] = Math.max(0, Number(stats.shieldPDef) || 0);
-        sBuf[18] = Math.max(0, Number(stats.shieldRate) || 0);
-        sBuf[19] = number(stats.atkRadius, 0);
-        sBuf[20] = number(stats.runSpd, 0);
-        sBuf[21] = meleeMs;
-        sBuf[22] = maxVuln;
-
-        const wpnKind = String(stats.weaponKind || '');
-        const mobWpnStat = HitRules.weaponVulnStat(wpnKind, '', false);
-        const mobWpnVulnIdx = mobWpnStat ? (VULN_INDEX[mobWpnStat] || 0) : 0;
-        const raceIdx = RACE_INDEX[String(stats.race || '').toLowerCase()] || 0;
-
-        for (let i = 0; i < dmgSkills.length; i++) {
-            const sk = dmgSkills[i];
-            const semantic = sk.fetchSemantic?.() || {};
-            const spell = sk.fetchSpell?.() === true;
-            const blow = !spell && semantic.skillType === m.Rules.BLOW;
-            const rollsMagic = spell && HitRules.rollsMagicLevel(semantic, true);
-            const statName = spell
-                ? HitRules.elementVulnStat(semantic.trait)
-                : HitRules.weaponVulnStat(wpnKind, semantic.trait, true);
-            const vulnIdx = statName ? (VULN_INDEX[statName] || 0) : 0;
-
-            const bi = i * NPC_SKILL_I32_STRIDE;
-            const bf = i * NPC_SKILL_F64_STRIDE;
-            skI[bi] = (spell ? 1 : 0) | (blow ? 2 : 0) | (rollsMagic ? 4 : 0);
-            skI[bi + 1] = vulnIdx;
-            skF[bf] = Number(sk.fetchPower?.()) || 0;
-            skF[bf + 1] = ColdMobAction.mobSkillCastMs(stats, sk);
-            skF[bf + 2] = NpcCombatChoice.reuseMs(sk);
-            skF[bf + 3] = NpcCombatChoice.chance(sk, 'damage', aiType);
-            skF[bf + 4] = Number.isFinite(Number(semantic.magicLevel)) ? Number(semantic.magicLevel) : 0;
-            skF[bf + 5] = Number.isFinite(Number(semantic.levelDepend)) ? Number(semantic.levelDepend) : 0;
-        }
-
-        const flags = (meleeOnly ? 1 : 0) | (isBow ? 2 : 0) | (stats.undead === true ? 4 : 0);
-        cat.registerNpc(selfId, flags, raceIdx, mobWpnVulnIdx, sBuf, vBuf, dmgSkills.length, skI, skF);
+        const skI = useLocal ? new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
+        const skF = useLocal ? new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
+        const packed = packNpcStatsIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF);
+        cat.registerNpc(selfId, packed.flags, packed.raceIdx, packed.mobWpnVulnIdx, sBuf, vBuf, packed.nSkills, skI, skF);
         registeredNpcs.set(selfId, true);
+        catalogNpcStats.set(selfId, stats);
         return true;
     } finally {
         if (!useLocal) npcScratchBusy = false;
@@ -318,31 +345,80 @@ function writeCombatView(buf, off, view) {
 }
 
 const mpReserves = new WeakMap();
-function computeSpendableMp(m, profile, role) {
-    const maxMp = number(profile.maxMp, 0);
-    if (!(maxMp > 0)) return 0;
-    const mp = Math.min(maxMp, number(profile.mp, maxMp));
-    if (profile.servitor === true) return mp;
+function computeMpReserve(m, profile, role) {
+    if (profile.servitor === true) return 0;
     let reserve = mpReserves.get(profile);
     if (reserve === undefined) {
         const Policy = m.BotClassPolicy;
         reserve = Policy.offensiveMpReserve(Policy.profileFor(profile, { mode: 'solo_pve' }), role);
         mpReserves.set(profile, reserve);
     }
-    return Math.max(0, mp - reserve * maxMp);
+    return reserve;
 }
 
-function getCompiledSet(m, profiles) {
-    const cached = compiledSets.get(profiles);
-    if (cached) return cached;
+const potionLines = new WeakMap();
+function computePotionLine(m, owner) {
+    let line = potionLines.get(owner);
+    if (line === undefined) {
+        line = m.PotionStock.useThreshold(owner);
+        potionLines.set(owner, line);
+    }
+    return line;
+}
 
+function captureProfilesSnap(profiles) {
+    const n = profiles.length;
+    const refs = new Array(n);
+    const maxHps = new Array(n);
+    const mps = new Array(n);
+    const hps = new Array(n);
+    const pDefs = new Array(n);
+    const mDefs = new Array(n);
+    const ownerMps = new Array(n);
+    const summonCastMss = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const el = profiles[i];
+        refs[i] = el;
+        maxHps[i] = el?.maxHp;
+        mps[i] = el?.mp;
+        hps[i] = el?.hp;
+        pDefs[i] = el?.pDef;
+        mDefs[i] = el?.mDef;
+        ownerMps[i] = el?.ownerMp;
+        summonCastMss[i] = el?.summonCastMs;
+    }
+    return { len: n, refs, maxHps, mps, hps, pDefs, mDefs, ownerMps, summonCastMss };
+}
+
+function matchesProfilesSnap(profiles, snap) {
+    if (!snap || profiles.length !== snap.len) return false;
+    for (let i = 0; i < snap.len; i++) {
+        const el = profiles[i];
+        if (el !== snap.refs[i]
+            || !Object.is(el?.maxHp, snap.maxHps[i])
+            || !Object.is(el?.mp, snap.mps[i])
+            || !Object.is(el?.hp, snap.hps[i])
+            || !Object.is(el?.pDef, snap.pDefs[i])
+            || !Object.is(el?.mDef, snap.mDefs[i])
+            || !Object.is(el?.ownerMp, snap.ownerMps[i])
+            || !Object.is(el?.summonCastMs, snap.summonCastMss[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function getCompiledEntry(m, profiles) {
     if (!Array.isArray(profiles) || profiles.length === 0) return null;
+    const cached = compiledSets.get(profiles);
+    if (cached && matchesProfilesSnap(profiles, cached.snap)) return cached;
+
     if (profiles.length > MAX_PROFILES_PER_SET) {
         throw new RangeError(`BotTargetMatchup profile count (${profiles.length}) exceeds native bound (${MAX_PROFILES_PER_SET})`);
     }
     const mod = requireMatchupAddon();
 
-    const { Rules, DAMAGE_TYPES, Roles, RestPolicy, PetTankRule, HitRules, CombatantView, ColdCombatProfile, EncounterReadiness } = m;
+    const { Rules, DAMAGE_TYPES, Roles, RestPolicy, PetTankRule, HitRules, CombatantView, ColdCombatProfile } = m;
     const nProfiles = profiles.length;
     const owners = [];
     let firstOwnerIdx = -1;
@@ -360,12 +436,6 @@ function getCompiledSet(m, profiles) {
             if (firstOwnerIdx < 0) firstOwnerIdx = i;
             owners.push(p);
         }
-    }
-
-    let remainingOwnerHp = NaN;
-    if (owners.length === 1) {
-        const rem = EncounterReadiness.atWholeBar(profiles);
-        remainingOwnerHp = Number(rem[0]?.maxHp);
     }
 
     let pairOwner = -1;
@@ -393,8 +463,12 @@ function getCompiledSet(m, profiles) {
             const isMage = role === 'mage';
             const kind = p.equipment?.weaponKind || '';
             const isBow = kind === 'Weapon.Bow';
-            const spendable = computeSpendableMp(m, p, role);
             const maxMp = number(p.maxMp, 0);
+            const mpReserve = maxMp > 0 && p.servitor !== true ? computeMpReserve(m, p, role) * maxMp : 0;
+            const defaultSpendable = maxMp > 0
+                ? Math.max(0, Math.min(maxMp, number(p.mp, maxMp)) - mpReserve)
+                : 0;
+            const maxBarSpendable = maxMp > 0 ? Math.max(0, maxMp - mpReserve) : 0;
 
             ColdCombatProfileNative.evalProfileCombatStats(p, now, csNowBuf);
             ColdCombatProfileNative.evalProfileCombatStats(p, 0, cs0Buf);
@@ -410,7 +484,7 @@ function getCompiledSet(m, profiles) {
                 const semantic = skill.semantic || Rules.resolve(skill);
                 if (skill.passive || !DAMAGE_TYPES.has(semantic.skillType) || semantic.target !== 'enemy'
                     || semantic.notUsedInC4 || (isMage && skill.spell !== true)
-                    || (maxMp > 0 && number(skill.mp, 0) > spendable)
+                    || (maxMp > 0 && number(skill.mp, 0) > maxBarSpendable)
                     || (semantic.requires?.weaponsAllowed && !(semantic.requires.weaponsAllowed & p.weaponMask))
                     || (isBow && number(semantic.castRange ?? skill.distance, 0) < 400)) continue;
 
@@ -440,7 +514,6 @@ function getCompiledSet(m, profiles) {
                 const delayMs = ColdCombatProfile.actionDelayMs(p, skill, spiritshot);
                 const reuseSec = Math.max(0.25, number(skill.reuse, 0) / 1000);
                 const mpCost = number(skill.mp, 0);
-                const mpCasts = mpCost > 0 ? Math.floor(spendable / skill.mp) : Infinity;
                 const rawSoloScore = p.soloAttackScores?.[skill.selfId];
                 const soloScore = Number.isFinite(rawSoloScore) ? rawSoloScore : NaN;
 
@@ -456,12 +529,12 @@ function getCompiledSet(m, profiles) {
                     levelDepend: Number.isFinite(Number(semantic.levelDepend)) ? Number(semantic.levelDepend) : 0,
                     delayMs,
                     reuseSec,
-                    mpCasts,
+                    mpCost,
                     soloScore
                 });
             }
             skillRanges[i] = [start, count];
-            profileMeta[i] = { isMage, kind, isBow, nativeStatsNow, nativeStats0 };
+            profileMeta[i] = { isMage, kind, isBow, maxMp, mpReserve, defaultSpendable, nativeStatsNow, nativeStats0 };
         }
 
         const totalSkills = compiledSkills.length;
@@ -483,7 +556,7 @@ function getCompiledSet(m, profiles) {
 
         for (let i = 0; i < nProfiles; i++) {
             const p = profiles[i];
-            const { isMage, kind, isBow, nativeStatsNow, nativeStats0 } = profileMeta[i];
+            const { isMage, kind, isBow, maxMp, mpReserve, defaultSpendable, nativeStatsNow, nativeStats0 } = profileMeta[i];
             const bi = i * PROFILE_I32_STRIDE;
             const bf = i * PROFILE_F64_STRIDE;
 
@@ -556,7 +629,12 @@ function getCompiledSet(m, profiles) {
 
             const maxHpNum = Number(p.maxHp);
             const hpEff = Math.min(maxHpNum, number(p.hp, maxHpNum));
-            const wholeBarHp = (p.servitor !== true && owners.length === 1) ? remainingOwnerHp : maxHpNum;
+            const potionLineHp = p.servitor !== true && p.soloDamageReceiver !== false && maxHpNum > 0 && Number.isFinite(maxHpNum)
+                ? computePotionLine(m, p) * maxHpNum
+                : 0;
+            const wholeBarHp = (p.servitor !== true && owners.length === 1 && p.soloDamageReceiver !== false && maxHpNum > 0 && Number.isFinite(maxHpNum))
+                ? maxHpNum - potionLineHp
+                : maxHpNum;
 
             pF[bf] = Number(p.level) || 0;
             pF[bf + 1] = maxHpNum;
@@ -593,6 +671,10 @@ function getCompiledSet(m, profiles) {
 
             for (let b = 0; b < NUM_BONUSES; b++) pF[bf + 41 + b] = nativeStatsNow[7 + b];
             for (let v = 0; v < NUM_VULNS; v++) pF[bf + 49 + v] = nativeStats0[15 + v];
+            pF[bf + 58] = maxMp;
+            pF[bf + 59] = mpReserve;
+            pF[bf + 60] = defaultSpendable;
+            pF[bf + 61] = potionLineHp;
         }
 
         for (let s = 0; s < totalSkills; s++) {
@@ -608,18 +690,31 @@ function getCompiledSet(m, profiles) {
             skF[sbf + 4] = sk.levelDepend;
             skF[sbf + 5] = sk.delayMs;
             skF[sbf + 6] = sk.reuseSec;
-            skF[sbf + 7] = sk.mpCasts;
+            skF[sbf + 7] = sk.mpCost;
             skF[sbf + 8] = sk.soloScore;
         }
 
         const nativeSet = new mod.NativeMatchupProfileSet(
             nProfiles, pairOwner, pairPet, pI, pF, totalSkills, skI, skF
         );
-        compiledSets.set(profiles, nativeSet);
-        return nativeSet;
+        const entry = {
+            nativeSet,
+            ownersCount: owners.length,
+            firstPetIdx,
+            firstPet: firstPetIdx >= 0 ? profiles[firstPetIdx] : null,
+            snap: captureProfilesSnap(profiles)
+        };
+        if (!vitalsOverlays.has(profiles)) {
+            compiledSets.set(profiles, entry);
+        }
+        return entry;
     } finally {
         if (!useLocal) profScratchBusy = false;
     }
+}
+
+function getCompiledSet(m, profiles) {
+    return getCompiledEntry(m, profiles)?.nativeSet || null;
 }
 
 function normalizeMaxTargetLevel(value) {
@@ -971,12 +1066,491 @@ function getMatchupCatalogState() {
     };
 }
 
+function registerVitalsOverlay(derived, baseProfiles, hp, mp, deductPotionLine, petMode, pet = null) {
+    if (!Array.isArray(derived) || !Array.isArray(baseProfiles) || !baseProfiles.length) return derived;
+    vitalsOverlays.set(derived, {
+        baseProfiles,
+        hp: Number(hp),
+        mp: Number(mp),
+        deductPotionLine: !!deductPotionLine,
+        petMode,
+        pet: pet || null,
+        snap: captureProfilesSnap(derived)
+    });
+    return derived;
+}
+
+function resolveVitalsOverlay(profiles) {
+    const ov = vitalsOverlays.get(profiles);
+    if (!ov || !matchesProfilesSnap(profiles, ov.snap)) return null;
+    return ov;
+}
+
+function sameVulns(a, b) {
+    if (a === b) return true;
+    for (let i = 0; i < NUM_VULNS; i++) {
+        const k = VULN_STAT_LIST[i];
+        const va = a && Number.isFinite(Number(a[k])) ? Number(a[k]) : 1;
+        const vb = b && Number.isFinite(Number(b[k])) ? Number(b[k]) : 1;
+        if (va !== vb) return false;
+    }
+    return true;
+}
+
+function samePetSustain(a, b) {
+    if (a === b) return true;
+    if (!a || !b) return false;
+    return Number(a.amount) === Number(b.amount)
+        && Number(a.mp) === Number(b.mp)
+        && Number(a.castMs) === Number(b.castMs)
+        && Number(a.reuseMs) === Number(b.reuseMs);
+}
+
+function sameOptionalEmpty(a, b) {
+    return a === b || (!a?.length && !b?.length);
+}
+
+function petMatchesCompiled(pet, compiledPet) {
+    if (!pet || !compiledPet) return false;
+    if (pet === compiledPet) return true;
+    return pet.servitor === true
+        && Object.is(pet.level, compiledPet.level)
+        && Object.is(pet.maxHp, compiledPet.maxHp)
+        && Object.is(pet.pDef, compiledPet.pDef)
+        && Object.is(pet.mDef, compiledPet.mDef)
+        && Object.is(pet.pAtk, compiledPet.pAtk)
+        && Object.is(pet.mAtk, compiledPet.mAtk)
+        && Object.is(pet.atkSpd, compiledPet.atkSpd)
+        && Object.is(pet.castSpd, compiledPet.castSpd)
+        && Object.is(pet.accur, compiledPet.accur)
+        && Object.is(pet.evasion, compiledPet.evasion)
+        && Object.is(pet.critical, compiledPet.critical)
+        && Object.is(pet.mCritRate, compiledPet.mCritRate)
+        && Object.is(pet.dex, compiledPet.dex)
+        && Object.is(pet.str, compiledPet.str)
+        && Object.is(pet.maxMp, compiledPet.maxMp)
+        && Object.is(pet.mp, compiledPet.mp)
+        && Object.is(pet.weaponMask, compiledPet.weaponMask)
+        && Object.is(pet.atkRadius, compiledPet.atkRadius)
+        && Object.is(pet.shieldPDef, compiledPet.shieldPDef)
+        && Object.is(pet.shieldRate, compiledPet.shieldRate)
+        && Object.is(pet.classId, compiledPet.classId)
+        && pet.race === compiledPet.race
+        && pet.subClass === compiledPet.subClass
+        && pet.weaponKind === compiledPet.weaponKind
+        && pet.equipment === compiledPet.equipment
+        && pet.shot === compiledPet.shot
+        && pet.soloDamageReceiver === compiledPet.soloDamageReceiver
+        && pet.survivalKnown === compiledPet.survivalKnown
+        && pet.role === compiledPet.role
+        && pet.soloAttackScores === compiledPet.soloAttackScores
+        && pet.stats === compiledPet.stats
+        && sameOptionalEmpty(pet.skills, compiledPet.skills)
+        && sameOptionalEmpty(pet.effects, compiledPet.effects)
+        && sameOptionalEmpty(pet.passives, compiledPet.passives)
+        && sameOptionalEmpty(pet.buffs, compiledPet.buffs)
+        && samePetSustain(pet.petSustain, compiledPet.petSustain);
+}
+
+function isUnmodifiedCatalogTarget(m, target, catStats, explicitPull) {
+    if (!catStats || !target) return false;
+    const rawPack = Number(target.pack);
+    if (explicitPull !== null) {
+        if (target.pAtk !== catStats.pAtk) return false;
+        if (!(explicitPull > 1) && rawPack > 0 && rawPack !== 1) return false;
+    } else {
+        const pull = Number(target.pull) > 1 ? Number(target.pull) : 1;
+        if (pull > 1) {
+            if (!Number.isFinite(pull)
+                || target.unitPAtk === null
+                || !Number.isFinite(Number(target.unitPAtk))
+                || target.unitPAtk !== catStats.pAtk
+                || target.pack !== m.Pull.packFactor(pull, 0)
+                || target.pAtk !== catStats.pAtk * target.pack) {
+                return false;
+            }
+        } else {
+            if (target.pAtk !== catStats.pAtk) return false;
+            if (rawPack > 0 && rawPack !== 1) return false;
+        }
+    }
+    return target.level === catStats.level
+        && Object.is(target.mAtk, catStats.mAtk)
+        && Object.is(target.pDef, catStats.pDef)
+        && Object.is(target.mDef, catStats.mDef)
+        && Object.is(target.basePDef, catStats.basePDef)
+        && Object.is(target.baseMDef, catStats.baseMDef)
+        && Object.is(target.accur, catStats.accur)
+        && Object.is(target.evasion, catStats.evasion)
+        && Object.is(target.critical, catStats.critical)
+        && Object.is(target.mCritRate, catStats.mCritRate)
+        && Object.is(target.atkSpd, catStats.atkSpd)
+        && Object.is(target.castSpd, catStats.castSpd)
+        && Object.is(target.runSpd, catStats.runSpd)
+        && Object.is(target.atkRadius, catStats.atkRadius)
+        && Object.is(target.shieldRate, catStats.shieldRate)
+        && Object.is(target.shieldPDef, catStats.shieldPDef)
+        && Object.is(target.dex, catStats.dex)
+        && target.weaponKind === catStats.weaponKind
+        && target.aiType === catStats.aiType
+        && (target.undead === true) === (catStats.undead === true)
+        && (target.race === catStats.race
+            || String(target.race || '').toLowerCase() === String(catStats.race || '').toLowerCase())
+        && sameVulns(target.vulnerabilities, catStats.vulnerabilities);
+}
+
+function decodeSurvivalResult(mask, out) {
+    if (mask & 2) {
+        const survival = { eligible: false, survivalRatio: 0, areaShare: 0, reason: 'potion_line' };
+        return { ready: false, reason: 'no_reserve', survival };
+    }
+    if (mask & 4) {
+        const survival = { eligible: true, survivalRatio: null };
+        return { ready: true, reason: 'ready', survival };
+    }
+    const eligible = (mask & 8) !== 0;
+    const ready = (mask & 16) !== 0;
+    const survival = {
+        eligible,
+        survivalRatio: out[0],
+        areaShare: out[1],
+        seconds: out[2],
+        fightSeconds: out[3],
+        reason: eligible ? 'solo_survival_ready' : 'insufficient_survival_margin'
+    };
+    return { ready, reason: ready ? 'ready' : 'no_reserve', survival };
+}
+
+function isProfileActiveForEval(compiledEntry, profile, idx, vitalsFlags, petMode) {
+    if (profile.servitor !== true) return true;
+    if (petMode === PET_MODE_NONE) return false;
+    if (petMode === PET_MODE_OVERRIDE_FIRST) return idx === compiledEntry.firstPetIdx;
+    if ((vitalsFlags & VITALS_FLAG_WHOLE_BAR) !== 0 && compiledEntry.ownersCount === 1) {
+        return idx === compiledEntry.firstPetIdx;
+    }
+    return true;
+}
+
+function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
+    explicitPull = null,
+    minimum = 1.0,
+    vitalsFlags = 0,
+    ownerHp = Infinity,
+    ownerMp = Infinity,
+    petMode = PET_MODE_COMPILED,
+    petHp = NaN,
+    petOwnerMp = NaN,
+    petSummonCastSec = NaN,
+    attacksOf = null
+}) {
+    const { cat, rowsMap } = ensureCatalogCurrent(m);
+    const engaged = target?.engaged === true;
+    const pullSize = explicitPull !== null
+        ? (Number(explicitPull) > 1 ? Number(explicitPull) : 1)
+        : (Number(target?.pull) > 1 ? Number(target.pull) : 1);
+
+    // Catalog fast path when target matches a registered C4 NPC (modulo finite damaged maxHp / pull / engaged)
+    // and caller uses default channels.
+    if (!attacksOf && target && typeof target === 'object'
+        && Number.isFinite(Number(target.maxHp))
+        && Number.isFinite(pullSize)) {
+        const rawSid = Number(target.selfId);
+        if (Number.isInteger(rawSid) && rawSid > 0 && rawSid < UNKNOWN_NPC_SENTINEL) {
+            ensureNpcRegistered(m, cat, rowsMap, rawSid);
+            const catStats = catalogNpcStats.get(rawSid);
+            if (catStats && isUnmodifiedCatalogTarget(m, target, catStats, explicitPull)) {
+                let targetMaxHpOverride = NaN;
+                if (explicitPull !== null) {
+                    if (target.maxHp !== catStats.maxHp) {
+                        targetMaxHpOverride = Number(target.maxHp) * pullSize;
+                    }
+                } else {
+                    const expectedHp = pullSize > 1 ? catStats.maxHp * pullSize : catStats.maxHp;
+                    if (target.maxHp !== expectedHp) {
+                        targetMaxHpOverride = Number(target.maxHp);
+                    }
+                }
+                const useLocal = evalScratchBusy;
+                if (!useLocal) evalScratchBusy = true;
+                try {
+                    const out = useLocal ? new Float64Array(4) : survivalOutF64;
+                    const mask = compiledEntry.nativeSet.evalSoloSurvivalCatalog(
+                        cat, rawSid, pullSize, targetMaxHpOverride, engaged, Number(minimum),
+                        vitalsFlags, ownerHp, ownerMp, petMode, petHp, petOwnerMp, petSummonCastSec,
+                        out
+                    );
+                    if (mask >= 0) return decodeSurvivalResult(mask, out);
+                } finally {
+                    if (!useLocal) evalScratchBusy = false;
+                }
+            }
+        }
+    }
+
+    // General ad-hoc path (buffed live mobs, raid bosses, synthetic targets, non-finite maxHp, or custom attacksOf).
+    const view = explicitPull !== null
+        ? m.Pull.pullView({ ...target, pull: 1 }, pullSize)
+        : (target || {});
+    const effPull = Number(view.pull) > 1 ? Number(view.pull) : 1;
+    const initPack = m.Pull.packOf(view);
+    const hasUnitPAtk = effPull > 1 && Number.isFinite(Number(view.unitPAtk));
+    const unitPAtk = hasUnitPAtk ? Number(view.unitPAtk) : Number(view.pAtk);
+    const targetMaxHp = Number(view.maxHp);
+    const rawSid = Number(view.selfId);
+    const selfId = Number.isInteger(rawSid) && rawSid > 0 && rawSid < UNKNOWN_NPC_SENTINEL ? rawSid : 0;
+
+    const useLocalNpc = npcScratchBusy;
+    if (!useLocalNpc) npcScratchBusy = true;
+    const useLocalEval = evalScratchBusy;
+    if (!useLocalEval) evalScratchBusy = true;
+    try {
+        const sBuf = useLocalNpc ? new Float64Array(NPC_STATS_STRIDE) : npcStatsBuf;
+        const vBuf = useLocalNpc ? new Float64Array(NUM_VULNS) : npcVulnBuf;
+        const skI = useLocalNpc ? new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
+        const skF = useLocalNpc ? new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
+        const packed = packNpcStatsIntoBufs(m, view, selfId, sBuf, vBuf, skI, skF);
+
+        let chCounts = EMPTY_I32;
+        let chFlags = EMPTY_I32;
+        let chF64 = EMPTY_F64;
+        if (attacksOf) {
+            const nProf = sourceProfiles.length;
+            const lists = new Array(nProf);
+            let totalCh = 0;
+            for (let i = 0; i < nProf; i++) {
+                if (!isProfileActiveForEval(compiledEntry, sourceProfiles[i], i, vitalsFlags, petMode)) {
+                    lists[i] = EMPTY_ARR;
+                    continue;
+                }
+                const list = attacksOf(sourceProfiles[i], view) || EMPTY_ARR;
+                if (list.length > MAX_SKILLS_PER_PROFILE + 1) {
+                    throw new RangeError(`custom attack channel count (${list.length}) exceeds bound`);
+                }
+                lists[i] = list;
+                totalCh += list.length;
+            }
+            if (useLocalEval) {
+                chCounts = new Int32Array(nProf);
+                chFlags = new Int32Array(totalCh);
+                chF64 = new Float64Array(totalCh * CUSTOM_CHANNEL_F64_STRIDE);
+            } else {
+                if (customChCountsBuf.length < nProf) customChCountsBuf = new Int32Array(Math.max(nProf, 8));
+                if (customChFlagsBuf.length < totalCh) {
+                    const cap = Math.max(totalCh, 64);
+                    customChFlagsBuf = new Int32Array(cap);
+                    customChF64Buf = new Float64Array(cap * CUSTOM_CHANNEL_F64_STRIDE);
+                }
+                chCounts = customChCountsBuf.subarray(0, nProf);
+                chFlags = customChFlagsBuf;
+                chF64 = customChF64Buf;
+            }
+            let off = 0;
+            for (let i = 0; i < nProf; i++) {
+                const list = lists[i];
+                chCounts[i] = list.length;
+                for (let j = 0; j < list.length; j++) {
+                    const a = list[j];
+                    chFlags[off] = (a.normal === true ? 1 : 0) | (a.area === true ? 2 : 0) | (a.magic === true ? 4 : 0);
+                    const fb = off * CUSTOM_CHANNEL_F64_STRIDE;
+                    chF64[fb] = Number(a.survivalWeight ?? a.weight);
+                    chF64[fb + 1] = Number(a.modifier);
+                    chF64[fb + 2] = a.damageBudget === undefined || a.damageBudget === null ? Infinity : Number(a.damageBudget);
+                    chF64[fb + 3] = number(a.hit, 0);
+                    chF64[fb + 4] = number(a.struck, 1);
+                    chF64[fb + 5] = Number.isFinite(a.soloScore) ? a.soloScore : NaN;
+                    off++;
+                }
+            }
+        }
+
+        const out = useLocalEval ? new Float64Array(4) : survivalOutF64;
+        const mask = compiledEntry.nativeSet.evalSoloSurvivalAdhoc(
+            packed.flags, packed.raceIdx, packed.mobWpnVulnIdx,
+            sBuf, vBuf, packed.nSkills, skI, skF,
+            effPull, initPack, unitPAtk, hasUnitPAtk, targetMaxHp, engaged, Number(minimum),
+            vitalsFlags, ownerHp, ownerMp, petMode, petHp, petOwnerMp, petSummonCastSec,
+            chCounts, chFlags, chF64, out
+        );
+        return decodeSurvivalResult(mask, out);
+    } finally {
+        if (!useLocalEval) evalScratchBusy = false;
+        if (!useLocalNpc) npcScratchBusy = false;
+    }
+}
+
+function evalWithOptionalOverlay(m, profiles, target, {
+    minimum = 1.0,
+    checkPotionLine = false,
+    attacksOf = null
+}) {
+    if (!Array.isArray(profiles) || !profiles.length) {
+        return { ready: true, reason: 'ready', survival: { eligible: true, survivalRatio: null } };
+    }
+    const baseFlags = checkPotionLine ? VITALS_FLAG_CHECK_POTION : 0;
+    const ov = !attacksOf ? resolveVitalsOverlay(profiles) : null;
+    if (ov) {
+        const baseEntry = getCompiledEntry(m, ov.baseProfiles);
+        if (baseEntry) {
+            let petMode = ov.petMode;
+            let petHp = NaN;
+            let petOwnerMp = NaN;
+            let petSummonCastSec = NaN;
+            let canReuseBase = true;
+            if (ov.petMode === PET_MODE_OVERRIDE_FIRST) {
+                if (!ov.pet) {
+                    petMode = PET_MODE_NONE;
+                } else if (baseEntry.firstPet && petMatchesCompiled(ov.pet, baseEntry.firstPet)) {
+                    petHp = number(ov.pet.hp, ov.pet.maxHp);
+                    petOwnerMp = Math.max(0, Number(ov.pet.ownerMp) || 0);
+                    petSummonCastSec = Math.max(0, number(ov.pet.summonCastMs, 0)) / 1000;
+                } else {
+                    canReuseBase = false;
+                }
+            }
+            if (canReuseBase) {
+                const flags = baseFlags | VITALS_FLAG_HAS_OWNER_VITALS
+                    | (ov.deductPotionLine ? VITALS_FLAG_DEDUCT_POTION : 0);
+                return evalSurvivalCore(m, baseEntry, ov.baseProfiles, target, {
+                    minimum,
+                    vitalsFlags: flags,
+                    ownerHp: ov.hp,
+                    ownerMp: ov.mp,
+                    petMode,
+                    petHp,
+                    petOwnerMp,
+                    petSummonCastSec
+                });
+            }
+        }
+    }
+    const entry = getCompiledEntry(m, profiles);
+    return evalSurvivalCore(m, entry, profiles, target, {
+        minimum,
+        vitalsFlags: baseFlags,
+        attacksOf
+    });
+}
+
+function soloSurvival(profiles, target, minimum = 1.0, attacksOf = null) {
+    const m = mods();
+    return evalWithOptionalOverlay(m, profiles, target, {
+        minimum,
+        checkPotionLine: false,
+        attacksOf
+    }).survival;
+}
+
+function evaluateReadiness(remaining, target, attacksOf = null) {
+    const m = mods();
+    return evalWithOptionalOverlay(m, remaining, target, {
+        minimum: 1.0,
+        checkPotionLine: true,
+        attacksOf
+    });
+}
+
+function evaluateReadinessAtVitals(profiles, hp, mp, pet, target, pullSize = 1) {
+    if (!Array.isArray(profiles) || !profiles.length) {
+        return { ready: true, reason: 'ready', survival: { eligible: true, survivalRatio: null } };
+    }
+    const m = mods();
+    const baseEntry = getCompiledEntry(m, profiles);
+    const normHp = Number(hp);
+    const normMp = Number(mp);
+    const flags = VITALS_FLAG_CHECK_POTION | VITALS_FLAG_DEDUCT_POTION | VITALS_FLAG_HAS_OWNER_VITALS;
+    if (!pet) {
+        return evalSurvivalCore(m, baseEntry, profiles, target, {
+            explicitPull: pullSize,
+            minimum: 1.0,
+            vitalsFlags: flags,
+            ownerHp: normHp,
+            ownerMp: normMp,
+            petMode: PET_MODE_NONE
+        });
+    }
+    if (baseEntry.firstPet && petMatchesCompiled(pet, baseEntry.firstPet)) {
+        return evalSurvivalCore(m, baseEntry, profiles, target, {
+            explicitPull: pullSize,
+            minimum: 1.0,
+            vitalsFlags: flags,
+            ownerHp: normHp,
+            ownerMp: normMp,
+            petMode: PET_MODE_OVERRIDE_FIRST,
+            petHp: number(pet.hp, pet.maxHp),
+            petOwnerMp: Math.max(0, Number(pet.ownerMp) || 0),
+            petSummonCastSec: Math.max(0, number(pet.summonCastMs, 0)) / 1000
+        });
+    }
+    // Pet changed tier/stats or was not in base profiles: evaluate with exact derived profiles.
+    const owners = profiles.filter(profile => profile.servitor !== true);
+    const derived = owners.map(profile => {
+        if (profile.soloDamageReceiver === false) return profile;
+        const bar = Number(profile.maxHp);
+        let nextHp = Math.min(profile.maxHp, normHp);
+        if (bar > 0 && Number.isFinite(nextHp)) nextHp -= computePotionLine(m, profile) * bar;
+        return { ...profile, maxHp: nextHp, mp: Math.min(profile.maxMp, normMp) };
+    });
+    derived.push(pet);
+    const entry = getCompiledEntry(m, derived);
+    return evalSurvivalCore(m, entry, derived, target, {
+        explicitPull: pullSize,
+        minimum: 1.0,
+        vitalsFlags: VITALS_FLAG_CHECK_POTION
+    });
+}
+
+function soloCanHunt(profiles, target, { maxTargetLevel, npcLevel, attacksOf = null } = {}, evaluateFallback = null) {
+    if (!Array.isArray(profiles) || !profiles.length) {
+        const res = { eligible: true, survivalRatio: null };
+        if (maxTargetLevel && Number(npcLevel || 0) > maxTargetLevel) {
+            return { ...res, eligible: false, reason: 'recovery_level' };
+        }
+        return evaluateFallback ? { ...evaluateFallback(profiles, target), survivalRatio: null } : res;
+    }
+    const m = mods();
+    const entry = getCompiledEntry(m, profiles);
+    let survival;
+    if (entry.ownersCount === 1) {
+        const readiness = evalSurvivalCore(m, entry, profiles, target, {
+            minimum: 1.0,
+            vitalsFlags: VITALS_FLAG_WHOLE_BAR | VITALS_FLAG_CHECK_POTION,
+            attacksOf
+        });
+        survival = {
+            ...readiness.survival,
+            eligible: readiness.ready,
+            reason: readiness.ready ? readiness.survival?.reason : 'insufficient_survival_margin'
+        };
+    } else {
+        survival = evalSurvivalCore(m, entry, profiles, target, {
+            minimum: 1.0,
+            vitalsFlags: 0,
+            attacksOf
+        }).survival;
+    }
+    if (maxTargetLevel && Number(npcLevel || 0) > maxTargetLevel) {
+        return { ...survival, eligible: false, reason: 'recovery_level' };
+    }
+    if (survival.survivalRatio === null && evaluateFallback) {
+        return { ...evaluateFallback(profiles, target), survivalRatio: null };
+    }
+    return survival;
+}
+
 module.exports = {
     loadNativeAddon,
     spotMatchup,
     speciesPulls,
     spotShares,
     soloSpotUpperBound,
+    registerVitalsOverlay,
+    soloSurvival,
+    evaluateReadiness,
+    evaluateReadinessAtVitals,
+    soloCanHunt,
+    PET_MODE_COMPILED,
+    PET_MODE_NONE,
+    PET_MODE_OVERRIDE_FIRST,
     resetCatalogState,
     getMatchupCatalogState
 };

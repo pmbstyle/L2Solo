@@ -1,4 +1,6 @@
 const TargetMatchup = invoke('GameServer/Bot/AI/BotTargetMatchup');
+const Pull = invoke('GameServer/Bot/AI/BotPullEstimate');
+const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 // lazy: HealingPotionStock reaches the economy, which loads this module's readers.
 let PotionStock;
 const potionStock = () => PotionStock || (PotionStock = invoke('GameServer/Bot/AI/HealingPotionStock'));
@@ -15,19 +17,12 @@ const potionStock = () => PotionStock || (PotionStock = invoke('GameServer/Bot/A
 // with the fight's expected length: by FIGHT_MARGIN_SECONDS a second fight's
 // worth. Emergency retreat thresholds govern an existing fight and must not be
 // used to admit the next one. Hot (HuntingState) and cold (BackgroundResolver)
-// read this one rule.
-// Our choice, not C4 (a player's judgement): calibrated on the spot table's
-// sample spots (melee fighters keep resting, healers stop dying).
+// read this one rule, evaluated in pure-safe Rust (`l2-matchup-core`).
 const FIGHT_MARGIN_SECONDS = 60;
-const SPARE_SECONDS = 3;
 
 // The owners at the HP above their potion line and the MP they have, once per
 // scan; pet: the one beside the bot now, kept at its own HP. An owner at or
 // below its line has no HP to fight on (evaluate: not ready).
-// The profiles of a whole bar (the route's gate, soloCanHunt, and its spot
-// bound): one copy per profiles array, so the caches keyed by a profile
-// object (the opening, the mob's incoming rate, the hit views) hit on every
-// verdict of a search, as they do on the array itself. Dies with the array.
 const wholeBars = new WeakMap();
 function atWholeBar(profiles) {
     let remaining = wholeBars.get(profiles);
@@ -45,7 +40,15 @@ function atVitals(profiles, hp, mp, pet = null) {
         if (profile !== owners[index] && bar > 0 && Number.isFinite(profile.maxHp)) profile.maxHp -= potionLine(owners[index]) * bar;
     });
     if (pet) remaining.push(pet);
-    return remaining;
+    return BotTargetMatchupNative.registerVitalsOverlay(
+        remaining,
+        profiles,
+        hp,
+        mp,
+        true,
+        pet ? BotTargetMatchupNative.PET_MODE_OVERRIDE_FIRST : BotTargetMatchupNative.PET_MODE_NONE,
+        pet
+    );
 }
 // The owner's potion line, once per profile object (a cold round's fights and
 // a hot scan share theirs).
@@ -55,27 +58,24 @@ function potionLine(owner) {
     if (line === undefined) lines.set(owner, line = potionStock().useThreshold(owner));
     return line;
 }
-// Does the side stand (survival.seconds, above the line) through the fight it
-// expects (survival.fightSeconds: the time its attacks take to deal the mob's
-// HP, whatever HP it has), with a share more for each second of it, and a few
-// seconds more of the mob's damage: a fight of a few hits is decided by one
-// critical hit? More HP never refuses a fight less HP takes.
-function covers(survival) {
-    const ratio = Number(survival.survivalRatio), seconds = Number(survival.seconds);
-    if (!(ratio >= 1)) return false;
-    if (!Number.isFinite(seconds)) return true;
-    const fight = Number.isFinite(Number(survival.fightSeconds)) ? Number(survival.fightSeconds) : seconds / ratio;
-    return seconds >= fight * (1 + fight / FIGHT_MARGIN_SECONDS) + SPARE_SECONDS;
-}
 // attacksOf: as soloSurvival's.
 function evaluate(remaining, target, attacksOf = undefined) {
-    if (remaining.some(profile => profile.servitor !== true && profile.soloDamageReceiver !== false && profile.maxHp <= 0)) {
-        const survival = { eligible: false, survivalRatio: 0, areaShare: 0, reason: 'potion_line' };
-        return { ready: false, reason: 'no_reserve', survival };
+    return BotTargetMatchupNative.evaluateReadiness(
+        remaining,
+        target,
+        attacksOf && attacksOf !== TargetMatchup.channels ? attacksOf : null
+    );
+}
+// Direct zero-copy fast path for compiled matchup profile arrays at dynamic vitals.
+// Respects runtime monkey-patches of `atVitals` / `evaluate` (e.g. offline `hunt-lift.js`).
+function evaluateAtVitals(profiles, hp, mp, pet, target, pullSize = 1) {
+    if (exportsObj.atVitals !== atVitals || exportsObj.evaluate !== evaluate) {
+        const pull = Number(pullSize) > 1 ? Number(pullSize) : 1;
+        const usual = Pull.pullView({ ...target, pull: 1 }, pull);
+        return exportsObj.evaluate(exportsObj.atVitals(profiles, hp, mp, pet), usual);
     }
-    const survival = TargetMatchup.soloSurvival(remaining, target, TargetMatchup.SOLO_GATE_MARGIN, attacksOf);
-    const ready = survival.survivalRatio === null || covers(survival);
-    return { ready, reason: ready ? 'ready' : 'no_reserve', survival };
+    return BotTargetMatchupNative.evaluateReadinessAtVitals(profiles, hp, mp, pet, target, pullSize);
 }
 
-module.exports = { FIGHT_MARGIN_SECONDS, atVitals, atWholeBar, evaluate };
+const exportsObj = { FIGHT_MARGIN_SECONDS, atVitals, atWholeBar, evaluate, evaluateAtVitals };
+module.exports = exportsObj;

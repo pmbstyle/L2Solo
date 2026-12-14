@@ -555,7 +555,7 @@ pub struct BotAttackSkill {
     pub level_depend: f64,
     pub delay_ms: f64,
     pub reuse_sec: f64, // max(0.25, reuse/1000)
-    pub mp_casts: f64,  // mp > 0 ? floor(spendableMp / mp) : Infinity
+    pub mp_cost: f64,   // number(skill.mp, 0)
     pub solo_score: f64, // NaN if none
 }
 
@@ -588,21 +588,89 @@ pub struct AttackerProfile {
     pub pet_sustain: Option<PetSustain>,
     pub attacker_bonus: [f64; NUM_BONUSES],
     pub defender_vuln: [f64; NUM_VULNS],
+    pub max_mp: f64,
+    pub mp_reserve: f64,
+    pub default_spendable_mp: f64,
+    pub potion_line_hp: f64,
     pub skills: Vec<BotAttackSkill>,
 }
 
+/// Public attack channel specification used both internally and for custom channel evaluation.
 #[derive(Debug, Clone, Copy)]
-struct AttackChannel {
-    weight: f64,
-    hit: f64,
-    struck: f64,
-    modifier: f64,
-    survival_weight: f64,
-    damage_budget: f64,
-    solo_score: f64,
-    magic: bool,
-    normal: bool,
-    area: bool,
+pub struct AttackChannel {
+    pub weight: f64,
+    pub hit: f64,
+    pub struck: f64,
+    pub modifier: f64,
+    pub survival_weight: f64,
+    pub damage_budget: f64,
+    pub solo_score: f64,
+    pub magic: bool,
+    pub normal: bool,
+    pub area: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum PetOverride {
+    /// Use compiled servitors as-is (respecting `in_whole_bar` when `use_whole_bar` is set).
+    UseCompiled,
+    /// Exclude all servitors and disable solo pet-tank pairing (`ownersAtVitals` / no live pet).
+    NoPet,
+    /// Include only the first compiled servitor with dynamic runtime vitals.
+    OverrideFirst {
+        hp: f64,
+        owner_mp: f64,
+        summon_cast_sec: f64,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct VitalsOverride {
+    pub use_whole_bar: bool,
+    pub check_potion_line: bool,
+    pub deduct_potion_line: bool,
+    pub has_owner_vitals: bool,
+    pub owner_hp: f64,
+    pub owner_mp: f64,
+    pub pet: PetOverride,
+}
+
+impl VitalsOverride {
+    pub const fn full() -> Self {
+        Self {
+            use_whole_bar: false,
+            check_potion_line: false,
+            deduct_potion_line: false,
+            has_owner_vitals: false,
+            owner_hp: f64::INFINITY,
+            owner_mp: f64::INFINITY,
+            pet: PetOverride::UseCompiled,
+        }
+    }
+
+    pub const fn whole_bar() -> Self {
+        Self {
+            use_whole_bar: true,
+            check_potion_line: true,
+            deduct_potion_line: false,
+            has_owner_vitals: false,
+            owner_hp: f64::INFINITY,
+            owner_mp: f64::INFINITY,
+            pet: PetOverride::UseCompiled,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SoloSurvivalOut {
+    pub potion_line_fail: bool,
+    pub survival_ratio_null: bool,
+    pub eligible: bool,
+    pub ready: bool,
+    pub survival_ratio: f64,
+    pub area_share: f64,
+    pub seconds: f64,
+    pub fight_seconds: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -821,10 +889,7 @@ pub struct CompiledProfileSet {
     pub owners_count: usize,
     pub pair: Option<(usize, usize)>, // (owner_idx, pet_idx)
     pub first_receiver_idx: Option<usize>,
-    pub cast_seconds: f64,
-    pub cast_seconds_whole_bar: f64,
-    pub receivers_survival_valid: bool,
-    pub single_owner_whole_bar_nonpos: bool,
+    pub first_pet_idx: Option<usize>,
     upper_bounds_valid: bool,
     upper_bounds: Vec<UpperBoundEnvelope>,
     // Cache key: ((solo_safety as u64) << 63) | ((max_target_level as u64 & 0xFFFF) << 47) | ((pull_size & 0x7FFF) << 32) | (self_id as u64)
@@ -847,21 +912,19 @@ impl CompiledProfileSet {
         }
         let mut owners_count = 0usize;
         let mut first_receiver_idx = None;
-        let mut cast_seconds = 0.0_f64;
-        let mut cast_seconds_whole_bar = 0.0_f64;
-        let mut receivers_survival_valid = true;
-        let mut single_owner_whole_bar_nonpos = false;
+        let mut first_pet_idx = None;
         let mut upper_bounds_valid = true;
 
         for (i, p) in profiles.iter().enumerate() {
-            if !p.servitor {
+            if p.servitor {
+                if first_pet_idx.is_none() {
+                    first_pet_idx = Some(i);
+                }
+            } else {
                 owners_count += 1;
                 if p.solo_damage_receiver {
                     if first_receiver_idx.is_none() {
                         first_receiver_idx = Some(i);
-                    }
-                    if !p.survival_known || !(p.max_hp > 0.0) || !(p.p_def > 0.0) {
-                        receivers_survival_valid = false;
                     }
                     if !p.survival_known
                         || !p.max_hp.is_finite()
@@ -873,23 +936,9 @@ impl CompiledProfileSet {
                     }
                 }
             }
-            if p.summon_cast_sec > cast_seconds {
-                cast_seconds = p.summon_cast_sec;
-            }
-            if p.in_whole_bar && p.summon_cast_sec > cast_seconds_whole_bar {
-                cast_seconds_whole_bar = p.summon_cast_sec;
-            }
         }
         if first_receiver_idx.is_none() {
-            receivers_survival_valid = false;
             upper_bounds_valid = false;
-        }
-        if owners_count == 1 {
-            for p in &profiles {
-                if !p.servitor && p.solo_damage_receiver && p.whole_bar_max_hp <= 0.0 {
-                    single_owner_whole_bar_nonpos = true;
-                }
-            }
         }
 
         // Precompute `soloSpotUpperBound` neutral attack envelopes once per profile set.
@@ -932,7 +981,7 @@ impl CompiledProfileSet {
             let mut ch_buf = Vec::with_capacity(16);
             for p in &profiles {
                 ch_buf.clear();
-                compute_channels(p, &neutral, 1.0, &mut ch_buf);
+                compute_channels_with_mp(p, &neutral, 1.0, p.default_spendable_mp, &mut ch_buf);
                 let mut env = UpperBoundEnvelope {
                     continuous: 0.0,
                     physical_rate: 0.0,
@@ -962,10 +1011,7 @@ impl CompiledProfileSet {
             owners_count,
             pair,
             first_receiver_idx,
-            cast_seconds,
-            cast_seconds_whole_bar,
-            receivers_survival_valid,
-            single_owner_whole_bar_nonpos,
+            first_pet_idx,
             upper_bounds_valid,
             upper_bounds,
             verdict_cache: HashMap::with_capacity(64),
@@ -1039,7 +1085,7 @@ impl CompiledProfileSet {
         let mut effective_sum = 0.0_f64;
         for p in &self.profiles {
             let mut list = Vec::with_capacity(p.skills.len() + 1);
-            compute_channels(p, npc, size_f, &mut list);
+            compute_channels_with_mp(p, npc, size_f, p.default_spendable_mp, &mut list);
             if !list.is_empty() {
                 let mut max_n = list[0].weight;
                 let mut max_e = list[0].weight * list[0].modifier;
@@ -1079,6 +1125,51 @@ impl CompiledProfileSet {
         }
     }
 
+    #[inline]
+    fn is_profile_active(&self, idx: usize, vitals: &VitalsOverride) -> bool {
+        let p = &self.profiles[idx];
+        if !p.servitor {
+            return true;
+        }
+        match vitals.pet {
+            PetOverride::NoPet => false,
+            PetOverride::UseCompiled => !vitals.use_whole_bar || p.in_whole_bar,
+            PetOverride::OverrideFirst { .. } => self.first_pet_idx == Some(idx),
+        }
+    }
+
+    #[inline]
+    fn effective_owner_hp(&self, p: &AttackerProfile, vitals: &VitalsOverride) -> f64 {
+        if vitals.use_whole_bar && self.owners_count == 1 && !p.servitor && p.solo_damage_receiver {
+            return p.whole_bar_max_hp;
+        }
+        if vitals.has_owner_vitals && !p.servitor && p.solo_damage_receiver {
+            let raw = js_min(p.max_hp, vitals.owner_hp);
+            if vitals.deduct_potion_line && p.max_hp > 0.0 && raw.is_finite() {
+                return raw - p.potion_line_hp;
+            }
+            return raw;
+        }
+        p.max_hp
+    }
+
+    #[inline]
+    fn effective_spendable_mp(&self, p: &AttackerProfile, vitals: &VitalsOverride) -> f64 {
+        if vitals.has_owner_vitals && !p.servitor && p.solo_damage_receiver {
+            if !(p.max_mp > 0.0) {
+                return 0.0;
+            }
+            let clamped = js_min(p.max_mp, vitals.owner_mp);
+            let mp_val = if clamped.is_finite() {
+                clamped
+            } else {
+                p.max_mp
+            };
+            return (mp_val - p.mp_reserve).max(0.0);
+        }
+        p.default_spendable_mp
+    }
+
     fn eval_solo_can_hunt(
         &self,
         npc: &NpcRecord,
@@ -1087,10 +1178,11 @@ impl CompiledProfileSet {
         match_eligible: bool,
     ) -> bool {
         let single_owner = self.owners_count == 1;
-        if single_owner && self.single_owner_whole_bar_nonpos {
-            return false;
-        }
-        // Check survival preconditions (`soloSurvival` lines 512-514).
+        let vitals = if single_owner {
+            VitalsOverride::whole_bar()
+        } else {
+            VitalsOverride::full()
+        };
         let target_max_hp = if size_f > 1.0 {
             npc.max_hp * size_f
         } else {
@@ -1101,72 +1193,240 @@ impl CompiledProfileSet {
         } else {
             1.0
         };
-        let init_p_atk = if size_f > 1.0 {
+        let pass1_p_atk = if size_f > 1.0 {
             npc.p_atk * init_pack
         } else {
             npc.p_atk
         };
-        let receivers_ok = if single_owner {
-            // `atWholeBar` replaced owner's maxHp with whole_bar_max_hp (> 0 since we checked above).
-            self.first_receiver_idx.is_some()
-                && self.profiles.iter().all(|p| {
-                    p.servitor
-                        || !p.solo_damage_receiver
-                        || (p.survival_known && p.whole_bar_max_hp > 0.0 && p.p_def > 0.0)
-                })
-        } else {
-            self.receivers_survival_valid
-        };
-        if !receivers_ok || !(target_max_hp > 0.0) || !(init_p_atk > 0.0) {
-            // `survivalRatio === null` -> falls back to `evaluate` (`match_eligible`).
+        let out = self.eval_solo_survival_npc(
+            npc,
+            size_f,
+            init_pack,
+            pass1_p_atk,
+            npc.p_atk,
+            size_f > 1.0,
+            target_max_hp,
+            false,
+            SOLO_GATE_MARGIN,
+            &vitals,
+            Some(all_channels),
+        );
+        if out.potion_line_fail {
+            return false;
+        }
+        if out.survival_ratio_null {
             return match_eligible;
         }
+        if single_owner {
+            out.ready
+        } else {
+            out.eligible
+        }
+    }
 
-        let opening_sec = if let Some(rec_idx) = self.first_receiver_idx {
+    /// Evaluates `BotTargetMatchup.soloSurvival` / `BotEncounterReadiness.evaluate` against
+    /// a catalog NPC at arbitrary pull size, damaged HP, engaged flag, and runtime vitals.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_solo_survival_catalog(
+        &self,
+        catalog: &NpcCatalog,
+        self_id: u32,
+        pull_size: f64,
+        target_max_hp_override: f64,
+        engaged: bool,
+        minimum: f64,
+        vitals: &VitalsOverride,
+    ) -> Option<SoloSurvivalOut> {
+        let npc = catalog.get(self_id)?;
+        if !npc.huntable {
+            return None;
+        }
+        let size_f = if pull_size.is_finite() && pull_size > 1.0 {
+            pull_size
+        } else {
+            1.0
+        };
+        let init_pack = if size_f > 1.0 {
+            pack_factor(size_f, 0.0)
+        } else {
+            1.0
+        };
+        let target_max_hp = if target_max_hp_override.is_finite() {
+            target_max_hp_override
+        } else if size_f > 1.0 {
+            npc.max_hp * size_f
+        } else {
+            npc.max_hp
+        };
+        let pass1_p_atk = if size_f > 1.0 {
+            npc.p_atk * init_pack
+        } else {
+            npc.p_atk
+        };
+        Some(self.eval_solo_survival_npc(
+            npc,
+            size_f,
+            init_pack,
+            pass1_p_atk,
+            npc.p_atk,
+            size_f > 1.0,
+            target_max_hp,
+            engaged,
+            minimum,
+            vitals,
+            None,
+        ))
+    }
+
+    /// Unified Rust source of truth for `BotTargetMatchup.soloSurvival` and
+    /// `BotEncounterReadiness.evaluate` (`covers`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_solo_survival_npc(
+        &self,
+        npc: &NpcRecord,
+        pull_size: f64,
+        init_pack: f64,
+        pass1_p_atk: f64,
+        unit_p_atk: f64,
+        can_repack: bool,
+        target_max_hp: f64,
+        engaged: bool,
+        minimum: f64,
+        vitals: &VitalsOverride,
+        precomputed_channels: Option<&[Vec<AttackChannel>]>,
+    ) -> SoloSurvivalOut {
+        let size_f = if pull_size > 1.0 { pull_size } else { 1.0 };
+        let eff_init_pack = if init_pack > 0.0 {
+            init_pack
+        } else if size_f > 1.0 {
+            pack_factor(size_f, 0.0)
+        } else {
+            1.0
+        };
+
+        // 1. Optional EncounterReadiness potion-line guard (`BotEncounterReadiness.js:72-75`).
+        if vitals.check_potion_line {
+            for (i, p) in self.profiles.iter().enumerate() {
+                if !self.is_profile_active(i, vitals) {
+                    continue;
+                }
+                if !p.servitor && p.solo_damage_receiver {
+                    let hp = self.effective_owner_hp(p, vitals);
+                    if hp <= 0.0 {
+                        return SoloSurvivalOut {
+                            potion_line_fail: true,
+                            survival_ratio_null: false,
+                            eligible: false,
+                            ready: false,
+                            survival_ratio: 0.0,
+                            area_share: 0.0,
+                            seconds: 0.0,
+                            fight_seconds: 0.0,
+                        };
+                    }
+                }
+            }
+        }
+
+        // 2. Survival preconditions (`BotTargetMatchup.js:511-514`).
+        // Pass 1 always checks and evaluates `target.pAtk` (`pass1_p_atk`) directly;
+        // `unit_p_atk * new_pack` is only applied on Pass 2 repack.
+        let mut active_count = 0usize;
+        let mut has_receiver = false;
+        let mut receivers_ok = true;
+        let mut cast_sec = 0.0_f64;
+        for (i, p) in self.profiles.iter().enumerate() {
+            if !self.is_profile_active(i, vitals) {
+                continue;
+            }
+            active_count += 1;
+            if !p.servitor && p.solo_damage_receiver {
+                has_receiver = true;
+                let hp = self.effective_owner_hp(p, vitals);
+                if !p.survival_known || !(hp > 0.0) || !(p.p_def > 0.0) {
+                    receivers_ok = false;
+                }
+            }
+            let c_sec = if p.servitor {
+                match vitals.pet {
+                    PetOverride::OverrideFirst {
+                        summon_cast_sec, ..
+                    } if summon_cast_sec.is_finite() => summon_cast_sec.max(0.0),
+                    _ => p.summon_cast_sec,
+                }
+            } else {
+                p.summon_cast_sec
+            };
+            if c_sec > cast_sec {
+                cast_sec = c_sec;
+            }
+        }
+        if !has_receiver || !receivers_ok || !(target_max_hp > 0.0) || !(pass1_p_atk > 0.0) {
+            return SoloSurvivalOut {
+                potion_line_fail: false,
+                survival_ratio_null: true,
+                eligible: true,
+                ready: true,
+                survival_ratio: f64::NAN,
+                area_share: 0.0,
+                seconds: f64::NAN,
+                fight_seconds: f64::NAN,
+            };
+        }
+
+        let opening_sec = if engaged {
+            0.0
+        } else if let Some(rec_idx) = self.first_receiver_idx {
             opening_ms(&self.profiles[rec_idx], npc) / 1000.0
         } else {
             0.0
         };
 
-        // Filter each profile's channels via `soloChannels` (`BotTargetMatchup.js:593-616`).
+        let active_pair = if active_count == 2 {
+            self.pair.filter(|&(o, pet)| {
+                self.is_profile_active(o, vitals) && self.is_profile_active(pet, vitals)
+            })
+        } else {
+            None
+        };
+
+        // 3. Build per-profile filtered solo channels once (shared across initial + repack pass).
         let mut solo_lists: Vec<Vec<AttackChannel>> = Vec::with_capacity(self.profiles.len());
+        let mut ch_tmp: Vec<AttackChannel> = Vec::new();
         for (i, p) in self.profiles.iter().enumerate() {
-            solo_lists.push(filter_solo_channels(p, &all_channels[i]));
+            if !self.is_profile_active(i, vitals) {
+                solo_lists.push(Vec::new());
+                continue;
+            }
+            if let Some(custom) = precomputed_channels {
+                let slice = custom.get(i).map(|v| v.as_slice()).unwrap_or(&[]);
+                solo_lists.push(filter_solo_channels(p, slice));
+            } else {
+                ch_tmp.clear();
+                let spendable_mp = self.effective_spendable_mp(p, vitals);
+                compute_channels_with_mp(p, npc, size_f, spendable_mp, &mut ch_tmp);
+                solo_lists.push(filter_solo_channels(p, &ch_tmp));
+            }
         }
 
-        let plan_with_pack = |pack: f64| -> (f64, f64, Vec<Vec<DamageCurve>>, f64) {
-            let view_p_atk = if size_f > 1.0 {
-                npc.p_atk * pack
-            } else {
-                npc.p_atk
-            };
-            let (side_total, side_pet) = self.side_lifetime(
-                npc,
-                view_p_atk,
-                pack,
-                opening_sec,
-                single_owner,
-            );
-            let cast_sec = if single_owner {
-                self.cast_seconds_whole_bar
-            } else {
-                self.cast_seconds
-            };
+        let plan_with_pack = |pack: f64, view_p_atk: f64| -> (f64, f64, Vec<Vec<DamageCurve>>, f64) {
+            let (side_total, side_pet) =
+                self.side_lifetime_vitals(npc, view_p_atk, pack, opening_sec, vitals);
             let seconds = (side_total - cast_sec).max(0.0);
             let pet_seconds = (side_pet - cast_sec).max(0.0);
 
             let mut damage = 0.0_f64;
             let mut area = 0.0_f64;
             let mut pet_dealt = 0.0_f64;
-            let mut curves: Vec<Vec<DamageCurve>> = Vec::with_capacity(self.profiles.len());
+            let mut curves: Vec<Vec<DamageCurve>> = Vec::with_capacity(active_count);
 
-            let order_len = if self.pair.is_some() {
+            let order_len = if active_pair.is_some() {
                 2
             } else {
                 self.profiles.len()
             };
             for step in 0..order_len {
-                let index = match self.pair {
+                let index = match active_pair {
                     Some((owner_i, pet_i)) => {
                         if step == 0 {
                             pet_i
@@ -1176,11 +1436,11 @@ impl CompiledProfileSet {
                     }
                     None => step,
                 };
-                if single_owner && !self.profiles[index].in_whole_bar {
+                if !self.is_profile_active(index, vitals) {
                     continue;
                 }
-                let on_pet = matches!(self.pair, Some((_, pet_i)) if pet_i == index);
-                let owner_of_pet = matches!(self.pair, Some((owner_i, _)) if owner_i == index);
+                let on_pet = matches!(active_pair, Some((_, pet_i)) if pet_i == index);
+                let owner_of_pet = matches!(active_pair, Some((owner_i, _)) if owner_i == index);
                 let time = if on_pet { pet_seconds } else { seconds };
 
                 let mut own = Vec::with_capacity(solo_lists[index].len());
@@ -1223,30 +1483,100 @@ impl CompiledProfileSet {
             (damage, seconds, curves, area_share)
         };
 
-        let (mut damage, mut seconds, mut curves, area_share) = plan_with_pack(init_pack);
-        if area_share > 0.0 && size_f > 1.0 {
+        let (mut damage, mut seconds, mut curves, mut area_share) =
+            plan_with_pack(eff_init_pack, pass1_p_atk);
+        if area_share > 0.0 && size_f > 1.0 && can_repack {
             let new_pack = pack_factor(size_f, area_share);
-            if new_pack != init_pack {
-                let res = plan_with_pack(new_pack);
+            if new_pack != eff_init_pack {
+                let res = plan_with_pack(new_pack, unit_p_atk * new_pack);
                 damage = res.0;
                 seconds = res.1;
                 curves = res.2;
+                area_share = res.3;
             }
         }
 
         let survival_ratio = damage / target_max_hp;
-        if !single_owner {
-            return survival_ratio >= SOLO_GATE_MARGIN;
+        let eligible = survival_ratio >= minimum;
+        let fight_seconds = if survival_ratio >= 1.0 {
+            deal_seconds(&curves, target_max_hp, seconds)
+        } else {
+            seconds
+        };
+        let ready = if !(survival_ratio >= 1.0) {
+            false
+        } else if !seconds.is_finite() {
+            true
+        } else {
+            let fight = if fight_seconds.is_finite() {
+                fight_seconds
+            } else {
+                seconds / survival_ratio
+            };
+            seconds >= fight * (1.0 + fight / FIGHT_MARGIN_SECONDS) + SPARE_SECONDS
+        };
+        SoloSurvivalOut {
+            potion_line_fail: false,
+            survival_ratio_null: false,
+            eligible,
+            ready,
+            survival_ratio,
+            area_share,
+            seconds,
+            fight_seconds,
         }
-        // `BotEncounterReadiness.covers(survival)` (`BotEncounterReadiness.js:63-69`)
-        if !(survival_ratio >= 1.0) {
-            return false;
+    }
+
+    fn side_lifetime_vitals(
+        &self,
+        npc: &NpcRecord,
+        view_p_atk: f64,
+        pack: f64,
+        opening: f64,
+        vitals: &VitalsOverride,
+    ) -> (f64, f64) {
+        let mut pets = 0.0_f64;
+        let mut owner = 0.0_f64;
+        for (i, p) in self.profiles.iter().enumerate() {
+            if !self.is_profile_active(i, vitals) {
+                continue;
+            }
+            if p.servitor {
+                if p.max_hp > 0.0 && p.p_def > 0.0 {
+                    let inc = incoming_per_second(npc, view_p_atk, pack, p);
+                    let (pet_hp, owner_mp) = match vitals.pet {
+                        PetOverride::OverrideFirst {
+                            hp,
+                            owner_mp,
+                            ..
+                        } => {
+                            let h = if hp.is_finite() {
+                                js_min(p.max_hp, hp)
+                            } else {
+                                p.max_hp
+                            };
+                            let omp = if !owner_mp.is_nan() {
+                                owner_mp
+                            } else {
+                                p.pet_sustain.as_ref().map(|s| s.owner_mp).unwrap_or(0.0)
+                            };
+                            (h, omp)
+                        }
+                        _ => (
+                            p.hp_effective,
+                            p.pet_sustain.as_ref().map(|s| s.owner_mp).unwrap_or(0.0),
+                        ),
+                    };
+                    pets += healed_lifetime(pet_hp, inc, p.pet_sustain.as_ref(), owner_mp);
+                }
+            } else if p.solo_damage_receiver {
+                let hp = self.effective_owner_hp(p, vitals);
+                let inc = incoming_per_second(npc, view_p_atk, pack, p);
+                let life = hp / inc;
+                owner = js_max(owner, life);
+            }
         }
-        if !seconds.is_finite() {
-            return true;
-        }
-        let fight = deal_seconds(&curves, target_max_hp, seconds);
-        seconds >= fight * (1.0 + fight / FIGHT_MARGIN_SECONDS) + SPARE_SECONDS
+        (pets + owner + opening, pets)
     }
 
     fn side_lifetime(
@@ -1257,30 +1587,12 @@ impl CompiledProfileSet {
         opening: f64,
         use_whole_bar_owner_hp: bool,
     ) -> (f64, f64) {
-        let mut pets = 0.0_f64;
-        let mut owner = 0.0_f64;
-        for p in &self.profiles {
-            if use_whole_bar_owner_hp && !p.in_whole_bar {
-                continue;
-            }
-            if p.servitor {
-                if p.max_hp > 0.0 && p.p_def > 0.0 {
-                    let inc = incoming_per_second(npc, view_p_atk, pack, p);
-                    let owner_mp = p.pet_sustain.as_ref().map(|s| s.owner_mp).unwrap_or(0.0);
-                    pets += healed_lifetime(p.hp_effective, inc, p.pet_sustain.as_ref(), owner_mp);
-                }
-            } else if p.solo_damage_receiver {
-                let hp = if use_whole_bar_owner_hp {
-                    p.whole_bar_max_hp
-                } else {
-                    p.max_hp
-                };
-                let inc = incoming_per_second(npc, view_p_atk, pack, p);
-                let life = hp / inc;
-                owner = js_max(owner, life);
-            }
-        }
-        (pets + owner + opening, pets)
+        let vitals = if use_whole_bar_owner_hp {
+            VitalsOverride::whole_bar()
+        } else {
+            VitalsOverride::full()
+        };
+        self.side_lifetime_vitals(npc, view_p_atk, pack, opening, &vitals)
     }
 
     /// Exact `BotTargetMatchup.entryVerdict` (`BotTargetMatchup.js:847-861`) over one entry's pulls.
@@ -1696,11 +2008,14 @@ fn incoming_per_second(
     mean / ms * 1000.0
 }
 
-/// Exact `BotTargetMatchup.channels(profile, target)` (`BotTargetMatchup.js:268-352`).
-fn compute_channels(
+/// Exact `BotTargetMatchup.channels(profile, target)` (`BotTargetMatchup.js:268-352`),
+/// parameterized by effective spendable MP so compiled profile sets evaluate dynamic vitals
+/// without re-compiling.
+fn compute_channels_with_mp(
     profile: &AttackerProfile,
     npc: &NpcRecord,
     pull_size: f64,
+    spendable_mp: f64,
     out: &mut Vec<AttackChannel>,
 ) {
     let target_def = CombatView {
@@ -1748,6 +2063,9 @@ fn compute_channels(
         if sk.undead_only && !npc.undead {
             continue;
         }
+        if profile.max_mp > 0.0 && sk.mp_cost > spendable_mp {
+            continue;
+        }
         let area = sk.area && pull_size > 1.0;
         let struck = if area { pull_size } else { 1.0 };
         let hit = if sk.magic {
@@ -1783,10 +2101,15 @@ fn compute_channels(
         let weight = hit_damage * 1000.0 / sk.delay_ms;
         let modifier = target_modifier_for_bot(sk.magic, sk.vuln_idx, profile, npc);
         let survival_weight = js_min(weight, hit_damage / sk.reuse_sec);
-        let damage_budget = if sk.mp_casts.is_infinite() {
+        let mp_casts = if sk.mp_cost > 0.0 {
+            (spendable_mp / sk.mp_cost).floor()
+        } else {
+            f64::INFINITY
+        };
+        let damage_budget = if mp_casts.is_infinite() {
             f64::INFINITY
         } else {
-            sk.mp_casts * hit_damage
+            mp_casts * hit_damage
         };
         out.push(AttackChannel {
             weight,
@@ -1964,6 +2287,10 @@ mod tests {
             pet_sustain: None,
             attacker_bonus: [1.0; NUM_BONUSES],
             defender_vuln: [1.0; NUM_VULNS],
+            max_mp: 400.0,
+            mp_reserve: 0.0,
+            default_spendable_mp: 400.0,
+            potion_line_hp: 400.0,
             skills: Vec::new(),
         };
         let mut pset = CompiledProfileSet::new(vec![fighter], None).expect("valid");
@@ -2073,6 +2400,10 @@ mod tests {
             pet_sustain: None,
             attacker_bonus: [1.0; NUM_BONUSES],
             defender_vuln: [1.0; NUM_VULNS],
+            max_mp: 400.0,
+            mp_reserve: 0.0,
+            default_spendable_mp: 400.0,
+            potion_line_hp: 0.0,
             skills: Vec::new(),
         };
         // Weak owner + weak first servitor cannot survive alone; a huge second servitor
@@ -2146,5 +2477,252 @@ mod tests {
                 }
             )
             .is_ok());
+    }
+
+    #[test]
+    fn dynamic_vitals_potion_line_mp_budget_pet_override_and_custom_channels() {
+        let mut cat = NpcCatalog::new();
+        let npc = NpcRecord {
+            huntable: true,
+            level: 40.0,
+            max_hp: 1500.0,
+            p_atk: 120.0,
+            m_atk: 50.0,
+            p_def: 150.0,
+            base_p_def: 150.0,
+            m_def: 120.0,
+            base_m_def: 120.0,
+            eff_base_p_def: 150.0,
+            eff_base_m_def: 120.0,
+            p_def_ratio: 1.0,
+            m_def_ratio: 1.0,
+            accur: 80.0,
+            evasion: 75.0,
+            crit_rate: 40.0,
+            m_crit_rate: 5.0,
+            dex: 30.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            atk_radius: 40.0,
+            run_spd: 120.0,
+            melee_ms: 1200.0,
+            melee_only: true,
+            is_bow: false,
+            undead: false,
+            race_idx: 0,
+            mob_weapon_vuln_idx: 0,
+            vuln: [1.0; NUM_VULNS],
+            max_vuln: 1.0,
+            skills: Vec::new(),
+        };
+        cat.register(20050, npc.clone());
+        let base_view = CombatView {
+            p_atk: 100.0,
+            p_atk_rnd: 10.0,
+            m_atk: 250.0,
+            crit_rate: 40.0,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            m_crit_rate: 8.0,
+            p_def: 200.0,
+            m_def: 200.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            dex: 30.0,
+        };
+        let nuke = BotAttackSkill {
+            magic: true,
+            blow: false,
+            area: false,
+            undead_only: false,
+            soulshot: false,
+            spiritshot: true,
+            blessed_spiritshot: false,
+            rolls_magic_level: false,
+            vuln_idx: 0,
+            power: 65.0,
+            skill_crit_rate: 0.0,
+            blow_land_chance: 1.0,
+            magic_level: 40.0,
+            level_depend: 0.0,
+            delay_ms: 1500.0,
+            reuse_sec: 1.5,
+            mp_cost: 40.0,
+            solo_score: f64::NAN,
+        };
+        let mage = AttackerProfile {
+            level: 40.0,
+            max_hp: 1000.0,
+            whole_bar_max_hp: 650.0,
+            hp_effective: 1000.0,
+            p_def: 200.0,
+            m_def: 200.0,
+            accur: 80.0,
+            evasion: 75.0,
+            attacker: base_view,
+            defender: base_view,
+            normal_swing_ms: 1200.0,
+            normal_soulshot: false,
+            is_bow: false,
+            is_mage: true,
+            servitor: false,
+            solo_damage_receiver: true,
+            survival_known: true,
+            sits_for_mana_normal_only: false,
+            has_solo_attack_scores: false,
+            in_whole_bar: true,
+            weapon_vuln_idx: 0,
+            attack_reach: 600.0,
+            summon_cast_sec: 0.0,
+            reflect_dam: 0.0,
+            pet_sustain: None,
+            attacker_bonus: [1.0; NUM_BONUSES],
+            defender_vuln: [1.0; NUM_VULNS],
+            max_mp: 600.0,
+            mp_reserve: 100.0,
+            default_spendable_mp: 500.0,
+            potion_line_hp: 350.0,
+            skills: vec![nuke],
+        };
+        let pet = AttackerProfile {
+            level: 40.0,
+            max_hp: 2000.0,
+            whole_bar_max_hp: 2000.0,
+            hp_effective: 2000.0,
+            p_def: 220.0,
+            m_def: 200.0,
+            accur: 85.0,
+            evasion: 80.0,
+            attacker: CombatView { p_atk: 260.0, ..base_view },
+            defender: CombatView { p_def: 220.0, ..base_view },
+            normal_swing_ms: 1000.0,
+            normal_soulshot: false,
+            is_bow: false,
+            is_mage: false,
+            servitor: true,
+            solo_damage_receiver: false,
+            survival_known: true,
+            sits_for_mana_normal_only: false,
+            has_solo_attack_scores: false,
+            in_whole_bar: true,
+            weapon_vuln_idx: 0,
+            attack_reach: 40.0,
+            summon_cast_sec: 0.0,
+            reflect_dam: 0.0,
+            pet_sustain: None,
+            attacker_bonus: [1.0; NUM_BONUSES],
+            defender_vuln: [1.0; NUM_VULNS],
+            max_mp: 0.0,
+            mp_reserve: 0.0,
+            default_spendable_mp: 0.0,
+            potion_line_hp: 0.0,
+            skills: Vec::new(),
+        };
+        let pset = CompiledProfileSet::new(vec![mage, pet], Some((0, 1))).expect("valid");
+
+        // 1. Below potion line (350 HP) fails readiness immediately.
+        let v_low_hp = VitalsOverride {
+            use_whole_bar: false,
+            check_potion_line: true,
+            deduct_potion_line: true,
+            has_owner_vitals: true,
+            owner_hp: 350.0,
+            owner_mp: 600.0,
+            pet: PetOverride::NoPet,
+        };
+        let r_low = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, false, 1.0, &v_low_hp)
+            .expect("known");
+        assert!(r_low.potion_line_fail && !r_low.ready && r_low.survival_ratio == 0.0);
+
+        // 2. Full HP + MP with NoPet succeeds; draining MP below mp_reserve + mp_cost (139 MP)
+        // removes the nuke so the mage deals 0 damage and fails (positive + negative control).
+        let v_full = VitalsOverride {
+            owner_hp: 1000.0,
+            owner_mp: 600.0,
+            ..v_low_hp
+        };
+        let r_full = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, false, 1.0, &v_full)
+            .expect("known");
+        assert!(!r_full.potion_line_fail && r_full.eligible && r_full.survival_ratio > 1.0);
+
+        let v_oom = VitalsOverride {
+            owner_mp: 139.0,
+            ..v_full
+        };
+        let r_oom = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, false, 1.0, &v_oom)
+            .expect("known");
+        assert_eq!(r_oom.survival_ratio, 0.0);
+        assert!(!r_oom.ready);
+
+        // 3. Engaged removes ranged opening time -> strictly shorter seconds.
+        let r_eng = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, true, 1.0, &v_full)
+            .expect("known");
+        assert!(r_eng.seconds < r_full.seconds);
+
+        // 4. Damaged target (target_max_hp_override = 300) raises survival_ratio 5x.
+        let r_dmg = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, 300.0, true, 1.0, &v_full)
+            .expect("known");
+        assert!((r_dmg.survival_ratio / r_eng.survival_ratio - 5.0).abs() < 1e-9);
+
+        // 5. Pet OverrideFirst increases seconds over NoPet, and wounded pet lowers seconds vs full pet.
+        let v_pet_full = VitalsOverride {
+            pet: PetOverride::OverrideFirst {
+                hp: 2000.0,
+                owner_mp: 600.0,
+                summon_cast_sec: 0.0,
+            },
+            ..v_full
+        };
+        let v_pet_hurt = VitalsOverride {
+            pet: PetOverride::OverrideFirst {
+                hp: 400.0,
+                owner_mp: 600.0,
+                summon_cast_sec: 0.0,
+            },
+            ..v_full
+        };
+        let r_pf = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, false, 1.0, &v_pet_full)
+            .expect("known");
+        let r_ph = pset
+            .eval_solo_survival_catalog(&cat, 20050, 1.0, f64::NAN, false, 1.0, &v_pet_hurt)
+            .expect("known");
+        assert!(r_pf.seconds > r_ph.seconds && r_ph.seconds > r_full.seconds);
+
+        // 6. Custom channels override works with positive & negative controls.
+        let custom = vec![
+            vec![AttackChannel {
+                weight: 500.0,
+                hit: 500.0,
+                struck: 1.0,
+                modifier: 1.0,
+                survival_weight: 500.0,
+                damage_budget: 2000.0,
+                solo_score: f64::NAN,
+                magic: true,
+                normal: false,
+                area: false,
+            }],
+            vec![],
+        ];
+        let r_custom = pset.eval_solo_survival_npc(
+            &npc,
+            1.0,
+            1.0,
+            npc.p_atk,
+            npc.p_atk,
+            false,
+            npc.max_hp,
+            false,
+            1.0,
+            &v_oom,
+            Some(&custom),
+        );
+        assert!(r_custom.eligible && r_custom.survival_ratio > 1.0);
     }
 }

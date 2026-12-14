@@ -1309,6 +1309,40 @@ function testLiveAdapters() {
     assert.equal(liveAddon.combatManaPriceRate(true, false, false, 1500, 100, 1, 30, 0, 100, 100, 900, 0, 5000, 300, 333, 0, 0), 0);
     const positiveRate = liveAddon.combatManaPriceRate(true, false, false, 1500, 100, 1, 30, 0, 100, 100, 900, 300, 5000, 300, 333, 0, 0);
     assert.ok(Number.isFinite(positiveRate) && positiveRate > 0.5, `expected positive mana price rate, got ${positiveRate}`);
+
+    // Wave 11A: NativeMatchupProfileSet dynamic-vitals survival & readiness FFI bounds.
+    const matchupAddon = NativeAddon.requireAddon(['NativeNpcCatalog', 'NativeMatchupProfileSet']);
+    assert.equal(typeof matchupAddon.NativeMatchupProfileSet.prototype.evalSoloSurvivalCatalog, 'function');
+    assert.equal(typeof matchupAddon.NativeMatchupProfileSet.prototype.evalSoloSurvivalAdhoc, 'function');
+    const emptyCat = new matchupAddon.NativeNpcCatalog();
+    const emptySet = new matchupAddon.NativeMatchupProfileSet(
+        0, -1, -1, new Int32Array(0), new Float64Array(0), 0, new Int32Array(0), new Float64Array(0)
+    );
+    const survOut = new Float64Array(4);
+    assert.equal(
+        emptySet.evalSoloSurvivalCatalog(emptyCat, 999999, 1, NaN, false, 1.0, 0, Infinity, Infinity, 0, NaN, NaN, NaN, survOut),
+        -1,
+        'missing NPC returns -1 from evalSoloSurvivalCatalog'
+    );
+    assert.throws(
+        () => emptySet.evalSoloSurvivalCatalog(emptyCat, 1, 1, NaN, false, 1.0, 0, Infinity, Infinity, 99, NaN, NaN, NaN, survOut),
+        /pet_mode/,
+        'invalid pet_mode must fail cleanly'
+    );
+    assert.throws(
+        () => emptySet.evalSoloSurvivalCatalog(emptyCat, 1, 1, NaN, false, 1.0, 0, Infinity, Infinity, 0, NaN, NaN, NaN, new Float64Array(2)),
+        /out_f64/,
+        'undersized out_f64 buffer must fail cleanly'
+    );
+    assert.throws(
+        () => emptySet.evalSoloSurvivalAdhoc(
+            0, 0, 0, new Float64Array(23), new Float64Array(9), 0, new Int32Array(0), new Float64Array(0),
+            1, 1, 100, false, 500, false, 1.0, 0, Infinity, Infinity, 0, NaN, NaN, NaN,
+            new Int32Array([0]), new Int32Array(0), new Float64Array(0), survOut
+        ),
+        /custom_ch_counts length mismatch/,
+        'extra custom_ch_counts entries when n_prof === 0 must fail cleanly'
+    );
 }
 
 async function main() {

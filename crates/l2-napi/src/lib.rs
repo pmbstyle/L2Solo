@@ -19,9 +19,10 @@ use l2_matchup_core::{
         calc_mana_price_rate, calc_policy_adjustment, select_turn_ephemeral,
         CompiledCombatSkillSet, MAX_COMBAT_SKILLS,
     },
-    AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill, NpcCatalog,
-    NpcRecord, PetSustain, SpotCatalog, SpotRecord, MAX_PROFILES_PER_SET, MAX_SKILLS_PER_NPC,
-    MAX_SKILLS_PER_PROFILE, NUM_BONUSES, NUM_VULNS,
+    AttackChannel, AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill,
+    NpcCatalog, NpcRecord, PetOverride, PetSustain, SoloSurvivalOut, SpotCatalog, SpotRecord,
+    VitalsOverride, MAX_PROFILES_PER_SET, MAX_SKILLS_PER_NPC, MAX_SKILLS_PER_PROFILE, NUM_BONUSES,
+    NUM_VULNS,
 };
 use l2_planner_core::{
     spot_habit_roll, BestSourceQuery, GroundBotState, NpcRewardRecord, PlannerCatalog,
@@ -766,9 +767,141 @@ const NPC_STATS_STRIDE: usize = 23;
 const NPC_SKILL_I32_STRIDE: usize = 2;
 const NPC_SKILL_F64_STRIDE: usize = 6;
 const PROFILE_I32_STRIDE: usize = 4;
-const PROFILE_F64_STRIDE: usize = 58;
+const PROFILE_F64_STRIDE: usize = 62;
 const BOT_SKILL_I32_STRIDE: usize = 2;
 const BOT_SKILL_F64_STRIDE: usize = 9;
+const CUSTOM_CHANNEL_F64_STRIDE: usize = 6;
+
+fn decode_vitals_override(
+    flags: u32,
+    owner_hp: f64,
+    owner_mp: f64,
+    pet_mode: u32,
+    pet_hp: f64,
+    pet_owner_mp: f64,
+    pet_summon_cast_sec: f64,
+) -> Result<VitalsOverride> {
+    let pet = match pet_mode {
+        0 => PetOverride::UseCompiled,
+        1 => PetOverride::NoPet,
+        2 => PetOverride::OverrideFirst {
+            hp: pet_hp,
+            owner_mp: pet_owner_mp,
+            summon_cast_sec: pet_summon_cast_sec,
+        },
+        _ => return Err(Error::from_reason("invalid pet_mode")),
+    };
+    Ok(VitalsOverride {
+        use_whole_bar: (flags & 1) != 0,
+        check_potion_line: (flags & 2) != 0,
+        deduct_potion_line: (flags & 4) != 0,
+        has_owner_vitals: (flags & 8) != 0,
+        owner_hp,
+        owner_mp,
+        pet,
+    })
+}
+
+fn pack_survival_out(out: SoloSurvivalOut, out_f64: &mut Float64Array) -> i32 {
+    out_f64[0] = out.survival_ratio;
+    out_f64[1] = out.area_share;
+    out_f64[2] = out.seconds;
+    out_f64[3] = out.fight_seconds;
+    1 | ((out.potion_line_fail as i32) << 1)
+        | ((out.survival_ratio_null as i32) << 2)
+        | ((out.eligible as i32) << 3)
+        | ((out.ready as i32) << 4)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_npc_record(
+    flags: u32,
+    race_idx: u32,
+    mob_weapon_vuln_idx: u32,
+    stats_f64: &[f64],
+    vuln_f64: &[f64],
+    n_skills: usize,
+    skill_i32: &[i32],
+    skill_f64: &[f64],
+) -> Result<NpcRecord> {
+    if stats_f64.len() < NPC_STATS_STRIDE {
+        return Err(Error::from_reason("stats_f64 buffer too small"));
+    }
+    if vuln_f64.len() < NUM_VULNS {
+        return Err(Error::from_reason("vuln_f64 buffer too small"));
+    }
+    if (race_idx as usize) >= NUM_BONUSES {
+        return Err(Error::from_reason("race_idx out of bounds"));
+    }
+    if (mob_weapon_vuln_idx as usize) > NUM_VULNS {
+        return Err(Error::from_reason("mob_weapon_vuln_idx out of bounds"));
+    }
+    if n_skills > MAX_SKILLS_PER_NPC {
+        return Err(Error::from_reason("n_skills exceeds MAX_SKILLS_PER_NPC"));
+    }
+    if skill_i32.len() < n_skills.saturating_mul(NPC_SKILL_I32_STRIDE)
+        || skill_f64.len() < n_skills.saturating_mul(NPC_SKILL_F64_STRIDE)
+    {
+        return Err(Error::from_reason("npc skill buffer too small"));
+    }
+
+    let mut vuln = [1.0_f64; NUM_VULNS];
+    vuln.copy_from_slice(&vuln_f64[..NUM_VULNS]);
+
+    let mut skills = Vec::with_capacity(n_skills);
+    for i in 0..n_skills {
+        let bi = i * NPC_SKILL_I32_STRIDE;
+        let bf = i * NPC_SKILL_F64_STRIDE;
+        let sflags = skill_i32[bi];
+        let vuln_idx = validate_idx_u8(skill_i32[bi + 1], NUM_VULNS, "npc_skill.vuln_idx")?;
+        skills.push(MobDamageSkill {
+            spell: (sflags & 1) != 0,
+            blow: (sflags & 2) != 0,
+            rolls_magic_level: (sflags & 4) != 0,
+            vuln_idx,
+            power: skill_f64[bf],
+            cast_ms: skill_f64[bf + 1],
+            reuse_ms: skill_f64[bf + 2],
+            chance_pct: skill_f64[bf + 3],
+            magic_level: skill_f64[bf + 4],
+            level_depend: skill_f64[bf + 5],
+        });
+    }
+
+    Ok(NpcRecord {
+        huntable: true,
+        level: stats_f64[0],
+        max_hp: stats_f64[1],
+        p_atk: stats_f64[2],
+        m_atk: stats_f64[3],
+        p_def: stats_f64[4],
+        base_p_def: stats_f64[5],
+        m_def: stats_f64[6],
+        base_m_def: stats_f64[7],
+        eff_base_p_def: stats_f64[8],
+        eff_base_m_def: stats_f64[9],
+        p_def_ratio: stats_f64[10],
+        m_def_ratio: stats_f64[11],
+        accur: stats_f64[12],
+        evasion: stats_f64[13],
+        crit_rate: stats_f64[14],
+        m_crit_rate: stats_f64[15],
+        dex: stats_f64[16],
+        shield_p_def: stats_f64[17],
+        shield_rate: stats_f64[18],
+        atk_radius: stats_f64[19],
+        run_spd: stats_f64[20],
+        melee_ms: stats_f64[21],
+        melee_only: (flags & 1) != 0,
+        is_bow: (flags & 2) != 0,
+        undead: (flags & 4) != 0,
+        race_idx: race_idx as u8,
+        mob_weapon_vuln_idx: mob_weapon_vuln_idx as u8,
+        vuln,
+        max_vuln: stats_f64[22],
+        skills,
+    })
+}
 
 fn validate_idx_u8(v: i32, max: usize, name: &str) -> Result<u8> {
     if v < 0 || (v as usize) > max {
@@ -833,87 +966,17 @@ impl NativeNpcCatalog {
         skill_i32: Int32Array,
         skill_f64: Float64Array,
     ) -> Result<()> {
-        if stats_f64.len() < NPC_STATS_STRIDE {
-            return Err(Error::from_reason("stats_f64 buffer too small"));
-        }
-        if vuln_f64.len() < NUM_VULNS {
-            return Err(Error::from_reason("vuln_f64 buffer too small"));
-        }
-        if (race_idx as usize) >= NUM_BONUSES {
-            return Err(Error::from_reason("race_idx out of bounds"));
-        }
-        if (mob_weapon_vuln_idx as usize) > NUM_VULNS {
-            return Err(Error::from_reason("mob_weapon_vuln_idx out of bounds"));
-        }
-        let n_skills = n_skills_u32 as usize;
-        if n_skills > MAX_SKILLS_PER_NPC {
-            return Err(Error::from_reason("n_skills exceeds MAX_SKILLS_PER_NPC"));
-        }
-        if skill_i32.len() < n_skills.saturating_mul(NPC_SKILL_I32_STRIDE)
-            || skill_f64.len() < n_skills.saturating_mul(NPC_SKILL_F64_STRIDE)
-        {
-            return Err(Error::from_reason("npc skill buffer too small"));
-        }
-
-        let mut vuln = [1.0_f64; NUM_VULNS];
-        vuln.copy_from_slice(&vuln_f64[..NUM_VULNS]);
-
-        let mut skills = Vec::with_capacity(n_skills);
-        for i in 0..n_skills {
-            let bi = i * NPC_SKILL_I32_STRIDE;
-            let bf = i * NPC_SKILL_F64_STRIDE;
-            let sflags = skill_i32[bi];
-            let vuln_idx = validate_idx_u8(skill_i32[bi + 1], NUM_VULNS, "npc_skill.vuln_idx")?;
-            skills.push(MobDamageSkill {
-                spell: (sflags & 1) != 0,
-                blow: (sflags & 2) != 0,
-                rolls_magic_level: (sflags & 4) != 0,
-                vuln_idx,
-                power: skill_f64[bf],
-                cast_ms: skill_f64[bf + 1],
-                reuse_ms: skill_f64[bf + 2],
-                chance_pct: skill_f64[bf + 3],
-                magic_level: skill_f64[bf + 4],
-                level_depend: skill_f64[bf + 5],
-            });
-        }
-
-        self.inner.register(
-            self_id,
-            NpcRecord {
-                huntable: true,
-                level: stats_f64[0],
-                max_hp: stats_f64[1],
-                p_atk: stats_f64[2],
-                m_atk: stats_f64[3],
-                p_def: stats_f64[4],
-                base_p_def: stats_f64[5],
-                m_def: stats_f64[6],
-                base_m_def: stats_f64[7],
-                eff_base_p_def: stats_f64[8],
-                eff_base_m_def: stats_f64[9],
-                p_def_ratio: stats_f64[10],
-                m_def_ratio: stats_f64[11],
-                accur: stats_f64[12],
-                evasion: stats_f64[13],
-                crit_rate: stats_f64[14],
-                m_crit_rate: stats_f64[15],
-                dex: stats_f64[16],
-                shield_p_def: stats_f64[17],
-                shield_rate: stats_f64[18],
-                atk_radius: stats_f64[19],
-                run_spd: stats_f64[20],
-                melee_ms: stats_f64[21],
-                melee_only: (flags & 1) != 0,
-                is_bow: (flags & 2) != 0,
-                undead: (flags & 4) != 0,
-                race_idx: race_idx as u8,
-                mob_weapon_vuln_idx: mob_weapon_vuln_idx as u8,
-                vuln,
-                max_vuln: stats_f64[22],
-                skills,
-            },
-        );
+        let record = build_npc_record(
+            flags,
+            race_idx,
+            mob_weapon_vuln_idx,
+            &stats_f64,
+            &vuln_f64,
+            n_skills_u32 as usize,
+            &skill_i32,
+            &skill_f64,
+        )?;
+        self.inner.register(self_id, record);
         Ok(())
     }
 }
@@ -1008,7 +1071,7 @@ impl NativeMatchupProfileSet {
                     level_depend: skill_f64[sbf + 4],
                     delay_ms: skill_f64[sbf + 5],
                     reuse_sec: skill_f64[sbf + 6],
-                    mp_casts: skill_f64[sbf + 7],
+                    mp_cost: skill_f64[sbf + 7],
                     solo_score: skill_f64[sbf + 8],
                 });
             }
@@ -1059,6 +1122,10 @@ impl NativeMatchupProfileSet {
                 pet_sustain,
                 attacker_bonus,
                 defender_vuln,
+                max_mp: prof_f64[bf + 58],
+                mp_reserve: prof_f64[bf + 59],
+                default_spendable_mp: prof_f64[bf + 60],
+                potion_line_hp: prof_f64[bf + 61],
                 skills,
             });
         }
@@ -1226,6 +1293,169 @@ impl NativeMatchupProfileSet {
             Some(false) => 0,
             None => -1,
         }
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_solo_survival_catalog(
+        &self,
+        catalog: &NativeNpcCatalog,
+        self_id: u32,
+        pull_size: f64,
+        target_max_hp_override: f64,
+        engaged: bool,
+        minimum: f64,
+        vitals_flags: u32,
+        owner_hp: f64,
+        owner_mp: f64,
+        pet_mode: u32,
+        pet_hp: f64,
+        pet_owner_mp: f64,
+        pet_summon_cast_sec: f64,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        if out_f64.len() < 4 {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        let vitals = decode_vitals_override(
+            vitals_flags,
+            owner_hp,
+            owner_mp,
+            pet_mode,
+            pet_hp,
+            pet_owner_mp,
+            pet_summon_cast_sec,
+        )?;
+        let Some(out) = self.inner.eval_solo_survival_catalog(
+            &catalog.inner,
+            self_id,
+            pull_size,
+            target_max_hp_override,
+            engaged,
+            minimum,
+            &vitals,
+        ) else {
+            return Ok(-1);
+        };
+        Ok(pack_survival_out(out, &mut out_f64))
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_solo_survival_adhoc(
+        &self,
+        npc_flags: u32,
+        race_idx: u32,
+        mob_weapon_vuln_idx: u32,
+        stats_f64: Float64Array,
+        vuln_f64: Float64Array,
+        n_skills_u32: u32,
+        skill_i32: Int32Array,
+        skill_f64: Float64Array,
+        pull_size: f64,
+        init_pack: f64,
+        unit_p_atk: f64,
+        can_repack: bool,
+        target_max_hp: f64,
+        engaged: bool,
+        minimum: f64,
+        vitals_flags: u32,
+        owner_hp: f64,
+        owner_mp: f64,
+        pet_mode: u32,
+        pet_hp: f64,
+        pet_owner_mp: f64,
+        pet_summon_cast_sec: f64,
+        custom_ch_counts: Int32Array,
+        custom_ch_flags: Int32Array,
+        custom_ch_f64: Float64Array,
+        mut out_f64: Float64Array,
+    ) -> Result<i32> {
+        if out_f64.len() < 4 {
+            return Err(Error::from_reason("out_f64 buffer too small"));
+        }
+        let npc = build_npc_record(
+            npc_flags,
+            race_idx,
+            mob_weapon_vuln_idx,
+            &stats_f64,
+            &vuln_f64,
+            n_skills_u32 as usize,
+            &skill_i32,
+            &skill_f64,
+        )?;
+        let vitals = decode_vitals_override(
+            vitals_flags,
+            owner_hp,
+            owner_mp,
+            pet_mode,
+            pet_hp,
+            pet_owner_mp,
+            pet_summon_cast_sec,
+        )?;
+
+        let custom_channels = if custom_ch_counts.is_empty() {
+            None
+        } else {
+            let n_prof = self.inner.profiles.len();
+            if custom_ch_counts.len() != n_prof {
+                return Err(Error::from_reason("custom_ch_counts length mismatch"));
+            }
+            let mut total_ch = 0usize;
+            for i in 0..n_prof {
+                let c = validate_nonneg_i32(custom_ch_counts[i], "custom_ch_count")?;
+                if c > MAX_SKILLS_PER_PROFILE + 1 {
+                    return Err(Error::from_reason("custom channel count exceeds bound"));
+                }
+                total_ch = total_ch.saturating_add(c);
+            }
+            if custom_ch_flags.len() < total_ch
+                || custom_ch_f64.len() < total_ch.saturating_mul(CUSTOM_CHANNEL_F64_STRIDE)
+            {
+                return Err(Error::from_reason("custom channel buffer too small"));
+            }
+            let mut lists = Vec::with_capacity(n_prof);
+            let mut off = 0usize;
+            for i in 0..n_prof {
+                let c = custom_ch_counts[i] as usize;
+                let mut list = Vec::with_capacity(c);
+                for _ in 0..c {
+                    let cf = custom_ch_flags[off];
+                    let fb = off * CUSTOM_CHANNEL_F64_STRIDE;
+                    let sw = custom_ch_f64[fb];
+                    list.push(AttackChannel {
+                        weight: sw,
+                        survival_weight: sw,
+                        modifier: custom_ch_f64[fb + 1],
+                        damage_budget: custom_ch_f64[fb + 2],
+                        hit: custom_ch_f64[fb + 3],
+                        struck: custom_ch_f64[fb + 4],
+                        solo_score: custom_ch_f64[fb + 5],
+                        normal: (cf & 1) != 0,
+                        area: (cf & 2) != 0,
+                        magic: (cf & 4) != 0,
+                    });
+                    off += 1;
+                }
+                lists.push(list);
+            }
+            Some(lists)
+        };
+
+        let out = self.inner.eval_solo_survival_npc(
+            &npc,
+            pull_size,
+            init_pack,
+            npc.p_atk,
+            unit_p_atk,
+            can_repack,
+            target_max_hp,
+            engaged,
+            minimum,
+            &vitals,
+            custom_channels.as_deref(),
+        );
+        Ok(pack_survival_out(out, &mut out_f64))
     }
 }
 
@@ -5374,5 +5604,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    18
+    19
 }

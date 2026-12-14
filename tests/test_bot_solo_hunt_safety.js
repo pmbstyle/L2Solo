@@ -491,6 +491,111 @@ async function run() {
             .map(row => ({ ...row, signature: legacySignature(row.signature), exp: 10000 })) } };
         assert.strictEqual(Efficiency.scores(legacy, at).size, 0, 'legacy gross-reward samples cannot bias net-XP routing');
     }
+
+    // Native Rust encounter readiness & vitals overlay edge-case regressions:
+    // 1. evaluateAtVitals matches atVitals + evaluate across ready, potion-line, OOM, and pet overrides.
+    // 2. Mutating a derived atVitals array in place invalidates the overlay instead of reading stale HP.
+    // 3. Engaged removes ranged opening time; damaged target maxHp increases survival ratio.
+    {
+        const Readiness = invoke('GameServer/Bot/AI/BotEncounterReadiness');
+        const HuntCycle = invoke('GameServer/Bot/AI/HuntCycle');
+        const TS = 1_791_060_000_000;
+        const warlockState = HuntCycle.referenceState(14, 55);
+        const warlockProf = Cold.fightProfile(warlockState, TS);
+        warlockState.characterId = 990114;
+        warlockState.vitals = { hp: warlockProf.maxHp, maxHp: warlockProf.maxHp, mp: warlockProf.maxMp, maxMp: warlockProf.maxMp };
+        const wProfiles = Match.coldProfiles(warlockProf, warlockState, TS);
+        const wPet = Match.servitorProfile(warlockProf, warlockState, TS);
+        assert(wPet, 'Warlock fixture includes a servitor profile');
+        const ColdMobAction = invoke('GameServer/Bot/Population/ColdMobAction');
+        const mobRow = Data.npcs.find((r) => {
+            if (Number(r.template?.level) !== 50 || !invoke('GameServer/Bot/AI/BotHuntingTargetPolicy').canHunt(r)) return false;
+            const st = Cold.npcCombatStats(r);
+            return st && st.pAtk > 0 && st.runSpd > 0 && ColdMobAction.meleeOnly({ ...st, selfId: Number(r.selfId) });
+        });
+        assert(mobRow, 'level 50 huntable NPC fixture exists');
+        const mob = { selfId: Number(mobRow.selfId), ...Cold.npcCombatStats(mobRow), pull: 2, usualPull: 2 };
+        const usual = invoke('GameServer/Bot/AI/BotPullEstimate').pullView({ ...mob, pull: 1 }, 2);
+
+        const rFullA = Readiness.evaluateAtVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, wPet, mob, 2);
+        const rFullB = Readiness.evaluate(Readiness.atVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, wPet), usual);
+        assert.strictEqual(rFullA.ready, rFullB.ready);
+        assert.strictEqual(rFullA.survival.survivalRatio, rFullB.survival.survivalRatio);
+        assert.strictEqual(rFullA.survival.seconds, rFullB.survival.seconds);
+
+        const rNoPetA = Readiness.evaluateAtVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, null, mob, 2);
+        const rNoPetB = Readiness.evaluate(Readiness.atVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, null), usual);
+        assert.strictEqual(rNoPetA.ready, rNoPetB.ready);
+        assert(rFullA.survival.seconds > rNoPetA.survival.seconds, 'pet override adds tank lifetime over no-pet');
+
+        const rPotion = Readiness.evaluateAtVitals(wProfiles, 1, warlockProf.maxMp, wPet, mob, 2);
+        assert.strictEqual(rPotion.ready, false);
+        assert.strictEqual(rPotion.survival.reason, 'potion_line');
+
+        // Stale-overlay mutation guard: mutating remaining[0].maxHp, pDef, or pet.hp after atVitals must recompute.
+        const mutated = Readiness.atVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, wPet);
+        assert.strictEqual(Readiness.evaluate(mutated, usual).ready, rFullB.ready, 'positive control before mutation');
+        mutated[0].maxHp = 0;
+        const afterMut = Readiness.evaluate(mutated, usual);
+        assert.strictEqual(afterMut.ready, false, 'mutated atVitals array must not reuse stale overlay');
+        assert.strictEqual(afterMut.survival.reason, 'potion_line');
+
+        const mutPet = Match.atVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp);
+        const beforePetMut = Match.soloSurvival(mutPet, usual);
+        mutPet[1].hp = 1;
+        const afterPetMut = Match.soloSurvival(mutPet, usual);
+        assert(afterPetMut.seconds < beforePetMut.seconds, 'mutating pet.hp in place must invalidate overlay');
+
+        // Shielded pet & ownerMp=Infinity overrides must not serve stale compiled pet stats.
+        const shieldPet = { ...wPet, shieldRate: 80, shieldPDef: 500 };
+        const rShield = Readiness.evaluateAtVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, shieldPet, mob, 2);
+        assert(rShield.survival.seconds > rFullA.survival.seconds, 'pet shield stats must not be dropped by compiled match');
+        const infMpPet = { ...wPet, ownerMp: Infinity };
+        const rInfMp = Readiness.evaluateAtVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, infMpPet, mob, 2);
+        assert(rInfMp.survival.seconds >= rFullA.survival.seconds && rInfMp.survival.survivalRatio >= rFullA.survival.survivalRatio,
+            'ownerMp=Infinity must not be discarded as non-finite');
+
+        // Non-finite target.maxHp, buffed pull pAtk, null unitPAtk, custom pack, null soloScore, 2-servitor attacksOf, and infinite pull.
+        const rangedState = HuntCycle.referenceState(9, 55);
+        const rangedProf = Cold.fightProfile(rangedState, TS);
+        const rangedProfiles = Match.coldProfiles(rangedProf, rangedState, TS);
+        const unengaged = Match.soloSurvival(rangedProfiles, mob);
+        const engaged = Match.soloSurvival(rangedProfiles, { ...mob, engaged: true });
+        assert(engaged.seconds < unengaged.seconds, 'engaged removes ranged opening time');
+        const damaged = Match.soloSurvival(rangedProfiles, { ...mob, maxHp: mob.maxHp * 0.5, engaged: true });
+        assert(Math.abs(damaged.survivalRatio / engaged.survivalRatio - 2) < 1e-9, 'halved target HP doubles survivalRatio');
+        assert.strictEqual(Match.soloSurvival(rangedProfiles, { ...mob, maxHp: undefined }).survivalRatio, null, 'undefined target.maxHp stays null');
+        assert.strictEqual(Match.soloSurvival(rangedProfiles, { ...mob, maxHp: Infinity }).survivalRatio, 0, 'infinite target.maxHp yields 0 ratio');
+        const buffedPull = { ...usual, pAtk: mob.pAtk * 4 };
+        const basePullRes = Match.soloSurvival(rangedProfiles, usual);
+        const buffPullRes = Match.soloSurvival(rangedProfiles, buffedPull);
+        assert(buffPullRes.survivalRatio < basePullRes.survivalRatio, 'Pass 1 must honor buffed pullView pAtk');
+        const nullUnit = { ...mob, pull: 2, unitPAtk: null, pAtk: mob.pAtk * 1.5, maxHp: mob.maxHp * 2 };
+        assert(Number.isFinite(Match.soloSurvival(rangedProfiles, nullUnit).survivalRatio), 'null unitPAtk must not zero Pass 1 pAtk');
+        const customPack = Match.soloSurvival(rangedProfiles, { ...mob, pull: 1, pack: 2.5 });
+        assert(customPack.seconds <= unengaged.seconds, 'custom pack on pull=1 must not be ignored');
+        const mageState = HuntCycle.referenceState(12, 55);
+        const mageProfiles = Match.coldProfiles(Cold.fightProfile(mageState, TS), mageState, TS);
+        const nullScoreRes = Match.soloSurvival(mageProfiles, mob, 1, () => [{ weight: 100, hit: 100, modifier: 1, soloScore: null }]);
+        assert.strictEqual(nullScoreRes.survivalRatio, 0, 'null soloScore must not coerce to 0 in custom attacksOf');
+        let twoPetCalls = 0;
+        Match.soloCanHunt([wProfiles[0], wPet, { ...wPet }], mob, {
+            attacksOf: () => { twoPetCalls++; return [{ weight: 50, hit: 50, modifier: 1 }]; }
+        });
+        assert.strictEqual(twoPetCalls, 2, 'soloCanHunt must not invoke attacksOf on excluded second servitor');
+        assert.strictEqual(Match.pullVerdict(rangedProfiles, mob, Infinity).survivalRatio, null, 'pullVerdict(Infinity) matches packFactor(Infinity)=NaN fallback');
+
+        // evaluateAtVitals respects runtime monkey-patches of evaluate (offline hunt-lift compatibility).
+        const origEval = Readiness.evaluate;
+        let patchedHits = 0;
+        Readiness.evaluate = (...args) => { patchedHits++; return origEval(...args); };
+        try {
+            Readiness.evaluateAtVitals(wProfiles, warlockProf.maxHp, warlockProf.maxMp, wPet, mob, 2);
+            assert.strictEqual(patchedHits, 1, 'evaluateAtVitals must dispatch through overridden evaluate');
+        } finally {
+            Readiness.evaluate = origEval;
+        }
+    }
     console.log('Solo survival, safer routing, cross-window deaths, persistent recovery and net death XP passed');
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

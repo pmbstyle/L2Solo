@@ -2,7 +2,6 @@ const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
 const Rules = invoke('GameServer/Skills/C4SkillRules');
 const Roles = invoke('GameServer/Bot/AI/BotRoles');
 const WeaponMask = invoke('GameServer/Skills/WeaponMask');
-const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
 const PetHealRule = invoke('GameServer/Bot/AI/PetHealRule');
 const PetTankRule = invoke('GameServer/Bot/AI/PetTankRule');
 const Pull = invoke('GameServer/Bot/AI/BotPullEstimate');
@@ -19,17 +18,11 @@ const DAMAGE_TYPES = new Set([Rules.DAMAGE, Rules.DAMAGE_EFFECT, Rules.DRAIN,
     Rules.DEATH_LINK, Rules.FATAL, Rules.BLOW]);
 const number = (value, fallback = 1) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const positive = value => Math.max(1, number(value));
-// Resolved on first use (the cold worker loads this module before them);
-// invoke() re-resolves the path on every call inside spot scans.
-const ColdMobAction = invoke('GameServer/Bot/Population/ColdMobAction');
 let DataCacheModule, ColdCombatProfile;
 const dataCache = () => DataCacheModule || (DataCacheModule = invoke('GameServer/DataCache'));
 const coldCombatProfile = () => ColdCombatProfile
     || (ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile'));
-const coldMobAction = () => ColdMobAction;
-let ClassPolicy, EncounterReadiness;
-// lazy: BotEncounterReadiness reads this module.
-const encounterReadiness = () => EncounterReadiness || (EncounterReadiness = invoke('GameServer/Bot/AI/BotEncounterReadiness'));
+let ClassPolicy;
 const classPolicy = () => ClassPolicy || (ClassPolicy = invoke('GameServer/Bot/AI/BotClassPolicy'));
 
 function npcTemplate(id) {
@@ -393,35 +386,15 @@ function evaluate(profiles, target, attacksOf = channels) {
 // only after the summon's cast. Each attacker deals its best attack over that
 // time; areaShare: the share of that damage by area skills, which keeps a
 // pull's mobs standing together (Pull.repack).
-// How long the bot's side outlives a mob view (the pet tanks, as
-// in C4): { total, pet }, pet: the time the pet stands. Each servitor's HP over
-// the damage it takes, held longer by its owner's heals
-// (PetHealRule.healedLifetime: petSustain, ownerMp), then the owner's (the
-// longest of its receivers', with the opening: the mob walks to the owner, not
-// to a pet at its side; PetTankRule keeps it off the owner till then). One rule
-// for the gate, its bound and the hot danger read.
-function sideLifetime(view, profiles, Mob, opening = 0) {
-    let pets = 0, owner = 0;
-    for (const profile of profiles) {
-        if (profile.servitor === true) {
-            if (profile.maxHp > 0 && profile.pDef > 0) pets += PetHealRule.healedLifetime(Math.min(profile.maxHp, number(profile.hp, profile.maxHp)),
-                Mob.incomingPerSecond(view, profile), profile.petSustain || null, profile.ownerMp);
-        } else if (profile.soloDamageReceiver !== false) {
-            owner = Math.max(owner, profile.maxHp / Mob.incomingPerSecond(view, profile));
-        }
-    }
-    return { total: pets + owner + opening, pet: pets };
-}
-// The owners, the bot's own side of a fight (sideLifetime).
-function ownerReceivers(profiles) {
-    return profiles?.filter(profile => profile.soloDamageReceiver !== false && profile.servitor !== true);
-}
 // A bot's solo profiles at the HP and MP it has left: a pet keeps its own HP.
 // The HP left is the life the gate counts (maxHp); the bar stays whole, the
 // MP left is mp (spendableMp: the reserve is a share of the whole bar).
 function atVitals(profiles, hp, mp) {
-    return profiles.map(profile => profile.soloDamageReceiver === false || profile.servitor === true ? profile
+    const derived = profiles.map(profile => profile.soloDamageReceiver === false || profile.servitor === true ? profile
         : { ...profile, maxHp: Math.min(profile.maxHp, hp), mp: Math.min(profile.maxMp, mp) });
+    return BotTargetMatchupNative.registerVitalsOverlay(
+        derived, profiles, hp, mp, false, BotTargetMatchupNative.PET_MODE_COMPILED
+    );
 }
 // A bot's solo profiles for a spot it picks ahead, not for the fight of this
 // moment: its pet up at full HP and its own MP full, so the summoner has a pet
@@ -481,7 +454,13 @@ function actorReadyProfiles(actor) {
 }
 // The bot's side with no pet, at the HP and MP it has left.
 function ownersAtVitals(profiles, hp, mp) {
-    return atVitals(profiles.filter(profile => profile.servitor !== true), hp, mp);
+    const derived = profiles
+        .filter(profile => profile.servitor !== true)
+        .map(profile => profile.soloDamageReceiver === false ? profile
+            : { ...profile, maxHp: Math.min(profile.maxHp, hp), mp: Math.min(profile.maxMp, mp) });
+    return BotTargetMatchupNative.registerVitalsOverlay(
+        derived, profiles, hp, mp, false, BotTargetMatchupNative.PET_MODE_NONE
+    );
 }
 // The pair PetTankRule binds: one owner of a class that sends a pet ahead and
 // its one pet, their indices in profiles; null for anything else (a party's
@@ -498,141 +477,27 @@ function bestRate(attacks) {
     return best;
 }
 
-// The survival ratio: the damage a bot deals
-// over the target's HP before its own runs out. Cold hunt deaths do not fall
-// above 1.0 (gate sweep, 700 kit and mob pairs): the ratio a fight is won at,
-// which DangerRule's lose chance reads. Whether a bot starts a fight alone is
-// BotEncounterReadiness's (soloCanHunt): it ends that fight above its potion
-// line, with a margin by its length.
+// The survival ratio and encounter-readiness gate are owned by the Rust
+// `l2-matchup-core` engine (`BotTargetMatchupNative`), sharing one rule across
+// cold fights, hot scans, DangerRule, PetTankRule, and spot verdicts.
 const SOLO_GATE_MARGIN = 1.0;
 
 function soloSurvival(profiles, target, minimum = SOLO_GATE_MARGIN, attacksOf = channels) {
-    const receivers = ownerReceivers(profiles);
-    if (!receivers?.length || !(target.maxHp > 0) || !(target.pAtk > 0)
-        || receivers.some(profile => profile.survivalKnown === false || !(profile.maxHp > 0) || !(profile.pDef > 0))) {
-        return { eligible: true, survivalRatio: null };
-    }
-    const Cold = coldCombatProfile(), Mob = coldMobAction();
-    const openingSeconds = target.engaged === true ? 0 : Cold.openingMs(receivers[0], target) / 1000;
-    const castSeconds = Math.max(0, ...profiles.map(profile => number(profile.summonCastMs, 0))) / 1000;
-    const lists = profiles.map(profile => soloChannels(profile, target, attacksOf));
-    const pair = soloPair(profiles);
-    const plan = view => {
-        const side = sideLifetime(view, profiles, Mob, openingSeconds);
-        const seconds = Math.max(0, side.total - castSeconds), petSeconds = Math.max(0, side.pet - castSeconds);
-        let damage = 0, area = 0, petDealt = 0;
-        // Every attack of every attacker as its damage curve by time t (dealtBy):
-        // the fight time reads their envelope, not the attack that deals most by
-        // the end of the side's life (a slow free hit overtakes a fast budgeted
-        // skill only late).
-        const curves = [];
-        // The pair's pet first: it strikes while it stands, and its hate caps its owner's damage.
-        for (const index of pair ? [pair.pet, pair.owner] : lists.keys()) {
-            const onPet = pair?.pet === index, ownerOfPet = pair?.owner === index;
-            const time = onPet ? petSeconds : seconds;
-            const own = [];
-            let best = 0, bestArea = false;
-            for (const attack of lists[index]) {
-                const rate = (attack.survivalWeight ?? attack.weight) * attack.modifier;
-                const budget = (attack.damageBudget ?? Infinity) * attack.modifier;
-                // Once the pet is down nothing holds the owner back: till then its pet's hate does.
-                const hold = ownerOfPet ? PetTankRule.ownerCap(petDealt, number(attack.hit, 0) * attack.modifier) * number(attack.struck, 1) : Infinity;
-                const curve = { rate, budget, until: onPet ? petSeconds : Infinity, hold, holdFrom: petSeconds };
-                own.push(curve);
-                const dealt = dealtBy(curve, time);
-                if (dealt > best) { best = dealt; bestArea = attack.area === true; }
-            }
-            if (onPet) petDealt = best;
-            damage += best;
-            if (bestArea) area += best;
-            if (own.length) curves.push(own);
-        }
-        return { damage, seconds, curves, areaShare: damage > 0 ? area / damage : 0 };
-    };
-    let result = plan(target);
-    if (result.areaShare > 0 && Number(target.pull) > 1) result = plan(Pull.repack(target, result.areaShare));
-    const survivalRatio = result.damage / target.maxHp;
-    // seconds: how long the bot's side stands, the time its damage is dealt in;
-    // fightSeconds: the time its attacks take to deal the target's HP, at most
-    // seconds; it does not grow with the side's life (more HP never refuses).
-    return { eligible: survivalRatio >= minimum, survivalRatio, areaShare: result.areaShare, seconds: result.seconds,
-        fightSeconds: survivalRatio >= 1 ? dealSeconds(result.curves, target.maxHp, result.seconds) : result.seconds,
-        reason: survivalRatio >= minimum ? 'solo_survival_ready' : 'insufficient_survival_margin' };
-}
-// One attack's damage by time t: its rate while it acts (a pet's till it falls,
-// until), at most its MP budget, and an owner's held under its pet's hate (hold
-// by the time the pet falls, holdFrom, growing as the pet's damage does), then free.
-function dealtBy(curve, t) {
-    const held = curve.hold === Infinity ? Infinity
-        : curve.hold * (curve.holdFrom > 0 ? Math.min(t, curve.holdFrom) / curve.holdFrom : 1) + curve.rate * Math.max(0, t - curve.holdFrom);
-    return Math.min(curve.rate * Math.min(t, curve.until), curve.budget, held);
-}
-// The side's damage by time t: each attacker's best attack by then (the envelope).
-function sideDealtBy(curves, t) {
-    let sum = 0;
-    for (const own of curves) {
-        let best = 0;
-        for (const curve of own) best = Math.max(best, dealtBy(curve, t));
-        sum += best;
-    }
-    return sum;
-}
-// The first time the side has dealt hp, within limit (its damage only grows
-// with time): a bisection of 24 halvings (limit / 16M, well under a tick).
-function dealSeconds(curves, hp, limit) {
-    if (!(limit > 0) || sideDealtBy(curves, limit) < hp) return limit;
-    let low = 0, high = limit;
-    for (let step = 0; step < 24; step++) {
-        const middle = (low + high) / 2;
-        if (sideDealtBy(curves, middle) >= hp) high = middle; else low = middle;
-    }
-    return high;
-}
-
-function soloChannels(profile, target, attacksOf = channels) {
-    const attacks = attacksOf(profile, target);
-    // a bot that sits for MP and fights with its weapon (an archer,
-    // a self-healer: RestPolicy.sitsForMana) spends MP only while its bar is
-    // near full (BotCombatUtility's price): its fight is the normal attack.
-    if (!Roles.usesCasterWeaponCombat(profile) && RestPolicy.sitsForMana(profile)) {
-        const normal = attacks.filter(attack => attack.normal);
-        if (normal.length) return normal;
-    }
-    if (!profile.soloAttackScores) return attacks;
-    // The executor chooses by native skill priority, not maximum DPS. Healers
-    // may prefer cheap Disrupt Undead over stronger Might of Heaven too.
-    let best = null, score = -Infinity;
-    for (const attack of attacks) {
-        if (!Number.isFinite(attack.soloScore)) continue;
-        const current = attack.soloScore + Math.round(180 * Math.log2(
-            Math.max(0.01, Math.min(2, attack.modifier))));
-        if (current > score) { best = attack; score = current; }
-    }
-    if (best) return [best];
-    // Holy-only healers use their weapon against living targets; a mage
-    // without an available spell does not have that ordinary melee rotation.
-    return (profile.role || Roles.combatRoleFor(profile)) === 'mage' ? [] : attacks.slice(0, 1);
+    return BotTargetMatchupNative.soloSurvival(
+        profiles, target, minimum, attacksOf && attacksOf !== channels ? attacksOf : null
+    );
 }
 
 // The route's gate: would the bot, whole, start this fight alone
-// (BotEncounterReadiness, the rule a hunting bot admits its next mob by)? It
-// fights from its whole bar above its potion line; its attacks are its own
-// profile's (the copy differs only in the HP it counts). Several owners (a
-// party's members, HotBackgroundParty) keep the survival ratio: a party's
-// heals and its members' turns are not that solo rule's.
+// (BotEncounterReadiness, the rule a hunting bot admits its next mob by)?
 function soloCanHunt(profiles, target, { maxTargetLevel, npcLevel, attacksOf = channels } = {}) {
-    const owners = profiles.filter(profile => profile.servitor !== true);
-    let survival;
-    if (owners.length === 1) {
-        const remaining = encounterReadiness().atWholeBar(profiles);
-        const readiness = encounterReadiness().evaluate(remaining, target, profile => attacksOf(profile === remaining[0] ? owners[0] : profile, target));
-        survival = { ...readiness.survival, eligible: readiness.ready,
-            reason: readiness.ready ? readiness.survival?.reason : 'insufficient_survival_margin' };
-    } else survival = soloSurvival(profiles, target, SOLO_GATE_MARGIN, attacksOf);
-    if (maxTargetLevel && Number(npcLevel || 0) > maxTargetLevel) {
-        return { ...survival, eligible: false, reason: 'recovery_level' };
-    }
-    return survival.survivalRatio === null ? { ...evaluate(profiles, target, attacksOf), survivalRatio: null } : survival;
+    const customAttacks = attacksOf && attacksOf !== channels ? attacksOf : null;
+    return BotTargetMatchupNative.soloCanHunt(
+        profiles,
+        target,
+        { maxTargetLevel, npcLevel, attacksOf: customAttacks },
+        (p, t) => evaluate(p, t, attacksOf)
+    );
 }
 
 // The one judgement of a pull, hot and cold (BotPullEstimate): the mob with

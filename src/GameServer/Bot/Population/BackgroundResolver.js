@@ -1799,10 +1799,14 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
         // The pet is the one beside the bot now (TargetMatchup.servitorProfile:
         // alive with the HP it has left, or one to raise), not the round's.
         petNear = TargetMatchup.servitorProfile(bot, state, timestamp);
-        // One mob carries no pull: channels count area skills by target.pull.
-        const usual = BotPullEstimate.pullView({ ...picked, pull: 1 }, Number(picked.usualPull) || 1);
-        const readiness = EncounterReadiness.evaluate(EncounterReadiness.atVitals(matchupProfiles,
-            state.vitals?.hp ?? Infinity, state.vitals?.mp ?? Infinity, petNear), usual);
+        const readiness = EncounterReadiness.evaluateAtVitals(
+            matchupProfiles,
+            state.vitals?.hp ?? Infinity,
+            state.vitals?.mp ?? Infinity,
+            petNear,
+            picked,
+            Number(picked.usualPull) || 1
+        );
         areaShare = Number(readiness.survival.areaShare) || 0;
         // Below its rest line a bot sits whatever the mob, as it would after a fight.
         const now = { hp: state.vitals?.hp ?? bot.maxHp, maxHp: bot.maxHp, mp: state.vitals?.mp ?? bot.maxMp, maxMp: bot.maxMp };
