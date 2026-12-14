@@ -1,3 +1,6 @@
+const NativeAddon = require('../../NativeAddon');
+const loadNative = NativeAddon.createRequiredLoader(['clanMemberLimit', 'clanValidateName']);
+
 const CP_CL_JOIN_CLAN = 1;
 const CP_CL_GIVE_TITLE = 2;
 const CP_CL_VIEW_WAREHOUSE = 4;
@@ -20,11 +23,7 @@ const LEVEL_REQUIREMENTS = {
 };
 
 function memberLimit(level) {
-    if (level <= 0) return 10;
-    if (level === 1) return 15;
-    if (level === 2) return 20;
-    if (level === 3) return 30;
-    return 40;
+    return typeof level === 'number' ? loadNative().clanMemberLimit(level) : (level <= 0 ? 10 : 40);
 }
 
 function normalizeName(name) {
@@ -32,11 +31,7 @@ function normalizeName(name) {
 }
 
 function validateClanName(name) {
-    const value = normalizeName(name);
-    if (value.length < 2) return { ok: false, code: 'name_too_short' };
-    if (value.length > 16) return { ok: false, code: 'name_too_long' };
-    if (!/^[A-Za-z0-9]+$/.test(value)) return { ok: false, code: 'name_invalid' };
-    return { ok: true, name: value };
+    return loadNative().clanValidateName(String(name || ''));
 }
 
 function hasPrivilege(actor, privilege) {

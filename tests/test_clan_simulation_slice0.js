@@ -69,4 +69,64 @@ assert.strictEqual(drops.length, itemGroups.length, 'one drop per item group at 
 assert.strictEqual(drops[0].selfId, 1419, 'Bloody Queen reward path must produce the deterministic test drop');
 assert.strictEqual(drops[0].name, 'Blood Mark');
 
+// Native ClanGoalPolicy & ClanEquipmentPolicy FFI coercion & key-shape parity.
+{
+    const GoalPolicy = invoke('GameServer/Clan/ClanGoalPolicy');
+    const EquipPolicy = invoke('GameServer/Clan/ClanEquipmentPolicy');
+    const offerObj = { sellerId: 7, price: 50000 };
+    assert.deepStrictEqual(
+        GoalPolicy.planCandidates({ type: 'item' }, { progress: 0, required: 1, warehouse: 0, marketOffer: offerObj }),
+        ['market', 'prepare'],
+        'truthy object marketOffer must coerce cleanly across native boundary'
+    );
+    const plan = GoalPolicy.selectExecutionPlan(
+        { type: 'item' },
+        { progress: 0, required: 1, warehouse: 0, marketOffer: offerObj },
+        { timestamp: 12345 }
+    );
+    assert.strictEqual(plan.kind, 'market');
+    assert.strictEqual(plan.reasonCode, 'market_offer_available');
+    assert.strictEqual(Object.hasOwn(plan, 'sourceId') && plan.sourceId, null, 'sourceId must remain explicit null');
+    assert.strictEqual(Object.hasOwn(plan, 'beneficiaryId') && plan.beneficiaryId, null, 'beneficiaryId must remain explicit null');
+
+    const m1 = { characterId: 101, level: 35, phase: 'cold', stats: { role: 'healer' } };
+    const m2 = { characterId: 102, level: 35, phase: 'cold', stats: { role: 'tank' } };
+    const mkPlan = (id) => ({ status: 'active', grade: 'd', strategy: 'direct_drop', expectedKills: 20, target: { selfId: id, slot: 7 } });
+    const plans = new Map([[101, mkPlan(9001)], [102, mkPlan(9002)]]);
+    const freshPick = EquipPolicy.selectTargetMember([m1, m2], plans, null);
+    assert.strictEqual(freshPick.member, m2);
+    assert.strictEqual(freshPick.rotated, false);
+    assert.strictEqual(Object.hasOwn(freshPick, 'previousMemberId') && freshPick.previousMemberId, null);
+    const preserved = EquipPolicy.selectTargetMember([m1, m2], plans, { status: 'executing', target: { memberId: 101 } });
+    assert.strictEqual(preserved.member, m1, '+30 hysteresis preserves previous beneficiary');
+    assert.strictEqual(preserved.preserved, true);
+
+    // Null coercion & edge-case parity across Goal, Simulation, and Contribution policies.
+    assert.deepStrictEqual(
+        GoalPolicy.planCandidates({ type: 'item' }, { progress: 0, required: null, warehouse: 0 }),
+        ['warehouse'],
+        'required: null coerces to 0 in progress >= required comparison'
+    );
+    assert.strictEqual(
+        GoalPolicy.operationMembers([
+            { characterId: 1, classId: 5, level: 40, phase: 'cold' },
+            { characterId: 2, classId: 16, level: 40, phase: 'cold' },
+            { characterId: 3, classId: 17, level: 40, phase: 'cold' },
+            { characterId: 4, classId: 2, level: 40, phase: 'cold' }
+        ], 3.7).length,
+        4,
+        'fractional limit 3.7 matches JS selected.length < 3.7 (4 members)'
+    );
+    const SimPolicy = invoke('GameServer/Clan/ClanSimulationPolicy');
+    const outOfRangeThresholds = SimPolicy.founderThresholds([{ primaryDrive: 'wealth', traits: { assertiveness: 0.7, sociability: 0.7 } }], 2.0);
+    assert.strictEqual(outOfRangeThresholds.wealth, undefined);
+    const ContribPolicy = invoke('GameServer/Clan/ClanContributionPolicy');
+    assert.strictEqual(ContribPolicy.memberRate(0.1, {}, null, { contributionMaxFraction: null }), 0);
+    assert.strictEqual(ContribPolicy.investFraction({ commitment: 1, ambition: 1 }, null, { contributionMaxFraction: null }), 0);
+    assert.strictEqual(
+        ContribPolicy.scaledAdenaRequirement(0, { adena: null }, { levelOneAdenaBase: 1000, levelTwoAdenaBase: 2000, adenaRateExponent: 1 }),
+        10
+    );
+}
+
 console.log('Clan simulation Slice 0 checks passed');

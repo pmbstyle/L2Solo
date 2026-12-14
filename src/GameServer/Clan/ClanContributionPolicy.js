@@ -1,97 +1,54 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanContribScaledAdena', 'clanContribGiveFactor', 'clanContribAskedShare',
+    'clanContribDuesRate', 'clanContribMemberRate', 'clanContribInvestFraction'
+]);
 const ProgressionRates = invoke('GameServer/ProgressionRates');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
 const PurchaseFunding = invoke('GameServer/Bot/Economy/PurchaseFunding');
 
-function number(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
+const num = (v, fallback = 0) => { const p = Number(v); return Number.isFinite(p) ? p : fallback; };
+const optNum = (v) => (v === undefined || v === null ? undefined : Number(v));
+const packTraits = (t) => t ? { empathy: optNum(t.empathy), commitment: optNum(t.commitment), sociability: optNum(t.sociability), ambition: optNum(t.ambition) } : undefined;
 
 function walletAdena(state = {}) {
-    return Math.max(
-        0,
-        number(state.adena),
-        number(state.inventory?.['57']?.amount),
-        number(state.inventory?.[57]?.amount)
-    );
+    return Math.max(0, num(state.adena), num(state.inventory?.['57']?.amount), num(state.inventory?.[57]?.amount));
 }
 
-// What the clan leaves a member: the bot's operating reserve (PurchaseFunding),
-// scaled by the clan's reserve multiplier.
 function personalReserve(state = {}, config = Config) {
-    const baseline = PurchaseFunding.operatingReserve(state);
-    return Math.ceil(baseline * Math.max(0, number(config.personalAdenaReserveMultiplier, 1)));
+    return Math.ceil(PurchaseFunding.operatingReserve(state) * Math.max(0, num(config.personalAdenaReserveMultiplier, 1)));
 }
 
 function scaledAdenaRequirement(level = 0, rates = ProgressionRates.profile(), config = Config) {
-    const base = Number(level) <= 0 ? config.levelOneAdenaBase : config.levelTwoAdenaBase;
-    const rate = Math.max(0.01, number(rates?.adena, 1));
-    const exponent = Math.max(0, number(config.adenaRateExponent, 0));
-    return Math.max(1, Math.ceil(Math.max(0, number(base)) * Math.pow(rate, exponent)));
+    return loadNative().clanContribScaledAdena(
+        Number(level), Number(config.levelOneAdenaBase), Number(config.levelTwoAdenaBase),
+        num(rates?.adena, 1), num(config.adenaRateExponent, 0)
+    );
 }
 
-const clamp01 = (value) => Math.max(0, Math.min(1, number(value, 0)));
-const trait = (traits, name) => clamp01(traits?.[name] ?? 0.5);
+const giveFactor = (traits = {}) => loadNative().clanContribGiveFactor(packTraits(traits));
+const askedShare = (traits = {}) => loadNative().clanContribAskedShare(packTraits(traits));
+const duesRate = (memberTraits = []) => loadNative().clanContribDuesRate(memberTraits.map(packTraits));
 
-// How readily a member gives to the clan: empathy, commitment and sociability.
-// 0 at a generosity of 0.4 or less, 1 at 0.7 or more.
-function giveFactor(traits = {}) {
-    const generosity = (trait(traits, 'empathy') + trait(traits, 'commitment') + trait(traits, 'sociability')) / 3;
-    return clamp01((generosity - 0.4) / 0.3);
-}
-
-// Share of the market price a member asks the clan for a spare item (0 = a gift).
-function askedShare(traits = {}) {
-    return 1 - giveFactor(traits);
-}
-
-// The clan's dues on new earnings: 10%, plus up to 20% by its members' mean ambition.
-function duesRate(memberTraits = []) {
-    const ambition = memberTraits.length
-        ? memberTraits.reduce((sum, traits) => sum + trait(traits, 'ambition'), 0) / memberTraits.length
-        : 0.5;
-    return 0.10 + 0.20 * clamp01((ambition - 0.55) / 0.30);
-}
-
-// A member's rate: the clan's dues plus a voluntary top-up of up to 15% by its
-// generosity, the top-up only while the member is not about to buy its own gear;
-// at most contributionMaxFraction (35%).
-function memberRate(clanRate, traits = {}, state = null, config = Config) {
-    const buying = ownGearPurchase(state) === 'funded';
-    return Math.min(number(config.contributionMaxFraction, 0.35), clanRate + (buying ? 0 : 0.15 * giveFactor(traits)));
-}
-
-// The member's own pending gear purchase: 'funded' (its money covers the price
-// above the operating reserve), 'short' (saving for it) or null.
 function ownGearPurchase(state = null) {
     const plan = state?.stats?.equipmentPlan;
-    if (plan?.strategy !== 'market' || !(number(plan.market?.price) > 0)) return null;
-    // The plan's own reserve (a weapon bridge keeps a smaller one) and the bot's
-    // own buy-order escrow, as the goal review reads them.
+    if (plan?.strategy !== 'market' || !(num(plan.market?.price) > 0)) return null;
     const escrow = state?.characterId
         ? invoke('GameServer/Bot/Economy/BotAfkMarketService').buyOrderEscrow(state.characterId) : 0;
     const available = plan.weaponBridge ? PurchaseFunding.budget(state, escrow)
         : PurchaseFunding.spendable(state, escrow, { itemId: plan.target?.selfId });
-    return number(plan.market.price) <= available ? 'funded' : 'short';
+    return num(plan.market.price) <= available ? 'funded' : 'short';
 }
 
-// Share of its free savings a member puts once into the clan's current target:
-// up to contributionMaxFraction, by commitment and ambition. Like the top-up, it
-// waits while the member is about to buy its own gear: the target stays open for
-// it, so it invests at the first settlement after the purchase.
+function memberRate(clanRate, traits = {}, state = null, config = Config) {
+    return loadNative().clanContribMemberRate(
+        Number(clanRate), packTraits(traits), ownGearPurchase(state) === 'funded', num(config.contributionMaxFraction, 0.35)
+    );
+}
+
 function investFraction(traits = {}, state = null, config = Config) {
-    if (ownGearPurchase(state) === 'funded') return 0;
-    return number(config.contributionMaxFraction, 0.35) * (trait(traits, 'commitment') + trait(traits, 'ambition')) / 2;
+    return loadNative().clanContribInvestFraction(
+        packTraits(traits), ownGearPurchase(state) === 'funded', num(config.contributionMaxFraction, 0.35)
+    );
 }
 
-module.exports = {
-    walletAdena,
-    personalReserve,
-    scaledAdenaRequirement,
-    giveFactor,
-    askedShare,
-    duesRate,
-    memberRate,
-    ownGearPurchase,
-    investFraction
-};
+module.exports = { walletAdena, personalReserve, scaledAdenaRequirement, giveFactor, askedShare, duesRate, memberRate, ownGearPurchase, investFraction };
