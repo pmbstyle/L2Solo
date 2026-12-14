@@ -17,7 +17,9 @@ const NPC_SKILL_I32_STRIDE = 2;
 const NPC_SKILL_F64_STRIDE = 6;
 const ITEM_U32_STRIDE = 4;
 const ITEM_F64_STRIDE = 16;
+const CLASS_TEMPLATE_F64_STRIDE = 14;
 const SPOT_UPPER_OUT_LEN = 10;
+const UNKNOWN_CLASS_SENTINEL = 0xFFFFFFFF;
 
 const VULN_STAT_LIST = Object.freeze([
     'bowWpnVuln',
@@ -85,6 +87,9 @@ function mods() {
     modCache = {
         Rules,
         DataCache: invoke('GameServer/DataCache'),
+        ClassProgression: invoke('GameServer/ClassProgression'),
+        SkillRankIndex: require('./Skills/SkillRankIndex'),
+        CLASS_VITALS: require('../../data/Templates/class-vitals.json').classes,
         HitRules: invoke('GameServer/Combat/HitRules'),
         NpcSkills: invoke('GameServer/Npc/NpcSkills'),
         NpcCombatChoice: invoke('GameServer/Npc/NpcCombatChoice'),
@@ -119,21 +124,43 @@ const skillsObserver = function worldDataSkillsObserver() {};
 
 let everInitialized = false;
 let worldEpoch = 0;
-let lastNpcsMap = null;
-let lastRewardsMap = null;
-let lastItemsMap = null;
-let lastSkillsMap = null;
-let lastExpRef = null;
-let lastExpLen = -1;
-let lastResolveFn = null;
-let lastResolveCachedFn = null;
-let lastCanHuntFn = null;
-let lastProtectedRaidFn = null;
-let lastCombatSkillsFn = null;
-let lastMaxHpMulFn = null;
-let lastAiTypeFn = null;
-let lastNpcCombatStatsFn = null;
+let dep = null;
 let currentState = null;
+
+function toStrictU32(value) {
+    if (value === null || value === undefined || value === '') return UNKNOWN_CLASS_SENTINEL;
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 && n < 0xFFFFFFFF ? n >>> 0 : UNKNOWN_CLASS_SENTINEL;
+}
+
+function toTreeClassId(value) {
+    if (value === null || value === undefined || value === '') return 0;
+    const n = Number(value);
+    if (Number.isNaN(n)) return 0;
+    return Number.isInteger(n) && n >= 0 && n < 0xFFFFFFFF ? n >>> 0 : UNKNOWN_CLASS_SENTINEL;
+}
+
+function revObjSig(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '';
+    return Object.keys(raw).map(k => `${k}:${raw[k]}`).join(',');
+}
+
+function packRevCurve(raw) {
+    if (Array.isArray(raw)) return Float64Array.from(raw, v => number(v, 0));
+    if (!raw || typeof raw !== 'object') return new Float64Array(0);
+    const keys = Object.keys(raw);
+    let maxKey = -1;
+    for (let i = 0; i < keys.length; i++) {
+        const idx = Number(keys[i]);
+        if (Number.isInteger(idx) && idx >= 0 && idx < 1024 && idx > maxKey) maxKey = idx;
+    }
+    const arr = new Float64Array(maxKey + 1);
+    for (let i = 0; i < keys.length; i++) {
+        const idx = Number(keys[i]);
+        if (Number.isInteger(idx) && idx >= 0 && idx <= maxKey) arr[idx] = number(raw[keys[i]], 0);
+    }
+    return arr;
+}
 
 function toU32Id(value) {
     const n = Number(value);
@@ -171,13 +198,20 @@ function createHasher() {
     return { u32, f64, str, finish: () => ({ lo, hi }) };
 }
 
-function computeFingerprint(items, rewards, npcs, skills, experience, hooks) {
+function computeFingerprint(
+    items, rewards, npcs, skills, experience,
+    classVitals, revHp, revMp, classTemplates, skillTree, hooks
+) {
     const h = createHasher();
     h.u32(items.length);
     h.u32(rewards.length);
     h.u32(npcs.length);
     h.u32(skills.length);
     h.u32(experience.length);
+    h.u32(revHp.length);
+    h.u32(revMp.length);
+    h.u32(classTemplates.length);
+    h.u32(skillTree.length);
 
     for (let i = 0; i < items.length; i++) {
         const it = items[i] || {};
@@ -297,19 +331,122 @@ function computeFingerprint(items, rewards, npcs, skills, experience, hooks) {
         }
     }
 
-    for (let i = 0; i < experience.length; i++) {
-        h.f64(experience[i] || 0);
+    for (let i = 0; i < experience.length; i++) h.f64(experience[i] || 0);
+    for (let i = 0; i < revHp.length; i++) h.f64(revHp[i]);
+    for (let i = 0; i < revMp.length; i++) h.f64(revMp[i]);
+    for (const [key, row] of Object.entries(classVitals || {})) {
+        h.u32(toU32Id(key));
+        for (const curve of [row?.hp, row?.mp, row?.cp]) {
+            const arr = Array.isArray(curve) ? curve : EMPTY_ARR;
+            h.u32(arr.length);
+            for (let k = 0; k < arr.length; k++) h.f64(arr[k]);
+        }
     }
-
+    for (let i = 0; i < classTemplates.length; i++) {
+        const ct = classTemplates[i] || {};
+        const b = ct.base || {};
+        const s = ct.stats || {};
+        h.u32(toStrictU32(ct.classId)); h.u32(toU32Id(ct.template?.race));
+        h.f64(b.str || 0); h.f64(b.dex || 0); h.f64(b.con || 0); h.f64(b.int || 0); h.f64(b.wit || 0); h.f64(b.men || 0);
+        h.f64(s.pAtk || 0); h.f64(s.mAtk || 0); h.f64(s.pDef || 0); h.f64(s.mDef || 0);
+        h.f64(s.crit || 0); h.f64(s.atkSpd || 0); h.f64(s.castSpd || 0); h.f64(ct.speed?.run || 0);
+    }
+    for (let i = 0; i < skillTree.length; i++) {
+        const st = skillTree[i] || {};
+        const list = Array.isArray(st.skills) ? st.skills : EMPTY_ARR;
+        h.u32(toStrictU32(st.classId)); h.u32(list.length);
+        for (let j = 0; j < list.length; j++) {
+            const lvs = Array.isArray(list[j]?.levels) ? list[j].levels : EMPTY_ARR;
+            h.u32(toU32Id(list[j]?.selfId)); h.u32(lvs.length);
+            for (let k = 0; k < lvs.length; k++) { h.f64(lvs[k]?.pLevel || 0); h.f64(lvs[k]?.level); }
+        }
+    }
     for (let i = 0; i < hooks.length; i++) {
-        const fn = hooks[i];
-        h.str(typeof fn === 'function' ? Function.prototype.toString.call(fn) : '');
+        h.str(typeof hooks[i] === 'function' ? Function.prototype.toString.call(hooks[i]) : '');
     }
-
     return h.finish();
 }
 
-function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
+function packCharacterTables(m, classVitals, revHp, revMp, classTemplates, skillTree, skills) {
+    const validVitals = Object.entries(classVitals || {}).reduce((acc, [key, row]) => {
+        const cid = toStrictU32(key);
+        if (cid !== UNKNOWN_CLASS_SENTINEL && row?.hp?.length && row?.mp?.length && row?.cp?.length) {
+            acc.push({ cid, hp: row.hp, mp: row.mp, cp: row.cp });
+        }
+        return acc;
+    }, []);
+    const classVitalIds = new Uint32Array(validVitals.length);
+    const classVitalLens = new Uint32Array(validVitals.length * 3);
+    const classVitalF64 = new Float64Array(validVitals.reduce((n, v) => n + v.hp.length + v.mp.length + v.cp.length, 0));
+    let vc = 0;
+    for (let i = 0; i < validVitals.length; i++) {
+        const v = validVitals[i];
+        classVitalIds[i] = v.cid;
+        classVitalLens[i * 3] = v.hp.length; classVitalLens[i * 3 + 1] = v.mp.length; classVitalLens[i * 3 + 2] = v.cp.length;
+        for (const curve of [v.hp, v.mp, v.cp]) for (let k = 0; k < curve.length; k++) classVitalF64[vc++] = number(curve[k], 0);
+    }
+
+    const validTemplates = [];
+    for (let i = 0; i < classTemplates.length; i++) {
+        const ct = classTemplates[i];
+        const cid = toStrictU32(ct?.classId);
+        if (cid !== UNKNOWN_CLASS_SENTINEL) validTemplates.push({ cid, ct });
+    }
+    const classTemplateIds = new Uint32Array(validTemplates.length);
+    const classTemplateRaces = new Uint32Array(validTemplates.length);
+    const classTemplateF64 = new Float64Array(validTemplates.length * CLASS_TEMPLATE_F64_STRIDE);
+    for (let i = 0; i < validTemplates.length; i++) {
+        const { cid, ct } = validTemplates[i];
+        const b = ct.base || {}, s = ct.stats || {}, o = i * CLASS_TEMPLATE_F64_STRIDE;
+        classTemplateIds[i] = cid; classTemplateRaces[i] = toU32Id(ct.template?.race);
+        classTemplateF64.set([number(b.str, 0), number(b.dex, 0), number(b.con, 0), number(b.int, 0), number(b.wit, 0), number(b.men, 0),
+            number(s.pAtk, 0), number(s.mAtk, 0), number(s.pDef, 0), number(s.mDef, 0), number(s.crit, 0), number(s.atkSpd, 0), number(s.castSpd, 0), number(ct.speed?.run, 0)], o);
+    }
+
+    const treeClassIdsList = [...new Set([...classTemplates, ...skillTree]
+        .map(r => toStrictU32(r?.classId)).filter(cid => cid !== UNKNOWN_CLASS_SENTINEL))];
+    const mergedTrees = treeClassIdsList.map(cid => ({
+        cid, entries: m.ClassProgression.mergedSkillTrees(skillTree, m.ClassProgression.coldLineage(cid), 'cold')
+    }));
+    let totalEntries = 0, totalRows = 0;
+    for (const t of mergedTrees) {
+        totalEntries += t.entries.length;
+        for (const e of t.entries) if (Array.isArray(e?.levels)) totalRows += e.levels.length;
+    }
+    const treeClassIds = new Uint32Array(mergedTrees.length);
+    const treeEntryCounts = new Uint32Array(mergedTrees.length);
+    const treeSkillIds = new Uint32Array(totalEntries);
+    const treeRowCounts = new Uint32Array(totalEntries);
+    const treeRowPLevels = new Float64Array(totalRows);
+    const treeRowSkillLevels = new Uint32Array(totalRows);
+    const treeRowPassiveFlags = new Uint8Array(totalRows);
+    let ec = 0, rc = 0;
+    for (let i = 0; i < mergedTrees.length; i++) {
+        const { cid, entries } = mergedTrees[i];
+        treeClassIds[i] = cid; treeEntryCounts[i] = entries.length;
+        for (const entry of entries) {
+            const sid = toU32Id(entry?.selfId), lvs = Array.isArray(entry?.levels) ? entry.levels : EMPTY_ARR;
+            const skRow = ItemTemplateIndex.findRequired(skills, sid);
+            const isPassive = skRow?.template?.passive === true;
+            treeSkillIds[ec] = sid; treeRowCounts[ec++] = lvs.length;
+            for (const row of lvs) {
+                const rawLv = Number(row?.level);
+                const levelFinite = Number.isFinite(rawLv);
+                const passiveValid = isPassive && Boolean(m.SkillRankIndex.findFiniteOrLastEligible(skRow.levels || EMPTY_ARR, row?.level));
+                treeRowPLevels[rc] = number(row?.pLevel, 0);
+                treeRowSkillLevels[rc] = levelFinite ? clampU32(rawLv) : 0;
+                treeRowPassiveFlags[rc++] = (passiveValid ? 1 : 0) | (levelFinite ? 0 : 2);
+            }
+        }
+    }
+    return {
+        classVitalIds, classVitalLens, classVitalF64, revitalizeHp: revHp, revitalizeMp: revMp,
+        classTemplateIds, classTemplateRaces, classTemplateF64,
+        treeClassIds, treeEntryCounts, treeSkillIds, treeRowCounts, treeRowPLevels, treeRowSkillLevels, treeRowPassiveFlags
+    };
+}
+
+function buildNativeWorldData(mod, fp, publish, items, rewards, experience, characterTables) {
     const nItems = items.length;
     const itemIds = new Uint32Array(nItems);
     const itemU32 = new Uint32Array(nItems * ITEM_U32_STRIDE);
@@ -436,7 +573,8 @@ function buildNativeWorldData(mod, fp, publish, items, rewards, experience) {
         dropItemIds,
         dropMinMaxU32,
         dropChanceF64,
-        expF64
+        expF64,
+        characterTables
     );
 }
 
@@ -649,94 +787,80 @@ function resetState() {
     everInitialized = true;
     worldEpoch++;
     currentState = null;
-    lastNpcsMap = null;
-    lastRewardsMap = null;
-    lastItemsMap = null;
-    lastSkillsMap = null;
-    lastExpRef = null;
-    lastExpLen = -1;
-    lastResolveFn = null;
-    lastResolveCachedFn = null;
-    lastCanHuntFn = null;
-    lastProtectedRaidFn = null;
-    lastCombatSkillsFn = null;
-    lastMaxHpMulFn = null;
-    lastAiTypeFn = null;
-    lastNpcCombatStatsFn = null;
+    dep = null;
 }
 
 function current() {
     const m = mods();
     const {
-        DataCache, Rules, HuntingTargetPolicy, RaidSafety,
-        NpcSkills, NpcCombatChoice, ColdCombatProfile
+        DataCache, ClassProgression, Rules, HuntingTargetPolicy, RaidSafety,
+        NpcSkills, NpcCombatChoice, ColdCombatProfile, CLASS_VITALS
     } = m;
     const npcs = Array.isArray(DataCache.npcs) ? DataCache.npcs : EMPTY_ARR;
     const rewards = Array.isArray(DataCache.npcRewards) ? DataCache.npcRewards : EMPTY_ARR;
     const items = Array.isArray(DataCache.items) ? DataCache.items : EMPTY_ARR;
     const skills = Array.isArray(DataCache.skills) ? DataCache.skills : EMPTY_ARR;
     const experience = Array.isArray(DataCache.experience) ? DataCache.experience : EMPTY_ARR;
-
+    const classTemplates = Array.isArray(DataCache.classTemplates) ? DataCache.classTemplates : EMPTY_ARR;
+    const skillTree = Array.isArray(DataCache.skillTree) ? DataCache.skillTree : EMPTY_ARR;
+    const rawRevHp = DataCache.revitalize?.hp;
+    const rawRevMp = DataCache.revitalize?.mp;
+    const revHpLen = Array.isArray(rawRevHp) ? rawRevHp.length : -1;
+    const revMpLen = Array.isArray(rawRevMp) ? rawRevMp.length : -1;
+    const revHpSig = revHpLen < 0 ? revObjSig(rawRevHp) : '';
+    const revMpSig = revMpLen < 0 ? revObjSig(rawRevMp) : '';
     const npcsMap = ItemTemplateIndex.lastIndex(npcs, npcsObserver, true);
     const rewardsMap = ItemTemplateIndex.lastIndex(rewards, rewardsObserver, true);
     const itemsMap = ItemTemplateIndex.lastIndex(items, itemsObserver, true);
     const skillsMap = ItemTemplateIndex.lastIndex(skills, skillsObserver, true);
-    const resolveFn = Rules.resolve;
-    const resolveCachedFn = Rules.resolveCached;
-    const canHuntFn = HuntingTargetPolicy.canHunt;
-    const protectedRaidFn = RaidSafety.isProtectedRaidEntity;
-    const combatSkillsFn = NpcSkills.combatSkillsFor;
-    const maxHpMulFn = NpcSkills.templateMaxHpMultiplierFor;
-    const aiTypeFn = NpcCombatChoice.aiTypeFor;
-    const npcCombatStatsFn = ColdCombatProfile.npcCombatStats;
-
-    if (currentState
-        && npcsMap === lastNpcsMap
-        && rewardsMap === lastRewardsMap
-        && itemsMap === lastItemsMap
-        && skillsMap === lastSkillsMap
-        && experience === lastExpRef
-        && experience.length === lastExpLen
-        && resolveFn === lastResolveFn
-        && resolveCachedFn === lastResolveCachedFn
-        && canHuntFn === lastCanHuntFn
-        && protectedRaidFn === lastProtectedRaidFn
-        && combatSkillsFn === lastCombatSkillsFn
-        && maxHpMulFn === lastMaxHpMulFn
-        && aiTypeFn === lastAiTypeFn
-        && npcCombatStatsFn === lastNpcCombatStatsFn) {
+    const d = dep;
+    if (currentState && d
+        && d.npcsMap === npcsMap && d.rewardsMap === rewardsMap && d.itemsMap === itemsMap && d.skillsMap === skillsMap
+        && d.exp === experience && d.expLen === experience.length
+        && Object.is(d.rawRevHp, rawRevHp) && d.revHpLen === revHpLen && d.revHpSig === revHpSig
+        && Object.is(d.rawRevMp, rawRevMp) && d.revMpLen === revMpLen && d.revMpSig === revMpSig
+        && d.ct === classTemplates && d.ctLen === classTemplates.length
+        && d.st === skillTree && d.stLen === skillTree.length
+        && d.h0 === Rules.resolve && d.h1 === Rules.resolveCached
+        && d.h2 === HuntingTargetPolicy.canHunt && d.h3 === RaidSafety.isProtectedRaidEntity
+        && d.h4 === NpcSkills.combatSkillsFor && d.h5 === NpcSkills.templateMaxHpMultiplierFor
+        && d.h6 === NpcCombatChoice.aiTypeFor && d.h7 === ColdCombatProfile.npcCombatStats
+        && d.h8 === ClassProgression.coldLineage && d.h9 === ClassProgression.mergedSkillTrees) {
         return currentState;
     }
 
     const mod = requireWorldAddon();
+    const revHp = packRevCurve(rawRevHp);
+    const revMp = packRevCurve(rawRevMp);
     const hooks = [
-        resolveFn, resolveCachedFn, canHuntFn, protectedRaidFn,
-        combatSkillsFn, maxHpMulFn, aiTypeFn, npcCombatStatsFn
+        Rules.resolve, Rules.resolveCached, HuntingTargetPolicy.canHunt, RaidSafety.isProtectedRaidEntity,
+        NpcSkills.combatSkillsFor, NpcSkills.templateMaxHpMultiplierFor, NpcCombatChoice.aiTypeFor,
+        ColdCombatProfile.npcCombatStats, ClassProgression.coldLineage, ClassProgression.mergedSkillTrees
     ];
-    const fp = computeFingerprint(items, rewards, npcs, skills, experience, hooks);
-    const isUnmodifiedBoot = !everInitialized;
+    const fp = computeFingerprint(
+        items, rewards, npcs, skills, experience,
+        CLASS_VITALS, revHp, revMp, classTemplates, skillTree, hooks
+    );
+    const hasWorldData = items.length > 0 || npcs.length > 0 || classTemplates.length > 0;
+    const isUnmodifiedBoot = !everInitialized && hasWorldData;
 
     let world = isUnmodifiedBoot ? mod.tryAttachSharedWorldData(fp.lo, fp.hi) : null;
     if (!world) {
-        world = buildNativeWorldData(mod, fp, isUnmodifiedBoot, items, rewards, experience);
+        const characterTables = packCharacterTables(
+            m, CLASS_VITALS, revHp, revMp, classTemplates, skillTree, skills
+        );
+        world = buildNativeWorldData(mod, fp, isUnmodifiedBoot, items, rewards, experience, characterTables);
     }
 
-    everInitialized = true;
+    if (hasWorldData) everInitialized = true;
     worldEpoch++;
-    lastNpcsMap = npcsMap;
-    lastRewardsMap = rewardsMap;
-    lastItemsMap = itemsMap;
-    lastSkillsMap = skillsMap;
-    lastExpRef = experience;
-    lastExpLen = experience.length;
-    lastResolveFn = resolveFn;
-    lastResolveCachedFn = resolveCachedFn;
-    lastCanHuntFn = canHuntFn;
-    lastProtectedRaidFn = protectedRaidFn;
-    lastCombatSkillsFn = combatSkillsFn;
-    lastMaxHpMulFn = maxHpMulFn;
-    lastAiTypeFn = aiTypeFn;
-    lastNpcCombatStatsFn = npcCombatStatsFn;
+    dep = {
+        npcsMap, rewardsMap, itemsMap, skillsMap, exp: experience, expLen: experience.length,
+        rawRevHp, revHpLen, revHpSig, rawRevMp, revMpLen, revMpSig,
+        ct: classTemplates, ctLen: classTemplates.length, st: skillTree, stLen: skillTree.length,
+        h0: hooks[0], h1: hooks[1], h2: hooks[2], h3: hooks[3], h4: hooks[4],
+        h5: hooks[5], h6: hooks[6], h7: hooks[7], h8: hooks[8], h9: hooks[9]
+    };
 
     const npcCatalog = mod.NativeNpcCatalog.fromWorldData(world);
     const state = {
@@ -747,7 +871,9 @@ function current() {
         instanceId: world.instanceId(),
         ensureNpc: sid => ensureNpc(state, sid),
         ensureNpcs: sids => ensureNpcs(state, sids),
-        computeSpotUpperStats: packed => computeSpotUpperStats(state, packed)
+        computeSpotUpperStats: packed => computeSpotUpperStats(state, packed),
+        treePassives: (classId, level) => world.treePassives(toTreeClassId(classId), Number(level) || 0),
+        treeSkillLevel: (classId, level, skillId) => world.treeSkillLevel(toTreeClassId(classId), Number(level) || 0, toStrictU32(skillId))
     };
     currentState = state;
     return state;

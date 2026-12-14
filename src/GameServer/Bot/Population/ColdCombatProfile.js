@@ -16,7 +16,6 @@ const NpcTraits = invoke('GameServer/Npc/NpcTraits');
 const GameTime = invoke('GameServer/World/GameTime');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
 const C4ArmorSets = invoke('GameServer/Items/C4ArmorSets');
-const BuffCatalog = invoke('GameServer/Effects/BuffCatalog');
 const BotRaidSafety = invoke('GameServer/Bot/AI/BotRaidSafety');
 const BotRoles = invoke('GameServer/Bot/AI/BotRoles');
 const BotHuntingTargetPolicy = invoke('GameServer/Bot/AI/BotHuntingTargetPolicy');
@@ -171,43 +170,6 @@ function equipmentFromTemplates(items = [], spellcaster = false, fallback = {}) 
 function activeEffects(effects = [], timestamp = Date.now()) {
     return effects.filter((effect) => effect && effect.type !== 'debuff' && effect.toggle !== true
         && (!effect.expiresAt || number(effect.expiresAt) > timestamp));
-}
-
-function effectStats(effect = {}) {
-    const structured = effect.stats || {};
-    if (Object.keys(structured).length) return structured;
-    const legacy = BuffCatalog.byTypeOrKey(effect.key)
-        || Object.values(BuffCatalog.ALL_BUFFS || {}).find((buff) => Number(buff.id) === Number(effect.id));
-    return legacy?.stats || structured;
-}
-
-// Passives follow the hot rule (SkillRequirements). A cold fight is judged
-// once, at its start: the bot at full HP (HP-threshold passives off), not
-// moving or seated, night from the game clock at `timestamp`.
-function statSources(profile, timestamp, options = {}) {
-    const equipment = profile.equipment || {};
-    const gear = {
-        weaponKind: equipment.weaponKind || '',
-        armorKinds: equipment.armorKinds || [],
-        setKind: equipment.setKind || '',
-        shield: number(equipment.shieldPDef) > 0
-    };
-    // options.seated: a rest's sources (ColdRest); a fight's stand.
-    const situation = {
-        hp: 1, maxHp: 1, moving: false, walking: false, seated: options.seated === true,
-        get night() { return options.night ?? GameTime.isNight(timestamp); }
-    };
-    const sources = [];
-    for (const effect of activeEffects(profile.effects, timestamp)) {
-        if (effect.conditionalStats?.length) sources.push(...SkillRequirements.passiveStats(effect, gear, situation));
-        else sources.push(effectStats(effect));
-    }
-    for (const skill of profile.skills || []) {
-        if (!skill.passive) continue;
-        const semantic = C4SkillRules.resolveCached({ selfId: skill.selfId, level: skill.level });
-        sources.push(...SkillRequirements.passiveStats(semantic, gear, situation));
-    }
-    return sources;
 }
 
 // Coarse-grained Rust stat snapshot (`l2-stat-core`) evaluating all active
@@ -836,36 +798,6 @@ function profileNumbers(kitPart, effects, timestamp, sourceOptions) {
 function numbersPass(kitPart, effects, timestamp, sourceOptions) {
     return ColdCombatProfileNative.numbersPass(kitPart, effects, timestamp, sourceOptions);
 }
-// The six base stats after the effects: { str, dex, con, int, wit, men }.
-function effectiveStats(terms, base) {
-    const stats = {};
-    for (const stat of BASE_STATS) {
-        const key = stat.toLowerCase();
-        stats[key] = Math.max(1, Math.round((number(base?.[key], 1) + terms.baseAdd[stat]) * terms.baseMul[stat]));
-    }
-    return stats;
-}
-// The power numbers: the formula of each over the gear raw sum (the class
-// base value with none), the effective base stats and the terms.
-function formulaPower(terms, equipment, base, stats) {
-    const { level, classId } = terms;
-    return {
-        maxHp: Math.max(1, Formulas.calcHp(level, classId, stats.con) * terms.maxHpMul + terms.maxHpAdd),
-        pAtk: Math.max(1, Math.round(Formulas.calcPAtk(level, stats.str, number(equipment.pAtk, number(base.pAtk))) * terms.pAtkMul) + terms.pAtkAdd),
-        mAtk: Math.max(1, Math.round(Formulas.calcMAtk(level, stats.int, number(equipment.mAtk, number(base.mAtk))) * terms.mAtkMul) + terms.mAtkAdd),
-        pDef: Math.max(1, Math.round(Formulas.calcPDef(level, number(equipment.pDef, number(base.pDef))) * terms.pDefMul) + terms.pDefAdd),
-        mDef: Math.max(1, Math.round(Formulas.calcMDef(level, stats.men, number(equipment.mDef, number(base.mDef))) * terms.mDefMul) + terms.mDefAdd),
-        atkSpd: Math.max(1, Math.round(Formulas.calcAtkSpd(stats.dex, number(equipment.atkSpd, number(base.atkSpd))) * terms.pAtkSpdMul)),
-        castSpd: Math.max(1, Math.round(Formulas.calcCastSpd(stats.wit) * terms.castSpdMul)),
-        accur: Math.max(1, Formulas.calcAccur(level, stats.dex, number(equipment.accur, number(base.accur))) + terms.accurAdd),
-        evasion: Math.max(0, Math.round((Formulas.calcEvasion(level, stats.dex, number(equipment.evasion, number(base.evasion)))
-            + terms.evasionAdd) * terms.evasionMul)),
-        critical: Math.max(0, Formulas.calcCritical(stats.dex, number(equipment.critical, number(base.critical))) * terms.critMul
-            + terms.critAdd),
-        // The effective CON and MEN: the seated regeneration (ColdRest) of the kit.
-        con: stats.con, men: stats.men
-    };
-}
 
 // A bot's numbers before and after one change of its kit, a what-if: no
 // gather, nothing stored. Reads the kit entry once (options.preparation: the
@@ -876,7 +808,7 @@ function formulaPower(terms, equipment, base, stats) {
 //   or null) goes on;
 // - { hennas }: the symbol list replaces the bot's;
 // - { skill: { selfId, level } }: the skill is learnt.
-// A gear or henna change returns the power numbers (formulaPower) only, the
+// A gear or henna change returns the power numbers (`l2-stat-core`) only, the
 // kit profile with the skill a whole profile. The reader keeps the prepared
 // worn rows for its candidates; they die with it.
 function candidateProfiles(state = {}, timestamp = Date.now(), options = {}) {
@@ -893,7 +825,7 @@ function prepareWorn(row) {
 function hennaCandidate({ kitPart, terms }, next) {
     const now = kitPart.henna, then = hennaTotals(next), base = { ...kitPart.base };
     for (const stat of BASE_STATS) base[stat.toLowerCase()] = number(base[stat.toLowerCase()], 1) + then[stat] - now[stat];
-    return formulaPower(terms, kitPart.equipment, base, effectiveStats(terms, base));
+    return ColdCombatProfileNative.evalFormulaPower(terms, kitPart.equipment, base, null, true);
 }
 // A passive skill reaches the numbers through the numbers pass; an active one
 // only the skill list.
@@ -906,7 +838,7 @@ function skillCandidate({ kitPart, profile }, skill, timestamp) {
 }
 // The gear of the changed worn list (kitEquipment). While no item effect
 // comes on or off, the armour set effects stay and so do the gear conditions
-// of passives (statSources: weapon kind, armour kinds, set kind, shield), the
+// of passives (`l2-stat-core`: weapon kind, armour kinds, set kind, shield), the
 // kit's terms hold: the formula over the new raw sums (with a worn row, the
 // worn gear holds every field the formula reads). Else the kit effects of the
 // new worn list and a numbers pass. A state without inventory (captured set
@@ -926,7 +858,7 @@ function gearCandidate(state, { kitPart, terms }, worn, { free, wear }, timestam
         && sameGearConditions(legacyEquipment, kitPart.equipment, terms.armorKinds ??= armorKindsKey(kitPart.equipment.armorKinds))
         && (!changed.some(setPart) || sameKeys(C4ArmorSets.effectsForEquippedIds(wornIds(equipped)),
             kitPart.effects.filter(effect => effect.category === C4ArmorSets.CATEGORY)));
-    if (sameKit) return formulaPower(terms, legacyEquipment, kitPart.base, terms.stats);
+    if (sameKit) return ColdCombatProfileNative.evalFormulaPower(terms, legacyEquipment, kitPart.base, terms.stats, false);
     const equipment = kitEquipment(legacyEquipment, equipped.length, state.stats?.coldCombat?.equipment);
     return profileNumbers({ ...kitPart, equipment }, kitEffects(state, equipped), timestamp, { night: false });
 }
@@ -1546,7 +1478,7 @@ module.exports = {
     fightProfile, heldFightProfile, currentCp, seedSnapshot, oldSeedRepair, candidateProfiles, fightSources, combatView, kitEvents, gearOf, skillsFor, forgetBuild, kitStoreSize,
     isAttackSkill, offensiveSkills, summonDetails, summonSkills, corpseSummonSkills, activeMusicEffects, partyMusicSkills, partyMusicMpCost, partyMusicEffect, normalAttackMs,
     spotSpawns, npcForSpot, killDraw, killChances, npcCombatStats, npcVulnerability, npcTraitResist, skillSnapshotsFromRecords, skillRecordsFromTree, treeSkillLevel,
-    statMultiplier: multiplier, statAdd: add, hitStatAdd, statSources, statSnapshot,
+    statMultiplier: multiplier, statAdd: add, hitStatAdd, statSnapshot,
     // The cold fight's views, hit roll, action times, shots and opening (BackgroundResolver, the solo gate).
     hitSources, attackerView, defenderView, forgetViews, hitSucceeds, expectedHitChance, actionDelayMs, summonAttackMs,
     shotSupply, actionShot, openingMs, attackReach,

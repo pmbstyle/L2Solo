@@ -19,9 +19,12 @@ use l2_stat_verified::{
     clamp_effective_base_stat, clamp_magic_crit_permille, clamp_nonneg_stat, clamp_positive_stat,
     clamp_vital_index, requirements_bitmask_holds,
 };
+pub use l2_world_data::ClassVitals;
+use l2_world_data::StaticWorldData;
 use std::collections::HashMap;
+use std::sync::Arc;
 
-pub const NUM_STATS: usize = 64;
+pub const NUM_STATS: usize = 68;
 pub const MAX_DYNAMIC_STATS: usize = 2048;
 pub const MAX_PASSIVES_PER_CALL: usize = 1024;
 pub const MAX_EFFECT_BLOCKS_PER_CALL: usize = 1024;
@@ -31,6 +34,14 @@ pub const NUMBERS_PASS_OUT_LEN: usize = 20;
 pub const NUMBERS_PASS_TERMS_LEN: usize = 31;
 pub const COMBAT_STATS_OFFSET: usize = 40;
 pub const COMBAT_STATS_LEN: usize = 24;
+pub const FORMULA_POWER_TERMS_LEN: usize = 29;
+pub const FORMULA_POWER_OUT_LEN: usize = 12;
+pub const REST_DECISION_OUT_LEN: usize = 7;
+
+pub const REST_POSTURE_SEATED: u8 = 0;
+pub const REST_POSTURE_STANDING: u8 = 1;
+pub const REST_POSTURE_MOVING: u8 = 2;
+pub const REGEN_TICK_SECONDS: f64 = 3.0;
 
 pub const POS_FRONT: u8 = 1;
 pub const POS_SIDE: u8 = 2;
@@ -90,6 +101,12 @@ pub const STAT_PATK_UNDEAD_MUL: usize = 47;
 // 48..55: race bonuses (`pAtk-animals` .. `pAtk-plants`)
 // 55..64: damage vulns (`bowWpnVuln` .. `darkVuln`)
 
+// Stat IDs 64..68: Cold & Hot HP/MP regeneration terms
+pub const STAT_REG_HP: usize = 64;
+pub const STAT_REG_HP_ADD: usize = 65;
+pub const STAT_REG_MP: usize = 66;
+pub const STAT_REG_MP_ADD: usize = 67;
+
 /// `true` iff stat ID is multiplicative (initial value `1.0`), `false` iff additive (`0.0`).
 pub const IS_MUL_STAT: [bool; NUM_STATS] = [
     false, false, false, false, false, false, // 0..6: STR..MEN
@@ -113,6 +130,7 @@ pub const IS_MUL_STAT: [bool; NUM_STATS] = [
     false, true, // 45..47: reflectDam, blowRateMul
     true, true, true, true, true, true, true, true, // 47..55: undead + 7 races
     true, true, true, true, true, true, true, true, true, // 55..64: 9 vulns
+    true, false, true, false, // 64..68: regHp, regHpAdd, regMp, regMpAdd
 ];
 
 // Condition bitflags mirroring `SkillRequirements.conditionMet` across both hot
@@ -391,13 +409,6 @@ impl PassiveSpec {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ClassVitals {
-    pub hp: Vec<f64>,
-    pub mp: Vec<f64>,
-    pub cp: Vec<f64>,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub struct EffectBlockSlice {
     pub guard: RuleGuard,
@@ -443,9 +454,13 @@ pub struct NumbersPassInput<'a> {
 }
 
 /// Per-worker static catalog of C4 class vitals, revitalize curves, and resolved passive skills.
+/// When constructed via `from_world(Arc<StaticWorldData>)`, shares immutable class vitals,
+/// revitalize curves, class templates, and skill trees zero-copy across all worker threads.
 pub struct StatCatalog {
+    world: Option<Arc<StaticWorldData>>,
     class_vitals: HashMap<u32, ClassVitals>,
-    revitalize_hp: Vec<f64>,
+    revitalize_hp: Option<Vec<f64>>,
+    revitalize_mp: Option<Vec<f64>>,
     passives: HashMap<u64, PassiveSpec>,
     // Generation-stamped sparse scratch for O(touched) `eval_actor_stats` with zero per-call allocs.
     scratch_gen: u32,
@@ -465,9 +480,20 @@ impl Default for StatCatalog {
 
 impl StatCatalog {
     pub fn new() -> Self {
+        Self::build(None)
+    }
+
+    pub fn from_world(world: Arc<StaticWorldData>) -> Self {
+        Self::build(Some(world))
+    }
+
+    fn build(world: Option<Arc<StaticWorldData>>) -> Self {
+        let vitals_cap = if world.is_some() { 0 } else { 128 };
         Self {
-            class_vitals: HashMap::with_capacity(128),
-            revitalize_hp: Vec::new(),
+            world,
+            class_vitals: HashMap::with_capacity(vitals_cap),
+            revitalize_hp: None,
+            revitalize_mp: None,
             passives: HashMap::with_capacity(2048),
             scratch_gen: 0,
             touched_gen: vec![0u32; MAX_DYNAMIC_STATS],
@@ -480,7 +506,77 @@ impl StatCatalog {
     }
 
     pub fn set_revitalize_hp(&mut self, values: Vec<f64>) {
-        self.revitalize_hp = values;
+        self.revitalize_hp = Some(values);
+    }
+
+    pub fn set_revitalize_mp(&mut self, values: Vec<f64>) {
+        self.revitalize_mp = Some(values);
+    }
+
+    #[inline]
+    fn lookup_class_vitals(&self, class_id: u32) -> Option<&ClassVitals> {
+        if let Some(v) = self.class_vitals.get(&class_id) {
+            return Some(v);
+        }
+        if let Some(world) = self.world.as_ref() {
+            if let Some(v) = world.get_class_vitals(class_id) {
+                return Some(v);
+            }
+        }
+        if let Some(v) = self.class_vitals.get(&0) {
+            return Some(v);
+        }
+        self.world.as_ref().and_then(|w| w.get_class_vitals(0))
+    }
+
+    #[inline]
+    fn revitalize_hp_at(&self, level: f64) -> f64 {
+        if let Some(local) = self.revitalize_hp.as_ref() {
+            if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
+                let v = local.get(level as usize).copied().unwrap_or(0.0);
+                if v.is_finite() { v } else { 0.0 }
+            } else {
+                0.0
+            }
+        } else if let Some(world) = self.world.as_ref() {
+            world.revitalize().hp_at(level)
+        } else {
+            0.0
+        }
+    }
+
+    #[inline]
+    fn revitalize_mp_at(&self, level: f64) -> f64 {
+        if let Some(local) = self.revitalize_mp.as_ref() {
+            if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
+                let v = local.get(level as usize).copied().unwrap_or(0.0);
+                if v.is_finite() { v } else { 0.0 }
+            } else {
+                0.0
+            }
+        } else if let Some(world) = self.world.as_ref() {
+            world.revitalize().mp_at(level)
+        } else {
+            0.0
+        }
+    }
+
+    #[inline]
+    fn class_run_speed(&self, class_id: u32) -> f64 {
+        self.world
+            .as_ref()
+            .and_then(|w| w.get_class_template(class_id))
+            .map(|t| t.run_spd)
+            .unwrap_or(0.0)
+    }
+
+    #[inline]
+    fn class_base_con_men(&self, class_id: u32) -> (f64, f64) {
+        self.world
+            .as_ref()
+            .and_then(|w| w.get_class_template(class_id))
+            .map(|t| (t.base_con, t.base_men))
+            .unwrap_or((0.0, 0.0))
     }
 
     pub fn register_class(&mut self, class_id: u32, vitals: ClassVitals) {
@@ -591,11 +687,7 @@ impl StatCatalog {
 
     #[inline]
     fn class_vital(&self, class_id: u32, level: f64) -> (&ClassVitals, usize, usize, usize) {
-        let vitals = self
-            .class_vitals
-            .get(&class_id)
-            .or_else(|| self.class_vitals.get(&0));
-        let v = match vitals {
+        let v = match self.lookup_class_vitals(class_id) {
             Some(row) => row,
             None => unreachable!("caller checks default class 0 registered"),
         };
@@ -630,9 +722,7 @@ impl StatCatalog {
             return Err("out buffer too small");
         }
         let default_v = self
-            .class_vitals
-            .get(&input.class_id)
-            .or_else(|| self.class_vitals.get(&0))
+            .lookup_class_vitals(input.class_id)
             .ok_or("class vitals not initialized")?;
         if default_v.hp.is_empty() || default_v.mp.is_empty() || default_v.cp.is_empty() {
             return Err("empty class vital table");
@@ -733,11 +823,7 @@ impl StatCatalog {
             (vitals.cp[cp_i] * con_mod) * acc[STAT_MAXCP_MUL] + acc[STAT_MAXCP_ADD],
         );
 
-        let rev_hp = if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
-            self.revitalize_hp.get(level as usize).copied().unwrap_or(0.0)
-        } else {
-            0.0
-        };
+        let rev_hp = self.revitalize_hp_at(level);
         let cp_regen = js_max(0.0, rev_hp * level_mod * con_mod * acc[STAT_REG_CP]);
 
         let wit_bonus = if input.has_weapon { wit_mod } else { 1.0 };
@@ -750,7 +836,11 @@ impl StatCatalog {
             (con_mod * 69000.0) * acc[STAT_MAXLOAD_MUL] + acc[STAT_MAXLOAD_ADD],
         );
 
-        let class_run_spd = input.raw_combat[9];
+        let class_run_spd = if input.raw_combat[9].is_nan() {
+            self.class_run_speed(input.class_id)
+        } else {
+            input.raw_combat[9]
+        };
         let run_spd = if class_run_spd != 0.0 && class_run_spd.is_finite() {
             js_min(
                 MAX_RUN_SPD as f64,
@@ -827,6 +917,294 @@ impl StatCatalog {
         )?;
         out[..COMBAT_STATS_LEN]
             .copy_from_slice(&acc[COMBAT_STATS_OFFSET..COMBAT_STATS_OFFSET + COMBAT_STATS_LEN]);
+        Ok(())
+    }
+
+    /// Evaluates `ColdCombatProfile.formulaPower` (and optionally `effectiveStats` when
+    /// `compute_effective_stats` is true, matching `hennaCandidate`) directly in Rust atop
+    /// `StaticWorldData` class vitals and `l2-c4-rules-core`.
+    ///
+    /// `terms` layout (`len >= 29`):
+    /// - `[0..6]`   `baseAdd` (STR..MEN)
+    /// - `[6..12]`  `baseMul` (STRMul..MENMul)
+    /// - `[12..22]` `pAtkMul, pAtkAdd, mAtkMul, mAtkAdd, pDefMul, pDefAdd, mDefMul, mDefAdd, maxHpMul, maxHpAdd`
+    /// - `[22..29]` `pAtkSpdMul, castSpdMul, accurAdd, evasionAdd, evasionMul, critMul, critAdd`
+    ///
+    /// `raw_equip` layout (`len >= 8`): `[pAtk, mAtk, pDef, mDef, atkSpd, accur, evasion, critical]`.
+    /// `out` layout (`len >= 12`): `[maxHp, pAtk, mAtk, pDef, mDef, atkSpd, castSpd, accur, evasion, critical, con, men]`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_formula_power(
+        &self,
+        class_id: u32,
+        level: f64,
+        compute_effective_stats: bool,
+        base_or_eff_stats: &[f64; 6],
+        raw_equip: &[f64; 8],
+        terms: &[f64],
+        out: &mut [f64],
+    ) -> Result<(), &'static str> {
+        if terms.len() < FORMULA_POWER_TERMS_LEN {
+            return Err("terms buffer too small");
+        }
+        if out.len() < FORMULA_POWER_OUT_LEN {
+            return Err("out buffer too small");
+        }
+        let default_v = self
+            .lookup_class_vitals(class_id)
+            .ok_or("class vitals not initialized")?;
+        if default_v.hp.is_empty() || default_v.mp.is_empty() || default_v.cp.is_empty() {
+            return Err("empty class vital table");
+        }
+
+        let eff = if compute_effective_stats {
+            let mut e = [1.0_f64; 6];
+            for i in 0..6 {
+                let raw = js_round((base_or_eff_stats[i] + terms[i]) * terms[6 + i]);
+                e[i] = if raw.is_finite() && raw >= (i64::MIN as f64) && raw < (i64::MAX as f64) {
+                    clamp_effective_base_stat(raw as i64) as f64
+                } else {
+                    js_max(1.0, raw)
+                };
+            }
+            e
+        } else {
+            *base_or_eff_stats
+        };
+
+        let str_mod = base_stat_mod_f64(C4_STAT_STR, eff[0]);
+        let dex_mod = base_stat_mod_f64(C4_STAT_DEX, eff[1]);
+        let con_mod = base_stat_mod_f64(C4_STAT_CON, eff[2]);
+        let int_mod = base_stat_mod_f64(C4_STAT_INT, eff[3]);
+        let wit_mod = base_stat_mod_f64(C4_STAT_WIT, eff[4]);
+        let men_mod = base_stat_mod_f64(C4_STAT_MEN, eff[5]);
+
+        let level_mod = (level + 89.0) / 100.0;
+        let (vitals, hp_i, _, _) = self.class_vital(class_id, level);
+        let sqrt_dex_6 = sqrt_or_0(eff[1]) * 6.0;
+
+        out[0] = js_max(1.0, (vitals.hp[hp_i] * con_mod) * terms[20] + terms[21]);
+        out[1] = js_max(
+            1.0,
+            js_round((level_mod * str_mod * raw_equip[0]) * terms[12]) + terms[13],
+        );
+        out[2] = js_max(
+            1.0,
+            js_round(((level_mod * level_mod) * (int_mod * int_mod) * raw_equip[1]) * terms[14])
+                + terms[15],
+        );
+        out[3] = js_max(
+            1.0,
+            js_round((level_mod * (raw_equip[2] + 4.0)) * terms[16]) + terms[17],
+        );
+        out[4] = js_max(
+            1.0,
+            js_round((level_mod * men_mod * raw_equip[3]) * terms[18]) + terms[19],
+        );
+        out[5] = js_max(1.0, js_round((dex_mod * raw_equip[4]) * terms[22]));
+        out[6] = js_max(1.0, js_round((333.0 * wit_mod) * terms[23]));
+        out[7] = js_max(1.0, (sqrt_dex_6 + level + raw_equip[5]) + terms[24]);
+        out[8] = js_max(
+            0.0,
+            js_round(((sqrt_dex_6 + level + raw_equip[6]) + terms[25]) * terms[26]),
+        );
+        out[9] = js_max(0.0, (dex_mod * raw_equip[7]) * terms[27] + terms[28]);
+        out[10] = eff[2];
+        out[11] = eff[5];
+        Ok(())
+    }
+
+    #[inline]
+    fn rest_regen_from_acc(
+        &self,
+        class_id: u32,
+        level: f64,
+        con_opt: f64,
+        men_opt: f64,
+        posture: u8,
+        hp_mul: f64,
+        mp_mul: f64,
+        acc: &[f64; NUM_STATS],
+    ) -> (f64, f64) {
+        let (tpl_con, tpl_men) = if con_opt.is_nan() || men_opt.is_nan() {
+            self.class_base_con_men(class_id)
+        } else {
+            (0.0, 0.0)
+        };
+        let raw_con = if con_opt.is_nan() { tpl_con } else { con_opt };
+        let raw_men = if men_opt.is_nan() { tpl_men } else { men_opt };
+        let con = if raw_con.is_finite() && raw_con != 0.0 {
+            raw_con
+        } else {
+            1.0
+        };
+        let men = if raw_men.is_finite() && raw_men != 0.0 {
+            raw_men
+        } else {
+            1.0
+        };
+        let hp_base = self.revitalize_hp_at(level);
+        let mp_base = self.revitalize_mp_at(level);
+        let level_mod = (level + 89.0) / 100.0;
+        let state_mul = match posture {
+            REST_POSTURE_SEATED => 1.5,
+            REST_POSTURE_MOVING => 0.7,
+            _ => 1.1,
+        };
+        let hp = ((hp_base * level_mod * base_stat_mod_f64(C4_STAT_CON, con) * acc[STAT_REG_HP])
+            + acc[STAT_REG_HP_ADD])
+            * state_mul;
+        let mp = ((mp_base * level_mod * base_stat_mod_f64(C4_STAT_MEN, men) * acc[STAT_REG_MP])
+            + acc[STAT_REG_MP_ADD])
+            * state_mul;
+        let hm = if hp_mul.is_finite() && hp_mul != 0.0 {
+            hp_mul
+        } else {
+            1.0
+        };
+        let mm = if mp_mul.is_finite() && mp_mul != 0.0 {
+            mp_mul
+        } else {
+            1.0
+        };
+        (js_max(0.0, hp) * hm, js_max(0.0, mp) * mm)
+    }
+
+    /// Evaluates `ColdRest.coldRestRegenPerTick` in one pure-Rust pass using shared
+    /// `StaticWorldData.revitalize`, `class_templates`, and fixed `regHp`/`regMp` stats.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_rest_regen(
+        &self,
+        class_id: u32,
+        level: f64,
+        con_opt: f64,
+        men_opt: f64,
+        posture: u8,
+        hp_mul: f64,
+        mp_mul: f64,
+        gear: &GearSituation,
+        effect_blocks: &[EffectBlockSlice],
+        effect_delta_ids: &[u16],
+        effect_delta_vals: &[f64],
+        passive_ids: &[u32],
+        passive_levels: &[u32],
+    ) -> Result<(f64, f64), &'static str> {
+        let mut g = *gear;
+        g.seated = posture == REST_POSTURE_SEATED;
+        let acc = self.accumulate(
+            &g,
+            effect_blocks,
+            effect_delta_ids,
+            effect_delta_vals,
+            passive_ids,
+            passive_levels,
+        )?;
+        Ok(self.rest_regen_from_acc(
+            class_id, level, con_opt, men_opt, posture, hp_mul, mp_mul, &acc,
+        ))
+    }
+
+    /// Evaluates BOTH seated and standing ticks plus `RestPolicy.sitsToRest`, `restSeconds`,
+    /// and `estimateRestMs` in ONE single Rust pass (`out[0..7]`):
+    /// `[0] seated_hp, [1] seated_mp, [2] standing_hp, [3] standing_mp,
+    ///  [4] is_standing (0/1), [5] rest_seconds, [6] estimate_rest_ms`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_rest_decision(
+        &self,
+        class_id: u32,
+        level: f64,
+        con_opt: f64,
+        men_opt: f64,
+        hp_mul: f64,
+        mp_mul: f64,
+        missing_hp: f64,
+        missing_mp: f64,
+        require_mana: bool,
+        gear: &GearSituation,
+        effect_blocks: &[EffectBlockSlice],
+        effect_delta_ids: &[u16],
+        effect_delta_vals: &[f64],
+        passive_ids: &[u32],
+        passive_levels: &[u32],
+        out: &mut [f64],
+    ) -> Result<(), &'static str> {
+        if out.len() < REST_DECISION_OUT_LEN {
+            return Err("out buffer too small");
+        }
+        let mut g_seated = *gear;
+        g_seated.seated = true;
+        let acc_seated = self.accumulate(
+            &g_seated,
+            effect_blocks,
+            effect_delta_ids,
+            effect_delta_vals,
+            passive_ids,
+            passive_levels,
+        )?;
+        let (seated_hp, seated_mp) = self.rest_regen_from_acc(
+            class_id,
+            level,
+            con_opt,
+            men_opt,
+            REST_POSTURE_SEATED,
+            hp_mul,
+            mp_mul,
+            &acc_seated,
+        );
+
+        let mut g_standing = *gear;
+        g_standing.seated = false;
+        let acc_standing = self.accumulate(
+            &g_standing,
+            effect_blocks,
+            effect_delta_ids,
+            effect_delta_vals,
+            passive_ids,
+            passive_levels,
+        )?;
+        let (standing_hp, standing_mp) = self.rest_regen_from_acc(
+            class_id,
+            level,
+            con_opt,
+            men_opt,
+            REST_POSTURE_STANDING,
+            hp_mul,
+            mp_mul,
+            &acc_standing,
+        );
+
+        let m_hp = js_max(0.0, missing_hp);
+        let m_mp = js_max(0.0, missing_mp);
+        let ticks = |hp: f64, mp: f64| -> f64 {
+            let hp_t = m_hp / js_max(0.01, if hp.is_finite() { hp } else { 0.0 });
+            let mp_t = if require_mana {
+                m_mp / js_max(0.01, if mp.is_finite() { mp } else { 0.0 })
+            } else {
+                0.0
+            };
+            js_max(hp_t, mp_t)
+        };
+        let sits = ticks(seated_hp, seated_mp) <= ticks(standing_hp, standing_mp);
+        let (chosen_hp, chosen_mp) = if sits {
+            (seated_hp, seated_mp)
+        } else {
+            (standing_hp, standing_mp)
+        };
+        let hp_sec = m_hp / js_max(0.01, chosen_hp / REGEN_TICK_SECONDS);
+        let mp_sec = if require_mana {
+            m_mp / js_max(0.01, chosen_mp / REGEN_TICK_SECONDS)
+        } else {
+            0.0
+        };
+        let rest_sec = js_max(hp_sec, mp_sec);
+        let est_ms = (js_max(rest_sec, 8.0) * 1000.0).ceil();
+
+        out[0] = seated_hp;
+        out[1] = seated_mp;
+        out[2] = standing_hp;
+        out[3] = standing_mp;
+        out[4] = if sits { 0.0 } else { 1.0 };
+        out[5] = rest_sec;
+        out[6] = est_ms;
         Ok(())
     }
 
@@ -1182,8 +1560,8 @@ mod tests {
     #[test]
     fn eval_actor_stats_hot_conditions_dynamic_ids_and_situational() {
         let mut cat = StatCatalog::new();
-        const STAT_REG_HP: u16 = 64;
-        const STAT_ABSORB_DAM: u16 = 65;
+        const TEST_REG_HP: u16 = STAT_REG_HP as u16;
+        const STAT_ABSORB_DAM: u16 = 68;
 
         // Passive 1001: activates when HP <= 30% and adds +50 to pAtkAdd + 8% absorbDam
         let hp_guard = RuleGuard {
@@ -1217,7 +1595,7 @@ mod tests {
                 Vec::new(),
                 vec![ConditionalBlock {
                     guard: stand_guard,
-                    deltas: vec![StatDelta { stat_id: STAT_REG_HP, value: 1.3 }],
+                    deltas: vec![StatDelta { stat_id: TEST_REG_HP, value: 1.3 }],
                 }],
             ),
         );
@@ -1228,7 +1606,7 @@ mod tests {
             delta_start: 0,
             delta_len: 2,
         }];
-        let eff_ids = [STAT_REG_HP, STAT_PATK_ADD as u16];
+        let eff_ids = [TEST_REG_HP, STAT_PATK_ADD as u16];
         let eff_vals = [1.2, 15.0];
 
         // Situational block: behind with dagger (weapon bit 2) -> pCritRateMul *= 1.6
@@ -1287,7 +1665,7 @@ mod tests {
         assert_eq!(meta.normal_count, 2);
         assert_eq!(meta.sit_count, 2);
         // regHp = 1.2 * 1.3
-        let reg_pos = out_ids[..meta.normal_count].iter().position(|&id| id == STAT_REG_HP).unwrap();
+        let reg_pos = out_ids[..meta.normal_count].iter().position(|&id| id == TEST_REG_HP).unwrap();
         assert!((out_muls[reg_pos] - 1.2 * 1.3).abs() < 1e-12);
         // pAtkAdd = 15 (HP passive off)
         let patk_pos = out_ids[..meta.normal_count].iter().position(|&id| id == STAT_PATK_ADD as u16).unwrap();
@@ -1316,7 +1694,7 @@ mod tests {
         assert_eq!(out_adds[patk_pos2], 65.0); // 15 + 50
         let abs_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == STAT_ABSORB_DAM).unwrap();
         assert_eq!(out_adds[abs_pos2], 8.0);
-        let reg_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == STAT_REG_HP).unwrap();
+        let reg_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == TEST_REG_HP).unwrap();
         assert_eq!(out_muls[reg_pos2], 1.2); // stand passive off while moving
 
         // Case 3: max_hp == 0 -> HP condition fails (matches JS `!maxHp`)
@@ -1348,5 +1726,164 @@ mod tests {
             .expect("eval overflow");
         assert!(meta4.overflow_normal);
         assert_eq!(meta4.normal_count, 3);
+    }
+
+    #[test]
+    fn from_world_shares_character_tables_and_evaluates_cold_rest_and_formula_power() {
+        use l2_world_data::{ClassTemplate, ExperienceTable, RevitalizeTable};
+
+        let mut class_vitals = HashMap::new();
+        class_vitals.insert(
+            12,
+            ClassVitals {
+                hp: vec![100.0; 80],
+                mp: vec![50.0; 80],
+                cp: vec![40.0; 80],
+            },
+        );
+        let mut rev_hp = vec![0.0; 81];
+        let mut rev_mp = vec![0.0; 81];
+        rev_hp[50] = 6.5;
+        rev_mp[50] = 2.4;
+        let mut class_templates = HashMap::new();
+        class_templates.insert(
+            12,
+            ClassTemplate {
+                class_id: 12,
+                race: 0,
+                base_str: 22.0,
+                base_dex: 21.0,
+                base_con: 27.0,
+                base_int: 41.0,
+                base_wit: 20.0,
+                base_men: 39.0,
+                p_atk: 3.0,
+                m_atk: 6.0,
+                p_def: 54.0,
+                m_def: 41.0,
+                crit: 40.0,
+                atk_spd: 300.0,
+                cast_spd: 333.0,
+                run_spd: 120.0,
+            },
+        );
+        let world = Arc::new(StaticWorldData::with_character_data(
+            1234,
+            HashMap::new(),
+            vec![],
+            ExperienceTable::default(),
+            class_vitals,
+            RevitalizeTable::new(rev_hp, rev_mp),
+            class_templates,
+            HashMap::new(),
+        ));
+
+        let mut cat = StatCatalog::from_world(Arc::clone(&world));
+        // Clear Mind-like standing-only MP regen bonus (+5.0 regMpAdd when standing)
+        let stand_guard = RuleGuard {
+            cond_flags: COND_REQ_SEATED_FALSE,
+            ..RuleGuard::default()
+        };
+        cat.register_passive(
+            1297,
+            2,
+            PassiveSpec::new(
+                RuleGuard::default(),
+                Vec::new(),
+                vec![ConditionalBlock {
+                    guard: stand_guard,
+                    deltas: vec![StatDelta {
+                        stat_id: STAT_REG_MP_ADD as u16,
+                        value: 5.0,
+                    }],
+                }],
+            ),
+        );
+
+        let gear = GearSituation::cold(0, 0, 0, false, true, false);
+        let (seated_hp, seated_mp) = cat
+            .eval_rest_regen(12, 50.0, f64::NAN, f64::NAN, REST_POSTURE_SEATED, 1.0, 1.0, &gear, &[], &[], &[], &[1297], &[2])
+            .expect("seated regen");
+        let (stand_hp, stand_mp) = cat
+            .eval_rest_regen(12, 50.0, f64::NAN, f64::NAN, REST_POSTURE_STANDING, 1.0, 1.0, &gear, &[], &[], &[], &[1297], &[2])
+            .expect("standing regen");
+        assert!(seated_hp > stand_hp, "seated HP regen beats standing");
+        assert!(stand_mp > seated_mp, "Clear Mind makes standing MP regen beat seated");
+
+        // When only MP is missing, eval_rest_decision selects standing posture (is_standing == 1.0).
+        let mut dec = [0.0; REST_DECISION_OUT_LEN];
+        cat.eval_rest_decision(
+            12, 50.0, f64::NAN, f64::NAN, 1.0, 1.0, 0.0, 100.0, true,
+            &gear, &[], &[], &[], &[1297], &[2], &mut dec,
+        )
+        .expect("rest decision");
+        assert_eq!(dec[0], seated_hp);
+        assert_eq!(dec[1], seated_mp);
+        assert_eq!(dec[2], stand_hp);
+        assert_eq!(dec[3], stand_mp);
+        assert_eq!(dec[4], 1.0, "standing wins when only MP is short");
+        assert!(dec[5] > 0.0 && dec[6] >= 8000.0);
+
+        // When HP is short too, sitting wins.
+        cat.eval_rest_decision(
+            12, 50.0, f64::NAN, f64::NAN, 1.0, 1.0, 500.0, 50.0, true,
+            &gear, &[], &[], &[], &[1297], &[2], &mut dec,
+        )
+        .expect("rest decision hp short");
+        assert_eq!(dec[4], 0.0, "sitting wins when HP is bottleneck");
+
+        // eval_numbers_pass with NaN run_spd pulls 120.0 directly from StaticWorldData.class_templates.
+        let mut np_out = [0.0; NUMBERS_PASS_OUT_LEN + NUMBERS_PASS_TERMS_LEN];
+        let input = NumbersPassInput {
+            class_id: 12,
+            level: 50.0,
+            has_weapon: true,
+            gear,
+            base_stats: [22.0, 21.0, 27.0, 41.0, 20.0, 39.0],
+            raw_combat: [3.0, 6.0, 54.0, 41.0, 300.0, 0.0, 0.0, 40.0, 0.0, f64::NAN],
+            effect_blocks: &[],
+            effect_delta_ids: &[],
+            effect_delta_vals: &[],
+            passive_ids: &[],
+            passive_levels: &[],
+        };
+        cat.eval_numbers_pass(&input, &mut np_out).expect("numbersPass from world");
+        assert!(np_out[19] > 100.0, "runSpd resolved from StaticWorldData class template");
+
+        // eval_formula_power matches eval_numbers_pass outputs when below hard caps.
+        let mut fp_out = [0.0; FORMULA_POWER_OUT_LEN];
+        let mut fp_terms = [0.0; FORMULA_POWER_TERMS_LEN];
+        fp_terms.copy_from_slice(&np_out[20..49]);
+        cat.eval_formula_power(
+            12,
+            50.0,
+            true,
+            &[22.0, 21.0, 27.0, 41.0, 20.0, 39.0],
+            &[3.0, 6.0, 54.0, 41.0, 300.0, 0.0, 0.0, 40.0],
+            &fp_terms,
+            &mut fp_out,
+        )
+        .expect("formulaPower");
+        assert_eq!(fp_out[0], np_out[3]); // maxHp
+        assert_eq!(fp_out[1], np_out[5]); // pAtk
+        assert_eq!(fp_out[2], np_out[6]); // mAtk
+        assert_eq!(fp_out[3], np_out[7]); // pDef
+        assert_eq!(fp_out[4], np_out[8]); // mDef
+        assert_eq!(fp_out[5], np_out[13]); // atkSpd
+        assert_eq!(fp_out[6], np_out[14]); // castSpd
+        assert_eq!(fp_out[7], np_out[9]); // accur
+        assert_eq!(fp_out[8], np_out[10]); // evasion
+        assert_eq!(fp_out[9], np_out[11]); // critical
+        assert_eq!(fp_out[10], np_out[15]); // con
+        assert_eq!(fp_out[11], np_out[16]); // men
+
+        // Explicit empty set_revitalize_hp/mp overrides must clear world fallback to 0.
+        cat.set_revitalize_hp(Vec::new());
+        cat.set_revitalize_mp(Vec::new());
+        let (clr_hp, clr_mp) = cat
+            .eval_rest_regen(12, 50.0, f64::NAN, f64::NAN, REST_POSTURE_SEATED, 1.0, 1.0, &gear, &[], &[], &[], &[], &[])
+            .expect("cleared revitalize regen");
+        assert_eq!(clr_hp, 0.0, "empty set_revitalize_hp must override shared world hp");
+        assert_eq!(clr_mp, 0.0, "empty set_revitalize_mp must override shared world mp");
     }
 }

@@ -21,8 +21,13 @@ pub const MAX_SKILLS_PER_NPC: usize = 128;
 pub const MAX_DROP_STREAMS: usize = 512;
 pub const MAX_SHARED_WORLDS: usize = 4;
 pub const MAX_WORLD_NPCS: usize = 100_000;
+pub const MAX_WORLD_CLASSES: usize = 4096;
+pub const MAX_WORLD_REVITALIZE_LEN: usize = 1024;
+pub const MAX_WORLD_SKILL_TREE_ENTRIES: usize = 200_000;
+pub const MAX_WORLD_SKILL_TREE_ROWS: usize = 1_000_000;
 pub const ADENA_ITEM_ID: u32 = 57;
 pub const UNKNOWN_NPC_SENTINEL: u32 = 0xFFFF_FFFF;
+pub const UNKNOWN_CLASS_SENTINEL: u32 = 0xFFFF_FFFF;
 
 // NPC flags packed into u32 across FFI (huntable is implicit for registered NPCs;
 // unhuntable NPCs are registered via `register_unhuntable`).
@@ -411,6 +416,98 @@ impl ExperienceTable {
     }
 }
 
+/// Per-class C4 max HP, MP, and CP curves (`data/Templates/class-vitals.json`).
+#[derive(Debug, Clone)]
+pub struct ClassVitals {
+    pub hp: Vec<f64>,
+    pub mp: Vec<f64>,
+    pub cp: Vec<f64>,
+}
+
+/// C4 per-level base HP and MP regeneration tables (`DataCache.revitalize`, 1-indexed).
+#[derive(Debug, Clone, Default)]
+pub struct RevitalizeTable {
+    pub hp: Vec<f64>,
+    pub mp: Vec<f64>,
+}
+
+impl RevitalizeTable {
+    pub fn new(hp: Vec<f64>, mp: Vec<f64>) -> Self {
+        Self { hp, mp }
+    }
+
+    #[inline]
+    fn lookup(values: &[f64], level: f64) -> f64 {
+        if level.is_finite() && level >= 0.0 && level.fract() == 0.0 {
+            let v = values.get(level as usize).copied().unwrap_or(0.0);
+            if v.is_finite() { v } else { 0.0 }
+        } else {
+            0.0
+        }
+    }
+
+    #[inline]
+    pub fn hp_at(&self, level: f64) -> f64 {
+        Self::lookup(&self.hp, level)
+    }
+
+    #[inline]
+    pub fn mp_at(&self, level: f64) -> f64 {
+        Self::lookup(&self.mp, level)
+    }
+}
+
+/// Canonical C4 class template row (`DataCache.classTemplates`, first-match-wins).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ClassTemplate {
+    pub class_id: u32,
+    pub race: u32,
+    pub base_str: f64,
+    pub base_dex: f64,
+    pub base_con: f64,
+    pub base_int: f64,
+    pub base_wit: f64,
+    pub base_men: f64,
+    pub p_atk: f64,
+    pub m_atk: f64,
+    pub p_def: f64,
+    pub m_def: f64,
+    pub crit: f64,
+    pub atk_spd: f64,
+    pub cast_spd: f64,
+    pub run_spd: f64,
+}
+
+/// Single learnable rank inside a class's merged cold skill tree entry.
+#[derive(Debug, Clone, Copy)]
+pub struct SkillTreeRow {
+    pub p_level: f64,
+    pub skill_level: u32,
+    pub passive_valid: bool,
+    pub level_missing: bool,
+}
+
+/// One skill entry in a class's merged cold lineage skill tree.
+#[derive(Debug, Clone)]
+pub struct SkillTreeEntry {
+    pub self_id: u32,
+    pub rows: Vec<SkillTreeRow>,
+}
+
+impl SkillTreeEntry {
+    /// Exact parity with `ColdSkillTree.learnedTreeRow`: last row with `p_level <= level`.
+    #[inline]
+    pub fn learned_row(&self, level: f64) -> Option<SkillTreeRow> {
+        let mut last = None;
+        for &row in &self.rows {
+            if row.p_level <= level {
+                last = Some(row);
+            }
+        }
+        last
+    }
+}
+
 /// Spot-level upper-bound aggregate computed directly over `StaticWorldData`.
 #[derive(Debug, Clone, Copy)]
 pub struct SpotUpperStats {
@@ -434,6 +531,10 @@ pub struct StaticWorldData {
     items: HashMap<u32, ItemTemplate>,
     rewards: HashMap<u32, NpcRewardRecord>,
     experience: ExperienceTable,
+    class_vitals: HashMap<u32, ClassVitals>,
+    revitalize: RevitalizeTable,
+    class_templates: HashMap<u32, ClassTemplate>,
+    skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
     npcs: RwLock<HashMap<u32, NpcEntry>>,
 }
 
@@ -441,13 +542,39 @@ static NEXT_WORLD_DATA_ID: AtomicU64 = AtomicU64::new(1);
 static SHARED_WORLD_DATA: RwLock<Vec<Arc<StaticWorldData>>> = RwLock::new(Vec::new());
 
 impl StaticWorldData {
-    /// Construct a fresh `StaticWorldData` instance from canonical static tables.
-    /// Precomputes per-NPC drop/spoil streams using `items` stackability (first-match-wins).
+    /// Construct a fresh `StaticWorldData` instance from canonical static tables
+    /// (with empty character class/revitalize/skill-tree tables).
     pub fn new(
         fingerprint: u64,
         items: HashMap<u32, ItemTemplate>,
         raw_rewards: Vec<(u32, Vec<DropGroup>, Vec<DropGroup>)>,
         experience: ExperienceTable,
+    ) -> Self {
+        Self::with_character_data(
+            fingerprint,
+            items,
+            raw_rewards,
+            experience,
+            HashMap::new(),
+            RevitalizeTable::default(),
+            HashMap::new(),
+            HashMap::new(),
+        )
+    }
+
+    /// Construct a full `StaticWorldData` including process-shared class vitals,
+    /// revitalize curves, class templates, and merged cold-lineage skill trees.
+    /// Precomputes per-NPC drop/spoil streams using `items` stackability (first-match-wins).
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_character_data(
+        fingerprint: u64,
+        items: HashMap<u32, ItemTemplate>,
+        raw_rewards: Vec<(u32, Vec<DropGroup>, Vec<DropGroup>)>,
+        experience: ExperienceTable,
+        class_vitals: HashMap<u32, ClassVitals>,
+        revitalize: RevitalizeTable,
+        class_templates: HashMap<u32, ClassTemplate>,
+        skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
     ) -> Self {
         let mut rewards: HashMap<u32, NpcRewardRecord> = HashMap::with_capacity(raw_rewards.len());
         for (npc_id, drop_groups, spoil_groups) in raw_rewards {
@@ -472,7 +599,80 @@ impl StaticWorldData {
             items,
             rewards,
             experience,
+            class_vitals,
+            revitalize,
+            class_templates,
+            skill_trees,
             npcs: RwLock::new(HashMap::with_capacity(2048)),
+        }
+    }
+
+    #[inline]
+    pub fn class_vitals_len(&self) -> usize {
+        self.class_vitals.len()
+    }
+
+    #[inline]
+    pub fn get_class_vitals(&self, class_id: u32) -> Option<&ClassVitals> {
+        self.class_vitals.get(&class_id)
+    }
+
+    #[inline]
+    pub fn revitalize(&self) -> &RevitalizeTable {
+        &self.revitalize
+    }
+
+    #[inline]
+    pub fn class_templates_len(&self) -> usize {
+        self.class_templates.len()
+    }
+
+    #[inline]
+    pub fn get_class_template(&self, class_id: u32) -> Option<&ClassTemplate> {
+        self.class_templates.get(&class_id)
+    }
+
+    #[inline]
+    pub fn skill_trees_len(&self) -> usize {
+        self.skill_trees.len()
+    }
+
+    /// Exact parity with `ColdSkillTree.treeSkillLevel(classId, level, skillId)`.
+    pub fn tree_skill_level(&self, class_id: u32, level: f64, skill_id: u32) -> u32 {
+        let Some(entries) = self.skill_trees.get(&class_id) else {
+            return 0;
+        };
+        let lv = if level.is_finite() { level } else { 0.0 };
+        for entry in entries {
+            if entry.self_id == skill_id {
+                return entry.learned_row(lv).map(|r| r.skill_level).unwrap_or(0);
+            }
+        }
+        0
+    }
+
+    /// Collect all learned passive `(self_id, skill_level)` pairs for `class_id` at `level`
+    /// in exact `ColdCombatProfile.skillsFromTree` order without JS allocations.
+    pub fn tree_passives_into(
+        &self,
+        class_id: u32,
+        level: f64,
+        out_ids: &mut Vec<u32>,
+        out_levels: &mut Vec<u32>,
+    ) {
+        out_ids.clear();
+        out_levels.clear();
+        let Some(entries) = self.skill_trees.get(&class_id) else {
+            return;
+        };
+        let lv = if level.is_finite() { level } else { 0.0 };
+        for entry in entries {
+            if let Some(row) = entry.learned_row(lv) {
+                if row.passive_valid {
+                    out_ids.push(entry.self_id);
+                    out_levels.push(if row.level_missing { 1 } else { row.skill_level });
+                }
+            }
         }
     }
 
@@ -1149,5 +1349,133 @@ mod tests {
         handle.join().unwrap();
         assert!(pub1.has_npc(20777), "NPC registered on worker thread is visible to main Arc");
         clear_shared();
+    }
+
+    #[test]
+    fn character_tables_and_skill_tree_queries_match_c4_semantics() {
+        let mut class_vitals = HashMap::new();
+        class_vitals.insert(
+            12,
+            ClassVitals {
+                hp: vec![100.0, 120.0],
+                mp: vec![50.0, 65.0],
+                cp: vec![40.0, 48.0],
+            },
+        );
+        let revitalize = RevitalizeTable::new(vec![0.0, 2.0, 2.05], vec![0.0, 0.9, 0.95]);
+        let mut class_templates = HashMap::new();
+        class_templates.insert(
+            12,
+            ClassTemplate {
+                class_id: 12,
+                race: 0,
+                base_str: 22.0,
+                base_dex: 21.0,
+                base_con: 27.0,
+                base_int: 41.0,
+                base_wit: 20.0,
+                base_men: 39.0,
+                p_atk: 3.0,
+                m_atk: 6.0,
+                p_def: 54.0,
+                m_def: 41.0,
+                crit: 40.0,
+                atk_spd: 300.0,
+                cast_spd: 333.0,
+                run_spd: 120.0,
+            },
+        );
+        let mut skill_trees = HashMap::new();
+        skill_trees.insert(
+            12,
+            vec![
+                SkillTreeEntry {
+                    self_id: 214,
+                    rows: vec![SkillTreeRow {
+                        p_level: 20.0,
+                        skill_level: 1,
+                        passive_valid: true,
+                        level_missing: false,
+                    }],
+                },
+                SkillTreeEntry {
+                    self_id: 1297,
+                    rows: vec![
+                        SkillTreeRow {
+                            p_level: 40.0,
+                            skill_level: 1,
+                            passive_valid: true,
+                            level_missing: false,
+                        },
+                        SkillTreeRow {
+                            p_level: 48.0,
+                            skill_level: 2,
+                            passive_valid: true,
+                            level_missing: false,
+                        },
+                    ],
+                },
+                SkillTreeEntry {
+                    self_id: 172,
+                    rows: vec![
+                        SkillTreeRow {
+                            p_level: 5.0,
+                            skill_level: 1,
+                            passive_valid: false,
+                            level_missing: false,
+                        },
+                        SkillTreeRow {
+                            p_level: 20.0,
+                            skill_level: 2,
+                            passive_valid: false,
+                            level_missing: false,
+                        },
+                    ],
+                },
+                SkillTreeEntry {
+                    self_id: 9001,
+                    rows: vec![SkillTreeRow {
+                        p_level: 1.0,
+                        skill_level: 0,
+                        passive_valid: true,
+                        level_missing: true,
+                    }],
+                },
+            ],
+        );
+
+        let world = StaticWorldData::with_character_data(
+            777,
+            HashMap::new(),
+            vec![],
+            ExperienceTable::default(),
+            class_vitals,
+            revitalize,
+            class_templates,
+            skill_trees,
+        );
+
+        assert_eq!(world.class_vitals_len(), 1);
+        assert_eq!(world.get_class_vitals(12).unwrap().mp[1], 65.0);
+        assert_eq!(world.revitalize().hp_at(2.0), 2.05);
+        assert_eq!(world.revitalize().mp_at(1.0), 0.9);
+        assert_eq!(world.revitalize().mp_at(1.5), 0.0, "non-integer level yields 0");
+        assert_eq!(world.revitalize().mp_at(99.0), 0.0, "out-of-bounds level yields 0");
+        assert_eq!(world.get_class_template(12).unwrap().run_spd, 120.0);
+        assert_eq!(world.tree_skill_level(12, 19.0, 172), 1);
+        assert_eq!(world.tree_skill_level(12, 20.0, 172), 2);
+        assert_eq!(world.tree_skill_level(12, 50.0, 1297), 2);
+        assert_eq!(world.tree_skill_level(12, 50.0, 9999), 0);
+        assert_eq!(world.tree_skill_level(12, 50.0, 9001), 0, "non-finite level yields 0 in tree_skill_level");
+        assert!(world.get_class_template(UNKNOWN_CLASS_SENTINEL).is_none());
+
+        let mut ids = Vec::new();
+        let mut lvs = Vec::new();
+        world.tree_passives_into(12, 45.0, &mut ids, &mut lvs);
+        assert_eq!(ids, vec![214, 1297, 9001]);
+        assert_eq!(lvs, vec![1, 1, 1], "level_missing falls back to 1 in tree_passives_into");
+        world.tree_passives_into(12, 50.0, &mut ids, &mut lvs);
+        assert_eq!(ids, vec![214, 1297, 9001]);
+        assert_eq!(lvs, vec![1, 2, 1]);
     }
 }

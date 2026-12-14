@@ -4,9 +4,11 @@
 //! plus lazy thread-safe NPC combat population and spot upper-bound aggregation.
 
 use l2_world_data::{
-    clear_shared, publish_shared, try_attach_shared, DropGroup, DropItemEntry, ExperienceTable,
-    ItemTemplate, NpcEntry, NpcSpotMeta, StaticWorldData, ADENA_ITEM_ID, NPC_FLAG_BOSS,
-    NPC_FLAG_PROTECTED_RAID,
+    clear_shared, publish_shared, try_attach_shared, ClassTemplate, ClassVitals, DropGroup,
+    DropItemEntry, ExperienceTable, ItemTemplate, NpcEntry, NpcSpotMeta, RevitalizeTable,
+    SkillTreeEntry, SkillTreeRow, StaticWorldData, ADENA_ITEM_ID, MAX_WORLD_CLASSES,
+    MAX_WORLD_REVITALIZE_LEN, MAX_WORLD_SKILL_TREE_ENTRIES, MAX_WORLD_SKILL_TREE_ROWS,
+    NPC_FLAG_BOSS, NPC_FLAG_PROTECTED_RAID,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -15,12 +17,191 @@ use std::sync::Arc;
 
 const ITEM_U32_STRIDE: usize = 4;
 const ITEM_F64_STRIDE: usize = 16;
+const CLASS_TEMPLATE_F64_STRIDE: usize = 14;
 const SPOT_EXTRA_F64_LEN: usize = 3;
 const MAX_WORLD_ITEMS: usize = 100_000;
 const MAX_WORLD_REWARDS: usize = 100_000;
 const MAX_WORLD_GROUPS: usize = 500_000;
 const MAX_WORLD_DROPS: usize = 2_000_000;
 const MAX_WORLD_EXP_LEVELS: usize = 1024;
+
+/// Optional flat-buffer batch carrying static C4 class vitals, revitalize curves,
+/// class templates, and merged cold-lineage skill trees into `StaticWorldData`.
+#[napi(object)]
+pub struct WorldCharacterTables {
+    pub class_vital_ids: Uint32Array,
+    pub class_vital_lens: Uint32Array,
+    pub class_vital_f64: Float64Array,
+    pub revitalize_hp: Float64Array,
+    pub revitalize_mp: Float64Array,
+    pub class_template_ids: Uint32Array,
+    pub class_template_races: Uint32Array,
+    pub class_template_f64: Float64Array,
+    pub tree_class_ids: Uint32Array,
+    pub tree_entry_counts: Uint32Array,
+    pub tree_skill_ids: Uint32Array,
+    pub tree_row_counts: Uint32Array,
+    pub tree_row_p_levels: Float64Array,
+    pub tree_row_skill_levels: Uint32Array,
+    pub tree_row_passive_flags: Uint8Array,
+}
+
+#[allow(clippy::type_complexity)]
+fn parse_character_tables(
+    tables: Option<WorldCharacterTables>,
+) -> Result<(
+    HashMap<u32, ClassVitals>,
+    RevitalizeTable,
+    HashMap<u32, ClassTemplate>,
+    HashMap<u32, Vec<SkillTreeEntry>>,
+)> {
+    let Some(t) = tables else {
+        return Ok((
+            HashMap::new(),
+            RevitalizeTable::default(),
+            HashMap::new(),
+            HashMap::new(),
+        ));
+    };
+
+    let n_vitals = t.class_vital_ids.len();
+    if n_vitals > MAX_WORLD_CLASSES {
+        return Err(Error::from_reason("class vital count exceeds MAX_WORLD_CLASSES"));
+    }
+    if t.class_vital_lens.len() < n_vitals.saturating_mul(3) {
+        return Err(Error::from_reason("class_vital_lens buffer too small"));
+    }
+    let mut class_vitals = HashMap::with_capacity(n_vitals);
+    let mut v_cursor: usize = 0;
+    let v_f64 = t.class_vital_f64.as_ref();
+    for i in 0..n_vitals {
+        let cid = t.class_vital_ids[i];
+        let hp_len = t.class_vital_lens[i * 3] as usize;
+        let mp_len = t.class_vital_lens[i * 3 + 1] as usize;
+        let cp_len = t.class_vital_lens[i * 3 + 2] as usize;
+        if hp_len == 0
+            || mp_len == 0
+            || cp_len == 0
+            || hp_len > MAX_WORLD_REVITALIZE_LEN
+            || mp_len > MAX_WORLD_REVITALIZE_LEN
+            || cp_len > MAX_WORLD_REVITALIZE_LEN
+        {
+            return Err(Error::from_reason("invalid class vital curve length"));
+        }
+        let total = hp_len
+            .saturating_add(mp_len)
+            .saturating_add(cp_len);
+        if v_cursor.saturating_add(total) > v_f64.len() {
+            return Err(Error::from_reason("class_vital_f64 cursor out of bounds"));
+        }
+        let hp = v_f64[v_cursor..v_cursor + hp_len].to_vec();
+        v_cursor += hp_len;
+        let mp = v_f64[v_cursor..v_cursor + mp_len].to_vec();
+        v_cursor += mp_len;
+        let cp = v_f64[v_cursor..v_cursor + cp_len].to_vec();
+        v_cursor += cp_len;
+        class_vitals.entry(cid).or_insert(ClassVitals { hp, mp, cp });
+    }
+
+    if t.revitalize_hp.len() > MAX_WORLD_REVITALIZE_LEN
+        || t.revitalize_mp.len() > MAX_WORLD_REVITALIZE_LEN
+    {
+        return Err(Error::from_reason("revitalize table exceeds MAX_WORLD_REVITALIZE_LEN"));
+    }
+    let revitalize = RevitalizeTable::new(t.revitalize_hp.to_vec(), t.revitalize_mp.to_vec());
+
+    let n_tpls = t.class_template_ids.len();
+    if n_tpls > MAX_WORLD_CLASSES {
+        return Err(Error::from_reason("class template count exceeds MAX_WORLD_CLASSES"));
+    }
+    if t.class_template_races.len() < n_tpls
+        || t.class_template_f64.len() < n_tpls.saturating_mul(CLASS_TEMPLATE_F64_STRIDE)
+    {
+        return Err(Error::from_reason("class template buffer length mismatch"));
+    }
+    let mut class_templates = HashMap::with_capacity(n_tpls);
+    let tf = t.class_template_f64.as_ref();
+    for i in 0..n_tpls {
+        let cid = t.class_template_ids[i];
+        let off = i * CLASS_TEMPLATE_F64_STRIDE;
+        // First-match-wins matching `ClassProgression.firstClassRow`.
+        class_templates.entry(cid).or_insert(ClassTemplate {
+            class_id: cid,
+            race: t.class_template_races[i],
+            base_str: tf[off],
+            base_dex: tf[off + 1],
+            base_con: tf[off + 2],
+            base_int: tf[off + 3],
+            base_wit: tf[off + 4],
+            base_men: tf[off + 5],
+            p_atk: tf[off + 6],
+            m_atk: tf[off + 7],
+            p_def: tf[off + 8],
+            m_def: tf[off + 9],
+            crit: tf[off + 10],
+            atk_spd: tf[off + 11],
+            cast_spd: tf[off + 12],
+            run_spd: tf[off + 13],
+        });
+    }
+
+    let n_t_classes = t.tree_class_ids.len();
+    if n_t_classes > MAX_WORLD_CLASSES {
+        return Err(Error::from_reason("skill tree class count exceeds MAX_WORLD_CLASSES"));
+    }
+    if t.tree_entry_counts.len() < n_t_classes {
+        return Err(Error::from_reason("tree_entry_counts buffer too small"));
+    }
+    let n_entries = t.tree_skill_ids.len();
+    if n_entries > MAX_WORLD_SKILL_TREE_ENTRIES {
+        return Err(Error::from_reason("skill tree entry count exceeds limit"));
+    }
+    if t.tree_row_counts.len() < n_entries {
+        return Err(Error::from_reason("tree_row_counts buffer too small"));
+    }
+    let n_rows = t.tree_row_p_levels.len();
+    if n_rows > MAX_WORLD_SKILL_TREE_ROWS {
+        return Err(Error::from_reason("skill tree row count exceeds limit"));
+    }
+    if t.tree_row_skill_levels.len() < n_rows || t.tree_row_passive_flags.len() < n_rows {
+        return Err(Error::from_reason("skill tree row buffer mismatch"));
+    }
+
+    let mut skill_trees = HashMap::with_capacity(n_t_classes);
+    let mut e_cursor: usize = 0;
+    let mut r_cursor: usize = 0;
+    for i in 0..n_t_classes {
+        let cid = t.tree_class_ids[i];
+        let e_count = t.tree_entry_counts[i] as usize;
+        if e_cursor.saturating_add(e_count) > n_entries {
+            return Err(Error::from_reason("skill tree entry cursor out of bounds"));
+        }
+        let mut entries = Vec::with_capacity(e_count);
+        for _ in 0..e_count {
+            let sid = t.tree_skill_ids[e_cursor];
+            let r_count = t.tree_row_counts[e_cursor] as usize;
+            e_cursor += 1;
+            if r_cursor.saturating_add(r_count) > n_rows {
+                return Err(Error::from_reason("skill tree row cursor out of bounds"));
+            }
+            let mut rows = Vec::with_capacity(r_count);
+            for _ in 0..r_count {
+                let flags = t.tree_row_passive_flags[r_cursor];
+                rows.push(SkillTreeRow {
+                    p_level: t.tree_row_p_levels[r_cursor],
+                    skill_level: t.tree_row_skill_levels[r_cursor],
+                    passive_valid: (flags & 1) != 0,
+                    level_missing: (flags & 2) != 0,
+                });
+                r_cursor += 1;
+            }
+            entries.push(SkillTreeEntry { self_id: sid, rows });
+        }
+        skill_trees.entry(cid).or_insert(entries);
+    }
+
+    Ok((class_vitals, revitalize, class_templates, skill_trees))
+}
 
 /// Process-shareable immutable static C4 world data handle (`Arc<StaticWorldData>`).
 #[napi]
@@ -84,6 +265,7 @@ impl NativeWorldData {
         drop_min_max_u32: Uint32Array,
         drop_chance_f64: Float64Array,
         exp_f64: Float64Array,
+        character_tables: Option<WorldCharacterTables>,
     ) -> Result<Self> {
         let n_items = item_ids.len();
         if n_items > MAX_WORLD_ITEMS {
@@ -252,12 +434,19 @@ impl NativeWorldData {
             exp_levels.push(clamped);
         }
 
+        let (class_vitals, revitalize, class_templates, skill_trees) =
+            parse_character_tables(character_tables)?;
+
         let fp = combine_fp(fp_lo, fp_hi);
-        let built = Arc::new(StaticWorldData::new(
+        let built = Arc::new(StaticWorldData::with_character_data(
             fp,
             items,
             raw_rewards,
             ExperienceTable::new(exp_levels),
+            class_vitals,
+            revitalize,
+            class_templates,
+            skill_trees,
         ));
         let inner = if publish {
             publish_shared(built)
@@ -285,6 +474,42 @@ impl NativeWorldData {
     #[napi]
     pub fn npc_len(&self) -> u32 {
         self.inner.npc_len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn class_vitals_len(&self) -> u32 {
+        self.inner.class_vitals_len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn class_templates_len(&self) -> u32 {
+        self.inner.class_templates_len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn skill_trees_len(&self) -> u32 {
+        self.inner.skill_trees_len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn tree_skill_level(&self, class_id: u32, level: f64, skill_id: u32) -> u32 {
+        self.inner.tree_skill_level(class_id, level, skill_id)
+    }
+
+    /// Returns interleaved `[selfId0, level0, selfId1, level1, ...]` of learned passive
+    /// skills for `(class_id, level)` directly from shared `StaticWorldData`.
+    #[napi]
+    pub fn tree_passives(&self, class_id: u32, level: f64) -> Uint32Array {
+        let mut ids = Vec::new();
+        let mut levels = Vec::new();
+        self.inner
+            .tree_passives_into(class_id, level, &mut ids, &mut levels);
+        let mut interleaved = Vec::with_capacity(ids.len() * 2);
+        for i in 0..ids.len() {
+            interleaved.push(ids[i]);
+            interleaved.push(levels[i]);
+        }
+        Uint32Array::new(interleaved)
     }
 
     #[napi]
