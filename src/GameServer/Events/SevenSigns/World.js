@@ -71,7 +71,7 @@ function applySigns(session, state) {
     const stats = won ? { rootVuln: 0.75, stunVuln: 0.75, paralyzeVuln: 0.75,
         ...(mage ? { derangementVuln: 0.75, cancelResist: 25 } : { maxLoadMul: 1.25, poisonVuln: 0.75, bleedVuln: 0.75 }) }
         : { sleepVuln: 1.5, rootVuln: 1.5, stunVuln: 1.5, ...(mage ? { castSpdMul: 0.7 } : { pAccuracyCombatAdd: -10 }) };
-    const effect = store.apply(actor, { key: 'seven_signs', id, level: 1, durationMs: 1200000,
+    const effect = store.apply(actor, { key: 'seven_signs', id, level: 2, durationMs: 1200000,
         dispellable: false, type: won ? 'buff' : 'debuff', stats });
     if (!effect) return;
     ticker.scheduleExpiry(session, actor, effect);

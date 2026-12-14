@@ -454,18 +454,69 @@ function testLiveAdapters() {
     NativeAddon.resetCache();
     assert.equal(requiredLoader(), loaded1);
 
-    // All 5 wave adapters are Rust-only and load the required live addon directly.
+    // All wave adapters (Waves 1–6A) are Rust-only and load the required live addon directly.
     const WishNetworkNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
     const BotTargetMatchupNative = require('../src/GameServer/Bot/AI/BotTargetMatchupNative');
     const ColdCombatProfileNative = require('../src/GameServer/Bot/Population/ColdCombatProfileNative');
     const GearAcquisitionPlannerNative = require('../src/GameServer/Bot/AI/GearAcquisitionPlannerNative');
     const GeodataEngineNative = require('../src/GameServer/Geodata/GeodataEngineNative');
+    const C4RulesNative = require('../src/GameServer/C4RulesNative');
 
     assert.ok(WishNetworkNative.loadNativeAddon(), 'WishNetworkNative should load live addon');
     assert.ok(BotTargetMatchupNative.loadNativeAddon(), 'BotTargetMatchupNative should load live addon');
     assert.ok(ColdCombatProfileNative.loadNativeAddon(), 'ColdCombatProfileNative should load live addon');
     assert.ok(GearAcquisitionPlannerNative.loadNativeAddon(), 'GearAcquisitionPlannerNative should load live addon');
     assert.ok(GeodataEngineNative.loadNativeAddon(), 'GeodataEngineNative should load live addon');
+
+    // Wave 6A C4RulesNative canonical contracts + negative controls.
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_WIT, 20), 1.0);
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_WIT, 30), 1.63);
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_WIT, 40), 2.65);
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_MEN, 10), 1.11);
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_MEN, 20), 1.22);
+    assert.equal(C4RulesNative.baseStatMod(C4RulesNative.STAT_DEX, 10), 0.92);
+    assert.equal(C4RulesNative.clampCritRate(650), 500);
+    assert.equal(C4RulesNative.clampCritRate(420), 420);
+    assert.equal(C4RulesNative.clampPatkSpd(1900), 1500);
+    assert.equal(C4RulesNative.clampCastSpd(2400), 1999);
+    assert.equal(C4RulesNative.clampRunSpd(290), 250);
+    assert.equal(C4RulesNative.defaultWeaponEnchantChance(true), 40);
+    assert.equal(C4RulesNative.defaultWeaponEnchantChance(false), 66);
+    assert.equal(C4RulesNative.isMagicWeapon({ selfId: 6579, kind: 'Weapon.Blunt', pAtk: 225, mAtk: 175 }), true);
+    assert.equal(C4RulesNative.isMagicWeapon({ selfId: 6366, kind: 'Weapon.Blunt', pAtk: 274, mAtk: 175 }), true);
+    assert.equal(C4RulesNative.isMagicWeapon({ selfId: 6364, kind: 'Weapon.Sword', pAtk: 281, mAtk: 132 }), false);
+    assert.equal(C4RulesNative.isMagicWeapon({ selfId: 6369, kind: 'Weapon.Blunt', pAtk: 342, mAtk: 132 }), false);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6364, kind: 'Weapon.Sword', slot: 7, rank: 'S' }, 'weapon', 'pAtk', 10), 85);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6369, kind: 'Weapon.Blunt', slot: 14, rank: 'S', pAtk: 342, mAtk: 132 }, 'weapon', 'pAtk', 10), 102);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6366, kind: 'Weapon.Blunt', slot: 14, rank: 'S', pAtk: 274, mAtk: 175 }, 'weapon', 'pAtk', 10), 85);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6580, kind: 'Weapon.Dual', slot: 14, rank: 'S' }, 'weapon', 'pAtk', 10), 102);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6371, kind: 'Weapon.DualFist', slot: 14, rank: 'S' }, 'weapon', 'pAtk', 10), 102);
+    assert.equal(C4RulesNative.enchantStatBonus({ selfId: 6370, kind: 'Weapon.Pole', slot: 14, rank: 'S' }, 'weapon', 'pAtk', 10), 102);
+    assert.equal(C4RulesNative.deathExpLossBps(10, false), 1000);
+    assert.equal(C4RulesNative.deathExpLossBps(25, false), 700);
+    assert.equal(C4RulesNative.deathExpLossBps(76, false), 400);
+    assert.equal(C4RulesNative.deathExpLossBps(76, true), 100);
+    assert.equal(C4RulesNative.calcResurrectRestorePct(70, 20), 70);
+    assert.equal(C4RulesNative.calcResurrectRestorePct(70, 30), 90);
+    assert.equal(C4RulesNative.weightPenaltyGrade(499, 1000), 0);
+    assert.equal(C4RulesNative.weightPenaltyGrade(500, 1000), 1);
+    assert.equal(C4RulesNative.weightPenaltyGrade(667, 1000), 2);
+    assert.equal(C4RulesNative.weightPenaltyGrade(800, 1000), 3);
+    assert.equal(C4RulesNative.weightPenaltyGrade(1000, 1000), 4);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(1331), 5);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(1276), 10);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(25), 15);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(1111), 30);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(1225), 90);
+    assert.equal(C4RulesNative.servitorExpPenaltyPct(13), 0);
+    assert.equal(C4RulesNative.hennaSlots(1), 0);
+    assert.equal(C4RulesNative.hennaSlots(2), 2);
+    assert.equal(C4RulesNative.hennaSlots(3), 3);
+    assert.equal(C4RulesNative.hennaCancelFee(37000), 7400);
+    assert.equal(C4RulesNative.raidCurseApplies(49, 40), true);
+    assert.equal(C4RulesNative.raidCurseApplies(48, 40), false);
+    assert.equal(C4RulesNative.npcBuyPrice(0), 0);
+    assert.equal(C4RulesNative.npcBuyPrice(100), 50);
 }
 
 async function main() {

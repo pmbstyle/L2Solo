@@ -9,7 +9,7 @@ const NpcObjectIndex = require('../World/NpcObjectIndex');
 
 const HennaRules = require('./HennaRules');
 const Symbols = HennaRules.serviceView();
-const { availableForClass, slotsForClass, totals } = HennaRules;
+const { availableForClass, slotsForClass, cancelFee: cancelFeeFor, totals } = HennaRules;
 const STAT_KEYS = ['STR', 'DEX', 'CON', 'INT', 'WIT', 'MEN'];
 const SLOT_COUNT = 3;
 const SYMBOL_MAKER_RADIUS = 300;
@@ -194,7 +194,7 @@ function fetchDye(session, dyeSelfId) {
 }
 
 function availableSlots(session) {
-    // Lisvus: 1 + ClassId.level(), with three physical storage slots.
+    // C4: 0 slots for base class, 2 slots after 1st transfer, 3 slots after 2nd/3rd transfer.
     return slotsForClass(session.actor.fetchClassId?.());
 }
 
@@ -345,7 +345,9 @@ function removeSymbol(session, slot, options = {}) {
     if (!symbol) return false;
 
     const refund = Math.floor(symbol.dyeAmount / 2);
-    if (!hasRefundCapacity(actor, backpack, symbol.dyeSelfId, refund)) {
+    const cancelFee = cancelFeeFor(symbol);
+    if (!hasRefundCapacity(actor, backpack, symbol.dyeSelfId, refund)
+        || (cancelFee > 0 && (backpack.fetchTotalAdena() < cancelFee || !stackPlan(backpack, 57, cancelFee)))) {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return false;
     }
@@ -364,7 +366,13 @@ function removeSymbol(session, slot, options = {}) {
         const current = symbolOf(session, slotNumber);
         if (!current) return;
         const currentRefund = Math.floor(current.dyeAmount / 2);
-        if (!hasRefundCapacity(actor, backpack, current.dyeSelfId, currentRefund)) {
+        const currentCancelFee = cancelFeeFor(current);
+        const adenaPlan = currentCancelFee > 0
+            ? (backpack.fetchTotalAdena() >= currentCancelFee ? stackPlan(backpack, 57, currentCancelFee) : null)
+            : [];
+        if (!hasRefundCapacity(actor, backpack, current.dyeSelfId, currentRefund)
+            || !adenaPlan
+            || (adenaPlan.length > 0 && !canConsumeAllSteps(backpack, adenaPlan))) {
             sendFailed();
             return;
         }
@@ -384,11 +392,37 @@ function removeSymbol(session, slot, options = {}) {
             return;
         }
 
-        const characterId = actor.fetchId();
-        if (session.actor === actor && symbolOf(session, slotNumber)?.id === current.id) {
-            session.hennas[slotNumber - 1] = null;
-            refreshHennaStats(session);
+        const rollbackRefund = () => {
+            if (currentRefund <= 0) return;
+            const rollbackPlan = stackPlan(backpack, current.dyeSelfId, currentRefund);
+            if (rollbackPlan?.length && canConsumeAllSteps(backpack, rollbackPlan)) {
+                consumeSteps(backpack, session, rollbackPlan, () => {});
+            }
+        };
+
+        if (session.actor !== actor || symbolOf(session, slotNumber)?.id !== current.id) {
+            rollbackRefund();
+            sendFailed();
+            return;
         }
+
+        if (currentCancelFee > 0) {
+            const liveAdenaPlan = backpack.fetchTotalAdena() >= currentCancelFee
+                ? stackPlan(backpack, 57, currentCancelFee)
+                : null;
+            const consumed = liveAdenaPlan?.length && canConsumeAllSteps(backpack, liveAdenaPlan)
+                ? consumeSteps(backpack, session, liveAdenaPlan, () => {})
+                : false;
+            if (!consumed) {
+                rollbackRefund();
+                sendFailed();
+                return;
+            }
+        }
+
+        const characterId = actor.fetchId();
+        session.hennas[slotNumber - 1] = null;
+        refreshHennaStats(session);
         await Database.deleteCharacterHenna(characterId, slotNumber)
             .catch((error) => utils.infoWarn('Henna', 'failed to remove symbol from slot %s: %s', slotNumber, error.message));
 

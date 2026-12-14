@@ -38,8 +38,11 @@ function isTattooDye(selfId, data = hennaData) {
     const id = Number(selfId);
     return !Number.isNaN(id) && index.has(id);
 }
-function slotsForClass(classId) { return Math.min(3, ClassProgression.lineage(classId).length); }
+const C4RulesNative = require('../C4RulesNative');
+
+function slotsForClass(classId) { return C4RulesNative.hennaSlots(ClassProgression.lineage(classId).length); }
+function cancelFee(symbol) { return C4RulesNative.hennaCancelFee(symbol?.price || 0); }
 function totals(slots = []) { return Object.fromEntries(STAT_KEYS.map(stat => [stat,
     Math.min(5, slots.reduce((sum, id) => sum + Number(byId.get(Number(id))?.[stat] || 0), 0))])); }
 module.exports = { STAT_KEYS, availableForClass, serviceView, symbolForClass, isTattooDye,
-    slotsForClass, totals, symbolStrict: id => byId.get(id), symbol: id => byId.get(Number(id)) || null };
+    slotsForClass, cancelFee, totals, symbolStrict: id => byId.get(id), symbol: id => byId.get(Number(id)) || null };

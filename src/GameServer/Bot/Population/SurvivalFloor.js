@@ -3,13 +3,14 @@
 const ItemIndex = require('../../Item/ItemTemplateIndex');
 const InventoryLimits = require('../../Inventory/InventoryLimits');
 const ArrowStock = require('../../Inventory/ArrowStock');
+const C4RulesNative = require('../../C4RulesNative');
 const actorBags = new WeakMap();
 
 // These are C4 limits, not a desired stock or a reason to recover at low HP.
 const inventoryLimit = InventoryLimits.capacity;
 
 // The first weight step: the share of maxLoad at which the first weight
-// penalty starts (C4 threshold not verified; the game sends no penalty yet).
+// penalty starts (C4 Weight Penalty 4270 grade 1 at 50%).
 const FIRST_WEIGHT_STEP = 0.5;
 
 // A half-full bag sends a solo bot to sell, as a player would (our choice, the
@@ -17,9 +18,7 @@ const FIRST_WEIGHT_STEP = 0.5;
 const SOLO_BAG_SLOTS = 40;
 
 function weightPenalty(load, maximum) {
-    if (!(maximum > 0)) return 0;
-    const share = load / maximum;
-    return share >= 1 ? 4 : share >= 0.8 ? 3 : share >= 2 / 3 ? 2 : share >= FIRST_WEIGHT_STEP ? 1 : 0;
+    return C4RulesNative.weightPenaltyGrade(load, maximum);
 }
 
 // The most a bag may weigh and stay below the first weight step (whole load

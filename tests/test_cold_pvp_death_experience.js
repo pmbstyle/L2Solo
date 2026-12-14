@@ -49,7 +49,7 @@ async function main() {
     Database.init();
     const levelStart = Number(DataCache.experience[LEVEL - 1]);
     const interval = Number(DataCache.experience[LEVEL]) - levelStart;
-    const expectedLoss = Math.round(interval * (6.5 - 0.07 * LEVEL) / 100);
+    const expectedLoss = Math.round(interval * 4 / 100);
     // Just above the level 40 threshold, so the penalty drops the bot to 39.
     const victimExp = levelStart + 100;
     await insertBot(KILLER, { hp: 1000, pAtk: 5000, exp: levelStart });
@@ -63,7 +63,7 @@ async function main() {
     assert(result.started && result.outcome === 'killed', JSON.stringify(result.fighters));
     const dead = result.updates.get(VICTIM);
     assert.strictEqual(dead.activity, 'dead');
-    assert.strictEqual(dead.exp, victimExp - expectedLoss, 'a cold PvP death costs 6.5 - 0.07 * level % of the level');
+    assert.strictEqual(dead.exp, victimExp - expectedLoss, 'a cold PvP death at level 40 costs C4 4% of the level');
     assert.strictEqual(dead.level, LEVEL - 1, 'falling below the level threshold drops the level');
     const record = dead.stats.deathExperience;
     assert.deepStrictEqual({ before: record.expBeforeDeath, lost: record.expLost, after: record.expAfterDeath,
@@ -85,7 +85,7 @@ async function main() {
     const withContext = extra => Death.applyColdDeath(victim, { ...record.deathContext, ...extra }).result.expLost;
     assert.strictEqual(withContext({ arena: true }), 0);
     assert.strictEqual(withContext({ pvpZone: true }), 0);
-    assert.strictEqual(withContext({ clanWar: true }), Math.round(interval * (6.5 - 0.07 * LEVEL) / 4 / 100));
+    assert.strictEqual(withContext({ clanWar: true }), Math.round(interval * 1 / 100));
 
     // 4. Charged once across encounter steps: the step that kills charges, a dead
     // fighter cannot be resumed, and the next ordinary resolve does not charge again.
@@ -126,7 +126,7 @@ async function main() {
     // A full resurrection gives back all lost exp and the level.
     const restored = await Database.restoreCharacterDeathExperience(VICTIM, 100, at + 20);
     assert.deepStrictEqual({ exp: restored.totalExp, level: restored.level }, { exp: victimExp, level: LEVEL });
-    console.log(`Cold PvP death experience: level ${LEVEL} loses ${expectedLoss} exp (${(6.5 - 0.07 * LEVEL).toFixed(2)} %), `
+    console.log(`Cold PvP death experience: level ${LEVEL} loses ${expectedLoss} exp (4.00 %), `
         + 'arena/PvP zone exempt, clan war a quarter, level drop, charged once, durable restore record passed');
 }
 

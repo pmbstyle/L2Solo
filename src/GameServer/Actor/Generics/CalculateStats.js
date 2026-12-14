@@ -3,7 +3,9 @@ const BuffCatalog = invoke('GameServer/Effects/BuffCatalog');
 const EffectStore = invoke('GameServer/Effects/EffectStore');
 const EffectStats = invoke('GameServer/Effects/EffectStats');
 const C4GradePenalty = invoke('GameServer/Items/C4GradePenalty');
+const C4WeightPenalty = invoke('GameServer/Items/C4WeightPenalty');
 const C4EquipmentItemSkills = invoke('GameServer/Items/C4EquipmentItemSkills');
+const C4RulesNative = require('../../C4RulesNative');
 const LEGACY_BUFFS = ['might', 'shield', 'haste', 'windwalk'];
 
 function setCollectiveTotalHp(actor) {
@@ -99,7 +101,7 @@ function setCollectiveTotalCritical(actor) {
     const critical = actor.backpack.fetchTotalWeaponCritical() ?? actor.fetchCritical();
     const dex = EffectStats.baseStat(actor, 'DEX');
     const base    = (Formulas.calcCritical(dex, critical) * EffectStats.multiplier(actor, 'pCritRateMul')) + EffectStats.add(actor, 'pCritRateAdd');
-    actor.setCollectiveCritical(base);
+    actor.setCollectiveCritical(C4RulesNative.clampCritRate(base));
 }
 
 function setCollectiveTotalAtkSpd(actor) {
@@ -108,7 +110,7 @@ function setCollectiveTotalAtkSpd(actor) {
     let base   = Formulas.calcAtkSpd(dex, atkSpd);
     base = Math.round(base * legacyBuffMultiplier(actor, 'haste', 'pAtkSpdMul'));
     base = Math.round(base * EffectStats.multiplier(actor, 'pAtkSpdMul'));
-    actor.setCollectiveAtkSpd(base);
+    actor.setCollectiveAtkSpd(C4RulesNative.clampPatkSpd(base));
 }
 
 function setCollectiveTotalCastSpd(actor) {
@@ -117,7 +119,7 @@ function setCollectiveTotalCastSpd(actor) {
     actor.setCollectiveWit?.(wit);
     let base = Formulas.calcCastSpd(wit);
     base = Math.round(base * EffectStats.multiplier(actor, 'castSpdMul'));
-    actor.setCollectiveCastSpd(base);
+    actor.setCollectiveCastSpd(C4RulesNative.clampCastSpd(base));
 }
 
 // Lisvus CharStat.getMoveSpeed applies RUN_SPEED to the active template
@@ -131,7 +133,7 @@ function movementSpeed(actor, templateSpeed) {
     if (effectMultiplier !== 1) {
         base = Math.round(base * effectMultiplier);
     }
-    return base;
+    return C4RulesNative.clampRunSpd(base);
 }
 
 function setCollectiveTotalWalkSpd(actor) {
@@ -185,6 +187,7 @@ function calculateStats(session, actor) {
     setCollectiveTotalMp      (actor);
     setCollectiveTotalCp      (actor);
     setCollectiveTotalLoad    (actor);
+    C4WeightPenalty.sync(actor);
     setCollectiveTotalPAtk    (actor);
     setCollectiveTotalMAtk    (actor);
     setCollectiveTotalPDef    (actor);
@@ -217,6 +220,10 @@ calculateStats.refresh = (session, actor) => {
     actor.setMp(Math.min(actor.fetchMp(), actor.fetchMaxMp()));
     actor.setCp(Math.min(actor.fetchCp(), actor.fetchMaxCp()));
     actor.setLoad(actor.backpack.fetchTotalLoad());
+    if (C4WeightPenalty.penalty(actor) !== (Number(actor.fetchWeightPenalty?.()) || 0)) {
+        calculateStats(session, actor);
+        return true;
+    }
     return false;
 };
 

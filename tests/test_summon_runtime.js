@@ -1523,6 +1523,78 @@ async function checkPhantomActions(session, summon, summonSkillId) {
         }
     }
 
+    // C4 servitor EXP penalty in NpcDied (active servitor consumes configured share; dead/siege/none take 0%).
+    {
+        const NpcDied = invoke('GameServer/Actor/Generics/NpcDied');
+        const Generics = invoke('GameServer/Actor/Generics');
+        const savedExpReward = Generics.experienceReward;
+        const savedRemoveNpc = World.removeNpc;
+        const savedSessions = World.user.sessions;
+        const awarded = [];
+        Generics.experienceReward = (_session, _actor, exp, sp) => { awarded.push({ exp, sp }); };
+        World.removeNpc = () => {};
+        const makeKillCase = (summon) => {
+            awarded.length = 0;
+            const killer = {
+                summon,
+                pet: null,
+                automation: { abortAll() {} },
+                fetchId: () => 500001,
+                fetchName: () => 'headless-char-summoner',
+                fetchLevel: () => 40,
+                fetchLocX: () => 100,
+                fetchLocY: () => 100,
+                fetchLocZ: () => 0,
+                fetchIsOnline: () => true,
+                isDead: () => false
+            };
+            const killerSession = {
+                actor: killer,
+                dataSendToMe() {},
+                dataSendToMeAndOthers() {}
+            };
+            const mob = {
+                fetchId: () => 600001,
+                fetchTemplateId: () => 20001,
+                fetchName: () => 'TestMob',
+                fetchLevel: () => 40,
+                fetchLocX: () => 120,
+                fetchLocY: () => 100,
+                fetchLocZ: () => 0,
+                fetchAcquiredExp: () => 1000,
+                fetchRewardSp: () => 100,
+                fetchIsPet: () => false,
+                fetchIsSummon: () => false,
+                fetchIsRaidBoss: () => false
+            };
+            World.user.sessions = [killerSession];
+            NpcDied(killerSession, killer, mob);
+            return awarded[0];
+        };
+        try {
+            const baseline = makeKillCase(null);
+            assert.ok(baseline && baseline.exp > 0, 'positive control: no-servitor kill awards positive EXP');
+
+            const katSummon = { fetchSummonSkillId: () => 1111, isDead: () => false, state: { fetchDead: () => false } };
+            const withKat = makeKillCase(katSummon);
+            assert.ok(Math.abs(withKat.exp - baseline.exp * 0.7) < 1e-6,
+                `Summon Kat the Cat (1111) must apply 30% EXP penalty (got ${withKat.exp} vs ${baseline.exp * 0.7})`);
+            assert.strictEqual(withKat.sp, baseline.sp, 'servitor EXP penalty must not reduce SP');
+
+            const deadKat = { fetchSummonSkillId: () => 1111, isDead: () => true, state: { fetchDead: () => true } };
+            const withDeadKat = makeKillCase(deadKat);
+            assert.strictEqual(withDeadKat.exp, baseline.exp, 'dead servitor must apply 0% EXP penalty');
+
+            const siegeGolem = { fetchSummonSkillId: () => 13, isDead: () => false, state: { fetchDead: () => false } };
+            const withSiege = makeKillCase(siegeGolem);
+            assert.strictEqual(withSiege.exp, baseline.exp, 'Summon Siege Golem (13) must apply 0% EXP penalty');
+        } finally {
+            Generics.experienceReward = savedExpReward;
+            World.removeNpc = savedRemoveNpc;
+            World.user.sessions = savedSessions;
+        }
+    }
+
     console.log('Summon runtime checks passed');
 })().then(() => {
     fs.rmSync(fixture.directory, { recursive: true, force: true });

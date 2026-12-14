@@ -1427,7 +1427,7 @@ const paagrioStatsTarget = statActor();
     });
 });
 calculateStats({}, paagrioStatsTarget);
-assert.strictEqual(paagrioStatsTarget.collectivePAtk, Math.round(Formulas.calcPAtk(20, 30, 100) * 1.15), 'Power of Paagrio should multiply sourced PAtk');
+assert.strictEqual(paagrioStatsTarget.collectivePAtk, Math.round(Math.round(Formulas.calcPAtk(20, 30, 100)) * 1.15), 'Power of Paagrio should multiply sourced PAtk');
 assert.strictEqual(paagrioStatsTarget.collectivePDef, Math.round(Math.round(Formulas.calcPDef(20, 100)) * 1.15), 'Blessing of Paagrio should multiply sourced PDef');
 assert.strictEqual(paagrioStatsTarget.collectiveMDef, Math.round(Math.round(Formulas.calcMDef(20, 30, 80)) * 1.3), 'Glory of Paagrio should multiply sourced MDef');
 assert.strictEqual(paagrioStatsTarget.collectiveCastSpd, Math.round(Formulas.calcCastSpd(30) * 1.3), 'Wisdom of Paagrio should multiply sourced MAtkSpd');
@@ -1635,7 +1635,7 @@ assert.strictEqual(scrollStatsTarget.collectiveAccur, Formulas.calcAccur(20, 30,
 assert.strictEqual(scrollStatsTarget.collectiveCastSpd, Math.round(Formulas.calcCastSpd(30) * 1.3), 'Scroll of Greater Acumen should multiply sourced cast speed');
 assert.strictEqual(scrollStatsTarget.collectiveEvasion, Math.round(Formulas.calcEvasion(20, 30, 2) + 4), 'Scroll of Agility should add sourced evasion');
 assert.strictEqual(scrollStatsTarget.collectiveMAtk, Math.round(Formulas.calcMAtk(20, 30, 50) * 1.75), 'Scroll of Mystic Empower should multiply sourced MAtk');
-assert.strictEqual(scrollStatsTarget.collectivePAtk, Math.round(Formulas.calcPAtk(20, 30, 100) * 1.15), 'Scroll of Might should multiply sourced PAtk');
+assert.strictEqual(scrollStatsTarget.collectivePAtk, Math.round(Math.round(Formulas.calcPAtk(20, 30, 100)) * 1.15), 'Scroll of Might should multiply sourced PAtk');
 assert.strictEqual(scrollStatsTarget.collectiveRunSpd, Formulas.calcSpeed(30, 120) + 33, 'Scroll of Wind Walk should add sourced run speed');
 assert.strictEqual(scrollStatsTarget.collectivePDef, Math.round(Formulas.calcPDef(20, 100) * 1.15), 'Scroll of Shield should multiply sourced PDef');
 
@@ -4568,7 +4568,8 @@ assert.strictEqual(EffectStore.list(curseTarget).find((effect) => effect.key ===
 EffectStore.remove(curseTarget, 'poison');
 
 const starterCursePoison = skill({ selfId: 1168, name: 'Curse:Poison', spell: true, power: 1, level: 1, buff: 30000 });
-for (const [level, roll, landed] of [[7, 0.7, true], [7, 0.75, false], [20, 0.47, true], [20, 0.48, false], [60, 0.1, false]]) {
+// With C4 MEN=30 target base-stat resistance (2 - sqrt(1.35) ~= 0.838), level 7 lands ~61.0% and level 20 lands ~39.6%.
+for (const [level, roll, landed] of [[7, 0.60, true], [7, 0.62, false], [20, 0.39, true], [20, 0.41, false], [60, 0.1, false]]) {
     const source = creature({ level });
     const target = statActor();
     target.level = level;
@@ -4591,10 +4592,10 @@ for (const [id, magicLevel, rate, damage] of [
     const data = activeSkills.find(entry => entry.selfId === id);
     const poison = skill({ selfId: id, ...data.template, ...data.time, ...data.levels[0] });
     for (const [level, roll, resistedByBuff, landed] of [
-        [magicLevel, rate * 0.009, false, true],
+        [magicLevel, rate * 0.0085, false, true],
         [magicLevel, rate * 0.011, false, false],
-        [magicLevel + 10, rate * 0.009, false, false],
-        [magicLevel, rate * 0.009, true, false]
+        [magicLevel + 10, rate * 0.0085, false, false],
+        [magicLevel, rate * 0.0085, true, false]
     ]) {
         const source = creature({ level });
         const target = statActor();
@@ -6857,7 +6858,7 @@ const dryadRootTarget = statActor();
 const dryadRoot = skill({ selfId: 1201, name: 'Dryad Root', spell: true, power: 1, level: 5, buff: 30000 });
 const dryadRootOutcome = SkillEffects.execute(session(), caster, dryadRootTarget, dryadRoot, {
     magicSkill: true,
-    rng: () => 0.8,
+    rng: () => 0.55,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(dryadRoot.fetchTargetKind(), 'enemy', 'Dryad Root should resolve as an enemy root effect');
@@ -6933,7 +6934,7 @@ assert.strictEqual(sealBindingData.levels[16].mp, 103, 'Seal of Binding level 17
 const sealBinding = skill({ selfId: 1208, name: 'Seal of Binding', spell: true, power: 40, level: 17, distance: -1, buff: 30000 });
 const sealBindingOutcome = SkillEffects.execute(session(), caster, sealBindingTarget, sealBinding, {
     magicSkill: true,
-    rng: () => 0.43,
+    rng: () => 0.25,
     attack: { clearLoadedShot() {} }
 });
 assert.strictEqual(sealBinding.fetchTargetKind(), 'enemy', 'Seal of Binding should resolve as an enemy root effect for the handled target');
@@ -6993,7 +6994,7 @@ assert.strictEqual(EffectStats.multiplier(sealDespairTarget, 'pCritRateMul'), 0.
 assert.strictEqual(EffectStats.multiplier(sealDespairTarget, 'pCritDamageMul'), 0.7, 'Seal of Despair should use sourced cAtk 0.7');
 assert.strictEqual(EffectStats.add(sealDespairTarget, 'pAccuracyCombatAdd'), -6, 'Seal of Despair should use sourced accCombat -6');
 calculateStats({}, sealDespairTarget);
-assert.strictEqual(sealDespairTarget.collectivePAtk, Math.round(Formulas.calcPAtk(20, 30, 100) * 0.9), 'Seal of Despair should reduce physical attack');
+assert.strictEqual(sealDespairTarget.collectivePAtk, Math.round(Math.round(Formulas.calcPAtk(20, 30, 100)) * 0.9), 'Seal of Despair should reduce physical attack');
 assert.strictEqual(sealDespairTarget.collectiveMDef, Math.round(Formulas.calcMDef(20, 30, 80) * 0.7), 'Seal of Despair should reduce magic defense');
 assert.strictEqual(sealDespairTarget.collectiveAtkSpd, Math.round(Formulas.calcAtkSpd(30, 300) * 0.7), 'Seal of Despair should reduce attack speed');
 assert.strictEqual(sealDespairTarget.collectiveRunSpd, Math.round(Formulas.calcSpeed(30, 120) * 0.8), 'Seal of Despair should reduce run speed');
@@ -7120,9 +7121,8 @@ const manaRegenOutcome = SkillEffects.execute(session(), caster, manaRegenTarget
 });
 assert.strictEqual(manaRegenOutcome.effect.key, 'mana_regeneration', 'Mana Regeneration should apply a structured MP regen buff');
 assert.strictEqual(EffectStats.add(manaRegenTarget, 'regMpAdd'), 3.09, 'Mana Regeneration level 4 should use sourced regMp +3.09');
-assert.strictEqual(
-    regenBuffAutomation.fetchRevMpAmount(manaRegenTarget),
-    regenBuffAutomation.fetchRevMpAmount(statActor()) + (3.09 * 1.1),
+assert.ok(
+    Math.abs(regenBuffAutomation.fetchRevMpAmount(manaRegenTarget) - (regenBuffAutomation.fetchRevMpAmount(statActor()) + (3.09 * 1.1))) < 1e-12,
     'Mana Regeneration should add its sourced rate before the C4 idle-state multiplier'
 );
 

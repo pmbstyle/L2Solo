@@ -172,27 +172,26 @@ const SOLO = [
     ['gladiator charges with soulshots', gladiatorShots, 573, 2],
     ['sorcerer with spiritshots', sorcererShots, 241, 1]
 ];
-// T124: re-pinned where the new hot rules in the cold fight (a spell's level-fail roll
-// before its critical, the monster's spells rolling it too) moved the rolls.
+// Re-pinned after canonical C4 base-stat lookup tables (WIT/DEX/MEN/CON) and 5% shield perfect block.
 const SOLO_GOLDEN = {
-    'sorcerer wins without a futile self-heal': { won: true, died: false, hp: 1975, mp: 2264, charges: 0, actions: 3, durationMs: 1291, skillUses: 2, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'gladiator charges': { won: true, died: false, hp: 3133, mp: 473, charges: 0, actions: 22, durationMs: 13764, skillUses: 12, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'bishop': { won: true, died: false, hp: 2023, mp: 2243, charges: 0, actions: 16, durationMs: 16435, skillUses: 6, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'sorcerer wins without a futile self-heal': { won: true, died: false, hp: 1958, mp: 2266, charges: 0, actions: 3, durationMs: 1365, skillUses: 2, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'gladiator charges': { won: true, died: false, hp: 3127, mp: 473, charges: 0, actions: 22, durationMs: 13764, skillUses: 12, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'bishop': { won: true, died: false, hp: 1756, mp: 2215, charges: 0, actions: 23, durationMs: 23838, skillUses: 8, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
     // T135: the warlock heals its pet once (one more skill use, its MP), so the pet strikes twice more.
     // T140: the mob hits whoever holds its hate, and the owner strikes only under the pet's hate.
-    'warlock servitor, heals, potion': { won: true, died: false, hp: 2058, mp: 2059, charges: 0, actions: 41, durationMs: 37450, skillUses: 5, shotActions: 0, heals: 0, musicUses: 0, summonUses: 1, summonActions: 20, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'necromancer corpse servitor': { won: true, died: false, hp: 1907, mp: 2171, charges: 0, actions: 3, durationMs: 1291, skillUses: 2, shotActions: 0, heals: 0, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'warlock servitor, heals, potion': { won: true, died: false, hp: 2040, mp: 2204, charges: 0, actions: 22, durationMs: 27146, skillUses: 2, shotActions: 0, heals: 0, musicUses: 0, summonUses: 1, summonActions: 11, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'necromancer corpse servitor': { won: true, died: false, hp: 1890, mp: 2173, charges: 0, actions: 3, durationMs: 1365, skillUses: 2, shotActions: 0, heals: 0, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
     // T106: a Swordsinger heals itself with MP, so it sits for MP and its skills pay their rest (one cast fewer).
-    'swordsinger songs': { won: true, died: false, hp: 2739, mp: 927, charges: 0, actions: 22, durationMs: 14559, skillUses: 2, shotActions: 0, heals: 0, musicUses: 1, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'tyrant': { won: true, died: false, hp: 3684, mp: 706, charges: 0, actions: 12, durationMs: 6803, skillUses: 7, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'swordsinger songs': { won: true, died: false, hp: 2720, mp: 932, charges: 0, actions: 22, durationMs: 14592, skillUses: 2, shotActions: 0, heals: 0, musicUses: 1, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'tyrant': { won: true, died: false, hp: 3660, mp: 709, charges: 0, actions: 12, durationMs: 6803, skillUses: 7, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
     // T106: a Paladin heals itself with MP, so it sits for MP and its skills pay their rest (one cast fewer).
-    'paladin': { won: true, died: false, hp: 2717, mp: 864, charges: 0, actions: 22, durationMs: 17647, skillUses: 5, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'sorcerer 40 survives without a futile self-heal': { won: true, died: false, hp: 722, mp: 1108, charges: 0, actions: 11, durationMs: 6642, skillUses: 6, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'bladedancer dances': { won: true, died: false, hp: 2342, mp: 600, charges: 0, actions: 26, durationMs: 18287, skillUses: 5, shotActions: 0, heals: 0, musicUses: 3, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'gladiator times out': { won: false, died: false, hp: 3365, mp: 768, charges: 0, actions: 8, durationMs: 4000, skillUses: 5, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 1237, botReadyAt: 1723 },
-    'paladin runs out of actions': { won: false, died: false, hp: 2897, mp: 976, charges: 0, actions: 10, durationMs: 5371, skillUses: 1, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 1552, botReadyAt: 1127 },
-    'gladiator charges with soulshots': { won: true, died: false, hp: 1932, mp: 229, charges: 0, actions: 23, durationMs: 14434, skillUses: 13, shotActions: 8, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
-    'sorcerer with spiritshots': { won: true, died: false, hp: 1975, mp: 2294, charges: 0, actions: 1, durationMs: 0, skillUses: 1, shotActions: 1, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null }
+    'paladin': { won: true, died: false, hp: 2837, mp: 864, charges: 0, actions: 19, durationMs: 17253, skillUses: 5, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'sorcerer 40 survives without a futile self-heal': { won: true, died: false, hp: 713, mp: 1109, charges: 0, actions: 11, durationMs: 7015, skillUses: 6, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'bladedancer dances': { won: true, died: false, hp: 2329, mp: 605, charges: 0, actions: 26, durationMs: 18331, skillUses: 5, shotActions: 0, heals: 0, musicUses: 3, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'gladiator times out': { won: false, died: false, hp: 3359, mp: 768, charges: 0, actions: 8, durationMs: 4000, skillUses: 5, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 1237, botReadyAt: 1723 },
+    'paladin runs out of actions': { won: false, died: false, hp: 2891, mp: 976, charges: 0, actions: 10, durationMs: 5371, skillUses: 1, shotActions: 0, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 1554, botReadyAt: 1127 },
+    'gladiator charges with soulshots': { won: true, died: false, hp: 1927, mp: 229, charges: 0, actions: 23, durationMs: 14434, skillUses: 13, shotActions: 8, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null },
+    'sorcerer with spiritshots': { won: true, died: false, hp: 1958, mp: 2296, charges: 0, actions: 1, durationMs: 0, skillUses: 1, shotActions: 1, heals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: null, botReadyAt: null }
 };
 // T100: the gate counts the Sorcerer 60's priced pick, which wins this fight
 // (the golden below); the Sorcerer 40 is still out of its depth.
@@ -310,22 +309,22 @@ const PARTY = [
 // Ordinary hunts keep the two most useful songs and price spells for the
 // actual pull. These fixtures are training groups, not raid encounters.
 const PARTY_GOLDEN = {
-    'tank, charges, healer, songs, servitor': { won: true, actions: 24, skillUses: 11, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1008, 2949, 976, 6, 2, 0, 1, 0, 0],
-            [1002, 3481, 768, 6, 5, 0, 0, 0, 0],
-            [1011, 2112, 2311, 2, 2, 0, 0, 0, 0],
-            [1006, 2891, 856, 5, 2, 0, 0, 2, 0],
-            [1004, 2058, 2262, 1, 0, 0, 0, 0, 0]] },
-    'casters and a dancer': { won: true, actions: 10, skillUses: 8, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1001, 1823, 2239, 2, 2, 0, 0, 0, 0],
-            [1005, 1823, 2186, 2, 2, 0, 0, 0, 0],
-            [1003, 2200, 2311, 2, 2, 0, 0, 0, 0],
-            [1010, 2748, 856, 2, 2, 0, 0, 2, 0]] },
-    'injured with potions': { won: true, actions: 16, skillUses: 12, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 1, mobHp: 0, help: 0, members: [[1012, 2123, 842, 6, 5, 0, 1, 0, 0],
-            [1002, 3395, 768, 5, 5, 0, 0, 0, 0],
-            [1009, 1010, 1234, 2, 2, 0, 2, 0, 0]] },
-    'necromancer corpse servitor': { won: true, actions: 5, skillUses: 3, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1005, 1839, 2186, 2, 2, 0, 0, 0, 0],
-            [1003, 2200, 2334, 1, 1, 0, 0, 0, 0]] },
-    'tank with shots and healer': { won: false, actions: 22, skillUses: 6, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 715, help: 0, members: [[1017, 1703, 561, 8, 1, 6, 1, 0, 0],
-            [1011, 2198, 2183, 5, 5, 0, 1, 0, 0]] }
+    'tank, charges, healer, songs, servitor': { won: true, actions: 24, skillUses: 11, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1008, 2943, 976, 6, 2, 0, 1, 0, 0],
+            [1002, 3475, 768, 6, 5, 0, 0, 0, 0],
+            [1011, 2102, 2313, 2, 2, 0, 0, 0, 0],
+            [1006, 2872, 861, 5, 2, 0, 0, 2, 0],
+            [1004, 2040, 2264, 1, 0, 0, 0, 0, 0]] },
+    'casters and a dancer': { won: true, actions: 10, skillUses: 8, musicUses: 2, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1001, 1806, 2241, 2, 2, 0, 0, 0, 0],
+            [1005, 1806, 2188, 2, 2, 0, 0, 0, 0],
+            [1003, 2181, 2313, 2, 2, 0, 0, 0, 0],
+            [1010, 2735, 861, 2, 2, 0, 0, 2, 0]] },
+    'injured with potions': { won: true, actions: 16, skillUses: 12, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 1, mobHp: 0, help: 0, members: [[1012, 2112, 845, 6, 5, 0, 1, 0, 0],
+            [1002, 3389, 768, 5, 5, 0, 0, 0, 0],
+            [1009, 1001, 1235, 2, 2, 0, 2, 0, 0]] },
+    'necromancer corpse servitor': { won: true, actions: 5, skillUses: 3, musicUses: 0, summonUses: 1, summonActions: 0, potionsUsed: 0, mobHp: 0, help: 0, members: [[1005, 1822, 2188, 2, 2, 0, 0, 0, 0],
+            [1003, 2181, 2336, 1, 1, 0, 0, 0, 0]] },
+    'tank with shots and healer': { won: false, actions: 21, skillUses: 5, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, mobHp: 683, help: 0, members: [[1017, 1748, 561, 8, 1, 7, 1, 0, 0],
+            [1011, 2181, 2200, 4, 4, 0, 1, 0, 0]] }
 };
 for (const [name, members, npcId, seed] of PARTY) {
     members.forEach(assertNativeHeldPolicy);

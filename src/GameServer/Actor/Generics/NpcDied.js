@@ -396,12 +396,16 @@ function npcDied(session, actor, npc) {
     }
 
     // Each member's share is its own consequence: one that fails does not cost the others theirs.
+    const C4RulesNative = require('../../C4RulesNative');
     rewards.forEach(({ session: memberSession, exp, sp }) => killEffect('kill.rewards', () => {
         const pet = memberSession.actor.pet;
         const share = pet?.petData?.version === 1 && !pet.state.fetchDead() && !memberSession.actor.mounted
             ? invoke('GameServer/Pets/PetRules').typeForNpc(pet.fetchSelfId())?.ownerShare || 0 : 0;
         if (share) PetRuntime.award(pet, exp * share, sp * share);
-        Generics.experienceReward(memberSession, memberSession.actor, exp * (1 - share), sp * (1 - share));
+        const summon = memberSession.actor.summon;
+        const servitorPenalty = summon && !(summon.isDead?.() || summon.state?.fetchDead?.())
+            ? C4RulesNative.servitorExpPenaltyPct(summon.fetchSummonSkillId?.()) / 100 : 0;
+        Generics.experienceReward(memberSession, memberSession.actor, exp * (1 - share) * (1 - servitorPenalty), sp * (1 - share));
     }));
     const recordedHotParties = new Set();
     for (const reward of rewards) if (reward.session?.accountId?.startsWith('bot_')) killEffect('kill.progress', () => {

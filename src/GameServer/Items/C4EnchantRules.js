@@ -1,13 +1,17 @@
 const SCROLLS = invoke('GameServer/Items/C4EnchantScrolls');
+const C4RulesNative = require('../C4RulesNative');
 
 const DEFAULTS = Object.freeze({
-    weaponChance: 68,
+    weaponChance: 66,
+    mageWeaponChance: 40,
     armorChance: 52,
     accessoryChance: 54,
-    blessedWeaponChance: 68,
+    blessedWeaponChance: 66,
+    blessedMageWeaponChance: 40,
     blessedArmorChance: 52,
     blessedAccessoryChance: 54,
-    crystalWeaponChance: 68,
+    crystalWeaponChance: 66,
+    crystalMageWeaponChance: 40,
     crystalArmorChance: 52,
     crystalAccessoryChance: 54,
     maxWeapon: 0,
@@ -64,10 +68,21 @@ function configWith(overrides = {}) {
     return { ...DEFAULTS, ...(overrides || {}) };
 }
 
-function chanceFor(category, scrollType, config) {
+function isMagicWeapon(item) {
+    return categoryOf(item) === 'weapon' && C4RulesNative.isMagicWeapon(item);
+}
+
+function chanceFor(category, scrollType, config, item = null) {
     const prefix = scrollType === 'blessed' ? 'blessed' : scrollType === 'crystal' ? 'crystal' : '';
+    const cfg = config || DEFAULTS;
+    if (category === 'weapon' && item && isMagicWeapon(item)) {
+        const mageKey = prefix ? `${prefix}MageWeaponChance` : 'mageWeaponChance';
+        if (cfg[mageKey] !== undefined) return Number(cfg[mageKey]);
+        if (cfg.mageWeaponChance !== undefined) return Number(cfg.mageWeaponChance);
+        return C4RulesNative.defaultWeaponEnchantChance(true);
+    }
     const key = `${prefix ? `${prefix}` : ''}${category[0].toUpperCase()}${category.slice(1)}Chance`;
-    return Number(config[key] ?? config[`${category}Chance`] ?? 0);
+    return Number(cfg[key] ?? cfg[`${category}Chance`] ?? 0);
 }
 
 function maxFor(category, config) {
@@ -98,23 +113,9 @@ function crystalCount(item, enchantLevel = enchantLevelOf(item)) {
 function statBonus(item, stat) {
     const level = enchantLevelOf(item);
     if (level <= 0) return 0;
-
     const category = categoryOf(item);
-    const rank = gradeOf(item);
-    const overEnchantValue = Math.min(level, 3) + Math.max(0, level - 3) * 3;
-    if (category !== 'weapon') {
-        return ['pDef', 'mDef'].includes(stat) ? overEnchantValue : 0;
-    }
-
-    const weaponValue = Math.min(level, 3) + Math.max(0, level - 3) * 2;
-    const pAtkPerLevel = { S: 5, A: 4, B: 3, C: 3, D: 2, NONE: 2 }[rank] || 2;
-    const mAtkPerLevel = { S: 4, A: 3, B: 3, C: 3, D: 2, NONE: 2 }[rank] || 2;
-    if (stat === 'pAtk') {
-        const bow = String(item.fetchKind?.() || item.model?.kind || '').toLowerCase().includes('bow');
-        return weaponValue * pAtkPerLevel * (bow ? 2 : 1);
-    }
-    if (stat === 'mAtk') return weaponValue * mAtkPerLevel;
-    return 0;
+    if (!category) return 0;
+    return C4RulesNative.enchantStatBonus(item, category, stat, level);
 }
 
 module.exports = {
@@ -127,6 +128,7 @@ module.exports = {
     crystalCount,
     enchantLevelOf,
     gradeOf,
+    isMagicWeapon,
     isSafe,
     maxFor,
     statBonus,
