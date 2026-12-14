@@ -1,0 +1,797 @@
+#![forbid(unsafe_code)]
+
+//! Cold kill progression, drop, and spoil resolution over process-shared
+//! `StaticWorldData`, matching `BackgroundDropResolver.js`, `ColdKillRewards.js`,
+//! `MobExperience.js`, and `OverhitReward.js` bit-for-bit.
+
+use crate::rates::{
+    drop_item_selection_weight, expected_drop_amount, group_rate, reward_group_chance,
+    reward_group_roll, roll_drop_amount, roll_spoil_group, select_drop_item, spoil_item_plan,
+    RateProfile,
+};
+use crate::rng::{js_round, ColdRng};
+use l2_c4_rules_core::npc_buy_price;
+use l2_world_data::{StaticWorldData, ADENA_ITEM_ID, NO_REWARD_ORDINAL};
+use std::collections::HashSet;
+
+pub const OVERHIT_MAX_BONUS_RATIO: f64 = 0.25;
+const SEAL_STONE_IDS: [u32; 3] = [6360, 6361, 6362];
+const SEAL_STONE_VALUES: [f64; 3] = [3.0, 5.0, 10.0];
+
+#[derive(Debug, Clone)]
+pub struct SpotRewardInput<'a> {
+    pub avg_level: f64,
+    pub fallback_exp: f64,
+    pub fallback_sp: f64,
+    pub adena_min: f64,
+    pub adena_max: f64,
+    /// `(npc_self_id, count)` entries from `spot.npcEntries` or `spot.npcSelfIds`.
+    pub npc_entries: &'a [(u32, f64)],
+    /// Lowercased, trimmed, non-empty `spot.npcNames`.
+    pub npc_names_lower: &'a [String],
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct FightProgression {
+    pub exact: bool,
+    pub exp: f64,
+    pub sp: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct RolledItemSnapshot {
+    pub self_id: u32,
+    pub name: String,
+    pub amount: u64,
+    pub kind: String,
+    pub stackable: bool,
+    pub rank: String,
+    pub source_mob_level: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct FightRewardRoll {
+    pub adena: u64,
+    pub items: Vec<RolledItemSnapshot>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct OverhitInput {
+    pub eligible: bool,
+    pub overhit_damage: f64,
+    pub target_max_hp: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct OverhitOutcome {
+    pub eligible: bool,
+    pub base_exp: f64,
+    pub bonus_ratio: f64,
+    pub bonus_exp: f64,
+    pub adjusted_exp: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ColdKillSpec {
+    pub npc_self_id: u32,
+    pub overhit: OverhitInput,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ColdSpoilerInput {
+    pub attacker_level: f64,
+    pub magic_level: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ColdKillProgression {
+    pub exp: f64,
+    pub sp: f64,
+    pub overhit: OverhitOutcome,
+}
+
+#[derive(Debug, Clone)]
+pub struct ColdKillLoot {
+    pub drops: Vec<RolledItemSnapshot>,
+    pub owner: u32,
+    pub spoil: Vec<RolledItemSnapshot>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ColdKillRollResult {
+    pub progression: Vec<ColdKillProgression>,
+    pub adena: u64,
+    pub loot: Vec<ColdKillLoot>,
+}
+
+/// Level of a defeated NPC (`BackgroundDropResolver.npcLevel`): template level, else spot average.
+#[inline]
+pub fn npc_level(world: &StaticWorldData, spot_avg_level: f64, npc_self_id: u32) -> f64 {
+    let npc_lv = if npc_self_id > 0 {
+        world
+            .get_npc_base(npc_self_id)
+            .map(|n| n.level)
+            .unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    let raw = if npc_lv.is_finite() && npc_lv != 0.0 {
+        npc_lv
+    } else if spot_avg_level.is_finite() && spot_avg_level != 0.0 {
+        spot_avg_level
+    } else {
+        0.0
+    };
+    raw.max(0.0)
+}
+
+#[inline]
+fn source_mob_level(
+    world: &StaticWorldData,
+    spot_avg_level: f64,
+    reward_npc_id: u32,
+    defeated_npc_id: u32,
+) -> f64 {
+    let eff = if defeated_npc_id > 0 {
+        defeated_npc_id
+    } else {
+        reward_npc_id
+    };
+    npc_level(world, spot_avg_level, eff)
+}
+
+/// Resolve the exact source ordinal in `DataCache.npcRewards` for a spot & defeated NPC
+/// (exact `BackgroundDropResolver.rewardDataForSpot` parity, including duplicate `selfId` rows).
+pub fn resolve_reward_ordinal<R: ColdRng>(
+    world: &StaticWorldData,
+    spot: &SpotRewardInput<'_>,
+    defeated_npc_id: u32,
+    rng: &mut R,
+) -> Option<usize> {
+    if defeated_npc_id > 0 {
+        if let Some(ord) = world.get_reward_ordinal(defeated_npc_id) {
+            if let Some(defeated_reward) = world.get_reward_by_ordinal(ord) {
+                if defeated_reward.rewards.is_empty() && defeated_reward.spoils.is_empty() {
+                    return Some(ord);
+                }
+            }
+        }
+    }
+
+    let mut candidates: Vec<(usize, u32, f64)> = Vec::with_capacity(spot.npc_entries.len() + 4);
+    let mut known_ids: HashSet<u32> = HashSet::with_capacity(spot.npc_entries.len());
+
+    for &(sid, count) in spot.npc_entries {
+        if let Some(ord) = world.get_reward_ordinal(sid) {
+            let eff_count = if count.is_finite() && count != 0.0 {
+                count.max(1.0)
+            } else {
+                1.0
+            };
+            candidates.push((ord, sid, eff_count));
+            known_ids.insert(sid);
+        }
+    }
+
+    if !spot.npc_names_lower.is_empty() {
+        let mut seen_names: HashSet<&str> = HashSet::with_capacity(spot.npc_names_lower.len());
+        let mut by_name: Vec<(usize, u32)> = Vec::new();
+        for name in spot.npc_names_lower {
+            let trimmed = name.as_str();
+            if trimmed.is_empty() || !seen_names.insert(trimmed) {
+                continue;
+            }
+            for &ord in world.reward_ordinals_for_name(trimmed) {
+                if let Some(rec) = world.get_reward_by_ordinal(ord) {
+                    if !known_ids.contains(&rec.npc_id) {
+                        by_name.push((ord, rec.npc_id));
+                    }
+                }
+            }
+        }
+        by_name.sort_by_key(|&(ordinal, _)| ordinal);
+        for (ord, sid) in by_name {
+            candidates.push((ord, sid, 1.0));
+        }
+    }
+
+    if candidates.is_empty() {
+        return None;
+    }
+
+    if defeated_npc_id > 0 {
+        if let Some(&(ord, _, _)) = candidates.iter().find(|&&(_, sid, _)| sid == defeated_npc_id) {
+            return Some(ord);
+        }
+        let defeated_name = world
+            .get_npc_base(defeated_npc_id)
+            .map(|n| n.name_lower.as_str())
+            .unwrap_or("");
+        if !defeated_name.is_empty() {
+            for &(ord, _, _) in &candidates {
+                if let Some(rec) = world.get_reward_by_ordinal(ord) {
+                    if rec.name_lower == defeated_name {
+                        return Some(ord);
+                    }
+                }
+            }
+        }
+        return None;
+    }
+
+    let total: f64 = candidates.iter().map(|&(_, _, c)| c).sum();
+    let mut roll = rng.next_f64() * total;
+    for &(ord, _, count) in &candidates {
+        roll -= count;
+        if roll <= 0.0 {
+            return Some(ord);
+        }
+    }
+    candidates.last().map(|&(ord, _, _)| ord)
+}
+
+fn build_item_snapshot(
+    world: &StaticWorldData,
+    reward_ordinal: usize,
+    is_spoil: bool,
+    group_idx: usize,
+    item_idx: usize,
+    item_id: u32,
+    amount: u64,
+    src_mob_level: f64,
+) -> Option<RolledItemSnapshot> {
+    let tmpl = world.get_item(item_id)?;
+    if tmpl.is_quest() {
+        return None;
+    }
+    let meta = world.get_item_meta(item_id);
+    let override_name = world.drop_name_override(reward_ordinal, is_spoil, group_idx, item_idx);
+    let name = if let Some(ov) = override_name {
+        if !ov.is_empty() {
+            ov.to_string()
+        } else {
+            meta.map(|m| m.name.clone())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("Item {}", item_id))
+        }
+    } else {
+        meta.map(|m| m.name.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| format!("Item {}", item_id))
+    };
+    let kind = meta.map(|m| m.kind.clone()).unwrap_or_default();
+    let rank = meta
+        .map(|m| m.rank.clone())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "none".to_string());
+    let mob_lv = if src_mob_level.is_finite() {
+        src_mob_level.max(0.0)
+    } else {
+        0.0
+    };
+    Some(RolledItemSnapshot {
+        self_id: item_id,
+        name,
+        amount,
+        kind,
+        stackable: tmpl.is_stackable_strict(),
+        rank,
+        source_mob_level: mob_lv,
+    })
+}
+
+/// Base exp/SP for a fight (`BackgroundDropResolver.progressionForFight`).
+pub fn progression_for_fight<R: ColdRng>(
+    world: &StaticWorldData,
+    spot: &SpotRewardInput<'_>,
+    npc_self_id: u32,
+    rng: &mut R,
+) -> FightProgression {
+    let reward_ord = resolve_reward_ordinal(world, spot, npc_self_id, rng);
+    let eff_npc_id = if npc_self_id > 0 {
+        npc_self_id
+    } else {
+        reward_ord
+            .and_then(|o| world.get_reward_by_ordinal(o))
+            .map(|r| r.npc_id)
+            .unwrap_or(0)
+    };
+    if eff_npc_id > 0 {
+        if let Some(base) = world.get_npc_base(eff_npc_id) {
+            if base.has_exact_rewards {
+                let raw_lv = if base.level.is_finite() && base.level != 0.0 {
+                    base.level
+                } else if spot.avg_level.is_finite() && spot.avg_level != 0.0 {
+                    spot.avg_level
+                } else {
+                    1.0
+                };
+                let level = raw_lv.max(1.0);
+                let max_hp_mul = world
+                    .read_npc_cold()
+                    .get(&eff_npc_id)
+                    .map(|c| c.max_hp_mul)
+                    .unwrap_or(1.0);
+                return FightProgression {
+                    exact: true,
+                    exp: (level * level * base.exp_mod * max_hp_mul).max(0.0),
+                    sp: (base.sp * max_hp_mul).max(0.0),
+                };
+            }
+        }
+    }
+    FightProgression {
+        exact: false,
+        exp: if spot.fallback_exp.is_finite() {
+            spot.fallback_exp.max(0.0)
+        } else {
+            0.0
+        },
+        sp: if spot.fallback_sp.is_finite() {
+            spot.fallback_sp.max(0.0)
+        } else {
+            0.0
+        },
+    }
+}
+
+/// Roll drops + adena for one fight (`BackgroundDropResolver.rollRewardsForFight`).
+pub fn roll_rewards_for_fight<R: ColdRng>(
+    world: &StaticWorldData,
+    spot: &SpotRewardInput<'_>,
+    killer_level: f64,
+    npc_self_id: u32,
+    max_items: usize,
+    rates: &RateProfile,
+    rng: &mut R,
+) -> Option<FightRewardRoll> {
+    let reward_ord = resolve_reward_ordinal(world, spot, npc_self_id, rng)?;
+    let reward_rec = world.get_reward_by_ordinal(reward_ord)?;
+    let defeated_npc_level = source_mob_level(world, spot.avg_level, reward_rec.npc_id, npc_self_id);
+    let killer_lv = if killer_level.is_finite() {
+        killer_level
+    } else {
+        0.0
+    };
+    let mut adena = 0_u64;
+    let mut items = Vec::new();
+
+    for (g_idx, group) in reward_rec.rewards.iter().enumerate() {
+        let group_roll = reward_group_roll(group, false, defeated_npc_level, killer_lv, rates, rng);
+        if !group_roll.hit {
+            continue;
+        }
+        let Some(item_idx) = select_drop_item(group, group_roll.item_rate, rng) else {
+            continue;
+        };
+        let item = &group.items[item_idx];
+        let amount = roll_drop_amount(group, item, group_roll.item_rate, rng);
+        if item.item_id == ADENA_ITEM_ID {
+            adena = adena.saturating_add(amount);
+        } else if items.len() < max_items {
+            if let Some(snap) = build_item_snapshot(
+                world,
+                reward_ord,
+                false,
+                g_idx,
+                item_idx,
+                item.item_id,
+                amount,
+                defeated_npc_level,
+            ) {
+                items.push(snap);
+            }
+        }
+    }
+
+    Some(FightRewardRoll { adena, items })
+}
+
+/// Roll spoil items for one fight (`BackgroundDropResolver.rollSpoilForFight`).
+pub fn roll_spoil_for_fight<R: ColdRng>(
+    world: &StaticWorldData,
+    spot: &SpotRewardInput<'_>,
+    killer_level: f64,
+    npc_self_id: u32,
+    max_items: usize,
+    rates: &RateProfile,
+    rng: &mut R,
+) -> Vec<RolledItemSnapshot> {
+    let Some(reward_ord) = resolve_reward_ordinal(world, spot, npc_self_id, rng) else {
+        return Vec::new();
+    };
+    let Some(reward_rec) = world.get_reward_by_ordinal(reward_ord) else {
+        return Vec::new();
+    };
+    let defeated_npc_level = source_mob_level(world, spot.avg_level, reward_rec.npc_id, npc_self_id);
+    let killer_lv = if killer_level.is_finite() {
+        killer_level
+    } else {
+        0.0
+    };
+    let mut spoils = Vec::new();
+    let mut landed = Vec::new();
+
+    for (g_idx, group) in reward_rec.spoils.iter().enumerate() {
+        if spoils.len() >= max_items {
+            break;
+        }
+        landed.clear();
+        roll_spoil_group(
+            group,
+            defeated_npc_level,
+            killer_lv,
+            rates,
+            rng,
+            &mut landed,
+        );
+        for &(item_idx, amount) in &landed {
+            if spoils.len() >= max_items {
+                break;
+            }
+            let item = &group.items[item_idx];
+            if let Some(snap) = build_item_snapshot(
+                world,
+                reward_ord,
+                true,
+                g_idx,
+                item_idx,
+                item.item_id,
+                amount,
+                defeated_npc_level,
+            ) {
+                spoils.push(snap);
+            }
+        }
+    }
+    spoils
+}
+
+/// C4 level-gap experience penalty (`MobExperience.rewards`).
+#[inline]
+pub fn mob_experience_rewards(exp: f64, sp: f64, killer_level: f64, target_level: f64) -> (f64, f64) {
+    let diff = killer_level - target_level;
+    let factor = if diff > 5.0 {
+        (5.0_f64 / 6.0_f64).powf(diff - 5.0)
+    } else {
+        1.0
+    };
+    let base_exp = if exp.is_finite() { exp.max(0.0) } else { 0.0 };
+    let base_sp = if sp.is_finite() { sp.max(0.0) } else { 0.0 };
+    (base_exp * factor, base_sp * factor)
+}
+
+/// Overhit EXP bonus (`OverhitReward.resolveContext`).
+#[inline]
+pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
+    let normal_exp = if base_exp.is_finite() {
+        base_exp.max(0.0)
+    } else {
+        0.0
+    };
+    if !input.eligible || !(input.overhit_damage > 0.0) || !(input.target_max_hp > 0.0) {
+        return OverhitOutcome {
+            eligible: false,
+            base_exp: normal_exp,
+            bonus_ratio: 0.0,
+            bonus_exp: 0.0,
+            adjusted_exp: normal_exp,
+        };
+    }
+    let bonus_ratio = OVERHIT_MAX_BONUS_RATIO.min(input.overhit_damage / input.target_max_hp);
+    let bonus_exp = js_round(normal_exp * bonus_ratio);
+    OverhitOutcome {
+        eligible: bonus_exp > 0.0,
+        base_exp: normal_exp,
+        bonus_ratio,
+        bonus_exp,
+        adjusted_exp: normal_exp + bonus_exp,
+    }
+}
+
+/// C4 magic failure threshold for Spoil (`Formulas.calcMagicSuccess`).
+#[inline]
+pub fn calc_spoil_magic_success<R: ColdRng>(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    rng: &mut R,
+) -> bool {
+    let threshold = spoil_magic_failure_threshold(attacker_level, target_level, magic_level);
+    (rng.next_f64() * 10000.0).floor() > threshold
+}
+
+#[inline]
+pub fn spoil_magic_failure_threshold(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+) -> f64 {
+    let atk = if attacker_level.is_finite() && attacker_level != 0.0 {
+        attacker_level
+    } else {
+        1.0
+    };
+    let tgt = if target_level.is_finite() && target_level != 0.0 {
+        target_level
+    } else {
+        1.0
+    };
+    let eff_magic = if magic_level.is_finite() && magic_level > 0.0 {
+        magic_level
+    } else {
+        atk
+    };
+    js_round(1.3_f64.powf(tgt - eff_magic) * 100.0)
+}
+
+/// Exact `Formulas.spoilSuccessChance` probability in `[0.0, 1.0]`.
+#[inline]
+pub fn spoil_success_chance(attacker_level: f64, target_level: f64, magic_level: f64) -> f64 {
+    let threshold = spoil_magic_failure_threshold(attacker_level, target_level, magic_level);
+    ((9999.0 - threshold) / 10000.0).clamp(0.0, 1.0)
+}
+
+/// Analytical expected per-kill reward values for one NPC (`SpotRewardExpectation.npcValue`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExpectedNpcReward {
+    pub adena: f64,
+    pub drop: f64,
+    pub spoil: f64,
+    pub load: f64,
+    pub spoil_load: f64,
+    pub stones: f64,
+    pub stone_sale: f64,
+}
+
+/// Analytical expected per-kill reward values for a spot (`SpotRewardExpectation.value`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExpectedSpotValue {
+    pub adena: f64,
+    pub drop: f64,
+    pub spoil: f64,
+    pub load: f64,
+}
+
+#[inline]
+fn npc_item_sell_price(world: &StaticWorldData, item_id: u32) -> f64 {
+    let Some(item) = world.get_item(item_id) else {
+        return 0.0;
+    };
+    if item.is_quest() || !item.price.is_finite() || item.price <= 0.0 {
+        return 0.0;
+    }
+    let bp = item.price.floor().min(i64::MAX as f64) as i64;
+    npc_buy_price(bp) as f64
+}
+
+#[inline]
+fn npc_item_mass(world: &StaticWorldData, item_id: u32) -> f64 {
+    world
+        .get_item(item_id)
+        .map(|it| if it.mass.is_finite() { it.mass.max(0.0) } else { 0.0 })
+        .unwrap_or(0.0)
+}
+
+/// Exact analytical expectation matching `SpotRewardExpectation.npcValue` over `StaticWorldData`,
+/// addressed by exact `DataCache.npcRewards` ordinal (`NO_REWARD_ORDINAL` yields zeros).
+pub fn expected_npc_reward(
+    world: &StaticWorldData,
+    reward_ordinal: u32,
+    npc_level: f64,
+    killer_level: f64,
+    rates: &RateProfile,
+) -> ExpectedNpcReward {
+    if reward_ordinal == NO_REWARD_ORDINAL {
+        return ExpectedNpcReward::default();
+    }
+    let Some(reward) = world.get_reward_by_ordinal(reward_ordinal as usize) else {
+        return ExpectedNpcReward::default();
+    };
+    let mut out = ExpectedNpcReward::default();
+
+    for group in &reward.rewards {
+        let base_rate = group_rate(group, false, rates);
+        let mut total_weight = 0.0_f64;
+        for item in &group.items {
+            total_weight += drop_item_selection_weight(group, item, base_rate);
+        }
+        let mut g_adena = 0.0_f64;
+        let mut g_items = 0.0_f64;
+        let mut g_stones = 0.0_f64;
+        let mut g_stone_sale = 0.0_f64;
+        let mut g_load = 0.0_f64;
+        for item in &group.items {
+            let share = if total_weight > 0.0 {
+                drop_item_selection_weight(group, item, base_rate) / total_weight
+            } else {
+                0.0
+            };
+            let amount = expected_drop_amount(group, item, base_rate);
+            if item.item_id == ADENA_ITEM_ID {
+                g_adena += share * amount;
+            } else {
+                let sale = share * amount * npc_item_sell_price(world, item.item_id);
+                g_items += sale;
+                if let Some(pos) = SEAL_STONE_IDS.iter().position(|&id| id == item.item_id) {
+                    g_stones += share * amount * SEAL_STONE_VALUES[pos];
+                    g_stone_sale += sale;
+                }
+                g_load += share * amount * npc_item_mass(world, item.item_id);
+            }
+        }
+        let chance = reward_group_chance(group, false, npc_level, killer_level, rates) / 100.0;
+        out.adena += chance * g_adena;
+        out.stones += chance * g_stones;
+        out.stone_sale += chance * g_stone_sale;
+        out.drop += chance * g_items;
+        out.load += chance * g_load;
+    }
+
+    for group in &reward.spoils {
+        for item in &group.items {
+            let yielded = spoil_item_plan(group, item, npc_level, killer_level, rates).expected_yield;
+            out.spoil += yielded * npc_item_sell_price(world, item.item_id);
+            out.spoil_load += yielded * npc_item_mass(world, item.item_id);
+        }
+    }
+
+    out
+}
+
+/// Entry descriptor for `expected_spot_value`: `(reward_ordinal_or_NO_REWARD_ORDINAL, npc_level, spawn_count)`.
+#[derive(Debug, Clone, Copy)]
+pub struct SpotExpectedEntry {
+    pub reward_ordinal: u32,
+    pub npc_level: f64,
+    pub count: f64,
+}
+
+/// Analytical per-kill spot reward expectation (`SpotRewardExpectation.value`).
+#[allow(clippy::too_many_arguments)]
+pub fn expected_spot_value<F>(
+    entries: &[SpotExpectedEntry],
+    fallback_adena_avg: f64,
+    killer_level: f64,
+    spoil_magic_level: Option<f64>,
+    spoiler_level: f64,
+    rates: &RateProfile,
+    mut eval_npc: F,
+) -> Option<ExpectedSpotValue>
+where
+    F: FnMut(u32, f64) -> ExpectedNpcReward,
+{
+    if entries.is_empty() {
+        return None;
+    }
+    let total: f64 = entries.iter().map(|e| e.count).sum();
+    if !(total > 0.0) {
+        return None;
+    }
+    let mut out = ExpectedSpotValue::default();
+    let fallback_adena = fallback_adena_avg * rates.adena;
+    for entry in entries {
+        let share = entry.count / total;
+        let has_reward = entry.reward_ordinal != NO_REWARD_ORDINAL;
+        let reward = if has_reward {
+            eval_npc(entry.reward_ordinal, entry.npc_level)
+        } else {
+            ExpectedNpcReward::default()
+        };
+        out.adena += share * if has_reward { reward.adena } else { fallback_adena };
+        out.drop += share * reward.drop;
+        out.load += share * reward.load;
+        if let Some(magic_lv) = spoil_magic_level {
+            let landed = share * spoil_success_chance(spoiler_level, entry.npc_level, magic_lv);
+            out.spoil += landed * reward.spoil;
+            out.load += landed * reward.spoil_load;
+        }
+    }
+    let _ = killer_level;
+    Some(out)
+}
+
+/// Coarse-grained kill-rewards roll for an entire solo or party fight (`ColdKillRewards.roll`).
+/// Preserves the exact fixed RNG draw order documented in `ColdKillRewards.js`.
+#[allow(clippy::too_many_arguments)]
+pub fn roll_cold_kills<R: ColdRng>(
+    world: &StaticWorldData,
+    spot: &SpotRewardInput<'_>,
+    kills: &[ColdKillSpec],
+    killer_level: f64,
+    rates: &RateProfile,
+    spoiler: Option<ColdSpoilerInput>,
+    drop_owners: u32,
+    rng: &mut R,
+) -> ColdKillRollResult {
+    let mut progression = Vec::with_capacity(kills.len());
+    for kill in kills {
+        let base = progression_for_fight(world, spot, kill.npc_self_id, rng);
+        let target_lv = npc_level(world, spot.avg_level, kill.npc_self_id);
+        let (pen_exp, pen_sp) = mob_experience_rewards(base.exp, base.sp, killer_level, target_lv);
+        let overhit = resolve_overhit(kill.overhit, pen_exp);
+        progression.push(ColdKillProgression {
+            exp: overhit.adjusted_exp,
+            sp: pen_sp,
+            overhit,
+        });
+    }
+
+    let mut rolls: Vec<Option<FightRewardRoll>> = Vec::with_capacity(kills.len());
+    for kill in kills {
+        rolls.push(roll_rewards_for_fight(
+            world,
+            spot,
+            killer_level,
+            kill.npc_self_id,
+            usize::MAX,
+            rates,
+            rng,
+        ));
+    }
+
+    let mut adena = 0_u64;
+    for rolled in &rolls {
+        if let Some(r) = rolled {
+            adena = adena.saturating_add(r.adena);
+        } else {
+            let min = if spot.adena_min.is_finite() {
+                spot.adena_min
+            } else {
+                0.0
+            };
+            let max = if spot.adena_max.is_finite() {
+                spot.adena_max
+            } else {
+                0.0
+            };
+            let raw = (rng.next_f64() * (max - min + 1.0)).floor() + min;
+            let scaled = js_round(raw * rates.adena);
+            if scaled.is_finite() && scaled > 0.0 {
+                adena = adena.saturating_add(scaled as u64);
+            }
+        }
+    }
+
+    let mut loot = Vec::with_capacity(kills.len());
+    for (idx, rolled) in rolls.into_iter().enumerate() {
+        let drops = rolled.map(|r| r.items).unwrap_or_default();
+        let owner = if !drops.is_empty() && drop_owners > 0 {
+            let pick = (rng.next_f64() * (drop_owners as f64)).floor();
+            let u = if pick.is_finite() && pick >= 0.0 {
+                pick as u32
+            } else {
+                0
+            };
+            u.min(drop_owners - 1)
+        } else {
+            0
+        };
+        let npc_id = kills[idx].npc_self_id;
+        let spoiled = match spoiler {
+            Some(sp) => calc_spoil_magic_success(
+                sp.attacker_level,
+                npc_level(world, spot.avg_level, npc_id),
+                sp.magic_level,
+                rng,
+            ),
+            None => false,
+        };
+        let spoil = if spoiled {
+            roll_spoil_for_fight(world, spot, killer_level, npc_id, usize::MAX, rates, rng)
+        } else {
+            Vec::new()
+        };
+        loot.push(ColdKillLoot {
+            drops,
+            owner,
+            spoil,
+        });
+    }
+
+    ColdKillRollResult {
+        progression,
+        adena,
+        loot,
+    }
+}

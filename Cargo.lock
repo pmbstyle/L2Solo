@@ -64,6 +64,14 @@ name = "l2-c4-rules-verified"
 version = "0.1.0"
 
 [[package]]
+name = "l2-cold-world-core"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-rules-core",
+ "l2-world-data",
+]
+
+[[package]]
 name = "l2-combat-verified"
 version = "0.1.0"
 
@@ -106,6 +114,7 @@ version = "0.1.0"
 dependencies = [
  "l2-c4-protocol",
  "l2-c4-rules-core",
+ "l2-cold-world-core",
  "l2-economy-verified",
  "l2-geodata-core",
  "l2-hot-world-core",

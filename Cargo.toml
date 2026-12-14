@@ -22,6 +22,7 @@ members = [
     "crates/l2-net-tokio",
     "crates/l2-hot-world-core",
     "crates/l2-world-data",
+    "crates/l2-cold-world-core",
     "crates/l2-napi",
 ]
 
