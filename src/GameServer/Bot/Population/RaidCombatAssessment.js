@@ -80,7 +80,7 @@ function attack(p, target, charged, at = Date.now()) {
     const hit = Combat;
     let landed = 0;
     for (let i = 0; i < 20; i++) landed += Number(hit.hitSucceeds(p.accur, target.evasion, () => (i + .5) / 20));
-    const sources = Combat.statSources(p, at);
+    const sources = Combat.statSnapshot(p, at);
     // The fight's modifier of a normal hit (HitRules.targetModifier: a knife meets no dagger weakness).
     const modifier = HitRules.targetModifier({ weaponKind: p.equipment?.weaponKind, race: target.race, undead: target.undead === true },
         stat => Combat.npcVulnerability(target, stat), stat => Combat.statMultiplier(p, stat, at, sources));
@@ -225,7 +225,7 @@ function assessment(members, spot, { timestamp = Date.now(), maxFightSeconds = 7
     if (grossDps <= regen * 1.5) fail('raid_damage_below_regeneration');
     const tank = coreFighters.find(f => f.role === 'tank');
     const tankDefender = Combat.defenderView(tank.profile, prep.at);
-    const tankSources = Combat.statSources(tank.profile, prep.at);
+    const tankSources = Combat.statSnapshot(tank.profile, prep.at);
     const incoming = target => {
         const bow = target.weaponKind === 'Weapon.Bow';
         const modifier = HitRules.targetModifier(

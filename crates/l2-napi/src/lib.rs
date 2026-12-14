@@ -32,8 +32,9 @@ use l2_planner_core::{
 };
 use l2_stat_core::{
     ClassVitals, ConditionalBlock, EffectBlockSlice, GearSituation, NumbersPassInput, PassiveSpec,
-    RuleGuard, StatCatalog, StatDelta, COMBAT_STATS_LEN, MAX_DELTAS_PER_BLOCK,
-    MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL, NUMBERS_PASS_OUT_LEN, NUM_STATS,
+    RuleGuard, SituationalBlockSlice, StatCatalog, StatDelta, COMBAT_STATS_LEN,
+    MAX_DELTAS_PER_BLOCK, MAX_DYNAMIC_STATS, MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL,
+    MAX_SITUATIONAL_BLOCKS_PER_CALL, NUMBERS_PASS_OUT_LEN,
 };
 use l2_wish_core::{
     admit_gear, AdmitCandidate, AdmitParams, ArenaDescriptor, CompiledWishGraph, PathKind,
@@ -1529,7 +1530,7 @@ impl NativeSpotCatalog {
     }
 }
 
-fn read_rule_guard(buf: &[u32], off: usize) -> RuleGuard {
+fn read_rule_guard(buf: &[u32], off: usize, hp_pct_at_most: f64) -> RuleGuard {
     RuleGuard {
         cond_flags: buf[off],
         req_flags: buf[off + 1],
@@ -1539,11 +1540,13 @@ fn read_rule_guard(buf: &[u32], off: usize) -> RuleGuard {
         excl_armor: buf[off + 5],
         req_set: buf[off + 6],
         excl_set: buf[off + 7],
+        hp_pct_at_most,
     }
 }
 
 const GUARD_U32_STRIDE: usize = 8;
 const BLOCK_U32_STRIDE: usize = 10;
+const SIT_BLOCK_U32_STRIDE: usize = 11;
 
 /// Per-worker data-owning C4 stat & `numbersPass` catalog (`l2-stat-core`).
 #[napi]
@@ -1604,10 +1607,12 @@ impl NativeStatCatalog {
         self_id: u32,
         level: u32,
         top_guard_u32: Uint32Array,
+        top_hp_pct: f64,
         n_base_deltas_u32: u32,
         n_cond_blocks_u32: u32,
         cond_blocks_u32: Uint32Array,
-        delta_ids: Uint8Array,
+        cond_hp_f64: Float64Array,
+        delta_ids: Uint16Array,
         delta_vals: Float64Array,
     ) -> Result<()> {
         if top_guard_u32.len() < GUARD_U32_STRIDE {
@@ -1624,17 +1629,17 @@ impl NativeStatCatalog {
         let need_cond = n_cond
             .checked_mul(BLOCK_U32_STRIDE)
             .ok_or_else(|| Error::from_reason("cond_blocks_u32 length overflow"))?;
-        if cond_blocks_u32.len() < need_cond {
-            return Err(Error::from_reason("cond_blocks_u32 buffer too small"));
+        if cond_blocks_u32.len() < need_cond || cond_hp_f64.len() < n_cond {
+            return Err(Error::from_reason("cond_blocks buffer too small"));
         }
         if delta_ids.len() < n_base || delta_vals.len() < n_base {
             return Err(Error::from_reason("base delta buffer too small"));
         }
-        let top_guard = read_rule_guard(&top_guard_u32, 0);
+        let top_guard = read_rule_guard(&top_guard_u32, 0, top_hp_pct);
         let mut base_deltas = Vec::with_capacity(n_base);
         for i in 0..n_base {
             let sid = delta_ids[i];
-            if (sid as usize) >= NUM_STATS {
+            if (sid as usize) >= MAX_DYNAMIC_STATS {
                 return Err(Error::from_reason("stat_id out of bounds"));
             }
             base_deltas.push(StatDelta {
@@ -1645,7 +1650,7 @@ impl NativeStatCatalog {
         let mut conditional_blocks = Vec::with_capacity(n_cond);
         for b in 0..n_cond {
             let off = b * BLOCK_U32_STRIDE;
-            let guard = read_rule_guard(&cond_blocks_u32, off);
+            let guard = read_rule_guard(&cond_blocks_u32, off, cond_hp_f64[b]);
             let start = cond_blocks_u32[off + 8] as usize;
             let len = cond_blocks_u32[off + 9] as usize;
             if len > MAX_DELTAS_PER_BLOCK {
@@ -1660,7 +1665,7 @@ impl NativeStatCatalog {
             let mut deltas = Vec::with_capacity(len);
             for i in start..end {
                 let sid = delta_ids[i];
-                if (sid as usize) >= NUM_STATS {
+                if (sid as usize) >= MAX_DYNAMIC_STATS {
                     return Err(Error::from_reason("stat_id out of bounds"));
                 }
                 deltas.push(StatDelta {
@@ -1673,11 +1678,7 @@ impl NativeStatCatalog {
         self.inner.register_passive(
             self_id,
             level,
-            PassiveSpec {
-                top_guard,
-                base_deltas,
-                conditional_blocks,
-            },
+            PassiveSpec::new(top_guard, base_deltas, conditional_blocks),
         );
         Ok(())
     }
@@ -1694,7 +1695,8 @@ impl NativeStatCatalog {
         raw_f64: Float64Array,
         n_effect_blocks_u32: u32,
         eff_blocks_u32: Uint32Array,
-        eff_delta_ids: Uint8Array,
+        eff_hp_f64: Float64Array,
+        eff_delta_ids: Uint16Array,
         eff_delta_vals: Float64Array,
         n_passives_u32: u32,
         passive_ids: Uint32Array,
@@ -1712,8 +1714,9 @@ impl NativeStatCatalog {
         if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
             return Err(Error::from_reason("effect or passive count exceeds limit"));
         }
-        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) {
-            return Err(Error::from_reason("eff_blocks_u32 buffer too small"));
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) || eff_hp_f64.len() < n_eff
+        {
+            return Err(Error::from_reason("eff_blocks buffer too small"));
         }
         if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
             return Err(Error::from_reason("passive buffer too small"));
@@ -1723,7 +1726,7 @@ impl NativeStatCatalog {
         for b in 0..n_eff {
             let off = b * BLOCK_U32_STRIDE;
             blocks.push(EffectBlockSlice {
-                guard: read_rule_guard(&eff_blocks_u32, off),
+                guard: read_rule_guard(&eff_blocks_u32, off, eff_hp_f64[b]),
                 delta_start: eff_blocks_u32[off + 8] as usize,
                 delta_len: eff_blocks_u32[off + 9] as usize,
             });
@@ -1738,14 +1741,14 @@ impl NativeStatCatalog {
             class_id,
             level,
             has_weapon: (flags & 1) != 0,
-            gear: GearSituation {
-                weapon_bit: gear_u32[0],
-                armor_mask: gear_u32[1],
-                set_bit: gear_u32[2],
-                has_shield: (flags & 2) != 0,
-                seated: (flags & 4) != 0,
-                is_night: (flags & 8) != 0,
-            },
+            gear: GearSituation::cold(
+                gear_u32[0],
+                gear_u32[1],
+                gear_u32[2],
+                (flags & 2) != 0,
+                (flags & 4) != 0,
+                (flags & 8) != 0,
+            ),
             base_stats,
             raw_combat,
             effect_blocks: &blocks,
@@ -1767,7 +1770,8 @@ impl NativeStatCatalog {
         gear_u32: Uint32Array,
         n_effect_blocks_u32: u32,
         eff_blocks_u32: Uint32Array,
-        eff_delta_ids: Uint8Array,
+        eff_hp_f64: Float64Array,
+        eff_delta_ids: Uint16Array,
         eff_delta_vals: Float64Array,
         n_passives_u32: u32,
         passive_ids: Uint32Array,
@@ -1782,8 +1786,9 @@ impl NativeStatCatalog {
         if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
             return Err(Error::from_reason("effect or passive count exceeds limit"));
         }
-        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) {
-            return Err(Error::from_reason("eff_blocks_u32 buffer too small"));
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) || eff_hp_f64.len() < n_eff
+        {
+            return Err(Error::from_reason("eff_blocks buffer too small"));
         }
         if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
             return Err(Error::from_reason("passive buffer too small"));
@@ -1793,20 +1798,20 @@ impl NativeStatCatalog {
         for b in 0..n_eff {
             let off = b * BLOCK_U32_STRIDE;
             blocks.push(EffectBlockSlice {
-                guard: read_rule_guard(&eff_blocks_u32, off),
+                guard: read_rule_guard(&eff_blocks_u32, off, eff_hp_f64[b]),
                 delta_start: eff_blocks_u32[off + 8] as usize,
                 delta_len: eff_blocks_u32[off + 9] as usize,
             });
         }
 
-        let gear = GearSituation {
-            weapon_bit: gear_u32[0],
-            armor_mask: gear_u32[1],
-            set_bit: gear_u32[2],
-            has_shield: (flags & 2) != 0,
-            seated: (flags & 4) != 0,
-            is_night: (flags & 8) != 0,
-        };
+        let gear = GearSituation::cold(
+            gear_u32[0],
+            gear_u32[1],
+            gear_u32[2],
+            (flags & 2) != 0,
+            (flags & 4) != 0,
+            (flags & 8) != 0,
+        );
         self.inner
             .eval_combat_stats(
                 &gear,
@@ -1818,6 +1823,127 @@ impl NativeStatCatalog {
                 &mut out_f64,
             )
             .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_actor_stats(
+        &mut self,
+        flags: u32,
+        hp: f64,
+        max_hp: f64,
+        gear_u32: Uint32Array,
+        n_effect_blocks_u32: u32,
+        eff_blocks_u32: Uint32Array,
+        eff_hp_f64: Float64Array,
+        eff_delta_ids: Uint16Array,
+        eff_delta_vals: Float64Array,
+        n_sit_blocks_u32: u32,
+        sit_blocks_u32: Uint32Array,
+        sit_delta_ids: Uint16Array,
+        sit_delta_vals: Float64Array,
+        n_passives_u32: u32,
+        passive_ids: Uint32Array,
+        passive_levels: Uint32Array,
+        mut out_stat_ids: Uint16Array,
+        mut out_adds: Float64Array,
+        mut out_muls: Float64Array,
+        mut out_sit_pos: Uint8Array,
+        mut out_sit_ids: Uint16Array,
+        mut out_sit_muls: Float64Array,
+        mut out_meta: Uint32Array,
+    ) -> Result<i32> {
+        if gear_u32.len() < 3 || out_meta.len() < 4 {
+            return Err(Error::from_reason("actor stats header buffer too small"));
+        }
+        let n_eff = n_effect_blocks_u32 as usize;
+        let n_sit = n_sit_blocks_u32 as usize;
+        let n_pas = n_passives_u32 as usize;
+        if n_eff > MAX_EFFECT_BLOCKS_PER_CALL
+            || n_sit > MAX_SITUATIONAL_BLOCKS_PER_CALL
+            || n_pas > MAX_PASSIVES_PER_CALL
+        {
+            return Err(Error::from_reason("actor stats block or passive count exceeds limit"));
+        }
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) || eff_hp_f64.len() < n_eff
+        {
+            return Err(Error::from_reason("eff_blocks buffer too small"));
+        }
+        if sit_blocks_u32.len() < n_sit.saturating_mul(SIT_BLOCK_U32_STRIDE) {
+            return Err(Error::from_reason("sit_blocks buffer too small"));
+        }
+        if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
+            return Err(Error::from_reason("passive buffer too small"));
+        }
+
+        let mut eff_blocks = Vec::with_capacity(n_eff);
+        for b in 0..n_eff {
+            let off = b * BLOCK_U32_STRIDE;
+            eff_blocks.push(EffectBlockSlice {
+                guard: read_rule_guard(&eff_blocks_u32, off, eff_hp_f64[b]),
+                delta_start: eff_blocks_u32[off + 8] as usize,
+                delta_len: eff_blocks_u32[off + 9] as usize,
+            });
+        }
+
+        let mut sit_blocks = Vec::with_capacity(n_sit);
+        for b in 0..n_sit {
+            let off = b * SIT_BLOCK_U32_STRIDE;
+            let pos = sit_blocks_u32[off].min(u8::MAX as u32) as u8;
+            sit_blocks.push(SituationalBlockSlice {
+                position: pos,
+                guard: read_rule_guard(&sit_blocks_u32, off + 1, 0.0),
+                delta_start: sit_blocks_u32[off + 9] as usize,
+                delta_len: sit_blocks_u32[off + 10] as usize,
+            });
+        }
+
+        let gear = GearSituation {
+            weapon_bit: gear_u32[0],
+            armor_mask: gear_u32[1],
+            set_bit: gear_u32[2],
+            has_shield: (flags & 2) != 0,
+            seated: (flags & 4) != 0,
+            is_night: (flags & 8) != 0,
+            moving: (flags & 16) != 0,
+            walking: (flags & 32) != 0,
+            hp,
+            max_hp,
+        };
+
+        let meta = self
+            .inner
+            .eval_actor_stats(
+                &gear,
+                &eff_blocks,
+                &eff_delta_ids,
+                &eff_delta_vals,
+                &sit_blocks,
+                &sit_delta_ids,
+                &sit_delta_vals,
+                &passive_ids[..n_pas],
+                &passive_levels[..n_pas],
+                &mut out_stat_ids,
+                &mut out_adds,
+                &mut out_muls,
+                &mut out_sit_pos,
+                &mut out_sit_ids,
+                &mut out_sit_muls,
+            )
+            .map_err(Error::from_reason)?;
+
+        out_meta[0] = meta.normal_count.min(u32::MAX as usize) as u32;
+        out_meta[1] = meta.sit_count.min(u32::MAX as usize) as u32;
+        out_meta[2] = meta.watched_cond_mask;
+        out_meta[3] = meta.watched_gear_mask;
+
+        if meta.overflow_normal {
+            Ok(-1)
+        } else if meta.overflow_sit {
+            Ok(-2)
+        } else {
+            Ok(0)
+        }
     }
 }
 
@@ -5604,5 +5730,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    19
+    20
 }
