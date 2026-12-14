@@ -175,9 +175,14 @@ impl NativeWorldData {
                     return Err(Error::from_reason("drop item cursor out of bounds"));
                 }
                 let mut g_items = Vec::with_capacity(item_len);
+                let mut has_adena = false;
                 for _ in 0..item_len {
+                    let item_id = drop_item_ids[d_cursor];
+                    if item_id == l2_world_data::ADENA_ITEM_ID {
+                        has_adena = true;
+                    }
                     g_items.push(DropItemEntry {
-                        item_id: drop_item_ids[d_cursor],
+                        item_id,
                         min: drop_min_max_u32[d_cursor * 2],
                         max: drop_min_max_u32[d_cursor * 2 + 1],
                         chance: drop_chance_f64[d_cursor],
@@ -187,6 +192,7 @@ impl NativeWorldData {
                 drop_groups.push(DropGroup {
                     overall: group_overall_f64[g_cursor],
                     epic: (group_flags_u8[g_cursor] & 1) != 0,
+                    has_adena,
                     items: g_items,
                 });
                 g_cursor += 1;
@@ -199,9 +205,14 @@ impl NativeWorldData {
                     return Err(Error::from_reason("spoil item cursor out of bounds"));
                 }
                 let mut g_items = Vec::with_capacity(item_len);
+                let mut has_adena = false;
                 for _ in 0..item_len {
+                    let item_id = drop_item_ids[d_cursor];
+                    if item_id == l2_world_data::ADENA_ITEM_ID {
+                        has_adena = true;
+                    }
                     g_items.push(DropItemEntry {
-                        item_id: drop_item_ids[d_cursor],
+                        item_id,
                         min: drop_min_max_u32[d_cursor * 2],
                         max: drop_min_max_u32[d_cursor * 2 + 1],
                         chance: drop_chance_f64[d_cursor],
@@ -211,6 +222,7 @@ impl NativeWorldData {
                 spoil_groups.push(DropGroup {
                     overall: group_overall_f64[g_cursor],
                     epic: (group_flags_u8[g_cursor] & 1) != 0,
+                    has_adena,
                     items: g_items,
                 });
                 g_cursor += 1;

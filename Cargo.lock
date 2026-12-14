@@ -126,6 +126,7 @@ version = "0.1.0"
 dependencies = [
  "l2-matchup-core",
  "l2-planner-verified",
+ "l2-world-data",
 ]
 
 [[package]]

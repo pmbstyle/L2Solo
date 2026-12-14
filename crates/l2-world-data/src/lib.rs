@@ -351,6 +351,7 @@ pub struct DropItemEntry {
 pub struct DropGroup {
     pub overall: f64,
     pub epic: bool,
+    pub has_adena: bool,
     pub items: Vec<DropItemEntry>,
 }
 
@@ -901,6 +902,9 @@ pub fn publish_shared(world: Arc<StaticWorldData>) -> Arc<StaticWorldData> {
         if existing.fingerprint == world.fingerprint {
             return Arc::clone(existing);
         }
+        // Keep the canonical process-wide datapack intact so a mutated fixture
+        // cannot evict it for other worker threads.
+        return world;
     }
     *guard = Some(Arc::clone(&world));
     world
@@ -1013,6 +1017,7 @@ mod tests {
                         DropGroup {
                             overall: 120.0, // >100% preserved in raw group, clamped in stream
                             epic: false,
+                            has_adena: true,
                             items: vec![
                                 DropItemEntry { item_id: 57, min: 100, max: 200, chance: 70.0 },
                                 DropItemEntry { item_id: 1864, min: 1, max: 1, chance: 30.0 },
@@ -1021,6 +1026,7 @@ mod tests {
                         DropGroup {
                             overall: 10.0,
                             epic: true,
+                            has_adena: false,
                             items: vec![
                                 DropItemEntry { item_id: 129, min: 1, max: 1, chance: 100.0 },
                             ],
@@ -1029,6 +1035,7 @@ mod tests {
                     vec![DropGroup {
                         overall: 100.0,
                         epic: false,
+                        has_adena: false,
                         items: vec![
                             DropItemEntry { item_id: 1864, min: 1, max: 2, chance: 50.0 },
                         ],

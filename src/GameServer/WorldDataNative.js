@@ -479,8 +479,10 @@ function registerNpcInState(state, m, selfId) {
 }
 
 function ensureNpc(state, selfId) {
-    if (!state || state.world.hasNpc(selfId)) return;
+    if (!state) return false;
+    if (state.world.hasNpc(selfId)) return true;
     registerNpcInState(state, mods(), selfId);
+    return true;
 }
 
 function ensureNpcs(state, selfIds) {
@@ -520,6 +522,7 @@ function computeSpotUpperStats(state, packed) {
 }
 
 function resetState() {
+    everInitialized = true;
     worldEpoch++;
     currentState = null;
     lastNpcsMap = null;

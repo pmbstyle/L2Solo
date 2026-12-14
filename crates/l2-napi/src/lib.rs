@@ -1975,6 +1975,14 @@ impl NativePlannerCatalog {
         }
     }
 
+    /// Zero-copy `NativePlannerCatalog` backed by process-shared `Arc<StaticWorldData>` rewards.
+    #[napi(factory)]
+    pub fn from_world_data(world: &NativeWorldData) -> Self {
+        Self {
+            inner: PlannerCatalog::from_world(world.arc()),
+        }
+    }
+
     #[napi]
     pub fn clear(&mut self) {
         self.inner.clear();
