@@ -729,11 +729,28 @@ function build(argv, reads) {
     const x1Offers = npcOffers(owners), base = staticInputs(owners, rewardSpots());
     const huntFile = Boot.option(argv, 'hunt', null);
     const hunt = huntFile && { name: path.basename(huntFile), file: JSON.parse(fs.readFileSync(path.resolve(huntFile), 'utf8')) };
+    const linesArg = Boot.option(argv, 'lines', null);
+    let lines = null;
+    if (linesArg !== null) {
+        lines = String(linesArg).split(',').map(s => s.trim()).filter(Boolean);
+        if (!lines.length) throw new Error(`--lines must be a non-empty comma-separated list, got '${linesArg}'`);
+    }
+    const levelsArg = Boot.option(argv, 'levels', null);
+    let levels = undefined;
+    if (levelsArg !== null) {
+        const match = /^(\d+)-(\d+)$/.exec(String(levelsArg).trim());
+        const lo = match ? Number(match[1]) : NaN;
+        const hi = match ? Number(match[2]) : NaN;
+        if (!match || !Number.isInteger(lo) || !Number.isInteger(hi) || lo < 1 || hi > 78 || lo > hi) {
+            throw new Error(`--levels must be lo-hi integers within 1-78 (lo <= hi), got '${levelsArg}'`);
+        }
+        levels = [lo, hi];
+    }
     fs.mkdirSync(out, { recursive: true });
     let first = null;
     for (const preset of presets) {
         const began = Date.now();
-        const snapshot = extract({ preset, x1Offers, base, spots: Boot.option(argv, 'spots', null), hunt });
+        const snapshot = extract({ preset, x1Offers, base, spots: Boot.option(argv, 'spots', null), hunt, lines, ...(levels?.length === 2 ? { levels } : {}) });
         // The files the extract has loaded or read by now are the ones it
         // used: the stamp a run checks the live game data against.
         const sourceFiles = [...new Set([...Boot.loadedFiles(), ...reads.files()])].sort(), { fingerprint, spotTable, sources } = Boot.dataStamp(sourceFiles);

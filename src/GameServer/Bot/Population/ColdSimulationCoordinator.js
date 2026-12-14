@@ -838,7 +838,8 @@ class ColdSimulationCoordinator {
             if (payload.phase === 'loaded') {
                 this.sendPlanningCatalog();
                 this.post('init', { config: this.workerConfig(), catalogVersion: utils.buildNumber(),
-                    recomputeGeneration: RecomputeGeneration.metadata() });
+                    recomputeGeneration: RecomputeGeneration.metadata(),
+                    priceAnchor: invoke('GameServer/Bot/Economy/PriceAnchor').exportSnapshot() });
                 try {
                     this.attachTableChannel();
                 } catch (error) {

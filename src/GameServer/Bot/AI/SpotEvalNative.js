@@ -36,7 +36,7 @@ function writeView(buf, offset, view = {}) {
 }
 
 function packBotSpec(bot = {}) {
-    const out = new Float64Array(45);
+    const out = new Float64Array(47);
     writeView(out, 0, bot.attacker || bot);
     writeView(out, 12, bot.defender || bot);
     out[24] = Number(bot.level) || 1;
@@ -51,10 +51,17 @@ function packBotSpec(bot = {}) {
     out[33] = Number(bot.hpRegenSitPerS) || 0;
     out[34] = Number(bot.mpRegenSitPerS) || 0;
     const shotMode = bot.shotMode === 2 ? 2 : bot.shotMode ? 1 : 0;
+    const hasExplicitShots = bot.useSoulshot !== undefined
+        || bot.useSpiritshot !== undefined
+        || bot.useBlessed !== undefined;
     out[35] = (bot.sitsForMana ? 1 : 0)
         | (bot.isBow ? 2 : 0)
         | (bot.isMage ? 4 : 0)
-        | (shotMode << 3);
+        | (shotMode << 3)
+        | (hasExplicitShots ? 32 : 0)
+        | (bot.useSoulshot ? 64 : 0)
+        | (bot.useSpiritshot ? 128 : 0)
+        | (bot.useBlessed ? 256 : 0);
     out[36] = Number(bot.shotsPerHit) || 0;
     out[37] = Number(bot.weaponVulnIdx) || 0;
     out[38] = Number(bot.reflectDam) || 0;
@@ -64,6 +71,8 @@ function packBotSpec(bot = {}) {
     out[42] = Number(bot.potionCooldownS) || 15;
     out[43] = Number(bot.buffMpPerHour) || 0;
     out[44] = Number(bot.buffTimeSPerHour) || 0;
+    out[45] = finiteOr(bot.reach, 40);
+    out[46] = Number(bot.absorbDam) || 0;
     return out;
 }
 
@@ -111,7 +120,7 @@ function packPetSpec(pet) {
 }
 
 function packMobSpec(mob = {}) {
-    const out = new Float64Array(51);
+    const out = new Float64Array(53);
     writeView(out, 0, mob.attacker || mob);
     writeView(out, 12, mob.defender || mob);
     const vuln = Array.isArray(mob.vuln) ? mob.vuln : [];
@@ -124,7 +133,7 @@ function packMobSpec(mob = {}) {
     out[36] = Number(mob.accuracy) || 0;
     out[37] = Number(mob.evasion) || 0;
     out[38] = Number(mob.meleeMs) || 1400;
-    out[39] = (mob.isBow ? 1 : 0) | (mob.undead ? 2 : 0);
+    out[39] = (mob.isBow ? 1 : 0) | (mob.undead ? 2 : 0) | (mob.meleeOnly ? 4 : 0);
     out[40] = Number(mob.spellShare) || 0;
     out[41] = Number(mob.spellPower) || 0;
     out[42] = Number(mob.spellCastMs) || 2000;
@@ -136,6 +145,8 @@ function packMobSpec(mob = {}) {
     out[48] = Number(mob.lootAvg) || 0;
     out[49] = Number(mob.spawnCapKph) || 0;
     out[50] = finiteOr(mob.pullSize, 1);
+    out[51] = finiteOr(mob.atkRadius, 40);
+    out[52] = Number(mob.runSpd) || 0;
     return out;
 }
 

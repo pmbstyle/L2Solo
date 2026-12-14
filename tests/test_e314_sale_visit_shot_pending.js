@@ -241,7 +241,6 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
         // conditional shot meeting matches worker basics/foundation instead of over-requesting.
         ShotStock.restockPlan = kept.restock;
         invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').useRowSource(() => null, () => true);
-        const fs = require('node:fs');
         const SpotTable = invoke('GameServer/Bot/AI/SpotValueTable');
         const DataCache = invoke('GameServer/DataCache');
         const lightTemplate = {
@@ -260,10 +259,8 @@ const bot = (reason, stats = {}) => ({ characterId: 731410, name: 'E314Buyer', l
         };
         const tableRole = SpotTable.roleFor(lightTemplate);
         const shotRows = ShotStock.shotRows(ShotStock.planForState(lightTemplate), true);
-        const rawSpots = JSON.parse(fs.readFileSync(SpotTable.DEFAULT_FILE, 'utf8')).spots;
-        const spotRow = rawSpots.find(row => SpotTable.value(row[0], tableRole, 20, shotRows)?.stacks > 0);
-        assert(spotRow, 'fixture: spot value table has a level-20 spot with bag stack forecast');
-        const spotId = String(spotRow[0]);
+        const spotId = SpotTable.spotIds().find(id => SpotTable.value(id, tableRole, 20, shotRows)?.stacks > 0);
+        assert(spotId, 'fixture: spot value table has a level-20 spot with bag stack forecast');
         const lightBagBot = {
             ...lightTemplate,
             spotId,

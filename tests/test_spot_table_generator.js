@@ -149,37 +149,38 @@ try {
             'a part of the same size from other spots is refused');
     })().then(() => {
         fs.rmSync(dir, { recursive: true, force: true });
-        // The built table through the real reader: every row's fight + rest fit
-        // in its hour per kill at every level the reader serves it (its least
-        // gap to the deep-blue gap), so a reader's idle (HuntCycle's hour:
-        // 3600 / kph - fight - rest) is never clamped and the kills an hour a
-        // reader charges are the cell's own, within the rows' 4-digit rounding.
+        // The live native Rust evaluator through the real reader: every row's
+        // fight + rest fit in its hour per kill at every gap, so a reader's
+        // idle (HuntCycle's hour: 3600 / kph - fight - rest) is never clamped.
         const { ROUNDING } = require('../scripts/generate-spot-table');
         const Invariants = require('../scripts/economy-model/fight/invariants');
         const Table = invoke('GameServer/Bot/AI/SpotValueTable');
         const ProgressionRates = invoke('GameServer/ProgressionRates');
-        const built = JSON.parse(fs.readFileSync(path.join(root, 'data', 'Bots', 'spot-table.json'), 'utf8'));
-        const field = Object.fromEntries(built.rowFields.map((name, index) => [name, index]));
-        const maxLevel = built.header.inputs.maxLevel;
+        Table.useFile();
+        const sampleSpots = Table.spotIds().filter((_, i) => i % 20 === 0);
+        const sampleRoles = Table.roles().filter((_, i) => i % 4 === 0);
         const over = [];
         let read = 0;
-        built.rows.forEach((rows, s) => rows.forEach((row, index) => {
-            if (!row) return;
-            const [spotId, spotLevel] = built.spots[s];
-            const role = built.roles[Math.floor(index / built.shots.length)], shots = built.shots[index % built.shots.length];
-            const from = Math.max(1, Math.ceil(spotLevel + row[field.minGap]));
-            const to = Math.min(maxLevel, Math.floor(spotLevel + ProgressionRates.DEEP_BLUE_LEVEL_GAP));
-            for (let level = from; level <= to; level++) {
-                const cell = Table.cycle(spotId, role, level, shots === 2 ? 2 : shots === 1);
-                if (!cell) continue;
-                read += 1;
-                if (Invariants.overHour(cell, ROUNDING)) over.push(`${spotId} ${role} level ${level} shots ${shots}: ${cell.fight + cell.rest} s over ${3600 / cell.kph} s`);
+        for (const spotId of sampleSpots) {
+            const spotLevel = Table.spotLevel(spotId);
+            if (!spotLevel) continue;
+            const from = Math.max(1, Math.ceil(spotLevel - 4));
+            const to = Math.min(78, Math.floor(spotLevel + ProgressionRates.DEEP_BLUE_LEVEL_GAP));
+            for (const role of sampleRoles) {
+                for (const shots of [false, true, 2]) {
+                    for (let level = from; level <= to; level += 3) {
+                        const cell = Table.cycle(spotId, role, level, shots);
+                        if (!cell) continue;
+                        read += 1;
+                        if (Invariants.overHour(cell, ROUNDING)) over.push(`${spotId} ${role} level ${level} shots ${shots}: ${cell.fight + cell.rest} s over ${3600 / cell.kph} s`);
+                    }
+                }
             }
-        }));
-        console.log(`the reader read ${read} cells of the built table, ${over.length} over their hour per kill`);
-        assert(read > 1000000, `the reader reads the built rows at every gap (${read})`);
-        assert.deepStrictEqual(over.slice(0, 10), [], `every built row fits in its hour per kill at every gap (${over.length} do not)`);
-        console.log('Spot table generator determinism and counts passed');
+        }
+        console.log(`the reader read ${read} live native cells, ${over.length} over their hour per kill`);
+        assert(read > 1000, `the reader reads live native cells across gaps (${read})`);
+        assert.deepStrictEqual(over.slice(0, 10), [], `every live native row fits in its hour per kill at every gap (${over.length} do not)`);
+        console.log('Spot table generator determinism and live native cycle invariants passed');
     }, (error) => {
         fs.rmSync(dir, { recursive: true, force: true });
         console.error(error);

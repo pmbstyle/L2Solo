@@ -179,7 +179,7 @@ function referenceHunt(owners, line, level, state, best, deathHours, useShots, r
     const rewardOptions = { spoilSkillLevel: Rewards.spoilSkillLevel(state) }, price = Hunt.consumablePrices(state).shots;
     const shotlessAttacks = id => {
         const own = Table.cycle(id, role, Number(state.level), shotRows, rewardOptions), fired = Table.cycle(id, role, Number(state.level), true, rewardOptions);
-        const ref = own && fired?.shots > 0 && fired.fight > 0 ? rowCharge(role, id, true) : null;
+        const ref = own && fired?.shots > 0 && fired.fight > 0 ? rowCharge(role, id, true, Number(state.level)) : null;
         return ref === null ? null : own.fight * fired.shots / ref / fired.fight;
     };
     for (const spotId of spots) {
@@ -188,7 +188,7 @@ function referenceHunt(owners, line, level, state, best, deathHours, useShots, r
         reader.spotIds.forEach((id, index) => {
             if (cells.has(String(id))) return;
             const cycle = Table.cycle(id, role, Number(state.level), shotRows, rewardOptions), perKill = shotRows ? cycle?.shots || 0 : 0;
-            const ref = perKill > 0 ? rowCharge(role, id, shotRows) : null;
+            const ref = perKill > 0 ? rowCharge(role, id, shotRows, Number(state.level)) : null;
             if (perKill > 0 && ref === null) return;
             const perCharge = ref === null ? 0 : perKill / ref;
             cells.set(String(id), { reader, index, perKill, perCharge, price, kph: cycle?.kph || 0, attacks: shotRows ? perCharge : shotlessAttacks(id) });
@@ -338,8 +338,8 @@ function gameKitHours({ snapshot, preset = snapshot?.header?.preset, anchor }) {
     // at the level it hunted the spot at (SpotValueTable.referenceLevel); null
     // where the table has no reference count for the row (the kind is no
     // option there). The hour's units and the hunt's both read it.
-    const rowCharge = (role, spotId, shotRows) => {
-        const level = Table.referenceLevel(String(spotId), String(role), shotRows), charge = level ? refCharge(String(role), level) : 0;
+    const rowCharge = (role, spotId, shotRows, evalLevel = null) => {
+        const level = Table.referenceLevel(String(spotId), String(role), shotRows, evalLevel), charge = level ? refCharge(String(role), level) : 0;
         return charge > 0 ? charge : null;
     };
     // (line, band index, weapon) -> the options the weapon fires (ShotStock's
@@ -459,7 +459,7 @@ function gameKitHours({ snapshot, preset = snapshot?.header?.preset, anchor }) {
     // action, the row counts at its charge (rowCharge), as a kit's hour
     // counts its units. null where the row has no reference count.
     const shotScale = (line, level, spotId, weapon, blessed = false) => {
-        const ref = rowCharge(line, spotId, blessed ? 2 : true);
+        const ref = rowCharge(line, spotId, blessed ? 2 : true, level);
         return ref === null ? null : chargeOf(Table.roleClass(String(line), level), Number(weapon) || 0) / ref;
     };
     // A worn kit's hunt at one spot row over the line's reference kit's at the

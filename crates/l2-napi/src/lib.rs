@@ -12,7 +12,7 @@ use l2_geodata_core::{
     WalkStraightOutcome, MAX_ASTAR_NODES_CAP, MAX_CASTLES, MAX_DOORS_PER_CASTLE, MAX_GOE_DOORS,
     MAX_OBSTACLES_PER_REGION, MAX_POLYGON_POINTS, MAX_REGION_BYTES,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, OnceLock, RwLock, Weak};
 use l2_matchup_core::{
     AttackerProfile, BotAttackSkill, CombatView, CompiledProfileSet, MobDamageSkill, NpcCatalog,
@@ -3176,6 +3176,19 @@ fn decode_bot_spec(
         return Err(Error::from_reason("pet_f64 must be empty or have length >= 33"));
     };
 
+    let is_mage = (flags & 4) != 0;
+    let (use_soulshot, use_spiritshot, use_blessed) = if (flags & 32) != 0 {
+        ((flags & 64) != 0, (flags & 128) != 0, (flags & 256) != 0)
+    } else {
+        (
+            !is_mage && shot_mode >= l2_spot_eval_core::SHOT_PLAIN,
+            is_mage && shot_mode == l2_spot_eval_core::SHOT_PLAIN,
+            is_mage && shot_mode == l2_spot_eval_core::SHOT_BLESSED,
+        )
+    };
+    let reach = bot_f64.get(45).copied().unwrap_or(40.0);
+    let absorb_dam = bot_f64.get(46).copied().unwrap_or(0.0);
+
     Ok(l2_spot_eval_core::BotCombatSpec {
         attacker: decode_combat_view(&bot_f64[0..12]),
         defender: decode_combat_view(&bot_f64[12..24]),
@@ -3192,11 +3205,16 @@ fn decode_bot_spec(
         mp_regen_sit_per_s: bot_f64[34],
         sits_for_mana: (flags & 1) != 0,
         is_bow: (flags & 2) != 0,
-        is_mage: (flags & 4) != 0,
+        is_mage,
         shot_mode,
+        use_soulshot,
+        use_spiritshot,
+        use_blessed,
         shots_per_hit: bot_f64[36],
         weapon_vuln_idx,
         reflect_dam: bot_f64[38],
+        reach,
+        absorb_dam,
         undead_damage_mul: bot_f64[39],
         potion_heal: bot_f64[40],
         potion_threshold_ratio: bot_f64[41],
@@ -3235,6 +3253,9 @@ fn decode_mob_spec(mob_f64: &[f64]) -> Result<l2_spot_eval_core::MobSpec> {
         melee_ms: mob_f64[38],
         is_bow: (mf & 1) != 0,
         undead: (mf & 2) != 0,
+        melee_only: (mf & 4) != 0,
+        atk_radius: mob_f64.get(51).copied().unwrap_or(40.0),
+        run_spd: mob_f64.get(52).copied().unwrap_or(0.0),
         spell_share: mob_f64[40],
         spell_power: mob_f64[41],
         spell_cast_ms: mob_f64[42],
@@ -3286,9 +3307,14 @@ fn decode_drop_streams(streams_f64: &[f64]) -> Result<Vec<l2_spot_eval_core::Dro
     Ok(out)
 }
 
+const MAX_SPOT_EVAL_KITS: usize = 256;
+
 #[napi]
 pub struct NativeSpotEvalEngine {
     cache: l2_spot_eval_core::SpotEvalCache,
+    kits: HashMap<u32, l2_spot_eval_core::BotKitSpec>,
+    kit_order: VecDeque<u32>,
+    mobs: HashMap<u32, l2_spot_eval_core::MobCatalogRecord>,
 }
 
 #[napi]
@@ -3307,6 +3333,9 @@ impl NativeSpotEvalEngine {
         }
         Ok(Self {
             cache: l2_spot_eval_core::SpotEvalCache::new(cap as usize),
+            kits: HashMap::with_capacity(64),
+            kit_order: VecDeque::with_capacity(64),
+            mobs: HashMap::with_capacity(512),
         })
     }
 
@@ -3324,6 +3353,176 @@ impl NativeSpotEvalEngine {
     #[napi]
     pub fn clear_cache(&mut self) {
         self.cache.clear();
+        self.kits.clear();
+        self.kit_order.clear();
+        self.mobs.clear();
+    }
+
+    #[napi]
+    pub fn has_bot_kit(&self, kit_id: u32) -> bool {
+        self.kits.contains_key(&kit_id)
+    }
+
+    #[napi]
+    pub fn register_bot_kit(
+        &mut self,
+        kit_id: u32,
+        bot_f64: Float64Array,
+        skills_f64: Float64Array,
+        pet_f64: Float64Array,
+        extra_f64: Float64Array,
+    ) -> Result<()> {
+        if extra_f64.len() < 9 {
+            return Err(Error::from_reason("extra_f64 must have length >= 9"));
+        }
+        let bot = decode_bot_spec(&bot_f64, &skills_f64, &pet_f64)?;
+        let fin_nonneg = |v: f64| if v.is_finite() && v > 0.0 { v } else { 0.0 };
+        let fin_clamp = |v: f64, lo: f64, hi: f64, fb: f64| {
+            if v.is_finite() { v.clamp(lo, hi) } else { fb }
+        };
+        let sh_amount = extra_f64[4];
+        let self_heal = if sh_amount.is_finite() && sh_amount > 0.0 {
+            Some(l2_spot_eval_core::SelfHealSpec {
+                amount: sh_amount,
+                mp: fin_nonneg(extra_f64[5]),
+                cast_s: fin_nonneg(extra_f64[6]),
+                reuse_s: fin_nonneg(extra_f64[7]),
+                hot_duration_s: fin_nonneg(extra_f64[8]),
+            })
+        } else {
+            None
+        };
+        let spec = l2_spot_eval_core::BotKitSpec {
+            bot,
+            uptime_share: fin_clamp(extra_f64[0], 0.0, 1.0, 1.0),
+            run_spd: fin_nonneg(extra_f64[1]),
+            hp_regen_move_per_s: fin_nonneg(extra_f64[2]),
+            mp_regen_move_per_s: fin_nonneg(extra_f64[3]),
+            self_heal,
+        };
+        if !self.kits.contains_key(&kit_id) {
+            if self.kits.len() >= MAX_SPOT_EVAL_KITS {
+                if let Some(evicted) = self.kit_order.pop_front() {
+                    self.kits.remove(&evicted);
+                }
+            }
+            self.kit_order.push_back(kit_id);
+        }
+        self.kits.insert(kit_id, spec);
+        Ok(())
+    }
+
+    #[napi]
+    pub fn has_mob(&self, npc_id: u32) -> bool {
+        self.mobs.contains_key(&npc_id)
+    }
+
+    #[napi]
+    pub fn register_mob(
+        &mut self,
+        npc_id: u32,
+        mob_f64: Float64Array,
+        exp: f64,
+        sp: f64,
+    ) -> Result<()> {
+        let mut spec = decode_mob_spec(&mob_f64)?;
+        spec.npc_id = npc_id;
+        spec.pull_size = 1;
+        self.mobs.insert(
+            npc_id,
+            l2_spot_eval_core::MobCatalogRecord {
+                spec,
+                exp: if exp.is_finite() && exp > 0.0 { exp } else { 0.0 },
+                sp: if sp.is_finite() && sp > 0.0 { sp } else { 0.0 },
+            },
+        );
+        Ok(())
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_spot_combat(
+        &mut self,
+        npc_cat: &NativeNpcCatalog,
+        profiles: &mut NativeMatchupProfileSet,
+        kit_id: u32,
+        bot_level: u32,
+        shot_mode: u32,
+        density: f64,
+        spawn_area: f64,
+        entry_self_ids: Uint32Array,
+        entry_counts: Float64Array,
+        entry_productions: Float64Array,
+        pull_starts: Uint32Array,
+        pull_lens: Uint32Array,
+        pull_sizes: Uint32Array,
+        pull_parts: Float64Array,
+        mut out_f64: Float64Array,
+        mut out_kill_mix_f64: Float64Array,
+    ) -> Result<i32> {
+        let n_entries = entry_self_ids.len();
+        if entry_counts.len() < n_entries
+            || entry_productions.len() < n_entries
+            || pull_starts.len() < n_entries
+            || pull_lens.len() < n_entries
+        {
+            return Err(Error::from_reason("spot entry buffer length mismatch"));
+        }
+        if pull_parts.len() < pull_sizes.len() {
+            return Err(Error::from_reason("pull_parts shorter than pull_sizes"));
+        }
+        if out_f64.len() < 15 {
+            return Err(Error::from_reason("out_f64 must have length >= 15"));
+        }
+        let Some(kit) = self.kits.get(&kit_id) else {
+            return Err(Error::from_reason("unregistered bot kit_id"));
+        };
+        let Some(res) = l2_spot_eval_core::eval_spot_combat_in_process(
+            &mut self.cache,
+            &npc_cat.inner,
+            &mut profiles.inner,
+            kit_id,
+            kit,
+            bot_level.min(u16::MAX as u32) as u16,
+            shot_mode.min(u8::MAX as u32) as u8,
+            &self.mobs,
+            density,
+            spawn_area,
+            &entry_self_ids,
+            &entry_counts[..n_entries],
+            &entry_productions[..n_entries],
+            &pull_starts[..n_entries],
+            &pull_lens[..n_entries],
+            &pull_sizes,
+            &pull_parts[..pull_sizes.len()],
+        ) else {
+            return Ok(0);
+        };
+        let need_mix = res.kill_mix.len().saturating_mul(2);
+        if out_kill_mix_f64.len() < need_mix {
+            out_f64[0] = need_mix as f64;
+            return Ok(-1);
+        }
+        out_f64[0] = res.kills;
+        out_f64[1] = res.exp_per_kill;
+        out_f64[2] = res.sp_per_kill;
+        out_f64[3] = res.deaths_per_kill;
+        out_f64[4] = res.shots_per_kill;
+        out_f64[5] = res.potions_per_kill;
+        out_f64[6] = res.fight_s;
+        out_f64[7] = res.rest_s;
+        out_f64[8] = res.taken_per_kill;
+        out_f64[9] = res.spell_taken_per_kill;
+        out_f64[10] = res.hp_lost_per_kill;
+        out_f64[11] = res.mp_lost_per_kill;
+        out_f64[12] = res.cap;
+        out_f64[13] = res.busy_share;
+        out_f64[14] = res.production;
+        for (i, &(sid, share)) in res.kill_mix.iter().enumerate() {
+            out_kill_mix_f64[i * 2] = sid as f64;
+            out_kill_mix_f64[i * 2 + 1] = share;
+        }
+        Ok(res.kill_mix.len() as i32)
     }
 
     #[napi]
@@ -3444,6 +3643,7 @@ impl NativeSpotEvalEngine {
                     spell_taken_per_kill: f[6],
                     hp_lost_per_kill: f[7],
                     mp_lost_per_kill: f[8],
+                    combat_mp_surplus_per_kill: 0.0,
                     shots_per_kill: f[9],
                     potions_per_kill: f[10],
                     exp_per_hour: f[11],
@@ -4676,5 +4876,5 @@ pub fn hot_world_assign_lod_tier(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    14
+    16
 }

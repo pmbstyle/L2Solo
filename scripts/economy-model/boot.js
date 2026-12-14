@@ -83,7 +83,7 @@ function sourcesHash(files, { normalizeLineEndings = false } = {}) {
 function dataStamp(files) {
     return {
         fingerprint: sourcesHash(files, { normalizeLineEndings: true }).slice(0, 12),
-        spotTable: sourcesHash(['data/Bots/spot-table.json']),
+        spotTable: sourcesHash(['data/Bots/spot-reward-npcs.json']),
         sources: sourcesHash(files)
     };
 }

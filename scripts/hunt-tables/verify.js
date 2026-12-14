@@ -170,38 +170,31 @@ function spotHour(bot, spotRow, tables, corrections, cap) {
 }
 
 function spotTableCheck() {
-    const spotTable = JSON.parse(fs.readFileSync(`${C.root}/data/Bots/spot-table.json`, 'utf8'));
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
     const tables = { mobs: C.readTable('mobs'), spots: C.readTable('spots'), gear: C.readTable('gear'), rotation: C.readTable('rotation') };
     const corrections = C.readTable('corrections').corrections;
     const items = K.itemRows(tables.gear);
     const spotsById = new Map(tables.spots.spots.map(row => [row[0], row]));
-    const dpsKey = spotTable.header.inputs.roleLines?.dps || 'dps';
-    // A spot's rows: one per role and shots state, shots fastest (the table's own stride).
-    const roleIndex = spotTable.roles.indexOf(dpsKey), shotIndex = spotTable.shots.indexOf(1), stride = spotTable.shots.length;
-    const kph = spotTable.rowFields.indexOf('kph'), expField = spotTable.rowFields.indexOf('exp'), deathsField = spotTable.rowFields.indexOf('deaths'),
-        refGap = spotTable.rowFields.indexOf('refGap'), capField = spotTable.rowFields.indexOf('cap');
     const out = [];
     // Spots of bands 25, 35, 45, 55 with the dps role huntable, a fixed pick.
     for (const want of [24, 34, 44, 54]) {
-        const index = spotTable.spots.findIndex((spot, i) => spot[1] === want && spotTable.rows[i][roleIndex * stride + shotIndex]
-            && spotsById.has(spot[0]));
-        if (index < 0) continue;
-        const spot = spotTable.spots[index];
-        const row = spotTable.rows[index][roleIndex * stride + shotIndex];
-        const level = spot[1] + row[refGap];
-        const classId = spotTable.header.inputs.roleClasses[dpsKey][level < 20 ? 0 : level < 40 ? 1 : 2];
+        const level = want + 6;
+        const spotId = Table.spotIds().find(id => Table.spotLevel(id) === want && spotsById.has(id) && Table.value(id, 'dps', level, true));
+        if (!spotId) continue;
+        const val = Table.value(spotId, 'dps', level, true);
+        const cyc = Table.cycle(spotId, 'dps', level, true);
+        const classId = Table.roleClass('dps', level);
         const rot = M.rotationOf(tables.rotation, classId, level);
         const kit = { classId, level, rot, shots: true, profile: M.profileOf(HuntCycle.referenceState(classId, level)) };
         const gearClass = C.rowOfKey(tables.gear.classes, classId);
         const live = K.gearOptions(gearClass, level).filter(([name]) => name !== 'kit');
-        // A per-mob table carries each row's cap; an older one the spot's fights.
-        const cap = capField >= 0 ? row[capField] : spot[3];
-        const result = { spot: spot[0], spotLevel: spot[1], botLevel: level, classId,
-            spotTable: { kph: row[kph], expPerKill: row[expField], deathsPerKill: row[deathsField] },
-            formulaKit: spotHour(kit, spotsById.get(spot[0]), tables, corrections, cap) };
+        const cap = cyc?.cap || 0;
+        const result = { spot: spotId, spotLevel: want, botLevel: level, classId,
+            spotTable: { kph: val.kills, expPerKill: val.kills > 0 ? val.exp / val.kills : 0, deathsPerKill: cyc?.deaths || 0 },
+            formulaKit: spotHour(kit, spotsById.get(spotId), tables, corrections, cap) };
         for (const [name, ids] of live) {
             const profile = M.profileOf(M.kitState(classId, level, K.wearList(ids, items)));
-            result[`formula ${name}`] = spotHour({ ...kit, profile }, spotsById.get(spot[0]), tables, corrections, cap);
+            result[`formula ${name}`] = spotHour({ ...kit, profile }, spotsById.get(spotId), tables, corrections, cap);
         }
         out.push(result);
     }

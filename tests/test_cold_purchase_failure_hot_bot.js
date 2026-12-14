@@ -57,10 +57,10 @@ const fixtureDatabaseMethods = { ...fixtureDatabase };
 
         const bot = (characterId, extra = {}) => ({
             // A purse that pays the 1000 Adena sword above its reserve: the trades below are committed or refused by the store.
-            characterId, accountName: `bot${characterId}`, name: `Buyer${characterId}`, level: 40, adena: 100000,
+            characterId, accountName: `bot${characterId}`, name: `Buyer${characterId}`, level: 40, adena: 200000,
             phase: 'cold', activity: 'shopping', currentRegion: 'Giran',
             inventory: {
-                57: { selfId: 57, name: 'Adena', amount: 100000 },
+                57: { selfId: 57, name: 'Adena', amount: 200000 },
                 1: { selfId: 1, name: 'Short Sword', amount: 1, equipped: true, slot: 7, rank: 'none', kind: 'Weapon.Sword' }
             },
             stats: {
@@ -75,7 +75,7 @@ const fixtureDatabaseMethods = { ...fixtureDatabase };
             plan: { expectedBenefit: 'market_search_for_weapon', marketTown: 'Giran' } };
         const afkOffer = { selfId: 2, itemName: 'Long Sword', price: 1000, sourceType: 'afk_player_store', store: { id: 5, ownerId: 9001 } };
 
-        async function run() {
+        const run = async () => {
             Database.execute = () => Promise.resolve([]);
             Database.updateCharacterLocation = async () => {};
             Database.updateCharacterProgress = async () => {};

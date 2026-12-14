@@ -3,7 +3,6 @@
 'use strict';
 const assert = require('node:assert/strict');
 const Packet = require('../src/GameServer/Bot/Economy/StatsPacket');
-const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 require('./helpers/databaseIsolation');
 require('../src/Global');
 const Generation = require('../src/GameServer/Bot/Population/RecomputeGeneration');
@@ -11,17 +10,12 @@ const Generation = require('../src/GameServer/Bot/Population/RecomputeGeneration
 async function run() {
     const Data = invoke('GameServer/DataCache'); Data.init();
     const Economy = invoke('GameServer/Bot/Economy/EconomyContext');
-    // A review's stock is two items, shots and potions, whatever potion use a table
-    // rebuild measures (bots that rest drink none): the canonical table with its fighters
-    // drinking a bottle every twenty kills. Shots stand second when a review rolls the
-    // potions first, and gear follows both.
+    // A review's stock is two items, shots and potions, whatever potion use a live
+    // evaluation measures (bots that rest drink none): the canonical spots with
+    // fighters drinking a bottle every twenty kills. Shots stand second when a
+    // review rolls the potions first, and gear follows both.
     const Table = invoke('GameServer/Bot/AI/SpotValueTable');
-    const canonical = JSON.parse(fs.readFileSync(Table.DEFAULT_FILE, 'utf8')), potions = canonical.rowFields.indexOf('potions');
-    const tableDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agenda-')), tableFile = path.join(tableDir, 'potion-table.json');
-    process.on('exit', () => fs.rmSync(tableDir, { recursive: true, force: true }));
-    fs.writeFileSync(tableFile, JSON.stringify({ ...canonical,
-        rows: canonical.rows.map(rows => rows.map(row => row && row.map((value, at) => at === potions ? .05 : value))) }));
-    Table.useFile(tableFile);
+    Table.setTestOverrides({ potionsPerKill: .05 });
     const Config = invoke('GameServer/Bot/Population/PopulationConfig');
     invoke('GameServer/Bot/Economy/PersonalWarehouseIndex').useRowSource(() => null, () => true);
     Generation.configure({ code: '1'.repeat(40), config: '2'.repeat(64) });
@@ -245,13 +239,14 @@ async function run() {
         const { plan, state } = review();
         const tier = key => plan.network.queue.find(wish => wish.key.startsWith(key))?.progressionPriority;
         assert(tier('stock:') > 0 && tier('stock:') === tier('power:'), 'fixture: stock and gear in one tier');
-        let current = state, step = plan;
-        while (step.network.agenda?.length) {
+        let current = state, step = plan, steps = 0;
+        while ((step.network.agenda?.length || step.network.activity?.wanted > step.network.activity?.amount) && ++steps < 20) {
             const after = bought(current, step.network.activity);
             step = Economy.forState(after, later());
             current = { ...after, stats: { ...after.stats, ...step.statsPacket } };
             assert.equal(step.statsPacket.wishSections.at, T, 'one review');
         }
+        assert(steps < 20, 'agenda completes within bounded partial fills');
         const end = Economy.forState(bought(current, step.network.activity), later());
         assert.equal(end.statsPacket.wishSections.at, T + 1000, 'the end of the agenda is a review');
     }

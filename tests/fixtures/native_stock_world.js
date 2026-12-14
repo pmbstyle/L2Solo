@@ -23,21 +23,11 @@ module.exports = function nativeStockWorld() {
     const POTIONS_PER_KILL = .05;
     function usePotionSpot(spotId = '-10_30') {
         const table = invoke('GameServer/Bot/AI/SpotValueTable');
-        const canonical = JSON.parse(fs.readFileSync(table.DEFAULT_FILE, 'utf8'));
-        const index = canonical.spots.findIndex(row => row[0] === spotId);
-        assert(index >= 0, 'the potion case uses an authored canonical spot');
+        assert(table.spotIds().includes(spotId), 'the potion case uses an authored canonical spot');
         const before = [false, true].map(shots => table.value(spotId, 'dps', 30, shots));
-        const file = taskPath.join(directory, 'one-spot.json');
-        const potions = canonical.rowFields.indexOf('potions');
-        const rows = canonical.rows[index].map(row => row && row.map((value, at) => at === potions ? POTIONS_PER_KILL : value));
         // A unit world with one available spot, not a knowledge filter. Every
-        // curve, field and value but the potion use is retained; the spot and row share index 0.
-        fs.writeFileSync(file, JSON.stringify({ ...canonical, spots: [canonical.spots[index]], rows: [rows] }));
-        const subset = JSON.parse(fs.readFileSync(file, 'utf8'));
-        assert.deepEqual(subset.spots, [canonical.spots[index]]);
-        for (const key of ['header', 'roles', 'shots', 'gaps', 'rowFields', 'curveFields', 'curves'])
-            assert.deepEqual(subset[key], canonical[key], `the canonical ${key} is unchanged`);
-        table.useFile(file);
+        // native combat/reward value but the potion use is retained.
+        table.setTestOverrides({ onlySpots: [spotId], potionsPerKill: POTIONS_PER_KILL });
         sourceActive = true;
         invoke('GameServer/Bot/Economy/EconomyContext').reset();
         for (const [at, shots] of [false, true].entries()) {

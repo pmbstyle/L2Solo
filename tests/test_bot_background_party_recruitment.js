@@ -68,10 +68,11 @@ async function run() {
     // mix and center are borrowed from canonical data, never invented combat.
     // T43 table: '0_13' (level 18, NPCs 44/36 as the gone level-19 '-1_10', plus 466).
     const NATIVE_SPOT = '0_13';
+    const Table = invoke('GameServer/Bot/AI/SpotValueTable');
     const source = require('../data/Bots/spot-reward-npcs.json').rows.find(row => row[0] === NATIVE_SPOT);
-    const cell = require('../data/Bots/spot-table.json').spots.find(row => row[0] === NATIVE_SPOT);
-    assert(source && cell);
-    const camp = { id: NATIVE_SPOT, avgLevel: cell[1], density: cell[2],
+    const spotLevel = Table.spotLevel(NATIVE_SPOT);
+    assert(source && spotLevel > 0);
+    const camp = { id: NATIVE_SPOT, avgLevel: spotLevel, density: source[1].reduce((sum, [, count]) => sum + count, 0),
         npcEntries: source[1].map(([selfId, count]) => ({ selfId, count })),
         npcSelfIds: source[1].map(([selfId]) => selfId), tags: [], tagsAuthoritative: true };
     camp.center = source[1].flatMap(([selfId]) => invoke('GameServer/Knowledge/SpawnCatalog').spawnsForNpc(selfId)

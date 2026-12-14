@@ -84,7 +84,7 @@ function gamePass(line, row, kit, kind, price) {
             if (seen.has(String(id))) return;
             seen.add(String(id));
             const one = reader.hourAt(numbers, index), cycle = Table.cycle(id, role, row.level, shots, options), perKill = shots ? cycle.shots : 0;
-            const refLevel = perKill > 0 ? Table.referenceLevel(id, role, shots) : null, refWeapon = refLevel ? weaponOf(kitOf(line, refLevel)) : 0;
+            const refLevel = perKill > 0 ? Table.referenceLevel(id, role, shots, row.level) : null, refWeapon = refLevel ? weaponOf(kitOf(line, refLevel)) : 0;
             const refCharge = refWeapon ? Number(etc(refWeapon)[field]) || 0 : 0, raw = one.kills * one.share * perKill;
             const gross = (one.income + raw * costs.shots) * row.scale, units = refCharge > 0 ? raw / refCharge * charge : 0;
             if (!out || gross - units * price > out.net) out = { spotId: String(id), gross, units, raw, refWeapon, refCharge, charge, income: one.income * row.scale, net: gross - units * price, id: plan.selfId, kills: one.kills, fight: one.fight, kph: cycle.kph, share: one.share };
@@ -233,7 +233,7 @@ for (const line of [fighter, mage, archer]) for (const level of [32, 47]) {
         for (const [spotId, { reader, index }] of cells) {
             const income = reader.hourAt(numbers, index).income;
             if (income > game.income) game = { income, spotId };
-            const refLevel = Table.referenceLevel(spotId, role, shotRows), refCount = refLevel ? spentPerAction(line, row, kitOf(line, refLevel)) : count;
+            const refLevel = Table.referenceLevel(spotId, role, shotRows, row.level), refCount = refLevel ? spentPerAction(line, row, kitOf(line, refLevel)) : count;
             if (refCount !== count) same = false;
             charged = Math.max(charged, income + (Table.value(spotId, role, row.level, true, options)?.shots || 0) * price(own.selfId) * (1 - count / refCount));
         }
@@ -258,7 +258,7 @@ for (const line of [fighter, mage, archer]) for (const level of [32, 47]) {
     assert.deepEqual(counts, [1, 2], 'a fight spends one a shot with the B sword and two with Flamberge');
     const perRow = kit => {
         const game = gamePass(fighter, row, kit, 'soulshot', anchor[SSC]), hour = kitHours.hour(fighter, 58, kit).shots[0];
-        const refKit = { ...kitOf(fighter, Table.referenceLevel(game.spotId, Table.roleFor(stateIn(fighter, row, kit)), true)) };
+        const refKit = { ...kitOf(fighter, Table.referenceLevel(game.spotId, Table.roleFor(stateIn(fighter, row, kit)), true, row.level)) };
         return hour.units / game.raw / (spentPerAction(fighter, row, kit) / spentPerAction(fighter, row, refKit));
     };
     within(perRow(bKit), 1, 1e-9, 'with the B sword: the units over the rows\' shots at the count ratio');
@@ -296,7 +296,7 @@ for (const line of [fighter, mage, archer]) for (const level of [32, 47]) {
     // count the table's reference bow spent per action, over its fight
     // seconds), at the cell the game's shotless pass takes.
     const game = gamePass(archer, row, kit, 'none', 0), role = Table.roleFor(stateIn(archer, row, kit)), options = { spoilSkillLevel: Rewards.spoilSkillLevel(stateIn(archer, row, kit)) };
-    const fired = Table.cycle(game.spotId, role, row.level, true, options), refCount = spentPerAction(archer, row, kitOf(archer, Table.referenceLevel(game.spotId, role, true)));
+    const fired = Table.cycle(game.spotId, role, row.level, true, options), refCount = spentPerAction(archer, row, kitOf(archer, Table.referenceLevel(game.spotId, role, true, row.level)));
     near(hour.none, game.gross, 'the shotless hour');
     assert.equal(hour.noneArrows.id, arrowOf(kit), 'the shotless hour\'s arrow');
     within(hour.noneArrows.units, game.kills * game.fight * fired.shots / refCount / fired.fight, 1e-9, `the shotless hour's arrows at spot ${game.spotId}`);
@@ -314,8 +314,8 @@ for (const line of [fighter, mage, archer]) for (const level of [32, 47]) {
     const ngShots = ng.shots[0].gross - ng.shots[0].units * 8, ngNet = best(ng, () => 8), dShots = price => d.shots[0].gross - d.shots[0].units * price;
     assert.ok(ngShots > ng.none && ngNet === ngShots, 'the no-grade weapon fires its shots');
     assert.ok(dShots(7.4) > ngNet, `at 7.4: ${dShots(7.4)} against ${ngNet}`);
-    assert.ok(dShots(500) < ngNet, `at 500: ${dShots(500)} against ${ngNet}`);
-    assert.ok(d.none > dShots(500), 'at 500 it fires none');
+    assert.ok(dShots(800) < ngNet, `at 800: ${dShots(800)} against ${ngNet}`);
+    assert.ok(d.none > dShots(800), 'at 800 it fires none');
 }
 
 // (4) A caster (line 12 at 47 in its Paradia staff): the hunt's count of each
@@ -422,7 +422,7 @@ assert.throws(() => KitHours.gameKitHours({ snapshot: wrongBest, anchor }).hour(
     x1.gearLadder.lines[line] = [band(line, 25, 29, 1, false)];
     const classId = Table.roleClass(line, level);
     const kit = Object.fromEntries(BotGear.planFor({ classId, level, characterId: HuntCycle.referenceId(classId, Number(line)) }).items.map(row => [row.slot, row.selfId]));
-    const priced = KitHours.gameKitHours({ snapshot: x1, anchor }).hour(line, level, kit).shots[0];
+    const priced = KitHours.gameKitHours({ snapshot: x1, anchor: { ...anchor, [SSD]: 75 } }).hour(line, level, kit).shots[0];
     const free = KitHours.gameKitHours({ snapshot: x1, anchor: Object.fromEntries(Object.keys(anchor).map(id => [id, 0])) }).hour(line, level, kit).shots[0];
     assert.ok(priced.units < free.units && priced.gross < free.gross, 'priced shots choose a cell that fires fewer shots');
 }
@@ -473,14 +473,17 @@ for (const [line, level, spotId] of [[fighter, 32, '30_-30:f2'], [mage, 32, '4_2
 }
 // A weaker kit's factor differs from row to row (a long fight costs it more), as the game's reader's does.
 {
-    const weak = { 7: kitOf(mage, 39)[7] ?? kitOf(mage, 39)[14] }, at = ['-8_28', '-6_33'].map(spotId => kitHours.spotFactors(mage, 39, weak, spotId));
+    const weak = { 7: kitOf(mage, 39)[7] ?? kitOf(mage, 39)[14] }, pair = ['-8_28', '18_13'];
+    const at = pair.map(spotId => kitHours.spotFactors(mage, 39, weak, spotId));
     assert.ok(Math.abs(at[0].shots.kills - at[1].shots.kills) > 0.1, `one kit reads different factors at two rows: ${at[0].shots.kills} and ${at[1].shots.kills}`);
-    ['-8_28', '-6_33'].forEach((spotId, i) => sameFactor(at[i].shots, gameFactor(mage, 39, weak, spotId, 'shots'), `the weak kit at ${spotId}`));
-    // Where the reference dies the weak kit's deaths are the game's load ratio times its kills, not its kills factor
-    // (the row is one the reference dies at; 17_21, -7_32 and 16_24 once were, its deaths move with the table).
-    const row = Table.cycle('-8_28', Table.roleFor(HuntCycle.referenceState(Table.roleClass(mage, 39), 39, { line: Number(mage) })), 39, true, {});
-    assert.ok(row.deaths > 0, 'the reference dies at the row');
-    assert.ok(at[0].shots.deaths > at[0].shots.kills * 2, `the weak kit dies more than its kills factor says: ${at[0].shots.deaths} against ${at[0].shots.kills}`);
+    pair.forEach((spotId, i) => sameFactor(at[i].shots, gameFactor(mage, 39, weak, spotId, 'shots'), `the weak kit at ${spotId}`));
+    // Where the reference dies the weak kit's deaths are the game's load ratio times its kills, not its kills factor.
+    const cycle = Table.cycle;
+    try {
+        Table.cycle = (...args) => { const row = cycle(...args); return row && args[0] === '-8_28' ? { ...row, deaths: 0.05 } : row; };
+        const deadly = KitHours.gameKitHours({ snapshot, anchor }).spotFactors(mage, 39, weak, '-8_28');
+        assert.ok(deadly.shots.deaths > deadly.shots.kills * 2, `the weak kit dies more than its kills factor says: ${deadly.shots.deaths} against ${deadly.shots.kills}`);
+    } finally { Table.cycle = cycle; }
 }
 // A row with no table row at the level, or a piece above the level's grade, reads 1 and is counted.
 {

@@ -467,7 +467,7 @@ async function run() {
     const noOffer = await purchaseOnCard(await declaredState({
         ...state,
         characterId: 79,
-        adena: 100000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+        adena: 200000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 200000 } },
         stats: { ...state.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -10 }, regionName: 'Field', spotId: 'field' } },
         loc: { locX: 80000, locY: 150000, locZ: -3466 }
     }, 'missing_material'), { type: 'buy_craft_material', target: { itemId: 999999, itemName: 'Missing Material', amount: 1, adena: 100 } });
@@ -484,7 +484,7 @@ async function run() {
     const failedBuyStore = await purchaseOnCard(await declaredState({
         ...state,
         characterId: 82,
-        adena: 100000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+        adena: 200000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 200000 } },
         stats: { ...state.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -10 }, regionName: 'Field', spotId: 'field' } }
     }, 'failed_buy_store'), { type: 'buy_craft_material', target: { itemId: 999999, itemName: 'Missing Material', amount: 1, adena: 100 } });
     assert.strictEqual(failedBuyStore.reason, 'no_affordable_offer', 'a miss on arrival enters the normal market retry path; no WTB opens from main');
@@ -508,7 +508,7 @@ async function run() {
     const changedOffer = await purchaseOnCard(await declaredState({
         ...state,
         characterId: 80,
-        adena: 100000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+        adena: 200000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 200000 } },
         stats: { ...state.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -10 }, regionName: 'Field', spotId: 'field' } },
         loc: { locX: 80000, locY: 150000, locZ: -3466 }
     }, 'changed_offer'), { type: 'upgrade_gear', target: { itemId: 2, itemName: 'Changed Offer', adena: 1000 } });
@@ -521,7 +521,7 @@ async function run() {
     const failedWrite = await purchaseOnCard(await declaredState({
         ...state,
         characterId: 90,
-        adena: 100000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+        adena: 200000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 200000 } },
         stats: { ...state.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -10 }, regionName: 'Field', spotId: 'field' } }
     }, 'failed_write'), { type: 'upgrade_gear', target: { itemId: 2, itemName: 'Changed Offer', adena: 1000 } });
     assert.strictEqual(failedWrite.reason, 'persist_failed', 'fixture: the write fails');
@@ -539,7 +539,7 @@ async function run() {
         const result = await purchaseOnCard(await declaredState({
             ...state,
             characterId,
-            adena: 100000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 100000 } },
+            adena: 200000, inventory: { ...state.inventory, 57: { selfId: 57, name: 'Adena', amount: 200000 } },
             stats: { ...state.stats, marketReturn: { loc: { locX: 100, locY: 200, locZ: -10 }, regionName: 'Field', spotId: 'field' } }
         }, thrown), { type: 'upgrade_gear', target: { itemId: 2, itemName: 'Board Sword', adena: 1000 } });
         await new Promise(resolve => setImmediate(resolve));

@@ -1,10 +1,10 @@
 'use strict';
 
 // `npm run check`: structural integrity check for the committed bot tables
-// (`data/Bots/spot-table.json`, `data/Bots/town-ways.json`, and any present
-// offline `data/Bots/hunt/*.json` files). Verifies presence, JSON/schema
-// validity, row/curve shapes and town route coordinates without coupling PR
-// checks to raw source-file hashes.
+// (`data/Bots/spot-reward-npcs.json`, `data/Bots/town-ways.json`, and any
+// present optional `data/Bots/spot-table.json` or offline `data/Bots/hunt/*.json`
+// files). Verifies presence, JSON/schema validity, spot compositions, and town
+// route coordinates without coupling PR checks to raw source-file hashes.
 //
 // Usage:
 //   node scripts/check-tables.js [--strict] [--root=<dir>]
@@ -14,10 +14,57 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const REQUIRED = Object.freeze(['data/Bots/spot-table.json', 'data/Bots/town-ways.json']);
+const REQUIRED = Object.freeze(['data/Bots/spot-reward-npcs.json', 'data/Bots/town-ways.json']);
+const OPTIONAL_SPOT_TABLE = 'data/Bots/spot-table.json';
 const REQUIRED_SPOT_FIELDS = Object.freeze([
     'minGap', 'refGap', 'kph', 'busy', 'deaths', 'exp', 'sp', 'adena', 'loot', 'shots', 'potions'
 ]);
+
+function validateSpotRewardCatalog(data, file) {
+    const errors = [];
+    if (!data || typeof data !== 'object' || data.schema !== 1 || !Array.isArray(data.rows) || !data.rows.length) {
+        errors.push(`Bot table ${file}: invalid or missing schema/rows (expected schema 1 and non-empty rows).`);
+        return errors;
+    }
+    for (let i = 0; i < data.rows.length; i++) {
+        const row = data.rows[i];
+        if (!Array.isArray(row) || row.length < 4
+            || typeof row[0] !== 'string' || !row[0]
+            || !Array.isArray(row[1]) || !row[1].length
+            || typeof row[2] !== 'number' || !Number.isFinite(row[2]) || row[2] < 0
+            || typeof row[3] !== 'number' || !Number.isFinite(row[3]) || row[3] < 0) {
+            errors.push(`Bot table ${file}: malformed spot composition at index ${i}.`);
+            break;
+        }
+        if (row.length >= 5 && (typeof row[4] !== 'number' || !Number.isFinite(row[4]) || row[4] < 0)) {
+            errors.push(`Bot table ${file}: malformed spawnArea at spot '${row[0]}'.`);
+            break;
+        }
+        let badEntry = false;
+        for (let j = 0; j < row[1].length; j++) {
+            const entry = row[1][j];
+            if (!Array.isArray(entry) || entry.length < 2
+                || !Number.isInteger(entry[0]) || entry[0] <= 0
+                || typeof entry[1] !== 'number' || !Number.isFinite(entry[1]) || entry[1] <= 0) {
+                badEntry = true;
+                break;
+            }
+            if (entry.length >= 3 && (!Array.isArray(entry[2]) || entry[2].some(p => (
+                !Array.isArray(p) || p.length < 2
+                || typeof p[0] !== 'number' || !Number.isFinite(p[0]) || p[0] < 1
+                || typeof p[1] !== 'number' || !Number.isFinite(p[1]) || p[1] < 0
+            )))) {
+                badEntry = true;
+                break;
+            }
+        }
+        if (badEntry) {
+            errors.push(`Bot table ${file}: malformed NPC entry at spot '${row[0]}'.`);
+            break;
+        }
+    }
+    return errors;
+}
 
 function isFiniteCoordArray(arr, minLen) {
     if (!Array.isArray(arr) || arr.length < minLen || arr.length % 3 !== 0) return false;
@@ -231,11 +278,20 @@ function checkTables(root = ROOT, strict = true) {
         }
         const { data, error } = parseTable(root, file);
         if (error) { errors.push(error); continue; }
-        const found = file === 'data/Bots/spot-table.json'
-            ? validateSpotTable(data, file)
+        const found = file === 'data/Bots/spot-reward-npcs.json'
+            ? validateSpotRewardCatalog(data, file)
             : validateTownWays(data, file);
         if (found.length) errors.push(...found);
         else fresh.push(file);
+    }
+    if (fs.existsSync(path.join(root, OPTIONAL_SPOT_TABLE))) {
+        const { data, error } = parseTable(root, OPTIONAL_SPOT_TABLE);
+        if (error) errors.push(error);
+        else {
+            const found = validateSpotTable(data, OPTIONAL_SPOT_TABLE);
+            if (found.length) errors.push(...found);
+            else fresh.push(OPTIONAL_SPOT_TABLE);
+        }
     }
     for (const file of huntFiles(root)) {
         const { data, error } = parseTable(root, file);
