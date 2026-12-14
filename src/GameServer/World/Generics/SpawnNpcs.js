@@ -285,16 +285,22 @@ function clearQuestSpawn(npc) {
 }
 
 function despawnQuestNpc(world, npc, sourceSession = null) {
-    if (!world?.npc?.spawns || !npc) return false;
+    const spawns = world?.npc?.spawns;
+    if (!spawns || !npc) return false;
     const objectId = npc.fetchId?.();
-    if (!world.npc.spawns.some((entry) => entry.fetchId?.() === objectId)) return false;
+    // Dynamic quest and siege spawns are appended after static world spawns, so
+    // scanning backward avoids traversing 33k+ static entries while preserving order.
+    let index = spawns.lastIndexOf(npc);
+    if (index < 0 && !spawns.some((entry) => entry.fetchId?.() === objectId)) return false;
 
     clearQuestSpawn(npc);
     npc.destructor?.(sourceSession || { dataSendToMeAndOthers: () => {}, dataSendToMe: () => {} });
     NpcVisibility.deleteKnownNpc(world, sourceSession, objectId);
     world.removeNpcFromGrid(npc);
-    const index = world.npc.spawns.indexOf(npc);
-    if (index >= 0) world.npc.spawns.splice(index, 1);
+    if (index >= 0 && spawns[index] !== npc) {
+        index = spawns.lastIndexOf(npc);
+    }
+    if (index >= 0) spawns.splice(index, 1);
     return true;
 }
 

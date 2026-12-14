@@ -796,11 +796,99 @@ function* findPathSteps(target, startX, startY, startZ, endX, endY, endZ, maxNod
     }
 }
 
+const nearbyParamsF64 = new Float64Array(5);
+
+function collectZoneAreas(zone, out) {
+    if (!zone) return;
+    if (Array.isArray(zone.areas)) {
+        for (const area of zone.areas) collectZoneAreas(area, out);
+        return;
+    }
+    const bounds = zone.bounds || zone;
+    if (!Array.isArray(bounds) || bounds.length < 6) return;
+    const points = Array.isArray(zone.points) ? zone.points : [];
+    out.push(
+        Number(bounds[0]), Number(bounds[1]), Number(bounds[2]),
+        Number(bounds[3]), Number(bounds[4]), Number(bounds[5]),
+        points.length
+    );
+    for (const pt of points) {
+        out.push(Number(pt[0]), Number(pt[1]));
+    }
+}
+
+function findNearbyFieldPosts(target, center, field, step, maxRadius = 448, maxVisited = 16384) {
+    if (!center || !field) return [];
+    const cx = Number(center.locX), cy = Number(center.locY), cz = Number(center.locZ);
+    const s = Number(step), r = Number(maxRadius);
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)
+        || !Number.isFinite(s) || s <= 0 || !Number.isFinite(r) || r < 0) {
+        return [];
+    }
+    const areaNums = [];
+    collectZoneAreas(field, areaNums);
+    if (!areaNums.length) return [];
+
+    const w = ensureWorld();
+    if (evalBusy) {
+        throw new Error('GeodataEngineNative: re-entrant findNearbyFieldPosts call');
+    }
+    evalBusy = true;
+    try {
+        ensureSyncedObstacles(w, target);
+        syncTrackedRegions(w, target);
+        const gardenClosed = readBarrierMasks();
+        nearbyParamsF64[0] = cx;
+        nearbyParamsF64[1] = cy;
+        nearbyParamsF64[2] = cz;
+        nearbyParamsF64[3] = s;
+        nearbyParamsF64[4] = r;
+        const areasF64 = Float64Array.from(areaNums);
+        const cap = Math.max(0, Math.min(16384, Math.trunc(Number(maxVisited) || 16384)));
+
+        for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
+            const rc = w.findNearbyFieldPosts(
+                nearbyParamsF64,
+                areasF64,
+                gardenClosed,
+                siegeMaskScratch,
+                cap,
+                pathOutPoints,
+                pathOutMeta
+            );
+            if (rc === -2) {
+                registerRegionOnDemand(w, target, pathOutMeta[0], pathOutMeta[1]);
+                continue;
+            }
+            let count = rc;
+            let buf = pathOutPoints;
+            if (rc === -1) {
+                count = pathOutMeta[0];
+                buf = new Float64Array(count * 3);
+                const drained = w.drainPendingPath(buf);
+                if (drained < 0) return [];
+                count = drained;
+            }
+            if (count <= 0) return [];
+            const posts = new Array(count);
+            for (let i = 0; i < count; i++) {
+                const o = i * 3;
+                posts[i] = { locX: buf[o], locY: buf[o + 1], locZ: buf[o + 2] };
+            }
+            return posts;
+        }
+        throw new RangeError(`GeodataEngineNative: findNearbyFieldPosts exceeded ${MAX_REGION_RETRIES} region loads`);
+    } finally {
+        evalBusy = false;
+    }
+}
+
 module.exports = {
     loadNativeAddon,
     walkStraight,
     hasLineOfSight,
     findPath,
     findPathSteps,
+    findNearbyFieldPosts,
     reset
 };

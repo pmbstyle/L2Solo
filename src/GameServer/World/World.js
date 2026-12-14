@@ -1114,17 +1114,49 @@ const World = {
         const raidIndexed = RaidEntityIndex.add(this, npc);
         if (!npc.fetchLocX || !npc.fetchLocY) return raidIndexed;
         if (!(this.npc.gridKeys instanceof WeakMap)) this.npc.gridKeys = new WeakMap();
-        const key = this.npcGridKey(npc);
+        if (!(this.npc.gridCodes instanceof WeakMap)) this.npc.gridCodes = new WeakMap();
+        if (this.npc.gridMirror !== this.npc.grid) {
+            this.npc.gridByCode = new Map();
+            this.npc.gridMirror = this.npc.grid;
+            for (const [existingKey, existingSector] of Object.entries(this.npc.grid)) {
+                const sep = existingKey.indexOf('_');
+                if (sep <= 0) continue;
+                const egx = Number(existingKey.slice(0, sep));
+                const egy = Number(existingKey.slice(sep + 1));
+                if (Number.isInteger(egx) && Number.isInteger(egy) && egx >= -32768 && egx <= 32767 && egy >= -32768 && egy <= 32767) {
+                    this.npc.gridByCode.set((egx + 32768) * 65536 + (egy + 32768), existingSector);
+                }
+            }
+        }
+        const gx = Math.floor(npc.fetchLocX() / NPC_GRID_SIZE);
+        const gy = Math.floor(npc.fetchLocY() / NPC_GRID_SIZE);
+        const key = `${gx}_${gy}`;
+        const code = gx >= -32768 && gx <= 32767 && gy >= -32768 && gy <= 32767
+            ? (gx + 32768) * 65536 + (gy + 32768) : null;
         const previousKey = this.npc.gridKeys.get(npc);
+        const previousCode = this.npc.gridCodes.get(npc);
         if (previousKey && previousKey !== key) {
             const previousSector = this.npc.grid[previousKey];
             const previousIndex = previousSector?.indexOf(npc) ?? -1;
-            if (previousIndex >= 0) previousSector.splice(previousIndex, 1);
-            if (previousSector?.length === 0) delete this.npc.grid[previousKey];
+            if (previousIndex >= 0) {
+                const last = previousSector.pop();
+                if (previousIndex < previousSector.length) previousSector[previousIndex] = last;
+            }
+            if (previousSector?.length === 0) {
+                delete this.npc.grid[previousKey];
+                if (previousCode !== undefined && previousCode !== null) this.npc.gridByCode.delete(previousCode);
+            }
         }
-        const sector = this.npc.grid[key] || (this.npc.grid[key] = []);
+        let sector = this.npc.grid[key];
+        if (!sector) {
+            sector = [];
+            this.npc.grid[key] = sector;
+            if (code !== null) this.npc.gridByCode.set(code, sector);
+        }
         if (!sector.includes(npc)) sector.push(npc);
         this.npc.gridKeys.set(npc, key);
+        if (code !== null) this.npc.gridCodes.set(npc, code);
+        else this.npc.gridCodes.delete(npc);
         return true;
     },
 
@@ -1137,25 +1169,49 @@ const World = {
         // NPCs move after insertion. Remove from the sector where the object
         // was actually indexed rather than deriving a potentially newer key.
         const key = this.npc.gridKeys.get(npc) || this.npcGridKey(npc);
+        const code = this.npc.gridCodes instanceof WeakMap ? this.npc.gridCodes.get(npc) : undefined;
         const sector = this.npc.grid[key];
         if (!sector) {
             this.npc.gridKeys.delete(npc);
+            if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
             return false;
         }
         const index = sector.indexOf(npc);
         if (index < 0) {
             this.npc.gridKeys.delete(npc);
+            if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
             return false;
         }
-        sector.splice(index, 1);
-        if (sector.length === 0) delete this.npc.grid[key];
+        const last = sector.pop();
+        if (index < sector.length) sector[index] = last;
+        if (sector.length === 0) {
+            delete this.npc.grid[key];
+            if (this.npc.gridMirror === this.npc.grid && this.npc.gridByCode instanceof Map) {
+                let deleteCode = code;
+                if (deleteCode === undefined || deleteCode === null) {
+                    const sep = key.indexOf('_');
+                    if (sep > 0) {
+                        const egx = Number(key.slice(0, sep));
+                        const egy = Number(key.slice(sep + 1));
+                        if (Number.isInteger(egx) && Number.isInteger(egy) && egx >= -32768 && egx <= 32767 && egy >= -32768 && egy <= 32767) {
+                            deleteCode = (egx + 32768) * 65536 + (egy + 32768);
+                        }
+                    }
+                }
+                if (deleteCode !== undefined && deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
+            }
+        }
         this.npc.gridKeys.delete(npc);
+        if (this.npc.gridCodes instanceof WeakMap) this.npc.gridCodes.delete(npc);
         return true;
     },
 
     indexSpawnsInGrid() {
         this.npc.grid = {};
         this.npc.gridKeys = new WeakMap();
+        this.npc.gridCodes = new WeakMap();
+        this.npc.gridByCode = new Map();
+        this.npc.gridMirror = this.npc.grid;
         NpcObjectIndex.reset(this);
         RaidEntityIndex.reset(this);
         this.npc.spawns.forEach((npc) => {
@@ -1169,19 +1225,30 @@ const World = {
     // cells is kept at any radius). One pass, no copies: every aggro sweep,
     // visibility refresh and hazard scan runs through it.
     fetchNpcsInRadius(locX, locY, radius) {
+        if (!(radius >= 0) || !Number.isFinite(locX) || !Number.isFinite(locY)) return [];
         const bgx = Math.floor(locX / NPC_GRID_SIZE);
         const bgy = Math.floor(locY / NPC_GRID_SIZE);
+        const radiusSq = radius * radius;
         const npcs = [];
+        const useNumeric = this.npc.gridMirror === this.npc.grid
+            && this.npc.gridByCode instanceof Map
+            && bgx >= -32767 && bgx <= 32766 && bgy >= -32767 && bgy <= 32766;
+        const gridByCode = useNumeric ? this.npc.gridByCode : null;
 
         for (let dx = -1; dx <= 1; dx++) {
+            const gx = bgx + dx;
+            const rowBase = useNumeric ? (gx + 32768) * 65536 : 0;
             for (let dy = -1; dy <= 1; dy++) {
-                const sector = this.npc.grid[`${bgx + dx}_${bgy + dy}`];
+                const gy = bgy + dy;
+                const sector = useNumeric
+                    ? gridByCode.get(rowBase + (gy + 32768))
+                    : this.npc.grid[`${gx}_${gy}`];
                 if (!sector) continue;
                 for (let index = 0; index < sector.length; index++) {
                     const npc = sector[index];
                     const offX = locX - npc.fetchLocX();
                     const offY = locY - npc.fetchLocY();
-                    if (Math.sqrt((offX ** 2) + (offY ** 2)) <= radius) npcs.push(npc);
+                    if ((offX * offX) + (offY * offY) <= radiusSq) npcs.push(npc);
                 }
             }
         }

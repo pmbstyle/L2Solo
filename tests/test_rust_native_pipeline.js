@@ -26,7 +26,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'GearAcquisitionPlannerNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'C4RulesNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'EconomyNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'EconomyNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -634,6 +635,55 @@ function testLiveAdapters() {
     const maxWheel = EconomyNative.createTimingWheel(Number.MAX_SAFE_INTEGER - 5);
     assert.throws(() => maxWheel.schedule(10, 42), /JS safe integer range/);
     assert.equal(maxWheel.pendingCount(), 0);
+
+    // Wave 7A SpatialNative (l2-spatial-core) contracts + negative controls.
+    const SpatialNative = require('../src/GameServer/World/SpatialNative');
+    assert.throws(() => SpatialNative.createSpatialGrid(0), /cell_size/);
+    assert.throws(() => SpatialNative.createSpatialGrid(Number.NaN), /cell_size/);
+    const grid = SpatialNative.createSpatialGrid(6000);
+    assert.equal(grid.upsert(1, 100, 100), true);
+    assert.equal(grid.upsert(2, 400, 100), true);
+    assert.equal(grid.upsert(3, 20000, 20000), true);
+    assert.equal(grid.upsert(4, Number.NaN, 0), false, 'NaN coords must be rejected');
+    assert.equal(grid.len(), 3);
+    assert.deepEqual(Array.from(grid.queryRadius(100, 100, 300)), [1, 2]);
+    assert.deepEqual(Array.from(grid.queryRadius(100, 100, 299.9)), [1]);
+    assert.equal(grid.upsert(3, 150, 100), true);
+    assert.deepEqual(Array.from(grid.queryRadius(100, 100, 100)), [1, 3]);
+    assert.equal(grid.remove(1), true);
+    assert.equal(grid.remove(1), false);
+    assert.deepEqual(Array.from(grid.queryRadius(100, 100, 100)), [3]);
+    grid.clear();
+    assert.equal(grid.len(), 0);
+
+    const adaptive = SpatialNative.createAdaptiveSpatialIndex();
+    assert.equal(adaptive.rebuild(new Uint32Array([10, 20, 30]), new Float64Array([0, 500, 9000]), new Float64Array([0, 0, 0])), 3);
+    assert.equal(adaptive.usesMorton(), false);
+    assert.deepEqual(Array.from(adaptive.queryRadius(0, 0, 500)), [10, 20]);
+    assert.deepEqual(adaptive.queryNearest(200, 0, 1000), [10, 200]);
+    assert.equal(adaptive.queryNearest(200, 0, 100), null);
+    assert.throws(() => adaptive.rebuild(new Uint32Array([1]), new Float64Array([0, 1]), new Float64Array([0])), /identical lengths/);
+
+    const w = 5, h = 3, l = 2;
+    const all2d = SpatialNative.FF_NORTH | SpatialNative.FF_SOUTH | SpatialNative.FF_EAST | SpatialNative.FF_WEST;
+    const nswe = new Uint8Array(w * h * l);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!(x === 2 && y !== 1)) nswe[y * w + x] = all2d;
+    nswe[2 * w + 1] |= SpatialNative.FF_RAMP_UP;
+    nswe[(h + 2) * w + 1] = SpatialNative.FF_EAST | SpatialNative.FF_RAMP_DOWN;
+    nswe[(h + 2) * w + 2] = SpatialNative.FF_EAST | SpatialNative.FF_WEST;
+    nswe[(h + 2) * w + 3] = SpatialNative.FF_WEST | SpatialNative.FF_RAMP_DOWN;
+    nswe[2 * w + 3] |= SpatialNative.FF_RAMP_UP;
+    const ff = SpatialNative.createFlowField25D(w, h, l, nswe);
+    assert.ok(ff.recompute(0, 4, 1) > 0);
+    assert.deepEqual(ff.sample(0, 0, 1), [1, 0, 0, 4]);
+    assert.equal(ff.setBlocked(0, 2, 1, true), true);
+    ff.recompute(0, 4, 1);
+    assert.equal(ff.sample(0, 2, 1), null, 'blocked gate cell must be unreachable');
+    const detoured = ff.sample(0, 0, 1);
+    assert.ok(detoured && detoured[3] > 4, 'closing gate reroutes through layer-1 bridge');
+    assert.equal(ff.sample(0, 1, 2)?.[2], 1, 'ramp steers up to layer 1');
+    assert.throws(() => SpatialNative.createFlowField25D(0, 3, 1, new Uint8Array(0)), /positive/);
+    assert.throws(() => ff.recompute(5, 0, 0), /out of bounds/);
 }
 
 async function main() {
