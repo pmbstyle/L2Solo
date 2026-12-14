@@ -350,15 +350,17 @@ for (const [name, f, weaponKind, shield] of [
     assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY), baseColdAdd + 41, 'catalog reset preserves cold statSnapshot parity');
 
     // 7. Monkey-patching C4SkillRules.resolve / resolveCached invalidates both hot and cold caches.
+    //    Use a stable hoisted skill array so the unpatched call genuinely hits actorCache first.
+    const patchedHotSkills = [{
+        fetchPassive: () => true,
+        fetchSelfId: () => 211,
+        fetchLevel: () => 1,
+        fetchName: () => 'Boost HP'
+    }];
     const patchedHotActor = {
         effects: {},
         skillset: {
-            fetchSkills: () => [{
-                fetchPassive: () => true,
-                fetchSelfId: () => 211,
-                fetchLevel: () => 1,
-                fetchName: () => 'Boost HP'
-            }]
+            fetchSkills: () => patchedHotSkills
         }
     };
     const patchedColdProf = {
@@ -367,6 +369,7 @@ for (const [name, f, weaponKind, shield] of [
         effects: []
     };
     assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 60, 'baseline hot passive cached');
+    assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 60, 'positive control: second call hits hot cache');
     assert.strictEqual(ColdCombatProfile.statAdd(patchedColdProf, 'maxHpAdd', DAY), 60, 'baseline cold passive cached');
     const origResolve = C4SkillRules.resolve;
     const origResolveCached = C4SkillRules.resolveCached;
@@ -507,6 +510,28 @@ for (const [name, f, weaponKind, shield] of [
         }
     };
     assert.strictEqual(EffectStats.add(dupSlotActor, 'pDefAdd'), 0, 'first slot-15 undefined kind does not fall through to second slot-15 item');
+
+    // 12. Held NativeStatSnapshot survives resetCatalogState() + reversed dynamic stat re-interning.
+    const heldDynProf = {
+        equipment: {},
+        skills: [],
+        effects: [{ key: 'dyn_hold', type: 'buff', stats: { dynRegTestA: 1.5, dynAbsorbTestB: 8 }, expiresAt: null }]
+    };
+    const heldSources = ColdCombatProfile.fightSources(heldDynProf, DAY).sources;
+    assert.strictEqual(ColdCombatProfile.statAdd(heldDynProf, 'dynRegTestA', DAY, heldSources), 1.5);
+    assert.strictEqual(ColdCombatProfile.statAdd(heldDynProf, 'dynAbsorbTestB', DAY, heldSources), 8);
+    StatNative.resetCatalogState();
+    assert.strictEqual(ColdCombatProfile.statAdd(heldDynProf, 'dynAbsorbTestB', DAY, heldSources), 8, 'held dynamic stat survives reset before re-intern');
+    // Re-intern the same two dynamic stat names in REVERSED order on another actor/profile.
+    const reversedProf = {
+        equipment: {},
+        skills: [],
+        effects: [{ key: 'dyn_rev', type: 'buff', stats: { dynAbsorbTestB: 1, dynRegTestA: 2 }, expiresAt: null }]
+    };
+    assert.strictEqual(ColdCombatProfile.statAdd(reversedProf, 'dynAbsorbTestB', DAY), 1);
+    assert.strictEqual(ColdCombatProfile.statAdd(reversedProf, 'dynRegTestA', DAY), 2);
+    assert.strictEqual(ColdCombatProfile.statAdd(heldDynProf, 'dynRegTestA', DAY, heldSources), 1.5, 'held snapshot does not swap dynRegTestA after reversed re-intern');
+    assert.strictEqual(ColdCombatProfile.statAdd(heldDynProf, 'dynAbsorbTestB', DAY, heldSources), 8, 'held snapshot does not swap dynAbsorbTestB after reversed re-intern');
 }
 
 console.log('test_skill_requirements passed');

@@ -930,6 +930,7 @@ function packColdEffectsAndPassives(
 class NativeStatSnapshot {
     constructor(count, ids, adds, muls, sitCount, sitPos, sitIds, sitMuls) {
         this[NATIVE_STAT_SNAPSHOT] = true;
+        this.statIdsByName = statNameToId;
         this.count = count;
         this.ids = ids;
         this.adds = adds;
@@ -948,7 +949,7 @@ class NativeStatSnapshot {
 
     slotOf(statName) {
         if (this.count === 0) return -1;
-        const sid = statNameToId[statName];
+        const sid = this.statIdsByName[statName];
         if (sid === undefined) return -1;
         if (this.slotById !== null) {
             const idx = this.slotById.get(sid);
@@ -976,7 +977,7 @@ class NativeStatSnapshot {
     situationalMultiplier(statName, posCode, fallback = 1) {
         const n = this.sitCount;
         if (n === 0) return fallback;
-        const sid = statNameToId[statName];
+        const sid = this.statIdsByName[statName];
         if (sid === undefined) return fallback;
         const sPos = this.sitPos;
         const sIds = this.sitIds;
