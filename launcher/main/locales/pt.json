@@ -607,6 +607,14 @@
       "label": "Chance com pergaminho abençoado",
       "description": "Chance de sucesso de 0 a 100% ao encantar armas além do nível seguro com um pergaminho abençoado."
     },
+    "Enchant.mageWeaponChance": {
+      "label": "Chance para armas mágicas (comum)",
+      "description": "Chance de sucesso de 0 a 100% ao encantar armas mágicas além do nível seguro com um pergaminho comum."
+    },
+    "Enchant.blessedMageWeaponChance": {
+      "label": "Chance para armas mágicas (abençoado)",
+      "description": "Chance de sucesso de 0 a 100% ao encantar armas mágicas além do nível seguro com um pergaminho abençoado."
+    },
     "Enchant.maxWeapon": {
       "label": "Encantamento máximo de armas",
       "description": "Nível máximo permitido para armas. Com 0, esta opção não impõe limite."

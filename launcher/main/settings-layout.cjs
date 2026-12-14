@@ -16,7 +16,7 @@ const hiddenFields = {
     General: new Set(['protocol']),
     GameServer: new Set(['maxOnline', 'pvp', 'id']),
     AuthServer: new Set(['protocol', 'blowfishKey']),
-    Enchant: new Set(['crystalWeaponChance', 'crystalArmorChance', 'crystalAccessoryChance']),
+    Enchant: new Set(['crystalWeaponChance', 'crystalMageWeaponChance', 'crystalArmorChance', 'crystalAccessoryChance']),
     ClanSimulation: new Set(['llmGoalManagementEnabled', 'llmTitleManagementEnabled', 'localCrestGenerationEnabled', 'maxBotMemberShare', 'bloodMarkItemId', 'bloodMarkSourceNpcId', 'strategyRetryMs', 'actionBatchSize', 'actionLeaseMs', 'actionRetryMs']),
     ClanWars: new Set(['reviewMs', 'intelTtlMs'])
 };
@@ -50,7 +50,7 @@ const groups = {
         ['Character rules & display', ['newbieRewardPolicy', 'pkDeathDropChance', 'showMonsterLevel']]
     ],
     Enchant: [
-        ['Weapons', ['weaponChance', 'blessedWeaponChance', 'maxWeapon']],
+        ['Weapons', ['weaponChance', 'blessedWeaponChance', 'mageWeaponChance', 'blessedMageWeaponChance', 'maxWeapon']],
         ['Armour', ['armorChance', 'blessedArmorChance', 'maxArmor']],
         ['Jewellery', ['accessoryChance', 'blessedAccessoryChance', 'maxAccessory']],
         ['Safe enchant levels', ['safeMax', 'safeMaxFull']]

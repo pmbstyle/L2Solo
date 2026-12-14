@@ -206,6 +206,10 @@ for (const [suffix, target] of Object.entries(enchantTargets)) {
     }
     help.Enchant[`max${suffix}`] = `Maximum allowed ${target} enchant level. 0 leaves the level uncapped by this setting.`;
 }
+for (const [prefix, scroll] of [['', 'ordinary'], ['blessed', 'blessed'], ['crystal', 'crystal']]) {
+    const key = `${prefix}${prefix ? 'MageWeapon' : 'mageWeapon'}Chance`;
+    help.Enchant[key] = `Success chance for ${scroll} magic weapon enchant scrolls outside the safe range, as a percentage from 0 to 100.`;
+}
 help.Enchant.safeMax = 'Highest guaranteed-safe enchant level for ordinary equipment. With 3, enchanting to +3 is safe; attempts above it use the configured success chance.';
 help.Enchant.safeMaxFull = 'Highest guaranteed-safe enchant level for full-body armour. With 4, enchanting a full-body piece to +4 is safe.';
 
