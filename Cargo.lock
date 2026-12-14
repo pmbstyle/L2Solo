@@ -93,6 +93,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-bot-ops-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-bot-policy-core"
 version = "0.1.0"
 
@@ -172,6 +176,7 @@ dependencies = [
 name = "l2-napi"
 version = "0.1.0"
 dependencies = [
+ "l2-bot-ops-core",
  "l2-bot-policy-core",
  "l2-c4-protocol",
  "l2-c4-rules-core",

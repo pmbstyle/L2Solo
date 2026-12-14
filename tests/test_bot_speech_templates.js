@@ -1,5 +1,7 @@
 const assert = require('assert');
 const fs = require('fs');
+const path = require('path');
+const { Worker } = require('worker_threads');
 const espree = require('espree');
 require('../src/Global');
 const Speech = invoke('GameServer/Bot/AI/BotSpeechTemplates');
@@ -29,7 +31,7 @@ const files = [
 let checked = 0;
 for (const file of files) {
     const tree = espree.parse(fs.readFileSync(`src/GameServer/Bot/${file}`, 'utf8'), { ecmaVersion: 'latest' });
-    function walk(node) {
+    const walk = (node) => {
         if (!node || typeof node !== 'object') return;
         if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
             node.callee.object.name === 'Speech' && node.arguments[0]?.type === 'Literal') {
@@ -65,4 +67,84 @@ assert(!TownChatter.say(solo, ai, 'npc-gear-purchased', purchased, { now: 100001
 assert.strictEqual(messages.length, 1, 'external templates must retain the existing topic cooldown');
 assert(purchased.includes(messages[0]));
 Budget.reset();
-console.log(`Speech catalogue checks passed (${checked} production references)`);
+
+(async () => {
+    const workerRes = await new Promise((resolve, reject) => {
+        const w = new Worker(`
+            const assert = require('assert');
+            const path = require('path');
+            const { parentPort, workerData } = require('worker_threads');
+            const root = workerData.root;
+            const addon = require(path.join(root, 'src/NativeAddon')).createRequiredLoader([])();
+            const SpeechMod = require(path.join(root, 'src/GameServer/Bot/AI/BotSpeechTemplates'));
+            const ShopPlaces = require(path.join(root, 'src/GameServer/Bot/Economy/ShopPlaces'));
+            const WeaponCompat = require(path.join(root, 'src/GameServer/Bot/AI/BotWeaponCompatibility'));
+            const EconomicTrip = require(path.join(root, 'src/GameServer/Bot/Economy/EconomicTrip'));
+
+            // Positive and negative controls across all l2-bot-ops-core submodules inside a clean worker thread.
+            assert.equal(SpeechMod.lines('missing-key').length, 0);
+            assert.ok(SpeechMod.lines('town.npc-gear-purchased', { item: 'Elven Sword', seller: 'Graham' }).length >= 3);
+            assert.equal(ShopPlaces.hasPlaza('Giran'), true);
+            assert.equal(ShopPlaces.hasPlaza('Nowhere'), false);
+            assert.equal(WeaponCompat.isCasterRole('mage', 12), true);
+            assert.equal(WeaponCompat.isCasterRole('dps', 1), false);
+            assert.equal(EconomicTrip.read(null, 'Giran').known, false);
+            assert.equal(addon.botRolesInferRole(12, null, null), 'mage');
+            assert.equal(addon.botRolesInferRole(null, null, null), 'dps');
+            assert.equal(addon.botRolesIsRangedActor(12, null, null), true);
+            assert.equal(addon.botRolesIsRangedActor(1, null, null), false);
+            assert.equal(addon.botTownPathTowns().length, 6);
+            assert.equal(addon.botNpcApproachNormalizedHeading(65536), 0);
+            assert.equal(
+                addon.botNpcApproachWithinReach({ locX: Number.NaN, locY: 0, locZ: 0 }, { locX: 0, locY: 0, locZ: 0 }, 300, 64),
+                false,
+                'NaN coordinates must never pass within_reach'
+            );
+            assert.equal(
+                addon.botNpcApproachLosSamples({ locX: Number.NaN, locY: 0, locZ: 0 }, { locX: 0, locY: 0, locZ: 0 }),
+                null,
+                'NaN coordinates must return null LOS samples'
+            );
+            assert.equal(addon.botRoutesCatalog().length, 12);
+            const budget = new addon.BotInferenceBudgetNative();
+            assert.equal(budget.bucketCount(), 0);
+            // Regression: monotonic seqId across resetAll and full inFlight cleanup across resetBot.
+            const gCfg = { maxConcurrentRequests: 4, maxTokens: 1000 };
+            const r1 = budget.reserve(10, { now: 1000, pumpNow: 1000, estimatedPromptTokens: 100, maxCompletionTokens: 50 }, gCfg);
+            budget.resetAll();
+            const r2 = budget.reserve(20, { now: 2000, pumpNow: 2000, estimatedPromptTokens: 500, maxCompletionTokens: 200 }, gCfg);
+            assert.notEqual(r1.outcome.reservation.seqId, r2.outcome.reservation.seqId);
+            assert.equal(budget.settle(r1.outcome.reservation.seqId, { promptTokens: 1, completionTokens: 1 }, 2000, gCfg).settled, false);
+            assert.equal(budget.globalStatus(2000, 2000, gCfg).status.inFlight, 1);
+            budget.resetAll();
+            budget.reserve(10, { now: 1000, pumpNow: 1000, estimatedPromptTokens: 100, maxCompletionTokens: 50 }, gCfg);
+            budget.reserve(10, { now: 70000, pumpNow: 70000, estimatedPromptTokens: 999999, maxCompletionTokens: 50 }, gCfg);
+            budget.resetBot(10, 70000, gCfg);
+            assert.equal(budget.globalStatus(70000, 70000, gCfg).status.inFlight, 0, 'resetBot must release orphaned global inFlight slots');
+            // Regression: extreme Int32Array coordinates in ShopPlaces.initTown must not overflow.
+            const reg = addon.botShopPlacesCreate();
+            reg.initTown('Giran', new Int32Array([-2147483648, -2147483648, 0, 2147483647, 2147483647, 0]));
+            assert.equal(reg.places('Giran').length, 2);
+            const stores = addon.botMerchantBuildStores({
+                costRate: 1.05,
+                supplierClasses: [54, 55, 56, 57],
+                spoilerClasses: [54, 55],
+                traderGrades: { Giran: ['d', 'c'] }
+            });
+            assert.equal(stores.length, 45);
+
+            // Worker purity check: zero forbidden server modules loaded.
+            const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
+            assert.deepEqual(forbidden, [], 'worker-safe bot-ops modules must load zero forbidden modules');
+            parentPort.postMessage({ ok: true });
+        `, { eval: true, workerData: { root: path.resolve(__dirname, '..') } });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => { if (code !== 0) reject(new Error(`BotOps worker exited ${code}`)); });
+    });
+    assert.strictEqual(workerRes.ok, true);
+    console.log(`Speech catalogue checks passed (${checked} production references)`);
+})().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

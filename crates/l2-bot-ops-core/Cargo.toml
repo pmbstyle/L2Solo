@@ -1,0 +1,7 @@
+[package]
+name = "l2-bot-ops-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe Rust kernels for L2Solo bot speech templates, merchant stores, shop plazas, inference budgets, town navigation, roles/gear, leveling routes, and economic trips"
+
+[dependencies]
