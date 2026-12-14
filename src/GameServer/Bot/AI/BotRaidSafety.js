@@ -1,154 +1,106 @@
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botRaidSafetyConstants',
+    'botRaidSafetyIsValidClanRaidObjective', 'botRaidSafetyIsPlayerLeader',
+    'botRaidSafetyBelongsToRaid', 'botRaidSafetyIsOpenerReady', 'botRaidSafetySelectOpener',
+    'botRaidSafetyCheckRecentHit', 'botRaidSafetyPartyActivity',
+    'botRaidSafetyCanStartPullGeometry', 'botRaidSafetyShouldClearDisengaged',
+    'botRaidSafetySyncTank', 'botRaidSafetyStepPhasePreTank',
+    'botRaidSafetyStepPhasePostTank', 'botRaidSafetyCanEngagePlayerRaid',
+    'botRaidSafetyPlanClanCombat', 'botRaidSafetyRetreatResumePlan',
+    'botRaidSafetyRetreatDistance'
+])();
 const RAID_MINION_TEMPLATE_IDS = new Set(
     [...require('../../../../data/Npcs/Minions/c4_raid_bosses.json'),
         ...require('../../RaidBoss/GrandBossRules').data.minions]
-        .map((entry) => Number(entry.minionId))
-        .filter((id) => Number.isInteger(id) && id > 0)
+        .map((entry) => Number(entry.minionId)).filter((id) => Number.isInteger(id) && id > 0)
 );
 const posture = invoke('GameServer/Actor/Generics/Posture');
 const RaidEntityIndex = invoke('GameServer/World/RaidEntityIndex');
+const C = addon.botRaidSafetyConstants();
 
-const DEFAULT_RETREAT_DISTANCE = 1100;
-const RAID_DISENGAGE_GRACE_MS = 15000;
-const RAID_REJOIN_WINDOW_MS = 30000;
-const RAID_TANK_OPENING_GRACE_MS = 6000;
-const RAID_OPENER_MIN_HP_RATIO = 0.55;
-const RAID_PULL_RADIUS = 900;
-const RAID_RETREAT_SAFE_DISTANCE = 1800;
-
-function world() {
-    return invoke('GameServer/World/World');
-}
-
-function objectId(actor) {
-    const id = Number(actor?.fetchId?.() || 0);
+const world = () => invoke('GameServer/World/World');
+const objectId = (actor) => { const id = Number(actor?.fetchId?.() || 0); return Number.isInteger(id) && id > 0 ? id : null; };
+const templateId = (target) => {
+    const id = Number(target?.fetchSelfId?.() ?? target?.fetchTemplateId?.() ?? target?.selfId ?? target?.model?.selfId);
     return Number.isInteger(id) && id > 0 ? id : null;
-}
+};
 
-function templateId(target) {
-    const value = target?.fetchSelfId?.()
-        ?? target?.fetchTemplateId?.()
-        ?? target?.selfId
-        ?? target?.model?.selfId;
-    const id = Number(value);
-    return Number.isInteger(id) && id > 0 ? id : null;
-}
+const isRaidBoss = (target) => target?.fetchIsRaidBoss?.() === true
+    || target?.model?.raidBoss === true || target?.template?.raidBoss === true
+    || String(target?.fetchKind?.() || '').toLowerCase() === 'boss'
+    || String(target?.template?.kind || '').toLowerCase() === 'boss'
+    || String(target?.model?.template?.kind || '').toLowerCase() === 'boss';
 
-function isRaidBoss(target) {
-    return target?.fetchIsRaidBoss?.() === true
-        || target?.model?.raidBoss === true
-        || target?.template?.raidBoss === true
-        || String(target?.fetchKind?.() || '').toLowerCase() === 'boss'
-        || String(target?.template?.kind || '').toLowerCase() === 'boss'
-        || String(target?.model?.template?.kind || '').toLowerCase() === 'boss';
-}
+const isRaidMinion = (target) => Number(target?.minionBossObjectId || 0) > 0
+    || Number(target?.minionBossTemplateId || 0) > 0
+    || RAID_MINION_TEMPLATE_IDS.has(templateId(target));
 
-function isRaidMinion(target) {
-    return Number(target?.minionBossObjectId || 0) > 0
-        || Number(target?.minionBossTemplateId || 0) > 0
-        || RAID_MINION_TEMPLATE_IDS.has(templateId(target));
-}
-
-function isProtectedRaidEntity(target) {
-    return isRaidBoss(target) || isRaidMinion(target);
-}
+const isProtectedRaidEntity = (target) => isRaidBoss(target) || isRaidMinion(target);
 
 function botClanRaidObjective(session) {
     if (!session?.hotBackgroundPartyId || session.partyCompanion === true) return null;
-    const party = invoke('GameServer/Bot/Population/BackgroundPartyState')
-        .find(session.hotBackgroundPartyId);
-    const objective = party?.stats?.objective;
-    return party?.status === 'hot' && party?.stats?.raidEncounter?.status !== 'failed'
-        && objective?.sourceKind === 'raid'
-        && Number(objective.raidBossTemplateId || objective.npcId) > 0
-        ? objective : null;
+    const party = invoke('GameServer/Bot/Population/BackgroundPartyState').find(session.hotBackgroundPartyId);
+    const obj = party?.stats?.objective;
+    return addon.botRaidSafetyIsValidClanRaidObjective(
+        String(party?.status || ''), String(party?.stats?.raidEncounter?.status || ''),
+        String(obj?.sourceKind || ''), Number(obj?.raidBossTemplateId || 0), Number(obj?.npcId || 0)
+    ) ? obj : null;
 }
+
+const raidBossFor = (target) => (!target ? null : (isRaidBoss(target) ? target : RaidEntityIndex.bossFor(world(), target)));
+const raidBossByObjectId = (id) => RaidEntityIndex.bossByObjectId(world(), id);
+const raidEntityByObjectId = (id) => RaidEntityIndex.raidEntityByObjectId(world(), id);
+const raidEntities = (raid) => RaidEntityIndex.entitiesForRaid(world(), raid);
 
 function canEngageBotClanRaid(session, target) {
     const objective = botClanRaidObjective(session);
     if (!objective || !isProtectedRaidEntity(target)) return false;
-    const boss = raidBossFor(target);
-    return Number(templateId(boss)) === Number(objective.raidBossTemplateId || objective.npcId);
-}
-
-function raidBossFor(target) {
-    if (!target) return null;
-    if (isRaidBoss(target)) return target;
-    return RaidEntityIndex.bossFor(world(), target);
-}
-
-function raidBossByObjectId(id) {
-    return RaidEntityIndex.bossByObjectId(world(), id);
-}
-
-function raidEntityByObjectId(id) {
-    return RaidEntityIndex.raidEntityByObjectId(world(), id);
+    return Number(templateId(raidBossFor(target))) === Number(objective.raidBossTemplateId || objective.npcId);
 }
 
 function belongsToRaid(target, raid) {
     if (!target || !raid || !isProtectedRaidEntity(target)) return false;
-    const boss = raidBossFor(target);
-    return !!boss && (
-        objectId(boss) === Number(raid.bossId || 0)
-    );
+    return addon.botRaidSafetyBelongsToRaid(true, objectId(raidBossFor(target)) ?? undefined, Number(raid.bossId || 0));
 }
 
 function isOnlineCompanion(session, leaderSession) {
-    return !!session?.actor && session.partyCompanion === true &&
-        session.followPlayerSession === leaderSession &&
-        session.actor.fetchIsOnline?.() === true &&
-        !session.actor.isDead?.() && !session.actor.state?.fetchDead?.();
+    return !!session?.actor && session.partyCompanion === true && session.followPlayerSession === leaderSession
+        && session.actor.fetchIsOnline?.() === true && !session.actor.isDead?.() && !session.actor.state?.fetchDead?.();
 }
 
 function playerPartySessions(leaderSession) {
-    if (!leaderSession || leaderSession.partyCompanion === true || String(leaderSession.accountId || '').startsWith('bot_')) {
+    if (!addon.botRaidSafetyIsPlayerLeader(Boolean(leaderSession), leaderSession?.partyCompanion === true, String(leaderSession?.accountId || ''))) {
         return [];
     }
-    return invoke('GameServer/Bot/AI/PartyAwareness').partySessions(leaderSession, { includeDead: true }).filter((session) => (
-        session === leaderSession || isOnlineCompanion(session, leaderSession)
-    ));
+    return invoke('GameServer/Bot/AI/PartyAwareness').partySessions(leaderSession, { includeDead: true })
+        .filter((s) => s === leaderSession || isOnlineCompanion(s, leaderSession));
 }
 
-function hasHeavyArmor(actor) {
-    return (actor?.backpack?.fetchEquippedArmors?.() || [])
-        .some((item) => item?.fetchKind?.() === 'Armor.Chain');
-}
-
-function isRaidOpenerReady(actor) {
-    const hp = Number(actor?.fetchHp?.() || 0);
-    const maxHp = Math.max(1, Number(actor?.fetchMaxHp?.() || hp || 1));
-    return hp / maxHp >= RAID_OPENER_MIN_HP_RATIO;
-}
-
-function raidOpenerScore(session) {
-    const actor = session.actor;
-    const role = invoke('GameServer/Bot/AI/BotRoles').inferRole(actor);
-    const hp = Number(actor.fetchHp?.() || 0);
-    const maxHp = Math.max(1, Number(actor.fetchMaxHp?.() || hp || 1));
-    return [
-        role === 'tank' ? 1 : 0,
-        hasHeavyArmor(actor) ? 1 : 0,
-        isRaidOpenerReady(actor) ? 1 : 0,
-        Number(actor.fetchPDef?.() || 0),
-        hp / maxHp,
-        -Number(actor.fetchId?.() || 0)
-    ];
-}
-
-function compareScores(a, b) {
-    const aScore = raidOpenerScore(a);
-    const bScore = raidOpenerScore(b);
-    for (let index = 0; index < aScore.length; index++) {
-        if (aScore[index] !== bScore[index]) return bScore[index] - aScore[index];
-    }
-    return 0;
-}
+const hasHeavyArmor = (actor) => (actor?.backpack?.fetchEquippedArmors?.() || []).some((i) => i?.fetchKind?.() === 'Armor.Chain');
+const isRaidOpenerReady = (actor) => addon.botRaidSafetyIsOpenerReady(Number(actor?.fetchHp?.() || 0), Number(actor?.fetchMaxHp?.() || 0));
 
 function selectRaidOpener(leaderSession, boss = null) {
     const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
-    return playerPartySessions(leaderSession)
-        .filter(session => session !== leaderSession && !Awareness.isDistantQuestCourier(session, leaderSession))
-        .filter(session => !boss || !invoke('GameServer/RaidBoss/RaidCurse').isAboveRaidThreshold(session.actor, boss))
-        .sort(compareScores)[0] || null;
+    const Roles = invoke('GameServer/Bot/AI/BotRoles');
+    const RaidCurse = invoke('GameServer/RaidBoss/RaidCurse');
+    const candidates = playerPartySessions(leaderSession)
+        .filter((s) => s !== leaderSession && !Awareness.isDistantQuestCourier(s, leaderSession))
+        .filter((s) => !boss || !RaidCurse.isAboveRaidThreshold(s.actor, boss));
+    if (!candidates.length) return null;
+    const idx = addon.botRaidSafetySelectOpener(candidates.map((s) => ({
+        isTank: Roles.inferRole(s.actor) === 'tank', hasHeavyArmor: hasHeavyArmor(s.actor),
+        hp: Number(s.actor.fetchHp?.() || 0), maxHp: Number(s.actor.fetchMaxHp?.() || 0),
+        pDef: Number(s.actor.fetchPDef?.() || 0), id: Number(s.actor.fetchId?.() || 0)
+    })));
+    return idx != null ? candidates[idx] : null;
+}
+
+function liveRaidTarget(targetId) {
+    if (!targetId) return null;
+    const target = raidEntityByObjectId(targetId);
+    if (!target || target.fetchAttackable?.() !== true || target.isDead?.()) return null;
+    const boss = raidBossFor(target);
+    return boss && boss.fetchAttackable?.() === true && !boss.isDead?.() ? { target, boss } : null;
 }
 
 function leaderDesignatedRaidTarget(leaderSession) {
@@ -157,37 +109,18 @@ function leaderDesignatedRaidTarget(leaderSession) {
     return liveRaidTarget(leader.fetchDestId?.());
 }
 
-function liveRaidTarget(targetId) {
-    if (!targetId) return null;
-    const target = raidEntityByObjectId(targetId);
-    if (!target || target.fetchAttackable?.() !== true || target.isDead?.()) return null;
-
-    const boss = raidBossFor(target);
-    return boss && boss.fetchAttackable?.() === true && !boss.isDead?.()
-        ? { target, boss }
-        : null;
-}
-
-function leaderDesignatedRaidBoss(leaderSession) {
-    return leaderDesignatedRaidTarget(leaderSession)?.boss || null;
-}
-
-function raidEntities(raid) {
-    return RaidEntityIndex.entitiesForRaid(world(), raid);
-}
+const leaderDesignatedRaidBoss = (leaderSession) => leaderDesignatedRaidTarget(leaderSession)?.boss || null;
 
 function currentCombatTargetId(actor) {
     const actionTargetId = actor?.automation?.fetchDestId?.();
     if (actionTargetId !== undefined && actionTargetId !== null) return Number(actionTargetId);
     if (actor?.state?.fetchCombats?.() !== true) return null;
     const selectedTargetId = actor?.fetchDestId?.();
-    return selectedTargetId === undefined || selectedTargetId === null
-        ? null
-        : Number(selectedTargetId);
+    return selectedTargetId === undefined || selectedTargetId === null ? null : Number(selectedTargetId);
 }
 
 function recordPlayerRaidHit(session, target, now = Date.now()) {
-    if (!session?.actor || session.partyCompanion || String(session.accountId || '').startsWith('bot_')) return;
+    if (!addon.botRaidSafetyIsPlayerLeader(Boolean(session?.actor), session?.partyCompanion === true, String(session?.accountId || ''))) return;
     if (!isProtectedRaidEntity(target)) return;
     const boss = raidBossFor(target);
     if (boss) session.playerRaidHit = { bossId: objectId(boss), targetId: objectId(target), at: now };
@@ -195,36 +128,33 @@ function recordPlayerRaidHit(session, target, now = Date.now()) {
 
 function recentPlayerRaidHit(leaderSession, now) {
     const hit = leaderSession.playerRaidHit;
-    if (!hit || now - hit.at > RAID_DISENGAGE_GRACE_MS) return null;
+    if (!hit) return null;
+    const check = addon.botRaidSafetyCheckRecentHit(true, Number(hit.at), Number(hit.targetId), Number(hit.bossId), Number(now));
+    if (!check.valid) return null;
     const target = liveRaidTarget(hit.targetId);
     const raidTarget = target && objectId(target.boss) === hit.bossId ? target : liveRaidTarget(hit.bossId);
-    return raidTarget && { ...raidTarget, at: hit.at, hitBoss: hit.targetId === hit.bossId };
+    return raidTarget && { ...raidTarget, at: hit.at, hitBoss: check.hitBoss };
 }
 
 function partyRaidActivity(leaderSession, raid) {
     const sessions = invoke('GameServer/Bot/AI/ClanCommandParty').combatSessions(leaderSession, { includeDead: true })
-        .filter(session => session.actor.fetchIsOnline?.() === true
-        && !session.actor.isDead?.() && !session.actor.state?.fetchDead?.());
-    const memberIds = new Set(sessions.map((session) => objectId(session.actor)).filter(Boolean));
-    if (memberIds.size === 0) return { active: false, bossVictimId: null };
-
-    const entities = raidEntities(raid).filter(npc => !npc.isDead?.() && !npc.state?.fetchDead?.());
-    const boss = entities.find(npc => objectId(npc) === Number(raid.bossId));
-    const victimId = Number(boss?.fetchDestId?.());
-    const bossVictimId = memberIds.has(victimId) ? victimId : null;
-    if (bossVictimId || entities.some(npc => memberIds.has(Number(npc.fetchDestId?.())))) {
-        return { active: true, bossVictimId };
-    }
-    const entityIds = new Set(entities.map(objectId).filter(Boolean));
-    const active = sessions.some((session) => (session === leaderSession || session.actor.state?.fetchHits?.()
-        || session.actor.state?.fetchCasts?.() || session.actor.state?.fetchCombats?.())
-        && entityIds.has(currentCombatTargetId(session.actor)));
-    return { active, bossVictimId };
+        .filter((s) => s.actor.fetchIsOnline?.() === true && !s.actor.isDead?.() && !s.actor.state?.fetchDead?.());
+    if (!sessions.length) return { active: false, bossVictimId: null };
+    const entities = raidEntities(raid).filter((npc) => !npc.isDead?.() && !npc.state?.fetchDead?.());
+    const out = addon.botRaidSafetyPartyActivity(
+        Number(raid.bossId),
+        sessions.map((s) => ({
+            actorId: objectId(s.actor) ?? 0, isLeader: s === leaderSession,
+            hits: Boolean(s.actor.state?.fetchHits?.()), casts: Boolean(s.actor.state?.fetchCasts?.()),
+            combats: Boolean(s.actor.state?.fetchCombats?.()),
+            combatTargetId: currentCombatTargetId(s.actor) ?? undefined
+        })),
+        entities.map((npc) => ({ id: objectId(npc) ?? 0, destId: Number(npc.fetchDestId?.()) }))
+    );
+    return { active: out.active, bossVictimId: out.bossVictimId ?? null };
 }
 
-function raidHasPartyCombat(leaderSession, raid) {
-    return partyRaidActivity(leaderSession, raid).active;
-}
+const raidHasPartyCombat = (leaderSession, raid) => partyRaidActivity(leaderSession, raid).active;
 
 function clearPlayerPartyRaid(leaderSession) {
     leaderSession.partyRaidEngagement = undefined;
@@ -235,36 +165,30 @@ function clearPlayerPartyRaid(leaderSession) {
 function startPlayerPartyRaid(leaderSession, boss, target, now) {
     clearPlayerPartyRaid(leaderSession);
     const opener = selectRaidOpener(leaderSession, boss);
-    const mainTank = invoke('GameServer/Bot/AI/BotRoles').inferRole(leaderSession.actor) === 'tank'
-        ? leaderSession : opener;
+    const mainTank = invoke('GameServer/Bot/AI/BotRoles').inferRole(leaderSession.actor) === 'tank' ? leaderSession : opener;
     leaderSession.backgroundRaidTactics = undefined;
     leaderSession.backgroundRaidActionClaims = undefined;
     leaderSession.raidOpenedBossId = undefined;
     const raid = {
-        bossId: objectId(boss),
-        bossTemplateId: templateId(boss),
-        targetId: objectId(target || boss),
-        targetTemplateId: templateId(target || boss),
-        openerId: objectId(opener?.actor),
-        mainTankId: objectId(mainTank?.actor),
-        pullOrigin: { locX: leaderSession.actor.fetchLocX(), locY: leaderSession.actor.fetchLocY(),
-            locZ: leaderSession.actor.fetchLocZ() },
-        phase: 'opening',
-        selectedAt: now,
-        lastActiveAt: now
+        bossId: objectId(boss), bossTemplateId: templateId(boss),
+        targetId: objectId(target || boss), targetTemplateId: templateId(target || boss),
+        openerId: objectId(opener?.actor), mainTankId: objectId(mainTank?.actor),
+        pullOrigin: { locX: leaderSession.actor.fetchLocX(), locY: leaderSession.actor.fetchLocY(), locZ: leaderSession.actor.fetchLocZ() },
+        phase: 'opening', selectedAt: now, lastActiveAt: now
     };
     leaderSession.partyRaidEngagement = raid;
     return raid;
 }
 
 function canStartPlayerRaidPull(leaderSession, boss) {
-    if (leaderSession.partyCompanionSettings?.pullMode === 'off') return false;
-    if (leaderSession.partyRaidPullBlockedBossId === objectId(boss)) return false;
-    if (leaderSession.partyPullState?.targetId && leaderSession.partyPullState?.type !== 'raid') return false;
     const origin = leaderSession.actor;
-    if (Math.hypot(origin.fetchLocX() - boss.fetchLocX(), origin.fetchLocY() - boss.fetchLocY()) > RAID_PULL_RADIUS
-        || Math.abs(origin.fetchLocZ() - boss.fetchLocZ()) > 400) return false;
-    return invoke('GameServer/Bot/AI/BotHuntingVisibility').canSee(origin, boss);
+    return addon.botRaidSafetyCanStartPullGeometry(
+        String(leaderSession.partyCompanionSettings?.pullMode || ''),
+        leaderSession.partyRaidPullBlockedBossId ?? undefined, objectId(boss) ?? undefined,
+        Boolean(leaderSession.partyPullState?.targetId), String(leaderSession.partyPullState?.type || ''),
+        Number(origin.fetchLocX()), Number(origin.fetchLocY()), Number(origin.fetchLocZ()),
+        Number(boss.fetchLocX()), Number(boss.fetchLocY()), Number(boss.fetchLocZ())
+    ) && invoke('GameServer/Bot/AI/BotHuntingVisibility').canSee(origin, boss);
 }
 
 function cancelPlayerRaidOpening(leaderSession, raid) {
@@ -284,23 +208,16 @@ function endPlayerPartyRaid(leaderSession) {
     if (!leaderSession) return false;
     const activeRaid = leaderSession.partyRaidEngagement || leaderSession.partyPullState?.type === 'raid';
     delete leaderSession.playerRaidHit;
-    if (!activeRaid) {
-        clearPlayerPartyRaid(leaderSession);
-        return false;
-    }
+    if (!activeRaid) { clearPlayerPartyRaid(leaderSession); return false; }
     clearPlayerPartyRaid(leaderSession);
     const Tactics = invoke('GameServer/Bot/AI/BotPvpTactics');
     const AI = invoke('GameServer/Bot/BotAI');
-    // Include fallen companions: a town teleport revives them, and their old
-    // retreat/support orders must not survive that native recovery.
     const companions = invoke('GameServer/Bot/AI/PartyCompanionService').membersForLeader(leaderSession);
     Tactics.stop(leaderSession, leaderSession.actor);
     leaderSession.currentTargetId = undefined;
     leaderSession.actor.unselect?.();
     const SupplyErrand = invoke('GameServer/Bot/AI/BotSupplyErrand');
     for (const member of companions) {
-        // The raid ends on the leader's teleport; a companion on a hidden
-        // supply errand stays with its errand (TeleportTo skips it too).
         if (SupplyErrand.ownsCompanion(member)) continue;
         AI.cancelScheduledTick(member);
         Tactics.stop(member, member.actor);
@@ -321,29 +238,36 @@ function endPlayerPartyRaid(leaderSession) {
 function syncRaidTank(leaderSession, raid, boss) {
     const Roles = invoke('GameServer/Bot/AI/BotRoles');
     const Awareness = invoke('GameServer/Bot/AI/PartyAwareness');
-    const living = playerPartySessions(leaderSession).filter(member => member.actor.fetchIsOnline?.() === true
-        && !member.actor.isDead?.() && !member.actor.state?.fetchDead?.()
-        && !Awareness.isDistantQuestCourier(member, leaderSession));
-    const tank = living.find(member => objectId(member.actor) === Number(raid.mainTankId));
-    if (tank && Roles.inferRole(tank.actor) === 'tank') return;
-
-    const victimId = Number(boss.fetchDestId?.());
-    const replacement = living.find(member => member !== leaderSession && objectId(member.actor) === victimId
-        && Roles.inferRole(member.actor) === 'tank'
-        && !invoke('GameServer/RaidBoss/RaidCurse').isAboveRaidThreshold(member.actor, boss));
-    if (replacement) raid.mainTankId = objectId(replacement.actor);
-    else if (!tank) raid.phase = 'retreat';
+    const RaidCurse = invoke('GameServer/RaidBoss/RaidCurse');
+    const living = playerPartySessions(leaderSession).filter((m) => m.actor.fetchIsOnline?.() === true
+        && !m.actor.isDead?.() && !m.actor.state?.fetchDead?.() && !Awareness.isDistantQuestCourier(m, leaderSession));
+    const victimId = Number(boss?.fetchDestId?.());
+    const out = addon.botRaidSafetySyncTank(
+        Number(raid.mainTankId), victimId,
+        living.map((m) => {
+            const id = objectId(m.actor) ?? 0;
+            const isTank = Roles.inferRole(m.actor) === 'tank';
+            return {
+                id, isLeader: m === leaderSession, isTank,
+                aboveRaidThreshold: (m !== leaderSession && id === victimId && isTank)
+                    ? Boolean(RaidCurse.isAboveRaidThreshold(m.actor, boss)) : false
+            };
+        })
+    );
+    if (out.newMainTankId !== undefined) raid.mainTankId = out.newMainTankId;
+    else if (out.setRetreat) raid.phase = 'retreat';
 }
 
 function resumeDisengagedRaid(leaderSession, now) {
     const raid = leaderSession.partyRaidDisengaged;
     if (!raid) return null;
-    const boss = raidBossByObjectId(raid.bossId);
-    const leader = leaderSession.actor;
-    if (now - raid.lastActiveAt > RAID_REJOIN_WINDOW_MS || leaderSession.partyCompanionSettings?.pullMode === 'off'
-        || !boss || boss.isDead?.() || leader.fetchIsOnline?.() !== true
-        || Math.hypot(leader.fetchLocX() - boss.fetchLocX(), leader.fetchLocY() - boss.fetchLocY(),
-            leader.fetchLocZ() - boss.fetchLocZ()) > RAID_RETREAT_SAFE_DISTANCE) {
+    const boss = raidBossByObjectId(raid.bossId), leader = leaderSession.actor;
+    if (addon.botRaidSafetyShouldClearDisengaged(
+        now, Number(raid.lastActiveAt || 0), String(leaderSession.partyCompanionSettings?.pullMode || ''),
+        Boolean(boss && !boss.isDead?.()), leader.fetchIsOnline?.() === true,
+        Number(leader.fetchLocX()), Number(leader.fetchLocY()), Number(leader.fetchLocZ()),
+        Number(boss?.fetchLocX?.() || 0), Number(boss?.fetchLocY?.() || 0), Number(boss?.fetchLocZ?.() || 0)
+    )) {
         leaderSession.partyRaidDisengaged = undefined;
         return null;
     }
@@ -357,19 +281,16 @@ function syncPlayerPartyRaid(leaderSession, now = Date.now()) {
     const group = leaderSession?.clanCommandParty;
     if (group?.active) return syncPlayerPartyRaid(group.commander, now);
     if (leaderSession?.pendingActorTeleport) return null;
-    if (!leaderSession?.actor || leaderSession.partyCompanion === true || String(leaderSession.accountId || '').startsWith('bot_')) {
+    if (!addon.botRaidSafetyIsPlayerLeader(Boolean(leaderSession?.actor), leaderSession?.partyCompanion === true, String(leaderSession?.accountId || ''))) {
         return null;
     }
 
     const selectedRaidTarget = leaderDesignatedRaidTarget(leaderSession);
-    const selectedBoss = selectedRaidTarget?.boss || null;
-    const selectedTarget = selectedRaidTarget?.target || null;
+    const selectedBoss = selectedRaidTarget?.boss || null, selectedTarget = selectedRaidTarget?.target || null;
     let raid = leaderSession.partyRaidEngagement || resumeDisengagedRaid(leaderSession, now);
     const blockedBossId = leaderSession.partyRaidPullBlockedBossId;
     if (objectId(selectedBoss) !== blockedBossId) leaderSession.partyRaidPullBlockedBossId = undefined;
-    const existingBoss = raid
-        ? RaidEntityIndex.bossByObjectId(world(), raid.bossId)
-        : null;
+    const existingBoss = raid ? RaidEntityIndex.bossByObjectId(world(), raid.bossId) : null;
     if (raid && (!existingBoss || existingBoss.isDead?.() || leaderSession.actor.fetchIsOnline?.() !== true)) {
         clearPlayerPartyRaid(leaderSession);
         raid = null;
@@ -377,74 +298,61 @@ function syncPlayerPartyRaid(leaderSession, now = Date.now()) {
     const leader = leaderSession.actor;
     const canOpen = leader.fetchIsOnline?.() === true && !leader.isDead?.() && !leader.state?.fetchDead?.();
     const lastHit = canOpen ? recentPlayerRaidHit(leaderSession, now) : null;
-    const action = canOpen ? liveRaidTarget(leader.automation?.fetchDestId?.()) : null;
-    const confirmed = action || lastHit;
-    const selectedId = objectId(selectedBoss);
-    const switching = selectedBoss && selectedId !== raid?.bossId;
-    const selectedInCombat = switching && raidHasPartyCombat(leaderSession, {
-        bossId: selectedId, bossTemplateId: templateId(selectedBoss)
-    });
-    if (selectedInCombat) {
+    const confirmed = (canOpen ? liveRaidTarget(leader.automation?.fetchDestId?.()) : null) || lastHit;
+    const selectedId = objectId(selectedBoss), switching = selectedBoss && selectedId !== raid?.bossId;
+    if (switching && raidHasPartyCombat(leaderSession, { bossId: selectedId, bossTemplateId: templateId(selectedBoss) })) {
         raid = startPlayerPartyRaid(leaderSession, selectedBoss, selectedTarget, now);
-    } else if ((!raid || raid.phase === 'opening') && confirmed && objectId(confirmed.boss) !== blockedBossId
-        && objectId(confirmed.boss) !== raid?.bossId) {
+    } else if ((!raid || raid.phase === 'opening') && confirmed && objectId(confirmed.boss) !== blockedBossId && objectId(confirmed.boss) !== raid?.bossId) {
         raid = startPlayerPartyRaid(leaderSession, confirmed.boss, confirmed.target, now);
     } else if (switching && (!raid || raid.phase === 'opening') && canStartPlayerRaidPull(leaderSession, selectedBoss)) {
         raid = startPlayerPartyRaid(leaderSession, selectedBoss, selectedTarget, now);
     }
-
     if (!raid) return null;
     if (selectedTarget && belongsToRaid(selectedTarget, raid)) {
         raid.targetId = objectId(selectedTarget);
         raid.targetTemplateId = templateId(selectedTarget);
     }
-    const selectedMatches = selectedBoss && objectId(selectedBoss) === Number(raid.bossId || 0);
+
+    const selectedMatches = Boolean(selectedBoss && objectId(selectedBoss) === Number(raid.bossId || 0));
     const activity = partyRaidActivity(leaderSession, raid);
-    const lastHitAt = lastHit && objectId(lastHit.boss) === raid.bossId ? lastHit.at : null;
+    const lastHitAt = lastHit && objectId(lastHit.boss) === raid.bossId ? lastHit.at : undefined;
     const activeAt = activity.active ? now : lastHitAt;
-    const activeCombat = activeAt !== null;
-    if (raid.phase === 'opening') {
-        if (!activeCombat && (!selectedMatches || leaderSession.partyCompanionSettings?.pullMode === 'off')) {
-            cancelPlayerRaidOpening(leaderSession, raid);
-            return null;
-        }
-        const openerStillAvailable = playerPartySessions(leaderSession)
-            .some((session) => objectId(session.actor) === Number(raid.openerId || 0) && isOnlineCompanion(session, leaderSession));
-        if (!openerStillAvailable && !activeCombat) {
-            const replacement = selectRaidOpener(leaderSession, existingBoss || selectedBoss);
-            if (Number(raid.mainTankId) === Number(raid.openerId)) raid.mainTankId = objectId(replacement?.actor);
-            raid.openerId = objectId(replacement?.actor);
-        }
-    }
+    const activeCombat = activeAt != null;
+    const Roles = invoke('GameServer/Bot/AI/BotRoles');
+    const openerStillAvailable = raid.phase === 'opening' && !activeCombat
+        ? playerPartySessions(leaderSession).some((s) => objectId(s.actor) === Number(raid.openerId || 0) && isOnlineCompanion(s, leaderSession))
+        : true;
+    const leaderIsTank = Roles.inferRole(leader) === 'tank';
+    const phaseIn = {
+        phase: String(raid.phase || ''), raidBossId: Number(raid.bossId || 0),
+        openerId: raid.openerId ?? undefined, mainTankId: raid.mainTankId ?? undefined,
+        lastActiveAt: Number(raid.lastActiveAt || 0), tankOpeningSince: raid.tankOpeningSince ?? undefined,
+        raidOpenedBossId: leaderSession.raidOpenedBossId ?? undefined, now, selectedMatches,
+        pullMode: String(leaderSession.partyCompanionSettings?.pullMode || ''),
+        activeCombat, activeAt, bossVictimId: activity.bossVictimId ?? undefined,
+        lastHitIsBoss: Boolean(lastHit?.hitBoss), lastHitAt, openerStillAvailable,
+        leaderIsTank, leaderId: objectId(leader) ?? undefined
+    };
+    const pre = addon.botRaidSafetyStepPhasePreTank(phaseIn);
+    if (pre.action === 'cancel_opening') { cancelPlayerRaidOpening(leaderSession, raid); return null; }
+    if (pre.needReplaceOpener) {
+        const replacement = selectRaidOpener(leaderSession, existingBoss || selectedBoss);
+        if (Number(raid.mainTankId) === Number(raid.openerId)) raid.mainTankId = objectId(replacement?.actor);
+        raid.openerId = objectId(replacement?.actor);
+        if (raid.phase !== 'retreat' && !raid.mainTankId) raid.mainTankId = leaderIsTank ? objectId(leader) : raid.openerId;
+    } else if (pre.mainTankId !== undefined) raid.mainTankId = pre.mainTankId;
 
     if (raid.phase === 'retreat') return raid;
-    if (!raid.mainTankId) raid.mainTankId = invoke('GameServer/Bot/AI/BotRoles').inferRole(leaderSession.actor) === 'tank'
-        ? objectId(leaderSession.actor) : raid.openerId;
-    if (raid.phase === 'combat' || activeCombat) {
+    if (pre.needSyncTank) {
         syncRaidTank(leaderSession, raid, raidBossByObjectId(raid.bossId));
         if (raid.phase === 'retreat') return raid;
     }
-    if (activeCombat) {
-        raid.lastActiveAt = raid.phase === 'combat' ? Math.max(raid.lastActiveAt || 0, activeAt) : activeAt;
-        raid.phase = 'combat';
-        // An already active fight can start with someone other than the
-        // assigned tank holding the boss. The tank still tries to take aggro.
-        if (activity.bossVictimId === raid.mainTankId) {
-            leaderSession.raidOpenedBossId = raid.bossId;
-        } else if (leaderSession.raidOpenedBossId !== raid.bossId) {
-            if (activity.bossVictimId || (lastHitAt !== null && lastHit.hitBoss)) raid.tankOpeningSince ??= now;
-            if (raid.tankOpeningSince != null && now - raid.tankOpeningSince >= RAID_TANK_OPENING_GRACE_MS) {
-                leaderSession.raidOpenedBossId = raid.bossId;
-            }
-        }
-    } else if (selectedMatches && raid.phase === 'opening') {
-        raid.lastActiveAt = now;
-    } else if (raid.phase === 'combat' && now - Number(raid.lastActiveAt || 0) > RAID_DISENGAGE_GRACE_MS) {
-        clearPlayerPartyRaid(leaderSession);
-        leaderSession.partyRaidDisengaged = raid;
-        return null;
-    }
-
+    const post = addon.botRaidSafetyStepPhasePostTank({ ...phaseIn, phase: String(raid.phase || ''), openerId: raid.openerId ?? undefined, mainTankId: raid.mainTankId ?? undefined });
+    if (post.action === 'disengage') { clearPlayerPartyRaid(leaderSession); leaderSession.partyRaidDisengaged = raid; return null; }
+    raid.phase = post.phase;
+    raid.lastActiveAt = post.lastActiveAt;
+    if (post.tankOpeningSince !== undefined) raid.tankOpeningSince = post.tankOpeningSince;
+    if (post.raidOpenedBossId !== undefined) leaderSession.raidOpenedBossId = post.raidOpenedBossId;
     return raid;
 }
 
@@ -452,15 +360,15 @@ function canEngagePlayerPartyRaid(session, target, leaderSession = session?.foll
     const group = session?.clanCommandParty;
     if (group?.active) {
         const raid = syncPlayerPartyRaid(group.commander);
-        return !!raid && raid.phase === 'combat' && belongsToRaid(target, raid);
+        return addon.botRaidSafetyCanEngagePlayerRaid(true, false, Boolean(raid && belongsToRaid(target, raid)), String(raid?.phase || ''));
     }
     if (!isOnlineCompanion(session, leaderSession)) return false;
     const raid = syncPlayerPartyRaid(leaderSession);
     if (!raid || !belongsToRaid(target, raid)) return false;
-    if (raid.phase === 'combat') return true;
-    return raid.phase === 'opening' &&
-        objectId(session.actor) === Number(raid.mainTankId || raid.openerId || 0) &&
-        objectId(target) === Number(raid.bossId || 0);
+    return addon.botRaidSafetyCanEngagePlayerRaid(
+        false, true, true, String(raid.phase || ''), objectId(session.actor) ?? undefined,
+        raid.mainTankId ?? undefined, raid.openerId ?? undefined, objectId(target) ?? undefined, raid.bossId ?? undefined
+    );
 }
 
 function isEngagedPlayerPartyRaidTarget(leaderSession, target) {
@@ -471,13 +379,9 @@ function isEngagedPlayerPartyRaidTarget(leaderSession, target) {
 function hasControlledRaidMinion(target) {
     const boss = raidBossFor(target);
     if (!boss) return false;
-    const raid = { bossId: objectId(boss), bossTemplateId: templateId(boss) };
     const EffectStore = invoke('GameServer/Effects/EffectStore');
-    const minions = raidEntities(raid).filter(npc => isRaidMinion(npc) && !npc.isDead?.());
-    return minions.length > 1 && minions.some((npc) => {
-        const impairments = EffectStore.impairments(npc);
-        return impairments.disabled;
-    });
+    const minions = raidEntities({ bossId: objectId(boss), bossTemplateId: templateId(boss) }).filter((npc) => isRaidMinion(npc) && !npc.isDead?.());
+    return minions.length > 1 && minions.some((npc) => EffectStore.impairments(npc).disabled);
 }
 
 function botClanRaidCombatPlan(ownerSession, target) {
@@ -487,31 +391,19 @@ function botClanRaidCombatPlan(ownerSession, target) {
         return null;
     }
     const raid = { bossId: objectId(boss), bossTemplateId: templateId(boss) };
-    const EffectStore = invoke('GameServer/Effects/EffectStore');
-    const minions = raidEntities(raid)
-        .filter((npc) => isRaidMinion(npc) && !npc.isDead?.()
-            && !require('../../RaidBoss/GrandBossRules').isPassive(npc))
-        .sort((left, right) => Number(objectId(left) || 0) - Number(objectId(right) || 0));
-    let state = ownerSession?.backgroundRaidTactics;
-    if (!state || Number(state.bossId || 0) !== Number(raid.bossId || 0)) {
-        state = { bossId: raid.bossId, focusMinionId: null };
-    }
+    const GrandBossRules = require('../../RaidBoss/GrandBossRules');
     const Priority = require('./RaidMinionPriority');
-    const hardControlled = Priority.sleeping;
-    let focusMinion = minions.find(npc => Priority.heals(npc) && !hardControlled(npc)) || minions.find((npc) => (
-        Number(objectId(npc)) === Number(state.focusMinionId || 0) && !hardControlled(npc)
-    ));
-    if (!focusMinion) focusMinion = minions.find((npc) => !hardControlled(npc))
-        || (minions.length === 1 ? minions[0] : null);
-    state.focusMinionId = objectId(focusMinion);
+    const rawMinions = raidEntities(raid).filter((npc) => isRaidMinion(npc) && !npc.isDead?.() && !GrandBossRules.isPassive(npc));
+    const prev = ownerSession?.backgroundRaidTactics;
+    const plan = addon.botRaidSafetyPlanClanCombat(
+        raid.bossId ?? undefined, prev?.bossId ?? undefined, prev?.focusMinionId ?? undefined,
+        rawMinions.map((npc) => ({ id: objectId(npc) ?? 0, heals: Boolean(Priority.heals(npc)), sleeping: Boolean(Priority.sleeping(npc)) }))
+    );
+    const minions = plan.orderedIndices.map((i) => rawMinions[i]);
+    const focusMinion = plan.focusIndex !== undefined ? rawMinions[plan.focusIndex] : null;
+    const state = { bossId: raid.bossId, focusMinionId: plan.focusMinionId ?? null };
     if (ownerSession) ownerSession.backgroundRaidTactics = state;
-    return {
-        boss,
-        minions,
-        focusMinion,
-        controlTargets: minions.filter((npc) => npc !== focusMinion),
-        raid
-    };
+    return { boss, minions, focusMinion, controlTargets: plan.controlIndices.map((i) => rawMinions[i]), raid };
 }
 
 function clearTarget(session, bot, target) {
@@ -523,14 +415,7 @@ function clearTarget(session, bot, target) {
 }
 
 function retreat(session, bot, threat, options = {}) {
-    if (!session || !bot || !isProtectedRaidEntity(threat)) return false;
-    // The generic hunting/resting safety net also sees recent raid hits.  An
-    // autonomous clan member must not reinterpret its own authorized boss or
-    // minion as an accidental raid pull and run away a tick after the main
-    // tank opens.  Failed raids no longer pass canEngageBotClanRaid, so their
-    // coordinated retreat still uses this function normally.
-    if (canEngageBotClanRaid(session, threat)) return false;
-
+    if (!session || !bot || !isProtectedRaidEntity(threat) || canEngageBotClanRaid(session, threat)) return false;
     const wasSeated = bot.state?.fetchSeated?.() === true;
     clearTarget(session, bot, threat);
     bot.attack?.abortCast?.(session, bot);
@@ -539,62 +424,29 @@ function retreat(session, bot, threat, options = {}) {
     bot.state?.setCasts?.(false);
     bot.automation?.abortAll?.(bot);
     invoke('GameServer/Bot/AI/BotPvpTactics').followSummon(session, bot);
-
     if (wasSeated) posture(session, bot, false);
-
-    if (session.plan !== 'fleeing') {
-        session.raidSafetyResumePlan = session.partyCompanion === true && session.followPlayerSession
-            ? 'following'
-            : (session.plan === 'resting' ? 'resting' : 'hunting');
-    }
+    const resume = addon.botRaidSafetyRetreatResumePlan(String(session.plan || ''), session.partyCompanion === true, Boolean(session.followPlayerSession));
+    if (resume != null) session.raidSafetyResumePlan = resume;
     session.plan = 'fleeing';
     session.fleeStart = Date.now();
     session.incomingThreatId = undefined;
     session.incomingThreatAt = undefined;
     session.lastDecision = {
-        action: 'retreat',
-        reason: 'raid_entity_protected',
-        targetId: Number(threat.fetchId?.() || 0) || null,
-        targetName: threat.fetchName?.() || null,
-        at: Date.now()
+        action: 'retreat', reason: 'raid_entity_protected',
+        targetId: Number(threat.fetchId?.() || 0) || null, targetName: threat.fetchName?.() || null, at: Date.now()
     };
-
-    const BotRetreatPlanner = invoke('GameServer/Bot/AI/BotRetreatPlanner');
-    BotRetreatPlanner.retreat(session, bot, threat, {
-        distance: Math.max(100, Number(options.distance || DEFAULT_RETREAT_DISTANCE))
+    invoke('GameServer/Bot/AI/BotRetreatPlanner').retreat(session, bot, threat, {
+        distance: addon.botRaidSafetyRetreatDistance(Number(options.distance || 0))
     });
     return true;
 }
 
 module.exports = {
-    RAID_PULL_RADIUS,
-    RAID_RETREAT_SAFE_DISTANCE,
-    RAID_MINION_TEMPLATE_IDS,
-    isRaidBoss,
-    isRaidMinion,
-    isProtectedRaidEntity,
-    botClanRaidObjective,
-    canEngageBotClanRaid,
-    raidBossFor,
-    raidBossByObjectId,
-    raidEntityByObjectId,
-    raidEntities,
-    belongsToRaid,
-    playerPartySessions,
-    raidHasPartyCombat,
-    recordPlayerRaidHit,
-    clearPlayerPartyRaid,
-    hasHeavyArmor,
-    isRaidOpenerReady,
-    selectRaidOpener,
-    leaderDesignatedRaidBoss,
-    leaderDesignatedRaidTarget,
-    syncPlayerPartyRaid,
-    endPlayerPartyRaid,
-    canEngagePlayerPartyRaid,
-    isEngagedPlayerPartyRaidTarget,
-    hasControlledRaidMinion,
-    botClanRaidCombatPlan,
-    clearTarget,
-    retreat
+    RAID_PULL_RADIUS: C.raidPullRadius, RAID_RETREAT_SAFE_DISTANCE: C.raidRetreatSafeDistance, RAID_MINION_TEMPLATE_IDS,
+    isRaidBoss, isRaidMinion, isProtectedRaidEntity, botClanRaidObjective, canEngageBotClanRaid,
+    raidBossFor, raidBossByObjectId, raidEntityByObjectId, raidEntities, belongsToRaid,
+    playerPartySessions, raidHasPartyCombat, recordPlayerRaidHit, clearPlayerPartyRaid,
+    hasHeavyArmor, isRaidOpenerReady, selectRaidOpener, leaderDesignatedRaidBoss, leaderDesignatedRaidTarget,
+    syncPlayerPartyRaid, endPlayerPartyRaid, canEngagePlayerPartyRaid, isEngagedPlayerPartyRaidTarget,
+    hasControlledRaidMinion, botClanRaidCombatPlan, clearTarget, retreat
 };

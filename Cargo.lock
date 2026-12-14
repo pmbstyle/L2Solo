@@ -101,6 +101,10 @@ name = "l2-bot-ops-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-bot-party-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-bot-policy-core"
 version = "0.1.0"
 
@@ -186,6 +190,7 @@ version = "0.1.0"
 dependencies = [
  "l2-bot-economy-core",
  "l2-bot-ops-core",
+ "l2-bot-party-core",
  "l2-bot-policy-core",
  "l2-bot-travel-core",
  "l2-c4-protocol",

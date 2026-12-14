@@ -1,94 +1,51 @@
-const { DiagnosticMetricMap } = require('../Population/DiagnosticMetricMap');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botHotLodConstants', 'botHotLodPromoteState', 'botHotLodMatchPlayerContext',
+    'botHotLodEvaluateTier', 'botHotLodTelemetryCreate'
+])();
 const Config = require('../Population/PopulationConfig');
 const { hasPlayerClient } = require('../Population/PlayerActivitySignal');
 const { CLIENT_VISIBILITY_RADIUS, inClientView } = invoke('GameServer/World/WorldConstants');
 const ActorQueries = require('../../World/ActorSpatialQueries');
-const FULL_ENTER_RADIUS = 3500;
-const FULL_EXIT_RADIUS = 4000;
-const PROMOTION_HOLD_MS = 8000;
-const PLAYER_THREAT_HOLD_MS = 10000;
-const FULL_AMBIENT_TICK_MS = 3000;
-const FAR_VISIBLE_TICK_MS = 7000;
-const PRELOAD_TICK_MS = 30000;
-const FAR_VISIBLE_STATUS_MS = 15000;
-const FULL_STATUS_MS = 3000;
-const FAR_VISIBLE_TICK_BUDGET_MS = 6;
 
-function isRealPlayerSession(session) {
-    return !!(
-        session?.actor?.fetchIsOnline?.() === true &&
-        hasPlayerClient(session)
-    );
-}
+const C = addon.botHotLodConstants();
+const {
+    fullEnterRadius: FULL_ENTER_RADIUS, fullExitRadius: FULL_EXIT_RADIUS,
+    promotionHoldMs: PROMOTION_HOLD_MS, playerThreatHoldMs: PLAYER_THREAT_HOLD_MS,
+    fullAmbientTickMs: FULL_AMBIENT_TICK_MS, farVisibleTickMs: FAR_VISIBLE_TICK_MS,
+    preloadTickMs: PRELOAD_TICK_MS, farVisibleStatusMs: FAR_VISIBLE_STATUS_MS,
+    fullStatusMs: FULL_STATUS_MS, farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS
+} = C;
+const telemetry = addon.botHotLodTelemetryCreate();
 
-function actorId(actor) {
-    return Number(actor?.fetchId?.() || 0);
-}
+const isRealPlayerSession = (session) => !!(session?.actor?.fetchIsOnline?.() === true && hasPlayerClient(session));
+const actorId = (actor) => Number(actor?.fetchId?.() || 0);
 
 function distance2d(first, second) {
     if (!first || !second) return Infinity;
     const dx = Number(first.fetchLocX?.()) - Number(second.fetchLocX?.());
     const dy = Number(first.fetchLocY?.()) - Number(second.fetchLocY?.());
-    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return Infinity;
-    return Math.sqrt((dx * dx) + (dy * dy));
+    return Number.isFinite(dx) && Number.isFinite(dy) ? Math.hypot(dx, dy) : Infinity;
 }
 
 function stateFor(session) {
-    session.hotActorLod ||= {
-        tier: 'preload',
-        reason: 'initial',
-        promotedUntil: 0,
-        lastPromotionReason: null,
-        lastStatusAt: 0
-    };
-    return session.hotActorLod;
-}
-
-function stats(values) {
-    if (!values.length) return { count: 0, avgMs: 0, p95Ms: 0, maxMs: 0 };
-    const sorted = [...values].sort((a, b) => a - b);
-    const sum = sorted.reduce((total, value) => total + value, 0);
-    return {
-        count: sorted.length,
-        avgMs: Math.round(sum / sorted.length),
-        p95Ms: Math.round(sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)]),
-        maxMs: Math.round(sorted[sorted.length - 1])
-    };
-}
-
-const telemetry = {
-    counters: {
-        fullTicks: 0,
-        visibleTicks: 0,
-        preloadTicks: 0,
-        deferrals: 0,
-        promotions: 0,
-        statusRefreshes: 0,
-        packetBroadcasts: 0,
-        packetSkips: 0,
-        packetRecipients: 0,
-        packetBytes: 0
-    },
-    last: {},
-    tickDurations: [],
-    statusDurations: [],
-    subsystems: new DiagnosticMetricMap()
-};
-
-function increment(name, count = 1) {
-    if (!Config.developerDiagnostics) return { enabled: false };
-    telemetry.counters[name] = Number(telemetry.counters[name] || 0) + Math.max(0, Number(count) || 0);
+    return (session.hotActorLod ||= {
+        tier: 'preload', reason: 'initial', promotedUntil: 0, lastPromotionReason: null, lastStatusAt: 0
+    });
 }
 
 function promote(session, reason = 'player_interaction', now = Date.now()) {
     if (!session) return false;
     const state = stateFor(session);
-    const wasPromoted = Number(state.promotedUntil || 0) > now;
-    const changedReason = state.lastPromotionReason !== reason;
-    state.promotedUntil = Math.max(Number(state.promotedUntil || 0), now + PROMOTION_HOLD_MS);
+    const res = addon.botHotLodPromoteState(
+        Number(state.promotedUntil || 0),
+        state.lastPromotionReason != null ? String(state.lastPromotionReason) : undefined,
+        reason != null ? String(reason) : undefined,
+        Number(now)
+    );
+    state.promotedUntil = res.promotedUntil;
     state.lastPromotionReason = reason;
     state.reason = reason;
-    if (!wasPromoted || changedReason) increment('promotions');
+    if (res.countIncrement && Config.developerDiagnostics) telemetry.recordPromotion();
     return true;
 }
 
@@ -100,38 +57,37 @@ function playerContext(session, realPlayers, now, World = null) {
     if (session.partyCompanion === true && session.followPlayerSession) return 'player_party';
     if (session.hotBackgroundPartyId) {
         const group = invoke('GameServer/Bot/AI/HotBackgroundParty').roster(session);
-        if (group.some(member => member.playerAutopilot)) return 'autopilot_party';
-        if (group.some(member => member.actor?.state?.fetchHits?.() || member.actor?.state?.fetchCasts?.()
-            || now - Number(member.incomingThreatAt || 0) < PLAYER_THREAT_HOLD_MS
-            || (World ? ActorQueries.near(World, member.actor, CLIENT_VISIBILITY_RADIUS, isRealPlayerSession).length > 0
-                : realPlayers.some(player => inClientView(member.actor?.fetchLocX?.(), member.actor?.fetchLocY?.(),
-                    player.actor?.fetchLocX?.(), player.actor?.fetchLocY?.()))))) return 'hot_party';
+        if (group.some((m) => m.playerAutopilot)) return 'autopilot_party';
+        if (group.some((m) => m.actor?.state?.fetchHits?.() || m.actor?.state?.fetchCasts?.()
+            || now - Number(m.incomingThreatAt || 0) < PLAYER_THREAT_HOLD_MS
+            || (World ? ActorQueries.near(World, m.actor, CLIENT_VISIBILITY_RADIUS, isRealPlayerSession).length > 0
+                : realPlayers.some((p) => inClientView(m.actor?.fetchLocX?.(), m.actor?.fetchLocY?.(),
+                    p.actor?.fetchLocX?.(), p.actor?.fetchLocY?.()))))) return 'hot_party';
     }
-    if (session.chatArrivalActive || session.inConversation || session.activeTrade || session.pendingPartyInvite) return 'player_interaction';
-
+    if (session.chatArrivalActive || session.inConversation || session.activeTrade || session.pendingPartyInvite) {
+        return 'player_interaction';
+    }
     const botId = actorId(bot);
     const currentTargetId = Number(session.currentTargetId || bot.fetchDestId?.() || 0);
     const incomingThreatId = Number(session.incomingThreatId || 0);
     const incomingRecent = now - Number(session.incomingThreatAt || 0) <= PLAYER_THREAT_HOLD_MS;
     if (World) {
-        // Current target, incoming actor and reverse selection are addressed;
-        // preserve registration order for the original reason precedence.
         const candidates = new Set(World.actorPresenceSessions('onlineHuman', botId));
         for (const id of [currentTargetId, incomingRecent ? incomingThreatId : 0]) {
-            const candidate = ActorQueries.byId(World, id);
-            if (candidate && isRealPlayerSession(candidate)) candidates.add(candidate);
+            const c = ActorQueries.byId(World, id);
+            if (c && isRealPlayerSession(c)) candidates.add(c);
         }
         realPlayers = [...candidates].sort((a, b) => World.registeredActorById(actorId(a.actor)).order
             - World.registeredActorById(actorId(b.actor)).order);
     }
-    for (const playerSession of realPlayers) {
-        const player = playerSession.actor;
-        const playerId = actorId(player);
-        if (playerId && currentTargetId === playerId) return 'player_target';
-        if (playerId && incomingRecent && incomingThreatId === playerId) return 'player_damage';
-        if (botId && Number(player.fetchDestId?.() || 0) === botId) return 'player_selected';
-    }
-    return null;
+    if (!realPlayers.length) return null;
+    return addon.botHotLodMatchPlayerContext(
+        botId,
+        currentTargetId,
+        incomingThreatId,
+        incomingRecent,
+        realPlayers.map((p) => ({ playerId: actorId(p.actor), destId: Number(p.actor?.fetchDestId?.() || 0) }))
+    ) ?? null;
 }
 
 function evaluate(session, sessions = [], now = Date.now()) {
@@ -140,57 +96,36 @@ function evaluate(session, sessions = [], now = Date.now()) {
     const World = ActorQueries.native(sessions) ? sessions : null;
     const realPlayers = World ? [] : (Array.isArray(sessions) ? sessions : []).filter(isRealPlayerSession);
     const nearest = World ? ActorQueries.nearestPlayer(World, bot) : null;
-    const nearestDistance = nearest ? nearest.distance : realPlayers.reduce((nearest, playerSession) => (
-        Math.min(nearest, distance2d(bot, playerSession.actor))
-    ), Infinity);
+    const nearestDistance = nearest ? nearest.distance : realPlayers.reduce(
+        (best, p) => Math.min(best, distance2d(bot, p.actor)), Infinity
+    );
     const context = playerContext(session, realPlayers, now, World);
     if (context) promote(session, context, now);
-    // Combat is full while it lasts and no longer, seen by a player or not: a body a mob
-    // hits answers it (defends itself, drinks, retreats) as a C4 character does, or a hot
-    // bot out of every player's view stands still and dies. The combat stance
-    // (fetchCombats) stays on 15 s after the last landed blow, offensive cast or hit
-    // taken (CombatStance, Lisvus), so its end is the event; no hold after it.
     const combat = !!(bot?.state?.fetchHits?.() || bot?.state?.fetchCasts?.() || bot?.state?.fetchCombats?.());
-
-    const heldPromotion = Number(state.promotedUntil || 0) > now;
-    let tier;
-    let reason;
-    if (combat) {
-        tier = 'full';
-        reason = 'combat';
-    } else if (session.autopilotPermissions) {
-        tier = 'full';
-        reason = 'player_autopilot';
-    } else if (heldPromotion) {
-        tier = 'full';
-        reason = state.lastPromotionReason || 'promotion_hold';
-    } else if (nearestDistance <= FULL_ENTER_RADIUS || (state.tier === 'full' && nearestDistance <= FULL_EXIT_RADIUS)) {
-        tier = 'full';
-        reason = state.tier === 'full' && nearestDistance > FULL_ENTER_RADIUS ? 'distance_hysteresis' : 'near_player';
-    } else if (nearestDistance <= CLIENT_VISIBILITY_RADIUS) {
-        tier = 'visible';
-        reason = 'far_visible';
-    } else if (nearestDistance <= Config.keepHotRadius()) {
-        // Out of every player's view but within the radius bodies stay hot in: it lives on
-        // (hunts, rests, walks) at the far cadence. A C4 character acts unseen, and the cold
-        // simulation does not step a hot bot, so a body that waited for a player's sight
-        // here would stand frozen until it cooled or was seen.
-        tier = 'visible';
-        reason = 'out_of_view';
-    } else {
-        // Beyond the keep radius: a body about to cool (the cooldown grace) or one held hot
-        // there (a merchant, a service bot) only waits.
-        tier = 'preload';
-        reason = (nearest ? nearest.count : realPlayers.length) ? 'outer_preload' : 'no_real_players';
-    }
-    state.tier = tier;
-    state.reason = reason;
-    state.nearestPlayerDistance = Number.isFinite(nearestDistance) ? Math.round(nearestDistance) : null;
+    const out = addon.botHotLodEvaluateTier({
+        combat,
+        autopilotPermissions: Boolean(session.autopilotPermissions),
+        promotedUntil: Number(state.promotedUntil || 0),
+        lastPromotionReason: state.lastPromotionReason != null ? String(state.lastPromotionReason) : undefined,
+        prevTier: String(state.tier || 'preload'),
+        nearestDistance,
+        clientVisibilityRadius: CLIENT_VISIBILITY_RADIUS,
+        keepHotRadius: Number(Config.keepHotRadius()),
+        hasRealPlayers: Boolean(nearest ? nearest.count : realPlayers.length),
+        now: Number(now)
+    });
+    state.tier = out.tier;
+    state.reason = out.reason;
+    state.nearestPlayerDistance = out.roundedDistance ?? null;
     state.evaluatedAt = now;
-    // playerVisible: a real player is within the client's view of the bot (the
-    // nearest one, from this same read); BotAI's local chat reads it.
-    return { tier, reason, nearestPlayerDistance: nearestDistance, playerVisible: nearestDistance <= CLIENT_VISIBILITY_RADIUS,
-        promotedUntil: Number(state.promotedUntil || 0), highRisk: heldPromotion || combat };
+    return {
+        tier: out.tier,
+        reason: out.reason,
+        nearestPlayerDistance: nearestDistance,
+        playerVisible: out.playerVisible,
+        promotedUntil: Number(state.promotedUntil || 0),
+        highRisk: out.highRisk
+    };
 }
 
 function nextTickDelay(session, context, random = Math.random) {
@@ -202,83 +137,83 @@ function nextTickDelay(session, context, random = Math.random) {
 
 function shouldRefreshStatus(session, context, now = Date.now()) {
     if (!session || context?.tier === 'preload') return false;
-    const state = stateFor(session);
     const interval = context?.tier === 'visible' ? FAR_VISIBLE_STATUS_MS : FULL_STATUS_MS;
-    return !session.botStatus || now - Number(state.lastStatusAt || 0) >= interval;
+    return !session.botStatus || now - Number(stateFor(session).lastStatusAt || 0) >= interval;
 }
 
 function recordStatusRefresh(session, durationMs, now = Date.now()) {
     stateFor(session).lastStatusAt = now;
-    if (!Config.developerDiagnostics) return;
-    increment('statusRefreshes');
-    telemetry.statusDurations.push(Math.max(0, Number(durationMs) || 0));
-    if (telemetry.statusDurations.length > 512) telemetry.statusDurations.shift();
+    if (Config.developerDiagnostics) telemetry.recordStatusRefresh(Number(durationMs) || 0);
 }
 
 function budgetExceeded(context, tickStartedAt, now = Date.now()) {
     return context?.tier === 'visible' && now - tickStartedAt >= FAR_VISIBLE_TICK_BUDGET_MS;
 }
 
-function recordDeferral() { increment('deferrals'); }
+function recordDeferral() {
+    if (!Config.developerDiagnostics) return { enabled: false };
+    telemetry.recordDeferral();
+}
 
 function recordTick(tier, durationMs) {
     if (!Config.developerDiagnostics) return { enabled: false };
-    increment(tier === 'full' ? 'fullTicks' : tier === 'visible' ? 'visibleTicks' : 'preloadTicks');
-    telemetry.tickDurations.push(Math.max(0, Number(durationMs) || 0));
-    if (telemetry.tickDurations.length > 1024) telemetry.tickDurations.shift();
+    telemetry.recordTick(String(tier || ''), Number(durationMs) || 0);
 }
 
 function recordPacketBroadcast(recipients, bytes) {
     if (!Config.developerDiagnostics) return { enabled: false };
-    const count = Math.max(0, Number(recipients) || 0);
-    if (!count) { increment('packetSkips'); return; }
-    increment('packetBroadcasts');
-    increment('packetRecipients', count);
-    increment('packetBytes', Math.max(0, Number(bytes) || 0) * count);
+    telemetry.recordPacketBroadcast(Number(recipients) || 0, Number(bytes) || 0);
 }
 
 function recordSubsystem(name, durationMs, items = 0) {
     if (!Config.developerDiagnostics) return { enabled: false };
-    const key = String(name || 'unknown');
-    const entry = telemetry.subsystems.get(key) || { durations: [], items: 0 };
-    entry.durations.push(Math.max(0, Number(durationMs) || 0));
-    if (entry.durations.length > 512) entry.durations.shift();
-    entry.items += Math.max(0, Number(items) || 0);
-    telemetry.subsystems.set(key, entry);
+    telemetry.recordSubsystem(String(name || 'unknown'), Number(durationMs) || 0, Number(items) || 0);
 }
 
 function snapshot(sessions = []) {
     if (!Config.developerDiagnostics) return { enabled: false };
     const population = { full: 0, visible: 0, preload: 0 };
-    (Array.isArray(sessions) ? sessions : []).forEach((session) => {
-        if (!String(session?.accountId || '').startsWith('bot_') || !session.actor) return;
-        const tier = session.hotActorLod?.tier || 'preload';
+    (Array.isArray(sessions) ? sessions : []).forEach((s) => {
+        if (!String(s?.accountId || '').startsWith('bot_') || !s.actor) return;
+        const tier = s.hotActorLod?.tier || 'preload';
         population[tier] = Number(population[tier] || 0) + 1;
     });
-    const delta = {};
-    Object.keys(telemetry.counters).forEach((key) => { delta[key] = telemetry.counters[key] - Number(telemetry.last[key] || 0); });
-    telemetry.last = { ...telemetry.counters };
-    const subsystems = Object.fromEntries([...telemetry.subsystems.entries()].map(([name, entry]) => [name, {
-        ...stats(entry.durations),
-        items: entry.items
-    }]));
-    const result = {
-        constants: { visibilityRadius: CLIENT_VISIBILITY_RADIUS, fullEnterRadius: FULL_ENTER_RADIUS, fullExitRadius: FULL_EXIT_RADIUS, promotionHoldMs: PROMOTION_HOLD_MS, fullAmbientTickMs: FULL_AMBIENT_TICK_MS, farVisibleTickMs: FAR_VISIBLE_TICK_MS, preloadTickMs: PRELOAD_TICK_MS, farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS },
+    const snap = telemetry.snapshot();
+    const subsystems = Object.fromEntries(snap.subsystems.map(({ name, ...rest }) => [name, rest]));
+    return {
+        constants: {
+            visibilityRadius: CLIENT_VISIBILITY_RADIUS,
+            fullEnterRadius: FULL_ENTER_RADIUS,
+            fullExitRadius: FULL_EXIT_RADIUS,
+            promotionHoldMs: PROMOTION_HOLD_MS,
+            fullAmbientTickMs: FULL_AMBIENT_TICK_MS,
+            farVisibleTickMs: FAR_VISIBLE_TICK_MS,
+            preloadTickMs: PRELOAD_TICK_MS,
+            farVisibleTickBudgetMs: FAR_VISIBLE_TICK_BUDGET_MS
+        },
         population,
-        counters: { ...telemetry.counters },
-        delta,
-        tick: stats(telemetry.tickDurations),
-        status: stats(telemetry.statusDurations),
+        ...snap,
         subsystems
     };
-    telemetry.tickDurations = [];
-    telemetry.statusDurations = [];
-    telemetry.subsystems = new DiagnosticMetricMap();
-    return result;
 }
 
 module.exports = {
-    VISIBILITY_RADIUS: CLIENT_VISIBILITY_RADIUS, FULL_ENTER_RADIUS, FULL_EXIT_RADIUS, PROMOTION_HOLD_MS, FAR_VISIBLE_TICK_MS, PRELOAD_TICK_MS,
-    evaluate, nextTickDelay, promote, shouldRefreshStatus, recordStatusRefresh, budgetExceeded, recordDeferral,
-    recordTick, recordPacketBroadcast, recordSubsystem, snapshot, isRealPlayerSession
+    VISIBILITY_RADIUS: CLIENT_VISIBILITY_RADIUS,
+    FULL_ENTER_RADIUS,
+    FULL_EXIT_RADIUS,
+    PROMOTION_HOLD_MS,
+    FAR_VISIBLE_TICK_MS,
+    PRELOAD_TICK_MS,
+    evaluate,
+    nextTickDelay,
+    promote,
+    shouldRefreshStatus,
+    recordStatusRefresh,
+    budgetExceeded,
+    recordDeferral,
+    recordTick,
+    recordPacketBroadcast,
+    recordSubsystem,
+    snapshot,
+    isRealPlayerSession
 };

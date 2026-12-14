@@ -1,188 +1,93 @@
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAmbientConstants', 'botAmbientClean', 'botAmbientDeriveMood', 'botAmbientEligible'
+])();
 const BotConversation = invoke('GameServer/Bot/AI/BotConversation');
 const BotEventJournal = invoke('GameServer/Bot/AI/BotEventJournal');
 const BotPersona = invoke('GameServer/Bot/AI/BotPersona');
 
-const DEFAULT_SCENE_COOLDOWN_MS = 3 * 60 * 1000;
-const DEFAULT_PAIR_COOLDOWN_MS = 90 * 1000;
-const DEFAULT_SCENE_TTL_MS = 8 * 1000;
-const DEFAULT_STATE_TTL_MS = 5 * 1000;
-const MAX_REASON_CHARS = 120;
-
-const MOODS = Object.freeze(['calm', 'focused', 'sociable', 'restless', 'tired', 'guarded']);
+const CONSTS = addon.botAmbientConstants();
+const MOODS = Object.freeze(CONSTS.moods);
+const DEFAULT_SCENE_COOLDOWN_MS = CONSTS.defaultSceneCooldownMs;
+const DEFAULT_PAIR_COOLDOWN_MS = CONSTS.defaultPairCooldownMs;
+const DEFAULT_SCENE_TTL_MS = CONSTS.defaultSceneTtlMs;
+const DEFAULT_STATE_TTL_MS = CONSTS.defaultStateTtlMs;
 const activeScenes = new Map();
 const pairLastSceneAt = new Map();
 
-function bool(value, fallback = true) {
-    if (value === undefined || value === null || value === '') return fallback;
-    if (typeof value === 'boolean') return value;
-    return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
-}
-
-function config() {
-    return options.default?.BotPopulation || {};
-}
-
-function enabled() {
-    return bool(config().ambientScenesEnabled, true);
-}
-
-function number(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function actorId(session) {
-    return number(session?.actor?.fetchId?.(), 0);
-}
-
-function actorName(session) {
-    return session?.actor?.fetchName?.() || session?.name || `bot-${actorId(session) || 'unknown'}`;
-}
-
-function clean(value, max = MAX_REASON_CHARS) {
-    return String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
-}
-
-function isOnline(session) {
-    if (!session?.actor) return false;
-    return typeof session.actor.fetchIsOnline !== 'function' || session.actor.fetchIsOnline() !== false;
-}
-
-function isBotSession(session) {
-    if (!session?.actor) return false;
-    if (session.accountId) return String(session.accountId).startsWith('bot_');
-    return session.constructor?.name === 'BotSession' || session.botSession === true;
-}
-
-// The session's persona, else the bot's stored one (BotPersona.of).
-function personaFor(session) {
-    return BotPersona.of(session?.persona ? session : actorId(session));
-}
-
-function trait(session, name, fallback = 0.5) {
-    const value = Number(personaFor(session)?.traits?.[name]);
-    return Number.isFinite(value) ? value : fallback;
-}
-
-function ratio(actor, current, maximum) {
-    const max = number(actor?.[maximum]?.(), 0);
-    if (max <= 0) return 1;
-    return Math.max(0, Math.min(1, number(actor?.[current]?.(), max) / max));
-}
+const numOrNan = (v) => (v === undefined ? Number.NaN : (Number.isFinite(Number(v)) ? Number(v) : Number.NaN));
+const numOr = (v, fb) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
+const cfgBool = (v) => (v === undefined || v === null || v === '' ? true : typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(String(v).toLowerCase()));
+const config = () => options.default?.BotPopulation || {};
+const resolvedConfig = () => {
+    const c = config();
+    return {
+        enabled: cfgBool(c.ambientScenesEnabled),
+        sceneCooldownMs: Math.max(30000, numOr(c.ambientSceneCooldownMs, DEFAULT_SCENE_COOLDOWN_MS)),
+        pairCooldownMs: Math.max(30000, numOr(c.ambientPairCooldownMs, DEFAULT_PAIR_COOLDOWN_MS)),
+        sceneTtlMs: Math.max(2500, numOr(c.ambientSceneTtlMs, DEFAULT_SCENE_TTL_MS)),
+        stateTtlMs: Math.max(1000, numOr(c.ambientStateTtlMs, DEFAULT_STATE_TTL_MS))
+    };
+};
+const enabled = () => resolvedConfig().enabled;
+const actorId = (session) => { const n = Number(session?.actor?.fetchId?.()); return Number.isFinite(n) ? n : 0; };
+const actorName = (session) => session?.actor?.fetchName?.() || session?.name || `bot-${actorId(session) || 'unknown'}`;
+const isOnline = (session) => Boolean(session?.actor) && (typeof session.actor.fetchIsOnline !== 'function' || session.actor.fetchIsOnline() !== false);
+const isBotSession = (session) => Boolean(session?.actor) && (session.accountId ? String(session.accountId).startsWith('bot_') : session.constructor?.name === 'BotSession' || session.botSession === true);
+const personaFor = (session) => BotPersona.of(session?.persona ? session : actorId(session));
+const pairKey = (first, second) => { const a = actorId(first), b = actorId(second); return a <= b ? `${a}:${b}` : `${b}:${a}`; };
 
 function deriveMood(session) {
     const actor = session?.actor;
-    if (!actor) return { mood: 'calm', intent: 'keep_ready', reason: 'missing_actor' };
-    if (actor.state?.fetchDead?.() || session.plan === 'dead') {
-        return { mood: 'tired', intent: 'recover', reason: 'dead_or_recovering' };
-    }
-
-    const hp = ratio(actor, 'fetchHp', 'fetchMaxHp');
-    const mp = ratio(actor, 'fetchMp', 'fetchMaxMp');
-    if (hp < 0.35 || mp < 0.20 || session.plan === 'resting' && (hp < 0.65 || mp < 0.45)) {
-        return { mood: 'tired', intent: 'recover', reason: 'low_vitals' };
-    }
-    if (session.activeTrade || session.activeNegotiation || session.plan === 'shopping' || session.plan === 'merchant') {
-        return { mood: 'focused', intent: 'complete_errand', reason: 'commerce_or_errand' };
-    }
-    if (session.partyCompanion === true || session.plan === 'following') {
-        return { mood: 'focused', intent: 'support_party', reason: 'party_duty' };
-    }
-
-    const socialEvent = session.lastSocialEvent;
-    if (socialEvent?.event === 'insulted' || socialEvent?.event === 'party_kicked' || socialEvent?.event === 'party_dismissed') {
-        return { mood: 'guarded', intent: 'keep_distance', reason: 'recent_social_harm' };
-    }
-
-    const persona = personaFor(session);
-    if (persona?.primaryDrive === 'social' || trait(session, 'sociability') >= 0.76) {
-        return { mood: 'sociable', intent: 'seek_company', reason: 'social_persona' };
-    }
-    if (Number(session.noTargetTicks || 0) >= 3 || session.plan === 'resting' && trait(session, 'restlessness') >= 0.68) {
-        return { mood: 'restless', intent: 'look_for_activity', reason: 'idle_or_restless' };
-    }
-    if (persona?.primaryDrive === 'progression' || persona?.primaryDrive === 'wealth') {
-        return { mood: 'focused', intent: 'complete_run', reason: 'goal_persona' };
-    }
-    return { mood: 'calm', intent: 'keep_ready', reason: 'stable_state' };
-}
-
-function snapshot(session, now = Date.now()) {
-    const previous = session?.ambientState;
-    const current = !previous || now - Number(previous.updatedAt || 0) >= stateTtlMs()
-        ? refresh(session, now)
-        : previous;
-    const scene = session?.ambientScene;
-    return {
-        mood: MOODS.includes(current.mood) ? current.mood : 'calm',
-        intent: current.intent || 'keep_ready',
-        reason: current.reason || 'stable_state',
-        updatedAt: Number(current.updatedAt || now),
-        scene: scene ? {
-            id: scene.id,
-            topic: scene.topic,
-            participants: [...scene.participants],
-            startedAt: scene.startedAt,
-            expiresAt: scene.expiresAt
-        } : null,
-        cooldownRemainingMs: Math.max(0, Number(session?.ambientLastSceneAt || 0) + sceneCooldownMs() - now)
-    };
+    const persona = actor ? personaFor(session) : null;
+    return addon.botAmbientDeriveMood({
+        hasActor: Boolean(actor), dead: Boolean(actor?.state?.fetchDead?.()),
+        plan: session?.plan ? String(session.plan) : undefined,
+        hp: numOrNan(actor?.fetchHp?.()), maxHp: numOrNan(actor?.fetchMaxHp?.()),
+        mp: numOrNan(actor?.fetchMp?.()), maxMp: numOrNan(actor?.fetchMaxMp?.()),
+        commerceActive: Boolean(session?.activeTrade || session?.activeNegotiation),
+        partyDuty: session?.partyCompanion === true,
+        lastSocialEvent: session?.lastSocialEvent?.event ? String(session.lastSocialEvent.event) : undefined,
+        primaryDrive: persona?.primaryDrive ? String(persona.primaryDrive) : undefined,
+        sociability: numOrNan(persona?.traits?.sociability),
+        restlessness: numOrNan(persona?.traits?.restlessness),
+        noTargetTicks: Number(session?.noTargetTicks || 0)
+    });
 }
 
 function refresh(session, now = Date.now()) {
     if (!session) return null;
     const mood = deriveMood(session);
     const previous = session.ambientState;
-    session.ambientState = {
-        ...mood,
-        updatedAt: now
-    };
+    session.ambientState = { ...mood, updatedAt: now };
     if (previous?.mood && previous.mood !== mood.mood && actorId(session)) {
         BotEventJournal.record({
-            botId: actorId(session),
-            eventType: 'ambient_mood',
+            botId: actorId(session), eventType: 'ambient_mood',
             summary: `${actorName(session)} mood=${mood.mood} intent=${mood.intent}`,
-            dedupeKey: `mood:${mood.mood}`,
-            meta: { mood: mood.mood, intent: mood.intent, reason: mood.reason }
+            dedupeKey: `mood:${mood.mood}`, meta: { mood: mood.mood, intent: mood.intent, reason: mood.reason }
         });
     }
     return session.ambientState;
 }
 
-function sceneCooldownMs() {
-    return Math.max(30 * 1000, number(config().ambientSceneCooldownMs, DEFAULT_SCENE_COOLDOWN_MS));
+function snapshot(session, now = Date.now()) {
+    const cfg = resolvedConfig();
+    const previous = session?.ambientState;
+    const current = !previous || now - Number(previous.updatedAt || 0) >= cfg.stateTtlMs ? refresh(session, now) : previous;
+    const scene = session?.ambientScene;
+    return {
+        mood: MOODS.includes(current?.mood) ? current.mood : 'calm',
+        intent: current?.intent || 'keep_ready',
+        reason: current?.reason || 'stable_state',
+        updatedAt: Number(current?.updatedAt || now),
+        cooldownRemainingMs: Math.max(0, Number(session?.ambientLastSceneAt || 0) + cfg.sceneCooldownMs - now),
+        scene: scene ? { id: scene.id, topic: scene.topic, participants: [...scene.participants], startedAt: scene.startedAt, expiresAt: scene.expiresAt } : null
+    };
 }
 
-function pairCooldownMs() {
-    return Math.max(30 * 1000, number(config().ambientPairCooldownMs, DEFAULT_PAIR_COOLDOWN_MS));
-}
-
-function sceneTtlMs() {
-    return Math.max(2500, number(config().ambientSceneTtlMs, DEFAULT_SCENE_TTL_MS));
-}
-
-function stateTtlMs() {
-    return Math.max(1000, number(config().ambientStateTtlMs, DEFAULT_STATE_TTL_MS));
-}
-
-function pairKey(first, second) {
-    return [actorId(first), actorId(second)].sort((a, b) => a - b).join(':');
-}
-
-function prunePairHistory(now) {
-    const cooldown = pairCooldownMs();
+function prunePairHistory(now, pairCooldownMs) {
     for (const [key, at] of pairLastSceneAt.entries()) {
-        if (now - at >= cooldown) pairLastSceneAt.delete(key);
+        if (now - at >= pairCooldownMs) pairLastSceneAt.delete(key);
     }
-}
-
-function distance2d(first, second) {
-    const a = first?.actor;
-    const b = second?.actor;
-    if (!a || !b || typeof a.fetchLocX !== 'function' || typeof b.fetchLocX !== 'function') return null;
-    const dx = number(a.fetchLocX()) - number(b.fetchLocX());
-    const dy = number(a.fetchLocY()) - number(b.fetchLocY());
-    return Math.sqrt(dx * dx + dy * dy);
 }
 
 function expireSceneIfNeeded(session, now) {
@@ -190,9 +95,22 @@ function expireSceneIfNeeded(session, now) {
     if (scene && Number(scene.expiresAt || 0) <= now) finish(scene, 'ttl_expired', now);
 }
 
+const packCandidate = (s) => {
+    const a = s?.actor;
+    const hasLoc = Boolean(a && typeof a.fetchLocX === 'function');
+    return {
+        isBot: isBotSession(s), online: isOnline(s), partyCompanion: Boolean(s?.partyCompanion),
+        plan: s?.plan ? String(s.plan) : undefined, inConversation: Boolean(s?.inConversation),
+        hasAmbientScene: Boolean(s?.ambientScene), commerceActive: Boolean(s?.activeTrade || s?.activeNegotiation),
+        hasLoc, locX: hasLoc ? numOrNan(a.fetchLocX()) : 0, locY: hasLoc ? numOrNan(a.fetchLocY()) : 0,
+        lastSceneAt: Number(s?.ambientLastSceneAt || 0)
+    };
+};
+
 function eligible(initiator, responder, now = Date.now()) {
-    if (!enabled()) return { ok: false, reason: 'ambient_disabled' };
-    prunePairHistory(now);
+    const cfg = resolvedConfig();
+    if (!cfg.enabled) return { ok: false, reason: 'ambient_disabled' };
+    prunePairHistory(now, cfg.pairCooldownMs);
     expireSceneIfNeeded(initiator, now);
     expireSceneIfNeeded(responder, now);
     if (!isBotSession(initiator) || !isBotSession(responder)) return { ok: false, reason: 'bot_only_scene' };
@@ -206,54 +124,40 @@ function eligible(initiator, responder, now = Date.now()) {
     if (initiator.activeTrade || responder.activeTrade || initiator.activeNegotiation || responder.activeNegotiation) {
         return { ok: false, reason: 'commerce_active' };
     }
-
-    const distance = distance2d(initiator, responder);
-    if (distance !== null && distance > BotConversation.CONVERSATION_RANGE) {
-        return { ok: false, reason: 'too_far', distance };
-    }
-
-    const pairAt = pairLastSceneAt.get(pairKey(initiator, responder)) || 0;
-    if (pairAt && now - pairAt < pairCooldownMs()) {
-        return { ok: false, reason: 'pair_cooldown', retryAfterMs: pairCooldownMs() - (now - pairAt) };
-    }
-    if ([initiator, responder].some((session) => session.ambientLastSceneAt && now - session.ambientLastSceneAt < sceneCooldownMs())) {
-        return { ok: false, reason: 'bot_cooldown' };
-    }
-    return { ok: true, distance };
+    const res = addon.botAmbientEligible({
+        enabled: true, sameSession: false,
+        initiator: packCandidate(initiator), responder: packCandidate(responder),
+        conversationRange: BotConversation.CONVERSATION_RANGE,
+        pairLastSceneAt: pairLastSceneAt.get(pairKey(initiator, responder)) || 0,
+        pairCooldownMs: cfg.pairCooldownMs, sceneCooldownMs: cfg.sceneCooldownMs, now: Number(now)
+    });
+    if (res.ok) return { ok: true, distance: res.distance ?? null };
+    const out = { ok: false, reason: res.reason };
+    if (res.distance !== undefined) out.distance = res.distance;
+    if (res.retryAfterMs !== undefined) out.retryAfterMs = res.retryAfterMs;
+    return out;
 }
 
 function recordSceneEvent(session, scene, eventType, reason = '') {
     const id = actorId(session);
     if (!id) return;
     BotEventJournal.record({
-        botId: id,
-        eventType,
+        botId: id, eventType,
         summary: `${actorName(session)} ambient ${scene.topic}${reason ? ` (${reason})` : ''}`,
         dedupeKey: `${eventType}:${scene.id}`,
-        meta: {
-            sceneId: scene.id,
-            topic: scene.topic,
-            participants: scene.participants,
-            reason: clean(reason, 80)
-        }
+        meta: { sceneId: scene.id, topic: scene.topic, participants: scene.participants, reason: addon.botAmbientClean(String(reason || ''), 80) }
     });
 }
 
 function start(initiator, responder, now = Date.now()) {
     const check = eligible(initiator, responder, now);
     if (!check.ok) return check;
-
     const conversation = BotConversation.start(initiator, responder, now);
     if (!conversation) return { ok: false, reason: 'conversation_unavailable' };
-
     const scene = {
-        id: `ambient-${actorId(initiator)}-${actorId(responder)}-${now}`,
-        topic: conversation.topic,
-        participants: [actorName(initiator), actorName(responder)],
-        startedAt: now,
-        expiresAt: now + sceneTtlMs(),
-        conversation,
-        finished: false
+        id: `ambient-${actorId(initiator)}-${actorId(responder)}-${now}`, topic: conversation.topic,
+        participants: [actorName(initiator), actorName(responder)], startedAt: now,
+        expiresAt: now + resolvedConfig().sceneTtlMs, conversation, finished: false
     };
     initiator.ambientScene = scene;
     responder.ambientScene = scene;
@@ -274,9 +178,7 @@ function finish(sceneOrSession, reason = 'completed', now = Date.now()) {
     scene.finished = true;
     BotConversation.finish(scene.conversation || scene);
     activeScenes.delete(scene.id);
-    const participants = [scene.conversation?.lines?.[0]?.speaker, scene.conversation?.lines?.[1]?.speaker]
-        .filter(Boolean);
-    participants.forEach((session) => {
+    [scene.conversation?.lines?.[0]?.speaker, scene.conversation?.lines?.[1]?.speaker].filter(Boolean).forEach((session) => {
         if (session.ambientScene === scene) session.ambientScene = null;
         session.ambientLastSceneAt = Number(session.ambientLastSceneAt || scene.startedAt || now);
         recordSceneEvent(session, scene, 'ambient_scene_finished', reason);
@@ -286,37 +188,16 @@ function finish(sceneOrSession, reason = 'completed', now = Date.now()) {
 }
 
 function cleanup(session, reason = 'lifecycle') {
-    if (!session) return false;
-    const scene = session.ambientScene;
+    const scene = session?.ambientScene;
     if (!scene) return false;
     scene.cancelled = true;
     return finish(scene, reason);
 }
 
-function sceneFor(session) {
-    return session?.ambientScene || null;
-}
-
-const BotAmbientDirector = {
-    MOODS,
-    DEFAULT_SCENE_COOLDOWN_MS,
-    DEFAULT_PAIR_COOLDOWN_MS,
-    DEFAULT_SCENE_TTL_MS,
-    DEFAULT_STATE_TTL_MS,
-    enabled,
-    deriveMood,
-    refresh,
-    snapshot,
-    eligible,
-    start,
-    finish,
-    cleanup,
-    sceneFor,
-    activeScenes() { return [...activeScenes.values()].map((scene) => ({ ...scene, conversation: undefined })); },
-    reset() {
-        activeScenes.clear();
-        pairLastSceneAt.clear();
-    }
+module.exports = {
+    MOODS, DEFAULT_SCENE_COOLDOWN_MS, DEFAULT_PAIR_COOLDOWN_MS, DEFAULT_SCENE_TTL_MS, DEFAULT_STATE_TTL_MS,
+    enabled, deriveMood, refresh, snapshot, eligible, start, finish, cleanup,
+    sceneFor: (session) => session?.ambientScene || null,
+    activeScenes: () => [...activeScenes.values()].map((scene) => ({ ...scene, conversation: undefined })),
+    reset: () => { activeScenes.clear(); pairLastSceneAt.clear(); }
 };
-
-module.exports = BotAmbientDirector;

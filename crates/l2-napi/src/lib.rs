@@ -57,6 +57,7 @@ pub mod cold_fight;
 pub mod bot_travel;
 pub mod clan;
 pub mod bot_ops;
+pub mod bot_party;
 pub mod persist_wal;
 pub mod c4_protocol;
 pub mod c4_protocol_ext;
