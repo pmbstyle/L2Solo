@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const FailureLog = require('../../../FailureLog');
 const TownRespawn = require('../../World/TownRespawn');
+const TownWaysNative = require('./TownWaysNative');
 
 const DEFAULT_FILE = path.resolve(__dirname, '../../../../data/Bots/town-ways.json');
 // A way point is reached within this distance (TownPathfinder keeps a leg until
@@ -34,6 +35,85 @@ let table;
 // file (its only input; useFile/reset clear them).
 const ways = new Map();
 const townSpurs = new Map();
+const nativeWayIndices = new WeakMap();
+const EMPTY_F64 = new Float64Array(0);
+const EMPTY_U32 = new Uint32Array(0);
+let nativeEngine = null;
+let nativeTableRef = null;
+
+function ensureNativeEngine(loadedTable) {
+    if (!loadedTable) return null;
+    if (nativeEngine && nativeTableRef === loadedTable) return nativeEngine;
+    if (!nativeEngine) nativeEngine = TownWaysNative.createTownWayEngine();
+    else nativeEngine.clear();
+    nativeTableRef = loadedTable;
+
+    for (const [townKey, townRow] of Object.entries(loadedTable.towns || {})) {
+        for (const row of townRow?.spurs || []) {
+            if (!Array.isArray(row?.points) || row.points.length % 3 !== 0) continue;
+            const hasAt = Array.isArray(row.at) && row.at.length >= 3;
+            if (!hasAt && row.points.length < 3) continue;
+            const backF64 = Float64Array.from(row.points);
+            let intoMode = 0;
+            let intoF64 = EMPTY_F64;
+            if (row.toNpc) {
+                if (Array.isArray(row.toNpc) && row.toNpc.length > 0 && row.toNpc.length % 3 === 0) {
+                    intoMode = 1;
+                    intoF64 = Float64Array.from(row.toNpc);
+                } else {
+                    intoMode = 2;
+                }
+            }
+            const npcId = Number.isInteger(row.npc) ? row.npc : (Number.isFinite(Number(row.npc)) ? Math.trunc(Number(row.npc)) : 0);
+            nativeEngine.addTownSpur(
+                townKey,
+                npcId,
+                hasAt,
+                hasAt ? Number(row.at[0]) : 0,
+                hasAt ? Number(row.at[1]) : 0,
+                hasAt ? Number(row.at[2]) : 0,
+                backF64,
+                intoMode,
+                intoF64
+            );
+        }
+    }
+
+    for (const [spotId, row] of Object.entries(loadedTable.ways || {})) {
+        if (!row || !Array.isArray(row.out) || row.out.length < 6 || row.out.length % 3 !== 0 || !TownRespawn.towns[row.town]) {
+            continue;
+        }
+        const outF64 = Float64Array.from(row.out);
+        const hasExplicitBack = Boolean(row.back);
+        const backF64 = hasExplicitBack && Array.isArray(row.back) && row.back.length % 3 === 0
+            ? Float64Array.from(row.back)
+            : EMPTY_F64;
+        const rawSpurs = Array.isArray(row.spurs) ? row.spurs : [];
+        let spursF64 = EMPTY_F64;
+        let spurLens = EMPTY_U32;
+        if (rawSpurs.length > 0) {
+            let total = 0;
+            const validSpurs = [];
+            for (const s of rawSpurs) {
+                const pts = Array.isArray(s?.points) && s.points.length % 3 === 0 ? s.points : [];
+                validSpurs.push(pts);
+                total += pts.length;
+            }
+            spursF64 = new Float64Array(total);
+            spurLens = new Uint32Array(validSpurs.length);
+            let off = 0;
+            for (let i = 0; i < validSpurs.length; i++) {
+                const pts = validSpurs[i];
+                spursF64.set(pts, off);
+                spurLens[i] = pts.length;
+                off += pts.length;
+            }
+        }
+        nativeEngine.addWay(spotId, row.town, outF64, hasExplicitBack, backF64, spursF64, spurLens);
+    }
+
+    return nativeEngine;
+}
 
 function load() {
     if (table !== undefined) return table;
@@ -77,9 +157,11 @@ function spursOfTown(townKey) {
 function way(spotId) {
     const id = String(spotId);
     if (ways.has(id)) return ways.get(id);
-    const row = load()?.ways?.[id] || null;
+    const loaded = load();
+    const row = loaded?.ways?.[id] || null;
     let decoded = null;
     if (row && Array.isArray(row.out) && row.out.length >= 6 && TownRespawn.towns[row.town]) {
+        const engine = ensureNativeEngine(loaded);
         const out = decode(row.out);
         const town = spursOfTown(row.town);
         decoded = Object.freeze({
@@ -94,6 +176,10 @@ function way(spotId) {
             npcs: town.npcs,
             into: Object.freeze(town.into.map((spur) => (spur ? Object.freeze([...out, ...spur.slice(1)]) : null)))
         });
+        const idx = engine ? engine.lookupWayIdx(id) : null;
+        if (idx !== null && idx !== undefined) {
+            nativeWayIndices.set(decoded, { engineTable: loaded, idx });
+        }
     }
     ways.set(id, decoded);
     return decoded;
@@ -125,33 +211,31 @@ function wayInto(way, to) {
 }
 
 // An unload trip can start outside any assigned hunting spot. Join the closest
-// point of a stored walk that actually has an inbound spur to this service.
+// point of a stored walk that actually has an inbound spur to this service,
+// evaluated over flat waypoint slices inside Rust `l2-spot-eval-core`.
 function serviceRoute(townName, from, npc) {
-    const table = load();
-    const key = Object.keys(table?.towns || {}).find(key => TownRespawn.towns[key]?.name === townName);
+    if (!from || !npc || !Number.isInteger(npc.npcSelfId)) return null;
+    const loaded = load();
+    const key = Object.keys(loaded?.towns || {}).find(k => TownRespawn.towns[k]?.name === townName);
     if (!key) return null;
-    const spurs = spursOfTown(key);
-    const spurIndex = (table.towns[key].spurs || []).findIndex((row, i) => row.npc === npc.npcSelfId && spurs.into[i]
-        && flat(spurs.npcs[i], npc) <= SPUR_ENTRY && onFloor(spurs.npcs[i], npc));
-    if (spurIndex < 0) return null;
-    const spur = spurs.into[spurIndex];
-    let best = Infinity, route = null, start = 0;
-    function consider(points) {
-        for (let i = 0; i < points.length; i++) {
-            const p = points[i];
-            const distance = Math.hypot(p.locX - from.locX, p.locY - from.locY, p.locZ - from.locZ);
-            if (distance >= best) continue;
-            best = distance;
-            route = points;
-            start = i;
-        }
+    const engine = ensureNativeEngine(loaded);
+    if (!engine) return null;
+    const flatRoute = engine.serviceRoute(
+        key,
+        Number(from.locX),
+        Number(from.locY),
+        Number(from.locZ),
+        npc.npcSelfId,
+        Number(npc.locX),
+        Number(npc.locY),
+        Number(npc.locZ)
+    );
+    if (!flatRoute || flatRoute.length < 3) return null;
+    const points = new Array(flatRoute.length / 3);
+    for (let i = 0, j = 0; i + 2 < flatRoute.length; i += 3, j += 1) {
+        points[j] = { locX: flatRoute[i], locY: flatRoute[i + 1], locZ: flatRoute[i + 2] };
     }
-    consider(spur);
-    for (const [id, row] of Object.entries(table.ways || {})) {
-        if (row.town === key && row.out?.length >= 6) consider(way(id).out);
-    }
-    if (!route) return null;
-    return route === spur ? spur.slice(start) : route.slice(start).concat(spur.slice(1));
+    return points;
 }
 
 // Does the way out still lead the body nearer this target in its town: is the
@@ -192,7 +276,23 @@ function next(points, from) {
 // the body stands in that town), then the way from the spur's end; else the way's
 // join. A walk back with no way back gives none: the spot walks as without a way.
 function wayPoint(way, from, outward, inTown = false, to = null) {
-    if (!way) return null;
+    if (!way || !from) return null;
+    const nativeRef = nativeWayIndices.get(way);
+    if (nativeRef && nativeEngine && nativeRef.engineTable === nativeTableRef) {
+        const pt = nativeEngine.wayPointByIdx(
+            nativeRef.idx,
+            Number(from.locX),
+            Number(from.locY),
+            Number(from.locZ),
+            Boolean(outward),
+            Boolean(inTown),
+            Boolean(to),
+            to ? Number(to.locX) : 0,
+            to ? Number(to.locY) : 0,
+            to ? Number(to.locZ) : 0
+        );
+        return pt ? { locX: pt[0], locY: pt[1], locZ: pt[2] } : null;
+    }
     const points = outward ? wayInto(way, to) : way.back;
     if (!points.length) return null;
     if (reachedOn(points, from) >= 0) return next(points, from);
@@ -219,6 +319,8 @@ function reset() {
     table = undefined;
     ways.clear();
     townSpurs.clear();
+    nativeTableRef = null;
+    if (nativeEngine) nativeEngine.clear();
 }
 
 module.exports = { way, atStart, wayInto, serviceRoute, leadsCloser, reachedOn, next, wayPoint, useFile, reset, ARRIVAL, JOIN, FLOOR, SPUR_ENTRY, DEFAULT_FILE };

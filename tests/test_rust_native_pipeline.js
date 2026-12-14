@@ -27,7 +27,9 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'C4RulesNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'EconomyNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'SpotEvalNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -53,7 +55,9 @@ async function runWorkerPurityCheck() {
         'GeodataEngineNative.js',
         'C4RulesNative.js',
         'EconomyNative.js',
-        'SpatialNative.js'
+        'SpatialNative.js',
+        'SpotEvalNative.js',
+        'TownWaysNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -707,6 +711,70 @@ function testLiveAdapters() {
     assert.equal(ff.setBlocked(-1, 0, 0, true), false);
     assert.throws(() => ff.recompute(0, Number.NaN, 0), /non-negative 32-bit integers/);
     assert.throws(() => ff.recompute(5, 0, 0), /out of bounds/);
+
+    // Wave 7B SpotEvalNative + TownWaysNative (l2-spot-eval-core) contracts + negative controls.
+    const SpotEvalNative = require('../src/GameServer/Bot/AI/SpotEvalNative');
+    assert.throws(() => SpotEvalNative.createSpotEvalEngine(0), /positive 32-bit integer/);
+    assert.throws(() => SpotEvalNative.createSpotEvalEngine(Number.NaN), /positive 32-bit integer/);
+    const spotEval = SpotEvalNative.createSpotEvalEngine(4);
+    const botBare = SpotEvalNative.packBotSpec({
+        level: 40, maxHp: 1600, maxMp: 450,
+        pAtk: 240, pAtkRnd: 10, mAtk: 60, critRate: 44, pDef: 260, mDef: 210, dex: 30,
+        accuracy: 95, evasion: 88, normalSwingMs: 850,
+        hpRegenStandPerS: 4, mpRegenStandPerS: 1.8, hpRegenSitPerS: 28, mpRegenSitPerS: 6.5,
+        shotMode: SpotEvalNative.SHOT_NONE, shotsPerHit: 2, potionHeal: 250
+    });
+    const botShots = SpotEvalNative.packBotSpec({
+        level: 40, maxHp: 1600, maxMp: 450,
+        pAtk: 240, pAtkRnd: 10, mAtk: 60, critRate: 44, pDef: 260, mDef: 210, dex: 30,
+        accuracy: 95, evasion: 88, normalSwingMs: 850,
+        hpRegenStandPerS: 4, mpRegenStandPerS: 1.8, hpRegenSitPerS: 28, mpRegenSitPerS: 6.5,
+        shotMode: SpotEvalNative.SHOT_PLAIN, shotsPerHit: 2, potionHeal: 250
+    });
+    const mob = SpotEvalNative.packMobSpec({
+        npcId: 20100, level: 40, maxHp: 1500,
+        pAtk: 180, pAtkRnd: 10, mAtk: 80, critRate: 44, pDef: 210, mDef: 170, dex: 30,
+        accuracy: 90, evasion: 84, meleeMs: 1400,
+        exp: 2400, sp: 180, adenaAvg: 380, lootAvg: 120, spawnCapKph: 600, pullSize: 1
+    });
+    const emptyF64 = new Float64Array(0);
+    const bareRaw = spotEval.simulateExpectedFight(botBare, emptyF64, emptyF64, mob);
+    const shotsRaw = spotEval.getOrEvalFight(2, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob);
+    const shotsHit = spotEval.getOrEvalFight(2, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob);
+    const bareRes = SpotEvalNative.decodeFightResult(bareRaw);
+    const shotsRes = SpotEvalNative.decodeFightResult(shotsRaw);
+    assert.equal(bareRes.survived, true);
+    assert.equal(shotsRes.survived, true);
+    assert.ok(shotsRes.kph > bareRes.kph * 1.4, 'soulshots must boost KPH');
+    assert.deepEqual(Array.from(shotsHit), Array.from(shotsRaw));
+    assert.deepEqual(spotEval.cacheStats(), [1, 1, 0]);
+    assert.throws(() => spotEval.getOrEvalFight(Number.NaN, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob), /EvalCacheKey/);
+
+    const dropStreams = SpotEvalNative.packDropStreams([
+        { chancePerKill: 0.05, stackable: true, isSpoil: false },
+        { chancePerKill: 0.01, stackable: false, isSpoil: false }
+    ]);
+    const stacksX1 = spotEval.expectedStacksPerHour(100, dropStreams, 1, 1, 1, 1);
+    const stacksX10 = spotEval.expectedStacksPerHour(100, dropStreams, 10, 10, 1, 1);
+    assert.ok(stacksX1 > 1.9 && stacksX10 > stacksX1);
+    assert.equal(spotEval.expectedStacksPerHour(0, dropStreams, 1, 1, 1, 1), 0);
+
+    const spotRow = SpotEvalNative.decodeSpotRow(
+        spotEval.evaluateSpot(new Float64Array([1, 1]), shotsRaw, 500, dropStreams, 1, 1, 1)
+    );
+    assert.ok(spotRow.kph > 0 && spotRow.kph <= 500 && spotRow.stacksPerHour > 0);
+
+    const TownWaysNative = require('../src/GameServer/Bot/Travel/TownWaysNative');
+    const tw = TownWaysNative.createTownWayEngine();
+    const twOut = new Float64Array([0, 0, 0, 500, 0, 0, 1000, 0, 0]);
+    const twIdx = tw.addWay('s1', 'gludio', twOut, false, emptyF64, emptyF64, new Uint32Array(0));
+    assert.equal(tw.wayCount(), 1);
+    assert.equal(tw.lookupWayIdx('s1'), twIdx);
+    assert.deepEqual(tw.wayPointByIdx(twIdx, 0, 0, 0, true, false, false, 0, 0, 0), [500, 0, 0]);
+    assert.equal(tw.wayPointByIdx(Number.NaN, 0, 0, 0, true, false, false, 0, 0, 0), null);
+    assert.equal(TownWaysNative.reachedOn([{ locX: 0, locY: 0, locZ: 0 }, { locX: 500, locY: 0, locZ: 0 }], { locX: 480, locY: 0, locZ: 0 }), 1);
+    assert.deepEqual(TownWaysNative.nextPoint([{ locX: 0, locY: 0, locZ: 0 }, { locX: 500, locY: 0, locZ: 0 }], { locX: 10, locY: 0, locZ: 0 }), { locX: 500, locY: 0, locZ: 0 });
+    assert.throws(() => tw.addWay('bad', 'gludio', new Float64Array([0, 0]), false, emptyF64, emptyF64, new Uint32Array(0)), /multiple of 3/);
 }
 
 async function main() {
