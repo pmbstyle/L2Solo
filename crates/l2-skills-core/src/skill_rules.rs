@@ -1,0 +1,999 @@
+//! Pure-safe Lineage 2 Chronicle 4 skill semantic rules, inference, and level expansion.
+
+use std::collections::BTreeMap;
+
+use crate::skill_rules_data::{
+    CONTROL_STACK_FAMILY_BY_EFFECT, NEXT_ACTION_ATTACK_COOL_TIME, RULES,
+    STACK_FAMILY_BY_SKILL_ID, STACK_ORDER_BY_SKILL_ID,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StatValue {
+    Num(f64),
+    Bool(bool),
+    Str(&'static str),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrProp {
+    SkillType,
+    Target,
+    SourceTarget,
+    Effect,
+    EffectType,
+    EffectTargetKind,
+    Trait,
+    EffectTrait,
+    OperateType,
+    StackFamily,
+    TeleportWhereType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumProp {
+    Radius,
+    SsBoost,
+    BaseLandRate,
+    BaseCritRate,
+    LevelDepend,
+    MagicLevel,
+    BlowChance,
+    HealPower,
+    ManaPower,
+    ManaHealPercent,
+    AbsorbPart,
+    MaxCharges,
+    ChargeOnUse,
+    AggroPoints,
+    UnlockDoorChance,
+    CastRange,
+    EffectRange,
+    HitTime,
+    CoolTime,
+    ReuseTime,
+    DurationMs,
+    Power,
+    MpConsume,
+    HpConsume,
+    MpInitialConsume,
+    ToggleMpConsume,
+    ToggleHpConsume,
+    ToggleIntervalMs,
+    ItemConsumeId,
+    ItemConsumeCount,
+    CreateItemId,
+    CreateItemCount,
+    SeedDurationMs,
+    NpcId,
+    Element,
+    Multiplier,
+    Feed,
+    CosmeticValue,
+    NegatePower,
+    NextDanceCost,
+    MaxLevel,
+    MaxCancelled,
+    StackOrder,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoolProp {
+    IsMagic,
+    OverHit,
+    StaticReuse,
+    StaticHitTime,
+    ToggleMpPerLevel,
+    StopAtFullHp,
+    BlessedSpiritshot,
+    IsPotion,
+    NotUsedInC4,
+    Dispellable,
+    IsDance,
+    TurnBack,
+    RemoveTarget,
+    SpoilOnHit,
+    MobOnly,
+    ConfusionMobOnly,
+    UndeadOnly,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrProp {
+    RadiusByLevel,
+    BaseLandRateByLevel,
+    MagicLevelByLevel,
+    HealPowerByLevel,
+    ManaPowerByLevel,
+    CpDamagePercentByLevel,
+    AbsorbAbsByLevel,
+    MaxChargesByLevel,
+    AggroPointsByLevel,
+    UnlockDoorChanceByLevel,
+    CastRangeByLevel,
+    EffectRangeByLevel,
+    HitTimeByLevel,
+    DurationMsByLevel,
+    PowerByLevel,
+    MpConsumeByLevel,
+    MpInitialConsumeByLevel,
+    ToggleMpConsumeByLevel,
+    ItemConsumeIdByLevel,
+    StackOrderByLevel,
+    NegateId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrArrProp {
+    NegateStats,
+    BaneStackFamilies,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ConditionDef {
+    pub actor_hp_percent_at_most: Option<f64>,
+    pub actor_standing: Option<bool>,
+    pub clan_leader: Option<bool>,
+    pub elemental_seeds: &'static [(&'static str, i32)],
+    pub night: Option<bool>,
+    pub siege_attacker: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct RequiresDef {
+    pub weapons_allowed: Option<i32>,
+    pub weapon_kinds: &'static [&'static str],
+    pub item_kind: Option<&'static str>,
+    pub armor_kind: Option<&'static str>,
+    pub armor_set_kind: Option<&'static str>,
+    pub excluded_armor_set_kinds: &'static [&'static str],
+    pub shield: Option<bool>,
+    pub charges: Option<i32>,
+    pub condition: Option<i32>,
+    pub condition_value: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TickEffectDef {
+    pub count: i32,
+    pub interval_ms: i32,
+    pub amount: Option<f64>,
+    pub amount_by_level: &'static [f64],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SelfEffectDef {
+    pub effect: Option<&'static str>,
+    pub effect_type: Option<&'static str>,
+    pub trait_name: Option<&'static str>,
+    pub stack_family: Option<&'static str>,
+    pub stack_order: Option<f64>,
+    pub duration_ms: Option<i32>,
+    pub stats: &'static [(&'static str, StatValue)],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CleanseEntryDef {
+    pub category: Option<&'static str>,
+    pub skill_id: Option<i32>,
+    pub max_level: Option<i32>,
+    pub max_level_by_level: &'static [i32],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CondStatConditionDef {
+    pub actor_hp_percent_at_most: Option<f64>,
+    pub moving: Option<bool>,
+    pub seated: Option<bool>,
+    pub walking: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct CondStatRequiresDef {
+    pub armor_kind: Option<&'static str>,
+    pub armor_kinds: &'static [&'static str],
+    pub excluded_armor_kinds: &'static [&'static str],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ConditionalStatDef {
+    pub condition: Option<CondStatConditionDef>,
+    pub requires: Option<CondStatRequiresDef>,
+    pub stats: &'static [(&'static str, StatValue)],
+    pub stats_by_level: &'static [(&'static str, &'static [StatValue])],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SituationalStatDef {
+    pub position: &'static str,
+    pub weapon_kinds: &'static [&'static str],
+    pub stats: &'static [(&'static str, StatValue)],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum LethalDef {
+    Disabled,
+    SourceFormula,
+    HalfKillChance(f64),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum RuleAttr {
+    Str(StrProp, Option<&'static str>),
+    Num(NumProp, f64),
+    Bool(BoolProp, bool),
+    Arr(ArrProp, &'static [f64]),
+    StrArr(StrArrProp, &'static [&'static str]),
+    Stats(&'static [(&'static str, StatValue)]),
+    StatsByLevel(&'static [(&'static str, &'static [StatValue])]),
+    Condition(ConditionDef),
+    Requires(RequiresDef),
+    Dot(TickEffectDef),
+    Hot(TickEffectDef),
+    ManaDot(TickEffectDef),
+    ManaHot(TickEffectDef),
+    SelfEffect(SelfEffectDef),
+    Cleanse(&'static [CleanseEntryDef]),
+    ConditionalStats(&'static [ConditionalStatDef]),
+    SituationalStats(&'static [SituationalStatDef]),
+    Lethal(LethalDef),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SkillRuleEntry {
+    pub skill_id: i32,
+    pub attrs: &'static [RuleAttr],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum CoolTimeEntry {
+    Scalar(f64),
+    ByLevel(&'static [f64]),
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedCleanse {
+    pub category: Option<&'static str>,
+    pub skill_id: Option<i32>,
+    pub max_level: Option<i32>,
+    pub max_level_by_level: &'static [i32],
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedTick {
+    pub count: i32,
+    pub interval_ms: i32,
+    pub amount: Option<f64>,
+    pub amount_by_level: &'static [f64],
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedConditionalStat {
+    pub condition: CondStatConditionDef,
+    pub requires: Option<CondStatRequiresDef>,
+    pub stats: Vec<(String, StatValue)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ResolvedSituationalStat {
+    pub position: &'static str,
+    pub weapon_kinds: &'static [&'static str],
+    pub stats: Vec<(String, StatValue)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SkillSemantic {
+    pub skill_type: String,
+    pub target: String,
+    pub source_target: Option<String>,
+    pub radius: f64,
+    pub effect: Option<String>,
+    pub effect_type: Option<String>,
+    pub has_effect_null: bool,
+    pub has_effect_type_null: bool,
+    pub effect_target_kind: Option<String>,
+    pub self_effect: Option<SelfEffectDef>,
+    pub trait_name: String,
+    pub is_magic: Option<bool>,
+    pub effect_trait: Option<String>,
+    pub ss_boost: Option<f64>,
+    pub base_land_rate: Option<f64>,
+    pub base_crit_rate: Option<f64>,
+    pub level_depend: f64,
+    pub magic_level: Option<f64>,
+    pub blow_chance: Option<f64>,
+    pub heal_power: Option<f64>,
+    pub mana_power: Option<f64>,
+    pub mana_heal_percent: Option<f64>,
+    pub cp_damage_percent: Option<f64>,
+    pub absorb_part: f64,
+    pub absorb_abs: f64,
+    pub dot: Option<ResolvedTick>,
+    pub mana_dot: Option<ResolvedTick>,
+    pub mana_hot: Option<ResolvedTick>,
+    pub hot: Option<ResolvedTick>,
+    pub cleanse: Vec<ResolvedCleanse>,
+    pub lethal: Option<LethalDef>,
+    pub condition: Option<ConditionDef>,
+    pub requires: Option<RequiresDef>,
+    pub max_charges: Option<f64>,
+    pub charge_on_use: Option<f64>,
+    pub aggro_points: f64,
+    pub over_hit: bool,
+    pub unlock_door_chance: Option<f64>,
+    pub cast_range: Option<f64>,
+    pub effect_range: Option<f64>,
+    pub static_reuse: bool,
+    pub static_hit_time: bool,
+    pub hit_time: Option<f64>,
+    pub cool_time: Option<f64>,
+    pub reuse_time: Option<f64>,
+    pub duration_ms: Option<f64>,
+    pub power: Option<f64>,
+    pub mp_consume: Option<f64>,
+    pub hp_consume: Option<f64>,
+    pub mp_initial_consume: Option<f64>,
+    pub toggle_mp_consume: Option<f64>,
+    pub toggle_hp_consume: Option<f64>,
+    pub toggle_interval_ms: Option<f64>,
+    pub toggle_mp_per_level: bool,
+    pub stop_at_full_hp: bool,
+    pub item_consume_id: Option<f64>,
+    pub item_consume_count: Option<f64>,
+    pub create_item_id: Option<f64>,
+    pub create_item_count: Option<f64>,
+    pub seed_duration_ms: Option<f64>,
+    pub npc_id: Option<f64>,
+    pub teleport_where_type: Option<String>,
+    pub blessed_spiritshot: bool,
+    pub element: Option<f64>,
+    pub multiplier: Option<f64>,
+    pub is_potion: bool,
+    pub feed: Option<f64>,
+    pub cosmetic_value: Option<f64>,
+    pub operate_type: Option<String>,
+    pub negate_stats: Option<&'static [&'static str]>,
+    pub negate_id: Option<&'static [f64]>,
+    pub negate_power: Option<f64>,
+    pub not_used_in_c4: bool,
+    pub dispellable: Option<bool>,
+    pub next_action_attack: bool,
+    pub is_dance: bool,
+    pub next_dance_cost: f64,
+    pub turn_back: bool,
+    pub remove_target: bool,
+    pub spoil_on_hit: bool,
+    pub max_level: Option<f64>,
+    pub mob_only: bool,
+    pub confusion_mob_only: bool,
+    pub undead_only: bool,
+    pub max_cancelled: Option<f64>,
+    pub stack_family: Option<String>,
+    pub stack_order: Option<f64>,
+    pub bane_stack_families: Option<&'static [&'static str]>,
+    pub stats: Vec<(String, StatValue)>,
+    pub conditional_stats: Vec<ResolvedConditionalStat>,
+    pub situational_stats: Vec<ResolvedSituationalStat>,
+}
+
+fn find_rule(skill_id: i32) -> &'static [RuleAttr] {
+    RULES
+        .binary_search_by_key(&skill_id, |r| r.skill_id)
+        .ok()
+        .map(|idx| RULES[idx].attrs)
+        .unwrap_or(&[])
+}
+
+fn find_cool_time(skill_id: i32) -> Option<CoolTimeEntry> {
+    NEXT_ACTION_ATTACK_COOL_TIME
+        .binary_search_by_key(&skill_id, |e| e.0)
+        .ok()
+        .map(|idx| NEXT_ACTION_ATTACK_COOL_TIME[idx].1)
+}
+
+fn find_stack_family(skill_id: i32) -> Option<&'static str> {
+    STACK_FAMILY_BY_SKILL_ID
+        .binary_search_by_key(&skill_id, |e| e.0)
+        .ok()
+        .map(|idx| STACK_FAMILY_BY_SKILL_ID[idx].1)
+}
+
+fn find_stack_order(skill_id: i32) -> Option<CoolTimeEntry> {
+    STACK_ORDER_BY_SKILL_ID
+        .binary_search_by_key(&skill_id, |e| e.0)
+        .ok()
+        .map(|idx| STACK_ORDER_BY_SKILL_ID[idx].1)
+}
+
+fn find_control_stack_family(effect: &str) -> Option<&'static str> {
+    CONTROL_STACK_FAMILY_BY_EFFECT
+        .iter()
+        .find(|(k, _)| *k == effect)
+        .map(|(_, v)| *v)
+}
+
+fn resolve_by_level(values: &[f64], level: i32) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let idx = ((level.max(1) - 1) as usize).min(values.len() - 1);
+    Some(values[idx])
+}
+
+fn resolve_stat_by_level(values: &[StatValue], level: i32) -> Option<StatValue> {
+    if values.is_empty() {
+        return None;
+    }
+    let idx = ((level.max(1) - 1) as usize).min(values.len() - 1);
+    Some(values[idx])
+}
+
+fn resolve_i32_by_level(values: &[i32], level: i32) -> Option<i32> {
+    if values.is_empty() {
+        return None;
+    }
+    let idx = ((level.max(1) - 1) as usize).min(values.len() - 1);
+    Some(values[idx])
+}
+
+pub fn normalize_key(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut last_underscore = true;
+    for ch in name.trim().chars() {
+        let low = ch.to_ascii_lowercase();
+        if low.is_ascii_alphanumeric() {
+            out.push(low);
+            last_underscore = false;
+        } else if !last_underscore {
+            out.push('_');
+            last_underscore = true;
+        }
+    }
+    while out.ends_with('_') {
+        out.pop();
+    }
+    out
+}
+
+fn is_self_name_pattern(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low == "dash"
+        || low == "self heal"
+        || low.starts_with("ultimate ")
+        || low.starts_with("totem spirit ")
+        || low == "war cry"
+        || low == "rage"
+        || low == "rapid shot"
+        || low == "deflect arrow"
+        || low.ends_with(" aura")
+        || low.starts_with("detect ")
+}
+
+struct Inferred {
+    skill_type: &'static str,
+    target: &'static str,
+    effect: Option<String>,
+    effect_type: Option<&'static str>,
+    trait_name: &'static str,
+    base_land_rate: Option<f64>,
+    ss_boost: Option<f64>,
+    blow_chance: Option<f64>,
+    lethal: Option<LethalDef>,
+}
+
+fn infer_debuff(name: &str) -> Option<(String, &'static str, f64)> {
+    let low = name.to_ascii_lowercase();
+    if low.contains("sleep") {
+        return Some(("sleep".to_string(), "sleep", 70.0));
+    }
+    if low.contains("stun") {
+        return Some(("stun".to_string(), "shock", 50.0));
+    }
+    if low.contains("poison") {
+        return Some(("poison".to_string(), "poison", 70.0));
+    }
+    if low.contains("bleed") {
+        return Some(("bleed".to_string(), "bleed", 70.0));
+    }
+    if low.contains("root") {
+        return Some(("root".to_string(), "root", 70.0));
+    }
+    if low.contains("hex") || low.contains("power break") {
+        return Some((normalize_key(name), "debuff", 80.0));
+    }
+    if low.contains("entangle") || low.contains("cripple") || low.contains("slow") {
+        return Some(("slow".to_string(), "slow", 70.0));
+    }
+    None
+}
+
+fn infer(name: &str, power: f64, buff_ms: f64, spell: bool, distance: f64) -> Inferred {
+    let low = name.to_ascii_lowercase();
+    let self_target = distance < 0.0 || is_self_name_pattern(name);
+
+    if low.contains("heal") {
+        return Inferred {
+            skill_type: "heal",
+            target: if self_target { "self" } else { "friendly" },
+            effect: None,
+            effect_type: None,
+            trait_name: "heal",
+            base_land_rate: None,
+            ss_boost: Some(0.0),
+            blow_chance: None,
+            lethal: None,
+        };
+    }
+
+    if low.contains("blow") || low.contains("backstab") {
+        return Inferred {
+            skill_type: "blow",
+            target: "enemy",
+            effect: None,
+            effect_type: None,
+            trait_name: "dagger",
+            base_land_rate: None,
+            ss_boost: Some(1.0),
+            blow_chance: Some(if low.contains("mortal") { 50.0 } else { 70.0 }),
+            lethal: if low.contains("deadly") || low.contains("backstab") {
+                Some(LethalDef::HalfKillChance(5.0))
+            } else {
+                None
+            },
+        };
+    }
+
+    if buff_ms > 0.0 {
+        if let Some((eff, tr, rate)) = infer_debuff(name) {
+            return Inferred {
+                skill_type: if power > 1.0 { "damageEffect" } else { "effect" },
+                target: "enemy",
+                effect: Some(eff),
+                effect_type: Some("debuff"),
+                trait_name: tr,
+                base_land_rate: Some(rate),
+                ss_boost: Some(if spell { 1.0 } else { 0.0 }),
+                blow_chance: None,
+                lethal: None,
+            };
+        }
+        return Inferred {
+            skill_type: "effect",
+            target: "self",
+            effect: Some(normalize_key(name)),
+            effect_type: Some("buff"),
+            trait_name: "buff",
+            base_land_rate: Some(100.0),
+            ss_boost: Some(0.0),
+            blow_chance: None,
+            lethal: None,
+        };
+    }
+
+    Inferred {
+        skill_type: "damage",
+        target: if self_target { "self" } else { "enemy" },
+        effect: None,
+        effect_type: None,
+        trait_name: if spell { "magic" } else { "physical" },
+        base_land_rate: Some(if spell { 92.0 } else { 100.0 }),
+        ss_boost: Some(1.0),
+        blow_chance: None,
+        lethal: None,
+    }
+}
+
+pub fn stack_order_from_stats(
+    stack_family: Option<&str>,
+    stats: &[(String, StatValue)],
+    level: i32,
+) -> Option<f64> {
+    let fam = stack_family?;
+    let stat_num = |key: &str| -> Option<f64> {
+        stats.iter().find(|(k, _)| k == key).and_then(|(_, v)| match v {
+            StatValue::Num(n) if *n != 0.0 && n.is_finite() => Some(*n),
+            _ => None,
+        })
+    };
+    let lvl = level.max(1) as f64;
+    match fam {
+        "possession" => Some(1.0),
+        "SpeedUp" => Some(stat_num("runSpdAdd").unwrap_or(lvl)),
+        "pAtk" => Some(stat_num("pAtkMul").unwrap_or(lvl)),
+        "pDef" => Some(stat_num("pDefMul").unwrap_or(lvl)),
+        "pAtkSpeedUp" => Some(stat_num("pAtkSpdMul").unwrap_or(lvl)),
+        "mAtkSpeedUp" => Some(stat_num("castSpdMul").unwrap_or(lvl)),
+        "mAtk" => Some(stat_num("mAtkMul").unwrap_or(lvl)),
+        "MagicDefUp" => Some(stat_num("mDefMul").unwrap_or(lvl)),
+        "MaxHPUp" => Some(stat_num("maxHpMul").unwrap_or(lvl)),
+        "DmgShield" => Some(stat_num("reflectDam").unwrap_or(lvl)),
+        _ => None,
+    }
+}
+
+pub fn shot_boosts_heal(skill_type: &str) -> bool {
+    matches!(skill_type, "heal" | "healHot" | "healCleanse")
+}
+
+pub fn hits_area(source_target: Option<&str>) -> bool {
+    matches!(source_target, Some("area" | "front_area" | "aura"))
+}
+
+pub fn provokes_npc(target: &str, source_target: Option<&str>, skill_type: &str) -> bool {
+    if target != "enemy" && (target != "corpse_mob" || !hits_area(source_target)) {
+        return false;
+    }
+    !matches!(
+        skill_type,
+        "aggroRemove" | "aggroReduce" | "aggroReduceChar" | "blow"
+    )
+}
+
+pub fn sourced_max_level(skill_id: i32) -> i32 {
+    for attr in find_rule(skill_id) {
+        if let RuleAttr::Num(NumProp::MaxLevel, v) = attr {
+            return (*v as i32).max(0);
+        }
+    }
+    0
+}
+
+pub struct SourcedLevelPatch {
+    pub power: Option<f64>,
+    pub mp: Option<f64>,
+    pub hp: Option<f64>,
+}
+
+pub fn materialize_sourced_level(skill_id: i32, level: i32) -> SourcedLevelPatch {
+    let attrs = find_rule(skill_id);
+    let get_num = |prop: NumProp| -> Option<f64> {
+        attrs.iter().find_map(|a| match a {
+            RuleAttr::Num(p, v) if *p == prop => Some(*v),
+            _ => None,
+        })
+    };
+    let get_arr = |prop: ArrProp| -> Option<f64> {
+        attrs.iter().find_map(|a| match a {
+            RuleAttr::Arr(p, vals) if *p == prop => resolve_by_level(vals, level),
+            _ => None,
+        })
+    };
+    SourcedLevelPatch {
+        power: get_arr(ArrProp::PowerByLevel).or_else(|| get_num(NumProp::Power)),
+        mp: get_arr(ArrProp::MpConsumeByLevel).or_else(|| get_num(NumProp::MpConsume)),
+        hp: get_num(NumProp::HpConsume),
+    }
+}
+
+pub fn resolve_rule(
+    skill_id: i32,
+    level: i32,
+    name: &str,
+    power: f64,
+    buff_ms: f64,
+    spell: bool,
+    distance: f64,
+) -> SkillSemantic {
+    let attrs = find_rule(skill_id);
+    let inf = infer(name, power, buff_ms, spell, distance);
+    let lvl = if level > 0 { level } else { 1 };
+
+    let mut has_effect = false;
+    let mut rule_effect: Option<&'static str> = None;
+    let mut has_effect_type = false;
+    let mut rule_effect_type: Option<&'static str> = None;
+    let mut has_lethal = false;
+    let mut rule_lethal: Option<LethalDef> = None;
+
+    let mut str_props: BTreeMap<u8, Option<&'static str>> = BTreeMap::new();
+    let mut num_props: BTreeMap<u8, f64> = BTreeMap::new();
+    let mut bool_props: BTreeMap<u8, bool> = BTreeMap::new();
+    let mut arr_props: BTreeMap<u8, &'static [f64]> = BTreeMap::new();
+    let mut str_arr_props: BTreeMap<u8, &'static [&'static str]> = BTreeMap::new();
+
+    let mut rule_stats: &'static [(&'static str, StatValue)] = &[];
+    let mut rule_stats_by_level: &'static [(&'static str, &'static [StatValue])] = &[];
+    let mut rule_condition: Option<ConditionDef> = None;
+    let mut rule_requires: Option<RequiresDef> = None;
+    let mut rule_dot: Option<TickEffectDef> = None;
+    let mut rule_hot: Option<TickEffectDef> = None;
+    let mut rule_mana_dot: Option<TickEffectDef> = None;
+    let mut rule_mana_hot: Option<TickEffectDef> = None;
+    let mut rule_self_effect: Option<SelfEffectDef> = None;
+    let mut rule_cleanse: &'static [CleanseEntryDef] = &[];
+    let mut rule_cond_stats: &'static [ConditionalStatDef] = &[];
+    let mut rule_sit_stats: &'static [SituationalStatDef] = &[];
+
+    for attr in attrs {
+        match attr {
+            RuleAttr::Str(p, v) => {
+                if *p == StrProp::Effect {
+                    has_effect = true;
+                    rule_effect = *v;
+                } else if *p == StrProp::EffectType {
+                    has_effect_type = true;
+                    rule_effect_type = *v;
+                } else {
+                    str_props.insert(*p as u8, *v);
+                }
+            }
+            RuleAttr::Num(p, v) => {
+                num_props.insert(*p as u8, *v);
+            }
+            RuleAttr::Bool(p, v) => {
+                bool_props.insert(*p as u8, *v);
+            }
+            RuleAttr::Arr(p, v) => {
+                arr_props.insert(*p as u8, *v);
+            }
+            RuleAttr::StrArr(p, v) => {
+                str_arr_props.insert(*p as u8, *v);
+            }
+            RuleAttr::Stats(s) => rule_stats = s,
+            RuleAttr::StatsByLevel(s) => rule_stats_by_level = s,
+            RuleAttr::Condition(c) => rule_condition = Some(*c),
+            RuleAttr::Requires(r) => rule_requires = Some(*r),
+            RuleAttr::Dot(d) => rule_dot = Some(*d),
+            RuleAttr::Hot(h) => rule_hot = Some(*h),
+            RuleAttr::ManaDot(d) => rule_mana_dot = Some(*d),
+            RuleAttr::ManaHot(h) => rule_mana_hot = Some(*h),
+            RuleAttr::SelfEffect(s) => rule_self_effect = Some(*s),
+            RuleAttr::Cleanse(c) => rule_cleanse = c,
+            RuleAttr::ConditionalStats(c) => rule_cond_stats = c,
+            RuleAttr::SituationalStats(s) => rule_sit_stats = s,
+            RuleAttr::Lethal(l) => {
+                has_lethal = true;
+                rule_lethal = Some(*l);
+            }
+        }
+    }
+
+    let get_str = |p: StrProp| -> Option<&'static str> { str_props.get(&(p as u8)).copied().flatten() };
+    let get_num = |p: NumProp| -> Option<f64> { num_props.get(&(p as u8)).copied() };
+    let get_bool = |p: BoolProp| -> Option<bool> { bool_props.get(&(p as u8)).copied() };
+    let get_arr = |p: ArrProp| -> Option<f64> {
+        arr_props
+            .get(&(p as u8))
+            .and_then(|vals| resolve_by_level(vals, lvl))
+    };
+
+    let effect = if has_effect {
+        rule_effect.map(str::to_string)
+    } else {
+        inf.effect
+    };
+    let effect_type = if has_effect_type {
+        rule_effect_type.map(str::to_string)
+    } else {
+        inf.effect_type.map(str::to_string)
+    };
+    let sourced_stack_family = find_stack_family(skill_id)
+        .or_else(|| effect.as_deref().and_then(find_control_stack_family));
+    let target = get_str(StrProp::Target).unwrap_or(inf.target).to_string();
+
+    let mut stats_map: BTreeMap<String, StatValue> = BTreeMap::new();
+    for (k, v) in rule_stats {
+        stats_map.insert((*k).to_string(), *v);
+    }
+    for (k, vals) in rule_stats_by_level {
+        if let Some(v) = resolve_stat_by_level(vals, lvl) {
+            stats_map.insert((*k).to_string(), v);
+        }
+    }
+    let stats: Vec<(String, StatValue)> = stats_map.into_iter().collect();
+
+    let stack_family = get_str(StrProp::StackFamily)
+        .or(sourced_stack_family)
+        .map(str::to_string);
+
+    let cool_from_table = find_cool_time(skill_id).and_then(|entry| match entry {
+        CoolTimeEntry::Scalar(v) => Some(v),
+        CoolTimeEntry::ByLevel(vals) => resolve_by_level(vals, lvl),
+    });
+
+    let stack_order_from_table = find_stack_order(skill_id).and_then(|entry| match entry {
+        CoolTimeEntry::Scalar(v) => Some(v),
+        CoolTimeEntry::ByLevel(vals) => resolve_by_level(vals, lvl),
+    });
+
+    let stack_order = get_arr(ArrProp::StackOrderByLevel)
+        .or_else(|| get_num(NumProp::StackOrder))
+        .or(stack_order_from_table)
+        .or_else(|| {
+            effect
+                .as_deref()
+                .and_then(find_control_stack_family)
+                .map(|_| 1.0)
+        })
+        .or_else(|| stack_order_from_stats(stack_family.as_deref(), &stats, lvl));
+
+    let map_tick = |t: TickEffectDef, is_hot: bool| -> ResolvedTick {
+        let amt = if is_hot {
+            resolve_by_level(t.amount_by_level, lvl).or(t.amount)
+        } else {
+            t.amount
+        };
+        ResolvedTick {
+            count: t.count,
+            interval_ms: t.interval_ms,
+            amount: amt,
+            amount_by_level: t.amount_by_level,
+        }
+    };
+
+    let cleanse = rule_cleanse
+        .iter()
+        .map(|entry| ResolvedCleanse {
+            category: entry.category,
+            skill_id: entry.skill_id,
+            max_level: resolve_i32_by_level(entry.max_level_by_level, lvl).or(entry.max_level),
+            max_level_by_level: entry.max_level_by_level,
+        })
+        .collect();
+
+    let conditional_stats = rule_cond_stats
+        .iter()
+        .map(|entry| {
+            let mut st: BTreeMap<String, StatValue> = BTreeMap::new();
+            for (k, v) in entry.stats {
+                st.insert((*k).to_string(), *v);
+            }
+            for (k, vals) in entry.stats_by_level {
+                if let Some(v) = resolve_stat_by_level(vals, lvl) {
+                    st.insert((*k).to_string(), v);
+                }
+            }
+            ResolvedConditionalStat {
+                condition: entry.condition.unwrap_or(CondStatConditionDef {
+                    actor_hp_percent_at_most: None,
+                    moving: None,
+                    seated: None,
+                    walking: None,
+                }),
+                requires: entry.requires,
+                stats: st.into_iter().collect(),
+            }
+        })
+        .collect();
+
+    let situational_stats = rule_sit_stats
+        .iter()
+        .map(|entry| ResolvedSituationalStat {
+            position: entry.position,
+            weapon_kinds: entry.weapon_kinds,
+            stats: entry
+                .stats
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), *v))
+                .collect(),
+        })
+        .collect();
+
+    SkillSemantic {
+        skill_type: get_str(StrProp::SkillType)
+            .unwrap_or(inf.skill_type)
+            .to_string(),
+        target: target.clone(),
+        source_target: get_str(StrProp::SourceTarget).map(str::to_string),
+        radius: get_arr(ArrProp::RadiusByLevel)
+            .or_else(|| get_num(NumProp::Radius))
+            .unwrap_or(if target == "party" { 80.0 } else { 0.0 }),
+        has_effect_null: has_effect && effect.is_none(),
+        has_effect_type_null: has_effect_type && effect_type.is_none(),
+        effect,
+        effect_type,
+        effect_target_kind: get_str(StrProp::EffectTargetKind).map(str::to_string),
+        self_effect: rule_self_effect,
+        trait_name: get_str(StrProp::Trait)
+            .unwrap_or(inf.trait_name)
+            .to_string(),
+        is_magic: get_bool(BoolProp::IsMagic),
+        effect_trait: get_str(StrProp::EffectTrait).map(str::to_string),
+        ss_boost: get_num(NumProp::SsBoost).or(inf.ss_boost),
+        base_land_rate: get_arr(ArrProp::BaseLandRateByLevel)
+            .or_else(|| get_num(NumProp::BaseLandRate))
+            .or(inf.base_land_rate),
+        base_crit_rate: get_num(NumProp::BaseCritRate),
+        level_depend: get_num(NumProp::LevelDepend).unwrap_or(0.0),
+        magic_level: get_arr(ArrProp::MagicLevelByLevel).or_else(|| get_num(NumProp::MagicLevel)),
+        blow_chance: get_num(NumProp::BlowChance).or(inf.blow_chance),
+        heal_power: get_arr(ArrProp::HealPowerByLevel).or_else(|| get_num(NumProp::HealPower)),
+        mana_power: get_arr(ArrProp::ManaPowerByLevel).or_else(|| get_num(NumProp::ManaPower)),
+        mana_heal_percent: get_num(NumProp::ManaHealPercent),
+        cp_damage_percent: get_arr(ArrProp::CpDamagePercentByLevel),
+        absorb_part: get_num(NumProp::AbsorbPart).unwrap_or(0.0),
+        absorb_abs: get_arr(ArrProp::AbsorbAbsByLevel).unwrap_or(0.0),
+        dot: rule_dot.map(|d| map_tick(d, false)),
+        mana_dot: rule_mana_dot.map(|d| map_tick(d, false)),
+        mana_hot: rule_mana_hot.map(|h| map_tick(h, true)),
+        hot: rule_hot.map(|h| map_tick(h, true)),
+        cleanse,
+        lethal: if has_lethal { rule_lethal } else { inf.lethal },
+        condition: rule_condition,
+        requires: rule_requires,
+        max_charges: get_arr(ArrProp::MaxChargesByLevel).or_else(|| get_num(NumProp::MaxCharges)),
+        charge_on_use: get_num(NumProp::ChargeOnUse),
+        aggro_points: get_arr(ArrProp::AggroPointsByLevel)
+            .or_else(|| get_num(NumProp::AggroPoints))
+            .unwrap_or(0.0),
+        over_hit: get_bool(BoolProp::OverHit).unwrap_or(false),
+        unlock_door_chance: get_arr(ArrProp::UnlockDoorChanceByLevel)
+            .or_else(|| get_num(NumProp::UnlockDoorChance)),
+        cast_range: get_arr(ArrProp::CastRangeByLevel).or_else(|| get_num(NumProp::CastRange)),
+        effect_range: get_arr(ArrProp::EffectRangeByLevel)
+            .or_else(|| get_num(NumProp::EffectRange)),
+        static_reuse: get_bool(BoolProp::StaticReuse).unwrap_or(false),
+        static_hit_time: get_bool(BoolProp::StaticHitTime).unwrap_or(false),
+        hit_time: get_arr(ArrProp::HitTimeByLevel).or_else(|| get_num(NumProp::HitTime)),
+        cool_time: get_num(NumProp::CoolTime).or(cool_from_table),
+        reuse_time: get_num(NumProp::ReuseTime),
+        duration_ms: get_arr(ArrProp::DurationMsByLevel).or_else(|| get_num(NumProp::DurationMs)),
+        power: get_arr(ArrProp::PowerByLevel).or_else(|| get_num(NumProp::Power)),
+        mp_consume: get_arr(ArrProp::MpConsumeByLevel).or_else(|| get_num(NumProp::MpConsume)),
+        hp_consume: get_num(NumProp::HpConsume),
+        mp_initial_consume: get_arr(ArrProp::MpInitialConsumeByLevel)
+            .or_else(|| get_num(NumProp::MpInitialConsume)),
+        toggle_mp_consume: get_arr(ArrProp::ToggleMpConsumeByLevel)
+            .or_else(|| get_num(NumProp::ToggleMpConsume)),
+        toggle_hp_consume: get_num(NumProp::ToggleHpConsume),
+        toggle_interval_ms: get_num(NumProp::ToggleIntervalMs),
+        toggle_mp_per_level: get_bool(BoolProp::ToggleMpPerLevel).unwrap_or(false),
+        stop_at_full_hp: get_bool(BoolProp::StopAtFullHp).unwrap_or(false),
+        item_consume_id: get_arr(ArrProp::ItemConsumeIdByLevel)
+            .or_else(|| get_num(NumProp::ItemConsumeId)),
+        item_consume_count: get_num(NumProp::ItemConsumeCount),
+        create_item_id: get_num(NumProp::CreateItemId),
+        create_item_count: get_num(NumProp::CreateItemCount),
+        seed_duration_ms: get_num(NumProp::SeedDurationMs),
+        npc_id: get_num(NumProp::NpcId),
+        teleport_where_type: get_str(StrProp::TeleportWhereType).map(str::to_string),
+        blessed_spiritshot: get_bool(BoolProp::BlessedSpiritshot).unwrap_or(false),
+        element: get_num(NumProp::Element),
+        multiplier: get_num(NumProp::Multiplier),
+        is_potion: get_bool(BoolProp::IsPotion).unwrap_or(false),
+        feed: get_num(NumProp::Feed),
+        cosmetic_value: get_num(NumProp::CosmeticValue),
+        operate_type: get_str(StrProp::OperateType).map(str::to_string),
+        negate_stats: str_arr_props.get(&(StrArrProp::NegateStats as u8)).copied(),
+        negate_id: arr_props.get(&(ArrProp::NegateId as u8)).copied(),
+        negate_power: get_num(NumProp::NegatePower),
+        not_used_in_c4: get_bool(BoolProp::NotUsedInC4).unwrap_or(false),
+        dispellable: get_bool(BoolProp::Dispellable),
+        next_action_attack: find_cool_time(skill_id).is_some(),
+        is_dance: get_bool(BoolProp::IsDance).unwrap_or(false),
+        next_dance_cost: get_num(NumProp::NextDanceCost).unwrap_or(0.0),
+        turn_back: get_bool(BoolProp::TurnBack).unwrap_or(false),
+        remove_target: get_bool(BoolProp::RemoveTarget).unwrap_or(false),
+        spoil_on_hit: get_bool(BoolProp::SpoilOnHit).unwrap_or(false),
+        max_level: get_num(NumProp::MaxLevel),
+        mob_only: get_bool(BoolProp::MobOnly).unwrap_or(false),
+        confusion_mob_only: get_bool(BoolProp::ConfusionMobOnly).unwrap_or(false),
+        undead_only: get_bool(BoolProp::UndeadOnly).unwrap_or(false),
+        max_cancelled: get_num(NumProp::MaxCancelled),
+        stack_family,
+        stack_order,
+        bane_stack_families: str_arr_props
+            .get(&(StrArrProp::BaneStackFamilies as u8))
+            .copied(),
+        stats,
+        conditional_stats,
+        situational_stats,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_inferred_and_sourced_skills() {
+        let blow = resolve_rule(0, 1, "Mortal Blow", 100.0, 0.0, false, 40.0);
+        assert_eq!(blow.skill_type, "blow");
+        assert_eq!(blow.blow_chance, Some(50.0));
+
+        assert!(shot_boosts_heal("heal"));
+        assert!(!shot_boosts_heal("damage"));
+        assert!(hits_area(Some("area")));
+        assert!(!provokes_npc("enemy", None, "blow"));
+        assert!(provokes_npc("enemy", None, "damage"));
+    }
+}

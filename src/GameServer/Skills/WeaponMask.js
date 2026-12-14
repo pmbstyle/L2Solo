@@ -1,5 +1,10 @@
-// L2WeaponType.mask() values used by the C4 weaponsAllowed condition.
-// Kept independent of native actors/networking for cold combat workers.
+const NativeAddon = require('../../NativeAddon');
+
+const requireSkillsAddon = NativeAddon.createRequiredLoader([
+    'skillsWeaponType',
+    'skillsWeaponMask'
+]);
+
 const MASK_BY_KIND = Object.freeze({
     'Weapon.Sword': 4,
     'Weapon.Blunt': 8,
@@ -13,20 +18,20 @@ const MASK_BY_KIND = Object.freeze({
     'Weapon.BigBlunt': 16384
 });
 
-// The C4 weapon type of a worn weapon (L2WeaponType): the datapack names a
-// two-handed blunt 'Weapon.Blunt' in the two-handed slot; C4 types it BIGBLUNT,
-// as the two-handed weapon mastery (293) and the weaponsAllowed masks ask.
-const TWO_HANDED_SLOT = 14;
 function weaponType(kind, slot) {
-    return kind === 'Weapon.Blunt' && Number(slot) === TWO_HANDED_SLOT ? 'Weapon.BigBlunt' : kind;
+    if (kind == null) return kind;
+    const slotNum = slot == null ? undefined : Number(slot);
+    return requireSkillsAddon().skillsWeaponType(String(kind || ''), Number.isInteger(slotNum) ? slotNum : undefined);
 }
 
 function weaponMaskFor(actor) {
     const weapon = actor?.backpack?.fetchEquippedWeapon?.();
-    const kind = weaponType(actor?.backpack?.fetchTotalWeaponKind?.() || '', weapon?.fetchSlot?.());
+    const kind = String(actor?.backpack?.fetchTotalWeaponKind?.() || '');
+    const slot = weapon?.fetchSlot?.();
+    const slotNum = slot == null ? undefined : Number(slot);
     const hasShield = (actor?.backpack?.fetchEquippedArmors?.() || [])
         .some(item => item?.fetchKind?.() === 'Armor.Shield');
-    return (MASK_BY_KIND[kind] || 0) | (hasShield ? 1048576 : 0);
+    return requireSkillsAddon().skillsWeaponMask(kind, Number.isInteger(slotNum) ? slotNum : undefined, hasShield);
 }
 
 module.exports = { weaponMaskFor, weaponType, MASK_BY_KIND };

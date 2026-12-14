@@ -18,6 +18,7 @@ members = [
     "crates/l2-geodata-core",
     "crates/l2-economy-verified",
     "crates/l2-sim-clock",
+    "crates/l2-skills-core",
     "crates/l2-spatial-core",
     "crates/l2-spot-eval-core",
     "crates/l2-persist-core",
