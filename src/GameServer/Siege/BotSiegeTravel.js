@@ -1,5 +1,6 @@
 'use strict';
 
+const NativeAddon = require('../../NativeAddon');
 const { GLUDIO, position, distance, contains } = require('./Rules');
 const { GATEKEEPER_TOWNS, townKey, landingTown } = require('../Bot/Travel/TravelRoutes');
 const Town = require('../World/TownRespawn');
@@ -10,22 +11,21 @@ const TownWays = require('../Bot/Travel/TownWays');
 const posture = require('../Actor/Generics/Posture');
 const Siege = require('./Runtime');
 const { profileFor } = require('./BotSiegeProfiles');
-const gludioRoutes = require('../../../data/World/gludio_siege_routes.json');
-const otherRoutes = require('../../../data/World/castle_siege_roads.json');
+const requireSiegeAddon = NativeAddon.createRequiredLoader([
+    'siegeGludioRoads',
+    'siegeStaticCastleRoads',
+    'siegeFloranToDionRoad',
+    'siegePlanTownRoute'
+]);
 const gateByTown = new Map(Object.entries(GATEKEEPER_TOWNS).map(([id, town]) => [town, Number(id)]));
 const townApproachRange = 6500;
 const rallyRadius = 1400;
 const rallyRings = Array.from({ length: 24 }, (_, index) => 64 + 56 * index);
 const rallyStallMs = 90000;
 const rallyTravelLimitMs = 10 * 60000;
-const point = ([locX, locY, locZ]) => ({ locX, locY, locZ });
 const gludio = profileFor(GLUDIO.id);
-const floranToDion = walkingRoad(otherRoutes.floran_to_dion.map(point));
-const gludioRoads = new Map(Object.entries(gludioRoutes).filter(([key]) => key !== 'west_approach').map(([key, rows]) => {
-    const west = ['gludin_village', 'abandoned_camp'].includes(key) ? gludioRoutes.west_approach : [];
-    const waypoints = [...rows, ...west].map(point).concat(gludio.camp);
-    return [key, walkingRoad(waypoints)];
-}));
+const floranToDion = requireSiegeAddon().siegeFloranToDionRoad();
+const gludioRoads = new Map(requireSiegeAddon().siegeGludioRoads().map(r => [r.key, { waypoints: r.waypoints, length: r.length }]));
 const castleRoads = new Map([[gludio.id, gludioRoads]]);
 
 function walkingRoad(waypoints) {
@@ -40,8 +40,8 @@ function roadsFor(profile) {
     const waypoints = [anchors[0]];
     // Each remote road starts at a town or a C4 gatekeeper landing and has
     // been checked against geodata with the castle gates closed.
-    const roads = new Map(Object.entries(otherRoutes[profile.id] || {})
-        .map(([key, rows]) => [key, walkingRoad(rows.map(point))]));
+    const roads = new Map(requireSiegeAddon().siegeStaticCastleRoads(profile.id)
+        .map(r => [r.key, { waypoints: r.waypoints, length: r.length }]));
     for (let i = 1; i < anchors.length; i++) {
         const from = anchors[i - 1];
         const to = anchors[i];
@@ -62,42 +62,30 @@ function landingRoad(roads, point) {
     return [...roads.values()].find(road => distance(point, road.waypoints[0]) < 180);
 }
 
-function walkingDistance(from, camp, road) {
-    if (!road) return Infinity;
-    const points = road.waypoints;
-    return distance(from, points[0]) + road.length + distance(points.at(-1), camp);
-}
-
 function townRoute(profile, start, from, camp, canUse, speed, adena, byFare = false) {
     const roads = roadsFor(profile);
-    const queue = [{ town: start, fee: 0, seconds: 0, first: null }];
-    const compare = byFare ? (a, b) => a.fee - b.fee || a.seconds - b.seconds
-        : (a, b) => a.seconds - b.seconds || a.fee - b.fee;
-    const visited = new Map();
-    const walk = walkingDistance(from, camp, landingRoad(roads, from) || roads.get(start));
-    let best = Number.isFinite(walk) ? { seconds: walk / speed, fee: 0, first: null } : null;
-    while (queue.length) {
-        queue.sort(compare);
-        const stop = queue.shift();
-        const previous = visited.get(stop.town) || [];
-        if (best && compare(stop, best) >= 0 || previous.some(fee => fee <= stop.fee)) continue;
-        visited.set(stop.town, [...previous, stop.fee]);
-        const npcId = gateByTown.get(stop.town);
-        for (const [destinationId] of teleports.lists[npcId] || []) {
-            const point = teleports.destination(npcId, destinationId);
-            if (!point || !canUse(point, npcId)) continue;
-            const fee = stop.fee + point.price;
-            if (fee > adena) continue;
-            const seconds = stop.seconds + 30;
-            const first = stop.first || { npcId, point };
-            const town = Object.keys(towns).find(key => distance(towns[key], point) < 1800);
-            const run = seconds + walkingDistance(point, camp, landingRoad(roads, point) || roads.get(town)) / speed;
-            const route = { seconds: run, fee, first };
-            if (Number.isFinite(run) && (!best || compare(route, best) < 0)) best = route;
-            if (town && gateByTown.has(town)) queue.push({ town, fee, seconds, first });
+    const roadMetrics = [...roads.entries()].map(([key, road]) => ({
+        key,
+        first: road.waypoints[0],
+        last: road.waypoints.at(-1),
+        length: road.length
+    }));
+    const edges = [];
+    for (const [fromTown, npcId] of gateByTown) {
+        for (const [destId] of teleports.lists[npcId] || []) {
+            const pt = teleports.destination(npcId, destId);
+            if (!pt || !canUse(pt, npcId)) continue;
+            const destTown = Object.keys(towns).find(key => distance(towns[key], pt) < 1800);
+            edges.push({ fromTown, npcId, destId, point: pt, price: pt.price, destTown });
         }
     }
-    return best;
+    const chosen = requireSiegeAddon().siegePlanTownRoute(roadMetrics, edges, start, from, camp, speed, adena, byFare);
+    if (!chosen) return null;
+    return {
+        seconds: chosen.seconds,
+        fee: chosen.fee,
+        first: chosen.firstNpcId ? { npcId: chosen.firstNpcId, point: teleports.destination(chosen.firstNpcId, chosen.firstDestId) } : null
+    };
 }
 
 function nextHop(profile, start, from, camp, canUse, speed, adena) {
@@ -321,4 +309,6 @@ function returnToCamp(session, bot, camp, ai, profile) {
     return true;
 }
 
-module.exports = { nextHop, transportNeeds, returnToCamp, campPlacement, gather, rallyTravelLimitMs };
+const staticRoads = castleId => requireSiegeAddon().siegeStaticCastleRoads(castleId);
+
+module.exports = { nextHop, transportNeeds, returnToCamp, campPlacement, gather, rallyTravelLimitMs, staticRoads, floranToDion };

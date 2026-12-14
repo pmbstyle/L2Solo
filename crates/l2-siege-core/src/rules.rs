@@ -1,0 +1,268 @@
+//! Pure C4 castle siege schedule, territory tax region, and registration side rules.
+
+pub const MINUTE_MS: f64 = 60_000.0;
+pub const DAY_MS: f64 = 24.0 * 60.0 * MINUTE_MS;
+/// Date.UTC(2026, 1, 15, 20) in epoch milliseconds.
+pub const SUNDAY_UTC_MS: f64 = 1_771_185_600_000.0;
+pub const MIN_CLAN_LEVEL: i32 = 4;
+pub const SEAL: i32 = 246;
+pub const HEADQUARTERS: i32 = 247;
+pub const SIEGE_SUMMONS: [i32; 2] = [13, 299];
+
+#[derive(Clone, Debug)]
+pub struct SiegeSettingsInput {
+    pub enabled: bool,
+    pub first_start_ms: Option<f64>,
+    pub schedule_offset_hours: f64,
+    pub interval_days: Option<f64>,
+    pub registration_lead_minutes: Option<f64>,
+    pub bot_assembly_lead_minutes: Option<f64>,
+    pub duration_minutes: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SiegeSettings {
+    pub enabled: bool,
+    pub first_start: Option<f64>,
+    pub offset: f64,
+    pub interval: f64,
+    pub application_lead: f64,
+    pub bot_assembly_lead: f64,
+    pub duration: f64,
+}
+
+/// Sorted `(region_x, region_y, castle_id)` pairs from `c4_castle_services.json`.
+const TAX_REGIONS: &[(i32, i32, i32)] = &[
+    (15, 23, 1),
+    (15, 24, 1),
+    (15, 25, 1),
+    (16, 20, 1),
+    (16, 21, 1),
+    (16, 22, 1),
+    (16, 23, 1),
+    (16, 24, 1),
+    (16, 25, 1),
+    (17, 19, 4),
+    (17, 20, 1),
+    (17, 21, 1),
+    (17, 22, 1),
+    (17, 23, 1),
+    (17, 24, 1),
+    (17, 25, 1),
+    (18, 10, 2),
+    (18, 18, 4),
+    (18, 19, 4),
+    (18, 20, 4),
+    (18, 21, 1),
+    (18, 22, 1),
+    (18, 23, 1),
+    (18, 24, 1),
+    (18, 25, 1),
+    (19, 10, 4),
+    (19, 18, 4),
+    (19, 19, 4),
+    (19, 21, 1),
+    (19, 22, 1),
+    (19, 23, 1),
+    (19, 24, 1),
+    (19, 26, 1),
+    (20, 10, 5),
+    (20, 18, 4),
+    (20, 19, 4),
+    (20, 20, 4),
+    (20, 21, 2),
+    (20, 22, 2),
+    (20, 23, 2),
+    (20, 24, 3),
+    (20, 26, 1),
+    (21, 18, 4),
+    (21, 19, 4),
+    (21, 20, 4),
+    (21, 21, 2),
+    (21, 22, 2),
+    (21, 23, 3),
+    (21, 24, 3),
+    (21, 25, 3),
+    (22, 17, 4),
+    (22, 18, 4),
+    (22, 19, 4),
+    (22, 20, 4),
+    (22, 21, 3),
+    (22, 22, 3),
+    (22, 23, 6),
+    (22, 24, 6),
+    (22, 25, 6),
+    (23, 16, 7),
+    (23, 17, 4),
+    (23, 18, 5),
+    (23, 19, 5),
+    (23, 20, 5),
+    (23, 21, 3),
+    (23, 22, 3),
+    (23, 23, 6),
+    (23, 24, 6),
+    (23, 25, 6),
+    (24, 14, 7),
+    (24, 15, 7),
+    (24, 16, 7),
+    (24, 17, 5),
+    (24, 18, 5),
+    (24, 19, 5),
+    (24, 20, 5),
+    (24, 21, 3),
+    (24, 23, 6),
+    (25, 14, 7),
+    (25, 15, 7),
+    (25, 16, 7),
+    (25, 17, 5),
+    (25, 18, 5),
+    (25, 19, 5),
+    (25, 20, 5),
+    (25, 21, 3),
+    (26, 14, 7),
+];
+
+pub fn territory_castle_id(loc_x: i32, loc_y: i32) -> Option<i32> {
+    let rx = (loc_x >> 15) + 20;
+    let ry = (loc_y >> 15) + 18;
+    TAX_REGIONS
+        .binary_search_by_key(&(rx, ry), |&(x, y, _)| (x, y))
+        .ok()
+        .map(|idx| TAX_REGIONS[idx].2)
+}
+
+pub fn settings(input: &SiegeSettingsInput) -> SiegeSettings {
+    let positive = |val: Option<f64>, fallback: f64| -> f64 {
+        match val {
+            Some(v) if v.is_finite() && v > 0.0 => v,
+            _ => fallback,
+        }
+    };
+    let app_lead = match input.registration_lead_minutes {
+        Some(0.0) => 0.0,
+        Some(v) if v.is_finite() => v.max(0.0),
+        None => 1440.0,
+        _ => 0.0,
+    };
+    SiegeSettings {
+        enabled: input.enabled,
+        first_start: input.first_start_ms.filter(|v| v.is_finite()),
+        offset: input.schedule_offset_hours * 60.0 * MINUTE_MS,
+        interval: positive(input.interval_days, 7.0) * DAY_MS,
+        application_lead: app_lead * MINUTE_MS,
+        bot_assembly_lead: positive(input.bot_assembly_lead_minutes, 20.0) * MINUTE_MS,
+        duration: positive(input.duration_minutes, 120.0) * MINUTE_MS,
+    }
+}
+
+pub fn first_window(now: f64, config: &SiegeSettings) -> f64 {
+    if let Some(first_start) = config.first_start {
+        let steps = ((now - config.duration - first_start + 1.0) / config.interval)
+            .ceil()
+            .max(0.0);
+        return first_start + steps * config.interval;
+    }
+    let anchor = SUNDAY_UTC_MS + config.offset;
+    anchor
+        + ((now + config.application_lead + 1.0 - anchor) / config.interval).ceil()
+            * config.interval
+}
+
+pub fn next_start_at(starts_at: f64, now: f64, interval: f64, application_lead: f64) -> f64 {
+    let skipped = (((now + application_lead - starts_at) / interval).floor() + 1.0).max(1.0);
+    starts_at + skipped * interval
+}
+
+#[derive(Clone, Debug)]
+pub struct ZoneArea {
+    pub bounds: [f64; 6],
+    pub points: Vec<[f64; 2]>,
+}
+
+pub fn distance_3d(a: crate::profiles_data::Point3, b: crate::profiles_data::Point3) -> f64 {
+    let dx = a.loc_x - b.loc_x;
+    let dy = a.loc_y - b.loc_y;
+    let dz = a.loc_z - b.loc_z;
+    (dx * dx + dy * dy + dz * dz).sqrt()
+}
+
+pub fn contains_area(point: crate::profiles_data::Point3, area: &ZoneArea) -> bool {
+    let [min_x, min_y, min_z, max_x, max_y, max_z] = area.bounds;
+    if !(point.loc_x >= min_x
+        && point.loc_x <= max_x
+        && point.loc_y >= min_y
+        && point.loc_y <= max_y
+        && point.loc_z >= min_z
+        && point.loc_z <= max_z)
+    {
+        return false;
+    }
+    if area.points.is_empty() {
+        return true;
+    }
+    let (x, y) = (point.loc_x, point.loc_y);
+    let mut inside = false;
+    let n = area.points.len();
+    let mut j = n - 1;
+    for i in 0..n {
+        let [ax, ay] = area.points[j];
+        let [bx, by] = area.points[i];
+        if (ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay) {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+pub fn contains_zone(point: crate::profiles_data::Point3, areas: &[ZoneArea]) -> bool {
+    areas.iter().any(|area| contains_area(point, area))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiegeSide {
+    Defender,
+    Attacker,
+}
+
+pub fn side(
+    owner: i32,
+    clan_id: i32,
+    registration: Option<&str>,
+    has_battle: bool,
+    original_owner: i32,
+    is_former_owner: bool,
+) -> Option<SiegeSide> {
+    if clan_id == 0 {
+        return None;
+    }
+    if clan_id == owner {
+        return Some(SiegeSide::Defender);
+    }
+    if registration == Some("attacker") || is_former_owner {
+        return Some(SiegeSide::Attacker);
+    }
+    if registration == Some("defender") && (!has_battle || original_owner == owner) {
+        return Some(SiegeSide::Defender);
+    }
+    if registration == Some("defender") {
+        return Some(SiegeSide::Attacker);
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tax_region_and_side_rules_match() {
+        assert_eq!(territory_castle_id(-18_408, 113_250), Some(1));
+        assert_eq!(territory_castle_id(147_456, 5_834), Some(5));
+        assert_eq!(territory_castle_id(-200_000, -200_000), None);
+        assert_eq!(
+            side(20, 15, Some("defender"), true, 10, false),
+            Some(SiegeSide::Attacker)
+        );
+    }
+}

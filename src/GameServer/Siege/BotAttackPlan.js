@@ -1,8 +1,16 @@
 'use strict';
 
+const NativeAddon = require('../../NativeAddon');
 const { distance } = require('./Rules');
 const { profileFor } = require('./BotSiegeProfiles');
 const SkillRules = require('../Skills/C4SkillRules');
+
+const requireSiegeAddon = NativeAddon.createRequiredLoader([
+    'siegeFormPartyPlan',
+    'siegeCampGuard',
+    'siegeSelectApproach'
+]);
+
 const skillsFor = member => invoke('GameServer/Bot/Population/ColdCombatProfile').skillsFor(member);
 const hasRecharge = member => skillsFor(member).some(skill => skill.selfId === 1013);
 
@@ -18,90 +26,38 @@ function canAttackGateByHand(member, partyRole) {
     return partyRole !== 'ranged' && !roles.isRanged(member) && !roles.usesCasterWeaponCombat(member);
 }
 
-function formSupportedParties(members, leaderId, engineers) {
-    if (!members.length) return [];
-    const roles = invoke('GameServer/Bot/AI/BotRoles');
-    const size = Math.ceil(members.length / 9);
-    const groups = Array.from({ length: size }, () => []);
-    const sorted = [...members].sort((a, b) => a.characterId - b.characterId);
-    const leader = sorted.find(member => member.characterId === leaderId);
-    if (!leader) return [];
-    const remaining = sorted.filter(member => member !== leader);
-    groups[0].push(leader);
-    for (const member of remaining.filter(member => engineers.includes(member.characterId))) {
-        groups[0].push(member);
-        remaining.splice(remaining.indexOf(member), 1);
-    }
-    const recharges = new Set(sorted.filter(hasRecharge));
-    const buffers = new Set(sorted.filter(hasPartyBuff));
-    for (const match of [
-        member => recharges.has(member),
-        member => roles.isHealer(member),
-        member => buffers.has(member),
-        member => roles.isTank(member),
-        member => roles.inferRole(member) === 'mage',
-        member => roles.inferRole(member) === 'archer',
-        () => true
-    ]) {
-        for (const member of remaining.filter(match)) {
-            const ranged = roles.isRanged(member);
-            const manaCoverage = group => Number(ranged && group.some(support => recharges.has(support)));
-            const counterFire = group => Number(ranged && groups.length > 1 && group === groups[1]);
-            const group = groups.filter(g => g.length < 9)
-                .sort((a, b) => manaCoverage(b) - manaCoverage(a)
-                    || (buffers.has(member) ? Number(a.some(s => buffers.has(s))) - Number(b.some(s => buffers.has(s))) : 0)
-                    || counterFire(b) - counterFire(a)
-                    || a.filter(match).length - b.filter(match).length || a.length - b.length)[0];
-            group.push(member);
-            remaining.splice(remaining.indexOf(member), 1);
-        }
-    }
-    if (groups.some(group => !group.some(member => buffers.has(member))
-        || group.some(member => roles.isRanged(member)) && !group.some(member => recharges.has(member)))) return [];
-    return groups.map(group => group.map(member => member.characterId));
+function toPlanMember(member, roles) {
+    return {
+        characterId: Number(member.characterId),
+        level: Number(member.level) || 1,
+        isRanged: roles.isRanged(member),
+        isTank: roles.isTank(member),
+        isHealer: roles.isHealer(member),
+        canBuff: roles.canBuff(member),
+        hasRecharge: hasRecharge(member),
+        hasPartyBuff: hasPartyBuff(member),
+        roleKind: roles.inferRole(member) || 'other'
+    };
 }
 
 function formPartyPlan(members, leaderId, engineers = [], reinforcements = []) {
-    let formed = formSupportedParties(members, leaderId, engineers);
-    if (formed.length) return { parties: formed, overflow: [] };
-
-    // Make as many supported parties as the clan can staff. Keep leaders,
-    // engineers and learned support in the pool, and prefer experienced
-    // fighters for these parties.
     const roles = invoke('GameServer/Bot/AI/BotRoles');
-    const extra = new Set(reinforcements);
-    const essential = new Set(members.filter(member => member.characterId === leaderId || engineers.includes(member.characterId)
-        || hasPartyBuff(member) || hasRecharge(member) || roles.isTank(member) || roles.isHealer(member)));
-    const fighters = members.filter(member => !essential.has(member))
-        .sort((a, b) => Number(extra.has(a.characterId)) - Number(extra.has(b.characterId))
-            || b.level - a.level || a.characterId - b.characterId);
-    for (let capacity = Math.floor((members.length - 1) / 9) * 9; capacity >= essential.size && capacity > 0; capacity -= 9) {
-        formed = formSupportedParties([...essential, ...fighters.slice(0, capacity - essential.size)], leaderId, engineers);
-        if (formed.length) break;
-    }
-    if (!formed.length) return null;
-    const assigned = new Set(formed.flat());
-    const rechargers = new Set(members.filter(hasRecharge).map(member => member.characterId));
-    const overflow = [];
-    for (const member of members.filter(member => !assigned.has(member.characterId))) {
-        const party = formed.find(group => group.length < 9
-            && (!roles.isRanged(member) || group.some(id => rechargers.has(id))));
-        if (party) party.push(member.characterId);
-        else {
-            if (!overflow.length || overflow.at(-1).length === 9) overflow.push([]);
-            overflow.at(-1).push(member.characterId);
-        }
-    }
-    return { parties: [...formed, ...overflow], overflow: overflow.flat() };
+    return requireSiegeAddon().siegeFormPartyPlan(
+        members.map(m => toPlanMember(m, roles)),
+        Number(leaderId),
+        engineers.map(Number),
+        reinforcements.map(Number)
+    ) ?? null;
 }
 
 function campGuard(members, leaderId, engineers, reinforcements = []) {
     const roles = invoke('GameServer/Bot/AI/BotRoles');
-    return members.filter(member => member.characterId !== leaderId && !engineers.includes(member.characterId)
-        && !roles.isTank(member) && !roles.isHealer(member) && !roles.canBuff(member))
-        .sort((a, b) => Number(reinforcements.includes(b.characterId)) - Number(reinforcements.includes(a.characterId))
-            || Number(roles.isRanged(a)) - Number(roles.isRanged(b)))
-        .slice(0, 2).map(member => member.characterId);
+    return requireSiegeAddon().siegeCampGuard(
+        members.map(m => toPlanMember(m, roles)),
+        Number(leaderId),
+        engineers.map(Number),
+        reinforcements.map(Number)
+    );
 }
 
 function siegeSkill(member) {
@@ -143,8 +99,13 @@ function supplyList(member, leaderId, engineers) {
     const potion = potions.purchasePotionFor(member);
     const reserve = Math.max(15, potions.targetAmountFor(member));
     const potionsOnHand = Object.values(potions.stockAmounts(member, { targetAmount: reserve })).reduce((a, b) => a + b, 0);
-    if (potionsOnHand < reserve) result.push({ id: potion.selfId, count: reserve - potionsOnHand
-        + (member.inventory?.[potion.selfId]?.amount || 0), purpose: 'siege_supply' });
+    if (potionsOnHand < reserve) {
+        result.push({
+            id: potion.selfId,
+            count: reserve - potionsOnHand + (member.inventory?.[potion.selfId]?.amount || 0),
+            purpose: 'siege_supply'
+        });
+    }
     const arrow = arrows.currentId(member);
     if (arrow) result.push({ id: arrow, count: arrows.KEEP_FLOOR, purpose: 'siege_supply' });
     return result.filter(item => (member.inventory?.[item.id]?.amount || 0) < item.count);
@@ -152,7 +113,6 @@ function supplyList(member, leaderId, engineers) {
 
 function openedApproach(siege) {
     const routes = profileFor(siege.definition.id)?.approaches;
-    // Both leaves of the main gate lead to the same courtyard entrance.
     return routes?.find(route => siege.doors.get(route.door)?.siegeOpen || siege.doors.get(route.door)?.isDead())
         || (siege.definition.doors?.some(door => door.group === 'outer' && (siege.doors.get(door.id)?.siegeOpen || siege.doors.get(door.id)?.isDead())) ? routes?.[0] : undefined);
 }
@@ -161,7 +121,6 @@ function towerIntact(siege, tower) {
     return siege.state.battle.towers[tower.id] !== 0;
 }
 
-// Estimated damage per attacking melee fighter from the Gludio hand breach.
 function handBreachSeconds(hp, meleeCount) {
     return meleeCount > 0 ? hp / (meleeCount * 65) : Infinity;
 }
@@ -171,24 +130,29 @@ function selectApproach(siege, engineers, meleeCount) {
     if (opened) return opened;
     const { approaches, camp } = profileFor(siege.definition.id);
     const geo = invoke('GameServer/Geodata/GeodataEngine');
-    // Use the Gludio hand damage estimate for the members who can hit the gate.
     const siegeGate = { ...approaches[0], golem: true };
-    return [...approaches, siegeGate]
-        .filter(entry => siege.doors.has(entry.door) && (entry.golem ? engineers.length : meleeCount > 0))
-        .map(entry => {
-            const { locX, locY, locZ } = entry.outside;
-            const defenders = [...siege.guards.values()].filter(({ spawnOrigin: from }) => distance(from, entry.outside) < 900
-                && geo.hasLineOfSight(from.locX, from.locY, from.locZ, locX, locY, locZ));
-            const hp = siege.doors.get(entry.door)?.fetchHp() || 0;
-            const seconds = distance(camp, entry.outside) / 120 + defenders.length * 3
-                + (entry.golem ? 300 + hp / 3000 : handBreachSeconds(hp, meleeCount));
-            return { entry, seconds };
-        }).sort((a, b) => a.seconds - b.seconds)[0]?.entry;
+    const options = [...approaches, siegeGate].filter(entry => siege.doors.has(entry.door));
+    const candidates = options.map((entry, index) => {
+        const { locX, locY, locZ } = entry.outside;
+        const defenders = [...siege.guards.values()].filter(({ spawnOrigin: from }) => distance(from, entry.outside) < 900
+            && geo.hasLineOfSight(from.locX, from.locY, from.locZ, locX, locY, locZ)).length;
+        return {
+            index,
+            isGolem: Boolean(entry.golem),
+            outside: entry.outside,
+            defenders,
+            doorHp: siege.doors.get(entry.door)?.fetchHp() || 0
+        };
+    });
+    const idx = requireSiegeAddon().siegeSelectApproach(candidates, engineers.length > 0, Math.max(0, Number(meleeCount) || 0), camp);
+    return idx == null ? undefined : options[idx];
 }
 
 function overwhelmed(memberCount, outsideCount, flag) {
     return flag?.hp === 0 && outsideCount * 5 > memberCount * 4;
 }
 
-module.exports = { formPartyPlan, campGuard, siegeSkill, siegeMaterials, supplyList, openedApproach, towerIntact, selectApproach,
-    overwhelmed, canAttackGateByHand, handBreachSeconds };
+module.exports = {
+    formPartyPlan, campGuard, siegeSkill, siegeMaterials, supplyList, openedApproach, towerIntact, selectApproach,
+    overwhelmed, canAttackGateByHand, handBreachSeconds
+};

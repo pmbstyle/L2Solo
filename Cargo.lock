@@ -196,6 +196,7 @@ dependencies = [
  "l2-persist-core",
  "l2-planner-core",
  "l2-quest-core",
+ "l2-siege-core",
  "l2-sim-clock",
  "l2-skills-core",
  "l2-spatial-core",
@@ -241,6 +242,10 @@ version = "0.1.0"
 
 [[package]]
 name = "l2-quest-core"
+version = "0.1.0"
+
+[[package]]
+name = "l2-siege-core"
 version = "0.1.0"
 
 [[package]]

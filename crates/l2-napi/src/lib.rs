@@ -63,6 +63,7 @@ pub mod game_requests;
 pub mod net_tokio;
 pub mod items;
 pub mod quest;
+pub mod siege;
 pub mod skills;
 pub mod trade;
 
