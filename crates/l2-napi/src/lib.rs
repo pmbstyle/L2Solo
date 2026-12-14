@@ -3666,6 +3666,9 @@ pub struct NativePersistWorld {
 impl NativePersistWorld {
     #[napi(constructor)]
     pub fn new(dir: String, bot_count: f64, initial_adena: f64) -> Result<Self> {
+        if dir.is_empty() {
+            return Err(Error::from_reason("dir must be a non-empty path"));
+        }
         let Some(count) = exact_u32(bot_count) else {
             return Err(Error::from_reason(
                 "bot_count must be a positive 32-bit integer",
@@ -3684,12 +3687,23 @@ impl NativePersistWorld {
         if adena > l2_economy_verified::MAX_ADENA {
             return Err(Error::from_reason("initial_adena exceeds MAX_ADENA"));
         }
-        let fallback: Vec<l2_persist_core::BotPersistRecord> = (0..count)
-            .map(|id| l2_persist_core::BotPersistRecord::new(id, 0, 1, adena))
-            .collect();
         let path = std::path::Path::new(&dir);
+        let fallback = if path.join("world_v2.snap").exists() {
+            Vec::new()
+        } else {
+            (0..count)
+                .map(|id| l2_persist_core::BotPersistRecord::new(id, 0, 1, adena))
+                .collect()
+        };
         let report = l2_persist_core::recover_dir(path, fallback)
             .map_err(|e| Error::from_reason(format!("recover_dir failed: {e}")))?;
+        if report.bots.len() != count as usize {
+            return Err(Error::from_reason(format!(
+                "bot_count mismatch: recovered {} bots, expected {}",
+                report.bots.len(),
+                count
+            )));
+        }
         let mut cow = l2_persist_core::ChunkedCowState::from_bots(report.bots);
         if report.has_base_snap && (report.delta_applied || report.replayed_batches > 0) {
             cow.dirty_since_base.fill(true);
@@ -3909,6 +3923,9 @@ impl NativePersistWorld {
         let Some(store) = self.store.as_mut() else {
             return Err(Error::from_reason("persist store is closed"));
         };
+        if store.is_faulted() {
+            return Err(Error::from_reason("wal persistence faulted"));
+        }
         if self.pending_ops.is_empty() {
             return Ok(store.durable_seq() as f64);
         }
@@ -4025,8 +4042,11 @@ impl NativePersistWorld {
 
 #[napi]
 pub fn persist_recover_summary(dir: String) -> Result<Vec<f64>> {
-    let report = l2_persist_core::recover_dir(std::path::Path::new(&dir), Vec::new())
-        .map_err(|e| Error::from_reason(format!("recover_dir failed: {e}")))?;
+    if dir.is_empty() {
+        return Err(Error::from_reason("dir must be a non-empty path"));
+    }
+    let report = l2_persist_core::recover_dir_readonly(std::path::Path::new(&dir), Vec::new())
+        .map_err(|e| Error::from_reason(format!("recover_dir_readonly failed: {e}")))?;
     Ok(vec![
         if report.has_base_snap { 1.0 } else { 0.0 },
         report.snapshot_seq as f64,

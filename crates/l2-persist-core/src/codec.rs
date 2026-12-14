@@ -28,9 +28,10 @@ pub struct BotPersistRecord {
 
 impl BotPersistRecord {
     pub fn new(bot_id: u32, class_id: u16, level: u16, adena: u64) -> Self {
+        let clamped_adena = adena.min(l2_economy_verified::MAX_ADENA);
         let mut inventory = Vec::new();
-        if adena > 0 {
-            inventory.push((ADENA_ITEM_ID, adena));
+        if clamped_adena > 0 {
+            inventory.push((ADENA_ITEM_ID, clamped_adena));
         }
         Self {
             bot_id,
@@ -44,7 +45,7 @@ impl BotPersistRecord {
             z: 0,
             exp: 0,
             sp: 0,
-            adena,
+            adena: clamped_adena,
             deaths: 0,
             revision: 0,
             inventory,
@@ -52,6 +53,9 @@ impl BotPersistRecord {
     }
 
     pub fn set_item(&mut self, item_id: u32, count: u64) -> bool {
+        if item_id == ADENA_ITEM_ID && count > l2_economy_verified::MAX_ADENA {
+            return false;
+        }
         if let Some(pos) = self.inventory.iter().position(|&(id, _)| id == item_id) {
             if count == 0 {
                 self.inventory.remove(pos);
@@ -138,7 +142,16 @@ pub fn apply_wal_op(bots: &mut [BotPersistRecord], op: &WalOp) -> bool {
             else {
                 return false;
             };
-            // Pre-check inventory slot availability for recipient before mutating sender.
+            // Pre-check inventory slot availability for both sender and recipient before mutating.
+            if next_from > 0
+                && !bots[from_idx]
+                    .inventory
+                    .iter()
+                    .any(|&(id, _)| id == ADENA_ITEM_ID)
+                && bots[from_idx].inventory.len() >= MAX_INVENTORY_SLOTS
+            {
+                return false;
+            }
             if next_to > 0
                 && !bots[to_idx]
                     .inventory
@@ -148,9 +161,11 @@ pub fn apply_wal_op(bots: &mut [BotPersistRecord], op: &WalOp) -> bool {
             {
                 return false;
             }
-            bots[from_idx].set_item(ADENA_ITEM_ID, next_from);
+            if !bots[from_idx].set_item(ADENA_ITEM_ID, next_from) {
+                return false;
+            }
             bots[from_idx].revision = bots[from_idx].revision.saturating_add(1);
-            bots[to_idx].set_item(ADENA_ITEM_ID, next_to);
+            let _ = bots[to_idx].set_item(ADENA_ITEM_ID, next_to);
             bots[to_idx].revision = bots[to_idx].revision.saturating_add(1);
             true
         }
@@ -164,11 +179,14 @@ pub fn apply_wal_op(bots: &mut [BotPersistRecord], op: &WalOp) -> bool {
             deaths,
             spot_id,
         } => {
+            if !hp.is_finite() || !mp.is_finite() || hp < 0.0 || mp < 0.0 {
+                return false;
+            }
             let Some(b) = bots.get_mut(bot_id as usize) else {
                 return false;
             };
-            b.hp = if hp.is_finite() { hp } else { b.hp };
-            b.mp = if mp.is_finite() { mp } else { b.mp };
+            b.hp = hp;
+            b.mp = mp;
             b.x = x;
             b.y = y;
             b.z = z;
@@ -294,23 +312,45 @@ fn decode_bot_record(r: &mut Reader<'_>) -> Result<BotPersistRecord, &'static st
     let spot_id = r.read_u16()?;
     let hp = r.read_f32()?;
     let mp = r.read_f32()?;
+    if !hp.is_finite() || !mp.is_finite() || hp < 0.0 || mp < 0.0 {
+        return Err("invalid bot vitals");
+    }
     let x = r.read_i32()?;
     let y = r.read_i32()?;
     let z = r.read_i32()?;
     let exp = r.read_u64()?;
     let sp = r.read_u64()?;
     let adena = r.read_u64()?;
+    if adena > l2_economy_verified::MAX_ADENA {
+        return Err("bot adena exceeds MAX_ADENA");
+    }
     let deaths = r.read_u32()?;
     let revision = r.read_u64()?;
     let inv_len = r.read_u16()? as usize;
     if inv_len > MAX_INVENTORY_SLOTS {
         return Err("inventory length exceeds MAX_INVENTORY_SLOTS");
     }
-    let mut inventory = Vec::with_capacity(inv_len);
+    if inv_len.saturating_mul(12) > r.remaining() {
+        return Err("eof");
+    }
+    let mut inventory: Vec<(u32, u64)> = Vec::with_capacity(inv_len);
+    let mut inv_adena = 0u64;
     for _ in 0..inv_len {
         let item_id = r.read_u32()?;
         let count = r.read_u64()?;
+        if count == 0 {
+            return Err("inventory entry has zero count");
+        }
+        if inventory.iter().any(|&(id, _)| id == item_id) {
+            return Err("duplicate inventory item_id");
+        }
+        if item_id == ADENA_ITEM_ID {
+            inv_adena = count;
+        }
         inventory.push((item_id, count));
+    }
+    if inv_adena != adena {
+        return Err("bot adena inventory mismatch");
     }
     Ok(BotPersistRecord {
         bot_id,
@@ -346,6 +386,10 @@ pub fn decode_bot_chunk(bytes: &[u8], max_chunk_bots: usize) -> Result<BotChunk,
     let count = r.read_u32()? as usize;
     if count == 0 || count > max_chunk_bots {
         return Err("chunk bot count out of bounds");
+    }
+    // Minimum encoded BotPersistRecord is 68 bytes (0 inventory slots).
+    if count.saturating_mul(68) > r.remaining() {
+        return Err("eof");
     }
     let mut bots = Vec::with_capacity(count);
     for _ in 0..count {
@@ -446,6 +490,10 @@ fn decode_wal_payload(payload: &[u8]) -> Result<WalBatch, &'static str> {
     if op_count > MAX_OPS_PER_BATCH {
         return Err("op_count exceeds MAX_OPS_PER_BATCH");
     }
+    // Minimum encoded WalOp is 17 bytes (TransferAdena / SetItem).
+    if op_count.saturating_mul(17) > r.remaining() {
+        return Err("eof");
+    }
     let mut ops = Vec::with_capacity(op_count);
     for _ in 0..op_count {
         let tag = r.read_u8()?;
@@ -538,4 +586,104 @@ pub fn parse_wal_stream(data: &[u8]) -> (Vec<WalBatch>, usize, bool) {
     }
 
     (batches, offset, had_torn_tail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_forged_counts_without_over_allocation() {
+        // Forged 8-byte bot chunk claiming 1,000,000 bots must fail on remaining bytes check.
+        let mut forged_chunk = Vec::new();
+        forged_chunk.extend_from_slice(&0u32.to_le_bytes());
+        forged_chunk.extend_from_slice(&1_000_000u32.to_le_bytes());
+        assert_eq!(decode_bot_chunk(&forged_chunk, 2_000_000).unwrap_err(), "eof");
+
+        // Forged 20-byte WAL payload claiming MAX_OPS_PER_BATCH ops must fail with eof.
+        let mut forged_wal = Vec::new();
+        forged_wal.extend_from_slice(&1u64.to_le_bytes());
+        forged_wal.extend_from_slice(&1u64.to_le_bytes());
+        forged_wal.extend_from_slice(&(MAX_OPS_PER_BATCH as u32).to_le_bytes());
+        assert_eq!(decode_wal_payload(&forged_wal).unwrap_err(), "eof");
+    }
+
+    #[test]
+    fn enforces_adena_inventory_consistency_vitals_and_caps() {
+        // Desynced adena field vs inventory[57] must be rejected on decode.
+        let mut bad = BotPersistRecord::new(0, 1, 10, 500);
+        bad.adena = 1000;
+        let mut buf = Vec::new();
+        encode_bot_chunk(&BotChunk { chunk_id: 0, bots: vec![bad] }, &mut buf).unwrap();
+        assert_eq!(decode_bot_chunk(&buf, 256).unwrap_err(), "bot adena inventory mismatch");
+
+        // Duplicate item_id must be rejected on decode.
+        let mut dup = BotPersistRecord::new(0, 1, 10, 0);
+        dup.inventory.push((100, 1));
+        dup.inventory.push((100, 2));
+        buf.clear();
+        encode_bot_chunk(&BotChunk { chunk_id: 0, bots: vec![dup] }, &mut buf).unwrap();
+        assert_eq!(decode_bot_chunk(&buf, 256).unwrap_err(), "duplicate inventory item_id");
+
+        // Zero-count inventory entry must be rejected on decode.
+        let mut zero_item = BotPersistRecord::new(0, 1, 10, 0);
+        zero_item.inventory.push((100, 0));
+        buf.clear();
+        encode_bot_chunk(&BotChunk { chunk_id: 0, bots: vec![zero_item] }, &mut buf).unwrap();
+        assert_eq!(decode_bot_chunk(&buf, 256).unwrap_err(), "inventory entry has zero count");
+
+        // Negative / NaN vitals must be rejected both on decode and apply_wal_op.
+        let mut bad_vitals = BotPersistRecord::new(0, 1, 10, 0);
+        bad_vitals.hp = -1.0;
+        buf.clear();
+        encode_bot_chunk(&BotChunk { chunk_id: 0, bots: vec![bad_vitals] }, &mut buf).unwrap();
+        assert_eq!(decode_bot_chunk(&buf, 256).unwrap_err(), "invalid bot vitals");
+
+        let mut bots = vec![
+            BotPersistRecord::new(0, 1, 10, 1000),
+            BotPersistRecord::new(1, 1, 10, 0),
+        ];
+        assert!(!apply_wal_op(&mut bots, &WalOp::UpdateVitals {
+            bot_id: 0,
+            hp: f32::NAN,
+            mp: 50.0,
+            x: 1,
+            y: 2,
+            z: 3,
+            deaths: 5,
+            spot_id: 9,
+        }));
+        assert_eq!(bots[0].revision, 0);
+        assert!(!apply_wal_op(&mut bots, &WalOp::UpdateVitals {
+            bot_id: 0,
+            hp: -0.5,
+            mp: 50.0,
+            x: 1,
+            y: 2,
+            z: 3,
+            deaths: 5,
+            spot_id: 9,
+        }));
+        assert_eq!(bots[0].revision, 0);
+        assert!(!apply_wal_op(&mut bots, &WalOp::SetItem {
+            bot_id: 0,
+            item_id: ADENA_ITEM_ID,
+            count: l2_economy_verified::MAX_ADENA + 1,
+        }));
+        assert_eq!(bots[0].adena, 1000);
+
+        // Sender with full 256 non-adena slots and adena field out of sync cannot duplicate adena.
+        let mut full_sender = BotPersistRecord::new(0, 1, 10, 0);
+        for i in 0..MAX_INVENTORY_SLOTS {
+            full_sender.inventory.push((1000 + i as u32, 1));
+        }
+        full_sender.adena = 1000;
+        let mut pair = vec![full_sender, BotPersistRecord::new(1, 1, 10, 0)];
+        assert!(!apply_wal_op(&mut pair, &WalOp::TransferAdena {
+            from_bot_id: 0,
+            to_bot_id: 1,
+            amount: 500,
+        }));
+        assert_eq!(pair[1].adena, 0);
+    }
 }

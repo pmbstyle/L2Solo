@@ -21,6 +21,7 @@ function openPersistWorld(dir, botCount, initialAdena = 0) {
     return new Addon.NativePersistWorld(dir, botCount, initialAdena);
 }
 
+// Strictly read-only inspection: never mutates or truncates WAL files on disk.
 function recoverSummary(dir) {
     if (typeof dir !== 'string' || !dir.length) {
         throw new TypeError('dir must be a non-empty string');
@@ -33,7 +34,7 @@ function recoverSummary(dir) {
         lastSeq: raw[2],
         deltaApplied: raw[3] !== 0,
         replayedBatches: raw[4],
-        tornTailsTrimmed: raw[5],
+        tornTailsDetected: raw[5],
         botCount: raw[6]
     };
 }

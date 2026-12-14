@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
@@ -24,7 +24,12 @@ const NO_BASE_SNAP: u64 = u64::MAX;
 
 #[cfg(unix)]
 fn sync_parent_dir(dir: &Path) -> io::Result<()> {
-    let d = File::open(dir)?;
+    let target = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let d = File::open(target)?;
     d.sync_all()
 }
 
@@ -129,6 +134,15 @@ impl ChunkedCowState {
                 else {
                     return false;
                 };
+                if next_from > 0
+                    && !from_rec
+                        .inventory
+                        .iter()
+                        .any(|&(id, _)| id == crate::codec::ADENA_ITEM_ID)
+                    && from_rec.inventory.len() >= crate::codec::MAX_INVENTORY_SLOTS
+                {
+                    return false;
+                }
                 if next_to > 0
                     && !to_rec
                         .inventory
@@ -142,7 +156,9 @@ impl ChunkedCowState {
                 {
                     let fc = Arc::make_mut(&mut self.chunks[f_cid]);
                     let fb = &mut fc.bots[from_id % CHUNK_SIZE];
-                    fb.set_item(crate::codec::ADENA_ITEM_ID, next_from);
+                    if !fb.set_item(crate::codec::ADENA_ITEM_ID, next_from) {
+                        return false;
+                    }
                     fb.revision = fb.revision.saturating_add(1);
                 }
                 self.dirty_since_base[f_cid] = true;
@@ -151,7 +167,7 @@ impl ChunkedCowState {
                 {
                     let tc = Arc::make_mut(&mut self.chunks[t_cid]);
                     let tb = &mut tc.bots[to_id % CHUNK_SIZE];
-                    tb.set_item(crate::codec::ADENA_ITEM_ID, next_to);
+                    let _ = tb.set_item(crate::codec::ADENA_ITEM_ID, next_to);
                     tb.revision = tb.revision.saturating_add(1);
                 }
                 self.dirty_since_base[t_cid] = true;
@@ -167,6 +183,9 @@ impl ChunkedCowState {
                 deaths,
                 spot_id,
             } => {
+                if !hp.is_finite() || !mp.is_finite() || hp < 0.0 || mp < 0.0 {
+                    return false;
+                }
                 let id = bot_id as usize;
                 if id >= self.bot_count {
                     return false;
@@ -174,8 +193,8 @@ impl ChunkedCowState {
                 let cid = id / CHUNK_SIZE;
                 let chunk = Arc::make_mut(&mut self.chunks[cid]);
                 let b = &mut chunk.bots[id % CHUNK_SIZE];
-                b.hp = if hp.is_finite() { hp } else { b.hp };
-                b.mp = if mp.is_finite() { mp } else { b.mp };
+                b.hp = hp;
+                b.mp = mp;
                 b.x = x;
                 b.y = y;
                 b.z = z;
@@ -233,6 +252,7 @@ impl ChunkedCowState {
 struct CrcWriter<W: Write> {
     inner: W,
     hasher: Crc32Hasher,
+    bytes_written: usize,
 }
 
 impl<W: Write> CrcWriter<W> {
@@ -240,14 +260,16 @@ impl<W: Write> CrcWriter<W> {
         Self {
             inner,
             hasher: Crc32Hasher::new(),
+            bytes_written: 0,
         }
     }
 
-    fn finish_with_trailer(mut self) -> io::Result<W> {
+    fn finish_with_trailer(mut self) -> io::Result<(W, usize)> {
         let crc = self.hasher.finalize();
         self.inner.write_all(&STREAM_SNAP_END)?;
         self.inner.write_all(&crc.to_le_bytes())?;
-        Ok(self.inner)
+        self.inner.flush()?;
+        Ok((self.inner, self.bytes_written.saturating_add(8)))
     }
 }
 
@@ -255,6 +277,7 @@ impl<W: Write> Write for CrcWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let n = self.inner.write(buf)?;
         self.hasher.update(&buf[..n]);
+        self.bytes_written = self.bytes_written.saturating_add(n);
         Ok(n)
     }
 
@@ -293,13 +316,13 @@ pub fn write_streaming_snapshot_v2(
     }
     let tmp_path = temp_path_for(target_path);
     let mut chunk_buf = Vec::with_capacity(32 * 1024);
-    {
+    let total_bytes = {
         let file = OpenOptions::new()
             .create(true)
             .truncate(true)
             .write(true)
             .open(&tmp_path)?;
-        let mut cw = CrcWriter::new(file);
+        let mut cw = CrcWriter::new(BufWriter::with_capacity(64 * 1024, file));
         cw.write_all(&STREAM_SNAP_MAGIC)?;
         cw.write_all(&SCHEMA_V2.to_le_bytes())?;
         cw.write_all(&[if is_delta { 1 } else { 0 }, 0, 0, 0])?;
@@ -321,14 +344,18 @@ pub fn write_streaming_snapshot_v2(
             cw.write_all(&(chunk_buf.len() as u32).to_le_bytes())?;
             cw.write_all(&chunk_buf)?;
         }
-        let file = cw.finish_with_trailer()?;
+        let (buf_writer, total_bytes) = cw.finish_with_trailer()?;
+        let file = buf_writer
+            .into_inner()
+            .map_err(|e| e.into_error())?;
         file.sync_all()?;
-    }
+        total_bytes
+    };
     fs::rename(&tmp_path, target_path)?;
     if let Some(parent) = target_path.parent() {
         sync_parent_dir(parent)?;
     }
-    Ok(fs::metadata(target_path)?.len() as usize)
+    Ok(total_bytes)
 }
 
 #[derive(Debug)]
@@ -362,7 +389,11 @@ pub fn decode_streaming_snapshot_v2(data: &[u8]) -> Result<DecodedStreamSnap, &'
     if schema_version != SCHEMA_V2 {
         return Err("stream_snap_bad_schema");
     }
-    let is_delta = (data[8] & 1) != 0;
+    let flags = u32::from_le_bytes(data[8..12].try_into().unwrap());
+    if (flags & !1) != 0 {
+        return Err("stream_snap_bad_flags");
+    }
+    let is_delta = (flags & 1) != 0;
     let snapshot_seq = u64::from_le_bytes(data[12..20].try_into().unwrap());
     let base_seq = u64::from_le_bytes(data[20..28].try_into().unwrap());
     let total_bots = u32::from_le_bytes(data[28..32].try_into().unwrap());
@@ -384,6 +415,7 @@ pub fn decode_streaming_snapshot_v2(data: &[u8]) -> Result<DecodedStreamSnap, &'
 
     let mut pos = 36usize;
     let mut chunks = Vec::with_capacity(num_chunks);
+    let mut seen = vec![false; expected_full_chunks];
     let mut decoded_bot_total = 0usize;
 
     for idx in 0..num_chunks {
@@ -398,25 +430,34 @@ pub fn decode_streaming_snapshot_v2(data: &[u8]) -> Result<DecodedStreamSnap, &'
         let chunk = decode_bot_chunk(&data[pos..pos + chunk_len], CHUNK_SIZE)?;
         pos += chunk_len;
 
-        if (chunk.chunk_id as usize) >= expected_full_chunks {
+        let cid = chunk.chunk_id as usize;
+        if cid >= expected_full_chunks {
             return Err("stream_snap_chunk_id_oob");
         }
-        if !is_delta {
-            if chunk.chunk_id as usize != idx {
-                return Err("stream_snap_full_chunk_order_mismatch");
-            }
-            let expected_len = if idx + 1 < expected_full_chunks {
+        if seen[cid] {
+            return Err("stream_snap_duplicate_chunk_id");
+        }
+        seen[cid] = true;
+        if !is_delta && cid != idx {
+            return Err("stream_snap_full_chunk_order_mismatch");
+        }
+        let expected_len = if cid + 1 < expected_full_chunks {
+            CHUNK_SIZE
+        } else {
+            let rem = (total_bots as usize) % CHUNK_SIZE;
+            if rem == 0 {
                 CHUNK_SIZE
             } else {
-                let rem = (total_bots as usize) % CHUNK_SIZE;
-                if rem == 0 {
-                    CHUNK_SIZE
-                } else {
-                    rem
-                }
-            };
-            if chunk.bots.len() != expected_len {
-                return Err("stream_snap_full_chunk_len_mismatch");
+                rem
+            }
+        };
+        if chunk.bots.len() != expected_len {
+            return Err("stream_snap_chunk_len_mismatch");
+        }
+        let base_bot_id = cid.saturating_mul(CHUNK_SIZE);
+        for (i, bot) in chunk.bots.iter().enumerate() {
+            if bot.bot_id as usize != base_bot_id + i {
+                return Err("stream_snap_bot_id_mismatch");
             }
         }
         decoded_bot_total = decoded_bot_total.saturating_add(chunk.bots.len());
@@ -452,10 +493,11 @@ pub struct RecoveryReport {
 }
 
 fn parse_wal_seg_id(name: &str) -> Option<u64> {
-    name.strip_prefix("wal_")?
-        .strip_suffix(".log")?
-        .parse::<u64>()
-        .ok()
+    let digits = name.strip_prefix("wal_")?.strip_suffix(".log")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u64>().ok()
 }
 
 fn wal_segment_path(dir: &Path, seg_id: u64) -> PathBuf {
@@ -469,9 +511,39 @@ fn open_wal_segment(dir: &Path, seg_id: u64) -> io::Result<File> {
     Ok(file)
 }
 
+fn wal_op_out_of_bounds(op: &WalOp, bot_count: usize) -> bool {
+    match *op {
+        WalOp::TransferAdena {
+            from_bot_id,
+            to_bot_id,
+            ..
+        } => (from_bot_id as usize) >= bot_count || (to_bot_id as usize) >= bot_count,
+        WalOp::UpdateVitals { bot_id, .. }
+        | WalOp::SetProgress { bot_id, .. }
+        | WalOp::SetItem { bot_id, .. } => (bot_id as usize) >= bot_count,
+    }
+}
+
 /// Recovers full state from `world_v2.snap`, optional verified cumulative `world_v2.delta`,
 /// and all sorted `wal_*.log` segments while safely truncating any torn crash tail.
 pub fn recover_dir(dir: &Path, fallback_bots: Vec<BotPersistRecord>) -> io::Result<RecoveryReport> {
+    recover_dir_inner(dir, fallback_bots, true)
+}
+
+/// Strictly read-only inspection variant of `recover_dir` that NEVER mutates or truncates
+/// WAL files on disk.
+pub fn recover_dir_readonly(
+    dir: &Path,
+    fallback_bots: Vec<BotPersistRecord>,
+) -> io::Result<RecoveryReport> {
+    recover_dir_inner(dir, fallback_bots, false)
+}
+
+fn recover_dir_inner(
+    dir: &Path,
+    fallback_bots: Vec<BotPersistRecord>,
+    truncate_torn_tails: bool,
+) -> io::Result<RecoveryReport> {
     let snap_path = dir.join("world_v2.snap");
     let (mut bots, mut last_seq, has_base_snap) = if snap_path.exists() {
         let bytes = fs::read(&snap_path)?;
@@ -531,6 +603,7 @@ pub fn recover_dir(dir: &Path, fallback_bots: Vec<BotPersistRecord>) -> io::Resu
     }
     segs.sort_by_key(|(id, _)| *id);
 
+    let base_recovered_seq = last_seq;
     let mut replayed_batches = 0usize;
     let mut torn_tails_trimmed = 0usize;
     for (_seg_id, path) in segs {
@@ -541,16 +614,35 @@ pub fn recover_dir(dir: &Path, fallback_bots: Vec<BotPersistRecord>) -> io::Resu
         let (batches, valid_len, had_torn) = parse_wal_stream(&data);
         if had_torn {
             torn_tails_trimmed += 1;
-            let f = OpenOptions::new().write(true).open(&path)?;
-            f.set_len(valid_len as u64)?;
-            f.sync_all()?;
+            if truncate_torn_tails {
+                let f = OpenOptions::new().write(true).open(&path)?;
+                f.set_len(valid_len as u64)?;
+                f.sync_all()?;
+            }
         }
         for batch in batches {
-            if batch.seq <= last_seq {
+            if batch.seq <= base_recovered_seq {
                 continue;
             }
-            for op in &batch.ops {
-                apply_wal_op(&mut bots, op);
+            let expected_seq = last_seq.checked_add(1).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "wal_sequence_overflow")
+            })?;
+            if batch.seq != expected_seq {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "wal_sequence_gap_or_duplicate",
+                ));
+            }
+            if !bots.is_empty() {
+                for op in &batch.ops {
+                    if wal_op_out_of_bounds(op, bots.len()) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "wal_op_bot_id_out_of_bounds",
+                        ));
+                    }
+                    apply_wal_op(&mut bots, op);
+                }
             }
             last_seq = batch.seq;
             replayed_batches += 1;
@@ -680,6 +772,15 @@ impl AsyncWalStore {
     ) -> Result<(u64, Receiver<u64>), (io::Error, Vec<WalOp>)> {
         if self.is_faulted() {
             return Err((io::Error::other("wal persistence faulted"), ops));
+        }
+        if ops.len() > crate::codec::MAX_OPS_PER_BATCH {
+            return Err((
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "wal batch exceeds MAX_OPS_PER_BATCH",
+                ),
+                ops,
+            ));
         }
         let seq = self.next_seq;
         let (ack_tx, ack_rx) = sync_channel(1);
@@ -897,81 +998,103 @@ fn writer_loop(
                 pending_snap
             {
                 if let Some(prev) = snap_join.take() {
-                    let _ = prev.join();
+                    if prev.join().is_err() {
+                        persist_faulted.store(true, Ordering::Release);
+                    }
                 }
 
-                if is_delta {
-                    if on_disk_base_seq.load(Ordering::Acquire) == base_seq
-                        && snapshot_seq > base_seq
-                        && !chunks.is_empty()
-                    {
-                        let dir_c = dir.clone();
-                        snap_join = Some(thread::spawn(move || {
-                            let target = dir_c.join("world_v2.delta");
-                            if let Ok(sz) = write_streaming_snapshot_v2(
-                                &target,
-                                snapshot_seq,
-                                base_seq,
-                                total_bots,
-                                true,
-                                &chunks,
-                            ) {
-                                if let Some(tx) = ack_tx {
-                                    let _ = tx.send((snapshot_seq, sz));
+                if !persist_faulted.load(Ordering::Acquire) {
+                    if is_delta {
+                        if on_disk_base_seq.load(Ordering::Acquire) == base_seq
+                            && snapshot_seq > base_seq
+                            && !chunks.is_empty()
+                        {
+                            let dir_c = dir.clone();
+                            let fault_ref = Arc::clone(&persist_faulted);
+                            snap_join = Some(thread::spawn(move || {
+                                let target = dir_c.join("world_v2.delta");
+                                match write_streaming_snapshot_v2(
+                                    &target,
+                                    snapshot_seq,
+                                    base_seq,
+                                    total_bots,
+                                    true,
+                                    &chunks,
+                                ) {
+                                    Ok(sz) => {
+                                        if let Some(tx) = ack_tx {
+                                            let _ = tx.send((snapshot_seq, sz));
+                                        }
+                                    }
+                                    Err(_) => {
+                                        fault_ref.store(true, Ordering::Release);
+                                    }
                                 }
-                            }
-                        }));
-                    }
-                } else {
-                    // Rotate WAL segment FIRST; if opening new segment fails, ABORT snapshot.
-                    let old_seg_id = active_seg_id;
-                    let next_seg_id = active_seg_id.max(snapshot_seq).saturating_add(1);
-                    if let Ok(new_file) = open_wal_segment(&dir, next_seg_id) {
-                        durable_len = new_file.metadata().map(|m| m.len()).unwrap_or(0);
-                        writer = new_file;
-                        active_seg_id = next_seg_id;
+                            }));
+                        } else {
+                            persist_faulted.store(true, Ordering::Release);
+                        }
+                    } else {
+                        // Rotate WAL segment FIRST; if opening new segment fails, ABORT snapshot.
+                        let old_seg_id = active_seg_id;
+                        let next_seg_id = active_seg_id.max(snapshot_seq).saturating_add(1);
+                        if let Ok(new_file) = open_wal_segment(&dir, next_seg_id) {
+                            durable_len = new_file.metadata().map(|m| m.len()).unwrap_or(0);
+                            writer = new_file;
+                            active_seg_id = next_seg_id;
 
-                        let dir_c = dir.clone();
-                        let base_ref = Arc::clone(&on_disk_base_seq);
-                        snap_join = Some(thread::spawn(move || {
-                            let target = dir_c.join("world_v2.snap");
-                            if let Ok(sz) = write_streaming_snapshot_v2(
-                                &target,
-                                snapshot_seq,
-                                base_seq,
-                                total_bots,
-                                false,
-                                &chunks,
-                            ) {
-                                base_ref.store(snapshot_seq, Ordering::Release);
-                                let _ = fs::remove_file(dir_c.join("world_v2.delta"));
-                                if let Ok(entries) = fs::read_dir(&dir_c) {
-                                    for e in entries.flatten() {
-                                        if let Some(name) = e.file_name().to_str() {
-                                            if let Some(id) = parse_wal_seg_id(name) {
-                                                if id <= old_seg_id {
-                                                    let _ = fs::remove_file(e.path());
+                            let dir_c = dir.clone();
+                            let base_ref = Arc::clone(&on_disk_base_seq);
+                            let fault_ref = Arc::clone(&persist_faulted);
+                            snap_join = Some(thread::spawn(move || {
+                                let target = dir_c.join("world_v2.snap");
+                                match write_streaming_snapshot_v2(
+                                    &target,
+                                    snapshot_seq,
+                                    base_seq,
+                                    total_bots,
+                                    false,
+                                    &chunks,
+                                ) {
+                                    Ok(sz) => {
+                                        base_ref.store(snapshot_seq, Ordering::Release);
+                                        let _ = fs::remove_file(dir_c.join("world_v2.delta"));
+                                        if let Ok(entries) = fs::read_dir(&dir_c) {
+                                            for e in entries.flatten() {
+                                                if let Some(name) = e.file_name().to_str() {
+                                                    if let Some(id) = parse_wal_seg_id(name) {
+                                                        if id <= old_seg_id {
+                                                            let _ = fs::remove_file(e.path());
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
+                                        if let Some(tx) = ack_tx {
+                                            let _ = tx.send((snapshot_seq, sz));
+                                        }
+                                    }
+                                    Err(_) => {
+                                        fault_ref.store(true, Ordering::Release);
                                     }
                                 }
-                                if let Some(tx) = ack_tx {
-                                    let _ = tx.send((snapshot_seq, sz));
-                                }
-                            }
-                        }));
-                    } else {
-                        persist_faulted.store(true, Ordering::Release);
+                            }));
+                        } else {
+                            persist_faulted.store(true, Ordering::Release);
+                        }
                     }
                 }
             }
         }
 
         if let Some(tx) = flush_ack {
-            let _ = writer.sync_data();
+            if writer.sync_data().is_err() {
+                persist_faulted.store(true, Ordering::Release);
+            }
             if let Some(prev) = snap_join.take() {
-                let _ = prev.join();
+                if prev.join().is_err() {
+                    persist_faulted.store(true, Ordering::Release);
+                }
             }
             let _ = tx.send(!persist_faulted.load(Ordering::Acquire));
         }
@@ -1137,6 +1260,183 @@ mod tests {
             decode_streaming_snapshot_v2(&bytes).unwrap_err(),
             "stream_snap_crc_mismatch"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn background_snapshot_failure_faults_store_and_fails_flush_closed() {
+        // Test full snapshot write failure.
+        let dir = temp_test_dir("snap-fault-full");
+        let mut cow = ChunkedCowState::from_bots(vec![
+            BotPersistRecord::new(0, 1, 10, 1000),
+            BotPersistRecord::new(1, 1, 10, 1000),
+        ]);
+        let mut store = AsyncWalStore::open(&dir, 0, None).unwrap();
+        let op1 = WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 100 };
+        assert!(cow.apply_op(&op1));
+        let (_s1, rx1) = store.enqueue_batch(1, vec![op1]).unwrap();
+        rx1.recv().unwrap();
+        let full_rx = store.trigger_full_snapshot(2, cow.capture_full_cow()).unwrap();
+        cow.clear_dirty_after_full();
+        full_rx.recv().unwrap();
+
+        let op2 = WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 50 };
+        assert!(cow.apply_op(&op2));
+        let (_s2, rx2) = store.enqueue_batch(2, vec![op2]).unwrap();
+        rx2.recv().unwrap();
+
+        // Block world_v2.snap.tmp with a directory to force write failure on async snapshot.
+        fs::create_dir(dir.join("world_v2.snap.tmp")).unwrap();
+        let _failed_rx = store.trigger_full_snapshot(2, cow.capture_full_cow()).unwrap();
+        assert!(!store.flush().unwrap(), "flush must return false after background full snapshot failure");
+        assert!(store.is_faulted(), "store must become sticky-faulted");
+        assert!(store.enqueue_batch(3, vec![]).is_err(), "subsequent commits must fail closed");
+        store.shutdown();
+        let _ = fs::remove_dir_all(&dir);
+
+        // Test delta snapshot write failure.
+        let dir2 = temp_test_dir("snap-fault-delta");
+        let mut cow2 = ChunkedCowState::from_bots(vec![
+            BotPersistRecord::new(0, 1, 10, 1000),
+            BotPersistRecord::new(1, 1, 10, 1000),
+        ]);
+        let mut store2 = AsyncWalStore::open(&dir2, 0, None).unwrap();
+        let op1 = WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 100 };
+        assert!(cow2.apply_op(&op1));
+        let (_s1, rx1) = store2.enqueue_batch(1, vec![op1]).unwrap();
+        rx1.recv().unwrap();
+        let full_rx = store2.trigger_full_snapshot(2, cow2.capture_full_cow()).unwrap();
+        cow2.clear_dirty_after_full();
+        full_rx.recv().unwrap();
+
+        let op2 = WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 50 };
+        assert!(cow2.apply_op(&op2));
+        let (_s2, rx2) = store2.enqueue_batch(2, vec![op2]).unwrap();
+        rx2.recv().unwrap();
+
+        fs::create_dir(dir2.join("world_v2.delta.tmp")).unwrap();
+        let _failed_delta = store2.trigger_delta_snapshot(2, cow2.capture_dirty_cow()).unwrap();
+        assert!(!store2.flush().unwrap(), "flush must return false after background delta snapshot failure");
+        assert!(store2.is_faulted(), "store must become sticky-faulted");
+        store2.shutdown();
+        let _ = fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn rejects_malformed_delta_snapshots_and_bad_flags() {
+        let dir = temp_test_dir("bad-delta");
+        let path = dir.join("world_v2.delta");
+
+        // Duplicate chunk_id in delta.
+        let c0 = Arc::new(BotChunk {
+            chunk_id: 0,
+            bots: (0..256u32).map(|id| BotPersistRecord::new(id, 1, 1, 0)).collect(),
+        });
+        write_streaming_snapshot_v2(&path, 2, 1, 300, true, &[Arc::clone(&c0), Arc::clone(&c0)]).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(decode_streaming_snapshot_v2(&bytes).unwrap_err(), "stream_snap_duplicate_chunk_id");
+
+        // Short chunk length in delta (1 bot instead of 256 for chunk 0 of 300 bots).
+        let short_c0 = Arc::new(BotChunk {
+            chunk_id: 0,
+            bots: vec![BotPersistRecord::new(0, 1, 1, 0)],
+        });
+        write_streaming_snapshot_v2(&path, 2, 1, 300, true, &[short_c0]).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(decode_streaming_snapshot_v2(&bytes).unwrap_err(), "stream_snap_chunk_len_mismatch");
+
+        // Wrong bot_id inside delta chunk.
+        let mut wrong_id_bots: Vec<BotPersistRecord> = (0..44u32)
+            .map(|i| BotPersistRecord::new(256 + i, 1, 1, 0))
+            .collect();
+        wrong_id_bots[0].bot_id = 999;
+        let wrong_c1 = Arc::new(BotChunk { chunk_id: 1, bots: wrong_id_bots });
+        write_streaming_snapshot_v2(&path, 2, 1, 300, true, &[wrong_c1]).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(decode_streaming_snapshot_v2(&bytes).unwrap_err(), "stream_snap_bot_id_mismatch");
+
+        // Invalid upper flag bits with recomputed CRC must be rejected.
+        let valid_c1 = Arc::new(BotChunk {
+            chunk_id: 1,
+            bots: (0..44u32).map(|i| BotPersistRecord::new(256 + i, 1, 1, 0)).collect(),
+        });
+        write_streaming_snapshot_v2(&path, 2, 1, 300, true, &[valid_c1]).unwrap();
+        let mut bad_flags = fs::read(&path).unwrap();
+        bad_flags[8] = 0x03;
+        let body_end = bad_flags.len() - 8;
+        let new_crc = crc32_hash(&bad_flags[..body_end]);
+        bad_flags[body_end + 4..].copy_from_slice(&new_crc.to_le_bytes());
+        assert_eq!(decode_streaming_snapshot_v2(&bad_flags).unwrap_err(), "stream_snap_bad_flags");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_wal_sequence_gaps_and_duplicates() {
+        let dir = temp_test_dir("wal-gap");
+        let cow = ChunkedCowState::from_bots(vec![
+            BotPersistRecord::new(0, 1, 10, 1000),
+            BotPersistRecord::new(1, 1, 10, 1000),
+        ]);
+        write_streaming_snapshot_v2(&dir.join("world_v2.snap"), 1, 1, 2, false, &cow.capture_full_cow()).unwrap();
+
+        // Missing seq 2 (only seq 3 present after snapshot seq 1) -> must reject!
+        let f3 = encode_wal_frame(&WalBatch {
+            seq: 3,
+            tick: 3,
+            ops: vec![WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 100 }],
+        })
+        .unwrap();
+        fs::write(dir.join("wal_000000000003.log"), &f3).unwrap();
+        let err = recover_dir_readonly(&dir, Vec::new()).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("wal_sequence_gap_or_duplicate"));
+
+        // Contiguous seq 2 followed by duplicate seq 2 -> must reject!
+        let f2 = encode_wal_frame(&WalBatch {
+            seq: 2,
+            tick: 2,
+            ops: vec![WalOp::TransferAdena { from_bot_id: 0, to_bot_id: 1, amount: 100 }],
+        })
+        .unwrap();
+        let mut dup = f2.clone();
+        dup.extend_from_slice(&f2);
+        fs::write(dir.join("wal_000000000002.log"), &dup).unwrap();
+        let err_dup = recover_dir_readonly(&dir, Vec::new()).unwrap_err();
+        assert_eq!(err_dup.kind(), io::ErrorKind::InvalidData);
+        assert!(err_dup.to_string().contains("wal_sequence_gap_or_duplicate"));
+
+        // Clean seq 2 + seq 3 succeeds (positive control).
+        fs::write(dir.join("wal_000000000002.log"), &f2).unwrap();
+        let ok = recover_dir_readonly(&dir, Vec::new()).unwrap();
+        assert_eq!(ok.last_seq, 3);
+        assert_eq!(ok.replayed_batches, 2);
+        assert_eq!(ok.bots[0].adena, 800);
+        assert_eq!(ok.bots[1].adena, 1200);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_wal_seg_id_and_oversized_batch_and_empty_parent_dir_safe() {
+        assert_eq!(parse_wal_seg_id("wal_000000000001.log"), Some(1));
+        assert_eq!(parse_wal_seg_id("wal_+1.log"), None);
+        assert_eq!(parse_wal_seg_id("wal_.log"), None);
+        assert_eq!(parse_wal_seg_id("wal_-1.log"), None);
+        assert!(sync_parent_dir(Path::new("")).is_ok());
+
+        let dir = temp_test_dir("oversized-batch");
+        let mut store = AsyncWalStore::open(&dir, 0, None).unwrap();
+        let too_many = vec![
+            WalOp::SetItem { bot_id: 0, item_id: 100, count: 1 };
+            crate::codec::MAX_OPS_PER_BATCH + 1
+        ];
+        let (err, returned) = store.enqueue_batch(1, too_many).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(returned.len(), crate::codec::MAX_OPS_PER_BATCH + 1);
+        assert!(!store.is_faulted());
+        assert_eq!(store.next_seq(), 1);
+        store.shutdown();
         let _ = fs::remove_dir_all(&dir);
     }
 }
