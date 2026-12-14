@@ -1516,6 +1516,87 @@ function testLiveAdapters() {
         9991, '1', pF64, pI32, new Uint8Array(0), new Float64Array(0), new Uint32Array(0), outI32, outF64
     );
     assert.equal(found9991, false, 'omitted overall (0) must yield no planner source even when stream_overall defaults to 100');
+
+    // Negative controls + live `NativeStatCatalog.fromWorldData` checks for character/rest/formula tables.
+    const emptyCharTables = {
+        classVitalIds: new Uint32Array([12]),
+        classVitalLens: new Uint32Array([0, 1, 1]),
+        classVitalF64: new Float64Array([100, 50]),
+        revitalizeHp: new Float64Array(0),
+        revitalizeMp: new Float64Array(0),
+        classTemplateIds: new Uint32Array(0),
+        classTemplateRaces: new Uint32Array(0),
+        classTemplateF64: new Float64Array(0),
+        treeClassIds: new Uint32Array(0),
+        treeEntryCounts: new Uint32Array(0),
+        treeSkillIds: new Uint32Array(0),
+        treeRowCounts: new Uint32Array(0),
+        treeRowPLevels: new Float64Array(0),
+        treeRowSkillLevels: new Uint32Array(0),
+        treeRowPassiveFlags: new Uint8Array(0)
+    };
+    assert.throws(
+        () => worldAddon.NativeWorldData.build(
+            1, 2, false,
+            new Uint32Array(0), new Uint32Array(0), new Float64Array(0),
+            new Uint32Array(0), new Uint32Array(0), new Uint32Array(0),
+            new Float64Array(0), new Float64Array(0), new Uint8Array(0), new Uint32Array(0),
+            new Uint32Array(0), new Uint32Array(0), new Float64Array(0), new Float64Array(0),
+            emptyCharTables
+        ),
+        'NativeWorldData.build must reject empty class vital curve length'
+    );
+    const charWorld = worldAddon.NativeWorldData.build(
+        7, 8, false,
+        new Uint32Array(0), new Uint32Array(0), new Float64Array(0),
+        new Uint32Array(0), new Uint32Array(0), new Uint32Array(0),
+        new Float64Array(0), new Float64Array(0), new Uint8Array(0), new Uint32Array(0),
+        new Uint32Array(0), new Uint32Array(0), new Float64Array(0), new Float64Array(0),
+        {
+            classVitalIds: new Uint32Array([12]),
+            classVitalLens: new Uint32Array([2, 2, 2]),
+            classVitalF64: new Float64Array([100, 140, 60, 90, 40, 55]),
+            revitalizeHp: new Float64Array([0, 2.0, 2.5]),
+            revitalizeMp: new Float64Array([0, 1.0, 1.4]),
+            classTemplateIds: new Uint32Array([12]),
+            classTemplateRaces: new Uint32Array([0]),
+            classTemplateF64: new Float64Array([22, 21, 27, 41, 20, 39, 3, 6, 54, 41, 40, 300, 333, 120]),
+            treeClassIds: new Uint32Array([12]),
+            treeEntryCounts: new Uint32Array([1]),
+            treeSkillIds: new Uint32Array([1297]),
+            treeRowCounts: new Uint32Array([2]),
+            treeRowPLevels: new Float64Array([1, 2]),
+            treeRowSkillLevels: new Uint32Array([1, 2]),
+            treeRowPassiveFlags: new Uint8Array([1, 1])
+        }
+    );
+    assert.equal(charWorld.classVitalsLen(), 1);
+    assert.equal(charWorld.classTemplatesLen(), 1);
+    assert.equal(charWorld.skillTreesLen(), 1);
+    assert.equal(charWorld.treeSkillLevel(12, 2, 1297), 2);
+    assert.deepEqual(Array.from(charWorld.treePassives(12, 2)), [1297, 2]);
+    const worldStatCat = worldAddon.NativeStatCatalog.fromWorldData(charWorld);
+    const restOut = new Float64Array(7);
+    worldStatCat.evalRestDecision(
+        12, 2, NaN, NaN, 1, 1, 0, 50, true, 0, new Uint32Array(3),
+        0, new Uint32Array(0), new Float64Array(0), new Uint16Array(0), new Float64Array(0),
+        0, new Uint32Array(0), new Uint32Array(0), restOut
+    );
+    assert.ok(restOut[0] > restOut[2] && restOut[1] > restOut[3], 'without standing passive seated regen beats standing');
+    assert.equal(restOut[4], 0, 'sitting chosen when seated regen is faster');
+    assert.ok(restOut[6] >= 8000, 'estimateRestMs enforces 8000ms floor');
+    const fpOut = new Float64Array(12);
+    const fpTerms = new Float64Array(29);
+    fpTerms.fill(1, 6, 12);
+    fpTerms[12] = 1; fpTerms[14] = 1; fpTerms[16] = 1; fpTerms[18] = 1; fpTerms[20] = 1;
+    fpTerms[22] = 1; fpTerms[23] = 1; fpTerms[26] = 1; fpTerms[27] = 1;
+    worldStatCat.evalFormulaPower(
+        12, 2, true,
+        new Float64Array([22, 21, 27, 41, 20, 39]),
+        new Float64Array([3, 6, 54, 41, 300, 0, 0, 40]),
+        fpTerms, fpOut
+    );
+    assert.ok(fpOut[0] > 100 && fpOut[10] === 27 && fpOut[11] === 39, 'evalFormulaPower reads shared class vitals and returns CON/MEN');
 }
 
 async function runCrossThreadWorldDataShareTest() {
@@ -1542,6 +1623,12 @@ async function runCrossThreadWorldDataShareTest() {
             parentPort.postMessage({ instanceId: st.instanceId });
             return;
         }
+        if (workerData.mode === 'pre_boot_revitalize_mutate') {
+            DataCache.revitalize = { ...DataCache.revitalize, mp: DataCache.revitalize.mp.map((v) => v * 2) };
+            const st = WorldDataNative.current();
+            parentPort.postMessage({ instanceId: st.instanceId });
+            return;
+        }
         if (workerData.mode === 'pre_boot_hook_patch') {
             HuntingTargetPolicy.canHunt = () => false;
             const st = WorldDataNative.current();
@@ -1555,7 +1642,12 @@ async function runCrossThreadWorldDataShareTest() {
             instanceId: st1.instanceId,
             epoch: st1.epoch,
             itemsLen: st1.world.itemsLen(),
-            rewardsLen: st1.world.rewardsLen()
+            rewardsLen: st1.world.rewardsLen(),
+            classVitalsLen: st1.world.classVitalsLen(),
+            classTemplatesLen: st1.world.classTemplatesLen(),
+            skillTreesLen: st1.world.skillTreesLen(),
+            createItemLv41: st1.treeSkillLevel(57, 41, 172),
+            sorc50HasClearMind: Array.from(st1.treePassives(12, 50)).includes(1297)
         };
         if (workerData.mode === 'register') {
             const probe = DataCache.npcs.find((n) => HuntingTargetPolicy.canHunt(n));
@@ -1593,7 +1685,13 @@ async function runCrossThreadWorldDataShareTest() {
     const w1 = await runWorker({ root: ROOT, mode: 'register' });
     const w2 = await runWorker({ root: ROOT, mode: 'check_and_mutate', probeNpcId: w1.probeNpcId });
     const wRewardMut = await runWorker({ root: ROOT, mode: 'pre_boot_reward_mutate' });
+    const wRevMut = await runWorker({ root: ROOT, mode: 'pre_boot_revitalize_mutate' });
     assert.ok(w1.itemsLen > 5000 && w1.rewardsLen > 3000, 'real datapack loaded into StaticWorldData');
+    assert.equal(w1.classVitalsLen, 89, 'all 89 C4 class vitals loaded into shared StaticWorldData');
+    assert.equal(w1.classTemplatesLen, 89, 'all 89 C4 class templates loaded into shared StaticWorldData');
+    assert.ok(w1.skillTreesLen >= 89, 'merged cold-lineage skill trees loaded into shared StaticWorldData');
+    assert.equal(w1.createItemLv41, 4, 'Warsmith lv41 Create Item matches skill tree');
+    assert.equal(w1.sorc50HasClearMind, true, 'Sorcerer lv50 treePassives includes Clear Mind (1297)');
     assert.ok(w1.probeNpcId > 0, 'found real huntable probe NPC in DataCache.npcs');
     assert.equal(w1.hasProbeAfter, true, 'worker 1 populated probe NPC into shared StaticWorldData');
     assert.equal(w1.oldStateSafeAfterReset, true, 'old state handle ensureNpc remains bound after resetState');
@@ -1603,6 +1701,7 @@ async function runCrossThreadWorldDataShareTest() {
     assert.ok(w2.mutatedEpoch > w2.epoch, 'replacing DataCache.npcs row must bump WorldDataNative epoch');
     assert.notEqual(w2.mutatedInstanceId, w1.instanceId, 'mutated fixture must isolate into a local Arc<StaticWorldData>');
     assert.notEqual(wRewardMut.instanceId, w1.instanceId, 'mutating reward overall before boot must produce distinct fingerprint');
+    assert.notEqual(wRevMut.instanceId, w1.instanceId, 'mutating revitalize.mp before boot must produce distinct fingerprint');
 }
 
 async function main() {
