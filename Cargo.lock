@@ -192,6 +192,7 @@ dependencies = [
  "l2-planner-core",
  "l2-quest-core",
  "l2-sim-clock",
+ "l2-skills-core",
  "l2-spatial-core",
  "l2-spot-eval-core",
  "l2-stat-core",
@@ -239,6 +240,10 @@ version = "0.1.0"
 
 [[package]]
 name = "l2-sim-clock"
+version = "0.1.0"
+
+[[package]]
+name = "l2-skills-core"
 version = "0.1.0"
 
 [[package]]
