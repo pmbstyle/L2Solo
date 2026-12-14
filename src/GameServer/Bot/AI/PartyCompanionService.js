@@ -257,16 +257,19 @@ const canLootDuringCombat = (session, leaderSession, item) => invoke('GameServer
 
 function pickupContext(session, leaderSession, now) {
     const actor = session?.actor, pull = leaderSession?.partyPullState || {};
+    const actorCasts = !!actor?.state?.fetchCasts?.();
+    const pendingSupportCastExpiresAt = Number(session?.pendingSupportCast?.expiresAt || 0);
+    const anyMemberDead = [leaderSession, ...membersForLeader(leaderSession)].some((m) => m?.actor?.isDead?.());
+    const plan = String(session?.plan || '');
+    const actorId = Number(actor?.fetchId?.() || 0);
+    const pullPhase = String(pull.phase || '');
+    const pullerId = Number(pull.pullerId || 0);
+    const earlyAttention = !!session?.pvpDefense || !!actor?.isDead?.() || actorCasts
+        || !!session?.pendingSupportApproach || pendingSupportCastExpiresAt > now
+        || anyMemberDead || ['getting_buffed', 'shopping', 'merchant'].includes(plan);
     return {
-        actorCasts: !!actor?.state?.fetchCasts?.(),
-        pendingSupportCastExpiresAt: Number(session?.pendingSupportCast?.expiresAt || 0),
-        now,
-        anyMemberDead: [leaderSession, ...membersForLeader(leaderSession)].some((m) => m?.actor?.isDead?.()),
-        plan: String(session?.plan || ''),
-        actorId: Number(actor?.fetchId?.() || 0),
-        pullPhase: String(pull.phase || ''),
-        pullerId: Number(pull.pullerId || 0),
-        inCombat: partyCombatInProgress(leaderSession) || hasCampThreat(leaderSession)
+        actorCasts, pendingSupportCastExpiresAt, now, anyMemberDead, plan, actorId, pullPhase, pullerId,
+        inCombat: earlyAttention ? false : (partyCombatInProgress(leaderSession) || hasCampThreat(leaderSession))
     };
 }
 
@@ -368,11 +371,19 @@ function nearestGroundLootPicker(looterSession, item) {
 }
 
 function startQueuedGroundPickup(pickerSession) {
-    const picker = pickerSession?.actor, queue = pickerSession?.partyGroundPickupQueue, now = Date.now();
-    const leaderSession = partyLeaderSession(pickerSession), pickup = queue?.[0];
-    const queuedItem = pickup ? (world().items?.spawns || []).find((item) => Number(item?.fetchId?.()) === Number(pickup.id)) : null;
+    const picker = pickerSession?.actor, queue = pickerSession?.partyGroundPickupQueue;
+    if (!canPickupLoot(pickerSession)) {
+        if (pickerSession?.partyGroundPickupInProgress || queue?.length || picker?.storedPickup) {
+            cancelGroundPickup(pickerSession);
+        }
+        return false;
+    }
+    if (!picker || !queue?.length) return false;
+    const now = Date.now();
+    const leaderSession = partyLeaderSession(pickerSession), pickup = queue[0];
+    const queuedItem = (world().items?.spawns || []).find((item) => Number(item?.fetchId?.()) === Number(pickup?.id)) || null;
     const ctx = pickupContext(pickerSession, leaderSession, now);
-    const partyNeedsAttention = picker && queue?.length ? groundPickupNeedsAttention(pickerSession, leaderSession, queuedItem, now, ctx) : false;
+    const partyNeedsAttention = groundPickupNeedsAttention(pickerSession, leaderSession, queuedItem, now, ctx);
     const invalidPickup = !queuedItem || !isOwnedPartyGroundLoot(leaderSession, queuedItem)
         || !isInsidePartyGroundLootLeash(leaderSession, queuedItem)
         || (picker ? distance2d(picker, queuedItem) > PARTY_GROUND_LOOT_LEASH_RADIUS : true);

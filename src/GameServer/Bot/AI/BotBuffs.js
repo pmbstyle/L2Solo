@@ -16,7 +16,9 @@ const ALL_BUFFS = BuffCatalog.ALL_BUFFS;
 const NEWBIE_BUFFS = Object.fromEntries(NEWBIE_BUFF_TYPES.map((t) => [t, ALL_BUFFS[t]]));
 const SUPPORT_BUFFS = Object.fromEntries(SUPPORT_BUFF_TYPES.map((t) => [t, ALL_BUFFS[t]]));
 const px = (at) => Number(at?.fetchLocX?.() ?? at?.locX ?? 0), py = (at) => Number(at?.fetchLocY?.() ?? at?.locY ?? 0);
-const isNewbieEligible = (actor) => Boolean(actor) && addon.botAiPlanClanBuffNewbieEligible(Number(actor.fetchLevel()), Number(actor.fetchKarma()), true);
+const isNewbieEligible = (actor) => Boolean(actor)
+    && Number(actor.fetchLevel()) <= NEWBIE_GUIDE_MAX_LEVEL
+    && addon.botAiPlanClanBuffNewbieEligible(Number(actor.fetchLevel()), Number(actor.fetchKarma?.() ?? 0), true);
 const newbieEligible = (level, karma) => addon.botAiPlanClanBuffNewbieEligible(Number(level), Number(karma), false);
 const closestGuide = (at) => GUIDES[addon.botAiPlanClanBuffClosestGuideIndex(px(at), py(at))];
 const guideInReach = (at, guide) => guide === null ? false

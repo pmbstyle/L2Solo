@@ -1179,11 +1179,12 @@ function spotIds() {
 function kitSurface(role, level) {
     const t = load(), byBand = t.kitSurface?.rows?.[`${role}`] || t.kitSurface?.rows?.[t.header.inputs.roleLines?.[role]];
     if (!byBand) return null;
-    const rows = Array.from({ length: Math.max(byBand.length, t.maxBand + 2) }, (_, i) => {
-        const row = byBand[i];
-        return row ? { fight: row[0], taken: row[1] } : undefined;
-    });
-    return addon.botAiPlanSpotKitSurfaceBand(rows, Math.floor(Number(level) / t.bandLevels), t.maxBand) || null;
+    const want = Math.floor(Number(level) / t.bandLevels);
+    for (let distance = 0; distance <= t.maxBand + 1; distance++) {
+        const row = byBand[want - distance] || byBand[want + distance];
+        if (row) return { fight: row[0], taken: row[1] };
+    }
+    return null;
 }
 
 function revision() {
