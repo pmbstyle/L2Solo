@@ -1,17 +1,13 @@
 const ServerResponse = invoke('AuthenticationServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4             = require('../../../C4ProtocolNative');
 const Database       = invoke('Database');
 const AccountName    = invoke('AccountName');
 
 function authLogin(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readB(128) // Enciphered Block
-        .readD();   // Session ID
+    const decoded = C4.authDecodeLogin(buffer);
 
     const deciphered = require('rsa-raw').decipher(
-        packet.data[0]
+        decoded.rsaBlock
     );
 
     const username = AccountName.resolve(
@@ -28,7 +24,7 @@ function authLogin(session, buffer) {
     consume(session, {
         username: username,
         password: utils.stripNull(deciphered.slice(0x70, 0x70 + 16)).trim(),
-        sessionId: packet.data[1],
+        sessionId: decoded.sessionId,
     });
 }
 

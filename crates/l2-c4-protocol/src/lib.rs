@@ -1,0 +1,25 @@
+#![forbid(unsafe_code)]
+
+//! Pure-safe, zero-dependency Lineage 2 Chronicle 4 protocol crate.
+//!
+//! Provides:
+//! - `wire`: single-buffer `PacketWriter`, zero-panic bounds-checked `PacketReader`,
+//!   UTF-16LE/UCS-2 string codecs, and `wire_d_bounded`/`wire_h_bounded`.
+//! - `framing`: 2-byte little-endian L2 packet framing and stateful `TcpStreamFramer`.
+//! - `crypto`: pure-safe Blowfish-ECB (L2 LoginServer word-swapped layout, zero
+//!   OpenSSL legacy-provider dependency) and C4 8-byte rolling XOR stream cipher.
+//! - `auth`: all 7 AuthenticationServer response encoders and 4 request decoders.
+//! - `game_responses`: typed C4 GameServer response encoders.
+
+pub mod auth;
+mod blowfish_tables;
+pub mod crypto;
+pub mod framing;
+pub mod game_responses;
+pub mod wire;
+
+pub use auth::*;
+pub use crypto::*;
+pub use framing::*;
+pub use game_responses::*;
+pub use wire::*;

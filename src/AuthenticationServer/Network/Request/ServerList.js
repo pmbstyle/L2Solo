@@ -1,16 +1,12 @@
 const ServerResponse = invoke('AuthenticationServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4             = require('../../../C4ProtocolNative');
 
 function serverList(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Session Key (first)
-        .readD(); // Session Key (last)
+    const decoded = C4.authDecodeServerList(buffer);
 
     consume(session, {
-        key1: packet.data[0],
-        key2: packet.data[1],
+        key1: decoded.key1,
+        key2: decoded.key2,
     });
 }
 

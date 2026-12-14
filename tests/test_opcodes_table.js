@@ -125,29 +125,28 @@ function captureWarnings(fn) {
         );
     });
 
-    // AuthServer: receiving a deciphered packet with opcode 0xff logs an
+    // AuthServer: receiving a Blowfish-encrypted packet with opcode 0xff logs an
     // unknown-opcode warning and keeps the connection open cleanly.
     captureWarnings((warnings) => {
-        const blowfish = require('blowfish-ecb');
-        const originalDecipher = blowfish.decipher;
-        blowfish.decipher = (_, data) => data;
-        try {
-            const socket = fakeSocket();
-            Server.prototype.onSocket.call({
-                name: 'AuthServer',
-                callback: (value) => new AuthSession(value)
-            }, socket);
+        const C4ProtocolNative = require('../src/C4ProtocolNative');
+        const socket = fakeSocket();
+        Server.prototype.onSocket.call({
+            name: 'AuthServer',
+            callback: (value) => new AuthSession(value)
+        }, socket);
 
-            socket.emit('data', Frame.frame(Buffer.from([0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])));
+        const blowfishKey = options.default.AuthServer.blowfishKey + '\u0000';
+        const encrypted = C4ProtocolNative.blowfishEncipher(
+            blowfishKey,
+            Buffer.from([0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+        );
+        socket.emit('data', Frame.frame(encrypted));
 
-            assert.strictEqual(socket.destroyed, false, 'AuthServer must keep the socket open on unknown opcode 0xff');
-            assert.ok(
-                warnings.some((entry) => entry.prefix === 'AuthServer' && entry.params[0] === 'unknown Opcode 0x%s' && entry.params[1] === 'ff'),
-                'AuthServer must log unknown Opcode 0xff warning'
-            );
-        } finally {
-            blowfish.decipher = originalDecipher;
-        }
+        assert.strictEqual(socket.destroyed, false, 'AuthServer must keep the socket open on unknown opcode 0xff');
+        assert.ok(
+            warnings.some((entry) => entry.prefix === 'AuthServer' && entry.params[0] === 'unknown Opcode 0x%s' && entry.params[1] === 'ff'),
+            'AuthServer must log unknown Opcode 0xff warning'
+        );
     });
 
     console.log('opcodes table coverage ok');
