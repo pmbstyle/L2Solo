@@ -10,6 +10,16 @@ function scriptedEntry(id) {
   };
 }
 
+function midQuestEntry(id) {
+  const reason = QuestNative.disabledReason(id);
+  return {
+    id,
+    nativeKind: "midQuest",
+    status: reason ? "disabled" : "active",
+    ...(reason ? { reason } : {}),
+  };
+}
+
 function moduleEntry([id, name]) {
   const reason = QuestNative.disabledReason(id);
   return {
@@ -26,27 +36,15 @@ const entries = [
   ...scriptedIds.filter((id) => id < 350).map(scriptedEntry),
   moduleEntry([350, "Q350_EnhanceYourWeapon"]),
   ...scriptedIds.filter((id) => id > 350).map(scriptedEntry),
+  midQuestEntry(419),
   ...[
-    [419, "Q419_GetAPet"],
     [420, "Q420_LittleWing"],
     [421, "Q421_LittleWingsBigAdventure"],
     [501, "Q501_ProofOfClanAlliance"],
     [503, "Q503_PursuitOfClanAmbition"],
-    [267, "Q267_WrathOfVerdure"],
-    [275, "Q275_DarkWingedSpies"],
-    [276, "Q276_TotemOfTheHestui"],
-    [340, "Q340_SubjugationOfLizardmen"],
-    [363, "Q363_SorrowfulSoundOfFlute"],
-    [364, "Q364_JovialAccordion"],
-    [327, "Q327_ReclaimTheLand"],
-    [330, "Q330_AdeptOfTaste"],
-    [333, "Q333_BlackLionHunt"],
-    [334, "Q334_TheWishingPotion"],
-    [378, "Q378_GrandFeast"],
-    [385, "Q385_YokeOfThePast"],
-    [422, "Q422_RepentYourSins"],
-    [634, "Q634_InSearchOfFragmentsOfDimension"],
-    [635, "Q635_IntoTheDimensionalRift"],
+  ].map(moduleEntry),
+  ...[267, 275, 276, 340, 363, 364, 327, 330, 333, 334, 378, 385, 422, 634, 635].map(midQuestEntry),
+  ...[
     [1001, "Q1001_ThirdProfessionTrial"],
     [211, "Q211_TrialOfChallenger"],
     [212, "Q212_TrialOfDuty"],
@@ -110,6 +108,9 @@ function createQuestForEntry(entry) {
   }
   if (entry.nativeKind === "scripted") {
     return require("./ScriptedQuest").create(entry.id);
+  }
+  if (entry.nativeKind === "midQuest") {
+    return require("./MidQuest").create(entry.id);
   }
   if (entry.nativeKind === "forestWatch") {
     return require("./ForestWatchQuests").create(entry.id);
