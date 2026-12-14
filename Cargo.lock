@@ -156,6 +156,7 @@ version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
  "l2-stat-verified",
+ "l2-world-data",
 ]
 
 [[package]]

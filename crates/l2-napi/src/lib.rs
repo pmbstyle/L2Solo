@@ -33,8 +33,9 @@ use l2_planner_core::{
 use l2_stat_core::{
     ClassVitals, ConditionalBlock, EffectBlockSlice, GearSituation, NumbersPassInput, PassiveSpec,
     RuleGuard, SituationalBlockSlice, StatCatalog, StatDelta, COMBAT_STATS_LEN,
-    MAX_DELTAS_PER_BLOCK, MAX_DYNAMIC_STATS, MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL,
-    MAX_SITUATIONAL_BLOCKS_PER_CALL, NUMBERS_PASS_OUT_LEN,
+    FORMULA_POWER_OUT_LEN, FORMULA_POWER_TERMS_LEN, MAX_DELTAS_PER_BLOCK, MAX_DYNAMIC_STATS,
+    MAX_EFFECT_BLOCKS_PER_CALL, MAX_PASSIVES_PER_CALL, MAX_SITUATIONAL_BLOCKS_PER_CALL,
+    NUMBERS_PASS_OUT_LEN, REST_DECISION_OUT_LEN,
 };
 use l2_wish_core::{
     admit_gear, AdmitCandidate, AdmitParams, ArenaDescriptor, CompiledWishGraph, PathKind,
@@ -45,7 +46,9 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 mod world_data;
-pub use world_data::{clear_shared_world_data, try_attach_shared_world_data, NativeWorldData};
+pub use world_data::{
+    clear_shared_world_data, try_attach_shared_world_data, NativeWorldData, WorldCharacterTables,
+};
 pub mod persist_wal;
 
 fn map_solve_err(err: SolveError) -> Error {
@@ -1575,9 +1578,22 @@ impl NativeStatCatalog {
         }
     }
 
+    /// Create a `NativeStatCatalog` backed zero-copy by a process-shared `NativeWorldData`.
+    #[napi(factory)]
+    pub fn from_world_data(world: &NativeWorldData) -> Self {
+        Self {
+            inner: StatCatalog::from_world(world.arc()),
+        }
+    }
+
     #[napi]
     pub fn set_revitalize_hp(&mut self, values: Float64Array) {
         self.inner.set_revitalize_hp(values.to_vec());
+    }
+
+    #[napi]
+    pub fn set_revitalize_mp(&mut self, values: Float64Array) {
+        self.inner.set_revitalize_mp(values.to_vec());
     }
 
     #[napi]
@@ -1826,6 +1842,199 @@ impl NativeStatCatalog {
         );
         self.inner
             .eval_combat_stats(
+                &gear,
+                &blocks,
+                &eff_delta_ids,
+                &eff_delta_vals,
+                &passive_ids[..n_pas],
+                &passive_levels[..n_pas],
+                &mut out_f64,
+            )
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_formula_power(
+        &self,
+        class_id: u32,
+        level: f64,
+        compute_effective_stats: bool,
+        stats_f64: Float64Array,
+        equip_f64: Float64Array,
+        terms_f64: Float64Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        if stats_f64.len() < 6
+            || equip_f64.len() < 8
+            || terms_f64.len() < FORMULA_POWER_TERMS_LEN
+            || out_f64.len() < FORMULA_POWER_OUT_LEN
+        {
+            return Err(Error::from_reason("formulaPower buffer too small"));
+        }
+        let mut stats = [0.0_f64; 6];
+        stats.copy_from_slice(&stats_f64[..6]);
+        let mut equip = [0.0_f64; 8];
+        equip.copy_from_slice(&equip_f64[..8]);
+        self.inner
+            .eval_formula_power(
+                class_id,
+                level,
+                compute_effective_stats,
+                &stats,
+                &equip,
+                &terms_f64[..FORMULA_POWER_TERMS_LEN],
+                &mut out_f64,
+            )
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_rest_regen(
+        &self,
+        class_id: u32,
+        level: f64,
+        con_opt: f64,
+        men_opt: f64,
+        posture: u32,
+        hp_mul: f64,
+        mp_mul: f64,
+        flags: u32,
+        gear_u32: Uint32Array,
+        n_effect_blocks_u32: u32,
+        eff_blocks_u32: Uint32Array,
+        eff_hp_f64: Float64Array,
+        eff_delta_ids: Uint16Array,
+        eff_delta_vals: Float64Array,
+        n_passives_u32: u32,
+        passive_ids: Uint32Array,
+        passive_levels: Uint32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        if gear_u32.len() < 3 || out_f64.len() < 2 {
+            return Err(Error::from_reason("rest regen buffer too small"));
+        }
+        let n_eff = n_effect_blocks_u32 as usize;
+        let n_pas = n_passives_u32 as usize;
+        if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
+            return Err(Error::from_reason("effect or passive count exceeds limit"));
+        }
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) || eff_hp_f64.len() < n_eff
+        {
+            return Err(Error::from_reason("eff_blocks buffer too small"));
+        }
+        if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
+            return Err(Error::from_reason("passive buffer too small"));
+        }
+        let mut blocks = Vec::with_capacity(n_eff);
+        for b in 0..n_eff {
+            let off = b * BLOCK_U32_STRIDE;
+            blocks.push(EffectBlockSlice {
+                guard: read_rule_guard(&eff_blocks_u32, off, eff_hp_f64[b]),
+                delta_start: eff_blocks_u32[off + 8] as usize,
+                delta_len: eff_blocks_u32[off + 9] as usize,
+            });
+        }
+        let gear = GearSituation::cold(
+            gear_u32[0],
+            gear_u32[1],
+            gear_u32[2],
+            (flags & 2) != 0,
+            (flags & 4) != 0,
+            (flags & 8) != 0,
+        );
+        let (hp, mp) = self
+            .inner
+            .eval_rest_regen(
+                class_id,
+                level,
+                con_opt,
+                men_opt,
+                (posture & 0xFF) as u8,
+                hp_mul,
+                mp_mul,
+                &gear,
+                &blocks,
+                &eff_delta_ids,
+                &eff_delta_vals,
+                &passive_ids[..n_pas],
+                &passive_levels[..n_pas],
+            )
+            .map_err(Error::from_reason)?;
+        out_f64[0] = hp;
+        out_f64[1] = mp;
+        Ok(())
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_rest_decision(
+        &self,
+        class_id: u32,
+        level: f64,
+        con_opt: f64,
+        men_opt: f64,
+        hp_mul: f64,
+        mp_mul: f64,
+        missing_hp: f64,
+        missing_mp: f64,
+        require_mana: bool,
+        flags: u32,
+        gear_u32: Uint32Array,
+        n_effect_blocks_u32: u32,
+        eff_blocks_u32: Uint32Array,
+        eff_hp_f64: Float64Array,
+        eff_delta_ids: Uint16Array,
+        eff_delta_vals: Float64Array,
+        n_passives_u32: u32,
+        passive_ids: Uint32Array,
+        passive_levels: Uint32Array,
+        mut out_f64: Float64Array,
+    ) -> Result<()> {
+        if gear_u32.len() < 3 || out_f64.len() < REST_DECISION_OUT_LEN {
+            return Err(Error::from_reason("rest decision buffer too small"));
+        }
+        let n_eff = n_effect_blocks_u32 as usize;
+        let n_pas = n_passives_u32 as usize;
+        if n_eff > MAX_EFFECT_BLOCKS_PER_CALL || n_pas > MAX_PASSIVES_PER_CALL {
+            return Err(Error::from_reason("effect or passive count exceeds limit"));
+        }
+        if eff_blocks_u32.len() < n_eff.saturating_mul(BLOCK_U32_STRIDE) || eff_hp_f64.len() < n_eff
+        {
+            return Err(Error::from_reason("eff_blocks buffer too small"));
+        }
+        if passive_ids.len() < n_pas || passive_levels.len() < n_pas {
+            return Err(Error::from_reason("passive buffer too small"));
+        }
+        let mut blocks = Vec::with_capacity(n_eff);
+        for b in 0..n_eff {
+            let off = b * BLOCK_U32_STRIDE;
+            blocks.push(EffectBlockSlice {
+                guard: read_rule_guard(&eff_blocks_u32, off, eff_hp_f64[b]),
+                delta_start: eff_blocks_u32[off + 8] as usize,
+                delta_len: eff_blocks_u32[off + 9] as usize,
+            });
+        }
+        let gear = GearSituation::cold(
+            gear_u32[0],
+            gear_u32[1],
+            gear_u32[2],
+            (flags & 2) != 0,
+            false,
+            (flags & 8) != 0,
+        );
+        self.inner
+            .eval_rest_decision(
+                class_id,
+                level,
+                con_opt,
+                men_opt,
+                hp_mul,
+                mp_mul,
+                missing_hp,
+                missing_mp,
+                require_mana,
                 &gear,
                 &blocks,
                 &eff_delta_ids,
