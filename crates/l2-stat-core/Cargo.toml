@@ -9,4 +9,5 @@ name = "l2_stat_core"
 path = "src/lib.rs"
 
 [dependencies]
+l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-stat-verified = { path = "../l2-stat-verified" }

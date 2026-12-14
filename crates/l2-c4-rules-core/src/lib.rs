@@ -1,0 +1,470 @@
+#![forbid(unsafe_code)]
+//! Pure safe Rust Chronicle 4 gameplay rules and combat formula engine (zero `napi-rs` dependency).
+//!
+//! Single source of truth shared by `l2-stat-core`, `l2-matchup-core`, `l2-spot-eval-core`,
+//! `l2-napi`, and the future standalone Rust `l2-server`.
+
+pub use l2_c4_rules_verified::{
+    armor_enchant_def_bonus, base_stat_bonus_pct, clamp_base_stat_index, clamp_cast_spd,
+    clamp_crit_rate, clamp_patk_spd, clamp_run_spd, death_exp_loss_bps,
+    default_weapon_enchant_chance_pct, henna_cancel_fee, henna_slots_for_lineage_len,
+    npc_buy_price, raid_curse_applies, servitor_exp_penalty_pct, weapon_enchant_matk_bonus,
+    weapon_enchant_patk_bonus, weight_penalty_blocks_combat, weight_penalty_blocks_move,
+    weight_penalty_grade, weight_penalty_regen_pct, weight_penalty_run_spd_pct,
+    ACCESSORY_ENCHANT_CHANCE_PCT, ARMOR_ENCHANT_CHANCE_PCT, DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT,
+    ENCHANT_CLASS_BOW, ENCHANT_CLASS_ONE_HAND_OR_STAFF, ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE,
+    FIGHTER_WEAPON_ENCHANT_CHANCE_PCT, GRADE_A, GRADE_B, GRADE_C, GRADE_D, GRADE_NONE, GRADE_S,
+    MAGE_WEAPON_ENCHANT_CHANCE_PCT, MAX_CAST_SPD, MAX_CRIT_RATE, MAX_MAGIC_CRIT_PERMILLE,
+    MAX_PATK_SPD, MAX_RUN_SPD, PET_HUNGER_THRESHOLD_PCT, PET_HUNGRY_COMBAT_STAT_PCT,
+    RAID_CURSE_MAX_LEVEL_DIFF, STAT_CON, STAT_DEX, STAT_INT, STAT_MEN, STAT_STR, STAT_WIT,
+};
+
+/// Sentinel `resist_stat` indicating no base-stat debuff resistance applies.
+pub const STAT_NONE: u8 = 255;
+
+/// Weapon kind IDs passed from JS/catalogs for enchant classification.
+pub const WEAPON_KIND_OTHER: u8 = 0;
+pub const WEAPON_KIND_SWORD: u8 = 1;
+pub const WEAPON_KIND_BLUNT: u8 = 2;
+pub const WEAPON_KIND_KNIFE: u8 = 3;
+pub const WEAPON_KIND_BOW: u8 = 4;
+pub const WEAPON_KIND_GREAT_SWORD: u8 = 5;
+pub const WEAPON_KIND_DUAL: u8 = 6;
+pub const WEAPON_KIND_FIST: u8 = 7;
+pub const WEAPON_KIND_DUAL_FIST: u8 = 8;
+pub const WEAPON_KIND_POLE: u8 = 9;
+pub const WEAPON_KIND_ETC: u8 = 10;
+
+/// Two-handed weapon equipment slot (`lrhand`).
+pub const SLOT_TWO_HAND: u32 = 14;
+
+/// Magic level resist outcomes returned by `magic_resist_outcome`.
+pub const MAGIC_OUTCOME_FULL: u8 = 0;
+pub const MAGIC_OUTCOME_HALF: u8 = 1;
+pub const MAGIC_OUTCOME_RESISTED: u8 = 2;
+
+/// Canonical Chronicle 4 magic weapon item IDs, sorted ascending for O(log n) lookup.
+pub const MAGIC_WEAPON_IDS: &[u32] = &[
+    6, 7, 8, 9, 83, 84, 85, 90, 92, 99, 100, 101, 143, 144, 145, 146,
+    147, 148, 149, 150, 151, 174, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185,
+    186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201,
+    202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 238, 239, 240,
+    241, 242, 243, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320,
+    321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336,
+    337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 744, 747, 748, 754, 1142, 2373,
+    4786, 4787, 4788, 4864, 4865, 4866, 4867, 4868, 4869, 4870, 4871, 4872, 4873, 4874, 4875, 4876,
+    4877, 4878, 4879, 4880, 4881, 4882, 4883, 4884, 4885, 4886, 4887, 4888, 4889, 4890, 4891, 4892,
+    4893, 4894, 4895, 4896, 4897, 4898, 4899, 4900, 4901, 4902, 4903, 4904, 4905, 5596, 5597, 5598,
+    5605, 5606, 5607, 5638, 5639, 5640, 5641, 5642, 5643, 6310, 6311, 6312, 6313, 6314, 6315, 6355,
+    6366, 6579, 6587, 6588, 6589, 6608, 6609, 6610, 6614, 6616, 6716, 6719, 7701, 7702, 7703, 7704,
+    7705, 7706, 7707, 7708, 7709, 7710, 7711, 7712, 7713, 7714, 7715, 7716, 7717, 7718, 7722, 7723,
+    7724, 7810, 7811, 7812, 7813, 7814, 7815, 7816, 7822, 7825, 7827,
+];
+
+/// Canonical Chronicle 4 base stat multiplier (`(100 + pct) / 100.0`).
+#[inline]
+pub fn base_stat_mod(stat_kind: u8, stat_val: i32) -> f64 {
+    (100.0 + base_stat_bonus_pct(stat_kind, stat_val) as f64) / 100.0
+}
+
+#[inline]
+pub fn base_stat_mod_f64(stat_kind: u8, stat_val: f64) -> f64 {
+    let rounded = if !stat_val.is_finite() || stat_val <= 1.0 {
+        1
+    } else if stat_val >= 99.0 {
+        99
+    } else {
+        stat_val.floor() as i32
+    };
+    base_stat_mod(stat_kind, rounded)
+}
+
+/// Returns `true` if a weapon is a Chronicle 4 magic weapon (40% enchant rate, Staff P.Atk scaling).
+/// Uses the canonical sorted C4 magic-weapon ID table when `item_id > 0`; falls back to
+/// explicit stat ratio for synthetic test items (`item_id == 0`).
+#[inline]
+pub fn is_magic_weapon(item_id: u32, kind_id: u8, patk: f64, matk: f64) -> bool {
+    if item_id > 0 {
+        return MAGIC_WEAPON_IDS.binary_search(&item_id).is_ok();
+    }
+    if kind_id == WEAPON_KIND_BOW {
+        return false;
+    }
+    if kind_id == WEAPON_KIND_ETC {
+        return true;
+    }
+    patk > 0.0 && matk.is_finite() && matk >= patk * 0.75
+}
+
+/// Classify a weapon into its Chronicle 4 P.Atk enchant scaling class.
+#[inline]
+pub fn weapon_enchant_class(
+    item_id: u32,
+    kind_id: u8,
+    slot: u32,
+    patk: f64,
+    matk: f64,
+) -> u8 {
+    match kind_id {
+        WEAPON_KIND_BOW => ENCHANT_CLASS_BOW,
+        WEAPON_KIND_GREAT_SWORD
+        | WEAPON_KIND_DUAL
+        | WEAPON_KIND_FIST
+        | WEAPON_KIND_DUAL_FIST
+        | WEAPON_KIND_POLE => ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE,
+        WEAPON_KIND_BLUNT => {
+            if slot == SLOT_TWO_HAND && !is_magic_weapon(item_id, kind_id, patk, matk) {
+                ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE
+            } else {
+                ENCHANT_CLASS_ONE_HAND_OR_STAFF
+            }
+        }
+        _ => ENCHANT_CLASS_ONE_HAND_OR_STAFF,
+    }
+}
+
+/// Compute enchant stat bonus for a weapon (`is_weapon = true`, `is_patk = true|false`)
+/// or armor/accessory (`is_weapon = false`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn enchant_stat_bonus(
+    is_weapon: bool,
+    is_patk: bool,
+    item_id: u32,
+    kind_id: u8,
+    slot: u32,
+    grade_id: u8,
+    enchant_level: i32,
+    patk: f64,
+    matk: f64,
+) -> i32 {
+    if enchant_level <= 0 {
+        return 0;
+    }
+    if !is_weapon {
+        return armor_enchant_def_bonus(enchant_level);
+    }
+    if is_patk {
+        let cls = weapon_enchant_class(item_id, kind_id, slot, patk, matk);
+        weapon_enchant_patk_bonus(grade_id, cls, enchant_level)
+    } else {
+        weapon_enchant_matk_bonus(grade_id, enchant_level)
+    }
+}
+
+/// Chronicle 4 skill resurrection EXP recovery percent with caster WIT scaling.
+/// `Resurrection` (1016) and `Mass Resurrection` (1254): `min(100, min(base + 20, base * witMod))`.
+#[inline]
+pub fn calc_resurrect_restore_pct(base_power: f64, caster_wit: i32) -> f64 {
+    if !base_power.is_finite() || base_power <= 0.0 {
+        return 0.0;
+    }
+    if base_power >= 100.0 {
+        return 100.0;
+    }
+    let scaled = base_power * base_stat_mod(STAT_WIT, caster_wit);
+    let cap = (base_power + 20.0).min(100.0);
+    scaled.clamp(0.0, cap)
+}
+
+/// Chronicle 4 debuff target base-stat resistance multiplier: `max(0, 2 - sqrt(statBonus))`.
+/// When `resist_stat == STAT_NONE` (or invalid), returns `1.0`.
+#[inline]
+pub fn debuff_stat_resist_multiplier(resist_stat: u8, target_stat_val: i32) -> f64 {
+    match resist_stat {
+        STAT_CON | STAT_MEN | STAT_WIT => {
+            let bonus = base_stat_mod(resist_stat, target_stat_val).max(0.0);
+            (2.0 - bonus.sqrt()).max(0.0)
+        }
+        _ => 1.0,
+    }
+}
+
+/// Canonical Chronicle 4 `calcSkillEffectSuccessRate` with target CON/MEN/WIT base-stat
+/// resistance and post-resist `[1, 99]` clamping (while preserving `0%` immunity when `resist_modifier <= 0`).
+#[allow(clippy::too_many_arguments)]
+pub fn calc_skill_effect_success_rate(
+    base_chance: f64,
+    magic: bool,
+    m_atk: f64,
+    m_def: f64,
+    soulshot: bool,
+    spiritshot: bool,
+    blessed_spiritshot: bool,
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+    resist_modifier: f64,
+    resist_stat: u8,
+    target_base_stat: i32,
+) -> f64 {
+    let resist = if resist_modifier.is_finite() {
+        resist_modifier.max(0.0)
+    } else {
+        0.0
+    };
+    if resist <= 0.0 {
+        return 0.0;
+    }
+
+    let mut rate = if base_chance.is_finite() {
+        base_chance
+    } else {
+        0.0
+    };
+    let resolved_level_depend = if level_depend.is_finite() && level_depend != 0.0 {
+        level_depend
+    } else {
+        2.0
+    };
+
+    if magic {
+        let atk = if m_atk.is_finite() {
+            m_atk.max(0.0)
+        } else {
+            0.0
+        };
+        let def = if m_def.is_finite() {
+            m_def.max(1.0)
+        } else {
+            1.0
+        };
+        rate *= (atk / def).powf(0.2);
+    }
+
+    let shot_modifier: f64 = if blessed_spiritshot {
+        200.0
+    } else if spiritshot || soulshot {
+        150.0
+    } else {
+        100.0
+    };
+    if shot_modifier != 100.0 {
+        rate = if rate > (10000.0 / (100.0 + shot_modifier)) {
+            100.0 - (((100.0 - rate) * 100.0) / shot_modifier)
+        } else {
+            (rate * shot_modifier) / 100.0
+        };
+    }
+
+    if resolved_level_depend > 0.0 {
+        let mut atk_lv = if attacker_level.is_finite() && attacker_level != 0.0 {
+            attacker_level
+        } else {
+            1.0
+        };
+        let mut tgt_lv = if target_level.is_finite() && target_level != 0.0 {
+            target_level
+        } else {
+            1.0
+        };
+        if atk_lv >= 70.0 {
+            atk_lv = ((atk_lv - 69.0) * 2.0) + 70.0;
+        }
+        if tgt_lv >= 70.0 {
+            tgt_lv = ((tgt_lv - 69.0) * 2.0) + 70.0;
+        }
+
+        let resolved_magic_lv = if magic_level.is_finite() {
+            magic_level
+        } else {
+            0.0
+        };
+        let delta = if resolved_magic_lv == 0.0 {
+            atk_lv - tgt_lv
+        } else {
+            ((resolved_magic_lv + atk_lv) / 2.0) - tgt_lv
+        };
+        let level_modifier = if (delta + 3.0) < 0.0 {
+            let mut m = if delta <= -20.0 {
+                0.05
+            } else {
+                1.0 + (delta / 20.0)
+            };
+            if m >= 1.0 {
+                m = 0.05;
+            }
+            m
+        } else {
+            1.0 + ((delta + 3.0) / 75.0)
+        };
+        rate *= level_modifier.abs();
+    }
+
+    // Apply C4 CON/MEN/WIT target base-stat resistance and trait resist BEFORE clamping to [1, 99].
+    let stat_mult = debuff_stat_resist_multiplier(resist_stat, target_base_stat);
+    rate *= stat_mult * resist;
+
+    if !rate.is_finite() {
+        return 1.0;
+    }
+    rate.clamp(1.0, 99.0)
+}
+
+/// Chronicle 4 magic level success rate in percent (`1.0..=99.0`).
+#[inline]
+pub fn calc_magic_success_rate(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+) -> f64 {
+    let atk = if attacker_level.is_finite() && attacker_level != 0.0 {
+        attacker_level
+    } else {
+        1.0
+    };
+    let tgt = if target_level.is_finite() && target_level != 0.0 {
+        target_level
+    } else {
+        1.0
+    };
+    let eff_magic = if magic_level.is_finite() && magic_level > 0.0 {
+        magic_level
+    } else {
+        atk
+    };
+    let dep = if level_depend.is_finite() {
+        level_depend
+    } else {
+        0.0
+    };
+    let diff = tgt - (eff_magic + dep);
+    let mut fail_rate = 100.0;
+    if diff > 0.0 {
+        fail_rate = 1.3_f64.powf(diff) * 100.0;
+    }
+    fail_rate = fail_rate.min(9900.0);
+    (100.0 - (fail_rate / 100.0)).clamp(1.0, 99.0)
+}
+
+/// Chronicle 4 magic level resist outcome (`MAGIC_OUTCOME_FULL`, `MAGIC_OUTCOME_HALF`, `MAGIC_OUTCOME_RESISTED`).
+/// When the first roll fails against a target at most 9 levels above the caster, a second roll
+/// determines whether the spell lands for half damage (`MAGIC_OUTCOME_HALF`) or fails completely.
+#[inline]
+pub fn magic_resist_outcome(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+    roll1_unit: f64,
+    roll2_unit: f64,
+) -> u8 {
+    let chance = calc_magic_success_rate(attacker_level, target_level, magic_level, level_depend);
+    let r1 = if roll1_unit.is_finite() {
+        roll1_unit
+    } else {
+        0.5
+    };
+    if chance >= r1 * 100.0 {
+        return MAGIC_OUTCOME_FULL;
+    }
+    let atk = if attacker_level.is_finite() && attacker_level != 0.0 {
+        attacker_level
+    } else {
+        1.0
+    };
+    let tgt = if target_level.is_finite() && target_level != 0.0 {
+        target_level
+    } else {
+        1.0
+    };
+    if (tgt - atk) <= 9.0 {
+        let r2 = if roll2_unit.is_finite() {
+            roll2_unit
+        } else {
+            0.5
+        };
+        if chance >= r2 * 100.0 {
+            return MAGIC_OUTCOME_HALF;
+        }
+    }
+    MAGIC_OUTCOME_RESISTED
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn magic_weapon_ids_are_strictly_sorted() {
+        assert_eq!(MAGIC_WEAPON_IDS.len(), 219);
+        for pair in MAGIC_WEAPON_IDS.windows(2) {
+            assert!(pair[0] < pair[1], "MAGIC_WEAPON_IDS not sorted at {:?}", pair);
+        }
+        // Known C4 mage vs fighter weapons
+        assert!(is_magic_weapon(6579, WEAPON_KIND_BLUNT, 225.0, 175.0)); // Arcana Mace
+        assert!(is_magic_weapon(6366, WEAPON_KIND_BLUNT, 274.0, 175.0)); // Imperial Staff
+        assert!(is_magic_weapon(84, WEAPON_KIND_SWORD, 111.0, 101.0)); // Homunkulus's Sword
+        assert!(!is_magic_weapon(6364, WEAPON_KIND_SWORD, 281.0, 132.0)); // Forgotten Blade
+        assert!(!is_magic_weapon(6369, WEAPON_KIND_BLUNT, 342.0, 132.0)); // Dragon Hunter Axe (2H fighter blunt)
+        assert!(!is_magic_weapon(5286, WEAPON_KIND_GREAT_SWORD, 190.0, 83.0)); // Berserker Blade
+        // 2H Fighter Blunt vs 2H Magic Staff P.Atk scaling
+        assert_eq!(
+            weapon_enchant_class(6369, WEAPON_KIND_BLUNT, SLOT_TWO_HAND, 342.0, 132.0),
+            ENCHANT_CLASS_TWO_HAND_DUAL_FIST_POLE
+        );
+        assert_eq!(
+            weapon_enchant_class(6366, WEAPON_KIND_BLUNT, SLOT_TWO_HAND, 274.0, 175.0),
+            ENCHANT_CLASS_ONE_HAND_OR_STAFF
+        );
+    }
+
+    #[test]
+    fn base_stat_mod_exact_c4_values() {
+        assert!((base_stat_mod(STAT_WIT, 20) - 1.00).abs() < 1e-12);
+        assert!((base_stat_mod(STAT_WIT, 30) - 1.63).abs() < 1e-12);
+        assert!((base_stat_mod(STAT_WIT, 40) - 2.65).abs() < 1e-12);
+        assert!((base_stat_mod(STAT_MEN, 20) - 1.22).abs() < 1e-12);
+        assert!((base_stat_mod(STAT_MEN, 10) - 1.11).abs() < 1e-12);
+        assert!((base_stat_mod(STAT_DEX, 10) - 0.92).abs() < 1e-12);
+    }
+
+    #[test]
+    fn resurrect_wit_scaling_matches_c4() {
+        // Resurrection Lv 9 (base 70): WIT=20 (1.00) -> 70%, WIT=25 (1.28) -> 89.6%, WIT=30 (1.63) -> capped at 90%
+        assert!((calc_resurrect_restore_pct(70.0, 20) - 70.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 25) - 89.6).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 30) - 90.0).abs() < 1e-9);
+        // Scroll of Resurrection (0%) stays 0%, Blessed (100%) stays 100%
+        assert_eq!(calc_resurrect_restore_pct(0.0, 30), 0.0);
+        assert_eq!(calc_resurrect_restore_pct(100.0, 20), 100.0);
+    }
+
+    #[test]
+    fn debuff_con_resist_and_post_clamp() {
+        // CON = 43 -> bonus 1.58 -> mult = 2 - sqrt(1.58) ~= 0.743019
+        let mult = debuff_stat_resist_multiplier(STAT_CON, 43);
+        assert!((mult - 0.743019486).abs() < 1e-6);
+        let rate = calc_skill_effect_success_rate(
+            50.0, false, 0.0, 1.0, false, false, false, 40.0, 40.0, 40.0, 2.0, 1.0, STAT_CON, 43,
+        );
+        // 50 * (1 + 3/75) * 0.743019 = 52 * 0.743019 ~= 38.637%
+        assert!((rate - 38.637013).abs() < 1e-4, "got {rate}");
+
+        // Vulnerability 1.2x on high base chance must still clamp to 99.0 (not 118.8%)
+        let clamped = calc_skill_effect_success_rate(
+            95.0, false, 0.0, 1.0, false, false, false, 60.0, 40.0, 60.0, 2.0, 1.2, STAT_NONE, 20,
+        );
+        assert_eq!(clamped, 99.0);
+
+        // Full immunity (resist = 0.0) stays 0.0
+        let immune = calc_skill_effect_success_rate(
+            80.0, false, 0.0, 1.0, false, false, false, 60.0, 40.0, 60.0, 2.0, 0.0, STAT_CON, 20,
+        );
+        assert_eq!(immune, 0.0);
+    }
+
+    #[test]
+    fn magic_half_damage_partial_resist() {
+        // Level diff 5 (<= 9): fail roll1, pass roll2 -> HALF
+        assert_eq!(magic_resist_outcome(50.0, 55.0, 50.0, 0.0, 0.99, 0.10), MAGIC_OUTCOME_HALF);
+        // Level diff 5 (<= 9): fail roll1, fail roll2 -> RESISTED
+        assert_eq!(magic_resist_outcome(50.0, 55.0, 50.0, 0.0, 0.99, 0.99), MAGIC_OUTCOME_RESISTED);
+        // Level diff 10 (> 9): fail roll1 -> RESISTED even if roll2 would pass
+        assert_eq!(magic_resist_outcome(50.0, 60.0, 50.0, 0.0, 0.99, 0.01), MAGIC_OUTCOME_RESISTED);
+        // Pass roll1 -> FULL
+        assert_eq!(magic_resist_outcome(50.0, 55.0, 50.0, 0.0, 0.10, 0.99), MAGIC_OUTCOME_FULL);
+    }
+}
