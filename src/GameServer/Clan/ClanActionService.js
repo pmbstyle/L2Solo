@@ -1,5 +1,6 @@
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
+const NativeAddon = require('../../NativeAddon');
 const RealClock = require('../../RealClock');
 const Database = invoke('Database');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
@@ -15,6 +16,20 @@ const StageMetrics = invoke('GameServer/Clan/ClanStageMetrics');
 const ReviewEvents = require('./ClanReviewEvents');
 const Diagnostics = require('../Bot/Economy/EconomyDiagnostics');
 const { randomUUID } = require('node:crypto');
+
+const loadNative = typeof NativeAddon?.createRequiredLoader === 'function'
+    ? NativeAddon.createRequiredLoader([
+        'clanSvcAgReviewDelayFor', 'clanSvcAgPlanReviewSchedule', 'clanSvcAgPlanBootstrap',
+        'clanSvcAgPlanTitleReview', 'clanSvcAgPlanScheduleNext', 'clanSvcAgComputeBatchParams',
+        'clanSvcAgComputeExecutionWindow', 'clanSvcAgPlanGoalExecution',
+        'clanSvcAgEvaluateActionOutcome', 'clanSvcAgPlanActionFollowUp'
+    ])
+    : null;
+let cachedAddon = null;
+const requireNative = () => {
+    if (!loadNative) throw new Error('NativeAddon.createRequiredLoader is required');
+    return (cachedAddon ||= loadNative());
+};
 
 const ACTION_TYPES = Object.freeze({
     PLAN: 'goal_plan',
@@ -67,6 +82,22 @@ const metrics = {
 let bootstrapped = false;
 let bootstrapRetryAt = 0;
 
+const str = (value) => (value ? String(value) : '');
+const optNum = (value) => (value === undefined ? undefined : Number(value));
+const delayConfig = () => ({
+    actionRetryMs: Number(Config.actionRetryMs),
+    equipmentReviewMs: Number(Config.equipmentReviewMs),
+    goalReviewMs: Number(Config.goalReviewMs)
+});
+const packResult = (r) => ({
+    ok: r?.ok !== false, changed: r?.changed === true, purchased: r?.purchased === true,
+    started: r?.started === true, resolved: r?.resolved === true, succeeded: r?.succeeded === true,
+    pending: r?.pending === true, retryable: r?.retryable === true, skipped: r?.skipped === true,
+    warehousePending: r?.warehousePending === true, advancedOk: r?.advanced?.ok === true || r?.advanced === true,
+    hasProduction: Boolean(r?.production), deposited: optNum(r?.deposited), exchanged: optNum(r?.exchanged),
+    warehouseDeposited: optNum(r?.warehouse?.deposited), code: str(r?.code), reason: str(r?.reason)
+});
+
 function number(value, fallback = 0) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
@@ -77,7 +108,7 @@ function parseJson(value, fallback = {}) {
     try {
         const parsed = JSON.parse(value || '{}');
         return parsed && typeof parsed === 'object' ? parsed : fallback;
-    } catch (_) {
+    } catch {
         return fallback;
     }
 }
@@ -119,74 +150,11 @@ async function refreshQueueStats() {
     }
 }
 
-function actionTypeFor(clan, goal) {
-    if (!clan || !goal || goal.status === 'completed' && !ReviewEvents.cashLevelGoal(clan, goal)) return null;
-    if (goal.controlledBy === 'player') return OrderService.actionTypeForGoal(goal);
-    // Equipment executes through member lifecycles. Its next review comes
-    // from a changed member or warehouse, rather than a polling plan.
-    if (goal.plan?.kind === 'alliance_trial' && number(clan.level) === 3
-        && String(clan.state?.mode || '') === 'autonomous') return ACTION_TYPES.CONTRIBUTION;
-    if (goal.type === 'equipment' || goal.type === 'strategy') return ACTION_TYPES.PLAN;
-    if (number(clan.level) <= 1) return ACTION_TYPES.CONTRIBUTION;
-    switch (String(goal.plan?.kind || '')) {
-        case 'warehouse': return ACTION_TYPES.WAREHOUSE;
-        case 'market': return ACTION_TYPES.MARKET;
-        case 'farm': return ACTION_TYPES.PARTY;
-        default: return ACTION_TYPES.PLAN;
-    }
-}
-
-function workDone(actionType, result = {}) {
-    if (actionType === ACTION_TYPES.CONTRIBUTION) {
-        return result.advanced?.ok === true || number(result.warehouse?.deposited) > 0;
-    }
-    if (actionType === ACTION_TYPES.WAREHOUSE) return number(result.deposited) > 0 || number(result.exchanged) > 0;
-    if (actionType === ACTION_TYPES.MARKET) return result.purchased === true || result.advanced?.ok === true;
-    if (actionType === ACTION_TYPES.PARTY) return result.started === true || result.resolved === true || result.succeeded === true;
-    return result.changed === true;
-}
-
-function reviewDelayFor(actionType, goal, result = {}, ok = true, productive = workDone(actionType, result)) {
-    if (!ok) return Config.actionRetryMs;
-    // Assigning a different item is not acquisition progress. Let the roster
-    // execute the assignment before another plan can replace it.
-    if (actionType === ACTION_TYPES.PLAN && goal?.type === 'equipment') return Config.equipmentReviewMs;
-    if (productive) return 0;
-    if (actionType === ACTION_TYPES.PLAN) {
-        return Config.goalReviewMs;
-    }
-    return Config.actionRetryMs;
-}
-
-function deferredRetryDelay(actionType, result = {}) {
-    const reason = String(result?.code || result?.reason || '');
-    if ([ACTION_TYPES.SUPPLIES, ACTION_TYPES.WAREHOUSE].includes(actionType) && result?.warehousePending === true) {
-        return Config.actionRetryMs;
-    }
-    if ([ACTION_TYPES.PLAN, ACTION_TYPES.PRODUCTION].includes(actionType) && result?.retryable === true && reason === 'clan_planning_deferred') {
-        return Math.min(5000, Config.actionRetryMs);
-    }
-    if (
-        actionType === ACTION_TYPES.PLAN &&
-        result?.pending === true &&
-        reason === 'clan_llm_pending'
-    ) {
-        return Math.min(1000, Config.actionRetryMs);
-    }
-    if (actionType === ACTION_TYPES.TITLES && result?.pending === true) {
-        return Math.min(1000, Config.actionRetryMs);
-    }
-    if (actionType === ACTION_TYPES.TITLES && result?.retryable === true) {
-        return Config.actionRetryMs;
-    }
-    if (
-        actionType === ACTION_TYPES.PARTY &&
-        result?.skipped === true &&
-        reason === Contracts.REASON_CODES.PARTY_NOT_READY
-    ) {
-        return Config.actionRetryMs;
-    }
-    return null;
+function reviewDelayFor(actionType, goal, result = {}, ok = true, productive = undefined) {
+    return requireNative().clanSvcAgReviewDelayFor(
+        str(actionType), str(goal?.type), packResult(result),
+        Boolean(ok), productive === undefined ? undefined : Boolean(productive), delayConfig()
+    );
 }
 
 async function scheduleProduction(clan) {
@@ -256,14 +224,12 @@ async function openReviewActions(clanIds) {
         JOIN clan_simulation_clans s ON s.clanId = a.clanId
         WHERE a.clanId IN (${clanIds.map(() => '?').join(',')}) AND a.actionType IN (?, ?) AND a.status IN ('pending','running')`,
     [...clanIds, ...types]], 'clan-review:active');
-    const open = new Map();
-    for (const row of rows) {
-        const key = `${number(row.clanId)}:${row.actionType}`;
-        if (open.get(key)?.status !== 'pending') open.set(key, row);
-    }
     Diagnostics.count('clan_review', 'active_read', 'batched');
     Diagnostics.count('clan_review', 'active_read', 'replaced', clanIds.length * types.length);
-    return open;
+    return (rows || []).map((row) => ({
+        clanId: optNum(row.clanId), actionType: str(row.actionType), status: str(row.status),
+        leaseUntil: optNum(row.leaseUntil), availableAt: optNum(row.availableAt)
+    }));
 }
 
 async function reviewClanLevels(clanIds) {
@@ -271,12 +237,12 @@ async function reviewClanLevels(clanIds) {
         [`SELECT id, level FROM clans WHERE id IN (${clanIds.map(() => '?').join(',')})`, clanIds],
         'clan-review:levels'
     );
-    const levels = new Map();
+    const levels = [];
     for (const row of rows || []) {
         const id = number(row?.id);
         if (id > 0 && row.level !== undefined && row.level !== null
             && String(row.level).trim() !== '' && Number.isFinite(Number(row.level))) {
-            levels.set(id, number(row.level));
+            levels.push({ clanId: id, level: number(row.level) });
         }
     }
     return levels;
@@ -288,47 +254,33 @@ async function scheduleReviews() {
     const events = await ReviewEvents.drain(Database);
     if (!events.length) return;
     const clanIds = events.map(event => event.clanId);
-    let open;
-    let levels;
+    let openRows, levels;
     try {
-        open = await openReviewActions(clanIds);
+        openRows = await openReviewActions(clanIds);
         levels = await reviewClanLevels(clanIds);
     } catch (error) {
         for (const event of events) for (const cause of event.causes) ReviewEvents.changed(event.clanId, cause);
         throw error;
     }
-    for (let index = 0; index < events.length; index++) {
-        const event = events[index];
-        const level = levels.get(number(event.clanId));
+    const plan = requireNative().clanSvcAgPlanReviewSchedule(
+        at, [...leaseWaits].map(([clanId, until]) => ({ clanId, until })), events, openRows, levels
+    );
+    for (const u of plan.leaseWaitUpdates) {
+        leaseWaits.set(u.clanId, u.until);
+        Diagnostics.count('clan_review', 'lease_wait', 'parked');
+    }
+    for (const clanId of plan.requeuePendingReviewClans) ReviewEvents.changed(clanId, 'pending_review');
+    for (const step of plan.enqueues) {
+        const event = events[step.eventIndex];
         try {
-            for (const actionType of [ACTION_TYPES.PLAN, ACTION_TYPES.SUPPLIES]) {
-                if (actionType === ACTION_TYPES.SUPPLIES && level !== undefined && level < 1) continue;
-                const active = open.get(`${event.clanId}:${actionType}`);
-                // A running action owns its captured input. Keep the event for
-                // a later pass instead of discarding a concurrent change: at
-                // its lease end, or at once when the lease has run out.
-                if (active) {
-                    if (active.status === 'running') {
-                        const until = number(active.leaseUntil);
-                        if (until > at) {
-                            leaseWaits.set(event.clanId, Math.max(leaseWaits.get(event.clanId) || 0, until));
-                            Diagnostics.count('clan_review', 'lease_wait', 'parked');
-                        } else ReviewEvents.changed(event.clanId, 'pending_review');
-                    }
-                    // A pending review reads fresh inputs, but a delayed
-                    // strategy review must become ready on a real change.
-                    if (active.status === 'running' || actionType !== ACTION_TYPES.PLAN
-                        || number(active.availableAt) <= at) continue;
-                }
-                await Database.enqueueClanAction({ clanId: event.clanId, actionType, priority: actionType === ACTION_TYPES.PLAN ? 75 : 40,
-                    coalescePending: actionType === ACTION_TYPES.PLAN,
-                    actionKey: `clan:${event.clanId}:event:${randomUUID()}:${actionType}`, payload: { reasons: event.causes } });
-            }
+            await Database.enqueueClanAction({
+                clanId: step.clanId, actionType: step.actionType, priority: step.priority,
+                coalescePending: step.coalescePending,
+                actionKey: `clan:${step.clanId}:event:${randomUUID()}:${step.actionType}`, payload: { reasons: event.causes }
+            });
         } catch (error) {
-            // drain() already removed every event of this batch: put the failing
-            // one and all later ones back with their own causes.
             ReviewEvents.changed(event.clanId, 'review_retry');
-            for (const rest of events.slice(index)) for (const cause of rest.causes) ReviewEvents.changed(rest.clanId, cause);
+            for (const rest of events.slice(step.eventIndex)) for (const cause of rest.causes) ReviewEvents.changed(rest.clanId, cause);
             throw error;
         }
     }
@@ -362,32 +314,29 @@ async function bootstrapOnce() {
     if (coalesced) utils.infoSuccess('ClanAction', 'coalesced %d obsolete progression actions', coalesced);
     const playerManaged = await Database.ensurePlayerManagedClans();
     const clans = await Database.fetchClansNeedingAction(Config.resolveBatchSize * 4);
+    const { recoveryPlans } = requireNative().clanSvcAgPlanBootstrap(
+        clans.map((c) => ({ clanId: optNum(c.clanId), updatedAt: optNum(c.updatedAt) })), [], BOOTSTRAP_RECOVERY_VERSION
+    );
     let created = 0;
-    for (const clan of clans) {
+    for (const plan of recoveryPlans) {
         const result = await Database.enqueueClanAction({
-            clanId: clan.clanId,
-            actionKey: `clan:${Number(clan.clanId)}:recovery:v${BOOTSTRAP_RECOVERY_VERSION}:${Number(clan.updatedAt) || 0}`,
-            actionType: ACTION_TYPES.PLAN,
-            coalescePending: true,
-            priority: 75,
-            payload: { reason: 'runtime_bootstrap', clanId: Number(clan.clanId) }
+            clanId: plan.clanId, actionKey: plan.actionKey, actionType: ACTION_TYPES.PLAN,
+            coalescePending: true, priority: 75, payload: { reason: 'runtime_bootstrap', clanId: plan.clanId }
         });
         if (result.created) created += 1;
     }
-    let titleCreated = 0;
-    let titleAttempted = 0;
+    let titleCreated = 0, titleAttempted = 0;
     if (Config.llmTitleManagementEnabled !== false && TitleService.available()) {
         const titleClans = await Database.fetchAutonomousClansNeedingTitles(Math.max(64, Config.maxBotClans));
         titleAttempted = titleClans.length;
-        for (const clan of titleClans) {
-            const rosterKey = `${Number(clan.memberCount)}:${Number(clan.memberIdSum)}:${Number(clan.maxMemberId)}`;
+        const { titlePlans } = requireNative().clanSvcAgPlanBootstrap([], titleClans.map((c) => ({
+            clanId: optNum(c.clanId), memberCount: optNum(c.memberCount),
+            memberIdSum: optNum(c.memberIdSum), maxMemberId: optNum(c.maxMemberId)
+        })), BOOTSTRAP_RECOVERY_VERSION);
+        for (const plan of titlePlans) {
             const result = await Database.enqueueClanAction({
-                clanId: clan.clanId,
-                actionKey: `clan:${Number(clan.clanId)}:titles:v1:${rosterKey}`,
-                actionType: ACTION_TYPES.TITLES,
-                priority: 20,
-                coalescePending: true,
-                payload: { reason: 'untitled_members', rosterKey }
+                clanId: plan.clanId, actionKey: plan.actionKey, actionType: ACTION_TYPES.TITLES,
+                priority: 20, coalescePending: true, payload: { reason: 'untitled_members', rosterKey: plan.rosterKey }
             });
             if (result.created) titleCreated += 1;
         }
@@ -398,49 +347,38 @@ async function bootstrapOnce() {
 }
 
 async function scheduleTitleReview(clan) {
-    if (clan?.state?.mode === 'player_managed' || number(clan?.level) < 3 || !TitleService.available()) {
-        return { ok: true, scheduled: false, reason: 'titles_disabled_or_unavailable' };
-    }
-    const memberIds = (clan.members || [])
-        .map((member) => number(member.characterId || member.id))
-        .filter(Boolean)
-        .sort((left, right) => left - right);
-    const missingIds = (clan.members || [])
-        .filter((member) => !String(member.title || '').trim())
-        .map((member) => number(member.characterId || member.id))
-        .filter(Boolean)
-        .sort((left, right) => left - right);
-    if (!missingIds.length) return { ok: true, scheduled: false, reason: 'titles_complete' };
-    const rosterKey = `${memberIds.length}:${memberIds.reduce((sum, id) => sum + id, 0)}:${memberIds.at(-1) || 0}`;
+    const plan = requireNative().clanSvcAgPlanTitleReview(
+        Boolean(clan), optNum(clan?.id), optNum(clan?.level), str(clan?.state?.mode),
+        Boolean(TitleService.available()),
+        (clan?.members || []).map((m) => ({ characterId: optNum(m.characterId || m.id), hasTitle: Boolean(String(m.title || '').trim()) }))
+    );
+    if (!plan.shouldSchedule) return { ok: true, scheduled: false, reason: plan.reason };
     const queued = await Database.enqueueClanAction({
-        clanId: clan.id,
-        actionKey: `clan:${number(clan.id)}:titles:v1:${rosterKey}`,
-        actionType: ACTION_TYPES.TITLES,
-        priority: 20,
-        coalescePending: true,
-        payload: { reason: 'untitled_members', memberIds: missingIds, rosterKey }
+        clanId: clan.id, actionKey: plan.actionKey, actionType: ACTION_TYPES.TITLES,
+        priority: 20, coalescePending: true,
+        payload: { reason: 'untitled_members', memberIds: plan.missingIds, rosterKey: plan.rosterKey }
     });
     if (queued.created) DiagnosticConfig.developerDiagnostics && (metrics.planned += 1);
     return queued;
 }
 
 async function scheduleNext(clan, goal, parentAction, delayMs = 0) {
-    const type = actionTypeFor(clan, goal);
-    if (!type) return { ok: true, scheduled: false, reason: 'goal_completed_or_missing' };
-    const delay = Math.max(0, Number(delayMs) || 0);
-    const actionKey = `clan:${Number(clan.id)}:after:${Number(parentAction.id)}:${type}:${Number(goal.updatedAt) || 0}`;
+    const playerType = goal?.controlledBy === 'player' ? OrderService.actionTypeForGoal(goal) : undefined;
+    const plan = requireNative().clanSvcAgPlanScheduleNext({
+        hasClan: Boolean(clan), clanId: optNum(clan?.id), clanLevelRaw: optNum(clan?.level),
+        clanMode: str(clan?.state?.mode), hasGoal: Boolean(goal), goalType: str(goal?.type),
+        goalStatus: str(goal?.status), goalControlledBy: str(goal?.controlledBy),
+        goalTargetLevelRaw: optNum(goal?.target?.level), goalPlanKind: str(goal?.plan?.kind),
+        goalUpdatedAtRaw: optNum(goal?.updatedAt), playerActionType: playerType ?? undefined,
+        parentActionIdRaw: optNum(parentAction?.id), delayMsRaw: optNum(delayMs), now: Date.now()
+    });
+    if (!plan.shouldSchedule) return { ok: true, scheduled: false, reason: 'goal_completed_or_missing' };
     const queued = await Database.enqueueClanAction({
-        clanId: clan.id,
-        actionKey,
-        actionType: type,
-        coalescePending: true,
-        priority: [ACTION_TYPES.PLAN, ACTION_TYPES.CONTRIBUTION].includes(type) ? 75 : 50,
-        availableAt: Date.now() + delay,
+        clanId: clan.id, actionKey: plan.actionKey, actionType: plan.actionType,
+        coalescePending: true, priority: plan.priority, availableAt: plan.availableAt,
         payload: {
-            parentActionId: Number(parentAction.id),
-            goalUpdatedAt: Number(goal.updatedAt) || 0,
-            goalType: String(goal.type || ''),
-            plan: String(goal.plan?.kind || '')
+            parentActionId: plan.parentActionId, goalUpdatedAt: plan.goalUpdatedAt,
+            goalType: plan.goalType, plan: plan.planKind
         }
     });
     if (queued.created) DiagnosticConfig.developerDiagnostics && (metrics.planned += 1);
@@ -493,35 +431,26 @@ async function execute(action, options = {}) {
     });
     if (!clan) return { ok: false, code: 'target_not_autonomous' };
     const payload = actionPayload(action);
-    const reasons = new Set([payload.reason, ...(payload.reasons || [])]);
-    const requestedDeadline = Number(options.deadlineAt);
-    const scale = Math.max(1, RealClock.scale());
-    const effectiveLeaseMs = RealClock.isAccelerated()
-        ? Math.max(Config.actionLeaseMs, Math.round(20000 * scale))
-        : Config.actionLeaseMs;
-    const leaseDeadline = RealClock.now() + Math.max(1, Math.floor((effectiveLeaseMs - 1000) / scale));
-    const deadlineAt = Number.isFinite(requestedDeadline)
-        ? Math.min(requestedDeadline, leaseDeadline)
-        : leaseDeadline;
+    const { deadlineAt } = requireNative().clanSvcAgComputeExecutionWindow(
+        RealClock.now(), optNum(options.deadlineAt), RealClock.isAccelerated(),
+        RealClock.scale(), Number(Config.actionLeaseMs)
+    );
     const actionType = String(action.actionType);
     const executeStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
     let result;
     try {
         switch (actionType) {
             case ACTION_TYPES.PLAN: {
-                // The beneficiary got its item (BotLifeState.enqueueEquipmentGoalAdvance):
-                // below level 3 the equipment goal is the production goal, so pick the
-                // next one now instead of at the next 15-min production review.
                 const productionRequest = clan.state?.recruitmentDemand || clan.state?.recruitmentScan;
-                if (number(clan.level) < 3 && (reasons.has('equipment_goal_completed')
-                    || productionRequest?.ownerSection === 'productionGoal' && (reasons.has('recruitment_input')
-                        || reasons.has('runtime_bootstrap')))) {
+                const execPlan = requireNative().clanSvcAgPlanGoalExecution(
+                    optNum(clan.level), str(clan.state?.mode), str(clan.state?.goal?.controlledBy),
+                    str(clan.state?.goal?.status), str(productionRequest?.ownerSection),
+                    str(payload.reason), (payload.reasons || []).map(str), Contracts.REASON_CODES.MARKET_NO_OFFER
+                );
+                if (execPlan.mode === 'below3_production_chain') {
                     const main = await GoalService.resolveClan(clan, { actionId: Number(action.id), reviewCauses: payload.reasons || [] });
                     if (!main.ok || main.advanced?.ok) { result = main; break; }
                     const fresh = await loadClan(clan.id);
-                    // The native payer/operation remains in its old action chain,
-                    // even when this PLAN needs another bounded recruitment page.
-                    // A funded level gets its native executor before equipment.
                     await scheduleNext(fresh, fresh.state?.goal, action);
                     if (ReviewEvents.cashLevelGoal(fresh) && fresh.state.goal.status === 'completed') { result = main; break; }
                     const production = await resolveProduction(fresh, { reviewCauses: payload.reasons || [] });
@@ -531,14 +460,10 @@ async function execute(action, options = {}) {
                             reason: production.reason, joined: production.joined?.accepted || null } };
                     break;
                 }
-                result = String(clan.state?.mode || '') === 'player_managed'
-                    && String(clan.state?.goal?.controlledBy || '') === 'player'
-                    && clan.state?.goal?.status !== 'completed'
+                result = execPlan.mode === 'player_order'
                     ? await OrderService.resolveClan(clan, {
                         actionId: Number(action.id),
-                        reasonCode: String(payload.reason || '') === Contracts.REASON_CODES.MARKET_NO_OFFER
-                            ? Contracts.REASON_CODES.MARKET_NO_OFFER
-                            : ''
+                        reasonCode: execPlan.marketNoOffer ? Contracts.REASON_CODES.MARKET_NO_OFFER : ''
                     })
                     : await GoalService.resolveClan(clan, { actionId: Number(action.id), reviewCauses: payload.reasons || [] });
                 break;
@@ -612,21 +537,21 @@ async function resolveAction(action, options = {}) {
     recordAction(action, 'running');
     try {
         const result = await execute(action, options);
-        const eventWait = String(action.actionType) === ACTION_TYPES.PARTY
-            && String(result?.code || result?.reason || '') === Contracts.REASON_CODES.PARTY_NOT_READY
-            && String((await loadClan(action.clanId))?.state?.mode || '') === 'autonomous';
-        const ok = result?.ok !== false || eventWait;
-        const reasonCode = result?.code || result?.reason || (ok ? '' : 'clan_action_failed');
-        const retryDelay = eventWait ? null : deferredRetryDelay(String(action.actionType), result);
-        if (retryDelay !== null) {
+        const actionType = str(action.actionType);
+        const partyClan = actionType === ACTION_TYPES.PARTY
+            && str(result?.code || result?.reason) === Contracts.REASON_CODES.PARTY_NOT_READY
+            ? await loadClan(action.clanId) : null;
+        const outcome = requireNative().clanSvcAgEvaluateActionOutcome(
+            actionType, packResult(result), str(partyClan?.state?.mode) === 'autonomous',
+            Contracts.REASON_CODES.PARTY_NOT_READY, delayConfig()
+        );
+        const { ok, reasonCode, retryDelay, deferReasonCode } = outcome;
+        if (retryDelay !== null && retryDelay !== undefined) {
             const deferStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
             const released = await Database.releaseClanAction({
-                actionId: action.id,
-                availableAt: Date.now() + retryDelay,
-                expectedAttempt: action.attempt,
-                expectedLeaseUntil: action.leaseUntil,
-                continuation: true,
-                reasonCode: action.actionType === ACTION_TYPES.TITLES && result.retryable ? reasonCode : null
+                actionId: action.id, availableAt: Date.now() + retryDelay,
+                expectedAttempt: action.attempt, expectedLeaseUntil: action.leaseUntil,
+                continuation: true, reasonCode: deferReasonCode ?? null
             }).finally(() => {
                 DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'defer', RealClock.now() - deferStartedAt);
             });
@@ -638,19 +563,11 @@ async function resolveAction(action, options = {}) {
             DiagnosticConfig.developerDiagnostics && (metrics.retried += 1);
             recordAction(action, 'deferred');
             record(metrics.reasonCounts, reasonCode);
-            return {
-                ...released,
-                deferred: true,
-                result,
-                durationMs: RealClock.now() - startedAt
-            };
+            return { ...released, deferred: true, result, durationMs: RealClock.now() - startedAt };
         }
         const settleStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         const resolved = await Database.resolveClanAction({
-            actionId: action.id,
-            status: ok ? 'succeeded' : 'failed',
-            result,
-            reasonCode
+            actionId: action.id, status: ok ? 'succeeded' : 'failed', result, reasonCode
         }).finally(() => {
             DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'settle', RealClock.now() - settleStartedAt);
         });
@@ -667,47 +584,31 @@ async function resolveAction(action, options = {}) {
         try {
             const clan = await loadClan(action.clanId);
             const goal = clan?.state?.goal || null;
-            if (clan && String(action.actionType) !== ACTION_TYPES.TITLES) {
-                await scheduleTitleReview(clan);
-            }
-            const advanced = result?.advanced?.ok === true || result?.advanced === true;
-            if (clan && ok && String(action.actionType) === ACTION_TYPES.PLAN
-                && number(clan.level) < 1 && !advanced && !result?.production) {
-                await scheduleProduction(clan);
-            }
-            const marketMiss = String(action.actionType) === ACTION_TYPES.MARKET
-                && String(result?.reason || result?.code || '') === Contracts.REASON_CODES.MARKET_NO_OFFER;
-            const playerMarketWait = marketMiss
-                && String(clan?.state?.mode || '') === 'player_managed'
-                && String(goal?.policy?.strategy || '') === 'market';
-            if ([ACTION_TYPES.TITLES, ACTION_TYPES.SUPPLIES, ACTION_TYPES.PRODUCTION].includes(String(action.actionType))) {
-                // Auxiliary actions do not alter the goal execution chain.
-            } else if (clan && advanced) {
+            const activeStrategy = clan ? require('./ClanStrategyPolicy').active(clan) : null;
+            const playerActionType = goal?.controlledBy === 'player' ? OrderService.actionTypeForGoal(goal) : undefined;
+            const followUp = requireNative().clanSvcAgPlanActionFollowUp({
+                actionType, ok, hasClan: Boolean(clan), clanLevelRaw: optNum(clan?.level),
+                clanMode: str(clan?.state?.mode), hasGoal: Boolean(goal), goalType: str(goal?.type),
+                goalStatus: str(goal?.status), goalControlledBy: str(goal?.controlledBy),
+                goalTargetLevelRaw: optNum(goal?.target?.level), goalPlanKind: str(goal?.plan?.kind),
+                goalPolicyStrategy: str(goal?.policy?.strategy), strategyActive: Boolean(activeStrategy),
+                strategyLastDecisionAt: optNum(activeStrategy?.lastDecisionAt),
+                playerOrderActionType: playerActionType ?? undefined,
+                marketNoOfferCode: Contracts.REASON_CODES.MARKET_NO_OFFER,
+                result: packResult(result), cfg: delayConfig()
+            });
+            if (followUp.scheduleTitleReview) await scheduleTitleReview(clan);
+            if (followUp.scheduleProduction) await scheduleProduction(clan);
+            if (followUp.followUpKind === 'plan_after_level_up') {
                 await schedulePlanAfterLevelUp(clan, action);
-            } else if (clan && require('./ClanStrategyPolicy').active(clan) && String(action.actionType) === ACTION_TYPES.PLAN) {
-                // This is a cheap progress/opportunity check, never a periodic
-                // LLM call. It also wakes stalled equipment and funding goals.
-                const reviewGoal = { type: 'strategy', status: 'executing', updatedAt: clan.state.strategy.lastDecisionAt };
-                await scheduleNext(clan, reviewGoal, action, Config.goalReviewMs);
-                // Native level payments/quests still have their own executor.
-                if (goal && actionTypeFor(clan, goal) !== ACTION_TYPES.PLAN) await scheduleNext(clan, goal, action);
-            } else if (clan && playerMarketWait) {
-                await scheduleNext(clan, goal, action, Config.actionRetryMs);
-                DiagnosticConfig.developerDiagnostics && (metrics.retried += 1);
-            } else if (clan && marketMiss) {
+            } else if (followUp.followUpKind === 'strategy_review') {
+                await scheduleNext(clan, { type: 'strategy', status: 'executing', updatedAt: followUp.strategyReviewUpdatedAt }, action, followUp.followUpDelayMs);
+                if (followUp.strategyAlsoScheduleGoal) await scheduleNext(clan, goal, action);
+            } else if (followUp.followUpKind === 'next_goal') {
+                await scheduleNext(clan, goal, action, followUp.followUpDelayMs);
+                if (followUp.retried) DiagnosticConfig.developerDiagnostics && (metrics.retried += 1);
+            } else if (followUp.followUpKind === 'plan_after_market_miss') {
                 await schedulePlanAfterMarketMiss(clan, action);
-            } else if (ReviewEvents.cashLevelGoal(clan, goal) && String(action.actionType) === ACTION_TYPES.CONTRIBUTION) {
-                // One native payment attempt per changed input. A warehouse
-                // deposit is progress, but cannot replace missing leader SP.
-            } else if (clan && goal && !(String(action.actionType) === ACTION_TYPES.PLAN && goal.status === 'completed'
-                && !ReviewEvents.cashLevelGoal(clan, goal))) {
-                const productive = ok && workDone(String(action.actionType), result);
-                const autonomous = String(clan.state?.mode || '') === 'autonomous';
-                if (!autonomous || String(action.actionType) === ACTION_TYPES.PLAN && goal.type !== 'equipment' || productive) {
-                    const delay = autonomous ? 0 : reviewDelayFor(String(action.actionType), goal, result, ok, productive);
-                    await scheduleNext(clan, goal, action, delay);
-                    if (delay > 0) DiagnosticConfig.developerDiagnostics && (metrics.retried += 1);
-                }
             }
         } finally {
             DiagnosticConfig.developerDiagnostics && StageMetrics.record(metrics.stages, 'follow_up', RealClock.now() - followUpStartedAt);
@@ -767,8 +668,9 @@ const ClanActionService = {
 
     resolveBatch(options = {}) {
         if (!Config.enabled) return Promise.resolve({ attempted: 0, claimed: 0, resolved: 0, released: 0, succeeded: 0, failed: 0, leftRunning: 0, budgetStopped: false });
-        const budgetMs = Math.max(1, number(options.budgetMs, Config.resolveBudgetMs));
-        const safeLimit = Math.max(1, Math.min(100, Math.floor(number(options.limit, Config.actionBatchSize))));
+        const { budgetMs, safeLimit } = requireNative().clanSvcAgComputeBatchParams(
+            optNum(options.limit), optNum(options.budgetMs), Number(Config.actionBatchSize), Number(Config.resolveBudgetMs)
+        );
         const batchStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         const bootstrapStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
         return bootstrap().catch((error) => {
@@ -804,9 +706,9 @@ const ClanActionService = {
                     break;
                 }
                 const claimStartedAt = DiagnosticConfig.developerDiagnostics ? RealClock.now() : 0;
-                const effectiveLeaseMs = RealClock.isAccelerated()
-                    ? Math.max(Config.actionLeaseMs, Math.round(20000 * Math.max(1, RealClock.scale())))
-                    : Config.actionLeaseMs;
+                const { effectiveLeaseMs } = requireNative().clanSvcAgComputeExecutionWindow(
+                    0, undefined, RealClock.isAccelerated(), RealClock.scale(), Number(Config.actionLeaseMs)
+                );
                 const claim = await Database.claimClanAction({
                     leaseMs: effectiveLeaseMs
                 }).finally(() => {

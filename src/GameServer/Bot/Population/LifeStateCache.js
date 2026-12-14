@@ -5,7 +5,11 @@ const Diagnostics = require('../Economy/EconomyDiagnostics');
 const CharacterLocationIndex = require('../../World/CharacterLocationIndex');
 const CharacterStateSources = require('../../World/CharacterStateSources');
 const SparseNumericStorage = require('./SparseNumericStorage');
+const loadNative = require('../../../NativeAddon').createRequiredLoader(['PopStCocLifeIndex']);
 const { stateLocation, spatialState } = CharacterStateSources;
+
+let cachedAddon = null;
+const requireNative = () => (cachedAddon ||= loadNative());
 
 function* stateValues(records) {
     for (const record of records) yield record.source;
@@ -39,15 +43,17 @@ class LifeStateCache extends Map {
         // Newest updatedAt first; equal times keep Map order (first insertion),
         // as a stable sort of values() would. Kept in place on every write:
         // a commit moves one entry instead of re-sorting the whole population.
-        this.ordered = [];
-        this.orderEntries = new Map();
-        this.nextSequence = 0;
+        const index = (this.index = new (requireNative().PopStCocLifeIndex)());
         this.occupancy = new SpotOccupancyIndex({ locationIndex });
         // Walkers (ColdTrip): cold bots running the last part of
         // a trip to a spot, by id -> travel.run { from, to, startAt, endAt }.
         // Kept on every write like the cells; read only by walkersNear.
-        this.walkers = new Map();
+        this._walkersView = { get size() { return index.walkerCount(); } };
         this.publicationListeners = new Set();
+    }
+
+    get walkers() {
+        return this._walkersView;
     }
 
     publish(packet) {
@@ -90,7 +96,7 @@ class LifeStateCache extends Map {
     passiveWorkerStateSources(role) {
         const Runtime = require('../../World/CharacterLocationRuntime');
         if (!Runtime.isWorkerProjectorRole(role, this.locationIndex)) throw new TypeError('invalid_worker_projector_role');
-        if (this.ordered.length || this.orderEntries.size || this.occupancy.places.size || this.walkers.size) {
+        if (this.index.hasEffects() || this.occupancy.places.size) {
             throw new TypeError('worker_passive_cache_effects_not_empty');
         }
         return CharacterStateSources.passiveForCache(this.locationIndex, this);
@@ -135,32 +141,6 @@ class LifeStateCache extends Map {
         }
     }
 
-    orderIndex(at, sequence) {
-        let low = 0, high = this.ordered.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            const entry = this.ordered[middle];
-            if (entry.at > at || (entry.at === at && entry.sequence < sequence)) low = middle + 1;
-            else high = middle;
-        }
-        return low;
-    }
-
-    removeOrder(id) {
-        const entry = this.orderEntries.get(id);
-        if (!entry) return;
-        let index = this.orderIndex(entry.at, entry.sequence);
-        if (this.ordered[index] !== entry) index = this.ordered.indexOf(entry);
-        this.ordered.splice(index, 1);
-        this.orderEntries.delete(id);
-    }
-
-    insertOrder(id, state, sequence) {
-        const entry = { at: Number(state.updatedAt || 0), sequence, state };
-        this.ordered.splice(this.orderIndex(entry.at, sequence), 0, entry);
-        this.orderEntries.set(id, entry);
-    }
-
     removeLocation(id) {
         this.checkWritable();
         const record = this.locationIndex.getSource(id, 'state');
@@ -169,8 +149,6 @@ class LifeStateCache extends Map {
 
     set(id, state) {
         this.checkWritable();
-        const sequence = this.orderEntries.get(id)?.sequence ?? this.nextSequence++;
-        this.removeOrder(id);
         const previous = this.get(id);
         // Accepted incoming is projected only by the SQL rows of meeting and
         // cold commit replies. A snapshot rebuilt from life-state columns has
@@ -191,12 +169,14 @@ class LifeStateCache extends Map {
                 get phase() { return objectSource && state.phase === 'cold' ? 'cold' : 'hot'; },
                 loc: () => stateLocation(state) }, { indexed });
         }
-        this.insertOrder(id, state, sequence);
         this.occupancy.update(state, { sourceId: id });
         ShopPlaces.syncState(id, state);
         const run = state.phase === 'cold' && state.activity === 'traveling' ? state.stats?.travel?.run : null;
-        if (run) this.walkers.set(id, run);
-        else this.walkers.delete(id);
+        this.index.upsert(Number(id), Number(state.updatedAt || 0), run ? {
+            fromX: Number(run.from?.locX), fromY: Number(run.from?.locY),
+            toX: Number(run.to?.locX), toY: Number(run.to?.locY),
+            startAt: Number(run.startAt), endAt: Number(run.endAt)
+        } : undefined);
         this.revision++;
         // Compact numeric storage after admission; normalization and structured clone
         // can recreate holey backing arrays. Values and publication stay unchanged.
@@ -213,8 +193,7 @@ class LifeStateCache extends Map {
         this.checkWritable();
         const record = this.locationIndex.getSource(id, 'state');
         const removed = this.removeLocation(id);
-        this.walkers.delete(id);
-        this.removeOrder(id);
+        this.index.remove(Number(id));
         if (record) this.occupancy.remove(stateKey(record.source));
         ShopPlaces.release(ShopPlaces.stateOwner(id));
         if (removed) {
@@ -226,15 +205,17 @@ class LifeStateCache extends Map {
 
     clear() {
         this.checkWritable();
-        this.locationIndex.clearSourceView('state'); this.walkers.clear();
-        this.ordered = []; this.orderEntries.clear(); this.occupancy.clear();
+        this.locationIndex.clearSourceView('state');
+        this.index.clear();
+        this.occupancy.clear();
         ShopPlaces.releaseStates();
         this.revision++;
         this.publish({ characterId: null, state: null, previousState: null, kind: 'reset' });
     }
 
     recent(limit) {
-        return this.ordered.slice(0, limit).map((entry) => entry.state);
+        const ids = this.index.recentIds(limit === undefined ? undefined : Number(limit));
+        return ids.map((id) => this.get(id));
     }
 
     // Walkers whose place on their run at `timestamp` (the straight-line
@@ -243,18 +224,10 @@ class LifeStateCache extends Map {
     // counter shows the pass size per scan: a cell index of the runs pays only
     // when it grows (recompute map, LifeStateCache walkers).
     walkersNear(loc, radius, timestamp) {
-        const x = Number(loc.locX), y = Number(loc.locY);
-        const found = [];
+        const res = this.index.walkersNear(Number(loc.locX), Number(loc.locY), Number(radius), Number(timestamp));
         Diagnostics.count('walkers', 'scan', 'calls');
-        Diagnostics.count('walkers', 'scan', 'visited', this.walkers.size);
-        for (const [id, run] of this.walkers) {
-            if (timestamp < run.startAt || timestamp > run.endAt) continue;
-            const progress = (timestamp - run.startAt) / Math.max(1, run.endAt - run.startAt);
-            const px = run.from.locX + (run.to.locX - run.from.locX) * progress;
-            const py = run.from.locY + (run.to.locY - run.from.locY) * progress;
-            if ((px - x) ** 2 + (py - y) ** 2 <= radius ** 2) found.push(this.get(id));
-        }
-        return found;
+        Diagnostics.count('walkers', 'scan', 'visited', res.visited);
+        return res.ids.map((id) => this.get(id));
     }
 
     near(loc, radius, limit) {

@@ -1,5 +1,8 @@
 const DiagnosticConfig = require('./PopulationConfig');
 const FailureLog = require('../../../FailureLog');
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'popStCocEligibility', 'popStCocPlanCommitBatch'
+]);
 
 const Database = invoke('Database');
 const InventorySummary = invoke('GameServer/Bot/Population/InventorySummary');
@@ -10,6 +13,8 @@ const LifeState = invoke('GameServer/Bot/Population/BotLifeState');
 const SIMPLE_ACTIVITIES = new Set(['hunting', 'resting', 'traveling', 'dead']);
 const LEGACY_PLAN_STRATEGIES = new Set(['market', 'craft']);
 let ClanRaidExpeditionMod = null;
+let cachedAddon = null;
+const requireNative = () => (cachedAddon ||= loadNative());
 
 function Metrics() {
     return invoke('GameServer/Bot/Population/PopulationMetrics');
@@ -21,32 +26,32 @@ function recordFailure(error) {
     throw error;
 }
 
-function eligibility(state = {}, options = {}) {
-    if (!state?.characterId) return { ok: false, reason: 'missing_state' };
-    if (state.phase !== 'cold') return { ok: false, reason: 'not_cold' };
-    if (!SIMPLE_ACTIVITIES.has(String(state.activity || '')) && options.allowLifecycle !== true) return { ok: false, reason: 'legacy_activity' };
-    if ((state.partyId || state.party?.partyId) && options.allowParty !== true) return { ok: false, reason: 'background_party' };
-    if (options.allowLifecycle === true) {
-        return { ok: true, reason: state.partyId || state.party?.partyId ? 'background_party_cold' : 'trusted_cold_lifecycle' };
-    }
-    if (options.hasWarehouseWorkflow === true) return { ok: false, reason: 'warehouse_state' };
-    const stats = state.stats || {};
-    // A Mammon visit under way is main's (its trip starts on a taken build: kernel lifecycleKind).
-    if (stats.mammonReturn) return { ok:false, reason:'craft_state' };
+function eligInput(rawState, rawOptions) {
+    const state = rawState === undefined ? {} : rawState;
+    const options = rawOptions === undefined ? {} : rawOptions;
+    const stats = state?.stats || {};
+    const travel = state?.activity === 'traveling' ? stats.travel : null;
     const busy = BotErrands.busyWith(state, BotErrands.COLD_CLAIM);
-    if (busy) return { ok: false, reason: BotErrands.CLAIM_REASONS[busy] };
-    if (stats.backgroundPartyId && options.allowParty !== true) return { ok: false, reason: 'background_party' };
-    if (LEGACY_PLAN_STRATEGIES.has(String(stats.equipmentPlan?.strategy || ''))) {
-        return { ok: false, reason: `${stats.equipmentPlan.strategy}_plan` };
-    }
-    if (state.activity === 'traveling' && stats.travel) {
-        const arrivalActivity = String(stats.travel.arrivalActivity || 'shopping');
-        const reason = String(stats.travel.reason || '');
-        if (!SIMPLE_ACTIVITIES.has(arrivalActivity)) return { ok: false, reason: 'legacy_travel' };
-        if (/(market|shop|sell|buy)/i.test(reason)) return { ok: false, reason: 'market_state' };
-        if (/craft/i.test(reason)) return { ok: false, reason: 'craft_state' };
-    }
-    return { ok: true, reason: state.partyId || state.party?.partyId ? 'background_party_cold' : 'simple_solo_cold' };
+    return {
+        hasCharacterId: Boolean(state?.characterId),
+        isCold: state?.phase === 'cold',
+        activity: state?.activity ? String(state.activity) : '',
+        hasParty: Boolean(state?.partyId || state?.party?.partyId),
+        allowLifecycle: options?.allowLifecycle === true,
+        allowParty: options?.allowParty === true,
+        hasWarehouseWorkflow: options?.hasWarehouseWorkflow === true,
+        hasMammonReturn: Boolean(stats.mammonReturn),
+        busyReason: busy ? (BotErrands.CLAIM_REASONS[busy] ?? '') : undefined,
+        hasBackgroundPartyId: Boolean(stats.backgroundPartyId),
+        equipmentStrategy: stats.equipmentPlan?.strategy ? String(stats.equipmentPlan.strategy) : '',
+        hasTravel: Boolean(travel),
+        travelArrivalActivity: travel?.arrivalActivity ? String(travel.arrivalActivity) : 'shopping',
+        travelReason: travel?.reason ? String(travel.reason) : ''
+    };
+}
+
+function eligibility(state = {}, options = {}) {
+    return requireNative().popStCocEligibility(eligInput(state, options));
 }
 
 function persistencePatch(state = {}, timestamp = Date.now(),
@@ -154,58 +159,24 @@ function commitBatch(entries = [], options = {}) {
     const timestamp = Number(options.timestamp || Date.now());
     const requests = [];
     const states = new Map();
-    const rejected = [];
-    const accepted = [];
-    const groupedEntries = new Map();
     const maxMembers = (ClanRaidExpeditionMod ||= require('../../Clan/ClanRaidExpedition')).MAX_MEMBERS;
-    (entries || []).slice(0, maxMembers).forEach((entry) => {
-        const nextState = entry.nextState;
-        const partition = eligibility(nextState, entry.options || options);
-        const groupId = entry.atomicGroup?.id ? String(entry.atomicGroup.id) : null;
-        if (groupId) {
-            const group = groupedEntries.get(groupId) || [];
-            group.push(entry);
-            groupedEntries.set(groupId, group);
-        }
-        const validRevision = Number.isSafeInteger(entry.revision) && entry.revision >= 0;
-        if (!validRevision || !partition.ok) {
-            rejected.push({
-                ok: false,
-                characterId: Number(nextState?.characterId || 0),
-                reason: !validRevision ? 'invalid_revision' : 'partition_rejected',
-                detail: !partition.ok ? partition.reason : undefined
-            });
-            return;
-        }
-        accepted.push({ entry, nextState, groupId });
-    });
+    const sliced = (entries || []).slice(0, maxMembers);
+    const plan = requireNative().popStCocPlanCommitBatch(sliced.map((entry, index) => ({
+        index,
+        characterId: Number(entry.nextState?.characterId || 0),
+        revision: typeof entry.revision === 'number' ? entry.revision : NaN,
+        eligibility: eligInput(entry.nextState, entry.options || options),
+        atomicGroupId: entry.atomicGroup?.id ? String(entry.atomicGroup.id) : undefined,
+        atomicMemberIds: Array.isArray(entry.atomicGroup?.memberIds)
+            ? entry.atomicGroup.memberIds.map(Number)
+            : (entry.atomicGroup?.memberIds ? Array.from(entry.atomicGroup.memberIds, Number) : [])
+    })), maxMembers);
+    const rejected = plan.rejected.map((item) => ({
+        ok: false, characterId: item.characterId, reason: item.reason, detail: item.detail
+    }));
 
-    const abortedGroups = new Map();
-    groupedEntries.forEach((group, groupId) => {
-        const expectedIds = new Set((group[0]?.atomicGroup?.memberIds || []).map(Number).filter(Boolean));
-        const presentIds = new Set(group.map((entry) => Number(entry.nextState?.characterId)).filter(Boolean));
-        const validIds = new Set(accepted
-            .filter((candidate) => candidate.groupId === groupId)
-            .map((candidate) => Number(candidate.nextState?.characterId))
-            .filter(Boolean));
-        const complete = expectedIds.size > 0
-            && expectedIds.size === presentIds.size
-            && [...expectedIds].every((id) => presentIds.has(id));
-        if (!complete || validIds.size !== presentIds.size) {
-            abortedGroups.set(groupId, !complete ? 'party_group_incomplete' : 'party_group_invalid');
-        }
-    });
-
-    accepted.forEach(({ entry, nextState, groupId }) => {
-        if (groupId && abortedGroups.has(groupId)) {
-            rejected.push({
-                ok: false,
-                characterId: Number(nextState.characterId),
-                reason: 'party_group_aborted',
-                detail: abortedGroups.get(groupId)
-            });
-            return;
-        }
+    plan.acceptedIndices.forEach((index) => {
+        const entry = sliced[index], nextState = entry.nextState;
         const canonicalInventory = InventorySummary.canonicalize(nextState.inventory);
         const canonicalState = { ...nextState, inventory: canonicalInventory };
         states.set(Number(nextState.characterId), canonicalState);

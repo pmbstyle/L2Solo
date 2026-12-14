@@ -9,6 +9,7 @@ members = [
     "crates/l2-c4-rules-verified",
     "crates/l2-c4-rules-core",
     "crates/l2-clan-core",
+    "crates/l2-population-state-core",
     "crates/l2-wish-verified",
     "crates/l2-wish-core",
     "crates/l2-combat-verified",

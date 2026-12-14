@@ -7,62 +7,19 @@ const PartyRisk = require('./PartySpotRiskPolicy');
 const TableChannel = require('./ColdTableChannel').shared;
 const RaidEncounterScope = invoke('GameServer/RaidBoss/RaidEncounterScope');
 const Trace = require('../DecisionTrace');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'PopStPsrPartyIndex',
+    'popStPsrNormalizeMembership',
+    'popStPsrPreparePartyCommit',
+    'popStPsrPartyTraceEvents'
+])();
 
 const TABLE = 'bot_background_parties';
 const cache = new Map();
-const acceptedStamps = new Map();
 const byStatus = new Map([['active', new Set()], ['hot', new Set()]]);
-let cacheGeneration = 0;
 const publicationListeners = new Set();
-// Active-party indexes kept by the one writer (acceptedParty): by leader, by
-// the objective's clan, by the objective's clan goal. `indexed` holds each
-// active party's keys and its place in active() (the generation of its last
-// change, the order byStatus keeps), so an index read keeps active() order.
-const byLeader = new Map();
-const byObjectiveClan = new Map();
-const byGoalKey = new Map();
-const indexed = new Map();
-// Raid parties by their boss, kept by the same writer for both admitted
-// statuses (active and hot): `raidIndexed` holds each one's key and order.
-const byRaidBoss = new Map();
-const raidIndexed = new Map();
+const nativeIndex = new addon.PopStPsrPartyIndex();
 
-function addKey(index, key, partyId) {
-    if (!key) return;
-    let ids = index.get(key);
-    if (!ids) index.set(key, ids = new Set());
-    ids.add(partyId);
-}
-
-function dropKey(index, key, partyId) {
-    const ids = index.get(key);
-    if (!ids) return;
-    ids.delete(partyId);
-    if (!ids.size) index.delete(key);
-}
-
-function unindex(partyId) {
-    const keys = indexed.get(partyId);
-    if (!keys) return;
-    dropKey(byLeader, keys.leaderId, partyId);
-    dropKey(byObjectiveClan, keys.clanId, partyId);
-    dropKey(byGoalKey, keys.goalKey, partyId);
-    indexed.delete(partyId);
-}
-
-function index(snapshot) {
-    unindex(snapshot.partyId);
-    if (snapshot.status !== 'active') return;
-    const objective = snapshot.stats?.objective;
-    const keys = { leaderId: Number(snapshot.leaderId) || 0, clanId: Number(objective?.clanId) || 0,
-        goalKey: String(objective?.clanGoalKey || ''), order: cacheGeneration };
-    addKey(byLeader, keys.leaderId, snapshot.partyId);
-    addKey(byObjectiveClan, keys.clanId, snapshot.partyId);
-    addKey(byGoalKey, keys.goalKey, snapshot.partyId);
-    indexed.set(snapshot.partyId, keys);
-}
-
-// The raid boss a party hunts (template id), or 0 when it is no raid party.
 function raidBossKey(party) {
     const objective = party?.stats?.objective;
     if (objective?.sourceKind !== 'raid') return 0;
@@ -70,40 +27,10 @@ function raidBossKey(party) {
     return bossKey > 0 ? bossKey : 0;
 }
 
-function indexRaid(snapshot) {
-    const previous = raidIndexed.get(snapshot.partyId);
-    if (previous) {
-        dropKey(byRaidBoss, previous.bossKey, snapshot.partyId);
-        raidIndexed.delete(snapshot.partyId);
-    }
-    if (snapshot.status !== 'active' && snapshot.status !== 'hot') return;
-    const bossKey = raidBossKey(snapshot);
-    if (!bossKey) return;
-    addKey(byRaidBoss, bossKey, snapshot.partyId);
-    raidIndexed.set(snapshot.partyId, { bossKey, order: cacheGeneration });
-    // A boss a party newly hunts: its 'raids' row goes to the worker now, not
-    // at the coordinator's next review.
-    if (previous?.bossKey !== bossKey) RaidEncounterScope.changed(bossKey);
-}
-
-function clearIndexes() {
-    byLeader.clear(); byObjectiveClan.clear(); byGoalKey.clear(); indexed.clear();
-    byRaidBoss.clear(); raidIndexed.clear();
-}
-
-// The active parties under one index key, in active() order. `reader` names
-// the caller for the counter: one hit and the active() scan it replaced.
-function activeIn(index, key, reader) {
-    return activeOf(index.get(key) || [], reader);
-}
-
 function activeOf(ids, reader) {
     Diagnostics.count('party_index', 'hit', reader);
     Diagnostics.count('party_index', 'scan_avoided', reader, byStatus.get('active').size);
-    const parties = [];
-    for (const id of ids) if (indexed.has(id)) parties.push(cache.get(id));
-    if (parties.length > 1) parties.sort((a, b) => indexed.get(a.partyId).order - indexed.get(b.partyId).order);
-    return parties;
+    return ids.map(id => cache.get(id));
 }
 
 // The 'parties' table (ColdTableChannel, key: party id): an active party's
@@ -118,18 +45,11 @@ function tableRow(party) {
         requirementRefresh: requirementDue(String(party.partyId)) === true };
 }
 
-// Party row writes that wrote nothing, by reason: counted always (one Map
-// write), logged at most once a minute. Such a party keeps its old row and
-// due, and its leader steps again on them.
-const skippedWrites = new Map();
-let skippedLoggedAt = 0;
 function skippedWrite(reason, partyId) {
-    skippedWrites.set(reason, (skippedWrites.get(reason) || 0) + 1);
-    const at = Date.now();
-    if (at - skippedLoggedAt < 60000) return null;
-    skippedLoggedAt = at;
-    utils.infoWarn('BotParty', 'party row writes that wrote nothing since start: %s (last: %s)',
-        [...skippedWrites].map(([key, count]) => `${key}:${count}`).join('|'), partyId);
+    const summary = nativeIndex.recordSkippedWrite(String(reason), Date.now());
+    if (summary !== null && summary !== undefined) {
+        utils.infoWarn('BotParty', 'party row writes that wrote nothing since start: %s (last: %s)', summary, partyId);
+    }
     return null;
 }
 
@@ -146,104 +66,75 @@ TableChannel.register('parties', {
 
 function acceptedParty(snapshot) {
     const current = cache.get(snapshot.partyId);
-    // Each accepted row carries its database revision. One FNV stamp of the
-    // whole snapshot per accept: a re-accepted identical row changes nothing.
     const stamp = fnv1a32(JSON.stringify(snapshot));
-    if (current && acceptedStamps.get(snapshot.partyId) === stamp) return current;
+    const objective = snapshot.stats?.objective;
+    const outcome = nativeIndex.accept(
+        String(snapshot.partyId), String(snapshot.status), Number(snapshot.leaderId) || 0,
+        Number(objective?.clanId) || 0, String(objective?.clanGoalKey || ''),
+        raidBossKey(snapshot), stamp, Boolean(current)
+    );
+    if (outcome.unchanged) return current;
     cache.set(snapshot.partyId, snapshot);
-    acceptedStamps.set(snapshot.partyId, stamp);
     for (const ids of byStatus.values()) ids.delete(snapshot.partyId);
     byStatus.get(snapshot.status)?.add(snapshot.partyId);
-    cacheGeneration++;
-    index(snapshot);
-    indexRaid(snapshot);
+    if (outcome.raidBossChanged) RaidEncounterScope.changed(outcome.bossKey);
     for (const listener of publicationListeners) {
         try { listener(snapshot, current || null); }
         catch (error) { utils.infoWarn('BotParty', 'publication listener failed: %s', error?.message || error); }
     }
     // After the listeners: the row reads the due mark they set.
     publish(snapshot.partyId);
-    if (!byStatus.has(snapshot.status)) {
+    if (!outcome.liveStatus) {
         cache.delete(snapshot.partyId);
-        acceptedStamps.delete(snapshot.partyId);
         invoke('GameServer/Bot/Economy/EconomyContext').forgetGroup(snapshot.partyId);
     }
     return snapshot;
 }
-// A committed party row against the one it replaces (acceptRow; the boot's reload is no event), traced once per
-// event: formed (a new row: revision 0), each member joined, its end (status left active/hot: the reason every
-// ending write names on the row; under the leader it had, an ended row may hold no members) and a raid's outcome
-// (stats.raidEncounter defeated or failed).
-const LIVE = new Set(['active', 'hot']);
+
+const packTrace = s => ({
+    partyId: String(s.partyId), status: String(s.status), revision: Number(s.revision),
+    leaderId: Number(s.leaderId), memberIds: (s.memberIds || []).map(Number),
+    spotId: s.spotId == null ? undefined : String(s.spotId),
+    objectiveReason: s.stats?.objective?.reason ? String(s.stats.objective.reason) : undefined,
+    partyBreakReason: s.stats?.partyBreakReason ? String(s.stats.partyBreakReason) : undefined,
+    raidEncounterStatus: s.stats?.raidEncounter?.status ? String(s.stats.raidEncounter.status) : undefined,
+    raidBossNpcId: Number(s.stats?.objective?.raidBossTemplateId || s.stats?.objective?.npcId) || 0
+});
+
 function traceChange(current, next) {
-    const party = next.partyId, bot = Number(next.leaderId), objective = next.stats?.objective;
-    if (!current) {
-        if (LIVE.has(next.status) && next.revision === 0) Trace.record({ kind: 'party', bot, party, phase: 'formed',
-            members: next.memberIds.length, reason: String(objective?.reason || 'none'), spot: String(next.spotId ?? '') });
-        return;
+    for (const ev of addon.popStPsrPartyTraceEvents(current ? packTrace(current) : undefined, packTrace(next))) {
+        Trace.record(ev);
     }
-    if (!LIVE.has(next.status)) {
-        Trace.record({ kind: 'party', bot: Number(current.leaderId), party, phase: 'dissolved', outcome: next.status,
-            reason: String(next.stats?.partyBreakReason || 'unnamed'), members: current.memberIds.length });
-    } else {
-        const before = new Set(current.memberIds.map(Number));
-        for (const id of next.memberIds) if (!before.has(Number(id))) Trace.record({ kind: 'party', bot: Number(id), party, phase: 'joined' });
-    }
-    const raid = next.stats?.raidEncounter?.status;
-    if ((raid === 'defeated' || raid === 'failed') && current.stats?.raidEncounter?.status !== raid)
-        Trace.record({ kind: 'raid', bot, party, phase: 'outcome', outcome: raid, npcId: Number(objective?.raidBossTemplateId || objective?.npcId) || undefined });
 }
+
 let initialized = false;
 let initStarted = false;
 let initPromise = null;
 
-function now() {
-    return Date.now();
-}
-
-function safeJson(value) {
-    return JSON.stringify(value || {});
-}
-
+function now() { return Date.now(); }
+function safeJson(value) { return JSON.stringify(value || {}); }
 function parseJson(raw, fallback) {
     if (!raw) return fallback;
-    try {
-        return JSON.parse(raw);
-    } catch (err) {
-        return fallback;
-    }
-}
-
-function normalizeMembership(party = {}) {
-    const memberIds = Array.from(new Set((party.memberIds || [])
-        .map((id) => Number(id))
-        .filter(Boolean)));
-    const requestedLeaderId = Number(party.leaderId || 0);
-    const leaderId = memberIds.includes(requestedLeaderId)
-        ? requestedLeaderId
-        : Number(memberIds[0] || 0);
-    return { leaderId, memberIds };
+    try { return JSON.parse(raw); } catch { return fallback; }
 }
 
 function normalize(row) {
-    const startedAt = Number(row.startedAt || 0);
-    const stats = PartyRisk.marksInSteps(parseJson(row.statsJson, {}), row.partyId || '', Date.now());
-    const membership = normalizeMembership({
-        leaderId: row.leaderId,
-        memberIds: parseJson(row.memberIdsJson, [])
-    });
+    const membership = addon.popStPsrNormalizeMembership(
+        Number(row.leaderId || 0),
+        Array.from(parseJson(row.memberIdsJson, []) || [], Number)
+    );
     return {
         partyId: row.partyId || '',
         leaderId: membership.leaderId,
         memberIds: membership.memberIds,
         spotId: row.spotId || null,
-        startedAt,
+        startedAt: Number(row.startedAt || 0),
         nextResolveAt: row.nextResolveAt ? Number(row.nextResolveAt) : null,
         cohesion: Number(row.cohesion || 0),
         risk: Number(row.risk || 0),
         status: row.status || 'active',
         roleCoverage: parseJson(row.roleCoverageJson, {}),
-        stats,
+        stats: PartyRisk.marksInSteps(parseJson(row.statsJson, {}), row.partyId || '', Date.now()),
         updatedAt: Number(row.updatedAt || 0),
         revision: Number(row.revision || 0)
     };
@@ -268,31 +159,6 @@ function shiftDueTimesByDowntime() {
     });
 }
 
-function rowFromParty(party) {
-    const current = cache.get(String(party.partyId))?.stats;
-    if (Number(current?.clanGoalInvalidationVersion || 0) > Number(party.stats?.clanGoalInvalidationVersion || 0)) {
-        party = { ...party, stats: { ...party.stats, objective: current.objective,
-            acquisitionGoal: current.acquisitionGoal,
-            clanGoalInvalidationVersion: current.clanGoalInvalidationVersion } };
-    }
-    const timestamp = now();
-    const membership = normalizeMembership(party);
-    return {
-        partyId: party.partyId,
-        leaderId: membership.leaderId,
-        memberIdsJson: safeJson(membership.memberIds),
-        spotId: party.spotId || null,
-        startedAt: party.startedAt || timestamp,
-        nextResolveAt: party.nextResolveAt || null,
-        cohesion: Number(party.cohesion ?? 0.65),
-        risk: Number(party.risk ?? 0.25),
-        status: party.status || 'active',
-        roleCoverageJson: safeJson(party.roleCoverage || {}),
-        statsJson: safeJson(party.stats || {}),
-        updatedAt: timestamp
-    };
-}
-
 const BackgroundPartyState = {
     subscribeChanges(listener) {
         if (typeof listener !== 'function') throw new TypeError('invalid_party_publication_listener');
@@ -309,13 +175,13 @@ const BackgroundPartyState = {
             .then(() => BotLifeState.wholeClocks(TABLE, ['startedAt', 'nextResolveAt', 'updatedAt']))
             .then(() => shiftDueTimesByDowntime())
             .then(() => this.loadActive()).then(() => {
-            initialized = true;
-            utils.infoSuccess('BotParty', 'background party table ready');
-            return true;
-        }).catch((err) => {
-            utils.infoWarn('BotParty', 'background party table unavailable: %s', err.message);
-            return false;
-        });
+                initialized = true;
+                utils.infoSuccess('BotParty', 'background party table ready');
+                return true;
+            }).catch((err) => {
+                utils.infoWarn('BotParty', 'background party table unavailable: %s', err.message);
+                return false;
+            });
 
         return initPromise;
     },
@@ -332,10 +198,8 @@ const BackgroundPartyState = {
                 const kept = new Set(next.map(party => String(party.partyId)));
                 for (const id of byStatus.get('active')) if (!kept.has(id)) TableChannel.changed('parties', { key: id, removed: true });
                 cache.clear();
-                acceptedStamps.clear();
                 for (const ids of byStatus.values()) ids.clear();
-                clearIndexes();
-                cacheGeneration++;
+                nativeIndex.clear();
             }
             next.forEach(acceptedParty);
             return Array.from(cache.values());
@@ -364,9 +228,7 @@ const BackgroundPartyState = {
             [cutoff]
         ]).then((result) => {
             const deleted = Number(result?.affectedRows || 0);
-            if (deleted > 0) {
-                utils.infoWarn('BotParty', 'purged %d dissolved background party history row(s)', deleted);
-            }
+            if (deleted > 0) utils.infoWarn('BotParty', 'purged %d dissolved background party history row(s)', deleted);
             return deleted;
         }).catch((err) => {
             utils.infoWarn('BotParty', 'failed to purge dissolved background party history: %s', err.message);
@@ -407,13 +269,44 @@ const BackgroundPartyState = {
     },
 
     prepareCommit(party) {
-        const membership = normalizeMembership(party);
-        const status = party?.status || 'active';
-        if (!party?.partyId || (status === 'active' && !membership.memberIds.length)) return null;
-        const normalizedParty = { ...party, ...membership };
-        if (status === 'active' && membership.memberIds.length < Config.partyMinSize) return null;
-        const row = rowFromParty(normalizedParty);
-        return { row, snapshot: normalize(row) };
+        if (!party?.partyId) return null;
+        const current = cache.get(String(party.partyId))?.stats;
+        const prep = addon.popStPsrPreparePartyCommit({
+            partyId: String(party.partyId),
+            status: party.status ? String(party.status) : 'active',
+            leaderId: Number(party.leaderId || 0),
+            memberIds: Array.from(party.memberIds || [], Number),
+            partyMinSize: Number(Config.partyMinSize),
+            startedAt: Number(party.startedAt || 0),
+            nextResolveAt: Number(party.nextResolveAt || 0),
+            cohesion: party.cohesion == null ? undefined : Number(party.cohesion),
+            risk: party.risk == null ? undefined : Number(party.risk),
+            nowMs: now(),
+            currentGoalVer: Number(current?.clanGoalInvalidationVersion || 0),
+            nextGoalVer: Number(party.stats?.clanGoalInvalidationVersion || 0)
+        });
+        if (!prep) return null;
+        const baseStats = prep.mergeCurrentGoal && current
+            ? { ...party.stats, objective: current.objective, acquisitionGoal: current.acquisitionGoal,
+                clanGoalInvalidationVersion: current.clanGoalInvalidationVersion }
+            : (party.stats || {});
+        const row = {
+            partyId: party.partyId, leaderId: prep.leaderId, memberIdsJson: safeJson(prep.memberIds),
+            spotId: party.spotId || null, startedAt: prep.startedAt, nextResolveAt: prep.nextResolveAt ?? null,
+            cohesion: prep.rowCohesion, risk: prep.rowRisk, status: prep.status,
+            roleCoverageJson: safeJson(party.roleCoverage || {}), statsJson: safeJson(baseStats), updatedAt: prep.updatedAt
+        };
+        return {
+            row,
+            snapshot: {
+                partyId: party.partyId || '', leaderId: prep.leaderId, memberIds: prep.memberIds,
+                spotId: row.spotId, startedAt: prep.startedAt, nextResolveAt: prep.nextResolveAt ?? null,
+                cohesion: prep.snapshotCohesion, risk: prep.snapshotRisk, status: prep.status,
+                roleCoverage: parseJson(row.roleCoverageJson, {}),
+                stats: PartyRisk.marksInSteps(parseJson(row.statsJson, {}), row.partyId || '', Date.now()),
+                updatedAt: prep.updatedAt, revision: 0
+            }
+        };
     },
 
     acceptRow(row) {
@@ -422,17 +315,9 @@ const BackgroundPartyState = {
         return acceptedParty(snapshot);
     },
 
-    // The re-plan due mark's owner (PopulationService) hands its reader; a
-    // change of the mark outside a party write re-publishes the row (publish).
-    useRequirementDue(reader) {
-        requirementDue = typeof reader === 'function' ? reader : () => false;
-    },
-
+    useRequirementDue(reader) { requirementDue = typeof reader === 'function' ? reader : () => false; },
     publish,
-
-    find(partyId) {
-        return cache.get(String(partyId || '')) || null;
-    },
+    find(partyId) { return cache.get(String(partyId || '')) || null; },
 
     recordHotFight(partyId, sample = {}) {
         const key = String(partyId || '');
@@ -444,61 +329,35 @@ const BackgroundPartyState = {
         const updated = PartyRisk.recordHotFight(party, sample);
         if (updated === party) return party;
         cache.set(key, updated);
-        acceptedStamps.set(key, fnv1a32(JSON.stringify(updated)));
+        nativeIndex.updateStamp(key, fnv1a32(JSON.stringify(updated)));
         return updated;
     },
 
-    active() {
-        return Array.from(byStatus.get('active'), id => cache.get(id));
-    },
-
-    admitted() {
-        return [...byStatus.get('active'), ...byStatus.get('hot')].map(id => cache.get(id));
-    },
-
-    // Index reads of active(): same parties, same order, without the scan.
+    active() { return Array.from(byStatus.get('active'), id => cache.get(id)); },
+    admitted() { return [...byStatus.get('active'), ...byStatus.get('hot')].map(id => cache.get(id)); },
     activeByLeaders(leaderIds, reader = 'unknown') {
-        const ids = new Set();
-        for (const leaderId of leaderIds || []) for (const id of byLeader.get(Number(leaderId) || 0) || []) ids.add(id);
-        return activeOf(ids, reader);
+        return activeOf(nativeIndex.activeByLeaders(Float64Array.from(leaderIds || [], v => Number(v) || 0)), reader);
     },
-
     activeByObjectiveClan(clanId, reader = 'unknown') {
-        return activeIn(byObjectiveClan, Number(clanId) || 0, reader);
+        return activeOf(nativeIndex.activeByObjectiveClan(Number(clanId) || 0), reader);
     },
-
     activeByGoalKey(goalKey, reader = 'unknown') {
-        return activeIn(byGoalKey, String(goalKey || ''), reader);
+        return activeOf(nativeIndex.activeByGoalKey(String(goalKey || '')), reader);
     },
-
-    // The parties with this status hunting one raid boss, without one party,
-    // in the order active() / admitted() give them (last accepted change).
     raidCompetitors(bossKey, status, exceptPartyId, reader = 'unknown') {
         Diagnostics.count('party_index', 'hit', reader);
         Diagnostics.count('party_index', 'scan_avoided', reader,
             byStatus.get('active').size + (status === 'hot' ? byStatus.get('hot').size : 0));
-        const parties = [];
-        for (const id of byRaidBoss.get(bossKey) || []) {
-            const party = cache.get(id);
-            if (id !== exceptPartyId && party?.status === status) parties.push(party);
-        }
-        if (parties.length > 1) parties.sort((a, b) => raidIndexed.get(a.partyId).order - raidIndexed.get(b.partyId).order);
-        return parties;
+        const key = typeof bossKey === 'number' ? bossKey : NaN;
+        const exceptId = typeof exceptPartyId === 'string' ? exceptPartyId : undefined;
+        return nativeIndex.raidCompetitors(key, typeof status === 'string' ? status : '', exceptId).map(id => cache.get(id));
     },
-
     raidBossKey,
-
-    // The raid bosses (template ids) active or hot parties hunt.
-    raidBossKeys() {
-        return byRaidBoss.keys();
-    },
-
-    // The active parties among these ids (each once), in active() order.
+    raidBossKeys() { return nativeIndex.raidBossKeys().values(); },
     activeByIds(partyIds, reader = 'unknown') {
-        return activeOf(new Set((partyIds || []).map(String)), reader);
+        return activeOf(nativeIndex.activeByIds(Array.from(partyIds || [], String)), reader);
     },
 
-    // reason: why the party ends (stats.partyBreakReason, the row keeps it).
     setStatus(partyId, status, reason) {
         const party = this.find(partyId);
         if (!party) return Promise.resolve(null);
@@ -506,7 +365,6 @@ const BackgroundPartyState = {
     },
 
     size() { return cache.size; },
-
     counts() {
         const active = byStatus.get('active').size;
         return { active, inactive: cache.size - active, total: cache.size };

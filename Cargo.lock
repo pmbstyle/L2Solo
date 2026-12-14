@@ -225,6 +225,7 @@ dependencies = [
  "l2-net-tokio",
  "l2-persist-core",
  "l2-planner-core",
+ "l2-population-state-core",
  "l2-quest-core",
  "l2-siege-core",
  "l2-sim-clock",
@@ -268,6 +269,10 @@ dependencies = [
 
 [[package]]
 name = "l2-planner-verified"
+version = "0.1.0"
+
+[[package]]
+name = "l2-population-state-core"
 version = "0.1.0"
 
 [[package]]
