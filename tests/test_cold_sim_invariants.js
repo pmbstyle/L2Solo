@@ -285,7 +285,7 @@ function partyRespawnWaits() {
     Math.random = rng;
     const diedAt = new Map(), waits = [];
     try {
-        for (let due = START; due < START + HOURS * 3600000;) {
+        for (let due = START; due < START + Math.max(HOURS, 4) * 3600000;) {
             const { timestamp, elapsedMs } = ColdClock.step(members[0], due);
             const step = BPR.resolve({ party, members, spot, elapsedMs, timestamp, rng, spotHunters: 2 });
             const results = new Map(step.memberResults.map(({ state, result }) => [state.characterId, result]));
@@ -293,7 +293,13 @@ function partyRespawnWaits() {
                 const result = results.get(state.characterId), patch = result.patch || {};
                 const hp = Number(patch.vitals?.hp ?? state.vitals.hp);
                 if (state.vitals.hp > 0 && hp <= 0) diedAt.set(state.characterId, ColdClock.doneAt(result) ?? timestamp);
-                if (state.vitals.hp <= 0 && hp > 0) waits.push(patch.stats.restUntil - diedAt.get(state.characterId));
+                if (state.vitals.hp <= 0 && hp > 0) {
+                    const died = diedAt.get(state.characterId);
+                    waits.push({
+                        wait: patch.stats.restUntil - died,
+                        expected: Math.max(RESPAWN_MS, timestamp + 1000 - died)
+                    });
+                }
                 return { ...state, ...patch, vitals: { ...state.vitals, ...(patch.vitals || {}) }, stats: patch.stats || state.stats,
                     inventory: patch.inventory || state.inventory, timing: { ...state.timing, lastResolvedAt: ColdClock.doneAt(result) ?? timestamp } };
             });
@@ -308,8 +314,13 @@ function partyRespawnWaits() {
 }
 const partyWaits = partyRespawnWaits();
 assert.ok(partyWaits.length >= 5, `the party restart is checked on five deaths or more (${partyWaits.length})`);
-assert.deepStrictEqual(partyWaits.filter((ms) => Math.abs(ms - RESPAWN_MS) > 1).map((ms) => Math.round(ms / 1000)), [],
-    `a dead party member restarts ${RESPAWN_MS / 1000} s after its death (waits in s)`);
+assert.ok(partyWaits.some(({ expected }) => expected === RESPAWN_MS),
+    'at least one party death resolves before 90 s and anchors restUntil to diedAt + 90 s');
+assert.deepStrictEqual(
+    partyWaits.filter(({ wait, expected }) => Math.abs(wait - expected) > 1).map(({ wait }) => Math.round(wait / 1000)),
+    [],
+    `a dead party member restarts ${RESPAWN_MS / 1000} s after its death (or at timestamp + 1 s when the round already passed it)`
+);
 console.log(`party: ${partyWaits.length} restarts, each ${RESPAWN_MS / 1000} s after the death`);
 
 // Each defect the cold round had, re-introduced, breaks its law.

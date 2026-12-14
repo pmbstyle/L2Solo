@@ -500,9 +500,15 @@ function testLiveAdapters() {
     assert.equal(C4RulesNative.calcResurrectRestorePct(70, 30), 90);
     assert.equal(C4RulesNative.weightPenaltyGrade(499, 1000), 0);
     assert.equal(C4RulesNative.weightPenaltyGrade(500, 1000), 1);
+    assert.equal(C4RulesNative.weightPenaltyGrade(1000 * (2 / 3) - 1e-9, 1000), 1);
+    assert.equal(C4RulesNative.weightPenaltyGrade(1000 * (2 / 3), 1000), 2);
     assert.equal(C4RulesNative.weightPenaltyGrade(667, 1000), 2);
     assert.equal(C4RulesNative.weightPenaltyGrade(800, 1000), 3);
     assert.equal(C4RulesNative.weightPenaltyGrade(1000, 1000), 4);
+    assert.equal(C4RulesNative.weightPenaltyGrade(Infinity, 2840), 4);
+    assert.equal(C4RulesNative.weightPenaltyGrade(1000, Infinity), 0);
+    assert.equal(C4RulesNative.weightPenaltyGrade(Infinity, Infinity), 0);
+    assert.equal(C4RulesNative.weightPenaltyGrade(Number.NaN, 1000), 0);
     assert.equal(C4RulesNative.servitorExpPenaltyPct(1331), 5);
     assert.equal(C4RulesNative.servitorExpPenaltyPct(1276), 10);
     assert.equal(C4RulesNative.servitorExpPenaltyPct(25), 15);

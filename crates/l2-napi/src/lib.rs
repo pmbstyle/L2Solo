@@ -2488,8 +2488,14 @@ pub fn c4_magic_resist_outcome(
 
 #[napi]
 pub fn c4_weight_penalty_grade(load: f64, max_load: f64) -> u32 {
-    if !load.is_finite() || !max_load.is_finite() || load <= 0.0 || max_load <= 0.0 {
+    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
         return 0;
+    }
+    if max_load.is_infinite() {
+        return 0;
+    }
+    if load.is_infinite() {
+        return 4;
     }
     const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
     if load.fract() == 0.0 && max_load.fract() == 0.0 && load <= MAX_EXACT_INT && max_load <= MAX_EXACT_INT {
@@ -2499,8 +2505,10 @@ pub fn c4_weight_penalty_grade(load: f64, max_load: f64) -> u32 {
     if !ratio.is_finite() || ratio >= 1.0 {
         return 4;
     }
-    const SCALE: u64 = 1_000_000_000_000;
-    let scaled_load = (ratio * (SCALE as f64)).floor().max(0.0) as u64;
+    // SCALE divisible by 2, 3, and 5 at ~1-ULP granularity so exact C4 thresholds
+    // (1/2, 2/3, 4/5) snap cleanly without rounding sub-threshold floats upward.
+    const SCALE: u64 = 3_000_000_000_000_000;
+    let scaled_load = ((ratio * (SCALE as f64)).round().max(0.0) as u64).min(SCALE - 1);
     l2_c4_rules_core::weight_penalty_grade(scaled_load, SCALE) as u32
 }
 

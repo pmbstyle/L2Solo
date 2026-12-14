@@ -871,6 +871,7 @@ async function checkDwarfSpoil({ begin, api }) {
             const fullMob = spawn();
             assert.equal((await begin(goal, id)).status, 200);
             World.user.sessions[0].actor.fetchMaxLoad = () => 100000000;
+            require('../src/GameServer/Items/C4WeightPenalty').sync(World.user.sessions[0].actor);
             await until(async () => !(await status()).active, 'full spoiler did not stop');
             assert.equal((await status()).activity, reason);
             if (goal.kind === 'item') assert.equal((await status()).collected, goal.amount);

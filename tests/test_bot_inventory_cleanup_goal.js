@@ -21,11 +21,17 @@ const BuyStoreService = invoke('GameServer/Bot/Economy/ColdMarketBuyStoreService
 const GearAcquisitionPlanner = invoke('GameServer/Bot/AI/GearAcquisitionPlanner');
 
 DataCache.init();
-// This one synthetic junk-recipe fixture models a reachable dropped item.
+// This one synthetic junk-recipe fixture models a reachable dropped item with a valid C4 NPC price.
 const Sources = invoke('GameServer/Items/ItemAcquisitionCatalog');
 const originalHasSource = Sources.hasSource;
 Sources.hasSource = id => Number(id) === 999001 || originalHasSource(id);
-process.on('exit', () => { Sources.hasSource = originalHasSource; });
+const junkTemplate = { selfId: 999001, template: { name: 'Recipe: Junk', kind: 'Other.Recipe', price: 100 }, etc: { stackable: false } };
+DataCache.items.push(junkTemplate);
+process.on('exit', () => {
+    Sources.hasSource = originalHasSource;
+    const idx = DataCache.items.indexOf(junkTemplate);
+    if (idx >= 0) DataCache.items.splice(idx, 1);
+});
 
 const spellbook = DataCache.items.find((item) => Number(item.selfId) === 3942); // reachable mapped C4 book: Party Recall
 assert(spellbook, 'the datapack must contain a spellbook fixture');

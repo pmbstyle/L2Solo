@@ -51,11 +51,11 @@ try {
         'zero free room: no hours to a full bag, the kit holds its line (old: clamped to half an hour)');
     assert.equal(Economy.basics({ ...fixture, inventory: { 1: kept(80) } }, { spots: [] }).stock('potions').target, 2,
         'the line: one hour of use');
-    // No new slots an hour: the first weight step bounds the hours. maxLoad 109232.7 (class 1, level 30):
-    // 54616 below the step; the bot with no weapon fires no shots: (54616 - 5, a bottle's room, - 120, the scroll's) /
-    // (2 bottles x 5 x 1.1) = 4953.7 h; with its sword, 1000 Soulshot D (mass 3) an hour weigh too.
-    stacks = 0; assert.equal(target(), 4953.7, 'no new slots -> the stock\'s own weight bounds the hours (old: 24 h cap)');
-    assert.equal(target(emptyKit), 16, 'the shots\' weight: (54616 - 3 - 5 - 120 - its 1500 sword) / (3300 + 11) = 16.04 h');
+    // No new slots an hour: the first weight step bounds the hours. maxLoad 109020 (class 1, CON 43, level 30):
+    // 54510 below the step; the bot with no weapon fires no shots: (54510 - 5, a bottle's room, - 120, the scroll's) /
+    // (2 bottles x 5 x 1.1) = 4944 h; with its sword, 1000 Soulshot D (mass 3) an hour weigh too.
+    stacks = 0; assert.equal(target(), 4944, 'no new slots -> the stock\'s own weight bounds the hours (old: 24 h cap)');
+    assert.equal(target(emptyKit), 15.9, 'the shots\' weight: (54509 - 3 - 5 - 120 - its 1500 sword) / (3300 + 11) = 15.97 h');
     stacks = null; assert.equal(target(), 1, 'a row without a bag forecast holds the line (old: the learned 24 h)');
     stacks = 10; rowPresent = false; assert.equal(target(), 3.9, 'missing best-spot row: the row the use is priced on forecasts the bag');
     rowPresent = true; spotPresent = false; assert.equal(target(), 3.9, 'no best spot: the priced row forecasts the bag');
@@ -119,7 +119,7 @@ try {
     // A bag at the sale threshold goes to town now; its kit is for the outing after the sale, which fills
     // no slots with zero new slots/hour: the stock's own weight bounds it (the swords leave with the sale).
     assert.equal(target({ ...solo, inventory: { 1: { selfId: 1, amount: 39, stackable: false },
-        1061: solo.inventory[1061] } }), 4953.7, 'a bag at the sale threshold plans the outing after the sale');
+        1061: solo.inventory[1061] } }), 4944, 'a bag at the sale threshold plans the outing after the sale');
     rowPresent = true; stacks = 10;
     const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
     // The sale list reads the kit's targets once (the build's rates over the

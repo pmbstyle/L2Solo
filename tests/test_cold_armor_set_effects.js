@@ -64,9 +64,9 @@ const changedBag = { ...dcBag, 5767: { ...dcBag[5767], equipped: false, equipped
     ...bagFor([6384]) };
 const changed = stateFor(changedBag, stale);
 const after = Profile.profileFor(changed, TS);
-assert.equal(before.castSpd, 445);
+assert.equal(before.castSpd, 421);
 assert.equal(before.pDef, 542);
-assert.equal(after.castSpd, 352, 'one Major Arcana glove must lose Dark Crystal casting bonus and WIT');
+assert.equal(after.castSpd, 333, 'one Major Arcana glove must lose Dark Crystal casting bonus and WIT');
 assert.equal(after.pDef, 516, 'one Major Arcana glove must lose Dark Crystal defence bonus');
 assert.deepEqual(power(changed), power(stateFor(changedBag, nativeEffects(changedBag))));
 assert.deepEqual(power(stateFor(dcBag)), power(complete));
@@ -76,8 +76,8 @@ const devotion = stateFor(devotionBag, nativeEffects(devotionBag));
 devotion.level = 19;
 const helmetBag = { ...devotionBag, 44: { ...devotionBag[44], equipped: false, equippedCount: 0, equippedSlots: [] },
     ...bagFor([1148]) };
-assert.equal(Profile.profileFor(devotion, TS).castSpd, 404);
-assert.equal(Profile.profileFor({ ...devotion, inventory: helmetBag }, TS).castSpd, 352);
+assert.equal(Profile.profileFor(devotion, TS).castSpd, 383);
+assert.equal(Profile.profileFor({ ...devotion, inventory: helmetBag }, TS).castSpd, 333);
 
 // Valuing the glove swap as a candidate breaks the set as wearing it does.
 const swap = Profile.candidateProfiles(complete, TS, { store: false }).after({

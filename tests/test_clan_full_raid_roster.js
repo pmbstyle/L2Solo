@@ -41,7 +41,7 @@ function body(id, classId, skills = []) {
         const item = Data.items.find(row => row.etc?.slot === slot && row.etc?.rank === 'c' && Gear.suitable(row, state, Gear.roleFor(state), 'c'));
         if (item) state.inventory[item.selfId] = { selfId: item.selfId, slot, amount: 1, equipped: true };
     }
-    for (const selfId of [1463, 1464, 2511]) state.inventory[selfId] = { selfId, amount: 100000, stackable: true };
+    for (const selfId of [1463, 1464, 2511]) state.inventory[selfId] = { selfId, amount: 2000, stackable: true };
     return state;
 }
 const seeded = [body(base, 4), body(base + 1, 17, [{ selfId: 1068, level: 1 }]), body(base + 2, 15, [{ selfId: 1015, level: 1 }]),

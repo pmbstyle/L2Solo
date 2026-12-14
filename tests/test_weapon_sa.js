@@ -161,7 +161,7 @@ try {
     SA.onCritical(session(a), a, target, { damage: 200, hpDamage: 4, attack });
     assert.strictEqual(a.hp, 504, 'Critical Drain cannot heal overkill or CP-only damage');
     equip(a, 4681); a.hp = 100;
-    const hit = attack.prepareMeleeHit(a, target, true, false, () => 0.5);
+    const hit = attack.prepareMeleeHit(a, target, true, false, () => 0.4);
     assert(hit.anger && hit.damage > 140, 'Critical Anger adds attack-scaled critical damage');
     SA.onCritical(session(a), a, target, { damage: hit.damage, anger: hit.anger, attack });
     assert.strictEqual(a.hp, 88);

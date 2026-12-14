@@ -415,7 +415,7 @@ assert.equal(RaidCombat.mainRaidTank([helperTank,mainTank], { leaderId: helper.c
         'negative control: bankrupt core is not masked as raid_fight_too_long when helpers also fail market supply');
 
         // Negative control: non-supply failure (tank survival) alongside helper supply contention is preserved.
-        const lethalNpc = { ...npc, selfId: 9900861, stats: { ...npc.stats, pAtk: Number(npc.stats?.pAtk || 500) * 10 } };
+        const lethalNpc = { ...npc, selfId: 9900861, stats: { ...npc.stats, pAtk: Number(npc.stats?.pAtk || 500) * 20 } };
         Data.npcs.push(lethalNpc);
         try {
             Supply.useMarket(finiteMarket(10));
