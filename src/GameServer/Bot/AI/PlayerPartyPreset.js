@@ -1,5 +1,11 @@
 'use strict';
 
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiPlanPartyNormalizePreset',
+    'botAiPlanPartyDescribePreset',
+    'botAiPlanPartyValidateExistingGroups',
+    'botAiPlanPartyAuditRestoration'
+])();
 const commands = () => invoke('GameServer/Bot/AI/ClanCommandParty');
 const party = () => invoke('GameServer/Bot/AI/PartyCompanionService');
 const database = () => invoke('Database');
@@ -31,48 +37,34 @@ function cancel(player) {
 }
 
 function normalize(value, ownerId) {
-    if (!value || value.version !== 1 || !Array.isArray(value.main) || !value.main.length || value.main.length > 8
-        || !Array.isArray(value.additional)) fail('Invalid saved party composition. Use .partysave again.');
-    const seen = new Set([ownerId]);
-    const members = (rows, max) => {
-        if (!Array.isArray(rows) || !rows.length || rows.length > max) fail('Invalid saved party composition. Use .partysave again.');
-        return rows.map(row => {
-            if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id))
-                fail('Invalid saved party composition. Use .partysave again.');
-            seen.add(row.id);
-            return { id: row.id, name: typeof row.name === 'string' ? row.name : `#${row.id}` };
-        });
-    };
-    const main = members(value.main, 8);
-    const additional = value.additional.map(group => {
-        const roster = members(group?.members, 9);
-        if (!roster.some(member => member.id === group.leaderId)) fail('Invalid saved party composition. Use .partysave again.');
-        return { leaderId: group.leaderId, members: roster };
+    const toMember = (row) => ({
+        id: typeof row?.id === 'number' ? row.id : undefined,
+        name: typeof row?.name === 'string' ? row.name : undefined
     });
-    return { version: 1, main, additional };
-}
-
-function matchAdditionalGroup(groups, wanted) {
-    const matches = groups.filter(group => commands().roster(group).some(member => wanted.has(id(member))));
-    const conflict = matches.length > 1 || matches.some(group => commands().roster(group).some(member => !wanted.has(id(member))));
-    return { group: conflict ? null : matches[0] || null, conflict };
+    try {
+        return addon.botAiPlanPartyNormalizePreset({
+            validRoot: Boolean(value && typeof value === 'object'),
+            version: typeof value?.version === 'number' ? value.version : undefined,
+            main: Array.isArray(value?.main) ? value.main.map(toMember) : undefined,
+            additional: Array.isArray(value?.additional) ? value.additional.map((g) => ({
+                leaderId: typeof g?.leaderId === 'number' ? g.leaderId : undefined,
+                members: Array.isArray(g?.members) ? g.members.map(toMember) : undefined
+            })) : undefined
+        }, Number(ownerId));
+    } catch (err) {
+        fail(err.message);
+    }
 }
 
 function describe(player, value) {
     const roster = normalize(value, id(player));
     const groups = [...(player.commandParties?.values() || [])].filter(group => group.leaderAssigned && commands().current(group));
-    const describeParty = (name, leaderName, members, present, includePlayer = false) => {
-        const presentIds = new Set(present.map(id));
-        return { name, leaderName, expected: members.length + Number(includePlayer),
-            missing: members.filter(member => !presentIds.has(member.id)) };
-    };
-    return [describeParty('Main', player.actor.fetchName(), roster.main, party().membersForLeader(player), true),
-        ...roster.additional.map((saved, index) => {
-            const wanted = new Set(saved.members.map(member => member.id));
-            const { group } = matchAdditionalGroup(groups, wanted);
-            const leader = saved.members.find(member => member.id === saved.leaderId);
-            return describeParty(`Party ${index + 1}`, leader.name, saved.members, group ? commands().roster(group) : []);
-        })];
+    return addon.botAiPlanPartyDescribePreset(
+        String(player.actor.fetchName()),
+        roster,
+        party().membersForLeader(player).map(id),
+        groups.map(group => commands().roster(group).map(id))
+    );
 }
 
 async function settleParties(operation) {
@@ -89,8 +81,10 @@ async function saveComposition(operation) {
         fail('An additional party is still assembling. Try .partysave again.');
     const main = party().membersForLeader(player);
     if (!main.length) fail('No active main party to save.');
-    const roster = normalize({ version: 1, main: main.map(reference),
-        additional: groups.map(group => ({ leaderId: id(group.owner), members: commands().roster(group).map(reference) })) }, id(player));
+    const roster = normalize({
+        version: 1, main: main.map(reference),
+        additional: groups.map(group => ({ leaderId: id(group.owner), members: commands().roster(group).map(reference) }))
+    }, id(player));
     await database().savePartyPreset(id(player), roster);
     check(operation);
     tell(operation, `Saved main party (${roster.main.length + 1} members) and ${roster.additional.length} additional parties.`);
@@ -98,24 +92,21 @@ async function saveComposition(operation) {
 }
 
 function existingGroups(player, roster) {
-    const main = party().membersForLeader(player);
-    const wantedMain = new Set(roster.main.map(member => member.id));
-    if (main.some(member => !wantedMain.has(id(member))))
-        fail('The main party has members outside the saved composition. Remove them before .partyrestore.');
     const groups = [...(player.commandParties?.values() || [])].filter(group => group.active);
-    for (const group of groups) if (!commands().current(group) || !group.leaderAssigned)
-        fail('An additional party is still assembling. Try .partyrestore again.');
-    if (groups.some(group => commands().roster(group).some(member => wantedMain.has(id(member)))))
-        fail('A saved main-party member is in an additional party. Remove that member before .partyrestore.');
-    return roster.additional.map(saved => {
-        const wanted = new Set(saved.members.map(member => member.id));
-        if (main.some(member => wanted.has(id(member))))
-            fail('A saved additional-party member is in the main party. Remove that member before .partyrestore.');
-        const { group, conflict } = matchAdditionalGroup(groups, wanted);
-        if (conflict)
-            fail('Current additional parties conflict with the saved composition. Adjust them before .partyrestore.');
-        return group;
-    });
+    let matchedIndices;
+    try {
+        matchedIndices = addon.botAiPlanPartyValidateExistingGroups(
+            party().membersForLeader(player).map(id),
+            groups.map(group => ({
+                currentAndAssigned: Boolean(commands().current(group) && group.leaderAssigned),
+                memberIds: commands().roster(group).map(id)
+            })),
+            roster
+        );
+    } catch (err) {
+        fail(err.message);
+    }
+    return matchedIndices.map(idx => (idx != null ? groups[idx] : null));
 }
 
 async function restoreComposition(operation) {
@@ -124,7 +115,7 @@ async function restoreComposition(operation) {
     check(operation);
     if (!row) fail('No saved party composition. Use .partysave first.');
     let decoded;
-    try { decoded = JSON.parse(row.rosterJson); } catch (_) { fail('Invalid saved party composition. Use .partysave again.'); }
+    try { decoded = JSON.parse(row.rosterJson); } catch { fail('Invalid saved party composition. Use .partysave again.'); }
     const roster = normalize(decoded, id(player));
     await settleParties(operation);
     const groups = existingGroups(player, roster);
@@ -151,7 +142,6 @@ async function restoreComposition(operation) {
         check(operation);
         if (!accepted || !party().membersForLeader(player).some(session => id(session) === member.id)) missing(member, 'invite_refused');
     }
-    const restored = [];
     for (let index = 0; index < roster.additional.length; index++) {
         check(operation);
         const saved = roster.additional[index];
@@ -196,53 +186,25 @@ async function restoreComposition(operation) {
         }
     }
     check(operation);
-    // Later invitations yield to chat and lifecycle actions. Audit all parties
-    // together instead of reporting their earlier, possibly stale rosters.
-    const mainMembers = party().membersForLeader(player);
-    const present = new Set();
-    for (const member of roster.main) {
-        if (mainMembers.some(session => id(session) === member.id)) present.add(member.id);
-        else missing(member, 'party_changed');
-    }
-    const main = present.size;
-    for (let index = 0; index < roster.additional.length; index++) {
-        const saved = roster.additional[index];
-        const group = groups[index];
-        if (!group || !commands().current(group)) {
-            for (const member of saved.members) missing(member, 'party_unavailable');
-            continue;
-        }
-        const result = { number: group.number, leaderId: saved.leaderId };
-        const members = commands().roster(group);
-        result.count = 0;
-        result.expected = saved.members.length;
-        for (const member of saved.members) {
-            if (members.some(session => id(session) === member.id)) { present.add(member.id); result.count++; }
-            else missing(member, 'party_changed');
-        }
-        result.complete = result.count === result.expected && members.length === result.expected && id(group?.owner) === saved.leaderId;
-        restored.push(result);
-    }
-    const stillUnavailable = unavailable.filter(member => !present.has(member.id));
-    const complete = main === roster.main.length && mainMembers.length === roster.main.length
-        && restored.length === roster.additional.length && restored.every(group => group.complete);
-    const missingIds = new Set(stillUnavailable.map(member => member.id));
-    const reportMissing = (label, members) => {
-        const missingNames = members.filter(member => missingIds.has(member.id)).map(member => names.get(member.id) || member.name);
-        if (missingNames.length) tell(operation, `${label} unavailable: ${missingNames.join(', ')}. Use .partyrestore to retry.`);
-    };
-    tell(operation, `Main party: ${main + 1}/${roster.main.length + 1}.`);
-    reportMissing('Main party', roster.main);
-    for (let index = 0; index < roster.additional.length; index++) {
-        const saved = roster.additional[index];
-        const result = restored.find(group => group.leaderId === saved.leaderId);
-        const leader = saved.members.find(member => member.id === saved.leaderId);
-        const label = result ? `Additional party ${result.number}` : `Additional party (${names.get(saved.leaderId) || leader.name})`;
-        tell(operation, `${label}: ${result?.count || 0}/${saved.members.length}.`);
-        reportMissing(label, saved.members);
-    }
-    if (!stillUnavailable.length && !complete) tell(operation, 'Party composition changed during assembly. Use .partyrestore to retry.');
-    return { ok: true, complete, main, additional: restored, unavailable: stillUnavailable };
+    // Later invitations yield to chat and lifecycle actions; audit all parties together.
+    const audit = addon.botAiPlanPartyAuditRestoration(
+        roster,
+        party().membersForLeader(player).map(id),
+        roster.additional.map((_, index) => {
+            const group = groups[index];
+            const active = Boolean(group && commands().current(group));
+            return {
+                present: active,
+                number: active ? Number(group.number) : 0,
+                ownerId: active ? id(group.owner) : 0,
+                memberIds: active ? commands().roster(group).map(id) : []
+            };
+        }),
+        unavailable,
+        [...names.entries()].map(([charId, charName]) => ({ id: charId, name: String(charName) }))
+    );
+    for (const msg of audit.messages) tell(operation, msg);
+    return { ok: true, complete: audit.complete, main: audit.mainCount, additional: audit.additional, unavailable: audit.unavailable };
 }
 
 function start(player, action) {

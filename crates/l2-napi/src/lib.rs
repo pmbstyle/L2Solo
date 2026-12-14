@@ -51,6 +51,7 @@ pub use world_data::{
     WorldColdTables,
 };
 pub mod bot_ai;
+pub mod bot_ai_planning;
 pub mod bot_economy;
 pub mod bot_policy;
 pub mod cold_world;

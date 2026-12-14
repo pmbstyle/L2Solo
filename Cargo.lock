@@ -97,6 +97,10 @@ name = "l2-bot-ai-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-bot-ai-planning-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-bot-economy-core"
 version = "0.1.0"
 
@@ -193,6 +197,7 @@ name = "l2-napi"
 version = "0.1.0"
 dependencies = [
  "l2-bot-ai-core",
+ "l2-bot-ai-planning-core",
  "l2-bot-economy-core",
  "l2-bot-ops-core",
  "l2-bot-party-core",

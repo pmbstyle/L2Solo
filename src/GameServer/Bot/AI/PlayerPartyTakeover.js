@@ -1,58 +1,30 @@
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiPlanPartyTakeoverIsJoinRequest',
+    'botAiPlanPartyTakeoverRejectionReply',
+    'botAiPlanPartyTakeoverActiveCompetition',
+    'botAiPlanPartyTakeoverEvalPrechecks',
+    'botAiPlanPartyTakeoverRestorationTarget'
+])();
 const { speech: botText, intentText } = require('./BotSpeechLanguage');
 const refreshPartyMemberships = require('../../World/PartyMembershipPublication');
 const PartyRewardMath = invoke('GameServer/Actor/PartyRewardMath');
 
 const pending = new Map();
-
-function isJoinRequest(text) {
-    return /\b(?:can|could|may)\s+i\s+join(?:\s+(?:you\s+guys|you|(?:your|the|this)\s+(?:party|group|team)))?\b|\b(?:let|add|take|invite)\s+me\s+(?:join|into|to)\s+(?:your|the|this)\s+(?:party|group|team)\b|\bcan\s+i\s+party\s+with\s+you\b/i.test(intentText(text));
-}
-
-function actorId(subject) {
-    return Number(subject?.actor?.fetchId?.() || subject?.characterId || subject?.id || 0);
-}
+const isJoinRequest = (text) => addon.botAiPlanPartyTakeoverIsJoinRequest(String(intentText(text) || ''));
+const actorId = (subject) => Number(subject?.actor?.fetchId?.() || subject?.characterId || subject?.id || 0);
+const partyIdFor = (target) => String(target?.hotBackgroundPartyId || target?.party?.partyId || target?.coldLifeState?.party?.partyId || '');
 
 function playerLocation(playerSession) {
     const actor = playerSession?.actor;
-    if (!actor) return null;
-    return {
-        locX: actor.fetchLocX(),
-        locY: actor.fetchLocY(),
-        locZ: actor.fetchLocZ()
-    };
-}
-
-function partyIdFor(target) {
-    return String(target?.hotBackgroundPartyId || target?.party?.partyId
-        || target?.coldLifeState?.party?.partyId || '');
+    return actor ? { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() } : null;
 }
 
 function rejection(reason, extra = {}) {
-    const replies = {
-        player_unavailable: botText("I cannot add you while you are dead or offline."),
-        player_party_not_empty: botText("You already have a bot party. Make room before taking over our group."),
-        target_not_in_autonomous_party: botText("I am not in an autonomous party you can join."),
-        party_not_available: botText("Our party is not available anymore."),
-        invalid_party_roster: botText("Our roster is not in a safe state to hand over."),
-        party_roster_changed: botText("Our roster changed while we were deciding. Ask again."),
-        party_member_unavailable: botText("One of us is unavailable, so we cannot hand over the party safely."),
-        party_member_already_attached: botText("One of us already joined another leader."),
-        party_special_operation: botText("We are committed to a special operation and cannot change leaders now."),
-        party_busy: botText("We are in the middle of a special operation. Ask again later."),
-        level_mismatch: botText("The level spread is too wide for everyone to share experience, so we will pass."),
-        relationship_hostile: botText("Someone in the party does not trust you enough to accept."),
-        recently_abandoned: botText("Someone in the party remembers being abandoned. Not this time."),
-        activation_failed: botText("We agreed, but the whole party could not reach you safely."),
-        party_changed: botText("The party changed while we were deciding. Ask again."),
-        member_changed: botText("One of us changed state while we were deciding. Ask again."),
-        party_membership_changed: botText("Our roster changed while we were deciding. Ask again."),
-        persistence_failed: botText("We could not transfer party ownership safely. Ask again in a moment.")
-    };
     return {
         ok: false,
         applied: false,
         reason,
-        reply: replies[reason] || botText("We cannot accept you into this party right now."),
+        reply: botText(addon.botAiPlanPartyTakeoverRejectionReply(String(reason || ''))),
         ...extra
     };
 }
@@ -67,53 +39,67 @@ function sameClanParty(playerSession, memberIds) {
 
 function activeCompetition(stats, timestamp = Date.now()) {
     const wait = stats?.coldCompetition?.wait;
-    if (!wait) return false;
-    const until = Number(wait.until || 0);
-    return until <= 0 || until > timestamp;
+    return addon.botAiPlanPartyTakeoverActiveCompetition(
+        Boolean(wait),
+        wait?.until != null ? Number(wait.until) : undefined,
+        Number(timestamp)
+    );
 }
 
-function specialOperation(party, states) {
+function toPrecheckInput(playerSession, party, states, existingCompanions) {
+    const actor = playerSession?.actor;
     const stats = party?.stats || {};
     const objective = stats.objective || {};
-    if (stats.travel || stats.pvpEncounter || activeCompetition(stats) || stats.raidEncounter
-        || stats.clanOperation || objective.sourceKind === 'raid' || objective.raidBossTemplateId
-        || objective.kind === 'raid' || objective.kind === 'pvp') return true;
-    return states.some((state) => {
-        const member = state?.stats || {};
-        return member.travel || member.pvpEncounter || activeCompetition(member) || member.supplyErrand
-            || member.warehouseWorkflow || member.craftShop
-            || ['dead', 'merchant', 'crafting', 'shopping', 'traveling', 'pk_hunting'].includes(state?.activity);
-    });
+    return {
+        now: Date.now(),
+        playerHasActor: Boolean(actor),
+        playerOnline: actor?.fetchIsOnline?.() !== false,
+        playerDead: Boolean(actor?.isDead?.()),
+        playerExistingCompanions: existingCompanions,
+        partyId: party?.partyId != null ? String(party.partyId) : undefined,
+        partyStatus: party?.status != null ? String(party.status) : undefined,
+        partyMemberIds: Array.isArray(party?.memberIds) ? party.memberIds.map(Number) : [],
+        partyTravel: Boolean(stats.travel),
+        partyPvpEncounter: Boolean(stats.pvpEncounter),
+        partyHasCompetitionWait: Boolean(stats.coldCompetition?.wait),
+        partyCompetitionWaitUntil: stats.coldCompetition?.wait?.until != null ? Number(stats.coldCompetition.wait.until) : undefined,
+        partyRaidEncounter: Boolean(stats.raidEncounter),
+        partyClanOperation: Boolean(stats.clanOperation),
+        objectiveSourceKind: objective.sourceKind != null ? String(objective.sourceKind) : undefined,
+        objectiveHasRaidBoss: Boolean(objective.raidBossTemplateId),
+        objectiveKind: objective.kind != null ? String(objective.kind) : undefined,
+        states: (Array.isArray(states) ? states : []).map((state) => ({
+            valid: Boolean(state),
+            characterId: Number(state?.characterId || 0),
+            partyId: state?.party?.partyId != null ? String(state.party.partyId) : undefined,
+            hp: Number(state?.vitals?.hp || 0),
+            travel: Boolean(state?.stats?.travel),
+            pvpEncounter: Boolean(state?.stats?.pvpEncounter),
+            hasCompetitionWait: Boolean(state?.stats?.coldCompetition?.wait),
+            competitionWaitUntil: state?.stats?.coldCompetition?.wait?.until != null ? Number(state.stats.coldCompetition.wait.until) : undefined,
+            supplyErrand: Boolean(state?.stats?.supplyErrand),
+            warehouseWorkflow: Boolean(state?.stats?.warehouseWorkflow),
+            craftShop: Boolean(state?.stats?.craftShop),
+            activity: state?.activity != null ? String(state.activity) : undefined
+        }))
+    };
 }
 
 async function evaluate(playerSession, party, states) {
-    const actor = playerSession?.actor;
-    if (!actor || actor.fetchIsOnline?.() === false || actor.isDead?.()) {
-        return rejection('player_unavailable');
-    }
     const Companion = invoke('GameServer/Bot/AI/PartyCompanionService');
-    if (Companion.membersForLeader(playerSession).length > 0) {
-        return rejection('player_party_not_empty');
-    }
-    const ids = (party?.memberIds || []).map(Number);
-    if (!['active', 'hot'].includes(party?.status)) return rejection('party_not_available');
-    if (ids.length < 2 || ids.length > Companion.MAX_COMPANIONS || new Set(ids).size !== ids.length) {
-        return rejection('invalid_party_roster');
-    }
-    if (states.length !== ids.length || states.some((state) => !state || !ids.includes(Number(state.characterId))
-        || state.party?.partyId !== party.partyId || Number(state.vitals?.hp || 0) <= 0)) {
-        return rejection('party_roster_changed');
-    }
-    if (specialOperation(party, states)) return rejection('party_busy');
+    const precheckReason = addon.botAiPlanPartyTakeoverEvalPrechecks(
+        toPrecheckInput(playerSession, party, states, Companion.membersForLeader(playerSession).length)
+    );
+    if (precheckReason) return rejection(precheckReason);
 
+    const ids = (party?.memberIds || []).map(Number);
     const clanmate = sameClanParty(playerSession, ids);
     if (!clanmate) {
-        const playerLevel = Number(actor.fetchLevel?.() || 1);
+        const playerLevel = Number(playerSession.actor.fetchLevel?.() || 1);
         const levels = [...states.map((state) => Number(state.level || 1)), playerLevel];
         if (PartyRewardMath.validMemberIndexes(levels).length !== levels.length) {
             return rejection('level_mismatch', { levels });
         }
-
         const InteractionMemory = invoke('GameServer/Social/InteractionMemoryRuntime');
         const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
         const BotAvailability = invoke('GameServer/Bot/AI/BotAvailability');
@@ -155,8 +141,7 @@ async function perform(playerSession, target, source) {
 
     if (party.status === 'active') {
         const activation = await invoke('GameServer/Bot/Population/HotPartyLifecycle').activate(
-            partyId,
-            'player_party_takeover',
+            partyId, 'player_party_takeover',
             { playerLoc: playerLocation(playerSession), forceNearPlayer: true, raidFanout: false }
         );
         if (!activation?.ok) return rejection('activation_failed', { detail: activation?.reason || null });
@@ -170,16 +155,11 @@ async function perform(playerSession, target, source) {
     if (party.status !== 'hot') return rejection('party_changed');
 
     const sessions = sessionsForParty(party);
-    const runtimeValidation = Companion.canAttachRoster(playerSession, sessions, {
-        expectedBackgroundPartyId: partyId
-    });
+    const runtimeValidation = Companion.canAttachRoster(playerSession, sessions, { expectedBackgroundPartyId: partyId });
     if (!runtimeValidation.ok) return rejection(runtimeValidation.reason);
 
     const persisted = await invoke('Database').takeOverBackgroundParty({
-        partyId,
-        expectedPartyRevision: party.revision,
-        playerId: actorId(playerSession),
-        source,
+        partyId, expectedPartyRevision: party.revision, playerId: actorId(playerSession), source,
         members: states.map((state) => ({
             characterId: state.characterId,
             expectedRevision: Number(state.simulation?.revision || 0),
@@ -202,18 +182,17 @@ async function perform(playerSession, target, source) {
 
     const Social = invoke('GameServer/Bot/AI/BotSocialMemory');
     sessions.forEach((session) => Social.recordEvent(playerSession, session, 'party_formed', source));
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotParty :: player %s took over party %s members=%d source=%s',
-        playerSession.actor.fetchName?.() || actorId(playerSession), partyId, sessions.length, source);
+    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) {
+        console.info('BotParty :: player %s took over party %s members=%d source=%s',
+            playerSession.actor.fetchName?.() || actorId(playerSession), partyId, sessions.length, source);
+    }
     return {
-        ok: true,
-        applied: true,
+        ok: true, applied: true,
         reason: policy.clanmate ? 'same_clan_party_taken_over' : 'party_taken_over',
         reply: policy.clanmate
             ? botText("Of course. Clan comes first—you are leading now.")
             : botText("All right. You are leading now; let us keep moving."),
-        partyId: acceptedParty.partyId,
-        count: sessions.length,
-        clanmate: policy.clanmate
+        partyId: acceptedParty.partyId, count: sessions.length, clanmate: policy.clanmate
     };
 }
 
@@ -227,20 +206,22 @@ function request({ playerSession, target, source = 'player_request' } = {}) {
             return rejection('persistence_failed');
         });
     pending.set(partyId, run);
-    return run.finally(() => {
-        if (pending.get(partyId) === run) pending.delete(partyId);
-    });
+    return run.finally(() => { if (pending.get(partyId) === run) pending.delete(partyId); });
 }
 
 function restorationTarget(playerSession, companionSessions = []) {
     const playerId = actorId(playerSession);
-    if (!playerId || companionSessions.length < 2) return null;
-    const records = companionSessions.map((session) => session?.coldLifeState?.stats?.playerPartyTakeover);
-    const partyId = String(records[0]?.partyId || '');
-    if (!partyId || records.some((record) => (
-        String(record?.partyId || '') !== partyId || Number(record?.playerId || 0) !== playerId
-    ))) return null;
-    return { partyId, playerId };
+    const partyId = addon.botAiPlanPartyTakeoverRestorationTarget(
+        playerId,
+        companionSessions.map((session) => {
+            const rec = session?.coldLifeState?.stats?.playerPartyTakeover;
+            return {
+                partyId: rec?.partyId != null ? String(rec.partyId) : undefined,
+                playerId: rec?.playerId != null ? Number(rec.playerId) : undefined
+            };
+        })
+    );
+    return partyId ? { partyId, playerId } : null;
 }
 
 async function restoreAutonomousParty({ partyId, playerId, companionSessions = [], source = 'player_party_released' } = {}) {
@@ -260,8 +241,7 @@ async function restoreAutonomousParty({ partyId, playerId, companionSessions = [
     const statesById = new Map(states.map((state) => [Number(state.characterId), state]));
     const changedSessions = [];
     companionSessions.forEach((session) => {
-        const id = actorId(session);
-        const state = statesById.get(id);
+        const state = statesById.get(actorId(session));
         if (!state) return;
         session.coldLifeState = state;
         session.hotBackgroundPartyId = state.phase === 'hot' ? party.partyId : null;
@@ -274,22 +254,14 @@ async function restoreAutonomousParty({ partyId, playerId, companionSessions = [
     refreshPartyMemberships(changedSessions, invoke);
     changedSessions.forEach((session) => {
         const state = statesById.get(actorId(session));
-        if (state.phase === 'hot' && session.actor) {
-            invoke('GameServer/Bot/BotAI').wakeup(session, { urgent: true });
-        }
+        if (state.phase === 'hot' && session.actor) invoke('GameServer/Bot/BotAI').wakeup(session, { urgent: true });
     });
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotParty :: restored autonomous party %s members=%d source=%s',
-        party.partyId, party.memberIds.length, source);
+    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) {
+        console.info('BotParty :: restored autonomous party %s members=%d source=%s', party.partyId, party.memberIds.length, source);
+    }
     return { ok: true, reason: 'autonomous_party_restored', party, states };
 }
 
 module.exports = {
-    request,
-    evaluate,
-    isJoinRequest,
-    partyIdFor,
-    activeCompetition,
-    restorationTarget,
-    restoreAutonomousParty,
-    pending
+    request, evaluate, isJoinRequest, partyIdFor, activeCompetition, restorationTarget, restoreAutonomousParty, pending
 };
