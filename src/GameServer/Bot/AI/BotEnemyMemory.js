@@ -1,28 +1,15 @@
-const LIMIT = 3;
-const ATTACK_WINDOW_MS = 60000;
-const KILL_WEIGHT = 10;
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiCombatEnemyMemoryScore', 'botAiCombatEnemyMemoryNormalize', 'botAiCombatEnemyMemoryRecord'
+])();
+const LIMIT = 3, ATTACK_WINDOW_MS = 60000, KILL_WEIGHT = 10;
 
-function score(entry) {
-    // Repeated swings cannot outweigh a death or inflate the counters forever.
-    return entry.kills * KILL_WEIGHT + Math.min(3, entry.attacks);
-}
-
-function normalize(entries) {
-    const unique = new Map();
-    for (const raw of Array.isArray(entries) ? entries : []) {
-        const id = Number(raw?.id);
-        if (!Number.isSafeInteger(id) || id <= 0) continue;
-        const entry = {
-            id, name: String(raw.name || '').replace(/[\x00-\x1f]/g, '').slice(0, 24),
-            kills: Math.min(1000, Math.max(0, Math.floor(Number(raw.kills) || 0))),
-            attacks: Math.min(3, Math.max(0, Math.floor(Number(raw.attacks) || 0))),
-            lastAttackAt: Math.max(0, Number(raw.lastAttackAt) || 0),
-            lastSeenAt: Math.max(0, Number(raw.lastSeenAt) || 0)
-        };
-        if (entry.kills || entry.attacks) unique.set(id, entry);
-    }
-    return [...unique.values()].sort((a, b) => score(b) - score(a) || b.lastSeenAt - a.lastSeenAt || a.id - b.id).slice(0, LIMIT);
-}
+const score = (entry) => addon.botAiCombatEnemyMemoryScore(Number(entry?.kills) || 0, Number(entry?.attacks) || 0);
+const pack = (entries) => (Array.isArray(entries) ? entries : []).map((raw) => ({
+    id: raw?.id == null ? NaN : Number(raw.id), name: String(raw?.name || ''),
+    kills: Number(raw?.kills) || 0, attacks: Number(raw?.attacks) || 0,
+    lastAttackAt: Number(raw?.lastAttackAt) || 0, lastSeenAt: Number(raw?.lastSeenAt) || 0
+}));
+const normalize = (entries) => addon.botAiCombatEnemyMemoryNormalize(pack(entries));
 
 function entries(session) {
     if (!session) return [];
@@ -42,26 +29,11 @@ function record(victim, attacker, killed = false, now = Date.now()) {
     if (!id) return false;
     const known = entries(session);
     invoke('GameServer/Social/PvpInteractionMemory').record(session, id, killed, now, known, attacker);
-    const entry = known.find(enemy => enemy.id === id) || { id, kills: 0, attacks: 0, lastAttackAt: 0 };
-    if (!killed && entry.attacks && now - entry.lastAttackAt < ATTACK_WINDOW_MS) return false;
-    const updated = { ...entry, name: attacker.fetchName?.() || entry.name || '', lastSeenAt: now };
-    if (killed) updated.kills++;
-    else { updated.attacks++; updated.lastAttackAt = now; }
-    session.pvpEnemyMemory = normalize([...known.filter(enemy => enemy.id !== id), updated]);
-    // Preserve the two strongest remembered enemies and admit the latest
-    // killer. Otherwise a discarded newcomer starts at one death forever.
-    if (killed && !session.pvpEnemyMemory.some(enemy => enemy.id === id)) {
-        session.pvpEnemyMemory = normalize([...normalize(known).slice(0, LIMIT - 1), updated]);
-    }
-    if (JSON.stringify(session.pvpEnemyMemory) === JSON.stringify(known)) return false;
-    // One compact write per accepted incident/death, never per damage tick.
-    // The existing lifecycle write queue also orders this against cooldown.
+    const next = addon.botAiCombatEnemyMemoryRecord(pack(known), id, String(attacker.fetchName?.() || ''), Boolean(killed), Number(now));
+    if (!next) return false;
+    session.pvpEnemyMemory = next;
     invoke('GameServer/Bot/Population/BotLifeState').rememberEnemies(session);
     return true;
 }
 
-function snapshot(session) {
-    return normalize(entries(session));
-}
-
-module.exports = { record, entries, snapshot, normalize, score, LIMIT, ATTACK_WINDOW_MS, KILL_WEIGHT };
+module.exports = { record, entries, snapshot: (session) => normalize(entries(session)), normalize, score, LIMIT, ATTACK_WINDOW_MS, KILL_WEIGHT };

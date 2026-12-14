@@ -1,117 +1,60 @@
-const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
-const BuffCatalog = invoke('GameServer/Effects/BuffCatalog');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botAiCombatSkillIsHeal', 'botAiCombatSkillSelectHealIndex', 'botAiCombatSkillSelectManaRechargeIndex',
+    'botAiCombatSkillNormalizeBuffKey', 'botAiCombatSkillSupportBuffs'
+])();
+const C4SkillRules = invoke('GameServer/Skills/C4SkillRules'), BuffCatalog = invoke('GameServer/Effects/BuffCatalog');
 
-const FRIENDLY_HEAL_TYPES = new Set([
-    C4SkillRules.HEAL,
-    C4SkillRules.HEAL_PERCENT,
-    C4SkillRules.HEAL_STATIC,
-    C4SkillRules.HEAL_HOT,
-    C4SkillRules.HOT,
-    C4SkillRules.HEAL_CLEANSE
-]);
-const FRIENDLY_MANA_TYPES = new Set([
-    C4SkillRules.MANA_RECHARGE,
-    C4SkillRules.MANA_HEAL
-]);
-
-function activeSkills(actor) {
-    return (actor?.skillset?.skills || []).filter((skill) => skill && !skill.fetchPassive?.());
-}
-
-function learnedSkill(actor, selfId) {
-    return actor?.skillset?.fetchSkill?.(selfId) || null;
-}
-
-function isHealSkill(skill) {
-    return FRIENDLY_HEAL_TYPES.has(skill?.fetchSkillType?.())
-        && ['friendly', 'party', 'ally'].includes(skill.fetchTargetKind?.());
-}
-
-function healSkills(actor) {
-    return activeSkills(actor).filter(isHealSkill);
-}
-
-function healName(skill) {
-    return String(skill?.fetchName?.() || skill?.model?.name || '').toLowerCase();
-}
+const activeSkills = (actor) => (actor?.skillset?.skills || []).filter((skill) => skill && !skill.fetchPassive?.());
+const learnedSkill = (actor, selfId) => actor?.skillset?.fetchSkill?.(selfId) || null;
+const isHealSkill = (skill) => addon.botAiCombatSkillIsHeal(String(skill?.fetchSkillType?.() || ''), String(skill?.fetchTargetKind?.() || ''));
+const healSkills = (actor) => activeSkills(actor).filter(isHealSkill);
 
 function selectHealSkill(actor, { emergency = false, group = false, target = null, fallbackGroup = false, readyOnly = false } = {}) {
+    const Intent = readyOnly || target ? invoke('GameServer/Bot/AI/BotSkillIntent') : null;
     const usable = healSkills(actor).filter((skill) => {
-        if (readyOnly && !invoke('GameServer/Bot/AI/BotSkillIntent').usable(actor, skill)) return false;
+        if (readyOnly && !Intent.usable(actor, skill)) return false;
         if (!target) return true;
         const semantic = skill.fetchSemantic?.() || {};
-        if (semantic.hot && invoke('GameServer/Bot/AI/BotSkillIntent').equivalentActive(target, skill, { emergency })) return false;
+        if (semantic.hot && Intent.equivalentActive(target, skill, { emergency })) return false;
         if (skill.fetchTargetKind?.() !== 'ally' || target === actor) return true;
-        // Paagrio healing reaches clan/alliance members, rather than every
-        // party member. Match the native ally fanout before choosing it.
-        const clanId = Number(actor.fetchClanId?.()) || 0;
-        const PledgeHelpers = invoke('GameServer/Network/Response/PledgeHelpers');
-        const allyId = PledgeHelpers.allyId(actor);
-        return (clanId > 0 && Number(target.fetchClanId?.()) === clanId)
-            || (allyId > 0 && PledgeHelpers.allyId(target) === allyId);
+        const clanId = Number(actor.fetchClanId?.()) || 0, PledgeHelpers = invoke('GameServer/Network/Response/PledgeHelpers'), allyId = PledgeHelpers.allyId(actor);
+        return (clanId > 0 && Number(target.fetchClanId?.()) === clanId) || (allyId > 0 && PledgeHelpers.allyId(target) === allyId);
     });
-    const single = usable.filter((skill) => skill.fetchTargetKind?.() === 'friendly');
-    const area = usable.filter((skill) => ['party', 'ally'].includes(skill.fetchTargetKind?.()));
-    const pool = group ? area : single.length ? single : fallbackGroup ? area : [];
-    if (pool.length === 0) return null;
-    // A heal over time ranks by its heal per tick, as PartyHealPolicy.score
-    // reads it (its power column is 1).
-    const power = (skill) => {
-        const semantic = skill.fetchSemantic?.() || {};
-        return semantic.skillType === C4SkillRules.HOT ? Number(semantic.hot?.heal || 0) : Number(skill.fetchPower?.() || 0);
-    };
-    return pool.sort((a, b) => {
-        const aBattle = /battle heal/.test(healName(a)) ? 1 : 0;
-        const bBattle = /battle heal/.test(healName(b)) ? 1 : 0;
-        const urgency = emergency ? bBattle - aBattle : aBattle - bBattle;
-        return urgency ||
-            power(b) - power(a) ||
-            Number(a.fetchConsumedMp?.() || 0) - Number(b.fetchConsumedMp?.() || 0);
-    })[0] || null;
-}
-
-function healSkill(actor) {
-    return selectHealSkill(actor);
-}
-
-function buffSkill(actor, buffType) {
-    const requested = String(buffType || '').trim().toLowerCase().replace(/\s+/g, '_');
-    const buff = BuffCatalog.byTypeOrKey(requested);
-    const direct = buff ? learnedSkill(actor, buff.id) : null;
-    if (direct) return direct;
-    return supportBuffs(actor).find((entry) => entry.type === requested || entry.key === requested || entry.name.toLowerCase() === String(buffType || '').trim().toLowerCase())?.skill || null;
+    if (!usable.length) return null;
+    const candidates = usable.map((skill) => {
+        const s = skill.fetchSemantic?.() || {};
+        return { targetKind: String(skill.fetchTargetKind?.() || ''), isBattleHeal: /battle heal/.test(String(skill?.fetchName?.() || skill?.model?.name || '').toLowerCase()),
+            power: s.skillType === C4SkillRules.HOT ? Number(s.hot?.heal || 0) : Number(skill.fetchPower?.() || 0), consumedMp: Number(skill.fetchConsumedMp?.() || 0) };
+    });
+    const idx = addon.botAiCombatSkillSelectHealIndex(candidates, Boolean(group), Boolean(fallbackGroup), Boolean(emergency));
+    return idx == null ? null : usable[idx];
 }
 
 function supportBuffs(actor) {
-    return activeSkills(actor)
-        .map((skill) => ({ skill, semantic: skill.fetchSemantic?.() || {} }))
-        .filter(({ skill, semantic }) => semantic.effectType === 'buff' && ['friendly', 'ally', 'party'].includes(semantic.target || skill.fetchTargetKind?.()))
-        .map(({ skill, semantic }) => ({
-            type: String(semantic.effect || '').toLowerCase(),
-            key: String(semantic.effect || '').toLowerCase(),
-            name: skill.model?.name || semantic.effect || `Skill ${skill.fetchSelfId?.()}`,
-            skill
-        }))
-        .filter((entry) => entry.type);
+    const skills = activeSkills(actor);
+    const cands = skills.map((skill) => {
+        const s = skill.fetchSemantic?.() || {};
+        return { effectType: String(s.effectType || ''), targetKind: String(s.target || skill.fetchTargetKind?.() || ''),
+            effect: String(s.effect || ''), name: String(skill.model?.name || ''), selfId: Number(skill.fetchSelfId?.() || 0) };
+    });
+    return addon.botAiCombatSkillSupportBuffs(cands).map((e) => ({ type: e.buffType, key: e.buffType, name: e.name, skill: skills[e.index] }));
+}
+
+function buffSkill(actor, buffType) {
+    const requested = addon.botAiCombatSkillNormalizeBuffKey(String(buffType || ''));
+    const buff = BuffCatalog.byTypeOrKey(requested), direct = buff ? learnedSkill(actor, buff.id) : null;
+    if (direct) return direct;
+    const rawLower = String(buffType || '').trim().toLowerCase();
+    return supportBuffs(actor).find((e) => e.type === requested || e.key === requested || e.name.toLowerCase() === rawLower)?.skill || null;
 }
 
 function manaRechargeSkill(actor) {
-    return activeSkills(actor)
-        .filter((skill) => FRIENDLY_MANA_TYPES.has(skill.fetchSkillType?.()))
-        .filter((skill) => ['friendly', 'party'].includes(skill.fetchTargetKind?.()))
-        .filter((skill) => actor.canUseSkill?.(skill) !== false)
-        .filter((skill) => Number(actor.fetchMp?.() || 0) >= Number(skill.fetchConsumedMp?.() || 0))
-        .sort((a, b) => Number(b.fetchPower?.() || 0) - Number(a.fetchPower?.() || 0))[0] || null;
+    const skills = activeSkills(actor), candidates = skills.map((skill) => ({
+        skillType: String(skill.fetchSkillType?.() || ''), targetKind: String(skill.fetchTargetKind?.() || ''),
+        canUse: actor.canUseSkill?.(skill) !== false, consumedMp: Number(skill.fetchConsumedMp?.() || 0), power: Number(skill.fetchPower?.() || 0)
+    }));
+    const idx = addon.botAiCombatSkillSelectManaRechargeIndex(candidates, Number(actor.fetchMp?.() || 0));
+    return idx == null ? null : skills[idx];
 }
 
-module.exports = {
-    aggressionSkill: (actor) => learnedSkill(actor, 28),
-    buffSkill,
-    supportBuffs,
-    isHealSkill,
-    healSkills,
-    selectHealSkill,
-    healSkill,
-    manaRechargeSkill,
-    learnedSkill
-};
+module.exports = { aggressionSkill: (actor) => learnedSkill(actor, 28), buffSkill, supportBuffs, isHealSkill, healSkills, selectHealSkill, healSkill: (actor) => selectHealSkill(actor), manaRechargeSkill, learnedSkill };

@@ -1,58 +1,25 @@
-// Only unsolicited local chatter uses this budget. Player replies and combat
-// coordination have their own delivery rules and must never be dropped here.
-const AREA_INTERVAL_MS = 45000;
-const SPEAKER_INTERVAL_MS = 120000;
-const TOPIC_INTERVAL_MS = 300000;
-const AUDIBLE_DISTANCE = 2000;
-const MAX_HISTORY = 256;
-const recent = [];
-
-function location(session) {
-    const actor = session?.actor;
-    const x = Number(actor?.fetchLocX?.());
-    const y = Number(actor?.fetchLocY?.());
-    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+const addon = require('../../../NativeAddon').createRequiredLoader(['botAiDialogueBudgetCreate'])();
+const engine = addon.botAiDialogueBudgetCreate();
+const AREA_INTERVAL_MS = 45000, SPEAKER_INTERVAL_MS = 120000, TOPIC_INTERVAL_MS = 300000;
+const objIds = new WeakMap();
+let nextObjId = 1;
+function speakerKey(v) {
+    if (typeof v === 'number') return `n:${v}`;
+    if (typeof v === 'string') return `s:${v}`;
+    if (!v || typeof v !== 'object') return `x:${String(v)}`;
+    const id = v.actor?.fetchId?.();
+    if (id) return typeof id === 'number' ? `n:${id}` : `s:${id}`;
+    return objIds.get(v) || (objIds.set(v, `o:${nextObjId}`), `o:${nextObjId++}`);
 }
-
-function canSend(session, key, now = Date.now()) {
-    if (!session?.actor) return false;
-    while (recent.length && now - recent[0].at >= TOPIC_INTERVAL_MS) recent.shift();
-    const point = location(session);
-    return !recent.some((entry) => {
-        const sameSpeaker = entry.id === (session.actor.fetchId?.() || session);
-        const nearby = point && entry.point &&
-            Math.hypot(point.x - entry.point.x, point.y - entry.point.y) < AUDIBLE_DISTANCE;
-        const age = now - entry.at;
-        return (sameSpeaker && age < SPEAKER_INTERVAL_MS) ||
-            (nearby && now < entry.quietUntil) ||
-            ((sameSpeaker || nearby) && key !== 'conversation' && entry.key === key && age < TOPIC_INTERVAL_MS);
-    });
+function coords(session) {
+    const x = Number(session?.actor?.fetchLocX?.()), y = Number(session?.actor?.fetchLocY?.());
+    return Number.isFinite(x) && Number.isFinite(y) ? [true, x, y] : [false, 0, 0];
 }
-
-function record(session, key, now = Date.now(), reply = false) {
-    const point = location(session);
-    let quietUntil = now + AREA_INTERVAL_MS;
-    if (reply && point) {
-        for (const entry of recent) {
-            if (entry.point && Math.hypot(point.x - entry.point.x, point.y - entry.point.y) < AUDIBLE_DISTANCE) {
-                quietUntil = Math.max(quietUntil, entry.quietUntil + AREA_INTERVAL_MS);
-            }
-        }
-    }
-    recent.push({ id: session.actor.fetchId?.() || session, point, key, at: now, quietUntil });
-    if (recent.length > MAX_HISTORY) recent.shift();
-}
-
-function canReply(session, now = Date.now()) {
-    const id = typeof session === 'number' ? session : session?.actor?.fetchId?.() || session;
-    return !recent.some(entry => entry.id === id && now - entry.at < SPEAKER_INTERVAL_MS);
-}
-
-function recordSpeaker(id, now = Date.now()) {
-    // A global line occupies this speaker, but must not silence the town
-    // where its hot actor happens to be standing.
-    recent.push({ id, point: null, key: 'global', at: now, quietUntil: now });
-    if (recent.length > MAX_HISTORY) recent.shift();
-}
-
-module.exports = { canSend, canReply, record, recordSpeaker, reset() { recent.length = 0; }, AREA_INTERVAL_MS, SPEAKER_INTERVAL_MS, TOPIC_INTERVAL_MS };
+module.exports = {
+    AREA_INTERVAL_MS, SPEAKER_INTERVAL_MS, TOPIC_INTERVAL_MS,
+    canSend: (s, key, now = Date.now()) => s?.actor ? engine.canSend(speakerKey(s), ...coords(s), String(key), Number(now)) : false,
+    record: (s, key, now = Date.now(), reply = false) => engine.record(speakerKey(s), ...coords(s), String(key), Number(now), !!reply),
+    canReply: (s, now = Date.now()) => engine.canReply(speakerKey(s), Number(now)),
+    recordSpeaker: (id, now = Date.now()) => engine.recordSpeaker(speakerKey(id), Number(now)),
+    reset: () => engine.reset()
+};
