@@ -545,6 +545,12 @@ pub enum FindPathOutcome {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum NearbyPostsOutcome {
+    Found(Vec<(f64, f64, f64)>),
+    NeedRegion(i32, i32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum StepFindPathOutcome {
     Yielded,
     SessionInvalidated,
@@ -2193,6 +2199,108 @@ impl GeodataWorld {
             }
         }
     }
+
+    /// Coarse-grained BFS siege field-post flood-fill directly over `GeodataWorld` cells
+    /// and dynamic siege barriers (exact mirror of `BotSiegeMovement.nearbyFieldPosts`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_nearby_field_posts(
+        &self,
+        center_x: f64,
+        center_y: f64,
+        center_z: f64,
+        step: f64,
+        max_radius: f64,
+        areas: &[l2_spatial_core::ZoneArea],
+        barriers: DynamicBarriers<'_>,
+        max_visited: usize,
+    ) -> NearbyPostsOutcome {
+        if !center_x.is_finite()
+            || !center_y.is_finite()
+            || !center_z.is_finite()
+            || !step.is_finite()
+            || step <= 0.0
+            || !max_radius.is_finite()
+            || max_radius < 0.0
+            || areas.is_empty()
+            || max_visited == 0
+        {
+            return NearbyPostsOutcome::Found(Vec::new());
+        }
+
+        #[inline]
+        fn norm_bits(v: f64) -> u64 {
+            if v == 0.0 {
+                0.0f64.to_bits()
+            } else {
+                v.to_bits()
+            }
+        }
+
+        let mut posts: Vec<(f64, f64, f64)> = Vec::with_capacity(64);
+        posts.push((center_x, center_y, center_z));
+        let mut seen: std::collections::HashSet<(u64, u64)> = std::collections::HashSet::with_capacity(128);
+        seen.insert((norm_bits(center_x), norm_bits(center_y)));
+        let mut yielded: Vec<(f64, f64, f64)> = Vec::new();
+        let mut memo = (u64::MAX, usize::MAX);
+        let mut slot_buf = CellSlot::new();
+        let cap = max_visited.min(16_384);
+        let dirs = [(step, 0.0), (-step, 0.0), (0.0, step), (0.0, -step)];
+
+        let mut idx = 0usize;
+        while idx < posts.len() && posts.len() < cap {
+            let (fx, fy, fz) = posts[idx];
+            idx += 1;
+            for (dx, dy) in dirs {
+                let lx = fx + dx;
+                let ly = fy + dy;
+                if !lx.is_finite() || !ly.is_finite() {
+                    continue;
+                }
+                let key = (norm_bits(lx), norm_bits(ly));
+                if seen.contains(&key) || (lx - center_x).hypot(ly - center_y) > max_radius {
+                    continue;
+                }
+                let (lz, nswe) = match self.get_cell_data_f64(
+                    js_to_i32(lx),
+                    js_to_i32(ly),
+                    fz,
+                    &mut memo,
+                    &mut slot_buf,
+                ) {
+                    Ok(cell) => cell,
+                    Err((rx, ry)) => return NearbyPostsOutcome::NeedRegion(rx, ry),
+                };
+                if nswe == 0
+                    || (lz - fz).abs() > 64.0
+                    || (lz - center_z).abs() > 192.0
+                    || !l2_spatial_core::contains_zone(areas, lx, ly, lz)
+                {
+                    continue;
+                }
+                match self.walk_straight_with(fx, fy, fz, lx, ly, lz, barriers, false, false, &mut slot_buf) {
+                    WalkStraightOutcome::NeedRegion(rx, ry) => return NearbyPostsOutcome::NeedRegion(rx, ry),
+                    WalkStraightOutcome::Result { reached, .. } if !reached => continue,
+                    WalkStraightOutcome::Result { .. } => {}
+                }
+                match self.walk_straight_with(lx, ly, lz, fx, fy, fz, barriers, false, false, &mut slot_buf) {
+                    WalkStraightOutcome::NeedRegion(rx, ry) => return NearbyPostsOutcome::NeedRegion(rx, ry),
+                    WalkStraightOutcome::Result { reached, .. } if !reached => continue,
+                    WalkStraightOutcome::Result { .. } => {}
+                }
+                seen.insert(key);
+                posts.push((lx, ly, lz));
+                if step >= 48.0
+                    || (((lx - center_x) % 48.0) == 0.0 && ((ly - center_y) % 48.0) == 0.0)
+                {
+                    yielded.push((lx, ly, lz));
+                }
+                if posts.len() >= cap {
+                    break;
+                }
+            }
+        }
+        NearbyPostsOutcome::Found(yielded)
+    }
 }
 
 #[cfg(test)]
@@ -2464,5 +2572,37 @@ mod tests {
         assert!(world.nodes.capacity() <= 131_072);
         assert!(world.open.capacity() <= 131_072);
         assert!(world.best_costs.capacity() <= 131_072);
+    }
+
+    #[test]
+    fn find_nearby_field_posts_respects_bounds_and_need_region() {
+        let mut world = GeodataWorld::new();
+        let empty_b = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let zone = l2_spatial_core::ZoneArea {
+            min_x: 700.0,
+            min_y: 700.0,
+            min_z: -500.0,
+            max_x: 1300.0,
+            max_y: 1300.0,
+            max_z: 500.0,
+            points: Vec::new(),
+        };
+        // Unloaded region must signal NeedRegion(20, 18) for (1000, 1000).
+        match world.find_nearby_field_posts(1000.0, 1000.0, 100.0, 56.0, 200.0, std::slice::from_ref(&zone), empty_b, 4096) {
+            NearbyPostsOutcome::NeedRegion(rx, ry) => assert_eq!((rx, ry), (20, 18)),
+            other => panic!("expected NeedRegion, got {other:?}"),
+        }
+        let (idx, bytes) = flat_region(100);
+        world.register_region(20, 18, idx, bytes).unwrap();
+        match world.find_nearby_field_posts(1000.0, 1000.0, 100.0, 56.0, 200.0, std::slice::from_ref(&zone), empty_b, 4096) {
+            NearbyPostsOutcome::Found(posts) => {
+                assert!(!posts.is_empty(), "flat zone must yield reachable field posts");
+                assert!(posts.iter().all(|&(x, y, z)| zone.contains(x, y, z) && (x - 1000.0).hypot(y - 1000.0) <= 200.0));
+            }
+            other => panic!("expected Found, got {other:?}"),
+        }
     }
 }

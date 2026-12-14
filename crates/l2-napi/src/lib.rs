@@ -8,8 +8,8 @@
 
 use l2_geodata_core::{
     CastleBarriers, CastleDoorPlane, CellSlot, DynamicBarriers, FindPathOptions, FindPathOutcome,
-    GeodataWorld, LosOutcome, ObstacleShape, RegionData, StepFindPathOutcome, WalkStraightOutcome,
-    MAX_ASTAR_NODES_CAP, MAX_CASTLES, MAX_DOORS_PER_CASTLE, MAX_GOE_DOORS,
+    GeodataWorld, LosOutcome, NearbyPostsOutcome, ObstacleShape, RegionData, StepFindPathOutcome,
+    WalkStraightOutcome, MAX_ASTAR_NODES_CAP, MAX_CASTLES, MAX_DOORS_PER_CASTLE, MAX_GOE_DOORS,
     MAX_OBSTACLES_PER_REGION, MAX_POLYGON_POINTS, MAX_REGION_BYTES,
 };
 use std::collections::HashMap;
@@ -2336,6 +2336,99 @@ impl NativeGeodataWorld {
         }
         Ok(n as i32)
     }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn find_nearby_field_posts(
+        &mut self,
+        params_f64: Float64Array,
+        areas_f64: Float64Array,
+        garden_closed: bool,
+        siege_masks: Int32Array,
+        max_visited: u32,
+        mut out_points: Float64Array,
+        mut out_meta: Int32Array,
+    ) -> Result<i32> {
+        self.pending_path = None;
+        if params_f64.len() < 5 || out_meta.len() < 2 {
+            return Err(Error::from_reason("find_nearby_field_posts parameter buffers too small"));
+        }
+        let mut areas = Vec::new();
+        let mut cursor = 0usize;
+        while cursor < areas_f64.len() {
+            if cursor + 7 > areas_f64.len() || areas.len() >= 256 {
+                return Err(Error::from_reason("invalid zone area encoding"));
+            }
+            let min_x = areas_f64[cursor];
+            let min_y = areas_f64[cursor + 1];
+            let min_z = areas_f64[cursor + 2];
+            let max_x = areas_f64[cursor + 3];
+            let max_y = areas_f64[cursor + 4];
+            let max_z = areas_f64[cursor + 5];
+            let pt_count_f = areas_f64[cursor + 6];
+            let Some(pt_count_u64) = exact_u64(pt_count_f) else {
+                return Err(Error::from_reason("invalid zone polygon point count"));
+            };
+            if pt_count_u64 > 1024 {
+                return Err(Error::from_reason("zone polygon point count exceeds limit"));
+            }
+            let pt_count = pt_count_u64 as usize;
+            cursor += 7;
+            if cursor + pt_count * 2 > areas_f64.len() {
+                return Err(Error::from_reason("truncated zone polygon coordinates"));
+            }
+            let mut points = Vec::with_capacity(pt_count);
+            for _ in 0..pt_count {
+                points.push([areas_f64[cursor], areas_f64[cursor + 1]]);
+                cursor += 2;
+            }
+            areas.push(l2_spatial_core::ZoneArea {
+                min_x,
+                min_y,
+                min_z,
+                max_x,
+                max_y,
+                max_z,
+                points,
+            });
+        }
+        let b = DynamicBarriers {
+            garden_closed,
+            siege_masks: &siege_masks,
+        };
+        match self.inner.find_nearby_field_posts(
+            params_f64[0],
+            params_f64[1],
+            params_f64[2],
+            params_f64[3],
+            params_f64[4],
+            &areas,
+            b,
+            max_visited as usize,
+        ) {
+            NearbyPostsOutcome::Found(points) => {
+                let n = points.len();
+                out_meta[0] = n.min(i32::MAX as usize) as i32;
+                out_meta[1] = 0;
+                if out_points.len() < n * 3 {
+                    self.pending_path = Some(points);
+                    return Ok(-1);
+                }
+                for (i, (x, y, z)) in points.into_iter().enumerate() {
+                    let o = i * 3;
+                    out_points[o] = x;
+                    out_points[o + 1] = y;
+                    out_points[o + 2] = z;
+                }
+                Ok(n as i32)
+            }
+            NearbyPostsOutcome::NeedRegion(rx, ry) => {
+                out_meta[0] = rx;
+                out_meta[1] = ry;
+                Ok(-2)
+            }
+        }
+    }
 }
 
 #[napi]
@@ -2801,7 +2894,147 @@ impl NativeTimingWheel {
     }
 }
 
+// ============================================================================
+// Wave 7A: Spatial & 2.5D Siege Flow-Field Bindings (l2-spatial-core)
+// ============================================================================
+
+#[napi]
+pub struct NativeSpatialGrid {
+    inner: l2_spatial_core::SpatialGrid2D,
+}
+
+#[napi]
+impl NativeSpatialGrid {
+    #[napi(constructor)]
+    pub fn new(cell_size: f64) -> Result<Self> {
+        let inner = l2_spatial_core::SpatialGrid2D::new(cell_size)
+            .map_err(Error::from_reason)?;
+        Ok(Self { inner })
+    }
+
+    #[napi]
+    pub fn len(&self) -> u32 {
+        self.inner.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn upsert(&mut self, id: u32, x: f64, y: f64) -> bool {
+        self.inner.upsert(id, x, y)
+    }
+
+    #[napi]
+    pub fn remove(&mut self, id: u32) -> bool {
+        self.inner.remove(id)
+    }
+
+    #[napi]
+    pub fn query_radius(&self, x: f64, y: f64, radius: f64) -> Uint32Array {
+        Uint32Array::new(self.inner.query_radius(x, y, radius))
+    }
+
+    #[napi]
+    pub fn query_3x3_ids(&self, x: f64, y: f64) -> Uint32Array {
+        Uint32Array::new(self.inner.query_3x3_ids(x, y))
+    }
+}
+
+#[napi]
+pub struct NativeAdaptiveSpatialIndex {
+    inner: l2_spatial_core::AdaptiveSpatialIndex,
+    scratch: Vec<u32>,
+}
+
+#[napi]
+impl NativeAdaptiveSpatialIndex {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: l2_spatial_core::AdaptiveSpatialIndex::new(),
+            scratch: Vec::new(),
+        }
+    }
+
+    #[napi]
+    pub fn len(&self) -> u32 {
+        self.inner.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn uses_morton(&self) -> bool {
+        self.inner.uses_morton()
+    }
+
+    #[napi]
+    pub fn rebuild(&mut self, ids: Uint32Array, xs: Float64Array, ys: Float64Array) -> Result<u32> {
+        let valid = self
+            .inner
+            .rebuild(&ids, &xs, &ys)
+            .map_err(Error::from_reason)?;
+        Ok(valid.min(u32::MAX as usize) as u32)
+    }
+
+    #[napi]
+    pub fn query_radius(&mut self, x: f64, y: f64, radius: f64) -> Uint32Array {
+        self.inner.query_radius_into(x, y, radius, &mut self.scratch);
+        Uint32Array::new(self.scratch.clone())
+    }
+
+    #[napi]
+    pub fn query_nearest(&self, x: f64, y: f64, max_radius: f64) -> Option<Vec<f64>> {
+        self.inner
+            .query_nearest(x, y, max_radius)
+            .map(|(id, dist)| vec![id as f64, dist])
+    }
+}
+
+#[napi]
+pub struct NativeFlowField25D {
+    inner: l2_spatial_core::FlowField25D,
+}
+
+#[napi]
+impl NativeFlowField25D {
+    #[napi(constructor)]
+    pub fn new(width: u32, height: u32, layers: u32, nswe: Uint8Array) -> Result<Self> {
+        let inner = l2_spatial_core::FlowField25D::new(
+            width as usize,
+            height as usize,
+            layers as usize,
+            nswe.to_vec(),
+        )
+        .map_err(Error::from_reason)?;
+        Ok(Self { inner })
+    }
+
+    #[napi]
+    pub fn set_blocked(&mut self, layer: u32, x: u32, y: u32, is_blocked: bool) -> bool {
+        self.inner
+            .set_blocked(layer as usize, x as usize, y as usize, is_blocked)
+    }
+
+    #[napi]
+    pub fn recompute(&mut self, goal_layer: u32, goal_x: u32, goal_y: u32) -> Result<u32> {
+        let reachable = self
+            .inner
+            .recompute(goal_layer as usize, goal_x as usize, goal_y as usize)
+            .map_err(Error::from_reason)?;
+        Ok(reachable.min(u32::MAX as usize) as u32)
+    }
+
+    #[napi]
+    pub fn sample(&self, layer: u32, x: u32, y: u32) -> Option<Vec<i32>> {
+        self.inner
+            .sample(layer as usize, x as usize, y as usize)
+            .map(|(dx, dy, dl, dist)| vec![dx as i32, dy as i32, dl as i32, dist as i32])
+    }
+}
+
 #[napi]
 pub fn native_abi_version() -> u32 {
-    10
+    11
 }
