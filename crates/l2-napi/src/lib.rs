@@ -3376,24 +3376,28 @@ impl NativeSpotEvalEngine {
             return Err(Error::from_reason("extra_f64 must have length >= 9"));
         }
         let bot = decode_bot_spec(&bot_f64, &skills_f64, &pet_f64)?;
+        let fin_nonneg = |v: f64| if v.is_finite() && v > 0.0 { v } else { 0.0 };
+        let fin_clamp = |v: f64, lo: f64, hi: f64, fb: f64| {
+            if v.is_finite() { v.clamp(lo, hi) } else { fb }
+        };
         let sh_amount = extra_f64[4];
         let self_heal = if sh_amount.is_finite() && sh_amount > 0.0 {
             Some(l2_spot_eval_core::SelfHealSpec {
                 amount: sh_amount,
-                mp: extra_f64[5].max(0.0),
-                cast_s: extra_f64[6].max(0.0),
-                reuse_s: extra_f64[7].max(0.0),
-                hot_duration_s: extra_f64[8].max(0.0),
+                mp: fin_nonneg(extra_f64[5]),
+                cast_s: fin_nonneg(extra_f64[6]),
+                reuse_s: fin_nonneg(extra_f64[7]),
+                hot_duration_s: fin_nonneg(extra_f64[8]),
             })
         } else {
             None
         };
         let spec = l2_spot_eval_core::BotKitSpec {
             bot,
-            uptime_share: extra_f64[0],
-            run_spd: extra_f64[1],
-            hp_regen_move_per_s: extra_f64[2],
-            mp_regen_move_per_s: extra_f64[3],
+            uptime_share: fin_clamp(extra_f64[0], 0.0, 1.0, 1.0),
+            run_spd: fin_nonneg(extra_f64[1]),
+            hp_regen_move_per_s: fin_nonneg(extra_f64[2]),
+            mp_regen_move_per_s: fin_nonneg(extra_f64[3]),
             self_heal,
         };
         if !self.kits.contains_key(&kit_id) {
@@ -3426,7 +3430,11 @@ impl NativeSpotEvalEngine {
         spec.pull_size = 1;
         self.mobs.insert(
             npc_id,
-            l2_spot_eval_core::MobCatalogRecord { spec, exp, sp },
+            l2_spot_eval_core::MobCatalogRecord {
+                spec,
+                exp: if exp.is_finite() && exp > 0.0 { exp } else { 0.0 },
+                sp: if sp.is_finite() && sp > 0.0 { sp } else { 0.0 },
+            },
         );
         Ok(())
     }
@@ -3635,6 +3643,7 @@ impl NativeSpotEvalEngine {
                     spell_taken_per_kill: f[6],
                     hp_lost_per_kill: f[7],
                     mp_lost_per_kill: f[8],
+                    combat_mp_surplus_per_kill: 0.0,
                     shots_per_kill: f[9],
                     potions_per_kill: f[10],
                     exp_per_hour: f[11],
@@ -4867,5 +4876,5 @@ pub fn hot_world_assign_lod_tier(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    15
+    16
 }

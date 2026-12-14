@@ -20,7 +20,9 @@ const catalogs = { items: [], npcs: [], npcRewards: [], npcSpawns: [], newbieIte
 // and then FirstPrice's eager BackgroundResolver/ChargeLifecycle import.
 Object.assign(invoke('GameServer/DataCache'), catalogs);
 // Main's spot table rows (one SharedArrayBuffer per process).
-if (workerData?.spotTable) invoke('GameServer/Bot/AI/SpotValueTable').attachShared(workerData.spotTable);
+const SpotValueTable = invoke('GameServer/Bot/AI/SpotValueTable');
+if (workerData?.spotTable) SpotValueTable.attachShared(workerData.spotTable);
+SpotValueTable.useSpots(() => spotCatalog.rows);
 let context = {};
 let planner;
 // The admitted planning job (ClanPlanningCoordinator.withJob): its readiness
@@ -188,7 +190,10 @@ parentPort.on('message', (message) => {
             require('../Items/ItemAcquisitionCatalog').reset();
         } else if (message.type === 'spot_catalog') {
             spotCatalog.apply(message.page);
-            if (message.page.done) spotById = new Map(spotCatalog.rows.map(spot => [spot.id, spot]));
+            if (message.page.done) {
+                spotById = new Map(spotCatalog.rows.map(spot => [spot.id, spot]));
+                if (context.priceAnchor) invoke('GameServer/Bot/Economy/PriceAnchor').importSnapshot(context.priceAnchor);
+            }
         } else if (message.type === 'planning_context') {
             useContext(message.context);
         } else if (message.type === 'end_planning_job') {

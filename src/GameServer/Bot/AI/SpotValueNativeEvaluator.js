@@ -193,6 +193,7 @@ let dataSignatureItems = null;
 let dataSignatureItemsLen = -1;
 let dataSignatureSkills = null;
 let dataSignatureSkillsLen = -1;
+let lastMatchupEpoch = -1;
 
 let catalogData = null;
 const kitKeyCache = new Map();
@@ -266,10 +267,12 @@ function syncDataCache() {
     const itemsLen = items ? items.length : -1;
     const skills = DataCache.skills;
     const skillsLen = skills ? skills.length : -1;
+    const matchupEpoch = BotTargetMatchupNative.getMatchupCatalogState().epoch;
     if (npcs !== dataSignatureNpcs || npcsLen !== dataSignatureNpcsLen
         || rewards !== dataSignatureRewards || rewardsLen !== dataSignatureRewardsLen
         || items !== dataSignatureItems || itemsLen !== dataSignatureItemsLen
-        || skills !== dataSignatureSkills || skillsLen !== dataSignatureSkillsLen) {
+        || skills !== dataSignatureSkills || skillsLen !== dataSignatureSkillsLen
+        || matchupEpoch !== lastMatchupEpoch) {
         dataSignatureNpcs = npcs;
         dataSignatureNpcsLen = npcsLen;
         dataSignatureRewards = rewards;
@@ -278,6 +281,7 @@ function syncDataCache() {
         dataSignatureItemsLen = itemsLen;
         dataSignatureSkills = skills;
         dataSignatureSkillsLen = skillsLen;
+        lastMatchupEpoch = matchupEpoch;
         catalogData = null;
         clearCaches();
     }

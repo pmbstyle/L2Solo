@@ -127,6 +127,7 @@ pub struct FightEvalResult {
     pub spell_taken_per_kill: f64,
     pub hp_lost_per_kill: f64,
     pub mp_lost_per_kill: f64,
+    pub combat_mp_surplus_per_kill: f64,
     pub shots_per_kill: f64,
     pub potions_per_kill: f64,
     pub exp_per_hour: f64,
@@ -465,11 +466,8 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
     // Melee fighters that do not sit for MP cannot sustain full-bar skill dumps
     // every single short fight; start them from 0 MP so active skills fire only
     // as standing MP regen earns them over the fight.
-    let start_mp = if !bot.is_mage && !bot.sits_for_mana && !bot.is_bow {
-        0.0
-    } else {
-        max_mp
-    };
+    let starts_at_zero_mp = !bot.is_mage && !bot.sits_for_mana && !bot.is_bow;
+    let start_mp = if starts_at_zero_mp { 0.0 } else { max_mp };
     let mut bot_mp = start_mp;
     let mut elapsed_s = 0.0f64;
     let mut total_taken = 0.0f64;
@@ -654,9 +652,13 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
         }
 
         // Count mobs still alive after the strike; a killing blow ends the fight
-        // immediately with no post-death retaliation or recovery swing (BackgroundResolver.js).
+        // after accounting for the killing action's own swing/cast duration, with
+        // no post-death retaliation or recovery swing (BackgroundResolver.js).
         let living_after = mob_hps.iter().take(pull).filter(|&&hp| hp > 0.0).count();
         if living_after == 0 {
+            elapsed_s += step_dt;
+            bot_hp = (bot_hp + stand_hp_regen * step_dt).min(max_hp);
+            bot_mp = (bot_mp + stand_mp_regen * step_dt).min(max_mp);
             break;
         }
         let active_mobs = 0.5 * (living as f64 + living_after as f64);
@@ -743,6 +745,13 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
     let fight_s = elapsed_s.max(0.1);
     let hp_lost = (max_hp - bot_hp).max(0.0);
     let mp_lost = (start_mp - bot_mp).max(0.0);
+    let combat_mp_surplus = if starts_at_zero_mp {
+        bot_mp.max(0.0)
+    } else if mp_lost == 0.0 {
+        (stand_mp_regen * fight_s).min(max_mp)
+    } else {
+        0.0
+    };
     let hp_rest_s = if hp_lost > 0.0 && sit_hp_regen > 0.0 {
         hp_lost / sit_hp_regen
     } else {
@@ -795,6 +804,7 @@ pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalR
         spell_taken_per_kill: total_spell_taken / pull_f,
         hp_lost_per_kill: hp_lost / pull_f,
         mp_lost_per_kill: mp_lost / pull_f,
+        combat_mp_surplus_per_kill: combat_mp_surplus / pull_f,
         shots_per_kill: total_shots / pull_f,
         potions_per_kill: total_potions / pull_f,
         exp_per_hour: kph * finite_nonneg(mob.exp),
@@ -1143,6 +1153,9 @@ pub fn eval_spot_combat_in_process(
                 let idx = p_start + p_off;
                 let raw_size = pull_sizes[idx].clamp(1, MAX_PULL_SIZE as u32) as u16;
                 let part = pull_parts[idx];
+                if !part.is_finite() || part <= 0.0 {
+                    continue;
+                }
                 if empty_profiles {
                     e_known = true;
                     e_share += part;
@@ -1260,13 +1273,9 @@ pub fn eval_spot_combat_in_process(
                             first_cast_s + (casts - 1.0) * repeat_s
                         }
                     };
-                    // When the fight ended at full MP (e.g. a Paladin swinging without offensive casts),
-                    // standing MP regen during combat is available to pay for between-fight heals.
-                    let unused_combat_mp = if mp_lost == 0.0 {
-                        stand_mp * fight_s
-                    } else {
-                        0.0
-                    };
+                    // Actual unspent combat standing MP regen available to pay for between-fight heals
+                    // (excludes MP already spent on offensive skills during the fight).
+                    let unused_combat_mp = raw.combat_mp_surplus_per_kill;
                     let eval_split = |casts: f64| -> (f64, f64, f64, f64) {
                         let h_time = heal_time_for(casts);
                         let rem_hp = (hp_lost - casts * sh.amount).max(0.0);
@@ -1821,6 +1830,75 @@ mod tests {
             risky.survived,
             risky.hp_lost_per_kill,
             risky.deaths_per_hour
+        );
+    }
+
+    #[test]
+    fn killing_blow_counts_swing_duration_and_tracks_actual_combat_mp_surplus() {
+        // 1. One-shot kill must count its full swing/cast duration instead of collapsing to 0.1s.
+        let mut strong = fighter_bot(SHOT_PLAIN);
+        strong.normal_swing_ms = 900.0;
+        strong.attacker.p_atk = 5000.0;
+        let mut fragile = level40_mob(1);
+        fragile.max_hp = 50.0;
+        let oneshot = simulate_expected_fight(&strong, &fragile);
+        assert!(oneshot.survived);
+        assert!(
+            (oneshot.fight_s - 0.9).abs() < 1e-6,
+            "1-shot kill must record full swing duration 0.9s, got {}",
+            oneshot.fight_s
+        );
+
+        // 2. Non-mana-sitting melee fighter that spends standing MP regen on an offensive skill
+        // must only report the unspent residual MP as `combat_mp_surplus_per_kill`, never the gross regen.
+        let mut fighter = fighter_bot(SHOT_NONE);
+        fighter.normal_swing_ms = 1000.0;
+        fighter.mp_regen_stand_per_s = 2.0;
+        fighter.max_mp = 500.0;
+        fighter.sits_for_mana = false;
+        fighter.is_mage = false;
+        fighter.is_bow = false;
+        fighter.potion_heal = 0.0;
+        fighter.skills.push(SimSkill {
+            magic: false,
+            blow: false,
+            area: false,
+            undead_only: false,
+            rolls_magic_level: false,
+            vuln_idx: 0,
+            power: 200.0,
+            mp_cost: 20.0,
+            cast_ms: 1000.0,
+            reuse_ms: 1000.0,
+            skill_crit_rate: 0.0,
+            blow_land_chance: 1.0,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            drain_ratio: 0.0,
+            shots_per_cast: 0.0,
+        });
+        let mut tough_mob = level40_mob(1);
+        tough_mob.max_hp = 4500.0;
+        tough_mob.attacker.p_atk = 10.0;
+        let with_skill = simulate_expected_fight(&fighter, &tough_mob);
+        assert!(with_skill.survived);
+        let gross_regen = fighter.mp_regen_stand_per_s * with_skill.fight_s;
+        assert!(
+            with_skill.combat_mp_surplus_per_kill < gross_regen * 0.5,
+            "spent offensive MP must reduce surplus: surplus={}, gross_regen={}",
+            with_skill.combat_mp_surplus_per_kill,
+            gross_regen
+        );
+        // Without offensive skills, surplus equals full combat standing regen (capped by max_mp).
+        fighter.skills.clear();
+        let no_skill = simulate_expected_fight(&fighter, &tough_mob);
+        assert!(no_skill.survived);
+        let expected_surplus = (fighter.mp_regen_stand_per_s * no_skill.fight_s).min(fighter.max_mp);
+        assert!(
+            (no_skill.combat_mp_surplus_per_kill - expected_surplus).abs() < 1e-6,
+            "no-skill melee surplus must match combat standing regen: got {}, expected {}",
+            no_skill.combat_mp_surplus_per_kill,
+            expected_surplus
         );
     }
 }

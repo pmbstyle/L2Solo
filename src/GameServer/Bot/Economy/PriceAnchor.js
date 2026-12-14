@@ -29,12 +29,36 @@ const { GRADES, levelForGrade } = require('../AI/GearGradeRule');
 const { SHOT_GRADE } = require('./ProductionPolicy');
 const { COST_RATE } = require('./SupplierRoles');
 
-const NATIVE_EVAL_FILE = path.resolve(__dirname, '../AI/SpotValueNativeEvaluator.js');
-const SPOT_VALUE_TABLE_FILE = path.resolve(__dirname, '../AI/SpotValueTable.js');
-const BOT_GEAR_FILE = path.resolve(__dirname, '../AI/BotGear.js');
-const REWARD_CATALOG_FILE = path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json');
 const NATIVE_ADDON_FILE = path.resolve(__dirname, `../../../native/l2_napi.${process.platform}-${process.arch}.node`);
-const DISK_CACHE_PREFIX = 'l2solo-pa-v1-';
+const STATIC_SIG_FILES = Object.freeze([
+    NATIVE_ADDON_FILE,
+    path.resolve(__dirname, '../../../../data/Bots/spot-reward-npcs.json'),
+    __filename,
+    path.resolve(__dirname, './ProductionPolicy.js'),
+    path.resolve(__dirname, './SupplierRoles.js'),
+    path.resolve(__dirname, './SpotRewardExpectation.js'),
+    path.resolve(__dirname, '../AI/SpotValueNativeEvaluator.js'),
+    path.resolve(__dirname, '../AI/SpotValueTable.js'),
+    path.resolve(__dirname, '../AI/SpotEvalNative.js'),
+    path.resolve(__dirname, '../AI/BotGear.js'),
+    path.resolve(__dirname, '../AI/BotRoles.js'),
+    path.resolve(__dirname, '../AI/BotTargetMatchup.js'),
+    path.resolve(__dirname, '../AI/BotTargetMatchupNative.js'),
+    path.resolve(__dirname, '../AI/GearGradeRule.js'),
+    path.resolve(__dirname, '../AI/HuntCycle.js'),
+    path.resolve(__dirname, '../AI/PartyBuffLoadout.js'),
+    path.resolve(__dirname, '../AI/RestPolicy.js'),
+    path.resolve(__dirname, '../AI/HealingPotionStock.js'),
+    path.resolve(__dirname, '../AI/SoloSelfHeal.js'),
+    path.resolve(__dirname, '../Population/ColdCombatProfile.js'),
+    path.resolve(__dirname, '../Population/ColdRest.js'),
+    path.resolve(__dirname, '../../Inventory/ShotStock.js'),
+    path.resolve(__dirname, '../../Items/NpcSellRules.js'),
+    path.resolve(__dirname, '../../Items/C4ArmorSets.js'),
+    path.resolve(__dirname, '../../Items/ItemAcquisitionCatalog.js'),
+    path.resolve(__dirname, '../../ProgressionRates.js')
+]);
+const DISK_CACHE_PREFIX = 'l2solo-pa-v2-';
 
 const SHOT_SHARE = 0.10, KIT_HOURS = 2;
 // The grade whose hunt pays for a gear grade.
@@ -81,9 +105,32 @@ function fileSig(filePath) {
 let cachedFileSig = null;
 function staticFilesSig() {
     if (cachedFileSig === null) {
-        cachedFileSig = `${NativeAddon.EXPECTED_ABI}|${fileSig(NATIVE_ADDON_FILE)}|${fileSig(REWARD_CATALOG_FILE)}|${fileSig(NATIVE_EVAL_FILE)}|${fileSig(SPOT_VALUE_TABLE_FILE)}|${fileSig(BOT_GEAR_FILE)}|${fileSig(__filename)}`;
+        const parts = [String(NativeAddon.EXPECTED_ABI)];
+        for (let i = 0; i < STATIC_SIG_FILES.length; i++) parts.push(fileSig(STATIC_SIG_FILES[i]));
+        cachedFileSig = parts.join('|');
     }
     return cachedFileSig;
+}
+
+function hashRewardGroups(hash, groups) {
+    if (!Array.isArray(groups)) return fnvMix(hash, 0);
+    hash = fnvMix(hash, groups.length);
+    for (let g = 0; g < groups.length; g++) {
+        const grp = groups[g];
+        hash = fnvMix(hash, grp?.overall ?? grp?.chance);
+        const items = Array.isArray(grp?.items) ? grp.items : null;
+        hash = fnvMix(hash, items ? items.length : 0);
+        if (items) {
+            for (let k = 0; k < items.length; k++) {
+                const it = items[k];
+                hash = fnvMix(hash, it?.selfId);
+                hash = fnvMix(hash, it?.min);
+                hash = fnvMix(hash, it?.max);
+                hash = fnvMix(hash, it?.chance);
+            }
+        }
+    }
+    return hash;
 }
 
 function computeInputFingerprint(Table) {
@@ -105,13 +152,22 @@ function computeInputFingerprint(Table) {
             const it = items[i];
             if (!it) continue;
             hItems = fnvMix(hItems, it.selfId);
+            hItems = fnvStr(hItems, it.template?.kind);
             hItems = fnvMix(hItems, it.template?.price);
+            hItems = fnvMix(hItems, it.template?.mass);
             hItems = fnvMix(hItems, it.stats?.pAtk);
             hItems = fnvMix(hItems, it.stats?.mAtk);
             hItems = fnvMix(hItems, it.stats?.pDef);
             hItems = fnvMix(hItems, it.stats?.mDef);
+            hItems = fnvMix(hItems, it.stats?.atkSpd);
+            hItems = fnvMix(hItems, it.stats?.crit);
+            hItems = fnvMix(hItems, it.stats?.evasion);
+            hItems = fnvMix(hItems, it.stats?.maxMp);
             hItems = fnvMix(hItems, it.etc?.slot);
             hItems = fnvStr(hItems, it.etc?.rank);
+            hItems = fnvMix(hItems, it.etc?.cristals);
+            hItems = fnvMix(hItems, it.etc?.soulshot);
+            hItems = fnvMix(hItems, it.etc?.spiritshot);
         }
 
         let hNpcs = 0x811c9dc5;
@@ -120,11 +176,14 @@ function computeInputFingerprint(Table) {
             if (!n) continue;
             hNpcs = fnvMix(hNpcs, n.selfId);
             hNpcs = fnvMix(hNpcs, n.template?.level);
+            hNpcs = fnvStr(hNpcs, n.template?.race);
             hNpcs = fnvMix(hNpcs, n.stats?.maxHp);
             hNpcs = fnvMix(hNpcs, n.stats?.pAtk);
             hNpcs = fnvMix(hNpcs, n.stats?.mAtk);
             hNpcs = fnvMix(hNpcs, n.stats?.pDef);
             hNpcs = fnvMix(hNpcs, n.stats?.mDef);
+            hNpcs = fnvMix(hNpcs, n.stats?.atkSpd);
+            hNpcs = fnvMix(hNpcs, n.stats?.runSpd);
             hNpcs = fnvMix(hNpcs, n.template?.rewardExp);
             hNpcs = fnvMix(hNpcs, n.template?.rewardSp);
         }
@@ -134,18 +193,8 @@ function computeInputFingerprint(Table) {
             const r = npcRewards[i];
             if (!r) continue;
             hRewards = fnvMix(hRewards, r.selfId);
-            const drops = r.rewards || [];
-            const spoils = r.spoils || [];
-            hRewards = fnvMix(hRewards, drops.length);
-            hRewards = fnvMix(hRewards, spoils.length);
-            for (let g = 0; g < drops.length; g++) {
-                hRewards = fnvMix(hRewards, drops[g]?.overall ?? drops[g]?.chance);
-                hRewards = fnvMix(hRewards, drops[g]?.items?.length);
-            }
-            for (let g = 0; g < spoils.length; g++) {
-                hRewards = fnvMix(hRewards, spoils[g]?.overall ?? spoils[g]?.chance);
-                hRewards = fnvMix(hRewards, spoils[g]?.items?.length);
-            }
+            hRewards = hashRewardGroups(hRewards, r.rewards);
+            hRewards = hashRewardGroups(hRewards, r.spoils);
         }
 
         let hSkills = 0x811c9dc5;
@@ -153,15 +202,77 @@ function computeInputFingerprint(Table) {
             const sk = skills[i];
             if (!sk) continue;
             hSkills = fnvMix(hSkills, sk.selfId);
-            hSkills = fnvMix(hSkills, sk.level);
-            hSkills = fnvMix(hSkills, sk.power);
-            hSkills = fnvMix(hSkills, sk.mp);
-            hSkills = fnvMix(hSkills, sk.hitTime);
-            hSkills = fnvMix(hSkills, sk.reuse);
+            hSkills = fnvMix(hSkills, sk.template?.passive ? 1 : 0);
+            hSkills = fnvMix(hSkills, sk.template?.spell ? 1 : 0);
+            hSkills = fnvMix(hSkills, sk.template?.distance);
+            hSkills = fnvMix(hSkills, sk.time?.hitTime);
+            hSkills = fnvMix(hSkills, sk.time?.reuse);
+            hSkills = fnvMix(hSkills, sk.time?.buff);
+            const levels = Array.isArray(sk.levels) ? sk.levels : null;
+            hSkills = fnvMix(hSkills, levels ? levels.length : 0);
+            if (levels) {
+                for (let j = 0; j < levels.length; j++) {
+                    const lv = levels[j];
+                    hSkills = fnvMix(hSkills, lv?.level);
+                    hSkills = fnvMix(hSkills, lv?.power);
+                    hSkills = fnvMix(hSkills, lv?.mp);
+                    hSkills = fnvMix(hSkills, lv?.hp);
+                }
+            }
         }
 
         let hExp = 0x811c9dc5;
         for (let i = 0; i < experience.length; i++) hExp = fnvMix(hExp, experience[i]);
+
+        let hSkillTree = 0x811c9dc5;
+        if (skillTree) {
+            for (let i = 0; i < skillTree.length; i++) {
+                const row = skillTree[i];
+                if (!row) continue;
+                hSkillTree = fnvMix(hSkillTree, row.classId);
+                const sList = Array.isArray(row.skills) ? row.skills : null;
+                hSkillTree = fnvMix(hSkillTree, sList ? sList.length : 0);
+                if (sList) {
+                    for (let j = 0; j < sList.length; j++) {
+                        const s = sList[j];
+                        hSkillTree = fnvMix(hSkillTree, s?.selfId);
+                        const lvs = Array.isArray(s?.levels) ? s.levels : null;
+                        hSkillTree = fnvMix(hSkillTree, lvs ? lvs.length : 0);
+                        if (lvs) {
+                            for (let k = 0; k < lvs.length; k++) {
+                                hSkillTree = fnvMix(hSkillTree, lvs[k]?.level);
+                                hSkillTree = fnvMix(hSkillTree, lvs[k]?.pLevel);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let hClasses = 0x811c9dc5;
+        if (classTemplates) {
+            for (let i = 0; i < classTemplates.length; i++) {
+                const ct = classTemplates[i];
+                if (!ct) continue;
+                hClasses = fnvMix(hClasses, ct.classId);
+                hClasses = fnvMix(hClasses, ct.base?.str);
+                hClasses = fnvMix(hClasses, ct.base?.dex);
+                hClasses = fnvMix(hClasses, ct.base?.con);
+                hClasses = fnvMix(hClasses, ct.base?.int);
+                hClasses = fnvMix(hClasses, ct.base?.wit);
+                hClasses = fnvMix(hClasses, ct.base?.men);
+                hClasses = fnvMix(hClasses, ct.stats?.pAtk);
+                hClasses = fnvMix(hClasses, ct.stats?.mAtk);
+                hClasses = fnvMix(hClasses, ct.stats?.pDef);
+                hClasses = fnvMix(hClasses, ct.stats?.mDef);
+                hClasses = fnvMix(hClasses, ct.stats?.crit);
+                hClasses = fnvMix(hClasses, ct.stats?.atkSpd);
+                hClasses = fnvMix(hClasses, ct.stats?.castSpd);
+                hClasses = fnvMix(hClasses, ct.vitals?.maxHp);
+                hClasses = fnvMix(hClasses, ct.vitals?.maxMp);
+                hClasses = fnvMix(hClasses, ct.vitals?.maxLoad);
+            }
+        }
 
         const activeSpots = typeof Table.activeSpots === 'function' ? Table.activeSpots() : [];
         let hSpots = 0x811c9dc5;
@@ -169,9 +280,12 @@ function computeInputFingerprint(Table) {
             const sp = activeSpots[i];
             if (!sp) continue;
             hSpots = fnvStr(hSpots, sp.id);
+            hSpots = fnvMix(hSpots, sp.avgLevel);
             hSpots = fnvMix(hSpots, sp.density);
             hSpots = fnvMix(hSpots, sp.spawnArea);
             hSpots = fnvMix(hSpots, sp.raidBoss ? 1 : 0);
+            hSpots = fnvMix(hSpots, sp.rewards?.adenaMin);
+            hSpots = fnvMix(hSpots, sp.rewards?.adenaMax);
             if (Array.isArray(sp.tags)) {
                 for (let t = 0; t < sp.tags.length; t++) hSpots = fnvStr(hSpots, sp.tags[t]);
             }
@@ -182,16 +296,26 @@ function computeInputFingerprint(Table) {
                 hSpots = fnvMix(hSpots, e?.selfId);
                 hSpots = fnvMix(hSpots, e?.count);
                 hSpots = fnvMix(hSpots, e?.production);
-                hSpots = fnvMix(hSpots, e?.pulls?.length || 0);
+                const pulls = Array.isArray(e?.pulls) ? e.pulls : null;
+                hSpots = fnvMix(hSpots, pulls ? pulls.length : 0);
+                if (pulls) {
+                    for (let p = 0; p < pulls.length; p++) {
+                        const row = pulls[p];
+                        const sz = Array.isArray(row) ? row[0] : row?.size;
+                        const pt = Array.isArray(row) ? row[1] : row?.part;
+                        hSpots = fnvMix(hSpots, sz);
+                        hSpots = fnvMix(hSpots, pt);
+                    }
+                }
             }
         }
 
         const hash = crypto.createHash('sha256');
-        hash.update(`pa-v1|${staticFilesSig()}`);
+        hash.update(`pa-v2|${staticFilesSig()}`);
         hash.update(`|r:${rates.exp},${rates.sp},${rates.adena},${rates.drop},${rates.spoil},${ProgressionRates.DEEP_BLUE_LEVEL_GAP}`);
         hash.update(`|i:${items.length}:${hItems}|n:${npcs.length}:${hNpcs}|rw:${npcRewards.length}:${hRewards}`);
         hash.update(`|sk:${skills.length}:${hSkills}|ex:${experience.length}:${hExp}`);
-        hash.update(`|st:${skillTree ? skillTree.length : 0}|ct:${classTemplates ? classTemplates.length : 0}`);
+        hash.update(`|st:${skillTree ? skillTree.length : 0}:${hSkillTree}|ct:${classTemplates ? classTemplates.length : 0}:${hClasses}`);
         hash.update(`|sp:${activeSpots.length}:${hSpots}`);
         return hash.digest('hex');
     } catch (_) {
@@ -199,8 +323,17 @@ function computeInputFingerprint(Table) {
     }
 }
 
+let cachedDiskDir = null;
+function diskCacheDir() {
+    if (cachedDiskDir === null) {
+        const uid = typeof process.getuid === 'function' ? String(process.getuid()) : 'u';
+        cachedDiskDir = path.join(os.tmpdir(), `l2solo-pa-cache-${uid}`);
+    }
+    return cachedDiskDir;
+}
+
 function diskCachePath(fingerprint) {
-    return path.join(os.tmpdir(), `${DISK_CACHE_PREFIX}${fingerprint.slice(0, 32)}.json`);
+    return path.join(diskCacheDir(), `${DISK_CACHE_PREFIX}${fingerprint.slice(0, 32)}.json`);
 }
 
 function loadHuntsFromDisk(fingerprint) {
@@ -216,14 +349,16 @@ function loadHuntsFromDisk(fingerprint) {
 
 function saveHuntsToDisk(fingerprint) {
     if (!fingerprint || process.env.L2NODE_DISABLE_PRICE_ANCHOR_CACHE === '1' || !hunts.size) return;
+    const dir = diskCacheDir();
     const target = diskCachePath(fingerprint);
     const tmp = `${target}.${process.pid}.${threadId}.${Math.random().toString(36).slice(2)}.tmp`;
     try {
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
         const merged = {};
         const existing = loadHuntsFromDisk(fingerprint);
         if (existing) Object.assign(merged, existing);
         for (const [g, row] of hunts) merged[g] = row;
-        fs.writeFileSync(tmp, JSON.stringify({ fingerprint, hunts: merged }), 'utf8');
+        fs.writeFileSync(tmp, JSON.stringify({ fingerprint, hunts: merged }), { encoding: 'utf8', mode: 0o600 });
         fs.renameSync(tmp, target);
     } catch (_) {
         try { fs.unlinkSync(tmp); } catch (_) { /* ignore */ }
