@@ -50,6 +50,7 @@ pub use world_data::{
     clear_shared_world_data, try_attach_shared_world_data, NativeWorldData, WorldCharacterTables,
     WorldColdTables,
 };
+pub mod bot_economy;
 pub mod bot_policy;
 pub mod cold_world;
 pub mod cold_fight;
