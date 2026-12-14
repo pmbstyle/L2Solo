@@ -8,7 +8,6 @@ const CharacterStateSources = require('../../World/CharacterStateSources');
 const SparseNumericStorage = require('./SparseNumericStorage');
 const { isMainThread } = require('node:worker_threads');
 const FailureLog = require('../../../FailureLog');
-const FaultHold = require('../BotFaultHold');
 // A step's decision records wait for its commit (DecisionTrace hold/settle).
 const Trace = require('../DecisionTrace');
 const SIMPLE_ACTIVITIES = new Set(['hunting', 'resting', 'traveling', 'dead']);
@@ -16,13 +15,6 @@ const PROPOSAL_PAYLOAD_LIMIT_BYTES = 240 * 1024;
 // A step not answered by a commit ack this long after its start is requeued
 // (a party by its leader); a late ack then misses its proposal and is dropped.
 const STEP_STALL_MS = 30000;
-// A bot whose step or command throws again and again (a deterministic bug in
-// its state or a rule) is held off, not retried at every due (BotFaultHold:
-// longer per fault in a row, quarantined from the fifth) until a step or
-// command of it succeeds. The first fault of each message is logged with its
-// stack, entering quarantine once; repeats are only counted (status `botFaults`).
-// Distinct messages logged per failing bot; others are only counted.
-const FAULT_LOGGED_MESSAGES = 4;
 // A solo hunt window's most rounds: it ends at its round's events
 // (ColdSoloWindow.endOf) or its look-ahead, rarely here.
 const MAX_WINDOW_ROUNDS = 32;
@@ -37,16 +29,6 @@ const WINDOW_LEAD_MS = 300000;
 // 10-26: up to 1.3 s with no turn; the heartbeat, the flush and main's acks waited behind it). Each
 // queued step and command starts on its own turn: same work, no long task.
 const nextTurn = require('../../EventLoopTurn');
-// Step lead: a far step starts this much before its due so its commit lands
-// by the due (resolved as of the due, max(now, dueAt)). It follows the
-// measured start -> commit ack time as a one-sided average: it rises a
-// quarter of the gap per slower ack (~4 slow acks catch a slowdown) and
-// falls a fiftieth per faster one (~50 acks, a few seconds of traffic, to
-// forget it), so it settles near the slow end of the step times, not the
-// median. Bounded: a stuck commit queue must not start steps whole rounds
-// early.
-const STEP_LEAD_RISE = 0.25;
-const STEP_LEAD_FALL = 0.02;
 const STEP_LEAD_MAX_MS = 5000;
 // With a player online a finished step goes to main once it has waited here this long (the batching age
 // with no player is flushTargetMs): the same as main's overdue commit, so a step's send and its commit each add about
@@ -57,7 +39,7 @@ const PartyGoalCalculation = require('./PartyGoalCalculation');
 const Protocol = require('./ColdSimulationProtocol');
 const ColdStateDelta = require('./ColdStateDelta');
 const InventorySummary = require('./InventorySummary');
-const { HUNTING_TRAVEL_MS, beginHuntingTrip } = require('./HuntingTravel');
+const { beginHuntingTrip } = require('./HuntingTravel');
 const CraftMaterialPartyRoute = require('./CraftMaterialPartyRoute');
 const CraftMaterialParty = require('./CraftMaterialParty');
 const PartySpotRiskPolicy = require('./PartySpotRiskPolicy');
@@ -68,118 +50,60 @@ const BotErrands = require('./BotErrands');
 const PartyMarketBreak = require('./PartyMarketBreak');
 const { SpotOccupancyIndex, stateKey, huntersOn } = require('./SpotOccupancyIndex');
 const C4Unseal = require('../../Items/C4Unseal');
-const StepLateness = require('./StepLateness');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'ColdResSkDueHeap', 'ColdResSkEngine', 'coldResSkComputeDueAt', 'coldResSkEvalPartyCandidate',
+    'coldResSkPartyTransitionPlan', 'coldResSkEvalPartyTravelPhase', 'coldResSkEvalPartyResolvePlan',
+    'coldResSkPriorityForResult', 'coldResSkEvalCommandCompletion', 'coldResSkEvalStalledSteps',
+    'coldResSkEvalSnapshotDue', 'coldResSkClassifyEmptyTick'
+])();
 let PartyStayModule = null, PartyRewardMathModule = null;
 
 class DueHeap {
     constructor() {
-        this.values = [];
+        this._native = new addon.ColdResSkDueHeap();
+        this._slots = [];
         this.positions = new WeakMap();
-        this.playerHeads = [];
-        this.meetingHeads = [];
-        this.leadHeads = [];
     }
 
-    // Places an entry without refreshing the heads: a sift moves entries
-    // along one root path and refreshes that path once, from its deepest
-    // changed node (refreshHeads), instead of once per level.
-    place(index, entry) {
-        this.values[index] = entry;
-        this.positions.set(entry, index);
-    }
+    get values() { return this._slots.filter(Boolean); }
 
-    // A derived minimum on the SAME heap nodes; normal heads never hide a
-    // bot that matters to a player (forPlayer), a meeting's travel or a round that starts its lead early
-    // (`lead`) behind an entry held to its due. A node's heads read only its
-    // own entry and its two children's heads, so refreshing from the deepest
-    // changed node to the root rebuilds every head a sift changed.
-    refreshHeads(index) {
-        const values = this.values, length = values.length;
-        while (index >= 0) {
-            const own = values[index];
-            let player = own?.forPlayer ? own : null;
-            let meeting = own?.meetingTravel ? own : null;
-            let lead = own?.lead ? own : null;
-            for (let child = index * 2 + 1; child <= index * 2 + 2 && child < length; child++) {
-                const waiting = this.playerHeads[child];
-                if (waiting && (!player || this.compare(waiting, player) < 0)) player = waiting;
-                const transit = this.meetingHeads[child];
-                if (transit && (!meeting || this.compare(transit, meeting) < 0)) meeting = transit;
-                const early = this.leadHeads[child];
-                if (early && (!lead || this.compare(early, lead) < 0)) lead = early;
-            }
-            this.playerHeads[index] = player;
-            this.meetingHeads[index] = meeting;
-            this.leadHeads[index] = lead;
-            if (!index) break;
-            index = (index - 1) >> 1;
-        }
-    }
-
-    peekPlayer() { return this.playerHeads[0] || null; }
-    peekMeeting() { return this.meetingHeads[0] || null; }
-    peekLead() { return this.leadHeads[0] || null; }
-
-    up(index) {
-        const entry = this.values[index], start = index;
-        while (index > 0) {
-            const parent = Math.floor((index - 1) / 2);
-            if (this.compare(this.values[parent], entry) <= 0) break;
-            this.place(index, this.values[parent]);
-            index = parent;
-        }
-        this.place(index, entry);
-        this.refreshHeads(start);
-    }
-
-    down(index) {
-        const entry = this.values[index];
-        while (true) {
-            const left = index * 2 + 1;
-            const right = left + 1;
-            if (left >= this.values.length) break;
-            let next = left;
-            if (right < this.values.length && this.compare(this.values[right], this.values[left]) < 0) next = right;
-            if (this.compare(entry, this.values[next]) <= 0) break;
-            this.place(index, this.values[next]);
-            index = next;
-        }
-        this.place(index, entry);
-        this.refreshHeads(index);
-    }
+    peekPlayer() { const s = this._native.peekPlayer(); return s !== null ? this._slots[s] || null : null; }
+    peekMeeting() { const s = this._native.peekMeeting(); return s !== null ? this._slots[s] || null : null; }
+    peekLead() { const s = this._native.peekLead(); return s !== null ? this._slots[s] || null : null; }
 
     push(entry) {
-        this.values.push(entry);
-        this.up(this.values.length - 1);
+        const slot = this._native.push(Number(entry.dueAt || 0), Number(entry.characterId || 0),
+            Boolean(entry.forPlayer), Boolean(entry.meetingTravel), Boolean(entry.lead));
+        this._slots[slot] = entry;
+        this.positions.set(entry, slot);
     }
 
     pop() {
-        if (!this.values.length) return null;
-        const first = this.values[0];
-        this.remove(first);
-        return first;
+        const slot = this._native.pop();
+        if (slot === null) return null;
+        const entry = this._slots[slot] || null;
+        this._slots[slot] = null;
+        if (entry) this.positions.delete(entry);
+        return entry;
     }
 
     remove(entry) {
-        const index = this.positions.get(entry);
-        if (index === undefined) return false;
-        const last = this.values.pop();
+        const slot = this.positions.get(entry);
+        if (slot === undefined) return false;
         this.positions.delete(entry);
-        this.refreshHeads(this.values.length);
-        this.playerHeads.length = this.values.length;
-        this.meetingHeads.length = this.values.length;
-        this.leadHeads.length = this.values.length;
-        if (index < this.values.length) {
-            this.place(index, last);
-            const parent = Math.floor((index - 1) / 2);
-            if (index > 0 && this.compare(last, this.values[parent]) < 0) this.up(index);
-            else this.down(index);
-        }
-        return true;
+        this._slots[slot] = null;
+        return this._native.remove(slot);
     }
 
-    peek() {
-        return this.values[0] || null;
+    peek() { const s = this._native.peek(); return s !== null ? this._slots[s] || null : null; }
+
+    nextDueCandidate(timestamp, stepLeadMs, allowMeeting) {
+        const s = this._native.nextDueCandidate(Number(timestamp), Number(stepLeadMs), Boolean(allowMeeting));
+        if (s === null) return null;
+        const entry = this._slots[s] || null;
+        this._slots[s] = null;
+        if (entry) this.positions.delete(entry);
+        return entry;
     }
 
     compare(a, b) {
@@ -187,9 +111,7 @@ class DueHeap {
             || Number(a.characterId || 0) - Number(b.characterId || 0);
     }
 
-    get size() {
-        return this.values.length;
-    }
+    get size() { return this._native.len(); }
 }
 
 // A step's identity: a bot is in flight once at a time, so its start names
@@ -228,59 +150,45 @@ function deterministicRandom(state = {}) {
 const NO_FACTS = Object.freeze({ leaderParty: () => null, partyMembers: () => [],
     hallNeeded: () => false, playerWaiting: () => false, withinPlayerRing: () => false });
 
-// party: the party row this bot leads, or null; members: its member states.
-function partyIntegrityInvalid(party, members, partySession = {}) {
-    if (!party) return false;
-    const minSize = Math.max(2, Number(partySession.partyMinSize) || 2);
-    const declaredMemberIds = Array.isArray(party.memberIds) && party.memberIds.length
-        ? [...new Set(party.memberIds.map(Number).filter(Boolean))]
-        : [];
-    if (declaredMemberIds.length < minSize) return true;
-    const partyId = String(party.partyId || '');
-    const attachedCount = members.filter((member) => (
-        String(member?.party?.partyId || member?.partyId || '') === partyId
-    )).length;
-    return attachedCount < minSize || attachedCount !== declaredMemberIds.length;
+function makeProposal(id, startedAt, enqueuedAt, revision, priority, baseInv, nextState, result, options, extra = null) {
+    return { proposalId: stepProposalId(id, startedAt), characterId: id, priority, enqueuedAt, revision,
+        ...InventorySummary.bagChange(baseInv, nextState?.inventory), nextState, durable: null, result, options, ...extra };
+}
+
+function dueInput(state = {}, timestamp = Date.now(), partyMinSize = 2, party = null, members = []) {
+    return {
+        activity: String(state.activity || ''), updatedAt: Number(state.updatedAt || 0),
+        nextResolveAt: Number(state.timing?.nextResolveAt || 0), tradeMeeting: Boolean(state.stats?.tradeMeeting),
+        travelArrivalAt: Number(state.stats?.travel?.arrivalAt || 0), restUntil: Number(state.stats?.restUntil || 0),
+        timestamp: Number(timestamp), partyMinSize: Number(partyMinSize || 2),
+        leaderParty: party ? {
+            partyId: String(party.partyId || ''), nextResolveAt: Number(party.nextResolveAt || 0),
+            raidDefeated: party.stats?.objective?.sourceKind === 'raid' && party.stats?.raidEncounter?.status === 'defeated',
+            memberIds: Array.isArray(party.memberIds) ? party.memberIds.map(Number) : [],
+            members: members.filter(Boolean).map(m => ({
+                activity: String(m.activity || ''), partyId: String(m.party?.partyId || m.partyId || ''),
+                tradeMeeting: Boolean(m.stats?.tradeMeeting), travelArrivalAt: Number(m.stats?.travel?.arrivalAt || 0),
+                restUntil: Number(m.stats?.restUntil || 0), nextResolveAt: Number(m.timing?.nextResolveAt || 0),
+                updatedAt: Number(m.updatedAt || 0) }))
+        } : undefined
+    };
 }
 
 function nextDueAt(state = {}, timestamp = Date.now(), partySession = {}, facts = NO_FACTS) {
-    const stateDue = Number(state.timing?.nextResolveAt || 0);
-    // Shared hunt/review snapshots may have advanced the personal timer.
-    // An accepted obligation keeps its own physical transition deadline,
-    // including when the merchant is also the party leader.
-    if (state.stats?.tradeMeeting) {
-        const transitionDue = state.activity === 'traveling' ? Number(state.stats.travel?.arrivalAt || 0)
-            : state.activity === 'resting' ? Number(state.stats.restUntil || 0) : 0;
-        return transitionDue > 0 ? transitionDue : stateDue > 0 ? stateDue : timestamp;
-    }
-    // The party row is the durable scheduling authority for a party resolve.
-    // A freshly assigned leader can briefly carry no personal due time, and
-    // later leader snapshots can also lag behind an advanced party schedule.
-    const party = facts.leaderParty(state.characterId, state);
-    const partyDue = party ? Number(party.nextResolveAt || 0) : 0;
-    const due = partyDue > 0 ? partyDue : stateDue;
-    if (party && partyIntegrityInvalid(party, facts.partyMembers(party), partySession)) return timestamp;
-    return due > 0 ? due : Math.max(0, Number(state.updatedAt || timestamp));
+    const party = state.stats?.tradeMeeting ? null : facts.leaderParty(state.characterId, state);
+    return addon.coldResSkComputeDueAt(dueInput(state, timestamp, Math.max(2, Number(partySession.partyMinSize) || 2),
+        party, party ? facts.partyMembers(party) : []));
 }
 
 function finishPartyRouteTravelState(state = {}, timestamp = Date.now()) {
     const travel = state.stats?.travel;
-    if (state.activity !== 'traveling'
-        || travel?.reason !== 'party_spot_replan'
-        || Number(travel.arrivalAt || 0) > timestamp
-        || !travel.to) return null;
-
+    if (state.activity !== 'traveling' || travel?.reason !== 'party_spot_replan'
+        || Number(travel.arrivalAt || 0) > timestamp || !travel.to) return null;
     return {
-        ...state,
-        activity: travel.arrivalActivity || 'grouped',
-        currentRegion: travel.regionName || state.currentRegion,
-        spotId: travel.spotId || state.spotId,
+        ...state, activity: travel.arrivalActivity || 'grouped',
+        currentRegion: travel.regionName || state.currentRegion, spotId: travel.spotId || state.spotId,
         loc: { ...travel.to },
-        timing: {
-            ...(state.timing || {}),
-            activityStartedAt: timestamp,
-            nextResolveAt: timestamp + 1000
-        },
+        timing: { ...(state.timing || {}), activityStartedAt: timestamp, nextResolveAt: timestamp + 1000 },
         stats: { ...(state.stats || {}), travel: null }
     };
 }
@@ -295,47 +203,25 @@ function fencedPartyChange(run, party) {
         status: party.status, cohesion: party.cohesion, risk: party.risk };
 }
 
-// timestamp: the step's time (as of the leader's due); enqueuedAt: the real
-// now, the proposal's flush age. fence: the group always carries the fenced
-// party row change.
 function partyTransitionProposals(run, memberStates, party, timestamp, enqueuedAt, event = null, activity = 'party_travel', fence = false) {
-    const requestedLeaderId = Number(run.party.leaderId || 0);
-    const resolutionMemberId = memberStates.some((state) => Number(state.characterId) === requestedLeaderId)
-        ? requestedLeaderId
-        : Number(memberStates[0]?.characterId || 0);
-    const atomicGroup = {
-        id: `party:${party.partyId}:${timestamp}:${activity}`,
-        memberIds: memberStates.map((state) => Number(state.characterId)).filter(Boolean)
-    };
-    // Material travel changes the collection contract, and evacuation returns
-    // funded help. Fence that party row in the same transaction as every leg.
-    if (fence || run.party.stats?.warOperation || (CraftMaterialParty.isObjective(run.party.stats?.objective)
-        && ['party_travel', 'party_travel_wait', 'party_arrival'].includes(activity))) {
-        party = { ...party, updatedAt: Math.max(enqueuedAt, Number(run.party.updatedAt || 0) + 1) };
+    const plan = addon.coldResSkPartyTransitionPlan({
+        partyId: String(party.partyId || ''), requestedLeaderId: Number(run.party.leaderId || 0),
+        memberIds: memberStates.map(s => Number(s.characterId)), timestamp: Number(timestamp),
+        enqueuedAt: Number(enqueuedAt), prevPartyUpdatedAt: Number(run.party.updatedAt || 0),
+        activity: String(activity), fence: Boolean(fence), hasWarOperation: Boolean(run.party.stats?.warOperation),
+        isCraftMaterialObjective: CraftMaterialParty.isObjective(run.party.stats?.objective)
+    });
+    const atomicGroup = { id: plan.atomicGroupId, memberIds: plan.atomicGroupMemberIds };
+    if (plan.shouldFenceParty) {
+        party = { ...party, updatedAt: plan.nextPartyUpdatedAt };
         atomicGroup.partyChanges = [{ ...fencedPartyChange(run, party), ...(party.spotId ? { spotId: party.spotId } : {}) }];
     }
     return memberStates.map((state) => {
-        const id = Number(state.characterId);
-        const events = event && id === resolutionMemberId
-            ? [{ ...event, characterId: id }]
-            : [];
-        const base = run.members.find((member) => Number(member.characterId) === id) || state;
-        return {
-            proposalId: stepProposalId(id, run.startedAt),
-            characterId: id,
-            priority: 'P1',
-            enqueuedAt,
-            revision: memberRevision(run, id),
-            ...InventorySummary.bagChange(base.inventory, state.inventory),
-            nextState: state,
-            durable: null,
-            result: { events, debug: { activity, partyId: run.party.partyId, spotId: party.spotId || null } },
-            options: { allowParty: true, allowLifecycle: true },
-            atomicGroup,
-            partyResolution: id === resolutionMemberId
-                ? { partyId: party.partyId, party }
-                : null
-        };
+        const id = Number(state.characterId), isRes = id === plan.resolutionMemberId;
+        const base = run.members.find(m => Number(m.characterId) === id) || state;
+        return makeProposal(id, run.startedAt, enqueuedAt, memberRevision(run, id), 'P1', base.inventory, state,
+            { events: event && isRes ? [{ ...event, characterId: id }] : [], debug: { activity, partyId: run.party.partyId, spotId: party.spotId || null } },
+            { allowParty: true, allowLifecycle: true }, { atomicGroup, partyResolution: isRes ? { partyId: party.partyId, party } : null });
     });
 }
 
@@ -355,16 +241,18 @@ function nearHeld(record, row) {
     return row.phase === 'hot' && record.phase === 'hot' && Number(row.nearSeq || 0) < Number(record.nearSeq || 0);
 }
 
+function omitKeys(obj, ...keys) {
+    const copy = { ...obj };
+    for (const key of keys) delete copy[key];
+    return copy;
+}
+
 function meetingFacts(state) {
     // nearEvents has already applied the events in the transport envelope to stats.
-    const { updatedAt, nearSeq, raise, ...facts } = state;
+    const facts = omitKeys(state, 'updatedAt', 'nearSeq', 'raise');
     if (!facts.stats) return facts;
-    const { lastReason, playedHours, ...stats } = facts.stats;
-    if (stats.coldCombat) {
-        const { capturedAt, cpAt, ...combat } = stats.coldCombat;
-        stats.coldCombat = combat;
-    }
-    facts.stats = stats;
+    facts.stats = omitKeys(facts.stats, 'lastReason', 'playedHours');
+    if (facts.stats.coldCombat) facts.stats.coldCombat = omitKeys(facts.stats.coldCombat, 'capturedAt', 'cpAt');
     return facts;
 }
 
@@ -537,7 +425,6 @@ function playerWaitingTransition(state, kind = null, facts = NO_FACTS) {
 function lateFrom(entry) {
     return Math.max(Number(entry.dueAt || 0), Number(entry.queuedAt || 0));
 }
-const NO_STEP_LATE = Object.freeze({ maxMs: 0, characterId: 0, eventWaitMs: 0 });
 
 // A bot that matters to a player goes first in the due queue (DueHeap's player head,
 // dueCandidates): one the player waits for at a meeting, or one within the activation
@@ -565,15 +452,15 @@ function postedPlan(plan) {
 }
 
 function priorityForResult(state, result) {
-    const activity = String(result?.patch?.activity || state?.activity || '');
-    if (activity === 'dead' || state?.activity === 'dead' || (result?.events || []).some((event) => (
-        ['death', 'respawn', 'resurrection'].includes(String(event?.type || ''))
-    ))) return 'P0';
-    if (state?.stats?.tradeMeeting) return 'P1';
-    if ((result?.materialize?.items || []).some((item) => Number(item.selfId) !== 57 && Number(item.amount || 0) !== 0)) {
-        return 'P1';
-    }
-    return 'P2';
+    return addon.coldResSkPriorityForResult({
+        stateActivity: String(state?.activity || ''),
+        patchActivity: result?.patch?.activity ? String(result.patch.activity) : undefined,
+        eventTypes: (result?.events || []).map((event) => String(event?.type || '')),
+        tradeMeeting: Boolean(state?.stats?.tradeMeeting),
+        nonAdenaNonzeroItem: (result?.materialize?.items || []).some(
+            (item) => Number(item.selfId) !== 57 && Number(item.amount || 0) !== 0
+        )
+    });
 }
 
 // JSON of { proposals: [a, b] } is the empty payload plus each proposal's
@@ -600,9 +487,8 @@ function groupPayloadBytes(sizes = []) {
 // drops it).
 function proposalResult(result = {}) {
     return {
-        events: Array.isArray(result.events) ? result.events : [],
+        events: Array.isArray(result.events) ? result.events : [], debug: result.debug || {},
         ...(result.memoryEvents ? { memoryEvents: result.memoryEvents } : {}),
-        debug: result.debug || {},
         ...(DiagnosticConfig.developerDiagnostics === true && result.consumptionDiagnostics
             ? { consumptionDiagnostics: result.consumptionDiagnostics } : {})
     };
@@ -750,7 +636,7 @@ class ColdSimulationKernel {
         // Read by the health line (PopulationStatus.soloWindowText): solo
         // hunting steps, their rounds and hunt time (steps per hunting
         // bot-hour = 3.6e6 * steps / huntMs); what ended each window.
-        this.soloWindowStats = { steps: 0, rounds: 0, huntMs: 0, ended: {} };
+        // Stored inside ColdResSkEngine.
         // The spot contest at a party's arrival (the worker's partyArrival):
         // { party, members } with its outcome, or null.
         this.partyArrival = typeof options.partyArrival === 'function' ? options.partyArrival : null;
@@ -803,6 +689,9 @@ class ColdSimulationKernel {
         this.interactionMemory.playingHours = id => this.states.get(id)?.state?.stats?.playedHours;
         this.interactionMemory.clanSocial = new (require('../../Clan/ClanSocialView'))();
         this.interactionMemory.clanWars = new (require('../../Clan/ClanWarView'))();
+        this._eng = new addon.ColdResSkEngine(this.maxBatch, this.maxInFlight, this.flushTargetMs,
+            this.flushHardMs, this.partyMinSize, this.maxAtomicPartySize);
+        const eng = this._eng;
         this.versions = new Map();
         this.heap = new DueHeap();
         this.scheduleTokens = new Map();
@@ -813,13 +702,6 @@ class ColdSimulationKernel {
         // Steps by bot, in start order (a Map keeps insertion order): the
         // stall check reads only the oldest entries.
         this.inFlight = new Map();
-        // How early a far step starts before its due (STEP_LEAD_*), measured
-        // on this thread's own commit acks (onCommitAck); 0 until the first.
-        this.stepLeadMs = 0;
-        // Each committed step's lateness (StepLateness: ack minus due), cumulative,
-        // and the longest since the last heartbeat took it, with its bot (takeStepLateMax).
-        this.stepLate = StepLateness.empty();
-        this.stepLateMax = NO_STEP_LATE;
         this.partyRuns = new Map();
         this.dirty = new Map();
         this.commanding = new Set();
@@ -831,75 +713,41 @@ class ColdSimulationKernel {
         this.checkpointsRefused = 0;
         // Steps main refused: each is one build paid twice.
         this.stepsRefused = 0;
-        this.checkpointErrors = new Set();
         // Bots main named overdue: lines left of their journal (traceWrite).
         this.tracedBots = new Map();
         // Ok commit acks with numbers only whose state this thread could not
         // rebuild (no proposal kept, a bad number): always counted.
         this.ackUnbuilt = 0;
+        this._faultKey = key => (String(key).startsWith('party:') ? String(key) : String(Number(key)));
         // Failing bots and parties only (BotFaultHold): bot id, or `party:<id>` for a
         // party run (whoever leads it) -> { count, holdUntil, logged messages }.
-        this.faults = new Map();
-        // Every bot fault, repeats included, counted always (only on a fault):
-        // main sees only the logged ones (fault).
-        this.failures = { workerFaults: 0, faultsByStage: {} };
+        this.faults = { get: key => eng.getFault(this._faultKey(key)) ?? undefined,
+            delete: key => eng.clearFault(this._faultKey(key)), get size() { return eng.faultSize(); } };
         this.paused = false;
         this.stopping = false;
         this.resolveChain = Promise.resolve();
-        this.stats = {
-            snapshots: 0,
-            // Hot rows older than their near record, kept out (nearHeld).
-            nearHeld: 0,
-            selected: 0,
-            resolved: 0,
-            proposals: 0,
-            commands: 0,
-            errors: 0,
-            stale: 0,
-            // Steps requeued STEP_STALL_MS after their start with no proposal sent.
-            stallRecoveries: 0,
-            // commit_acks for a step no longer in flight (requeued as stalled, or removed).
-            lateAcks: 0,
-            proposalCompactions: 0,
-            proposalOversize: 0,
-            proposalOversizeRejected: 0,
-            partyCapacityBursts: 0,
-            partyCapacityDeferrals: 0,
-            flushes: 0,
-            flushRows: 0,
-            lastFlushRows: 0,
-            maxFlushRows: 0,
-            flushReasons: {},
-            orphanRecoveries: 0,
-            loopRuns: 0,
-            lastLoopAt: 0,
-            lastResolveMs: 0,
-            maxResolveMs: 0
-        };
+        this.stats = { snapshots: 0, nearHeld: 0, selected: 0, resolved: 0, proposals: 0, commands: 0,
+            errors: 0, stale: 0, stallRecoveries: 0, lateAcks: 0, proposalCompactions: 0, proposalOversize: 0,
+            proposalOversizeRejected: 0, partyCapacityBursts: 0, partyCapacityDeferrals: 0, flushes: 0,
+            flushRows: 0, lastFlushRows: 0, maxFlushRows: 0, flushReasons: {}, orphanRecoveries: 0,
+            loopRuns: 0, lastLoopAt: 0, lastResolveMs: 0, maxResolveMs: 0 };
+    }
+
+    get stepLeadMs() { return this._eng.stepLeadMs(); }
+    get stepLate() { return this._eng.stepLate(); }
+    get soloWindowStats() {
+        const s = this._eng.soloWindowSnapshot();
+        return { steps: s.steps, rounds: s.rounds, huntMs: s.huntMs, ended: Object.fromEntries(s.ended.map(e => [e.stage, e.count])) };
     }
 
     dueAt(state, timestamp = this.now()) {
         // Compact catalog members carry no stats. Read the current roster
         // locally; no additional snapshot fields or population scan.
         const party = this.leaderParty(state.characterId, state);
-        const meetingPending = !!state.stats?.tradeMeeting
-            || (party?.memberIds || []).some(id => this.states.get(Number(id))?.state.stats?.tradeMeeting);
-        if (meetingPending && party) {
-            if (party.stats?.objective?.sourceKind === 'raid'
-                && party.stats?.raidEncounter?.status === 'defeated') return timestamp;
-            // Existing accepted meetings keep the group writer. Its deadline
-            // is the next physical transition, not a later hunt/review timer.
-            let transitionDue = Infinity;
-            for (const id of party.memberIds || []) {
-                const member = Number(id) === Number(state.characterId) ? state : this.states.get(Number(id))?.state;
-                if (!member || !(member.stats?.tradeMeeting || ['resting', 'dead'].includes(member.activity))) continue;
-                if (!['traveling', 'resting', 'dead', 'fighting'].includes(member.activity)) continue;
-                const due = nextDueAt(member, timestamp, this.partySession);
-                if (due > 0) transitionDue = Math.min(transitionDue, due);
-            }
-            if (Number.isFinite(transitionDue)) return transitionDue;
-        }
-        return nextDueAt(state, timestamp, this.partySession, this);
+        const members = party ? (party.memberIds || []).map((id) => (
+            Number(id) === Number(state.characterId) ? state : this.states.get(Number(id))?.state
+        )) : [];
+        return addon.coldResSkComputeDueAt(dueInput(state, timestamp, this.partyMinSize, party, members));
     }
 
     // The 'parties' table (ColdSimulationWorker watch): the rows by party id
@@ -1087,37 +935,22 @@ class ColdSimulationKernel {
         const ownOutput = entry.ownOutput === 'commit' || entry.ownOutput === 'review' ? entry.ownOutput : null;
         const current = this.states.get(characterId);
         if (this.tracedBots.size) this.traceWrite(characterId, current?.state, state, ownOutput);
-        // Only an active bilateral preparation needs stable object identity.
-        // Repeated structured-clone snapshots of identical physical state are
-        // not new consent. Changed bags/timing/ownership still invalidate it.
         if (this.commandStartedAt.get(characterId)?.kind === 'meeting'
             && current && isDeepStrictEqual(current.state, state)) state = current.state;
         const incomingRevision = Math.max(0, Number(state.simulation?.revision || 0));
         const currentRevision = Math.max(0, Number(current?.state?.simulation?.revision || 0));
-        // A hot row older than the near record (nearHeld) leaves it as it is.
         const nearStale = !!current && nearHeld(current.state, state);
         if (nearStale) DiagnosticConfig.developerDiagnostics && (this.stats.nearHeld += 1);
-        // A hot row at the cold row's revision is a stale near post that crossed
-        // the cooldown: cold -> hot moves the revision (the handoff), hot -> cold does not.
-        if (current && (nearStale || incomingRevision < currentRevision || incomingRevision === currentRevision
-            && state.phase === 'hot' && current.state.phase === 'cold')) {
-            // Periodic catalog pages are prepared on main while the worker can
-            // still resolve and receive newer commit ACKs. Preserve monotonic
-            // ownership state when an older page arrives out of order.
+        if (current && (nearStale || incomingRevision < currentRevision
+            || (incomingRevision === currentRevision && state.phase === 'hot' && current.state.phase === 'cold'))) {
             this.refreshCommandSource(characterId);
             this.ensureScheduled(characterId);
             this.refreshPartyMeetingLeader(characterId, current);
             return false;
         }
-        // The incoming state's due time and kind, read once by the same-revision
-        // compare and handed to ensureScheduled below for this state only (the
-        // kind also reads the clock, so it is never kept past this call).
         let nextDue = null, nextKind = null, unchanged = false;
         if (current && incomingRevision === currentRevision) {
             const due = this.dueAt(state);
-            // dueAt reads this bot's stored row for a meeting in its party;
-            // here that row is still the old one, so a due read while the
-            // meeting flag clears is read again after the store.
             if (!current.state.stats?.tradeMeeting || state.stats?.tradeMeeting) nextDue = due;
             if (this.dueAt(current.state) === due) {
                 nextKind = lifecycleKind(state, this);
@@ -1125,9 +958,6 @@ class ColdSimulationKernel {
             }
         }
         if (unchanged) {
-            // A full catalog refresh normally resends the same state. Keep the
-            // existing heap version so ten-second refreshes do not accumulate
-            // one invalid future node per bot until its next due time.
             this.states.set(characterId, { ...current, state }, ownOutput);
             this.occupancy.update(state);
             DiagnosticConfig.developerDiagnostics && (this.stats.snapshots += 1);
@@ -1138,28 +968,9 @@ class ColdSimulationKernel {
         }
         const version = Number(this.versions.get(characterId) || 0) + 1;
         this.versions.set(characterId, version);
-        // The bot's one record: { state, version, huntSpot, spotFit, materialMemo, progressAsk,
-        // economyPending, economyPlanHash, wishAdvisory, cardCommit, raiseSeq, nearRoute, stayHeld }.
-        // Every field but the state and version is this thread's own and
-        // survives a new state: the held hunt spot (BotRoute.heldHuntSpot) until its
-        // inputs move or its step drops it, the trip's kept leaf verdict (BotRoute heldVerdict,
-        // keyed on what it reads), the material memo and the held party
-        // progress ask (partyRequestForPlan), the economy
-        // plan sent and its hash, the card it holds and the commit that card
-        // rides (cardInFlight), the facts of its last
-        // committed action ask (onCommitAck), a clan duty member's held stay trip
-        // (partyStay: { partyId, seq }, the party and situationSeq it was held at, kept
-        // while that absence holds and its stay stays woken) and, for a near bot, the
-        // last raise applied and the route rows of its last decision
-        // (ColdSimulationWorker nearEvents, publish).
-        // A held event wait (lifecycleKind 'event_driven', stats.eventWait) ends
-        // at the write that ends it: that step runs now, not at the hold's due.
         if (current?.state.stats?.eventWait && lifecycleKind(current.state, this) === 'event_driven') {
             nextDue = Math.min(nextDue ?? this.dueAt(state), this.now());
         }
-        // A bot with no step coming (event_driven: a craft shop) whose row a raise woke
-        // (main's raiseOnRow: a buy ad's need gone, a purchase landed) takes one command
-        // step now: its step's gate answers the raise. A meeting answers at its end.
         const raised = !!current && !state.stats?.tradeMeeting && newlyWoken(current.state, state)
             && lifecycleKind(state, this) === 'event_driven';
         if (raised) this.raiseWakeups.add(characterId);
@@ -1228,13 +1039,11 @@ class ColdSimulationKernel {
         // A failing bot's hold (fault) wins over every other wake: a catalog
         // refresh, a buyer wake or a deadline does not retry it early.
         // Against the entry's start: a round with a lead starts that much early.
-        const holdUntil = this.faults.size ? Number(this.faults.get(id)?.holdUntil || 0) : 0;
-        const due = Number(dueAt || this.now());
-        if (holdUntil > (lead ? due - this.stepLeadMs : due)) { dueAt = Math.max(due, holdUntil); lead = false; }
+        const sched = this._eng.computeScheduleParams(String(id), Number(dueAt || 0), this.now(), Boolean(lead));
         const heapEntry = { characterId: id, version: Number(version),
-            dueAt: Math.ceil(Number(dueAt || this.now())), scheduleToken: token,
+            dueAt: sched.dueAt, scheduleToken: token,
             forPlayer: forPlayerEntry(current?.state, kind, this),
-            meetingTravel: meetingTravelTransition(current?.state, kind, this), lead, queuedAt };
+            meetingTravel: meetingTravelTransition(current?.state, kind, this), lead: sched.lead, queuedAt };
         this.scheduleTokens.set(id, { token, version: Number(version), dueAt: heapEntry.dueAt, heapEntry });
         this.heap.push(heapEntry);
     }
@@ -1245,16 +1054,13 @@ class ColdSimulationKernel {
     }
 
     storeSizes() {
-        const skillDtos = this.states.skillDtoSize();
+        const s = this.states.skillDtoSize();
         return {
-            skillDtoOwners: skillDtos.owners, skillDtoRows: skillDtos.unique,
-            skillDtoAcquisitions: skillDtos.acquiredSlots, skillDtoSharingFailures: skillDtos.sharingFailures,
-            states: this.states.size,
-            locationStates: this.states.locationIndex.sourceSize('state'),
-            occupancy: this.occupancy.size().owners,
-            scheduleTokens: this.scheduleTokens.size, ownerHeapNodes: this.heap.size,
-            inFlight: this.inFlight.size, dirty: this.dirty.size,
-            commanding: this.commanding.size, commandStartedAt: this.commandStartedAt.size,
+            skillDtoOwners: s.owners, skillDtoRows: s.unique, skillDtoAcquisitions: s.acquiredSlots,
+            skillDtoSharingFailures: s.sharingFailures, states: this.states.size,
+            locationStates: this.states.locationIndex.sourceSize('state'), occupancy: this.occupancy.size().owners,
+            scheduleTokens: this.scheduleTokens.size, ownerHeapNodes: this.heap.size, inFlight: this.inFlight.size,
+            dirty: this.dirty.size, commanding: this.commanding.size, commandStartedAt: this.commandStartedAt.size,
             partyRuns: this.partyRuns.size, partyRequirementProgress: this.partyRequirementProgress.size
         };
     }
@@ -1289,7 +1095,7 @@ class ColdSimulationKernel {
     // shutdown). payload: plain data ({ itemId, price } for an offer). True when taken.
     stepWake(characterId, name, payload = null) {
         const id = Number(characterId), record = this.states.get(id), state = record?.state;
-        if (this.stopping || state?.phase !== 'cold' || this.checkpointErrors.has(id)) return false;
+        if (this.stopping || state?.phase !== 'cold' || this._eng.hasCheckpointError(id)) return false;
         const wake = record.stepWake, seq = (Number(wake?.seq) || 0) + 1, held = wake?.raises?.[name];
         const kept = held && !(Number(payload?.price) < Number(held.price)) ? held : payload;
         record.stepWake = { seq, raises: { ...wake?.raises, [name]: kept }, heard: { ...wake?.heard, [name]: seq } };
@@ -1365,188 +1171,86 @@ class ColdSimulationKernel {
         this.partyCapacityBlocked = false;
         this.duePicked = 0;
         const limit = Math.max(0, Math.min(this.maxBatch, Number(capacity) || 0));
-        const candidates = [];
-        let commandsSelected = 0;
-        let meetingSelected = false;
-        // A bot's next round starts its lead before its due (startAt); no
-        // entry starts earlier than that, so the scan ends past now + lead.
-        // An entry held to its due (a retry, a command)
-        // steps aside until the scan ends, so the rounds behind it still
-        // start early; each entry is looked at once per scan.
-        const startBy = timestamp + this.stepLeadMs;
-        const held = [];
-        while (candidates.length + commandsSelected < limit && this.heap.size > 0) {
-            const waiting = this.heap.peekPlayer();
-            const transit = !meetingSelected && this.heap.peekMeeting();
-            // Every due bot that matters to a player goes ahead of the ordinary
-            // backlog (forPlayer), then one due meeting traveller; the rest of
-            // this batch keeps its deadline order.
-            const head = waiting && this.startAt(waiting) <= timestamp ? waiting
-                : transit && this.startAt(transit) <= timestamp ? transit : this.heap.peek();
-            if (Number(head.dueAt || 0) > startBy) break;
-            if (this.startAt(head) > timestamp) {
-                this.heap.remove(head);
-                held.push(head);
-                continue;
-            }
-            if (!this.validHeapEntry(head)) {
-                this.heap.remove(head);
-                continue;
-            }
-            const entry = head;
-            if (entry.meetingTravel) meetingSelected = true;
-            this.heap.remove(entry);
-            DiagnosticConfig.developerDiagnostics && (this.duePicked += 1);
-            this.consumeHeapEntry(entry);
-            const id = Number(entry.characterId);
-            // A catalog page may race an ACK and carry a newer revision while
-            // the previous revision is still busy. Never create a second
-            // writer or depend on the invariant sweep to replace this token;
-            // every step/commit/command completion schedules explicitly.
-            if (this.busy(id)) continue;
-            const current = this.states.get(id);
-            const encounter = current.state.stats?.pvpEncounter;
-            if (encounter) {
-                this.requeueAtDue(id);
-                continue;
-            }
-            const kind = this.raiseWakeups.has(id)
-                ? 'command' : lifecycleKind(current.state, this);
-            if (kind === 'resolver') {
-                // The step starts from the kernel's own copy at once.
-                this.inFlight.set(id, { state: current.state, startedAt: this.now(), dueAt: Number(entry.dueAt), lateFrom: lateFrom(entry) });
-                Trace.hold(id);
-                candidates.push({ characterId: id, purpose: { kind: 'resolver' } });
-            } else if (kind === 'party') {
-                // The party row (the 'parties' table) without its two
-                // published fields, which the run keeps beside it.
-                const row = this.leaderParty(id);
-                // A party run's hold (fault) holds whoever leads it now.
-                const partyHold = this.faults.size ? Number(this.faults.get(`party:${row?.partyId}`)?.holdUntil || 0) : 0;
-                if (partyHold > timestamp) {
-                    this.requeue(id, partyHold);
-                    continue;
-                }
-                const { raidOwner = null, requirementRefresh = false, ...party } = row || {};
-                const declaredMemberIds = Array.isArray(row?.memberIds) && row.memberIds.length
-                    ? row.memberIds
-                    : [id];
-                const memberIds = [...new Set(declaredMemberIds.map(Number).filter(Boolean))];
-                // Revision fencing reads the kernel's own per-bot states; a
-                // member it does not hold yet waits for its snapshot.
-                if (memberIds.some((memberId) => !this.states.get(memberId)?.state)) {
-                    this.requeue(id, this.now() + 1000);
-                    continue;
-                }
-                const members = memberIds.map((memberId) => this.states.get(memberId).state);
-                const attachedMembers = members.filter((member) => (
-                    String(member.party?.partyId || member.partyId || '') === String(party?.partyId || '')
-                ));
-                // Existing accepted meetings advance through the same atomic
-                // group lifecycle; their finite transitions never enter hunt.
-                if (members.some(member => member.stats?.pvpEncounter)) {
-                    this.requeueAtDue(id);
-                    continue;
-                }
-                const reserved = require('./PartyMarketBreak').pending(party, timestamp).length > 0;
-                const minimum = reserved ? 1 : this.partyMinSize;
-                const invalidPartySize = memberIds.length < minimum;
-                const membershipMismatch = attachedMembers.length !== memberIds.length;
-                const invalidReason = invalidPartySize
-                    ? 'party_min_size'
-                    : attachedMembers.length < minimum || membershipMismatch
-                        ? 'party_membership_mismatch'
-                        : null;
-                const partyMembers = invalidReason
-                    ? (attachedMembers.length
-                        ? attachedMembers
-                        : members.filter((member) => Number(member.characterId) === id))
-                    : members;
-                const candidateMemberIds = partyMembers.map((member) => Number(member.characterId)).filter(Boolean);
-                const marker = row?.stats?.objective?.fullRoster;
-                const atomicPartyLimit = marker && require('../../Clan/ClanRaidRoster').valid(marker)
-                    ? Math.max(this.maxAtomicPartySize, marker.memberIds.length) : this.maxAtomicPartySize;
-                const occupiedOwnership = this.inFlight.size + this.commanding.size;
-                const atomicCapacityBurst = candidateMemberIds.length > Math.min(this.maxInFlight, this.maxBatch)
-                    && candidateMemberIds.length <= atomicPartyLimit
-                    && candidateMemberIds.length <= Protocol.MAX_BATCH
-                    && occupiedOwnership === 0;
-                if (candidateMemberIds.length > this.maxInFlight && !atomicCapacityBurst) {
-                    this.partyCapacityBlocked = true;
-                    DiagnosticConfig.developerDiagnostics && (this.stats.partyCapacityDeferrals += 1);
-                    if (candidateMemberIds.length <= atomicPartyLimit) {
-                        // Let current owners drain so the oldest valid party
-                        // gets its bounded atomic turn even under player limits.
-                        this.schedule(id, current.version, entry.dueAt, null, entry.lead);
-                        break;
+        const candidates = [], stepLeadMs = this._eng.stepLeadMs();
+        let commandsSelected = 0, meetingSelected = false;
+        this.heap._native.beginDueScan();
+        try {
+            while (candidates.length + commandsSelected < limit) {
+                const entry = this.heap.nextDueCandidate(timestamp, stepLeadMs, !meetingSelected);
+                if (!entry) break;
+                if (!this.validHeapEntry(entry)) continue;
+                if (entry.meetingTravel) meetingSelected = true;
+                DiagnosticConfig.developerDiagnostics && (this.duePicked += 1);
+                this.consumeHeapEntry(entry);
+                const id = Number(entry.characterId);
+                if (this.busy(id)) continue;
+                const current = this.states.get(id);
+                if (current.state.stats?.pvpEncounter) { this.requeueAtDue(id); continue; }
+                const kind = this.raiseWakeups.has(id) ? 'command' : lifecycleKind(current.state, this);
+                if (kind === 'resolver') {
+                    this.inFlight.set(id, { state: current.state, startedAt: this.now(), dueAt: Number(entry.dueAt), lateFrom: lateFrom(entry) });
+                    Trace.hold(id);
+                    candidates.push({ characterId: id, purpose: { kind: 'resolver' } });
+                } else if (kind === 'party') {
+                    const row = this.leaderParty(id);
+                    const { raidOwner = null, requirementRefresh = false, ...party } = row || {};
+                    const declared = Array.isArray(row?.memberIds) && row.memberIds.length ? row.memberIds.map(Number) : [id];
+                    const memberIds = [...new Set(declared.filter(Boolean))];
+                    const members = memberIds.map(mid => this.states.get(mid)?.state);
+                    const marker = row?.stats?.objective?.fullRoster;
+                    const evalOut = addon.coldResSkEvalPartyCandidate({
+                        leaderId: id, partyId: String(party?.partyId || ''), partyPresent: Boolean(row),
+                        partyHoldUntil: row?.partyId ? this._eng.faultHoldUntil(`party:${row.partyId}`) : 0, timestamp: Number(timestamp),
+                        declaredMemberIds: declared, members: memberIds.map((mid, i) => ({
+                            characterId: mid, present: Boolean(members[i]),
+                            partyId: String(members[i]?.party?.partyId || members[i]?.partyId || ''),
+                            hasPvpEncounter: Boolean(members[i]?.stats?.pvpEncounter), inFlight: this.inFlight.has(mid) })),
+                        reserved: Boolean(row && require('./PartyMarketBreak').pending(party, timestamp).length > 0),
+                        partyMinSize: this.partyMinSize, maxAtomicPartySize: this.maxAtomicPartySize,
+                        fullRosterValid: Boolean(marker && require('../../Clan/ClanRaidRoster').valid(marker)),
+                        fullRosterLen: marker?.memberIds?.length || 0, maxInFlight: this.maxInFlight,
+                        maxBatch: this.maxBatch, protocolMaxBatch: Protocol.MAX_BATCH,
+                        occupiedOwnership: this.inFlight.size + this.commanding.size,
+                        remainingLimit: Math.max(0, limit - candidates.length - commandsSelected) });
+                    if (evalOut.partyCapacityBlocked) this.partyCapacityBlocked = true;
+                    if (evalOut.capacityDeferral) DiagnosticConfig.developerDiagnostics && (this.stats.partyCapacityDeferrals += 1);
+                    if (evalOut.action === 'requeue_at') { this.requeue(id, evalOut.requeueAt); continue; }
+                    if (evalOut.action === 'requeue_delay_1000') { this.requeue(id, this.now() + 1000); continue; }
+                    if (evalOut.action === 'requeue_due') { this.requeueAtDue(id); continue; }
+                    if (evalOut.action === 'schedule_due_break') { this.schedule(id, current.version, entry.dueAt, null, entry.lead); break; }
+                    if (evalOut.action === 'schedule_250_continue') { this.schedule(id, current.version, this.now() + 250); continue; }
+                    if (evalOut.atomicCapacityBurst) DiagnosticConfig.developerDiagnostics && (this.stats.partyCapacityBursts += 1);
+                    const candidateMemberIds = evalOut.candidateMemberIds;
+                    const partyMembers = candidateMemberIds.map(mid => members[memberIds.indexOf(mid)]);
+                    const purpose = { kind: 'party', partyId: party.partyId, leaderId: id,
+                        memberIds: candidateMemberIds, invalidReason: evalOut.invalidReason ?? null };
+                    const startedAt = this.now();
+                    this.partyRuns.set(String(party.partyId), {
+                        purpose, startedAt, dueAt: Number(entry.dueAt), requirementRefresh: requirementRefresh === true,
+                        raidOwner, party, members: partyMembers, spot: this.raidSpot(this.spotOf(current.state)),
+                        targetNpcId: Number(PartyHuntingTarget.npcId(party, current.state, mid => this.states.get(Number(mid))?.state) || 0),
+                        invalidReason: purpose.invalidReason
+                    });
+                    for (const member of partyMembers) {
+                        const memberId = Number(member.characterId);
+                        this.inFlight.set(memberId, { state: member, startedAt, dueAt: Number(entry.dueAt), lateFrom: lateFrom(entry), partyId: String(party.partyId) });
+                        Trace.hold(memberId);
+                        candidates.push({ characterId: memberId, purpose });
                     }
-                    this.schedule(id, current.version, this.now() + 250);
-                    continue;
+                } else if (kind === 'command') {
+                    if (entry.dueAt > timestamp) { this.schedule(id, current.version, entry.dueAt, 'command'); continue; }
+                    const attempt = this.beginCommand(id);
+                    if (!attempt) {
+                        if (!this.stopping && !this.busy(id)) this.schedule(id, current.version, timestamp + 1000, 'command');
+                        continue;
+                    }
+                    commandsSelected += 1;
+                    DiagnosticConfig.developerDiagnostics && (this.stats.commands += 1);
+                    this.resolveChain = this.resolveChain.then(nextTurn).then(() => this.resolveCommand(id, attempt));
                 }
-                if (!row || !partyMembers.length
-                    || candidateMemberIds.some((memberId) => this.inFlight.has(memberId))) {
-                    this.requeue(id, this.now() + 1000);
-                    continue;
-                }
-                if (candidates.length + commandsSelected + candidateMemberIds.length > limit && !atomicCapacityBurst) {
-                    this.partyCapacityBlocked = true;
-                    // Keep the original overdue priority. Moving a party to
-                    // now+100 on every partially free tick lets an endless
-                    // stream of overdue solo work starve the atomic step.
-                    this.schedule(id, current.version, entry.dueAt, null, entry.lead);
-                    break;
-                }
-                if (atomicCapacityBurst) DiagnosticConfig.developerDiagnostics && (this.stats.partyCapacityBursts += 1);
-                const purpose = {
-                    kind: 'party',
-                    partyId: party.partyId,
-                    leaderId: id,
-                    memberIds: candidateMemberIds,
-                    invalidReason
-                };
-                const startedAt = this.now();
-                this.partyRuns.set(String(party.partyId), {
-                    purpose,
-                    startedAt,
-                    dueAt: Number(entry.dueAt),
-                    requirementRefresh: requirementRefresh === true,
-                    raidOwner,
-                    party,
-                    members: partyMembers,
-                    spot: this.raidSpot(this.spotOf(current.state)),
-                    targetNpcId: Number(PartyHuntingTarget.npcId(party, current.state,
-                        memberId => this.states.get(Number(memberId))?.state) || 0),
-                    invalidReason: purpose.invalidReason
-                });
-                candidateMemberIds.forEach((memberId) => {
-                    const member = partyMembers.find((entry) => Number(entry.characterId) === memberId);
-                    this.inFlight.set(memberId, { state: member, startedAt, dueAt: Number(entry.dueAt), lateFrom: lateFrom(entry),
-                        partyId: String(party.partyId) });
-                    Trace.hold(memberId);
-                    candidates.push({ characterId: memberId, purpose });
-                });
-            } else if (kind === 'command') {
-                // A command is main's world action, run on main's clock: it
-                // starts at its due, not its lead before.
-                if (entry.dueAt > timestamp) {
-                    this.schedule(id, current.version, entry.dueAt, 'command');
-                    continue;
-                }
-                const attempt = this.beginCommand(id);
-                if (!attempt) {
-                    // Its token is spent and no ACK will return it: back on the
-                    // heap, or this bot stays unstepped until its next upsert.
-                    if (!this.stopping && !this.busy(id)) this.schedule(id, current.version, timestamp + 1000, 'command');
-                    continue;
-                }
-                commandsSelected += 1;
-                DiagnosticConfig.developerDiagnostics && (this.stats.commands += 1);
-                this.resolveChain = this.resolveChain.then(nextTurn).then(() => this.resolveCommand(id, attempt));
             }
-        }
-        // Back on the heap unless the scan replaced or cancelled them.
-        for (const entry of held) {
-            if (this.validHeapEntry(entry)) this.heap.push(entry);
+        } finally {
+            this.heap._native.finishDueScan();
         }
         return candidates;
     }
@@ -1684,8 +1388,7 @@ class ColdSimulationKernel {
     refuseCheckpoint(id, state) {
         this.checkpointsRefused += 1;
         this.raiseWakeups.delete(id);
-        if (this.checkpointErrors.has(id) || this.checkpointErrors.size >= 32) return;
-        this.checkpointErrors.add(id);
+        if (!this._eng.refuseCheckpoint(id)) return;
         console.error(`ColdSimulationKernel :: Error: command checkpoint refused bot ${id} ${state.activity}: ${JSON.stringify(state.timing)} updatedAt ${state.updatedAt}`);
     }
 
@@ -1759,37 +1462,22 @@ class ColdSimulationKernel {
                 ? { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: timestamp + 30000 }
                 : guide || supply.waitForSiegeSupplies(resolveState, timestamp)
                 || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(id)) || await this.resolveSolo({
-                assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory),
-                state: resolveState,
-                spot,
-                lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(id)),
-                spotHunters: this.spotHunters(spot),
-                targetNpcId: Number(lifecyclePlan?.targetNpcId
+                assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory), spot,
+                state: resolveState, lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(id)),
+                spotHunters: this.spotHunters(spot), targetNpcId: Number(lifecyclePlan?.targetNpcId
                     || PartyHuntingTarget.soloNpcId(lifecyclePlan?.acquisitionPlan, lifecyclePlan?.activityPick)),
-                elapsedMs,
-                rng: deterministicRandom(current.state),
-                timestamp
+                elapsedMs, rng: deterministicRandom(current.state), timestamp
             });
             if (!this.currentCommand(id, attempt)) return;
             DiagnosticConfig.developerDiagnostics && (this.stats.resolved += 1);
             attempt.sent = true;
             attempt.stepWakeSeq = Number(lifecyclePlan?.stepWakeSeq) || 0;
-            const sent = this.emit('command_request', {
-                requests: [{
-                    characterId: id,
-                    kind: 'lifecycle',
-                    commandId: attempt.commandId,
-                    commandCheckpoint: attempt.checkpoint,
-                    state: current.state,
-                    precomputedPlan: postedPlan(lifecyclePlan),
-                    precomputedResult: result,
-                    computedAt: timestamp,
-                    ...(hallVisit ? { hallVisit: true } : {})
-                }]
-            });
-            if (sent === false && this.cancelCommand(id, attempt)) {
-                this.requeue(id, this.now() + 5000);
-            }
+            const sent = this.emit('command_request', { requests: [{
+                characterId: id, kind: 'lifecycle', commandId: attempt.commandId, commandCheckpoint: attempt.checkpoint,
+                state: current.state, precomputedPlan: postedPlan(lifecyclePlan), precomputedResult: result,
+                computedAt: timestamp, ...(hallVisit ? { hallVisit: true } : {})
+            }] });
+            if (sent === false && this.cancelCommand(id, attempt)) this.requeue(id, this.now() + 5000);
         } catch (error) {
             if (!this.currentCommand(id, attempt)) return;
             DiagnosticConfig.developerDiagnostics && (this.stats.errors += 1);
@@ -1804,22 +1492,28 @@ class ColdSimulationKernel {
     // the ack or the refusal ends it. inFlight is in start order, so the scan
     // stops at the first unsent step still within its time.
     recoverStalled(timestamp = this.now()) {
-        for (const [id, active] of this.inFlight) {
-            if (active.pendingCommitId) continue;
-            if (active.startedAt + STEP_STALL_MS > timestamp) break;
-            const run = active.partyId ? this.partyRuns.get(active.partyId) : null;
-            const memberIds = active.partyId
-                ? [...this.inFlight].filter(([, entry]) => entry.partyId === active.partyId).map(([memberId]) => memberId)
-                : [id];
-            // A party whose proposal left with any member waits for that ack.
-            if (memberIds.some(memberId => this.inFlight.get(memberId).pendingCommitId)) continue;
-            if (run) this.partyRuns.delete(active.partyId);
-            this.abandonSteps(memberIds);
-            if (active.partyId) {
-                const leaderId = Number(run?.purpose.leaderId || this.parties.get(active.partyId)?.leaderId || 0);
+        if (!this.inFlight.size) return;
+        let mayStall = false;
+        for (const active of this.inFlight.values()) {
+            if (!active.pendingCommitId) { mayStall = active.startedAt + STEP_STALL_MS <= timestamp; break; }
+        }
+        if (!mayStall) return;
+        const recoveries = addon.coldResSkEvalStalledSteps([...this.inFlight.entries()].map(([id, active]) => ({
+            characterId: id, startedAt: Number(active.startedAt || 0),
+            partyId: String(active.partyId || ''), hasPendingCommit: Boolean(active.pendingCommitId)
+        })), timestamp);
+        for (const rec of recoveries) {
+            if (rec.partyId != null) {
+                const run = this.partyRuns.get(rec.partyId);
+                if (run) this.partyRuns.delete(rec.partyId);
+                this.abandonSteps(rec.memberIds);
+                const leaderId = Number(run?.purpose.leaderId || this.parties.get(rec.partyId)?.leaderId || 0);
                 if (leaderId) this.requeue(leaderId, timestamp + 1000);
-            } else this.requeue(id, timestamp + 1000);
-            DiagnosticConfig.developerDiagnostics && (this.stats.stallRecoveries += memberIds.length);
+            } else {
+                this.abandonSteps(rec.memberIds);
+                if (rec.requeueBotId != null) this.requeue(rec.requeueBotId, timestamp + 1000);
+            }
+            DiagnosticConfig.developerDiagnostics && (this.stats.stallRecoveries += rec.memberIds.length);
         }
     }
 
@@ -1872,8 +1566,7 @@ class ColdSimulationKernel {
     // The earliest heap start: the head (by due) or the earliest round with a
     // lead, which an entry held to its due at the head would hide.
     nextStartAt() {
-        const head = this.heap.peek(), lead = this.heap.peekLead();
-        return Math.min(head ? this.startAt(head) : Infinity, lead ? this.startAt(lead) : Infinity);
+        return this.heap._native.nextStartAt(this._eng.stepLeadMs());
     }
 
     // Diagnostics only: why a scheduler tick started no step. `no_step`: the tick
@@ -1881,12 +1574,9 @@ class ColdSimulationKernel {
     // not-yet-due head, how far away the next heap entry is: how
     // often a wake at the earliest entry would fire instead of the 20 ms poll.
     countEmptyTick(timestamp) {
-        if (this.duePicked > 0) return EconomyDiagnostics.count('worker_tick', 'empty', 'no_step');
-        if (this.heap.size === 0) return EconomyDiagnostics.count('worker_tick', 'empty', 'heap_empty');
-        const gap = this.nextStartAt() - timestamp;
-        if (!(gap > 0)) return EconomyDiagnostics.count('worker_tick', 'empty', 'no_step');
-        EconomyDiagnostics.count('worker_tick', 'empty', 'not_due');
-        EconomyDiagnostics.count('worker_tick_gap', gap < 20 ? 'lt20ms' : gap < 100 ? 'lt100ms' : gap < 1000 ? 'lt1s' : 'ge1s');
+        const res = addon.coldResSkClassifyEmptyTick(this.duePicked || 0, this.heap.size, this.nextStartAt(), Number(timestamp));
+        EconomyDiagnostics.count('worker_tick', 'empty', res.emptyReason);
+        if (res.gapBucket != null) EconomyDiagnostics.count('worker_tick_gap', res.gapBucket);
     }
 
     tick() {
@@ -2114,132 +1804,56 @@ class ColdSimulationKernel {
             }
 
             const partyTravel = run.party.stats?.travel;
-            if (!meetingPending && partyTravel?.reason === 'party_spot_replan') {
-                // The trip ends when its last member arrives.
-                const arrivalAt = Math.max(Number(partyTravel.arrivalAt || 0), ...run.members.map(state =>
-                    state.stats?.travel?.reason === 'party_spot_replan' ? Number(state.stats.travel.arrivalAt) || 0 : 0));
-                if (arrivalAt > startedAt) {
-                    const waitingMembers = run.members.map((state) => ({
-                        ...state,
-                        timing: { ...(state.timing || {}), nextResolveAt: arrivalAt }
-                    }));
-                    const waitingParty = { ...run.party, nextResolveAt: arrivalAt };
-                    const proposals = partyTransitionProposals(
-                        run,
-                        waitingMembers,
-                        waitingParty,
-                        startedAt,
-                        this.now(),
-                        null,
-                        'party_travel_wait'
-                    );
-                    publish(proposals);
-                    return;
-                }
-
-                const arrivedMembers = run.members.map((state) => (
-                    finishPartyRouteTravelState(state, startedAt)
-                    || {
-                        ...state,
-                        timing: { ...(state.timing || {}), nextResolveAt: startedAt + 1000 }
-                    }
-                ));
-                let arrivedParty = {
-                    ...run.party,
-                    nextResolveAt: startedAt + 1000,
-                    stats: {
-                        ...(run.party.stats || {}),
-                        lastResolveAt: startedAt,
-                        travel: null
-                    }
-                };
-                const materialArrival = CraftMaterialPartyRoute.arrived(run.party, arrivedMembers, startedAt);
-                if (materialArrival) {
-                    arrivedMembers.splice(0, arrivedMembers.length, ...materialArrival.members);
-                    arrivedParty = materialArrival.party;
-                }
-                // The party meets the spot once, as a whole, here; its members'
-                // own arrivals do not.
-                const contested = this.partyArrival?.({ party: arrivedParty, members: arrivedMembers,
-                    spotId: partyTravel.spotId, timestamp: startedAt,
-                    proposalOf: id => stepProposalId(Number(id), run.startedAt) });
-                if (contested) {
-                    arrivedMembers.splice(0, arrivedMembers.length, ...contested.members);
-                    arrivedParty = contested.party;
-                }
-                const proposals = partyTransitionProposals(
-                    run,
-                    arrivedMembers,
-                    arrivedParty,
-                    startedAt,
-                    this.now(),
-                    {
-                        type: 'party_travel',
-                        summary: `Party ${run.party.partyId} arrived near ${partyTravel.regionName || partyTravel.spotId}`,
-                        weight: 1,
-                        meta: { partyId: run.party.partyId, spotId: partyTravel.spotId || run.party.spotId }
-                    },
-                    'party_arrival'
-                );
-                publish(proposals);
+            const travelPre = addon.coldResSkEvalPartyTravelPhase({
+                meetingPending, partyTravelReason: partyTravel?.reason ? String(partyTravel.reason) : undefined,
+                partyTravelArrivalAt: Number(partyTravel?.arrivalAt || 0),
+                memberReplanArrivals: run.members.map(s => (s.stats?.travel?.reason === 'party_spot_replan' ? Number(s.stats.travel.arrivalAt || 0) : 0)),
+                startedAt, routeNeeded: false, routeTravelMs: 0, fightHoldsTrip: false
+            });
+            if (travelPre.action === 'travel_wait') {
+                publish(partyTransitionProposals(run, run.members.map(s => ({ ...s, timing: { ...(s.timing || {}), nextResolveAt: travelPre.arrivalAt } })),
+                    { ...run.party, nextResolveAt: travelPre.arrivalAt }, startedAt, this.now(), null, 'party_travel_wait'));
                 return;
             }
-
-            // The party's spot (party_spot): held on the party, searched only at its
-            // situations or with no answer for its objective (partySpot). The run's party
-            // copy is replaced by the one carrying the decision.
+            if (travelPre.action === 'travel_arrive') {
+                const arrivedMembers = run.members.map(s => finishPartyRouteTravelState(s, startedAt) || { ...s, timing: { ...(s.timing || {}), nextResolveAt: startedAt + 1000 } });
+                let arrivedParty = { ...run.party, nextResolveAt: startedAt + 1000, stats: { ...(run.party.stats || {}), lastResolveAt: startedAt, travel: null } };
+                const materialArrival = CraftMaterialPartyRoute.arrived(run.party, arrivedMembers, startedAt);
+                if (materialArrival) { arrivedMembers.splice(0, arrivedMembers.length, ...materialArrival.members); arrivedParty = materialArrival.party; }
+                const contested = this.partyArrival?.({ party: arrivedParty, members: arrivedMembers, spotId: partyTravel.spotId, timestamp: startedAt, proposalOf: id => stepProposalId(Number(id), run.startedAt) });
+                if (contested) { arrivedMembers.splice(0, arrivedMembers.length, ...contested.members); arrivedParty = contested.party; }
+                publish(partyTransitionProposals(run, arrivedMembers, arrivedParty, startedAt, this.now(), {
+                    type: 'party_travel', summary: `Party ${run.party.partyId} arrived near ${partyTravel.regionName || partyTravel.spotId}`,
+                    weight: 1, meta: { partyId: run.party.partyId, spotId: partyTravel.spotId || run.party.spotId }
+                }, 'party_arrival'));
+                return;
+            }
             const spotStep = !meetingPending && !rescuing && this.partyRoute ? this.partySpot(run, startedAt) : null;
             if (spotStep) run.party = spotStep.party;
             if (spotStep?.none) {
-                // No ground the party may hunt: it breaks up, each member to its own.
                 (Situations ||= require('../Situations')).note('party_no_spot');
                 dissolve('party_no_spot', 'party_no_spot', `Party ${run.party.partyId} found no hunting ground and broke up`);
                 return;
             }
             const route = spotStep?.route || null;
             const fightHoldsTrip = !spotStep?.evacuate && PveEncounter.holdsTrip(run.party, route, startedAt);
-            if (route?.needed && !fightHoldsTrip) {
-                const arrivalAt = startedAt + Math.max(1000, Number(route.travelMs) || HUNTING_TRAVEL_MS);
-                const travellingMembers = run.members.map((state) => {
-                    const source = state.stats?.restUntil != null
-                        ? { ...state, stats: { ...state.stats, restUntil: null } } : state;
-                    return beginHuntingTrip(source, route, startedAt)
-                        || {
-                            ...source,
-                            timing: { ...(source.timing || {}), nextResolveAt: arrivalAt }
-                        };
+            const routeTravel = addon.coldResSkEvalPartyTravelPhase({
+                meetingPending, partyTravelReason: undefined, partyTravelArrivalAt: 0, memberReplanArrivals: [],
+                startedAt, routeNeeded: Boolean(route?.needed), routeTravelMs: Number(route?.travelMs || 0), fightHoldsTrip
+            });
+            if (routeTravel.action === 'start_route_travel') {
+                const arrivalAt = routeTravel.arrivalAt;
+                const travellingMembers = run.members.map(s => {
+                    const src = s.stats?.restUntil != null ? { ...s, stats: { ...s.stats, restUntil: null } } : s;
+                    return beginHuntingTrip(src, route, startedAt) || { ...src, timing: { ...(src.timing || {}), nextResolveAt: arrivalAt } };
                 });
-                const travellingParty = {
-                    ...run.party,
-                    spotId: route.spotId,
-                    nextResolveAt: arrivalAt,
-                    stats: {
-                        ...(CraftMaterialPartyRoute.retarget(
-                            PartySpotRiskPolicy.withBackoff(run.party, route.spotBackoff, startedAt),
-                            route.materialSources).stats || {}),
-                        ...(run.party.stats?.restUntil != null ? { restUntil: null } : {}),
-                        pveEncounter: null,
-                        travel: {
-                            reason: 'party_spot_replan',
-                            regionName: route.regionName,
-                            spotId: route.spotId,
-                            startedAt,
-                            arrivalAt,
-                            ...(route.cause ? { cause: route.cause } : {}),
-                            ...(route.materialEvacuation ? { materialEvacuation: true } : {})
-                        }
-                    }
-                };
-                const proposals = partyTransitionProposals(
-                    run,
-                    travellingMembers,
-                    travellingParty,
-                    startedAt,
-                    this.now(),
-                    null,
-                    'party_travel'
-                );
-                publish(proposals);
+                const travellingParty = { ...run.party, spotId: route.spotId, nextResolveAt: arrivalAt, stats: {
+                    ...(CraftMaterialPartyRoute.retarget(PartySpotRiskPolicy.withBackoff(run.party, route.spotBackoff, startedAt), route.materialSources).stats || {}),
+                    ...(run.party.stats?.restUntil != null ? { restUntil: null } : {}), pveEncounter: null,
+                    travel: { reason: 'party_spot_replan', regionName: route.regionName, spotId: route.spotId, startedAt, arrivalAt,
+                        ...(route.cause ? { cause: route.cause } : {}), ...(route.materialEvacuation ? { materialEvacuation: true } : {}) }
+                } };
+                publish(partyTransitionProposals(run, travellingMembers, travellingParty, startedAt, this.now(), null, 'party_travel'));
                 return;
             }
 
@@ -2255,107 +1869,70 @@ class ColdSimulationKernel {
                 return member?.stats?.partyMarketReturn?.startedAt === ticket.startedAt && PartyMarketBreak.ready(member)
                     && require('./PartyHuntingAssembly').nearby([leader, member]);
             });
-            const resolveOptions = {
-                episodeId: stepProposalId(run.party.leaderId, run.startedAt),
+            const resolveOptions = { episodeId: stepProposalId(run.party.leaderId, run.startedAt),
                 assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory),
-                party: run.party,
-                raidOwner: run.raidOwner || null,
-                members: run.members,
-                spot: run.spot,
-                spotHunters: this.spotHunters(run.spot),
-                targetNpcId: run.targetNpcId,
-                lastFight: fightHoldsTrip || partyReturnReady || run.members.some(member => member.stats?.partyMeeting),
-                elapsedMs: Math.max(...run.members.map(member => ColdClock.step(member, roundAt).elapsedMs)),
-                rng: deterministicRandom(run.members[0] || {}),
-                timestamp: roundAt
-            };
+                party: run.party, raidOwner: run.raidOwner || null, members: run.members,
+                spot: run.spot, spotHunters: this.spotHunters(run.spot), targetNpcId: run.targetNpcId,
+                lastFight: fightHoldsTrip || partyReturnReady || run.members.some(m => m.stats?.partyMeeting),
+                elapsedMs: Math.max(...run.members.map(m => ColdClock.step(m, roundAt).elapsedMs)),
+                rng: deterministicRandom(run.members[0] || {}), timestamp: roundAt };
             const raids = require('./ColdRaidEncounter');
             const raid = !meetingPending && run.spot?.raidBoss === true;
             let staged = null;
             if (raid) {
                 raidStepId = `raid:${stepProposalId(run.party.leaderId, run.startedAt)}`;
                 staged = await raids.stage({ key: raids.keyFor(run.spot, run.targetNpcId), id: raidStepId,
-                    memberIds: run.members.map(member => Number(member.characterId)) }, () => this.resolveParty(resolveOptions));
+                    memberIds: run.members.map(m => Number(m.characterId)) }, () => this.resolveParty(resolveOptions));
                 if (!current()) return;
             }
             const resolution = staged ? staged.result : await this.resolveParty(resolveOptions);
             if (!current()) return;
-            // An assembly nothing more comes to: its absent members leave.
             if (resolution.assemblyAbsent?.length) {
                 releaseLeavers(new Map(resolution.assemblyAbsent.map(id => [Number(id), require('./PartyHuntingAssembly').REASON])));
                 return;
             }
             const proposals = [];
-            let resolvedParty = {
-                ...run.party,
-                ...resolution.partyPatch,
-                stats: { ...(run.party.stats || {}), ...(resolution.partyPatch?.stats || {}) },
-                nextResolveAt: resolution.nextResolveAt
-            };
-            // A round its spot admitted no fight of: the spot marked empty, heard at its next step.
+            let resolvedParty = { ...run.party, ...resolution.partyPatch,
+                stats: { ...(run.party.stats || {}), ...(resolution.partyPatch?.stats || {}) }, nextResolveAt: resolution.nextResolveAt };
             if (resolution.unhuntable && run.spot?.id != null) resolvedParty = PartySpotRiskPolicy.withMark(resolvedParty, run.spot.id, 'spot_empty');
-            // The pending join main recorded (recruitBackgroundMembers): the
-            // recruit check runs here on this thread's copies of the recruits;
-            // the answer rides the leader's proposal (main commits a join). A
-            // recruit mid-step keeps the join pending for the next leader step;
-            // after a decline the next formation pass picks again.
-            let recruitCheck = null;
-            const pendingRecruits = run.party.stats?.pendingRecruits;
-            if (pendingRecruits && !meetingPending && resolvedParty.status !== 'dissolved') {
-                const ids = (pendingRecruits.ids || []).map(Number);
-                if (ids.some(id => this.busy(id))) recruitCheck = { outcome: 'unavailable' };
-                else {
-                    delete resolvedParty.stats.pendingRecruits;
-                    const recruits = ids.map(id => this.states.get(id)?.state);
-                    const free = recruits.length > 0 && recruits.every(recruit => recruit?.phase === 'cold'
-                        && !recruit.party?.partyId && !recruit.partyId);
-                    const checked = free && this.reviewRecruits
-                        ? this.reviewRecruits({ party: run.party, members: [...run.members, ...recruits], timestamp: startedAt }) : null;
-                    recruitCheck = checked ? { outcome: 'accepted', memberIds: run.party.memberIds, recruitIds: ids,
-                        sources: PartyGoalCalculation.sources(recruits), joint: checked }
-                        : { outcome: free ? 'declined' : 'gone' };
-                }
-            }
+            const pendingRecruits = run.party.stats?.pendingRecruits, recruitIds = (pendingRecruits?.ids || []).map(Number);
             const paidHelp = run.party.stats?.agreement?.help?.status === 'funded';
             const materialHunt = CraftMaterialParty.isObjective(run.party.stats?.objective);
-            // Collection quotas and their physical receipts share the same
-            // commit, including completion with no funded helper contract.
-            const atomicParty = raid || paidHelp || materialHunt || resolvedParty.status === 'dissolved';
-            const memoryGroup = atomicParty || resolution.atomic || (resolution.memberResults || []).some(({ result }) => result.memoryEvents?.length)
-                ? { id: `hunt:${stepProposalId(run.party.leaderId, run.startedAt)}`,
-                    memberIds: resolution.memberResults.map(({ state }) => Number(state.characterId)) } : null;
-            if (atomicParty) resolvedParty.updatedAt = Math.max(resolveStartedAt, Number(run.party.updatedAt) + 1);
+            let requirementProgress = this.partyRequirementProgress.get(String(run.party.partyId));
+            const nativeExpedition = run.party.stats?.objective?.opportunisticRaid === true;
+            const resolvePlan = addon.coldResSkEvalPartyResolvePlan(
+                Boolean(pendingRecruits), Boolean(pendingRecruits && recruitIds.some(id => this.busy(id))),
+                meetingPending, resolvedParty.status === 'dissolved', raid, paidHelp, materialHunt,
+                Boolean(resolution.atomic), (resolution.memberResults || []).some(({ result }) => Boolean(result.memoryEvents?.length)),
+                Number(run.party.leaderId || 0), Number(run.startedAt || 0), resolveStartedAt, Number(run.party.updatedAt || 0),
+                run.spot?.raidWorldAvailable !== false, Number(run.spot?.raidAuthorityRevision || 0), nativeExpedition,
+                Boolean(requirementProgress), Boolean(requirementProgress && run.members.every(m => requirementProgress.has(Number(m.characterId))))
+            );
+            let recruitCheck = null;
+            if (resolvePlan.recruitMode === 'unavailable') recruitCheck = { outcome: 'unavailable' };
+            else if (resolvePlan.recruitMode === 'check') {
+                delete resolvedParty.stats.pendingRecruits;
+                const recruits = recruitIds.map(id => this.states.get(id)?.state);
+                const free = recruits.length > 0 && recruits.every(r => r?.phase === 'cold' && !r.party?.partyId && !r.partyId);
+                const checked = free && this.reviewRecruits
+                    ? this.reviewRecruits({ party: run.party, members: [...run.members, ...recruits], timestamp: startedAt }) : null;
+                recruitCheck = checked ? { outcome: 'accepted', memberIds: run.party.memberIds, recruitIds,
+                    sources: PartyGoalCalculation.sources(recruits), joint: checked } : { outcome: free ? 'declined' : 'gone' };
+            }
+            const atomicParty = resolvePlan.atomicParty;
+            const memoryGroup = resolvePlan.needsMemoryGroup
+                ? { id: resolvePlan.memoryGroupId, memberIds: resolution.memberResults.map(({ state }) => Number(state.characterId)) } : null;
+            if (atomicParty) resolvedParty.updatedAt = resolvePlan.nextPartyUpdatedAt;
             if (raid) {
-                // Even a preparation or unavailable-boss result is atomic.
                 const snapshot = staged.snapshot || run.spot.raidAuthority || {
                     key: raids.keyFor(run.spot, run.targetNpcId), raidInstanceId: run.spot.raidInstanceId,
-                    status: run.spot.raidWorldAvailable === false ? 'unavailable' : 'active',
-                    hp: null, revision: 0, updatedAt: startedAt };
-                memoryGroup.raidCommit = { key: snapshot.key,
-                    worldRequired: run.spot.raidWorldAvailable !== false,
-                    expectedRevision: Number(run.spot.raidAuthorityRevision || 0),
-                    revision: Number(run.spot.raidAuthorityRevision || 0) + 1, snapshot,
+                    status: resolvePlan.raidStatus, hp: null, revision: 0, updatedAt: startedAt };
+                memoryGroup.raidCommit = { key: snapshot.key, worldRequired: run.spot.raidWorldAvailable !== false,
+                    expectedRevision: resolvePlan.raidExpectedRevision, revision: resolvePlan.raidNextRevision, snapshot,
                     ...(resolution.raidOutcome ? { dialogueMemory: resolution.raidOutcome } : {}) };
             }
             let requirementMs = 0, lastRequirementPlanMs = 0;
-            // The open re-plan of the party's needs: the members planned, whose plan stands
-            // (unchanged, or a new plan whose commit landed: a step that carried one and did
-            // not land, refused or abandoned, takes that member out, reopenReplan, so this
-            // step plans it again). It opens on main's due mark (a member joined or left, the
-            // objective moved: run.requirementRefresh) or on a member whose step raised its
-            // build section (its kit moved, below). Every member planned, the end rides the
-            // leader's commit; it holds every member at the next step when that end landed,
-            // and closes there, or when the party ends.
-            let requirementProgress = this.partyRequirementProgress.get(String(run.party.partyId));
-            const nativeExpedition = run.party.stats?.objective?.opportunisticRaid === true;
-            if (requirementProgress && run.members.every(member => requirementProgress.has(Number(member.characterId)))) {
-                this.partyRequirementProgress.delete(String(run.party.partyId));
-                requirementProgress = null;
-            }
-            if (nativeExpedition) {
-                this.partyRequirementProgress.delete(String(run.party.partyId));
-                requirementProgress = null;
-            }
+            if (resolvePlan.replanClear) { this.partyRequirementProgress.delete(String(run.party.partyId)); requirementProgress = null; }
             const openRequirements = reason => {
                 if (nativeExpedition || requirementProgress || meetingPending || materialHunt) return;
                 requirementProgress = new Set();
@@ -2365,47 +1942,30 @@ class ColdSimulationKernel {
             if (run.requirementRefresh) openRequirements('event');
             const Refresh = require('./PartyRequirementRefresh'), planned = new Map();
             for (const { state, result } of resolution.memberResults || []) {
-                // One member's projection per turn (resolveStep: phases).
                 await nextTurn();
                 if (!current()) return;
                 const id = Number(state.characterId);
-                const projection = this.projectResolve
-                    ? await this.projectResolve(state, result, startedAt, null, resolveStartedAt)
-                    : null;
+                const projection = this.projectResolve ? await this.projectResolve(state, result, startedAt, null, resolveStartedAt) : null;
                 if (!current()) return;
                 let projectedState = projection?.state || projection;
                 if (resolvedParty.status === 'dissolved') {
-                    projectedState = BackgroundPartyLifecycle.releaseMember(
-                        projectedState,
-                        startedAt,
-                        resolvedParty.stats?.partyBreakReason || 'party_dissolved',
-                        resolvedParty.stats?.objective
-                    );
+                    projectedState = BackgroundPartyLifecycle.releaseMember(projectedState, startedAt,
+                        resolvedParty.stats?.partyBreakReason || 'party_dissolved', resolvedParty.stats?.objective);
                 }
                 if (projection?.kitMoved) openRequirements('kit');
                 if (requirementProgress && !meetingPending && !materialHunt && this.planPartyRequirement && projectedState
-                    && resolvedParty.status !== 'dissolved' && !requirementProgress.has(id)
-                    && requirementMs + lastRequirementPlanMs < 20) {
+                    && resolvedParty.status !== 'dissolved' && !requirementProgress.has(id) && requirementMs + lastRequirementPlanMs < 20) {
                     const planningStarted = performance.now();
-                    const selection = await this.planPartyRequirement({ state: projectedState, timestamp: startedAt,
-                        economy: projection?.build });
+                    const selection = await this.planPartyRequirement({ state: projectedState, timestamp: startedAt, economy: projection?.build });
                     lastRequirementPlanMs = performance.now() - planningStarted;
                     requirementMs += lastRequirementPlanMs;
-                    // Compared with the plan the re-plan started from (the projection's). A changed
-                    // plan rides the member's own commit, its one writer. A plan needing no party
-                    // where the held one needed it ends the member's need of this party: the fact
-                    // (partyNeedEnded: the party's id) and party_need_ended, which wakes its stay,
-                    // ride the same commit.
                     const plan = selection?.acquisitionPlan, held = projectedState.stats?.equipmentPlan;
                     if (Refresh.acquisitionRequirementKey(held) !== Refresh.acquisitionRequirementKey(plan)) {
                         planned.set(id, plan);
-                        // The member's step (this run's slot) carries its new plan: unlanded, the
-                        // re-plan reopens at it.
                         const entry = sources.find(source => source.id === id)?.active;
                         if (entry) entry.replanCarried = true;
                         const stats = { ...projectedState.stats, equipmentPlan: plan };
-                        const Stay = require('./PartyStay');
-                        if (Stay.needsParty(held) && !Stay.needsParty(plan)) {
+                        if (require('./PartyStay').needsParty(held) && !require('./PartyStay').needsParty(plan)) {
                             stats.partyNeedEnded = run.party.partyId;
                             (Situations ||= require('../Situations')).raise(stats, 'party_need_ended', null, Situations.place(projectedState), id);
                         }
@@ -2415,35 +1975,17 @@ class ColdSimulationKernel {
                     }
                     requirementProgress.add(id);
                 }
-                const proposal = {
-                    proposalId: stepProposalId(id, run.startedAt),
-                    characterId: id,
-                    priority: memoryGroup ? 'P1' : priorityForResult(state, result),
-                    ...(memoryGroup ? { atomicGroup: memoryGroup } : {}),
-                    ...(raid ? { raidStepId } : {}),
-                    enqueuedAt: this.now(),
-                    revision: memberRevision(run, id),
-                    ...InventorySummary.bagChange(state.inventory, projectedState?.inventory),
-                    nextState: projectedState,
-                    durable: projection?.durable || null,
-                    ...(projection?.market ? { market: projection.market } : {}),
-                    // A member released by a dissolved party: its decision was
-                    // made on its party state, so main decides on the solo one.
-                    ...(projection?.economyDecision && resolvedParty.status !== 'dissolved'
-                        ? { economyDecision: projection.economyDecision } : {}),
-                    ...(projection?.economyPlan && resolvedParty.status !== 'dissolved'
-                        ? { economyPlan: projection.economyPlan } : {}),
-                    result: proposalResult({
-                        ...result,
-                        events: [
-                            ...(result.events || []),
-                            ...(resolution.events || []).filter((event) => Number(event.characterId || run.party.leaderId) === id)
-                        ]
-                    }),
-                    options: { allowParty: true, allowLifecycle: true },
-                    partyResolution: null
-                };
-                proposals.push(proposal);
+                proposals.push(makeProposal(id, run.startedAt, this.now(), memberRevision(run, id),
+                    memoryGroup ? 'P1' : priorityForResult(state, result), state.inventory, projectedState,
+                    proposalResult({ ...result, events: [...(result.events || []),
+                        ...(resolution.events || []).filter(ev => Number(ev.characterId || run.party.leaderId) === id)] }),
+                    { allowParty: true, allowLifecycle: true }, {
+                        ...(memoryGroup ? { atomicGroup: memoryGroup } : {}), ...(raid ? { raidStepId } : {}),
+                        durable: projection?.durable || null, ...(projection?.market ? { market: projection.market } : {}),
+                        ...(projection?.economyDecision && resolvedParty.status !== 'dissolved' ? { economyDecision: projection.economyDecision } : {}),
+                        ...(projection?.economyPlan && resolvedParty.status !== 'dissolved' ? { economyPlan: projection.economyPlan } : {}),
+                        partyResolution: null
+                    }));
             }
             // The re-plan ends when every member is planned or the party ends. Done, the party's
             // objective follows its members' plans, on the party row the leader's commit carries
@@ -2469,16 +2011,10 @@ class ColdSimulationKernel {
             if (leaderEntry) leaderEntry.replanCarried = true;
             if (!current()) return;
             if (!proposals.length) {
-                // No member result (the resolver found no spot): the whole
-                // roster commits the party row, fenced on the revision this run
-                // read, with the resolver's next due and a goal review. Main's
-                // accepted commit publishes the row (its 'parties' event moves
-                // the leader's due); a changed row refuses it.
                 EconomyDiagnostics.count('party_run', 'no_result', resolution.debug?.reason);
-                const waiting = run.members.map(state => ({ ...state,
-                    timing: { ...(state.timing || {}), nextResolveAt: resolvedParty.nextResolveAt } }));
+                const waiting = run.members.map(s => ({ ...s, timing: { ...(s.timing || {}), nextResolveAt: resolvedParty.nextResolveAt } }));
                 const group = partyTransitionProposals(run, waiting, resolvedParty, startedAt, this.now(), null, 'party_no_result', true);
-                group.find(proposal => proposal.partyResolution).partyResolution = {
+                group.find(p => p.partyResolution).partyResolution = {
                     ...leaderResolution, party: { ...party, updatedAt: group[0].atomicGroup.partyChanges[0].updatedAt } };
                 proposals.push(...group);
             }
@@ -2487,12 +2023,7 @@ class ColdSimulationKernel {
             if (raidStepId) require('./ColdRaidEncounter').abort(raidStepId);
             if (!current()) return;
             handled = true;
-            for (const source of sources) {
-                if (raidStepId && this.dirty.get(source.id)?.raidStepId === raidStepId) this.dirty.delete(source.id);
-            }
-            // A raid step waiting for its boss is no fault: the leader comes
-            // back in a second. A throw holds the party's run off, by party
-            // id: a new leader does not skip it, a member left solo is free.
+            for (const source of sources) if (raidStepId && this.dirty.get(source.id)?.raidStepId === raidStepId) this.dirty.delete(source.id);
             let retryAt = this.now() + 1000;
             if (error?.message !== 'raid_step_pending') {
                 DiagnosticConfig.developerDiagnostics && (this.stats.errors += 1);
@@ -2503,10 +2034,10 @@ class ColdSimulationKernel {
         } finally {
             if (raidStepId && !published) require('./ColdRaidEncounter').abort(raidStepId);
             if (this.partyRuns.get(String(partyId)) === run) this.partyRuns.delete(String(partyId));
-            if (handled) {
-                const elapsed = DiagnosticConfig.developerDiagnostics ? this.now() - resolveStartedAt : 0;
-                DiagnosticConfig.developerDiagnostics && (this.stats.lastResolveMs = elapsed);
-                DiagnosticConfig.developerDiagnostics && (this.stats.maxResolveMs = Math.max(this.stats.maxResolveMs, elapsed));
+            if (handled && DiagnosticConfig.developerDiagnostics) {
+                const elapsed = this.now() - resolveStartedAt;
+                this.stats.lastResolveMs = elapsed;
+                this.stats.maxResolveMs = Math.max(this.stats.maxResolveMs, elapsed);
             }
         }
     }
@@ -2538,22 +2069,14 @@ class ColdSimulationKernel {
             if (!this.resolverSourceCurrent(source)) return;
             const resolveState = lifecyclePlan?.plannedState || active.state;
             const spot = resolveState.activity === 'traveling' ? null : lifecyclePlan?.spot || this.spotOf(active.state);
-            const roundOptions = {
-                assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory),
-                spot,
-                spotHunters: this.spotHunters(spot),
-                targetNpcId: Number(lifecyclePlan?.targetNpcId
-                    || PartyHuntingTarget.soloNpcId(lifecyclePlan?.acquisitionPlan, lifecyclePlan?.activityPick))
-            };
+            const roundOptions = { assessRelationship: this.interactionMemory.assess.bind(this.interactionMemory), spot,
+                spotHunters: this.spotHunters(spot), targetNpcId: Number(lifecyclePlan?.targetNpcId
+                    || PartyHuntingTarget.soloNpcId(lifecyclePlan?.acquisitionPlan, lifecyclePlan?.activityPick)) };
             let result = require('./RaidSupplyPolicy').waitForSiegeSupplies(resolveState, timestamp)
-                || guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId))) || await this.resolveSolo({
-                ...roundOptions,
-                state: resolveState,
-                lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(Number(characterId))),
-                elapsedMs,
-                rng: deterministicRandom(active.state),
-                timestamp
-            });
+                || guide || occupationRound(resolveState, lifecyclePlan, timestamp, this.states.get(Number(characterId)))
+                || await this.resolveSolo({ ...roundOptions, state: resolveState,
+                    lastFight: lastFight(resolveState, lifecyclePlan, this.states.get(Number(characterId))),
+                    elapsedMs, rng: deterministicRandom(active.state), timestamp });
             if (!this.resolverSourceCurrent(source)) return;
             if (resolveState.stats?.partyMarketReturn?.cleanupReason === 'trade_meeting'
                 && resolveState.stats?.travel?.reason === 'return_after_market' && result.debug?.arrived)
@@ -2572,34 +2095,23 @@ class ColdSimulationKernel {
             if (!this.resolverSourceCurrent(source)) return;
             const projectedState = projection?.state || projection;
             this.countHuntStep(first, round);
-            // The cleanup trip a build decided (stats.cleanupDue, EconomyContext: its bag must go
-            // to town), held until it starts: once the bot is free after the fight, over a trip
-            // this step started (main starts the trip and drops the hold). No step reads the bag else.
             const cleanupDue = projectedState?.stats?.cleanupDue;
             const cleanupNeed = cleanupDue && !raidPreparing
                 && PartyMarketBreak.cleanupFree(PartyMarketBreak.withoutStartedTrip(active.state, projectedState)) ? cleanupDue : null;
             const priority = playerWaitingTransition(active.state, null, this) ? 'P0'
                 : projection?.durable ? 'P1' : priorityForResult(active.state, round.loot || round.result);
-            // The step's spot grievances (SpotContest) ride its own commit, the only memory events a solo step adds.
             const grievances = projection?.memoryEvents || [];
-            const proposal = {
-                proposalId: stepProposalId(characterId, active.startedAt),
-                characterId: Number(characterId),
-                priority,
-                enqueuedAt: this.now(),
-                revision: Number(active.state.simulation?.revision || 0),
-                ...InventorySummary.bagChange(resolveState.inventory, projectedState?.inventory),
-                nextState: projectedState,
-                durable: projection?.durable || null,
-                ...(projection?.market ? { market: projection.market } : {}),
-                ...(projection?.economyDecision ? { economyDecision: projection.economyDecision } : {}),
-                ...(projection?.economyPlan ? { economyPlan: projection.economyPlan } : {}),
-                ...(projection?.buffOffer ? { buffOffer: projection.buffOffer } : {}),
-                ...(cleanupNeed ? { cleanupNeed } : {}),
-                result: proposalResult({ ...round.result, ...round.posted, ...(grievances.length
-                    ? { memoryEvents: [...(round.result.memoryEvents || []), ...grievances] } : {}) }),
-                options: { allowLifecycle: true, allowParty: !!active.state.stats?.tradeMeeting }
-            };
+            const proposal = makeProposal(Number(characterId), active.startedAt, this.now(),
+                Number(active.state.simulation?.revision || 0), priority, resolveState.inventory, projectedState,
+                proposalResult({ ...round.result, ...round.posted,
+                    ...(grievances.length ? { memoryEvents: [...(round.result.memoryEvents || []), ...grievances] } : {}) }),
+                { allowLifecycle: true, allowParty: !!active.state.stats?.tradeMeeting }, {
+                    durable: projection?.durable || null, ...(projection?.market ? { market: projection.market } : {}),
+                    ...(projection?.economyDecision ? { economyDecision: projection.economyDecision } : {}),
+                    ...(projection?.economyPlan ? { economyPlan: projection.economyPlan } : {}),
+                    ...(projection?.buffOffer ? { buffOffer: projection.buffOffer } : {}),
+                    ...(cleanupNeed ? { cleanupNeed } : {})
+                });
             handled = true;
             active.stepWakeSeq = Number(lifecyclePlan?.stepWakeSeq) || 0;
             active.grievances = grievances.length;
@@ -2613,15 +2125,14 @@ class ColdSimulationKernel {
             if (!this.resolverSourceCurrent(source)) return;
             handled = true;
             DiagnosticConfig.developerDiagnostics && (this.stats.errors += 1);
-            // Held off by its faults in a row (schedule reads the hold).
             this.fault(characterId, error || 'resolver_error', 'solo_project');
             this.abandonSteps([characterId]);
             this.requeueAtDue(characterId);
         } finally {
-            if (handled) {
-                const elapsed = DiagnosticConfig.developerDiagnostics ? this.now() - startedAt : 0;
-                DiagnosticConfig.developerDiagnostics && (this.stats.lastResolveMs = elapsed);
-                DiagnosticConfig.developerDiagnostics && (this.stats.maxResolveMs = Math.max(this.stats.maxResolveMs, elapsed));
+            if (handled && DiagnosticConfig.developerDiagnostics) {
+                const elapsed = this.now() - startedAt;
+                this.stats.lastResolveMs = elapsed;
+                this.stats.maxResolveMs = Math.max(this.stats.maxResolveMs, elapsed);
             }
         }
     }
@@ -2686,12 +2197,14 @@ class ColdSimulationKernel {
     // The health line's count of a solo hunting step: rounds and hunt time over
     // its window, what ended it (none when no window opened).
     countHuntStep(first, round) {
-        const stats = this.soloWindowStats;
-        if (!ColdSoloWindow.huntingRound(first.result) || first.state.party?.partyId || first.state.partyId) return;
-        stats.steps += 1;
-        stats.rounds += round.rounds || 1;
-        stats.huntMs += Math.max(0, Number(round.result.nextResolveAt) - first.timestamp);
-        if (round.ended) stats.ended[round.ended] = (stats.ended[round.ended] || 0) + 1;
+        this._eng.recordSoloWindowStep(
+            Boolean(ColdSoloWindow.huntingRound(first.result)),
+            Boolean(first.state.party?.partyId || first.state.partyId),
+            round.rounds || 1,
+            Number(round.result.nextResolveAt || 0),
+            first.timestamp,
+            round.ended ? String(round.ended) : undefined
+        );
     }
 
     windowReaders(plan) {
@@ -2699,82 +2212,75 @@ class ColdSimulationKernel {
     }
 
     flush(priority = null, force = false, options = {}) {
-        const timestamp = this.now();
-        const limit = Math.max(1, Math.min(
-            this.maxBatch,
-            Number(options.limit) || this.maxBatch
-        ));
-        const eligible = [...this.dirty.values()]
-            .filter((proposal) => force || priority === null || proposal.priority === priority
-                || timestamp - proposal.enqueuedAt >= this.flushHardMs)
-            .sort((a, b) => {
-                const rank = { P0: 0, P1: 1, P2: 2 };
-                return rank[a.priority] - rank[b.priority] || a.enqueuedAt - b.enqueuedAt;
-            });
-        const proposals = [];
-        const proposalBytes = [];
+        const timestamp = this.now(), limit = Math.max(1, Math.min(this.maxBatch, Number(options.limit) || this.maxBatch));
+        const items = [...this.dirty.values()];
+        if (!items.length) return 0;
+        const rank = { P0: 0, P1: 1, P2: 2 }, maxExpedition = require('../../Clan/ClanRaidExpedition').MAX_MEMBERS;
+        const pack = this._eng.packFlushBatch(items.map((p, idx) => ({
+            idx, characterId: Number(p.characterId), priorityRank: rank[p.priority] ?? 2, enqueuedAt: Number(p.enqueuedAt || 0),
+            atomicGroupId: p.atomicGroup?.id ? String(p.atomicGroup.id) : undefined,
+            atomicGroupMemberCount: p.atomicGroup?.memberIds?.length || 0, byteSize: Protocol.byteLength(p)
+        })), timestamp, limit, priority === null ? -1 : (rank[priority] ?? 99), Boolean(force),
+        maxExpedition, Protocol.MAX_BATCH, EMPTY_PROPOSAL_PAYLOAD_BYTES, PROPOSAL_PAYLOAD_LIMIT_BYTES,
+        DiagnosticConfig.developerDiagnostics === true);
+        const proposals = [], proposalBytes = [], oversized = [], proposed = new Map();
         let itemBytes = 0;
-        const oversized = [];
-        const visited = new Set();
-        // Each sent proposal's own next state (a transport copy may carry a delta
-        // instead): the in-flight record keeps it for a numbers-only commit ack.
-        const proposed = new Map();
-        for (const proposal of eligible) {
-            if (visited.has(proposal.characterId)) continue;
-            const group = proposal.atomicGroup?.id
-                ? eligible.filter(entry => entry.atomicGroup?.id === proposal.atomicGroup.id) : [proposal];
-            // The ownership window can be smaller than one marked expedition.
-            // Flush that complete group alone, as its atomic admission did;
-            // waiting for an ordinary 32-row window would strand 36/40 owners.
-            const atomicBurst = proposals.length === 0 && group.length <= Protocol.MAX_BATCH
-                && group.length <= require('../../Clan/ClanRaidExpedition').MAX_MEMBERS
-                && group[0]?.atomicGroup?.memberIds?.length === group.length;
-            if (proposals.length + group.length > limit && !atomicBurst) break;
-            group.forEach(entry => { visited.add(entry.characterId); proposed.set(Number(entry.characterId), entry.nextState); });
-            let transportGroup = group;
-            let transportSizes = proposalSizes(group);
-            if (DiagnosticConfig.developerDiagnostics === true && groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
-                group.forEach(entry => require('../Economy/ConsumptionDiagnostics').drop(entry));
-                transportSizes = proposalSizes(group);
+        if (!pack.needsSlowPath) {
+            for (const idx of pack.fastAdmittedIndices) {
+                const entry = items[idx];
+                proposed.set(Number(entry.characterId), entry.nextState);
+                proposals.push(entry);
             }
-            if (groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
-                DiagnosticConfig.developerDiagnostics && (this.stats.proposalOversize += group.length);
-                transportGroup = group.map(entry => {
-                    const base = this.inFlight.get(Number(entry.characterId))?.state;
-                    if (!base || !entry.nextState) return entry;
-                    const { nextState, ...transport } = entry;
-                    return { ...transport, nextStateDelta: ColdStateDelta.create(base, nextState) };
-                });
-                transportSizes = proposalSizes(transportGroup);
-                if (groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
-                    transportGroup = Protocol.compactAtomicGroups(transportGroup);
-                    transportSizes = proposalSizes(transportGroup);
+            proposalBytes.push(...pack.fastProposalBytes);
+            itemBytes = pack.fastItemBytes;
+        } else {
+            const devDiag = DiagnosticConfig.developerDiagnostics === true;
+            for (const planGroup of pack.orderedGroups) {
+                const group = planGroup.memberIndices.map(i => items[i]);
+                const atomicBurst = proposals.length === 0 && group.length <= Protocol.MAX_BATCH
+                    && group.length <= maxExpedition && planGroup.atomicGroupMemberCount === group.length;
+                if (proposals.length + group.length > limit && !atomicBurst) break;
+                group.forEach(entry => proposed.set(Number(entry.characterId), entry.nextState));
+                let transportGroup = group, transportSizes = proposalSizes(group);
+                if (devDiag && groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
+                    group.forEach(entry => require('../Economy/ConsumptionDiagnostics').drop(entry));
+                    transportSizes = proposalSizes(group);
                 }
                 if (groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
-                    oversized.push(...group);
-                    continue;
-                }
-                DiagnosticConfig.developerDiagnostics && (this.stats.proposalCompactions += group.length);
-            }
-            let candidateItemBytes = transportSizes.reduce((sum, size) => sum + size, itemBytes);
-            const candidateCount = proposals.length + transportGroup.length;
-            if (DiagnosticConfig.developerDiagnostics === true && proposalPayloadBytes(candidateCount, candidateItemBytes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
-                const consumption = require('../Economy/ConsumptionDiagnostics');
-                let dropped = false;
-                for (const entry of proposals) dropped = consumption.drop(entry) || dropped;
-                for (const entry of transportGroup) dropped = consumption.drop(entry) || dropped;
-                if (dropped) {
-                    const priorSizes = proposalSizes(proposals);
-                    proposalBytes.splice(0, proposalBytes.length, ...priorSizes);
-                    itemBytes = priorSizes.reduce((sum, size) => sum + size, 0);
+                    devDiag && (this.stats.proposalOversize += group.length);
+                    transportGroup = group.map(entry => {
+                        const base = this.inFlight.get(Number(entry.characterId))?.state;
+                        if (!base || !entry.nextState) return entry;
+                        const { nextState, ...transport } = entry;
+                        return { ...transport, nextStateDelta: ColdStateDelta.create(base, nextState) };
+                    });
                     transportSizes = proposalSizes(transportGroup);
-                    candidateItemBytes = transportSizes.reduce((sum, size) => sum + size, itemBytes);
+                    if (groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
+                        transportGroup = Protocol.compactAtomicGroups(transportGroup);
+                        transportSizes = proposalSizes(transportGroup);
+                    }
+                    if (groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) { oversized.push(...group); continue; }
+                    devDiag && (this.stats.proposalCompactions += group.length);
                 }
+                let candidateItemBytes = transportSizes.reduce((sum, size) => sum + size, itemBytes);
+                if (devDiag && proposalPayloadBytes(proposals.length + transportGroup.length, candidateItemBytes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
+                    const consumption = require('../Economy/ConsumptionDiagnostics');
+                    let dropped = false;
+                    for (const entry of proposals) dropped = consumption.drop(entry) || dropped;
+                    for (const entry of transportGroup) dropped = consumption.drop(entry) || dropped;
+                    if (dropped) {
+                        const priorSizes = proposalSizes(proposals);
+                        proposalBytes.splice(0, proposalBytes.length, ...priorSizes);
+                        itemBytes = priorSizes.reduce((sum, size) => sum + size, 0);
+                        transportSizes = proposalSizes(transportGroup);
+                        candidateItemBytes = transportSizes.reduce((sum, size) => sum + size, itemBytes);
+                    }
+                }
+                if (proposalPayloadBytes(proposals.length + transportGroup.length, candidateItemBytes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) break;
+                proposals.push(...transportGroup);
+                proposalBytes.push(...transportSizes);
+                itemBytes = candidateItemBytes;
             }
-            if (proposalPayloadBytes(candidateCount, candidateItemBytes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) break;
-            proposals.push(...transportGroup);
-            proposalBytes.push(...transportSizes);
-            itemBytes = candidateItemBytes;
         }
         oversized.forEach((proposal) => {
             if (proposal.raidStepId) require('./ColdRaidEncounter').abort(proposal.raidStepId);
@@ -2783,186 +2289,116 @@ class ColdSimulationKernel {
             this.requeue(Number(proposal.characterId), timestamp + 5000);
         });
         if (!proposals.length) return 0;
-        proposals.forEach((proposal) => this.dirty.delete(Number(proposal.characterId)));
-        DiagnosticConfig.developerDiagnostics && (this.stats.proposals += proposals.length);
-        DiagnosticConfig.developerDiagnostics && (this.stats.flushes += 1);
-        DiagnosticConfig.developerDiagnostics && (this.stats.flushRows += proposals.length);
-        DiagnosticConfig.developerDiagnostics && (this.stats.lastFlushRows = proposals.length);
-        DiagnosticConfig.developerDiagnostics && (this.stats.maxFlushRows = Math.max(this.stats.maxFlushRows, proposals.length));
+        proposals.forEach(p => this.dirty.delete(Number(p.characterId)));
         const reason = String(options.reason || (force ? 'forced' : 'direct'));
-        // Numeric key presence is operational: FrameSizer expands any value
-        // to 32 characters, so off need only preserve the original shape.
         if (!Object.hasOwn(this.stats.flushReasons, reason)) this.stats.flushReasons[reason] = 0;
-        DiagnosticConfig.developerDiagnostics && (this.stats.flushReasons[reason] = Number(this.stats.flushReasons[reason] || 0) + 1);
-        for (const proposal of proposals) {
-            const active = this.inFlight.get(Number(proposal.characterId));
-            if (active && stepProposalId(proposal.characterId, active.startedAt) === proposal.proposalId) {
-                active.pendingCommitId = proposal.proposalId;
-                active.pendingRaidStepId = proposal.raidStepId;
-                // The inputs of the review the commit ack may name (onCommitAck).
-                active.economyPlan = proposal.economyPlan;
-                active.buffOffer = proposal.buffOffer;
-                // What main commits unless it changes it: an ok ack with numbers
-                // only rebuilds main's cached state from it (Protocol.committedState).
-                active.proposed = proposed.get(Number(proposal.characterId));
+        if (DiagnosticConfig.developerDiagnostics) {
+            this.stats.proposals += proposals.length; this.stats.flushes += 1; this.stats.flushRows += proposals.length;
+            this.stats.lastFlushRows = proposals.length;
+            this.stats.maxFlushRows = Math.max(this.stats.maxFlushRows, proposals.length);
+            this.stats.flushReasons[reason] = Number(this.stats.flushReasons[reason] || 0) + 1;
+        }
+        for (const p of proposals) {
+            const active = this.inFlight.get(Number(p.characterId));
+            if (active && stepProposalId(p.characterId, active.startedAt) === p.proposalId) {
+                Object.assign(active, { pendingCommitId: p.proposalId, pendingRaidStepId: p.raidStepId,
+                    economyPlan: p.economyPlan, buffOffer: p.buffOffer, proposed: proposed.get(Number(p.characterId)) });
             }
         }
-        // Sent proposals keep their in-flight slots until the commit ACK. Main
-        // commits what it holds at once when half the window waits on it: the
-        // other half runs while that half commits, so the worker does not idle
-        // through main's commit (with the window full and every step in it sent,
-        // a command waiting on main too, nothing more comes before an ack). A
-        // party waiting for slots asks the same.
-        const capacityBlocked = this.partyCapacityBlocked === true
-            || this.sentSteps() >= Math.ceil(this.maxInFlight / 2)
+        const capacityBlocked = this.partyCapacityBlocked === true || this.sentSteps() >= Math.ceil(this.maxInFlight / 2)
             || this.inFlight.size + this.commanding.size >= this.maxInFlight && this.everyStepSent();
-        // Each proposal's measured size travels with it, so the main commit
-        // queue need not serialise it again (the list fits the 16 KiB left
-        // between the payload limit and the message limit).
-        // The payload's JSON size follows from the sizes already counted:
-        // { proposals } and { proposalBytes, capacityBlocked } joined by a
-        // comma, less the brace each drops. send() need not serialise it again.
         const tail = { proposalBytes, capacityBlocked };
         const payloadBytes = proposalPayloadBytes(proposals.length, itemBytes) + Protocol.byteLength(tail) - 1;
         if (this.emit('proposal_batch', { proposals, ...tail }, null, payloadBytes) === false) {
-            // Never sent: no ack comes, the stall recovery frees these steps.
-            for (const proposal of proposals) {
-                const active = this.inFlight.get(Number(proposal.characterId));
-                if (active?.pendingCommitId === proposal.proposalId) active.pendingCommitId = null;
+            for (const p of proposals) {
+                const active = this.inFlight.get(Number(p.characterId));
+                if (active?.pendingCommitId === p.proposalId) active.pendingCommitId = null;
             }
         }
         return proposals.length;
     }
 
-    // No step in the window is still running or unsent (at most maxInFlight entries).
     everyStepSent() {
         for (const active of this.inFlight.values()) if (!active.pendingCommitId) return false;
         return true;
     }
 
-    // Steps of the window sent to main and waiting for its commit (at most maxInFlight entries).
     sentSteps() {
         let sent = 0;
         for (const active of this.inFlight.values()) if (active.pendingCommitId) sent += 1;
         return sent;
     }
 
-    // Half the window has finished and waits to be sent: it goes to main at once and commits
-    // while the other half runs (flush asks main to commit at once from half the window sent).
     halfWindowDone() {
         return this.dirty.size >= Math.ceil(this.maxInFlight / 2);
     }
 
     flushDue() {
-        const now = this.now();
-        const oldest = Math.min(...[...this.dirty.values()].map((proposal) => Number(proposal.enqueuedAt || now)), now);
         if (!this.dirty.size) return 0;
-        const ageMs = now - oldest;
-        const capacity = this.maxInFlight - this.inFlight.size - this.commanding.size;
-        if (capacity <= 0 || this.partyCapacityBlocked) {
-            // A player-aware ownership window can be smaller than maxBatch.
-            // Do not wait for an unreachable batch threshold while completed
-            // proposals occupy every slot; the main commit queue still
-            // coalesces these bounded batches before touching SQLite.
-            return this.flush(null, false, { reason: 'capacity', limit: this.maxInFlight });
-        }
-        if (this.dirty.size >= this.maxBatch) {
-            return this.flush(null, false, { reason: 'batch' });
-        }
-        if (this.halfWindowDone()) {
-            return this.flush(null, false, { reason: 'half_window' });
-        }
-        if (ageMs >= this.flushHardMs) {
-            return this.flush(null, true, { reason: 'hard_age' });
-        }
-        if (ageMs >= (this.player ? Math.min(this.flushTargetMs, PLAYER_FLUSH_TARGET_MS) : this.flushTargetMs)) {
-            return this.flush(null, false, { reason: 'target_age' });
-        }
-        return 0;
+        const now = this.now();
+        let oldest = now;
+        for (const p of this.dirty.values()) oldest = Math.min(oldest, Number(p.enqueuedAt || now));
+        const decision = this._eng.decideFlushDue(now, this.dirty.size, oldest, this.inFlight.size,
+            this.commanding.size, this.partyCapacityBlocked === true);
+        return decision.shouldFlush
+            ? this.flush(null, decision.force, { reason: decision.reason, limit: decision.limit })
+            : 0;
     }
 
     onCommitAck(payload = {}) {
-        const accepted = [], requeued = [], reviews = [], sampledParties = new Set();
+        const accepted = [], requeued = [], reviews = [];
         if (this.stopping) return accepted;
-        (payload.results || []).forEach((result) => {
+        const now = this.now(), occupiedBefore = this.inFlight.size + this.commanding.size, batch = [];
+        for (const result of payload.results || []) {
             const identity = Protocol.commitAckIdentity(result);
-            if (!identity) return;
-            const id = identity.characterId;
-            const active = this.inFlight.get(id);
-            if (active?.pendingCommitId !== identity.proposalId) {
-                DiagnosticConfig.developerDiagnostics && (this.stats.lateAcks += 1);
-                return;
-            }
-            if (this.states.get(id)?.state.phase !== 'cold') return;
+            if (!identity) continue;
+            const id = identity.characterId, active = this.inFlight.get(id);
+            if (active?.pendingCommitId !== identity.proposalId) { DiagnosticConfig.developerDiagnostics && (this.stats.lateAcks += 1); continue; }
+            if (this.states.get(id)?.state.phase !== 'cold') continue;
             if (active.pendingRaidStepId) require('./ColdRaidEncounter').acknowledge(active.pendingRaidStepId, id, result.ok);
             this.inFlight.delete(id);
-            // Its decisions are recorded once, by the step main committed: a refused one re-runs on the moved row.
             Trace.settle(id, result.ok);
-            // Main's wait for the step's future events (a step run early by its lead
-            // holds its commit until its events' time): not work, not lateness.
-            const elapsedMs = Math.max(0, this.now() - active.startedAt);
-            const eventWaitMs = Number.isFinite(result.eventWaitMs)
-                && result.eventWaitMs >= 0 && result.eventWaitMs <= elapsedMs ? result.eventWaitMs : 0;
-            // A committed step ends the bot's (its party run's) faults in a row.
-            if (result.ok) {
-                this.noteStepLate(active.lateFrom, id, eventWaitMs);
-                this.clearFault(id);
-                if (active.partyId) this.clearFault(`party:${active.partyId}`);
-                // Its grievances are written: counted once.
-                for (let i = 0; i < (active.grievances || 0); i++) (Situations ||= require('../Situations')).note('spot:contest:grievance');
-            }
-            // A committed step's start -> ack time sets the lead, excluding
-            // main's wait for its future events: that wait is the lead's own
-            // output, not work. A party's shared start and wait are one sample.
-            if (result.ok && !(active.partyId && sampledParties.has(active.partyId))) {
-                if (active.partyId) sampledParties.add(active.partyId);
-                this.measureStepLead(elapsedMs - eventWaitMs);
-            }
-            // An ok ack without the state carries the commit's numbers: main's
-            // cache is the proposal's state with them.
             const committed = result.ok ? result.state || Protocol.committedState(active.proposed, result) : null;
-            if (committed) {
-                this.stepWakeAnswered(this.states.get(id), active.stepWakeSeq);
-                // Without result.state main changed nothing: the held state is
-                // the step's own output, not news for its economy (ownOutput).
-                this.upsert({ state: committed, ownOutput: result.state ? null : 'commit' });
-                // The commit's slot is free and the kernel holds main's committed
-                // state: the review main named takes the bot before any step does.
-                const review = this.beginReview(id, result.review, active);
-                if (review) reviews.push(review);
-            } else if (result.ok) {
-                // Committed, but the held state is the step's base: the bot waits
-                // for its due and its next step, refused as stale, hands back the row.
-                this.ackUnbuilt += 1;
-                requeued.push(id);
-            } else {
-                // A re-plan it carried did not land: the party's open re-plan plans it again.
-                this.reopenReplan(active, id, 'refused');
-                // No review runs the plan this step stamped as sent.
-                if (active?.economyPlan) this.forgetSentPlan(id);
-                this.stepsRefused += 1;
-                if (DiagnosticConfig.developerDiagnostics && Protocol.staleRefusal(result)) this.stats.stale += 1;
-                EconomyDiagnostics.count('commit_ack', 'refused', result.detail || result.reason);
-                if (this.tracedBots.has(id)) console.info('ColdWorker :: overdue refusal %s', JSON.stringify({ id, reason: result.reason, detail: result.detail,
-                    stage: result.stage, revision: result.revision, proposed: active?.proposed?.simulation?.revision, stateRevision: result.state?.simulation?.revision,
-                    activity: active?.proposed?.activity, proposedDue: active?.proposed?.timing?.nextResolveAt, keys: Object.keys(result).slice(0, 12) }));
-                if (result.state) this.upsert({
-                    state: {
-                        ...result.state,
-                        timing: {
-                            ...(result.state.timing || {}),
-                            nextResolveAt: Math.max(this.now() + 1000, Number(result.state.timing?.nextResolveAt || 0))
-                        }
-                    }
-                });
-                requeued.push(id);
+            batch.push({ result, id, active, committed, input: {
+                characterId: id, ok: Boolean(result.ok), hasCommitted: Boolean(committed),
+                startedAt: Number(active.startedAt || 0), lateFrom: Number(active.lateFrom || 0),
+                rawEventWaitMs: typeof result.eventWaitMs === 'number' ? result.eventWaitMs : Number.NaN,
+                partyId: String(active.partyId || ''), reviewSteps: [], hasEconomyPlan: Boolean(active.economyPlan),
+                hasBuffOffer: Boolean(active.buffOffer),
+                isStaleRefusal: Boolean(!result.ok && !committed && Protocol.staleRefusal(result)),
+                checkpointOk: true, alreadyCommanding: false
+            } });
+        }
+        if (batch.length) {
+            const ackOut = this._eng.processCommitAcks(batch.map(b => b.input), now, occupiedBefore, DiagnosticConfig.developerDiagnostics);
+            this.ackUnbuilt += ackOut.ackUnbuiltDelta;
+            this.stepsRefused += ackOut.stepsRefusedDelta;
+            if (ackOut.staleDelta) this.stats.stale += ackOut.staleDelta;
+            for (const { result, id, active, committed } of batch) {
+                if (result.ok) for (let i = 0; i < (active.grievances || 0); i++) (Situations ||= require('../Situations')).note('spot:contest:grievance');
+                if (committed) {
+                    this.stepWakeAnswered(this.states.get(id), active.stepWakeSeq);
+                    this.upsert({ state: committed, ownOutput: result.state ? null : 'commit' });
+                    const review = this.beginReview(id, result.review, active);
+                    if (review) reviews.push(review);
+                } else if (result.ok) {
+                    requeued.push(id);
+                } else {
+                    this.reopenReplan(active, id, 'refused');
+                    if (active?.economyPlan) this.forgetSentPlan(id);
+                    EconomyDiagnostics.count('commit_ack', 'refused', result.detail || result.reason);
+                    if (this.tracedBots.has(id)) console.info('ColdWorker :: overdue refusal %s', JSON.stringify({ id, reason: result.reason, detail: result.detail,
+                        stage: result.stage, revision: result.revision, proposed: active?.proposed?.simulation?.revision, stateRevision: result.state?.simulation?.revision,
+                        activity: active?.proposed?.activity, proposedDue: active?.proposed?.timing?.nextResolveAt, keys: Object.keys(result).slice(0, 12) }));
+                    if (result.state) this.upsert({ state: { ...result.state, timing: { ...(result.state.timing || {}),
+                        nextResolveAt: Math.max(this.now() + 1000, Number(result.state.timing?.nextResolveAt || 0)) } } });
+                    requeued.push(id);
+                }
+                accepted.push(result);
             }
-            accepted.push(result);
-        });
-        // After the whole ACK: a follower's state in it moves its leader to the
-        // party row's due, which an unchanged row has in the past.
+        }
         requeued.forEach(id => this.requeueAtDue(id));
-        if (reviews.length && this.emit('command_request', { requests: reviews.map(review => review.request) }) === false) {
+        if (reviews.length && this.emit('command_request', { requests: reviews.map(r => r.request) }) === false) {
             for (const { request, attempt } of reviews) {
                 if (!this.cancelCommand(request.characterId, attempt)) continue;
                 this.reviewsSkipped += 1;
@@ -2973,47 +2409,27 @@ class ColdSimulationKernel {
         return accepted;
     }
 
-    // A committed step's lateness: this ack's time past lateFrom, less main's wait for
-    // its future events (none for a step with no due).
     noteStepLate(from, characterId, eventWaitMs = 0) {
-        if (!Number.isFinite(from) || from <= 0) return;
-        const lateMs = Math.max(0, this.now() - from - eventWaitMs);
-        this.stepLate[StepLateness.bucketOf(lateMs)] += 1;
-        if (lateMs > this.stepLateMax.maxMs) this.stepLateMax = { maxMs: lateMs, characterId: Number(characterId), eventWaitMs };
+        this._eng.noteStepLate(this.now(), Number(from), Number(characterId), Number(eventWaitMs));
     }
 
-    // The longest lateness since the last call (the worker's heartbeat): { maxMs, characterId,
-    // eventWaitMs } of the latest step, the wait main added and that came off it.
     takeStepLateMax() {
-        const max = this.stepLateMax;
-        this.stepLateMax = NO_STEP_LATE;
-        return max;
+        return this._eng.takeStepLateMax();
     }
 
-    // One-sided average of start -> commit ack, excluding event waits (STEP_LEAD_*).
     measureStepLead(sampleMs) {
-        if (!Number.isFinite(sampleMs)) return;
-        const rate = sampleMs > this.stepLeadMs ? STEP_LEAD_RISE : STEP_LEAD_FALL;
-        this.stepLeadMs = Math.max(0, Math.min(STEP_LEAD_MAX_MS, this.stepLeadMs + (sampleMs - this.stepLeadMs) * rate));
+        this._eng.measureStepLead(Number(sampleMs));
     }
 
-    // The plan the step stamped as sent (ColdSimulationWorker economyPlanHash)
-    // that no review ran: a refresh reproducing it sends it again instead of
-    // dropping it as already sent. economyPending stays: the bot's next state
-    // still asks for that refresh.
     forgetSentPlan(characterId) {
         const record = this.states.get(Number(characterId));
         if (record) record.economyPlanHash = null;
     }
 
-    // A `review` command for the steps main named on the commit ack (Protocol
-    // REVIEW_STEPS), with the plan and offer this thread kept from the proposal.
-    // No state on the wire: main runs the steps on its own cache.
     beginReview(characterId, named, active) {
         const steps = new Set(Array.isArray(named) ? named.filter(step => Protocol.REVIEW_STEPS.includes(step)) : []);
         const economyPlan = steps.has('plan') ? active.economyPlan : undefined;
         const buffOffer = steps.has('buff') ? active.buffOffer : undefined;
-        // A plan main did not name (a forced cleanup replaced it) runs nowhere.
         if (active.economyPlan && !economyPlan) this.forgetSentPlan(characterId);
         if (!economyPlan && !buffOffer && !steps.has('training')) return null;
         const attempt = this.beginCommand(characterId, 'review');
@@ -3040,91 +2456,68 @@ class ColdSimulationKernel {
             || !Protocol.sameCommandCheckpoint(attempt.checkpoint, identity.checkpoint)) return false;
         Trace.settle(id, payload.ok);
         this.cancelCommand(id, attempt);
-        // A command answered that it waits on its bot's trade preparation (main holds its
-        // step until the end): the card it carried stays the answer until the end, which
-        // republishes the bot's row (Coordinator.preparationEnded) and schedules it.
-        const waiting = payload.ok && payload.waiting === true, ride = current.cardCommit;
-        if (ride?.id === attempt.commandId) current.cardCommit = waiting ? { ...ride, waiting: true } : null;
-        // A refused review did not run its plan; main asks for a refresh.
-        if (attempt.kind === 'review' && payload.ok === false && attempt.economyPlan) this.forgetSentPlan(id);
-        // A command that threw on main (payload.fault, its stack) is held off as
-        // a throw here is (fault); before the upsert, so its schedule keeps the hold.
-        if (payload.ok) this.clearFault(id);
-        if (payload.ok) this.stepWakeAnswered(current, attempt.stepWakeSeq);
         const retryAt = payload.fault && payload.ok === false
             ? this.fault(id, { message: payload.reason, stack: payload.fault.stack }, 'main_command')
             : this.now() + Math.max(1000, Number(payload.retryAfterMs) || 5000);
         let output = payload.state;
+        const outputCheckpoint = output ? Protocol.commandCheckpoint(output) : null;
+        const latest = output ? Protocol.commandCheckpoint(current.state) : null;
+        const ride = current.cardCommit;
+        const comp = addon.coldResSkEvalCommandCompletion({
+            ok: Boolean(payload.ok), okIsFalse: payload.ok === false, payloadWaiting: payload.waiting === true,
+            isReview: attempt.kind === 'review',
+            hasEconomyPlan: Boolean(attempt.economyPlan), rideMatchesCommand: Boolean(ride?.id === attempt.commandId),
+            hasOutput: Boolean(output), outputValid: Boolean(outputCheckpoint),
+            outputRevision: Number(outputCheckpoint?.simulationRevision || 0), outputUpdatedAt: Number(outputCheckpoint?.updatedAt || 0),
+            latestRevision: Number(latest?.simulationRevision || 0), latestUpdatedAt: Number(latest?.updatedAt || 0),
+            sameLatestAttempt: Boolean(output && Protocol.sameCommandCheckpoint(latest, attempt.checkpoint)),
+            sameOutputLatest: Boolean(outputCheckpoint && latest && Protocol.sameCommandCheckpoint(outputCheckpoint, latest)),
+            retryAfterMs: Number(payload.retryAfterMs || 0), retryAt
+        });
+        if (comp.cardCommitMode === 'wait') current.cardCommit = { ...ride, waiting: true };
+        else if (comp.cardCommitMode === 'clear') current.cardCommit = null;
+        if (comp.forgetSentPlan) this.forgetSentPlan(id);
+        if (comp.clearFault) this.clearFault(id);
+        if (comp.answerWake) this.stepWakeAnswered(current, attempt.stepWakeSeq);
         if (output) {
-            const outputCheckpoint = Protocol.commandCheckpoint(output), latest = Protocol.commandCheckpoint(current.state);
-            // A command may publish its native catalog before its receipt. Admit
-            // the original receipt, but keep any known newer retained state.
-            if (!outputCheckpoint || outputCheckpoint.simulationRevision < latest.simulationRevision
-                || (outputCheckpoint.simulationRevision === latest.simulationRevision
-                    && outputCheckpoint.updatedAt < latest.updatedAt)
-                || (!Protocol.sameCommandCheckpoint(latest, attempt.checkpoint)
-                    && !Protocol.sameCommandCheckpoint(outputCheckpoint, latest)
-                    && outputCheckpoint.simulationRevision === latest.simulationRevision
-                    && outputCheckpoint.updatedAt <= latest.updatedAt)) output = current.state;
-            // An ok review of the plan sent ran this step's own plan: its state is
-            // own output too. A refused one is an input (main asks a refresh).
-            this.upsert({ state: output,
-                ownOutput: attempt.kind === 'review' && attempt.economyPlan && payload.ok !== false ? 'review' : null });
-            // Rejected commands often return the unchanged overdue state. Do
-            // not let that timestamp immediately re-enter the head of the queue.
-            if (waiting) this.unschedule(id);
-            else if ((payload.ok === false || Number(payload.retryAfterMs) > 0) && this.scheduleTokens.has(id)) {
-                this.requeue(id, Math.max(this.scheduleTokens.get(id).dueAt, retryAt));
+            if (comp.keepCurrentOutput) output = current.state;
+            this.upsert({ state: output, ownOutput: comp.ownOutput ?? null });
+            if (comp.shouldUnschedule) this.unschedule(id);
+            else if (comp.shouldRequeue && this.scheduleTokens.has(id)) {
+                this.requeue(id, Math.max(this.scheduleTokens.get(id).dueAt, comp.requeueDueAt));
             }
-        } else if (!waiting) this.requeue(id, retryAt);
+        } else if (comp.shouldRequeue) this.requeue(id, comp.requeueDueAt);
         return true;
     }
 
-    // A bot held off the heap until a row of main's schedules it again (upsert:
-    // ensureScheduled); its record and version stay.
     unschedule(characterId) {
         const id = Number(characterId);
         this.heap.remove(this.scheduleTokens.get(id)?.heapEntry);
         this.scheduleTokens.delete(id);
     }
 
-    // A step or command of this bot (key: its id) or a party run (`party:<id>`)
-    // threw (here or, sent back in its command ack, on main): when it may try
-    // again (BotFaultHold). Faults in a row count whatever their message (a message
-    // with an id in it must not reset the backoff); only a success clears them
-    // (clearFault). Returns the hold's end.
     fault(key, error, stage) {
         const party = String(key).startsWith('party:');
         const id = party ? String(key) : Number(key), message = String(error?.message || error || stage);
         const who = party ? { partyId: id.slice(6) } : { characterId: id };
-        let entry = this.faults.get(id);
-        if (!entry) this.faults.set(id, entry = { count: 0, holdUntil: 0, logged: [] });
-        this.failures.workerFaults += 1;
-        this.failures.faultsByStage[stage] = (this.failures.faultsByStage[stage] || 0) + 1;
-        FaultHold.fault(entry, this.now());
-        if (!entry.logged.includes(message) && entry.logged.length < FAULT_LOGGED_MESSAGES) {
-            entry.logged.push(message);
+        const res = this._eng.recordFault(this._faultKey(key), message, String(stage), this.now());
+        if (res.shouldLog) {
             this.emit('fault', { reason: message, stage, ...who,
                 stack: String(error?.stack || '').split('\n').slice(0, 10).join('\n').slice(0, 2000) || null });
         }
-        if (entry.count === FaultHold.QUARANTINE_AFTER) {
+        if (res.quarantinedNow) {
             this.emit('fault', { reason: message, stage, ...who, quarantined: true,
-                faults: entry.count, holdMs: FaultHold.QUARANTINE_MS });
+                faults: res.count, holdMs: res.quarantineMs });
         }
-        return entry.holdUntil;
+        return res.holdUntil;
     }
 
     faultCounts() {
-        let faultBackoff = 0, faultQuarantined = 0;
-        for (const entry of this.faults.values()) {
-            if (FaultHold.quarantined(entry)) faultQuarantined += 1;
-            else faultBackoff += 1;
-        }
-        return { faultBackoff, faultQuarantined };
+        return this._eng.faultCounts();
     }
 
     clearFault(key) {
-        if (this.faults.size) this.faults.delete(String(key).startsWith('party:') ? String(key) : Number(key));
+        this._eng.clearFault(this._faultKey(key));
     }
 
     // At the kept copy's own due (a leader's: its party row's), never sooner
@@ -3157,18 +2550,20 @@ class ColdSimulationKernel {
     }
 
     setMaxInFlight(value) {
-        this.maxInFlight = Math.max(1, Math.min(128, Number(value) || this.maxInFlight));
+        this.maxInFlight = this._eng.setMaxInFlight(Number(value));
         return this.maxInFlight;
     }
 
     // Main's pressure: the window size and whether a player is online (the batching age follows it).
     setPressure({ maxInFlight, player }) {
         this.player = player === true;
-        return this.setMaxInFlight(maxInFlight);
+        this.maxInFlight = this._eng.setPressure(Number(maxInFlight), this.player);
+        return this.maxInFlight;
     }
 
     async shutdown() {
         this.stopping = true;
+        this._eng.setStopping(true);
         this.partyRequirementProgress.clear();
         this.buyerEvents?.clear();
         // A board wake no step committed is lost with this worker (a restart re-plans).
@@ -3184,97 +2579,49 @@ class ColdSimulationKernel {
         const now = this.now(), head = this.heap.peek(), swallowed = isMainThread ? null : FailureLog.snapshot();
         const scheduled = head ? this.scheduleTokens.get(Number(head.characterId)) : null;
         const current = !!head && this.validHeapEntry(head) && scheduled?.version === head.version && scheduled.heapEntry === head;
-        const dueAt = head ? Number(head.dueAt) : null;
-        const oldestDirtyAt = [...this.dirty.values()].reduce((oldest, proposal) => (
-            Math.min(oldest, Number(proposal.enqueuedAt || now))
-        ), now);
-        const oldestCommandAt = [...this.commandStartedAt.values()].reduce((oldest, startedAt) => (
-            Math.min(oldest, Number((typeof startedAt === 'object' ? startedAt.startedAt : startedAt) || now))
-        ), now);
+        const dueAt = head ? Number(head.dueAt) : null, failSnap = this._eng.failuresSnapshot();
+        let oldestDirtyAt = now, oldestCommandAt = now;
+        for (const p of this.dirty.values()) oldestDirtyAt = Math.min(oldestDirtyAt, Number(p.enqueuedAt || now));
+        for (const a of this.commandStartedAt.values()) oldestCommandAt = Math.min(oldestCommandAt, Number((typeof a === 'object' ? a.startedAt : a) || now));
         return {
             ...(forSizing || DiagnosticConfig.developerDiagnostics ? this.stats : { diagnosticsEnabled: false }),
-            states: this.states.size,
-            heap: this.heap.size,
-            queueHead: {
-                kind: !head ? 'empty' : 'normal',
-                dueAt,
-                overdue: !!head && dueAt <= now,
-                ageMs: head ? Math.max(0, now - dueAt) : 0,
-                current
-            },
-            inFlight: this.inFlight.size,
-            // The oldest step's age (inFlight is in start order), its commit wait included.
-            inFlightAgeMs: this.inFlight.size ? Math.max(0, now - this.inFlight.values().next().value.startedAt) : 0,
-            dirty: this.dirty.size,
-            dirtyAgeMs: this.dirty.size ? Math.max(0, now - oldestDirtyAt) : 0,
-            commanding: this.commanding.size,
-            commandingAgeMs: this.commanding.size ? Math.max(0, now - oldestCommandAt) : 0,
-            // The oldest step and command by id: a bot long past its due names
-            // what holds it (Coordinator.overdueReason); both are in start order.
+            states: this.states.size, heap: this.heap.size,
+            queueHead: { kind: !head ? 'empty' : 'normal', dueAt, overdue: !!head && dueAt <= now,
+                ageMs: head ? Math.max(0, now - dueAt) : 0, current },
+            inFlight: this.inFlight.size, inFlightAgeMs: this.inFlight.size ? Math.max(0, now - this.inFlight.values().next().value.startedAt) : 0,
+            dirty: this.dirty.size, dirtyAgeMs: this.dirty.size ? Math.max(0, now - oldestDirtyAt) : 0,
+            commanding: this.commanding.size, commandingAgeMs: this.commanding.size ? Math.max(0, now - oldestCommandAt) : 0,
             heldStep: this.heldEntry(this.inFlight, now, active => (active.pendingCommitId ? 'sent' : 'unsent')),
             heldCommand: this.heldEntry(this.commandStartedAt, now, attempt => `${attempt.kind}${attempt.sent ? ':sent' : ''}`),
-            reviewsSkipped: this.reviewsSkipped,
-            checkpointsRefused: this.checkpointsRefused,
-            stepsRefused: this.stepsRefused,
-            ackUnbuilt: this.ackUnbuilt,
-            // Bot faults (BotFaultHold): all of them by stage, and the failing bots
-            // held off by a backoff / quarantined. swallowed: the failures the worker survived
-            // (FailureLog { site: count }, absent while none); a kernel run on main has none of its own.
-            failures: { ...this.failures, faultsByStage: { ...this.failures.faultsByStage }, ...this.faultCounts(),
-                ...(swallowed ? { swallowed } : {}) },
-            stepLeadMs: Math.round(this.stepLeadMs),
-            stepLate: this.stepLate.slice(),
-            soloWindow: this.soloWindowStats,
+            reviewsSkipped: this.reviewsSkipped, checkpointsRefused: this.checkpointsRefused, stepsRefused: this.stepsRefused, ackUnbuilt: this.ackUnbuilt,
+            failures: { workerFaults: failSnap.workerFaults,
+                faultsByStage: Object.fromEntries(failSnap.faultsByStage.map(e => [e.stage, e.count])),
+                faultBackoff: failSnap.faultBackoff, faultQuarantined: failSnap.faultQuarantined, ...(swallowed ? { swallowed } : {}) },
+            stepLeadMs: Math.round(this.stepLeadMs), stepLate: this._eng.stepLate(), soloWindow: this.soloWindowStats,
             nodeCapBuilds: invoke('GameServer/Bot/Economy/WishProviders').nodeCapBuildCount(), // lazy: the kernel's boot order
             asksPastDepth: invoke('GameServer/Bot/Economy/OfferQuery').pastDepthCount(), // lazy: the kernel's boot order
             sourceShotFlips: invoke('GameServer/Bot/AI/GearAcquisitionPlanner').sourceShotFlipCount(), // lazy: the kernel's boot order
             quietGearBuilds: invoke('GameServer/Bot/Economy/EconomyContext').quietGearBuildCount(), // lazy: the kernel's boot order
             buildDoors: invoke('GameServer/Bot/Economy/EconomyContext').buildDoors(), // lazy: the kernel's boot order
-            // lazy: the kernel's boot order. search: the earning spot's searches and their ms (diagnostics off too).
             situations: { ...invoke('GameServer/Bot/Situations').counts(), search: invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').searchTotals() },
-            maxInFlight: this.maxInFlight,
-            maxAtomicPartySize: this.maxAtomicPartySize,
-            paused: this.paused,
-            stopping: this.stopping
+            maxInFlight: this.maxInFlight, maxAtomicPartySize: this.maxAtomicPartySize, paused: this.paused, stopping: this.stopping
         };
     }
 
     snapshot() {
         if (!DiagnosticConfig.developerDiagnostics) return this.heartbeatSnapshot();
-        const now = this.now();
-        const due = [...this.states.values()].filter((entry) => (
-            isSchedulableKind(lifecycleKind(entry.state, this))
-            && this.dueAt(entry.state, now) <= now
-        ));
-        const oldestDueAt = due.reduce((oldest, entry) => (
-            Math.min(oldest, this.dueAt(entry.state, now))
-        ), now);
-        const dueFences = due.reduce((counts, entry) => {
+        const now = this.now(), dueEntries = [];
+        for (const entry of this.states.values()) {
+            if (!isSchedulableKind(lifecycleKind(entry.state, this))) continue;
             const id = Number(entry.state.characterId);
-            if (this.inFlight.has(id)) counts.inFlight += 1;
-            else if (this.commanding.has(id)) counts.commanding += 1;
-            else if (this.scheduleTokens.has(id)) counts.scheduled += 1;
-            else counts.orphaned += 1;
-            return counts;
-        }, { scheduled: 0, inFlight: 0, commanding: 0, orphaned: 0 });
-        return {
-            ...this.heartbeatSnapshot(),
-            due: due.length,
-            dueAgeMs: due.length ? Math.max(0, now - oldestDueAt) : 0,
-            dueFences
-        };
+            dueEntries.push({ dueAt: this.dueAt(entry.state, now), inFlight: this.inFlight.has(id),
+                commanding: this.commanding.has(id), scheduled: this.scheduleTokens.has(id) });
+        }
+        const snap = addon.coldResSkEvalSnapshotDue(dueEntries, now);
+        return { ...this.heartbeatSnapshot(), due: snap.due, dueAgeMs: snap.dueAgeMs,
+            dueFences: { scheduled: snap.scheduled, inFlight: snap.inFlight, commanding: snap.commanding, orphaned: snap.orphaned } };
     }
 }
 
-module.exports = {
-    ColdSimulationKernel,
-    sameMeetingState,
-    DueHeap,
-    PLAYER_FLUSH_TARGET_MS,
-    deterministicRandom,
-    finishPartyRouteTravelState,
-    lifecycleKind,
-    priorityForResult,
-    nextDueAt,
-    partyTransitionProposals
-};
+module.exports = { ColdSimulationKernel, sameMeetingState, DueHeap, PLAYER_FLUSH_TARGET_MS,
+    deterministicRandom, finishPartyRouteTravelState, lifecycleKind, priorityForResult, nextDueAt, partyTransitionProposals };

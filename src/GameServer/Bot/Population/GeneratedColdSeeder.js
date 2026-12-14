@@ -18,122 +18,72 @@ const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const BotPersona = invoke('GameServer/Bot/AI/BotPersona');
 const Intake = require('./PopulationIntakePolicy');
 const ClassProgression = invoke('GameServer/ClassProgression');
+const eventLoopYield = require('../../EventLoopTurn');
+const NativeAddon = require('../../../NativeAddon');
+
+const loadNative = typeof NativeAddon?.createRequiredLoader === 'function'
+    ? NativeAddon.createRequiredLoader([
+        'coldResSgSexForIndex',
+        'coldResSgRegionPool',
+        'coldResSgBaseForIndex',
+        'coldResSgProfileForIndex',
+        'coldResSgBuildCharCreate',
+        'coldResSgSelectTargetSpotIndex',
+        'coldResSgPlanNameMigrations',
+        'coldResSgPlanAppearanceMigrations',
+        'coldResSgEvalCraftServiceRefresh',
+        'coldResSgComputeStateFields',
+        'coldResSgPreparePopulationBatch'
+    ])
+    : null;
+const addon = () => {
+    if (!loadNative) throw new Error('NativeAddon.createRequiredLoader is required');
+    return loadNative();
+};
 
 const NAME_GENERATOR_VERSION = 3;
 const APPEARANCE_VERSION = 2;
-const TARGET_SPOT_SCORE_BAND = 90;
-const TARGET_SPOT_SHORTLIST_LIMIT = 12;
-
-const CLASS_POOL = [
-    { race: 0, classId: 0, role: 'dps' },
-    { race: 0, classId: 10, role: 'mage' },
-    { race: 1, classId: 18, role: 'dps' },
-    { race: 1, classId: 25, role: 'mage' },
-    { race: 2, classId: 31, role: 'dps' },
-    { race: 2, classId: 38, role: 'mage' },
-    { race: 3, classId: 44, role: 'dps' },
-    { race: 3, classId: 49, role: 'buffer' },
-    { race: 4, classId: 53, role: 'dps' }
-];
-
-const STARTER_REGION_RACES = Object.freeze({
-    human: 0,
-    elf: 1,
-    dark_elf: 2,
-    orc: 3,
-    dwarf: 4
-});
-
 const CRAFT_SERVICE_PROFILE = { race: 4, classId: CraftShopService.STATION_CRAFTER.classId, role: 'crafter', serviceCrafter: true };
 const CRAFT_SERVICE_COUNT = CraftShopService.CraftStations.length;
 const CRAFT_SERVICE_INDEX_BASE = 10000;
-// The station traders (SupplierRoles.SEATS): a first-class dwarf each (our choice: a
-// trader needs no level, C4 trade has none), seated in its town for good. Its shop holds
-// a dwarf's 4 sell lines at any level (PrivateStoreLimits): no class's skill tree
-// teaches Expand Trade.
 const TRADER_PROFILE = { race: 4, classId: 53, role: 'trader' };
 const TRADER_LEVEL = 19;
 const TRADER_INDEX_BASE = 11000;
 
-function pick(index, list) {
-    return list[index % list.length];
-}
-
-function stableAppearanceNumber(value) {
-    let hash = 2166136261;
-    for (const character of String(value ?? 0)) {
-        hash ^= character.charCodeAt(0);
-        hash = Math.imul(hash, 16777619);
-    }
-    hash = Math.imul(hash ^ (hash >>> 16), 2246822507);
-    hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
-    return (hash ^ (hash >>> 16)) >>> 0;
-}
-
-function sexForIndex(index) {
-    return stableAppearanceNumber(`${index}:sex`) & 1;
-}
-
-function appearance(index, sex) {
-    return {
-        sex,
-        face: index % 3,
-        hair: index % 5,
-        hairColor: index % 4
-    };
-}
-
-function expForLevel(level) {
-    const table = DataCache.experience || [];
-    return Number(table[Math.max(0, Number(level || 1) - 1)] || 0);
-}
+const numOrNaN = (value) => (value === undefined ? Number.NaN : Number(value));
+const expForLevel = (level) => Number((DataCache.experience || [])[Math.max(0, Number(level || 1) - 1)] || 0);
+const classInfo = (classId) => ClassProgression.firstClassRow(DataCache.classTemplates, classId, 'strict') || null;
+const nameFor = (index, base = null) => BotNameGenerator.nameFor(index, base);
+const sexForIndex = (index) => addon().coldResSgSexForIndex(`${index}:sex`);
 
 function baseForIndex(index, starterRegion = null, intake = null) {
-    const race = STARTER_REGION_RACES[starterRegion];
-    const pool = Number.isInteger(race)
-        ? CLASS_POOL.filter((entry) => entry.race === race)
-        : CLASS_POOL;
-    return { ...(intake ? Intake.choose(pool, index, intake) : pick(index, pool)), sex: sexForIndex(index) };
+    const region = starterRegion == null ? undefined : String(starterRegion);
+    if (!intake) {
+        return addon().coldResSgBaseForIndex(numOrNaN(index), `${index}:sex`, region) || { sex: sexForIndex(index) };
+    }
+    const pool = addon().coldResSgRegionPool(region);
+    return { ...Intake.choose(pool, index, intake), sex: sexForIndex(index) };
 }
 
 function profileForIndex(index, base = baseForIndex(index), seedProfile = null) {
-    if (base.serviceCrafter) {
-        return { level: CraftShopService.stationCrafter().level, band: 'craft_service' };
-    }
-    if (seedProfile?.level) {
-        return {
-            level: ProgressionCap.clampLevel(seedProfile.level),
-            band: seedProfile.band || 'population_wave'
-        };
-    }
-    const roll = index % 20;
-    if (roll < 2) return { level: 2 + (index % 2), band: 'newbie' };
-    if (roll < 11) return { level: 4 + (index % 5), band: 'low' };
-    if (roll < 18) return { level: 8 + (index % 5), band: 'main' };
-    return { level: 13 + (index % 4), band: 'ahead' };
+    const serviceCrafter = Boolean(base?.serviceCrafter);
+    const stationLevel = serviceCrafter ? Number(CraftShopService.stationCrafter().level) : 0;
+    const seedLevel = seedProfile?.level ? (Number(seedProfile.level) || 1) : undefined;
+    const seedBand = seedProfile?.band ? String(seedProfile.band) : undefined;
+    const maxCap = seedLevel !== undefined ? Number(ProgressionCap.effectiveLevelCap()) : 0;
+    return addon().coldResSgProfileForIndex(numOrNaN(index), serviceCrafter, stationLevel, seedLevel, seedBand, maxCap);
 }
 
-function classInfo(classId) {
-    return ClassProgression.firstClassRow(DataCache.classTemplates, classId, 'strict') || null;
-}
-
-function vitalsFor(template, level) {
+function charCreateFor(template, level, loc, index, sex) {
     const base = template?.vitals || {};
-    const value = Number(level || 1);
-    const maxHp = Math.max(1, Math.round(Number(base.maxHp || 100) + (value - 1) * 34));
-    const maxMp = Math.max(1, Math.round(Number(base.maxMp || 50) + (value - 1) * 14));
-    return { hp: maxHp, maxHp, mp: maxMp, maxMp };
-}
-
-function randomNear(loc, index, radius = 900) {
-    const angle = (index * 2.399963229728653) % (Math.PI * 2);
-    const dist = 120 + ((index * 97) % radius);
-    const locX = Math.round(Number(loc.locX || 0) + Math.cos(angle) * dist);
-    const locY = Math.round(Number(loc.locY || 0) + Math.sin(angle) * dist);
+    const m = addon().coldResSgBuildCharCreate(
+        numOrNaN(index), Number(base.maxHp || 100), Number(base.maxMp || 50),
+        Number(level || 1), Number(loc?.locX || 0), Number(loc?.locY || 0), 900
+    );
     return {
-        locX,
-        locY,
-        locZ: GeodataEngine.getHeight(locX, locY, Number(loc.locZ || 0))
+        appearance: { sex, face: m.face, hair: m.hair, hairColor: m.hairColor },
+        vitals: { hp: m.hp, maxHp: m.maxHp, mp: m.mp, maxMp: m.maxMp },
+        loc: { locX: m.locX, locY: m.locY, locZ: GeodataEngine.getHeight(m.locX, m.locY, Number(loc?.locZ || 0)) }
     };
 }
 
@@ -141,119 +91,80 @@ function targetSpot(level, index, base = {}) {
     const state = {
         level,
         levelBand: `${Math.max(1, level - 2)}-${level + 2}`,
-        stats: {
-            role: base.role || 'dps',
-            classId: base.classId || null,
-            generatedIndex: index,
-            starterRegion: base.starterRegion || null
-        }
+        stats: { role: base.role || 'dps', classId: base.classId || null, generatedIndex: index, starterRegion: base.starterRegion || null }
     };
     const allSpots = SpotProfiles.ensure();
-    // Near the level by the spots' level mix (SpotProfiles.spotsNearLevel): a
-    // few strong spawns among weak ones do not bring a spot near.
     const profiles = SpotProfiles.spotsNearLevel(allSpots, level);
     const guided = LevelingRoutes.rankedSpots(profiles, state, { mode: 'solo' });
-    if (guided.length > 0) {
-        const bestScore = guided[0].score;
-        const shortlist = guided
-            .filter((candidate) => candidate.localityPenalty <= 0 && candidate.score >= bestScore - TARGET_SPOT_SCORE_BAND)
-            .slice(0, TARGET_SPOT_SHORTLIST_LIMIT);
-        return (shortlist.length ? shortlist : guided)[index % Math.max(1, shortlist.length || guided.length)].spot;
-    }
-
-    return [...profiles]
-        .sort((a, b) => {
-            const aGap = Math.abs(a.avgLevel - level);
-            const bGap = Math.abs(b.avgLevel - level);
-            if (aGap !== bGap) return aGap - bGap;
-            return b.density - a.density;
-        })[index % Math.max(1, profiles.length)] || allSpots[0] || null;
-}
-
-function usernameFor(index) {
-    return `bot_scale_${String(index).padStart(4, '0')}`.slice(0, 16);
-}
-
-function nameFor(index, base = null) {
-    return BotNameGenerator.nameFor(index, base);
+    const choice = addon().coldResSgSelectTargetSpotIndex(
+        numOrNaN(index), Number(level),
+        guided.map((c) => Number(c.score)),
+        guided.map((c) => Number(c.localityPenalty)),
+        guided.length ? [] : profiles.map((p) => Number(p.avgLevel)),
+        guided.length ? [] : profiles.map((p) => Number(p.density))
+    );
+    if (choice.index < 0) return allSpots[0] || null;
+    return (choice.fromGuided ? guided[choice.index].spot : profiles[choice.index]) || allSpots[0] || null;
 }
 
 function uniqueNameFor(index, attempt = 0, characterId = null, base = null) {
     if (attempt >= 150) return Promise.reject(new Error(`Unable to allocate a unique generated name for index ${index}`));
-
-    // A collision advances to the next candidate instead of appending a
-    // technical suffix to the visible character name.
     const probeIndex = Math.max(0, Number(index) || 0) + (attempt * 37);
     const candidate = nameFor(probeIndex, base);
-
     return Database.fetchCharacterName(candidate).then((rows) => {
         if (!rows[0] || Number(rows[0].id) === Number(characterId)) return candidate;
         return uniqueNameFor(index, attempt + 1, characterId, base);
     });
 }
 
-function migrationBaseFor(state) {
-    const stats = state.stats || {};
-    const classId = Number(stats.classId);
-    const storedRace = Number(stats.race);
-    const inferredRace = classId >= 0 && classId <= 17 || classId >= 88 && classId <= 98 ? 0
-        : classId >= 18 && classId <= 30 || classId >= 99 && classId <= 105 ? 1
-            : classId >= 31 && classId <= 43 || classId >= 106 && classId <= 112 ? 2
-                : classId >= 44 && classId <= 52 || classId >= 113 && classId <= 116 ? 3
-                    : classId >= 53 && classId <= 57 || classId >= 117 && classId <= 118 ? 4
-                        : null;
-
-    const rawIndex = Number(stats.generatedIndex);
-    const isCraftService = Boolean(
-        stats.serviceCrafter
-        || stats.craftStationId
-        || state.activity === 'crafting'
-        || (rawIndex >= CRAFT_SERVICE_INDEX_BASE && rawIndex < CRAFT_SERVICE_INDEX_BASE + CRAFT_SERVICE_COUNT)
-        || /^bot_craft_/i.test(String(state.accountName || ''))
-    );
-
-    return {
-        ...stats,
-        classId: isCraftService ? CraftShopService.STATION_CRAFTER.classId : classId,
-        race: isCraftService ? 4 : (Number.isFinite(storedRace) ? storedRace : inferredRace),
-        role: isCraftService ? 'crafter' : stats.role,
-        serviceCrafter: isCraftService
-    };
-}
-
 function migratePopulationNames(states = []) {
-    const candidates = states.filter((state) => {
-        const isBot = /^bot_(pop|scale|craft)_/i.test(String(state.accountName || ''))
-            || Boolean(state.stats?.generatedCold)
-            || Number(state.stats?.generatedIndex) >= 10000;
-        const needsUpdate = Number(state.nameGeneratorVersion || 0) < NAME_GENERATOR_VERSION;
-        return isBot && needsUpdate;
-    });
-
-    return candidates.reduce((chain, state) => chain.then(() => {
-        const rawIndex = state.stats?.generatedIndex ?? state.characterId ?? 0;
-        const index = Number(rawIndex) || 0;
-        const base = migrationBaseFor(state);
-
-        return uniqueNameFor(index, 0, state.characterId, base).then((name) => {
-            return LifeState.acceptNameMetadata(state.characterId, name, NAME_GENERATOR_VERSION);
-        });
-    }), Promise.resolve()).then(() => candidates.length);
+    const plans = addon().coldResSgPlanNameMigrations(
+        states.map((state, stateIdx) => {
+            const st = state?.stats || {};
+            return {
+                stateIdx,
+                characterId: numOrNaN(state?.characterId),
+                accountName: String(state?.accountName || ''),
+                nameGeneratorVersion: numOrNaN(state?.nameGeneratorVersion),
+                generatedCold: Boolean(st.generatedCold),
+                generatedIndex: numOrNaN(st.generatedIndex),
+                hasGeneratedIndex: st.generatedIndex !== undefined && st.generatedIndex !== null,
+                classId: numOrNaN(st.classId),
+                storedRace: numOrNaN(st.race),
+                statsServiceCrafter: Boolean(st.serviceCrafter),
+                hasCraftStationId: Boolean(st.craftStationId),
+                activity: state?.activity != null ? String(state.activity) : undefined,
+                role: st.role != null ? String(st.role) : undefined
+            };
+        }),
+        CRAFT_SERVICE_COUNT,
+        CraftShopService.STATION_CRAFTER.classId
+    );
+    return plans.reduce((chain, plan) => chain.then(() => {
+        const stats = states[plan.stateIdx].stats || {};
+        const base = {
+            ...stats,
+            classId: plan.base.classId,
+            race: plan.base.race ?? null,
+            role: plan.base.serviceCrafter ? 'crafter' : stats.role,
+            serviceCrafter: plan.base.serviceCrafter
+        };
+        return uniqueNameFor(plan.index, 0, plan.characterId, base)
+            .then((name) => LifeState.acceptNameMetadata(plan.characterId, name, NAME_GENERATOR_VERSION));
+    }), Promise.resolve()).then(() => plans.length);
 }
 
 function migratePopulationAppearances(states = []) {
-    const candidates = states.filter((state) => (
-        Boolean(state.stats?.generatedCold) || Number(state.stats?.generatedIndex) >= 10000
-    ) && Number(state.appearanceVersion || 0) < APPEARANCE_VERSION
-      && Number.isFinite(Number(state.stats?.generatedIndex)));
-
-    return cooperativeEach(candidates, (state) => {
-        const sex = sexForIndex(state.stats.generatedIndex);
-        return LifeState.acceptAppearanceMetadata(state.characterId, sex, APPEARANCE_VERSION)
-            .then((result) => {
-                if (!result) throw new Error('generated appearance migration failed');
-            });
-    }).then(() => candidates.length);
+    const plans = addon().coldResSgPlanAppearanceMigrations(states.map((state) => ({
+        characterId: numOrNaN(state?.characterId),
+        appearanceVersion: numOrNaN(state?.appearanceVersion),
+        generatedCold: Boolean(state?.stats?.generatedCold),
+        generatedIndex: numOrNaN(state?.stats?.generatedIndex),
+        sexSeedStr: `${state?.stats?.generatedIndex}:sex`
+    })));
+    return cooperativeEach(plans, (plan) => LifeState.acceptAppearanceMetadata(plan.characterId, plan.sex, APPEARANCE_VERSION)
+        .then((result) => { if (!result) throw new Error('generated appearance migration failed'); }))
+        .then(() => plans.length);
 }
 
 function awardBaseGear(characterId, classId) {
@@ -267,44 +178,27 @@ function awardBaseGear(characterId, classId) {
 
 function awardBaseSkills(characterId, classId) {
     const skillTree = ClassProgression.firstClassRow(DataCache.skillTree, classId, 'strict');
-    const skills = skillTree?.skills || [];
-    const levelOne = skills.filter((skill) => skill.levels.find((level) => level.pLevel === 1));
+    const levelOne = (skillTree?.skills || []).filter((skill) => skill.levels.find((level) => level.pLevel === 1));
     return Database.fetchSkills(characterId).then((existing) => {
         const existingIds = new Set((existing || []).map((skill) => Number(skill.selfId)));
-        return Promise.all(levelOne
-            .filter((skill) => !existingIds.has(Number(skill.selfId)))
-            .map((skill) => {
-                const details = ItemTemplateIndex.findStrictRequired(DataCache.skills, skill.selfId);
-                if (!details) return Promise.resolve(null);
-                const owned = {
-                    ...skill,
-                    levels: skill.levels.filter((level) => level.pLevel === 1)
-                };
-                return Database.setSkill({
-                    ...details,
-                    ...owned,
-                    passive: details.passive ?? owned.passive ?? false,
-                    level: 1
-                }, characterId);
-            }));
+        return Promise.all(levelOne.filter((skill) => !existingIds.has(Number(skill.selfId))).map((skill) => {
+            const details = ItemTemplateIndex.findStrictRequired(DataCache.skills, skill.selfId);
+            if (!details) return Promise.resolve(null);
+            const owned = { ...skill, levels: skill.levels.filter((level) => level.pLevel === 1) };
+            return Database.setSkill({ ...details, ...owned, passive: details.passive ?? owned.passive ?? false, level: 1 }, characterId);
+        }));
     });
 }
 
 function awardProfileSkills(characterId, classId, level) {
     const targetLevel = Math.max(1, Number(level) || 1);
-    if (targetLevel <= 1) return Promise.resolve();
-    return BotClassProgression.reconcile({ characterId, classId, level: targetLevel });
+    return targetLevel <= 1 ? Promise.resolve() : BotClassProgression.reconcile({ characterId, classId, level: targetLevel });
 }
 
 function ensureAdena(characterId, amount) {
     return Database.fetchItems(characterId, 'seeder_adena').then((existing) => {
-        const adena = (existing || []).find((item) => Number(item.selfId) === 57);
-        if (adena) return null;
-        return Database.setItem(characterId, {
-            selfId: 57,
-            name: 'Adena',
-            amount
-        });
+        if ((existing || []).some((item) => Number(item.selfId) === 57)) return null;
+        return Database.setItem(characterId, { selfId: 57, name: 'Adena', amount });
     });
 }
 
@@ -321,10 +215,7 @@ function ensureBaseLoadout(characterId, classId, adena, level = 1, starterShots 
 }
 
 function ensureAccount(username) {
-    return Database.fetchUserPassword(username).then((rows) => {
-        if (rows[0]) return false;
-        return Database.createAccount(username, 'botpass').then(() => true);
-    });
+    return Database.fetchUserPassword(username).then((rows) => rows[0] ? false : Database.createAccount(username, 'botpass').then(() => true));
 }
 
 function ensureCharacter(username, index, base = baseForIndex(index), seedProfile = null) {
@@ -365,39 +256,20 @@ function ensureCharacter(username, index, base = baseForIndex(index), seedProfil
         const levelProfile = profileForIndex(index, base, seedProfile);
         const level = levelProfile.level;
         const spot = seedProfile?.spot || targetSpot(level, index, base);
-        const loc = randomNear(spot?.center || { locX: 0, locY: 0, locZ: 0 }, index);
-        const vitals = vitalsFor(template, level);
+        const created = charCreateFor(template, level, spot?.center || { locX: 0, locY: 0, locZ: 0 }, index, base.sex);
         return uniqueNameFor(index, 0, null, base).then((name) => {
-            const charData = {
-                name,
-                race: base.race,
-                classId: base.classId,
-                ...appearance(index, base.sex),
-                ...vitals,
-                ...loc
-            };
-
+            const charData = { name, race: base.race, classId: base.classId, ...created.appearance, ...created.vitals, ...created.loc };
             return Database.createCharacter(username, charData).then((packet) => {
                 const character = {
-                    id: Number(packet.insertId),
-                    username,
-                    ...charData,
-                    level,
-                    exp: expForLevel(level),
-                    sp: Math.round(level * level * 3),
-                    adena: Math.round(level * 85)
+                    id: Number(packet.insertId), username, ...charData, level,
+                    exp: expForLevel(level), sp: Math.round(level * level * 3), adena: Math.round(level * 85)
                 };
                 return Database.updateCharacterExperience(character.id, level, character.exp, character.sp)
                     .then(() => ensureBaseLoadout(character.id, base.classId, character.adena, level))
                     .then(() => Database.fetchCharacters(username))
                     .then((reconciledCharacters) => ({
-                        character: reconciledCharacters[0] || character,
-                        created: true,
-                        base,
-                        spot,
-                        levelProfile,
-                        vitals,
-                        loc
+                        character: reconciledCharacters[0] || character, created: true, base, spot, levelProfile,
+                        vitals: created.vitals, loc: created.loc
                     }));
             });
         });
@@ -410,61 +282,42 @@ function stateFor(character, index, seedMeta = {}) {
     const levelProfile = seedMeta.levelProfile || profileForIndex(index, base, seedMeta.seedProfile);
     const level = ProgressionCap.clampLevel(character.level || levelProfile.level);
     const spot = base.serviceCrafter ? null : seedMeta.spot || targetSpot(level, index, { ...base, classId });
-    const loc = seedMeta.loc || randomNear(spot?.center || {
-        locX: character.locX,
-        locY: character.locY,
-        locZ: character.locZ
-    }, index);
-    const vitals = seedMeta.vitals || vitalsFor(classInfo(base.classId), level);
+    const created = (!seedMeta.loc || !seedMeta.vitals)
+        ? charCreateFor(classInfo(base.classId), level, spot?.center || { locX: character.locX, locY: character.locY, locZ: character.locZ }, index, base.sex)
+        : null;
+    const loc = seedMeta.loc || created.loc;
+    const vitals = seedMeta.vitals || created.vitals;
     const now = Date.now();
+    const derived = addon().coldResSgComputeStateFields(
+        numOrNaN(index), level, Number(character.sp || 0), Number(character.adena || 0), Boolean(base.serviceCrafter), now
+    );
 
     const initial = {
         characterId: Number(character.id),
-        accountName: character.username || usernameFor(index),
+        accountName: character.username || derived.accountName,
         name: character.name || nameFor(index, base),
         nameGeneratorVersion: NAME_GENERATOR_VERSION,
         appearanceVersion: APPEARANCE_VERSION,
         level,
         exp: ProgressionCap.clampTotalExperience(Number(character.exp || expForLevel(level))),
-        sp: Number(character.sp || Math.round(level * level * 3)),
-        adena: Number(character.adena || Math.round(level * 85)),
+        sp: derived.sp,
+        adena: derived.adena,
         phase: 'cold',
-        activity: base.serviceCrafter ? 'crafting' : 'hunting',
+        activity: derived.activity,
         homeRegion: 'Wandering',
-        currentRegion: base.serviceCrafter ? 'Giran' : 'Wandering',
+        currentRegion: derived.currentRegion,
         spotId: spot?.id || null,
         loc,
         vitals,
-        levelBand: `${Math.max(1, level - 2)}-${level + 2}`,
-        timing: {
-            activityStartedAt: now,
-            nextResolveAt: now + 30000 + ((index * 7919) % 90000),
-            lastResolvedAt: null,
-            lastHotAt: null
-        },
+        levelBand: derived.levelBand,
+        timing: { activityStartedAt: now, nextResolveAt: derived.nextResolveAt, lastResolvedAt: null, lastHotAt: null },
         party: { partyId: null, role: base.role, leaderId: null },
         stats: {
-            role: base.role,
-            classId,
-            race: Number(base.race),
-            route: spot?.route || null,
-            classProgressionLevel: level,
-            classProgressionClassId: classId,
-            generatedCold: true,
-            generatedIndex: index,
-            levelBand: levelProfile.band,
-            populationWave: seedMeta.populationWave || null,
-            starterRegion: seedMeta.starterRegion || null
+            role: base.role, classId, race: Number(base.race), route: spot?.route || null,
+            classProgressionLevel: level, classProgressionClassId: classId, generatedCold: true, generatedIndex: index,
+            levelBand: levelProfile.band, populationWave: seedMeta.populationWave || null, starterRegion: seedMeta.starterRegion || null
         },
-        inventory: {
-            57: {
-                selfId: 57,
-                name: 'Adena',
-                amount: Number(character.adena || Math.round(level * 85))
-            }
-            // Shots come from the items table (refreshInventory): the seed
-            // names nothing the bot does not physically hold.
-        }
+        inventory: { 57: { selfId: 57, name: 'Adena', amount: derived.adena } }
     };
     if (!base.serviceCrafter) return initial;
 
@@ -480,51 +333,22 @@ function hydrateColdCombatProfile(state) {
     return LifeState.refreshInventory(state, { equip: true })
         .then((refreshed) => Database.fetchSkills(refreshed.characterId).then((skills) => ({
             ...refreshed,
-            stats: {
-                ...(refreshed.stats || {}),
-                // A generated cold bot has no hot actor to snapshot. Its DB
-                // skills and equipped inventory are its authoritative model
-                // from the first resolve, not a class-tree approximation.
-                coldCombat: ColdCombatProfile.legacySnapshot(refreshed, skills)
-            }
+            stats: { ...(refreshed.stats || {}), coldCombat: ColdCombatProfile.legacySnapshot(refreshed, skills) }
         })));
 }
 
 function craftServiceSeedState(existingState, seedState) {
-    if (existingState) {
-        // Preserve lifecycle (especially an active hot actor), but never retain
-        // the old Artisan/level-20 profile that predates public craft services.
-        return {
-            state: {
-                ...existingState,
-                level: seedState.level,
-                exp: seedState.exp,
-                sp: seedState.sp,
-                activity: 'crafting',
-                currentRegion: 'Giran',
-                stats: { ...(existingState.stats || {}), ...(seedState.stats || {}) }
-            },
-            shouldSeedState: !existingState.stats?.craftShop
-        };
-    }
+    if (!existingState) return { state: seedState, shouldSeedState: true };
     return {
-        state: seedState,
-        shouldSeedState: true
+        state: {
+            ...existingState,
+            level: seedState.level, exp: seedState.exp, sp: seedState.sp,
+            activity: 'crafting', currentRegion: 'Giran',
+            stats: { ...(existingState.stats || {}), ...(seedState.stats || {}) }
+        },
+        shouldSeedState: !existingState.stats?.craftShop
     };
 }
-
-function sameLoc(left, right) {
-    return ['locX', 'locY', 'locZ'].every((key) => Number(left?.[key]) === Number(right?.[key]));
-}
-
-function sameRecipeEntries(left = [], right = []) {
-    const recipeIds = (entries) => (entries || []).map((entry) => Number(entry.recipeId)).filter(Number.isFinite).sort((a, b) => a - b);
-    const leftIds = recipeIds(left);
-    const rightIds = recipeIds(right);
-    return leftIds.length === rightIds.length && leftIds.every((recipeId, index) => recipeId === rightIds[index]);
-}
-
-const eventLoopYield = require('../../EventLoopTurn');
 
 function cooperativeEach(items, worker, options = {}) {
     const values = Array.isArray(items) ? items : [];
@@ -543,8 +367,6 @@ function cooperativeEach(items, worker, options = {}) {
 
 const GeneratedColdSeeder = {
     running: false,
-    // Millisecond-based slots keep generated accounts distinct across a
-    // restart; the base-36 form still fits the sixteen-character account name.
     nextPopulationIndex: Date.now(),
 
     awardBaseGear,
@@ -570,40 +392,42 @@ const GeneratedColdSeeder = {
             return ensureAccount(username)
                 .then(() => ensureCharacter(username, index, base))
                 .then((result) => LifeState.findByCharacterId(result.character.id).then((existingState) => {
-                    // The normal population seed repeats while it fills the target.
-                    // Never turn an already-hot service back into a cold database
-                    // row merely because that background seeding pass ran again.
                     const seedState = stateFor(result.character, index, { ...result, base });
-                    const { state, shouldSeedState } = craftServiceSeedState(existingState, seedState);
-                    // The account slot is the durable station identity.  Do not
-                    // let a previously rotated craftStationId keep this service
-                    // at the wrong physical stall forever.
+                    const { state } = craftServiceSeedState(existingState, seedState);
                     const craftShop = CraftShopService.profileFor({
                         ...state,
                         stats: { ...(state.stats || {}), craftStationId: CraftShopService.stationForSlot(slot).id }
                     });
-                    const needsStationRefresh = existingState?.stats?.craftStationId !== craftShop.stationId
-                        || existingState?.stats?.craftShop?.stationId !== craftShop.stationId
-                        || !sameLoc(existingState?.stats?.craftShop?.loc, craftShop.loc)
-                        || !sameRecipeEntries(existingState?.stats?.craftShop?.entries, craftShop.entries)
-                        || (existingState?.phase === 'cold' && !sameLoc(existingState?.loc, craftShop.loc));
-                    const needsServiceProfile = Number(existingState?.level || 0) !== Number(state.level)
-                        || Number(existingState?.stats?.classId || 0) !== Number(state.stats?.classId || 0)
-                        || existingState?.activity !== 'crafting'
-                        || existingState?.currentRegion !== 'Giran';
+                    const refresh = addon().coldResSgEvalCraftServiceRefresh({
+                        hasExisting: Boolean(existingState),
+                        hasExistingCraftShop: Boolean(existingState?.stats?.craftShop),
+                        existingCraftStationId: existingState?.stats?.craftStationId != null ? String(existingState.stats.craftStationId) : undefined,
+                        existingShopStationId: existingState?.stats?.craftShop?.stationId != null ? String(existingState.stats.craftShop.stationId) : undefined,
+                        shopStationId: String(craftShop.stationId),
+                        existingShopX: numOrNaN(existingState?.stats?.craftShop?.loc?.locX),
+                        existingShopY: numOrNaN(existingState?.stats?.craftShop?.loc?.locY),
+                        existingShopZ: numOrNaN(existingState?.stats?.craftShop?.loc?.locZ),
+                        shopX: numOrNaN(craftShop.loc?.locX),
+                        shopY: numOrNaN(craftShop.loc?.locY),
+                        shopZ: numOrNaN(craftShop.loc?.locZ),
+                        existingRecipes: (existingState?.stats?.craftShop?.entries || []).map((e) => numOrNaN(e?.recipeId)),
+                        shopRecipes: (craftShop.entries || []).map((e) => numOrNaN(e?.recipeId)),
+                        existingPhase: existingState?.phase != null ? String(existingState.phase) : undefined,
+                        existingX: numOrNaN(existingState?.loc?.locX),
+                        existingY: numOrNaN(existingState?.loc?.locY),
+                        existingZ: numOrNaN(existingState?.loc?.locZ),
+                        existingLevel: numOrNaN(existingState?.level),
+                        stateLevel: Number(state.level),
+                        existingClassId: numOrNaN(existingState?.stats?.classId),
+                        stateClassId: Number(state.stats?.classId || 0),
+                        existingActivity: existingState?.activity != null ? String(existingState.activity) : undefined,
+                        existingRegion: existingState?.currentRegion != null ? String(existingState.currentRegion) : undefined
+                    });
+                    const { shouldSeedState, needsStationRefresh, needsServiceProfile } = refresh;
                     return CraftShopService.ensureRecipes(state.characterId, craftShop)
                         .then(() => {
-                            // A hot row belongs to its session (its hand-back
-                            // refreshes the stall, refreshCraftShop): the next
-                            // pass compares it again once it is cold.
                             if (existingState && existingState.phase !== 'cold') return existingState;
-                            // A cold crafter's own steps (cold_manufacture) never
-                            // rebuild its bag from the rows, so nothing else drops a
-                            // summary entry it holds no item row for: the pass
-                            // rebuilds its bag and wallet from the rows when they disagree.
                             return Database.fetchItems(state.characterId, 'generated_craft_service').then((items) => {
-                                // A new service: the whole seed row is the pass's own,
-                                // its bag the rows its creation granted (the starter shots).
                                 if (!existingState) {
                                     const held = LifeState.inventoryStateFromItems(state, items);
                                     return LifeState.upsertState({
@@ -618,9 +442,6 @@ const GeneratedColdSeeder = {
                                     LifeState.normalizeInventoryStackability(existingState.inventory))
                                     || held.adena !== existingState.adena;
                                 if (!(shouldSeedState || needsStationRefresh || needsServiceProfile || needsBagRefresh)) return existingState;
-                                // Only the pass's own fields, held on the copy it
-                                // compared: a craft, review or sale that moved the
-                                // row meanwhile keeps its vitals and stats (false).
                                 const profile = shouldSeedState || needsServiceProfile;
                                 return LifeState.writeHeldFields(existingState, {
                                     stats: {
@@ -641,8 +462,6 @@ const GeneratedColdSeeder = {
                                     : saved));
                             });
                         })
-                        // The station publishes its workshop to bots;
-                        // its listing writes only when its entries change.
                         .then((saved) => (saved?.phase === 'cold' && LifeState.cachedState(saved.characterId)
                             ? invoke('GameServer/Bot/Economy/CraftWorkshopService').publishListing(LifeState.cachedState(saved.characterId))
                                 .then(() => saved)
@@ -657,10 +476,6 @@ const GeneratedColdSeeder = {
             created: created + traders.created, seeded: seeded + traders.seeded }));
     },
 
-    // One bot per trader seat (SupplierRoles.SEATS), made once on the craft services' pass:
-    // its account slot is its seat; it stands at its town's centre as a merchant with its
-    // shop opened there (stats.shopTown), and never hunts. A seat's existing row is kept
-    // as it is (its stock and wallet are its own).
     ensureStationTraders() {
         const SupplierRoles = invoke('GameServer/Bot/Economy/SupplierRoles');
         const ListingService = invoke('GameServer/Bot/Economy/ColdMarketListingService');
@@ -681,15 +496,12 @@ const GeneratedColdSeeder = {
                         ...initial,
                         activity: 'merchant', homeRegion: town, currentRegion: town, loc: { ...center },
                         timing: { ...initial.timing, nextResolveAt: null },
-                        // A service, not the generated population (generatedCold): no party,
-                        // clan or population count takes it, as no craft station.
                         stats: { ...initial.stats, generatedCold: false, stationTrader: { slot, town },
                             shopTown: { town, at: Date.now() } }
                     }, 'generated_station_trader').then(async (saved) => {
                         if (saved && result.created) created += 1;
                         if (!saved) return saved;
                         seeded += 1;
-                        // Seated, it stands in its town: its first step stocks and lists its stall.
                         await invoke('GameServer/Bot/AI/DecisionEvents').raiseFar(saved.characterId,
                             [{ name: 'arrived_town' }], 'station_trader_seated');
                         return saved;
@@ -707,86 +519,64 @@ const GeneratedColdSeeder = {
             .then(() => migratePopulationNames(LifeState.populationSeedStates()))
             .then(() => migratePopulationAppearances(LifeState.everyState()))
             .then(() => {
-            const states = LifeState.populationSeedStates();
-            const plan = SeedPlanner.plan(
-                SpotProfiles.ensure(),
-                states,
-                limit,
-                Config.starterBotsPerRace
-            );
-            const batch = plan.missing.slice(0, SeedPlanner.seedBatchSize(plan, Config.generatedColdBatchSize));
-            const classCounts = Intake.classCounts(states, ClassProgression);
-            const regionalClassTotals = {};
-            const regionalIntake = {};
-            for (const slot of batch) regionalIntake[slot.starterRegion] = Number(regionalIntake[slot.starterRegion] || 0) + 1;
-            for (const profile of CLASS_POOL) {
-                regionalClassTotals[profile.race] = (regionalClassTotals[profile.race] || 0) + Number(classCounts[profile.classId] || 0);
-            }
-            let created = 0;
-            let seeded = 0;
-            return cooperativeEach(batch, (spot) => {
-                const index = this.nextPopulationIndex++;
-                const username = `bot_pop_${index.toString(36)}`.slice(0, 16);
-                const race = STARTER_REGION_RACES[spot.starterRegion];
-                const base = baseForIndex(index, spot.starterRegion, {
-                    typeCounts: BotPersona.typeCounts(), classCounts,
-                    total: plan.targetPopulation,
-                    classTotal: Math.max(Number(plan.regionalTargets[spot.starterRegion] || 0),
-                        Number(regionalClassTotals[race] || 0) + Number(regionalIntake[spot.starterRegion] || 0))
-                });
-                const seedProfile = {
-                    spot,
-                    level: Math.max(1, Number(spot.minLevel || 1)),
-                    band: `wave_${plan.wave}`
-                };
-                return ensureAccount(username)
-                    .then(() => ensureCharacter(username, index, base, seedProfile))
-                    .then((result) => {
-                        const state = stateFor(result.character, index, {
-                            ...result,
-                            seedProfile,
-                            populationWave: plan.wave,
-                            starterRegion: spot.starterRegion,
-                            spot,
-                            loc: result.loc || randomNear(spot.center, index)
-                        });
-                        return hydrateColdCombatProfile(state)
-                            .then((profiledState) => BotPersona.ensure(profiledState, { archetype: base.archetype }).then(() => profiledState))
-                            .then((profiledState) => LifeState.upsertState(profiledState, 'population_wave_seed'))
-                            .then((saved) => {
-                                if (saved && result.created) created += 1;
-                                if (saved) {
-                                    seeded += 1;
-                                    classCounts[base.classId] = Number(classCounts[base.classId] || 0) + 1;
-                                    regionalClassTotals[race] = Number(regionalClassTotals[race] || 0) + 1;
-                                    regionalIntake[spot.starterRegion] -= 1;
-                                }
-                                return saved;
-                            });
+                const states = LifeState.populationSeedStates();
+                const plan = SeedPlanner.plan(SpotProfiles.ensure(), states, limit, Config.starterBotsPerRace);
+                const batch = plan.missing.slice(0, SeedPlanner.seedBatchSize(plan, Config.generatedColdBatchSize));
+                const classCounts = Intake.classCounts(states, ClassProgression);
+                const prepared = addon().coldResSgPreparePopulationBatch(
+                    batch.map((spot) => ({ starterRegion: String(spot.starterRegion || ''), minLevel: Number(spot.minLevel || 1) })),
+                    Object.entries(classCounts).map(([classId, count]) => ({ classId: Number(classId), count: Number(count || 0) })),
+                    Object.entries(plan.regionalTargets || {}).map(([region, target]) => ({ region, target: Number(target || 0) })),
+                    Number(plan.wave || 0),
+                    this.nextPopulationIndex
+                );
+                this.nextPopulationIndex += batch.length;
+                let created = 0;
+                let seeded = 0;
+                return cooperativeEach(batch, (spot, i) => {
+                    const prep = prepared[i];
+                    const base = baseForIndex(prep.index, spot.starterRegion, {
+                        typeCounts: BotPersona.typeCounts(), classCounts, total: plan.targetPopulation, classTotal: prep.classTotal
                     });
-            }).then(() => this.ensureCraftServices()).then((services) => ({
-                created: created + services.created,
-                seeded,
-                // `population` includes generated merchants, unlike the
-                // hunting-only count used to pace and backfill each wave.
-                total: plan.population + seeded,
-                limit,
-                targetPopulation: plan.targetPopulation,
-                averageLevel: plan.averageLevel,
-                wave: plan.wave,
-                eligible: plan.eligible.length,
-                remaining: Math.max(0, plan.missing.length - seeded)
-            }));
-        }).catch((err) => {
-            utils.infoWarn('BotSeed', 'generated cold seed failed: %s', err.message);
-            return { created: 0, seeded: 0, total: 0, limit, error: err.message };
-        }).finally(() => {
-            this.running = false;
-        });
+                    const seedProfile = { spot, level: prep.level, band: prep.band };
+                    return ensureAccount(prep.username)
+                        .then(() => ensureCharacter(prep.username, prep.index, base, seedProfile))
+                        .then((result) => {
+                            const state = stateFor(result.character, prep.index, {
+                                ...result, seedProfile, populationWave: plan.wave, starterRegion: spot.starterRegion,
+                                spot, loc: result.loc || charCreateFor(null, prep.level, spot.center, prep.index, base.sex).loc
+                            });
+                            return hydrateColdCombatProfile(state)
+                                .then((profiledState) => BotPersona.ensure(profiledState, { archetype: base.archetype }).then(() => profiledState))
+                                .then((profiledState) => LifeState.upsertState(profiledState, 'population_wave_seed'))
+                                .then((saved) => {
+                                    if (saved && result.created) created += 1;
+                                    if (saved) {
+                                        seeded += 1;
+                                        classCounts[base.classId] = Number(classCounts[base.classId] || 0) + 1;
+                                    }
+                                    return saved;
+                                });
+                        });
+                }).then(() => this.ensureCraftServices()).then((services) => ({
+                    created: created + services.created,
+                    seeded,
+                    total: plan.population + seeded,
+                    limit,
+                    targetPopulation: plan.targetPopulation,
+                    averageLevel: plan.averageLevel,
+                    wave: plan.wave,
+                    eligible: plan.eligible.length,
+                    remaining: Math.max(0, plan.missing.length - seeded)
+                }));
+            }).catch((err) => {
+                utils.infoWarn('BotSeed', 'generated cold seed failed: %s', err.message);
+                return { created: 0, seeded: 0, total: 0, limit, error: err.message };
+            }).finally(() => {
+                this.running = false;
+            });
     },
 
-    // Compatibility for callers outside PopulationService. The old target was
-    // a one-shot count; the server now always follows the staged population cap.
     seedToTarget() {
         return this.seedPopulation();
     }

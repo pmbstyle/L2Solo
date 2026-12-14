@@ -1843,6 +1843,7 @@ pub fn priority_for_result(input: &PriorityForResultIn) -> &'static str {
 #[derive(Clone, Debug)]
 pub struct CommandCompletionIn {
     pub ok: bool,
+    pub ok_is_false: bool,
     pub payload_waiting: bool,
     pub is_review: bool,
     pub has_economy_plan: bool,
@@ -1856,8 +1857,6 @@ pub struct CommandCompletionIn {
     pub same_latest_attempt: bool,
     pub same_output_latest: bool,
     pub retry_after_ms: f64,
-    pub has_schedule_token: bool,
-    pub scheduled_due_at: f64,
     pub retry_at: f64,
 }
 
@@ -1886,8 +1885,8 @@ pub fn eval_command_completion(input: &CommandCompletionIn) -> CommandCompletion
     } else {
         "keep".to_string()
     };
-    let forget_sent_plan = input.is_review && !input.ok && input.has_economy_plan;
-    let own_output = if input.is_review && input.has_economy_plan && input.ok {
+    let forget_sent_plan = input.is_review && input.ok_is_false && input.has_economy_plan;
+    let own_output = if input.is_review && input.has_economy_plan && !input.ok_is_false {
         Some("review".to_string())
     } else {
         None
@@ -1903,13 +1902,7 @@ pub fn eval_command_completion(input: &CommandCompletionIn) -> CommandCompletion
                 && input.output_revision == input.latest_revision
                 && input.output_updated_at <= input.latest_updated_at);
         let should_requeue = !waiting
-            && (!input.ok || norm_num_or_zero(input.retry_after_ms) > 0.0)
-            && input.has_schedule_token;
-        let requeue_due_at = if should_requeue {
-            js_max(input.scheduled_due_at, input.retry_at)
-        } else {
-            0.0
-        };
+            && (input.ok_is_false || norm_num_or_zero(input.retry_after_ms) > 0.0);
         return CommandCompletionOut {
             waiting,
             card_commit_mode,
@@ -1920,7 +1913,7 @@ pub fn eval_command_completion(input: &CommandCompletionIn) -> CommandCompletion
             keep_current_output,
             should_unschedule: waiting,
             should_requeue,
-            requeue_due_at,
+            requeue_due_at: if should_requeue { input.retry_at } else { 0.0 },
         };
     }
 
@@ -2518,6 +2511,7 @@ mod tests {
     fn command_completion_and_party_transition_parity() {
         let comp = eval_command_completion(&CommandCompletionIn {
             ok: false,
+            ok_is_false: true,
             payload_waiting: false,
             is_review: true,
             has_economy_plan: true,
@@ -2531,8 +2525,6 @@ mod tests {
             same_latest_attempt: false,
             same_output_latest: false,
             retry_after_ms: 0.0,
-            has_schedule_token: true,
-            scheduled_due_at: 5000.0,
             retry_at: 7000.0,
         });
         assert!(comp.forget_sent_plan);

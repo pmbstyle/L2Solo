@@ -1,3 +1,10 @@
+const NativeAddon = require('../../NativeAddon');
+const loadNative = typeof NativeAddon?.createRequiredLoader === 'function'
+    ? NativeAddon.createRequiredLoader(['coldResCsHistoryFromEvents', 'coldResCsLearnedConstraints', 'coldResCsAssembleContextBase'])
+    : null;
+let cachedAddon = null;
+const requireNative = () => { if (!loadNative) throw new Error('NativeAddon.createRequiredLoader is required'); return (cachedAddon ||= loadNative()); };
+
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
 const Database = invoke('Database');
 const ClanPolicy = invoke('GameServer/Clan/ClanSimulationPolicy');
@@ -8,166 +15,95 @@ const MAX_CANDIDATES = 8;
 const MAX_HISTORY_GOALS = 5;
 const MAX_RECENT_EVENTS = 6;
 
-const SUCCESS_REASONS = new Set([
-    '', 'goal_completed', 'party_operation_started', 'party_operation_succeeded',
-    'party_reward_applied', 'market_item_to_clan_warehouse', 'clan_order_delivered'
-]);
-
-const metrics = {
-    builds: 0,
-    buildMs: 0,
-    buildMaxMs: 0,
-    estimatedTokens: 0,
-    truncated: 0
-};
+const metrics = { builds: 0, buildMs: 0, buildMaxMs: 0, estimatedTokens: 0, truncated: 0 };
 
 function number(value, fallback = 0) {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-function parseJson(value, fallback = {}) {
-    if (value && typeof value === 'object') return value;
-    try {
-        const parsed = JSON.parse(value || '{}');
-        return parsed && typeof parsed === 'object' ? parsed : fallback;
-    } catch (_) {
-        return fallback;
-    }
-}
-
 function estimateTokens(value) {
     try {
         return Math.max(1, Math.ceil(JSON.stringify(value).length / 4));
-    } catch (_) {
+    } catch {
         return 1;
     }
 }
 
-function goalIdentity(goal = {}, event = {}) {
-    const payload = goal && typeof goal === 'object' ? goal : {};
-    const target = payload.target || {};
-    if (payload.goalKey) return String(payload.goalKey);
-    if (number(payload.orderId || event.orderId)) return `order:${number(payload.orderId || event.orderId)}`;
-    const type = String(payload.type || event.goalType || 'goal');
-    return [type, number(target.memberId), number(target.itemId), number(target.level)].join(':');
-}
+const optStr = (v) => (v ? String(v) : undefined);
 
-function compactGoal(goal = null) {
-    if (!goal || typeof goal !== 'object') return null;
+function packGoal(goal) {
+    if (!goal || typeof goal !== 'object') return undefined;
+    const reasons = Array.isArray(goal.reasonCodes) ? goal.reasonCodes : null;
     return {
-        id: goalIdentity(goal),
-        type: String(goal.type || ''),
-        status: String(goal.status || ''),
+        goalKey: optStr(goal.goalKey),
+        orderId: number(goal.orderId),
+        goalType: optStr(goal.type),
+        status: optStr(goal.status),
         target: goal.target ? {
-            memberId: number(goal.target.memberId) || null,
-            memberName: goal.target.memberName || null,
-            itemId: number(goal.target.itemId) || null,
-            itemName: goal.target.itemName || null,
-            level: number(goal.target.level) || null
-        } : null,
+            memberId: number(goal.target.memberId),
+            memberName: optStr(goal.target.memberName),
+            itemId: number(goal.target.itemId),
+            itemName: optStr(goal.target.itemName),
+            level: number(goal.target.level)
+        } : undefined,
+        itemId: number(goal.itemId),
+        itemName: optStr(goal.itemName),
         progress: number(goal.progress),
         required: number(goal.required),
-        plan: String(goal.plan?.kind || ''),
-        reason: String(goal.plan?.reasonCode || goal.reasonCodes?.slice(-1)[0] || ''),
-        failures: number(goal.catastrophicFailures),
-        createdAt: number(goal.createdAt) || null,
-        updatedAt: number(goal.updatedAt) || null
+        planKind: optStr(goal.plan?.kind),
+        planReasonCode: optStr(goal.plan?.reasonCode),
+        lastReasonCode: reasons && reasons.length ? optStr(reasons[reasons.length - 1]) : undefined,
+        catastrophicFailures: number(goal.catastrophicFailures),
+        createdAt: number(goal.createdAt),
+        updatedAt: number(goal.updatedAt)
     };
 }
 
-function eventGoal(event) {
-    const payload = parseJson(event.payloadJson, {});
-    if (payload.type && payload.target) return payload;
+function packEvent(event) {
     return {
-        type: event.goalType || '',
-        orderId: payload.orderId,
-        target: {
-            itemId: payload.itemId,
-            itemName: payload.itemName
-        },
-        progress: payload.progress,
-        required: payload.required,
-        plan: { kind: event.plan, reasonCode: event.reasonCode },
-        updatedAt: event.occurredAt
+        eventType: optStr(event?.eventType),
+        goalType: optStr(event?.goalType),
+        orderId: number(event?.orderId),
+        plan: optStr(event?.plan),
+        reasonCode: optStr(event?.reasonCode),
+        occurredAt: number(event?.occurredAt),
+        payloadJson: typeof event?.payloadJson === 'string' ? event.payloadJson : undefined,
+        payloadGoal: event?.payloadJson && typeof event.payloadJson === 'object' ? packGoal(event.payloadJson) : undefined
     };
 }
+
+const mapTarget = (t) => (t ? {
+    memberId: t.memberId ?? null,
+    memberName: t.memberName ?? null,
+    itemId: t.itemId ?? null,
+    itemName: t.itemName ?? null,
+    level: t.level ?? null
+} : null);
+
+const mapGoal = (g) => (g ? {
+    id: g.id, type: g.type, status: g.status, target: mapTarget(g.target),
+    progress: g.progress, required: g.required, plan: g.plan, reason: g.reason,
+    failures: g.failures, createdAt: g.createdAt ?? null, updatedAt: g.updatedAt ?? null
+} : null);
+
+const mapEpisode = (ep) => ({
+    id: ep.id, type: ep.type, target: mapTarget(ep.target),
+    startedAt: ep.startedAt, updatedAt: ep.updatedAt, progress: ep.progress,
+    required: ep.required, plans: ep.plans, reasons: ep.reasons, outcome: ep.outcome
+});
+
+const mapHistory = (h) => ({
+    currentEpisode: h.currentEpisode ? mapEpisode(h.currentEpisode) : null,
+    previousGoals: h.previousGoals.map(mapEpisode)
+});
 
 function historyFromEvents(events = [], currentGoal = null) {
-    const episodes = new Map();
-    [...events].reverse().forEach((event) => {
-        const goal = eventGoal(event);
-        const key = goalIdentity(goal, event);
-        if (!key || key === 'goal:0:0:0') return;
-        if (!episodes.has(key)) {
-            episodes.set(key, {
-                id: key,
-                type: String(goal.type || event.goalType || ''),
-                target: compactGoal(goal)?.target || null,
-                startedAt: number(event.occurredAt),
-                updatedAt: number(event.occurredAt),
-                progress: number(goal.progress),
-                required: number(goal.required),
-                plans: [],
-                reasons: [],
-                outcome: 'active'
-            });
-        }
-        const episode = episodes.get(key);
-        episode.startedAt = Math.min(episode.startedAt || Infinity, number(event.occurredAt));
-        episode.updatedAt = Math.max(episode.updatedAt, number(event.occurredAt));
-        episode.progress = Math.max(episode.progress, number(goal.progress));
-        episode.required = Math.max(episode.required, number(goal.required));
-        const plan = String(event.plan || goal.plan?.kind || '');
-        const reason = String(event.reasonCode || goal.plan?.reasonCode || '');
-        if (plan && !episode.plans.includes(plan)) episode.plans.push(plan);
-        if (reason && !episode.reasons.includes(reason)) episode.reasons.push(reason);
-        const type = String(event.eventType || '');
-        if (/completed|succeeded/.test(type)) episode.outcome = 'completed';
-        else if (/cancelled/.test(type)) episode.outcome = 'cancelled';
-        else if (/failed/.test(type)) episode.outcome = 'failed';
-        else if (/replanned|advanced/.test(type)) episode.outcome = 'replanned';
-    });
-
-    const currentId = goalIdentity(currentGoal || {});
-    const ordered = [...episodes.values()].sort((left, right) => right.updatedAt - left.updatedAt);
-    const currentEpisode = ordered.find((episode) => episode.id === currentId) || null;
-    const previousGoals = ordered.filter((episode) => episode.id !== currentId).slice(0, MAX_HISTORY_GOALS);
-    return { currentEpisode, previousGoals };
+    return mapHistory(requireNative().coldResCsHistoryFromEvents(events.map(packEvent), packGoal(currentGoal)));
 }
 
 function learnedConstraints(events = []) {
-    const grouped = new Map();
-    events.forEach((event) => {
-        const reason = String(event.reasonCode || '');
-        const eventType = String(event.eventType || '');
-        const failureSignal = /failed|cancelled|blocked/.test(eventType)
-            || /(^|_)(no_|blocked|not_ready|unavailable|timeout|stale|missing|unreachable|failed|exception)/.test(reason);
-        if (!failureSignal || SUCCESS_REASONS.has(reason) || /succeeded|completed/.test(reason)) return;
-        const key = `${String(event.plan || 'unknown')}:${reason}`;
-        const existing = grouped.get(key) || {
-            plan: String(event.plan || ''),
-            reason,
-            count: 0,
-            latestAt: 0
-        };
-        existing.count += 1;
-        existing.latestAt = Math.max(existing.latestAt, number(event.occurredAt));
-        grouped.set(key, existing);
-    });
-    return [...grouped.values()]
-        .sort((left, right) => right.count - left.count || right.latestAt - left.latestAt)
-        .slice(0, 5);
-}
-
-function recentEvents(events = []) {
-    return events.slice(0, MAX_RECENT_EVENTS).map((event) => ({
-        type: String(event.eventType || ''),
-        goal: String(event.goalType || ''),
-        plan: String(event.plan || ''),
-        reason: String(event.reasonCode || ''),
-        at: number(event.occurredAt)
-    }));
+    return requireNative().coldResCsLearnedConstraints(events.map(packEvent));
 }
 
 async function meaningfulEvents(clanId, limit = 120) {
@@ -181,41 +117,11 @@ async function meaningfulEvents(clanId, limit = 120) {
     `, [number(clanId)]], 'clan-brain:history');
 }
 
-function clanSnapshot(clan = {}, planning = null) {
-    const members = clan.members || [];
-    const roles = ClanPolicy.roleCounts(members);
-    const levels = members.map((member) => number(member.level)).filter((level) => level > 0);
-    const warehouseRows = planning?.warehouseRows || [];
-    return {
-        id: number(clan.id),
-        level: number(clan.level),
-        revision: number(clan.state?.updatedAt),
-        members: members.length,
-        available: members.filter((member) => member.phase === 'cold' && !member.partyId).length,
-        roles,
-        levels: levels.length ? {
-            min: Math.min(...levels),
-            max: Math.max(...levels),
-            average: Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length)
-        } : null,
-        warehouse: {
-            adena: warehouseRows.filter((row) => number(row.selfId) === 57)
-                .reduce((sum, row) => sum + number(row.amount), 0),
-            itemStacks: warehouseRows.length
-        }
-    };
-}
-
 function compactCandidate(candidate) {
     return {
-        id: candidate.id,
-        beneficiary: candidate.beneficiary,
-        item: candidate.item,
-        priority: candidate.assessment.priority,
-        serverRank: candidate.assessment.serverRank,
-        current: candidate.assessment.current,
-        route: candidate.route,
-        blockers: candidate.blockers
+        id: candidate.id, beneficiary: candidate.beneficiary, item: candidate.item,
+        priority: candidate.assessment.priority, serverRank: candidate.assessment.serverRank,
+        current: candidate.assessment.current, route: candidate.route, blockers: candidate.blockers
     };
 }
 
@@ -237,16 +143,28 @@ function fitContext(context, budget, hardMax) {
 async function assemble(clan, candidateSnapshot, options = {}) {
     const startedAt = DiagnosticConfig.developerDiagnostics ? Date.now() : 0;
     const events = await meaningfulEvents(clan.id, options.eventLimit);
-    const goalHistory = historyFromEvents(events, clan.state?.goal || null);
+    const members = clan.members || [];
+    const warehouseRows = candidateSnapshot.planning?.warehouseRows || [];
+    const baseRes = requireNative().coldResCsAssembleContextBase(
+        events.map(packEvent), packGoal(clan.state?.goal || null),
+        Float64Array.from(members, (m) => number(m.level)),
+        members.map((m) => m.phase === 'cold' && !m.partyId),
+        Float64Array.from(warehouseRows, (r) => number(r.selfId)),
+        Float64Array.from(warehouseRows, (r) => number(r.amount))
+    );
     const base = {
         decisionReason: candidateSnapshot.decisionReason,
         stall: candidateSnapshot.stall?.stalled ? candidateSnapshot.stall : null,
-        clan: clanSnapshot(clan, candidateSnapshot.planning),
-        currentGoal: compactGoal(clan.state?.goal || null),
+        clan: {
+            id: number(clan.id), level: number(clan.level), revision: number(clan.state?.updatedAt),
+            members: members.length, available: baseRes.clanAvailable, roles: ClanPolicy.roleCounts(members),
+            levels: baseRes.clanLevels ?? null, warehouse: baseRes.warehouse
+        },
+        currentGoal: mapGoal(baseRes.currentGoal),
         history: {
-            ...goalHistory,
-            learnedConstraints: learnedConstraints(events),
-            recentMeaningfulEvents: recentEvents(events)
+            ...mapHistory(baseRes.history),
+            learnedConstraints: baseRes.learnedConstraints,
+            recentMeaningfulEvents: baseRes.recentMeaningfulEvents
         },
         candidates: candidateSnapshot.candidates.slice(0, MAX_CANDIDATES).map(compactCandidate),
         deterministicFallbackId: candidateSnapshot.deterministicCandidateId
@@ -257,28 +175,19 @@ async function assemble(clan, candidateSnapshot, options = {}) {
         Math.max(DEFAULT_TOKEN_BUDGET, number(options.hardMaxTokens, HARD_MAX_TOKENS))
     );
     const durationMs = DiagnosticConfig.developerDiagnostics ? Date.now() - startedAt : null;
-    DiagnosticConfig.developerDiagnostics && (metrics.builds += 1);
-    DiagnosticConfig.developerDiagnostics && (metrics.buildMs += durationMs);
-    DiagnosticConfig.developerDiagnostics && (metrics.buildMaxMs = Math.max(metrics.buildMaxMs, durationMs));
-    DiagnosticConfig.developerDiagnostics && (metrics.estimatedTokens += fitted.estimatedTokens);
-    if (fitted.truncated) DiagnosticConfig.developerDiagnostics && (metrics.truncated += 1);
-    return {
-        ...fitted,
-        buildMs: durationMs,
-        historyEventCount: events.length
-    };
+    if (DiagnosticConfig.developerDiagnostics) {
+        metrics.builds += 1;
+        metrics.buildMs += durationMs;
+        metrics.buildMaxMs = Math.max(metrics.buildMaxMs, durationMs);
+        metrics.estimatedTokens += fitted.estimatedTokens;
+        if (fitted.truncated) metrics.truncated += 1;
+    }
+    return { ...fitted, buildMs: durationMs, historyEventCount: events.length };
 }
 
 module.exports = {
-    DEFAULT_TOKEN_BUDGET,
-    HARD_MAX_TOKENS,
-    MAX_CANDIDATES,
-    MAX_HISTORY_GOALS,
-    MAX_RECENT_EVENTS,
-    estimateTokens,
-    historyFromEvents,
-    learnedConstraints,
-    assemble,
+    DEFAULT_TOKEN_BUDGET, HARD_MAX_TOKENS, MAX_CANDIDATES, MAX_HISTORY_GOALS, MAX_RECENT_EVENTS,
+    estimateTokens, historyFromEvents, learnedConstraints, assemble,
     metrics() {
         if (!DiagnosticConfig.developerDiagnostics) return { enabled: false };
         return {

@@ -850,6 +850,7 @@ pub fn cold_res_sk_priority_for_result(input: JsPriorityForResultIn) -> String {
 #[napi(object)]
 pub struct JsCommandCompletionIn {
     pub ok: bool,
+    pub ok_is_false: bool,
     pub payload_waiting: bool,
     pub is_review: bool,
     pub has_economy_plan: bool,
@@ -863,8 +864,6 @@ pub struct JsCommandCompletionIn {
     pub same_latest_attempt: bool,
     pub same_output_latest: bool,
     pub retry_after_ms: f64,
-    pub has_schedule_token: bool,
-    pub scheduled_due_at: f64,
     pub retry_at: f64,
 }
 
@@ -888,6 +887,7 @@ pub fn cold_res_sk_eval_command_completion(
 ) -> JsCommandCompletionOut {
     let out = cold_sim_kernel::eval_command_completion(&CommandCompletionIn {
         ok: input.ok,
+        ok_is_false: input.ok_is_false,
         payload_waiting: input.payload_waiting,
         is_review: input.is_review,
         has_economy_plan: input.has_economy_plan,
@@ -901,8 +901,6 @@ pub fn cold_res_sk_eval_command_completion(
         same_latest_attempt: input.same_latest_attempt,
         same_output_latest: input.same_output_latest,
         retry_after_ms: input.retry_after_ms,
-        has_schedule_token: input.has_schedule_token,
-        scheduled_due_at: input.scheduled_due_at,
         retry_at: input.retry_at,
     });
     JsCommandCompletionOut {
