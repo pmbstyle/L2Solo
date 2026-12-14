@@ -1086,6 +1086,209 @@ function testLiveAdapters() {
     assert.equal(hw.removeEntity(10), true);
     assert.equal(hw.getEntity(10), null);
     assert.equal(hw.len(), 4);
+
+    // Wave 10A: coarse-grained native `wishAdmitGear` / `admitGearNative` batch admission,
+    // including shared-stock re-allocation, pending reasons, re-entrancy guard, and FFI bounds.
+    const WishNative = require('../src/GameServer/Bot/Economy/WishNetworkNative');
+    const Valuation = require('../src/GameServer/Bot/Economy/EconomicValuation');
+    const descMap = new Map([
+        ['item:10', { key: 'item:10', price: 50, paths: [{ kind: 'buy', price: 50, available: true, executable: false, availableUnits: 0, quoted: false }] }],
+        ['item:20', { key: 'item:20', price: 100, paths: [{ kind: 'craft', costHours: 0.01, quoted: true, grossRequirements: [{ key: 'item:10', amount: 1 }] }] }],
+        ['item:21', {
+            key: 'item:21',
+            price: 100,
+            paths: [
+                { kind: 'craft', costHours: 0.01, quoted: true, grossRequirements: [{ key: 'item:10', amount: 1 }] },
+                { kind: 'buy', price: 10000, available: true, executable: true, availableUnits: 5, quoted: true }
+            ]
+        }],
+        ['item:30', { key: 'item:30', price: 50000, paths: [{ kind: 'buy', price: 50000, available: true, executable: true, availableUnits: 1, quoted: true }] }],
+        ['item:99', { key: 'item:99', price: 1, paths: [{}, {}, {}, {}, {}] }]
+    ]);
+    const mkCand = (itemId, slot, family, keys, valueHours, extra = {}) => ({
+        candidate: { item: { selfId: itemId }, slot, firstWeaponGrade: Boolean(extra.firstWeaponGrade) },
+        family,
+        keys,
+        node: {
+            key: `power:${itemId}:${slot}`,
+            need: 'power',
+            object: { itemId, slot },
+            price: descMap.get(`item:${itemId}`)?.price ?? 0,
+            valueHours,
+            progressionPriority: extra.progressionPriority || 0,
+            benefitPerHour: extra.benefitPerHour || 0,
+            notBeforeHours: 0,
+            horizonHours: extra.horizonHours ?? 100,
+            paths: [{ requirements: [{ key: `item:${itemId}`, amount: 1 }] }]
+        }
+    });
+    let nestedChecked = false;
+    const admitRes = WishNative.admitGearNative({
+        gear: [
+            mkCand(20, 7, 'weapon', ['item:10', 'item:20'], 10),
+            mkCand(21, 5, 5, ['item:10', 'item:21'], 6),
+            mkCand(30, 6, 6, ['item:30'], 10, { benefitPerHour: 1, horizonHours: 10 }),
+            mkCand(99, 8, 8, ['item:99'], 10)
+        ],
+        descriptors: descMap,
+        hourAdena: 1000,
+        riskWeight: 1,
+        wallet: 20000,
+        refillReserve: 0,
+        luxury: false,
+        completionKey: null,
+        stockFor: (id) => {
+            if (!nestedChecked) {
+                nestedChecked = true;
+                // Synchronous re-entrancy inside `stockFor` must not corrupt outer scratch buffers.
+                const nested = WishNative.admitGearNative({
+                    gear: [mkCand(21, 5, 5, ['item:10', 'item:21'], 6)],
+                    descriptors: descMap,
+                    hourAdena: 1000,
+                    wallet: 20000,
+                    Valuation
+                });
+                assert.equal(nested.admitted.length, 1);
+            }
+            return id === 10 ? { owned: 1, incoming: 0 } : { owned: 0, incoming: 0 };
+        },
+        Valuation
+    });
+    assert.equal(nestedChecked, true, 'stockFor callback ran with synchronous nested admitGearNative');
+    assert.equal(admitRes.rounds, 2, 'shared material claim triggers round 2 re-evaluation');
+    assert.equal(admitRes.evaluations, 7, '4 initial + 1 round-2 + 2 shared-stock re-alloc evaluations');
+    assert.deepEqual(admitRes.admitted.map(e => [e.witness.key, e.witness.price]), [
+        ['power:20:7', 0],
+        ['power:21:5', 10000]
+    ]);
+    assert.deepEqual(admitRes.pending, [
+        { key: 'power:99:8', reason: 'evaluation_limit' },
+        { key: 'power:30:6', reason: 'not_ready_in_horizon' }
+    ]);
+    const wishAddon = WishNative.loadNativeAddon();
+    assert.throws(
+        () => wishAddon.wishAdmitGear(
+            new Int32Array(4), new Float64Array(3),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0),
+            new Int32Array(0), new Float64Array(0), new Float64Array(0),
+            new Int32Array(8), new Float64Array(8)
+        ),
+        /header buffer too small/
+    );
+
+    // Regression: conflicting `{ tripFees, tripHours }` under the same `(tripScope, town)` key
+    // stays isolated per candidate arena instead of globally colliding across descriptors.
+    const tripDescs = new Map([
+        ['item:501', { key: 'item:501', price: 500, paths: [{ kind: 'buy', price: 500, available: true, executable: true, availableUnits: 5, quoted: true, town: 'Giran', tripScope: 'market', tripFees: 100, tripHours: 0.2 }] }],
+        ['item:502', { key: 'item:502', price: 500, paths: [{ kind: 'buy', price: 500, available: true, executable: true, availableUnits: 5, quoted: true, town: 'Giran', tripScope: 'market', tripFees: 9000, tripHours: 2.0 }] }]
+    ]);
+    const tripRes = WishNative.admitGearNative({
+        gear: [
+            { candidate: { item: { selfId: 501 }, slot: 7 }, family: 'w1', keys: ['item:501'], node: { key: 'power:501:7', need: 'power', price: 500, valueHours: 20, paths: [{ requirements: [{ key: 'item:501', amount: 1 }] }] } },
+            { candidate: { item: { selfId: 502 }, slot: 5 }, family: 'a2', keys: ['item:502'], node: { key: 'power:502:5', need: 'power', price: 500, valueHours: 20, paths: [{ requirements: [{ key: 'item:502', amount: 1 }] }] } }
+        ],
+        descriptors: tripDescs,
+        hourAdena: 1000,
+        wallet: 50000,
+        Valuation
+    });
+    const byTripKey = new Map(tripRes.admitted.map(e => [e.witness.key, e.witness.price]));
+    assert.equal(byTripKey.get('power:501:7'), 600, 'first candidate pays its own 100 trip fee');
+    assert.equal(byTripKey.get('power:502:5'), 9500, 'second candidate keeps its own 9000 trip fee');
+
+    // Regression: missing/non-string `node.key` records `evaluation_limit` without crashing localeCompare,
+    // `progress` scales remaining valueHours, and `horizonHours: null` matches JS `Number(null) === 0`.
+    const edgeDescs = new Map([
+        ['item:601', { key: 'item:601', price: 1000, paths: [{ kind: 'buy', price: 1000, available: true, executable: true, availableUnits: 1, quoted: true }] }]
+    ]);
+    const edgeRes = WishNative.admitGearNative({
+        gear: [
+            { candidate: { item: { selfId: 601 }, slot: 7 }, family: 'bad', keys: ['item:601'], node: { key: null, need: 'power', price: 1000, valueHours: 10, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
+            { candidate: { item: { selfId: 601 }, slot: 5 }, family: 'prog', keys: ['item:601'], node: { key: 'power:601:5', need: 'power', price: 1000, valueHours: 10, progress: 0.5, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
+            { candidate: { item: { selfId: 601 }, slot: 6 }, family: 'nullh', keys: ['item:601'], node: { key: 'power:601:6', need: 'power', price: 1000, valueHours: 20, benefitPerHour: 1, horizonHours: null, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } },
+            { candidate: { item: { selfId: 601 }, slot: 8 }, family: 'undefh', keys: ['item:601'], node: { key: 'power:601:8', need: 'power', price: 1000, valueHours: 20, benefitPerHour: 1, paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] } }
+        ],
+        descriptors: edgeDescs,
+        hourAdena: 100,
+        wallet: 0,
+        Valuation
+    });
+    const edgeAdmitted = new Map(edgeRes.admitted.map(e => [e.witness.key, e.witness.valueHours]));
+    assert.equal(edgeAdmitted.get('power:601:5'), 5, 'progress 0.5 halves remaining valueHours');
+    assert.equal(edgeAdmitted.get('power:601:8'), 10, 'horizonHours: undefined uses Infinity and keeps ready value 20 - 10 = 10');
+    assert.equal(edgeAdmitted.has('power:601:6'), false, 'horizonHours: null matches JS 0 < null === false -> not_ready_in_horizon');
+    assert.deepEqual(edgeRes.pending, [
+        { key: null, reason: 'evaluation_limit' },
+        { key: 'power:601:6', reason: 'not_ready_in_horizon' }
+    ]);
+
+    // Negative control: `n_trip_keys > n_paths` is rejected upfront before allocating trip lookup vectors.
+    assert.throws(
+        () => wishAddon.wishAdmitGear(
+            new Int32Array([0, 0, 0, 1, 0, 0, 0, 0, 4, 4, 40]), new Float64Array(3),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0), new Float64Array(0),
+            new Int32Array(0),
+            new Int32Array(0), new Float64Array(0), new Float64Array(0),
+            new Int32Array(8), new Float64Array(8)
+        ),
+        /n_trip_keys exceeds n_paths/
+    );
+
+    // Regression: non-transitive / NaN progressionPriority across 16 candidates sorts safely without panicking.
+    const nanGear = [];
+    for (let i = 0; i < 16; i += 1) {
+        nanGear.push({
+            candidate: { item: { selfId: 601 }, slot: i, firstWeaponGrade: i % 3 === 0 },
+            family: `f${i}`,
+            keys: ['item:601'],
+            node: { key: `power:nan:${i}`, need: 'power', price: 1000, valueHours: 10 + (i % 3), progressionPriority: i % 4 === 1 ? NaN : (i % 2), paths: [{ requirements: [{ key: 'item:601', amount: 1 }] }] }
+        });
+    }
+    const nanRes = WishNative.admitGearNative({ gear: nanGear, descriptors: edgeDescs, hourAdena: 1000, wallet: 50000, Valuation });
+    assert.equal(nanRes.admitted.length, 4);
+
+    // Regression: direct `-1` output-buffer overflow retry contract and upfront RangeError guard.
+    const smallOutI32 = new Int32Array(5);
+    const smallOutF64 = new Float64Array(1);
+    const ovCounts = new Int32Array([1, 1, 0, 0, 1, 1, 0, 0, 4, 4, 40]);
+    const ovParams = new Float64Array([1000, 5000, 0]);
+    const ovDescI32 = new Int32Array([1, 0, 1]);
+    const ovDescF64 = new Float64Array([500]);
+    const ovPathI32 = new Int32Array([2, 1 | 2 | 4 | 8 | 16 | 64, -1, 0, 0, 0, 0, 0]);
+    const ovPathF64 = new Float64Array([0, 0, 0, 500, 0, 0.5, 0.5, 1, 1, 5, Infinity, 0, 1, 0, 0]);
+    const ovCandI32 = new Int32Array([0, 0, 0, 1, 0, 0, 8, 0, 0]);
+    const ovCandF64 = new Float64Array([500, 10, 0, 0, 0, 100, 0]);
+    const ovCandKeys = new Int32Array([0]);
+    const ovStatus = wishAddon.wishAdmitGear(
+        ovCounts, ovParams, ovDescI32, ovDescF64, ovPathI32, ovPathF64,
+        new Int32Array(0), new Float64Array(0), ovCandI32, ovCandF64, ovCandKeys,
+        new Int32Array(0), new Float64Array(0), new Float64Array(0),
+        smallOutI32, smallOutF64
+    );
+    assert.equal(ovStatus, -1, 'undersized output buffer returns -1 overflow');
+    assert.equal(smallOutI32[0], 8, 'required i32 length reported in outI32[0]');
+    assert.equal(smallOutI32[1], 3, 'required f64 length reported in outI32[1]');
+    const retryI32 = new Int32Array(smallOutI32[0]);
+    const retryF64 = new Float64Array(smallOutI32[1]);
+    const retryStatus = wishAddon.wishAdmitGear(
+        ovCounts, ovParams, ovDescI32, ovDescF64, ovPathI32, ovPathF64,
+        new Int32Array(0), new Float64Array(0), ovCandI32, ovCandF64, ovCandKeys,
+        new Int32Array(0), new Float64Array(0), new Float64Array(0),
+        retryI32, retryF64
+    );
+    assert.equal(retryStatus, 1, 'retry with reported output sizes succeeds');
+    assert.equal(retryI32[3], 1, '1 admitted witness unpacked');
+    assert.throws(
+        () => WishNative.admitGearNative({ gear: new Array(513), descriptors: edgeDescs, Valuation }),
+        RangeError
+    );
 }
 
 async function main() {

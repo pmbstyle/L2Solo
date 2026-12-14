@@ -1,6 +1,7 @@
 'use strict';
 
-const { trait, stageHours, decisionHorizon, resale, liveDeathHours, powerWeight: progressWorth } = require('./EconomicValuation');
+const Valuation = require('./EconomicValuation');
+const { trait, stageHours, decisionHorizon, resale, liveDeathHours, powerWeight: progressWorth } = Valuation;
 const { SELL } = require('../../AfkTrade/BoardIndex');
 const Sources = require('../../Items/ItemAcquisitionCatalog');
 const Diagnostics = require('./EconomyDiagnostics');
@@ -38,7 +39,6 @@ const PRODUCER_PRICED = WISH_ROOTS;
 // rounds (the initial evaluation plus three affected re-evaluations).
 const GEAR_ROOTS = 4;
 const GEAR_ROUNDS = 4;
-const SOLVER_LIMITS = new Set(['missing_wish_requirement', 'cyclic_wish_network', 'invalid_wish_node', 'wish_network_depth']);
 // The gear a bot is after: its plan's target and the focus of its wishes, the one reading
 // of a review and of a quiet build (EconomyContext).
 function followedGear(state) {
@@ -1086,8 +1086,6 @@ function buildProjection(state, ctx, deps) {
     // fundable path wins its family, then benefit per effort.
     blocks?.lap('benefits');
     const admission = { candidates: 0, evaluations: 0, maxScratch: 0, rounds: 0, pending: [], admitted: [] };
-    const solverOptions = { hourAdena: ctx.hourAdena, riskWeight: ctx.riskWeight, stockFor: ctx.stockFor || null,
-        wallet: ctx.wallet ?? positive(state.adena), refillReserve: ctx.refillReserve, scratch: Network.buildScratch() };
     // A rare piece's status value is part of its gear root from the start,
     // so admission scores the value the network later reads.
     const rare = candidates.find(row => row.item && (ctx.board?.list(row.item.selfId, SELL)?.length || 0) <= 1);
@@ -1114,183 +1112,33 @@ function buildProjection(state, ctx, deps) {
     }
     blocks?.lap('arenas');
     admission.candidates = gear.length;
-    // A throw of the solver's own bounds or an arena over forty descriptors
-    // is `limit`: unresolved, never an unavailable item or a zero cost.
-    // A path whose benefit cannot start inside the horizon is not a missing
-    // path: it waits, counted, for money or a cheaper source. Its own elapsed
-    // time (a drop's expected kills, a craft, a trip) at or past the horizon
-    // waits too, though resale and status keep its ready value above zero.
-    const statusOf = (wish, node) => !wish.plan ? 'no_path'
-        : wish.valueHours > 0 && positive(wish.plan.hours) < node.horizonHours ? 'evaluated'
-            : wish.fullValueHours > 0 ? 'not_ready' : 'no_path';
-    const spendable = Math.max(0, positive(solverOptions.wallet) - positive(solverOptions.refillReserve));
-    // A wish the wallet pays now: its whole path (a craft and an unseal, too)
-    // has a step now and its cash fits the spendable wallet, the money
-    // queue's funded test for one root.
-    const fundedNow = wish => Network.fundable(wish) && Network.cashCharge(wish) <= spendable;
-    const readyGear = row => {
-        const acquisition = row.wish.plan?.requirements?.find(requirement => requirement.key === `item:${row.candidate.item.selfId}`)?.plan
-            || row.wish.plan;
-        const command = acquisition?.execution || acquisition;
-        return !!command?.executable && !command.awaitingIncoming && !command.requirements?.length
-            && Number(command.availableUnits ?? Infinity) >= 1
-            && Number(command.price || 0) <= spendable;
-    };
-    const evaluate = (row, used) => {
-        admission.evaluations++; row.evaluations = (row.evaluations || 0) + 1;
-        row.status = 'limit'; row.wish = null; row.claims = null;
-        // The arena joins its own root in the union: both within forty.
-        if (row.keys.length + 1 > Network.MAX_NODES) return;
-        try {
-            const solver = Network.createSolver({ ...solverOptions, nodes: [...row.keys.map(key => descriptors.get(key)), row.node] });
-            // With a stock reader allocate is the whole evaluation (it solves
-            // against the claimed stock); rootWish is the stockless one.
-            const wish = solverOptions.stockFor ? { key: row.node.key, need: row.node.need, object: row.node.object }
-                : solver.rootWish(row.node.key);
-            if (solverOptions.stockFor) { const claims = solver.allocate(wish, used); if (wish.plan) row.claims = claims; }
-            row.wish = wish;
-            row.readyGear = readyGear(row);
-            row.fundedNow = fundedNow(wish);
-            row.status = statusOf(wish, row.node);
-        } catch (error) {
-            if (!SOLVER_LIMITS.has(error?.message)) throw error;
-        }
-    };
-    const score = row => row.wish.valueHours / Math.max(1 / 3600, row.wish.effort);
-    const before = (a, b) => {
-        // Fundable material errands are not an equipped first-grade weapon.
-        // Compare ready D/higher acquisitions first while that floor is open;
-        // once it closes, the ordinary C weapon/armour/jewellery order resumes.
-        if (a.candidate.firstWeaponGrade && b.candidate.firstWeaponGrade && a.readyGear !== b.readyGear)
-            return a.readyGear;
-        // Within one progression priority a piece the wallet pays now comes
-        // before a dearer one it waits for (a C bot with 3.5M took the 4.3M
-        // weapon and waited, a 3.2M one was in reach). Paid now is the whole
-        // path, not its step count: a funded craft-and-unseal is not outranked
-        // by a funded one-step craft of its sealed base.
-        if (a.node.progressionPriority > 0 && a.node.progressionPriority === b.node.progressionPriority && a.fundedNow !== b.fundedNow)
-            return a.fundedNow;
-        return a.node.progressionPriority !== b.node.progressionPriority
-            ? a.node.progressionPriority > b.node.progressionPriority
-            : (a.node.key === ctx.completionKey) !== (b.node.key === ctx.completionKey)
-                ? a.node.key === ctx.completionKey
-                : score(a) > score(b) || score(a) === score(b) && a.node.key < b.node.key;
-    };
-    const winners = open => {
-        const best = new Map();
-        for (const row of gear) {
-            if (row.status !== 'evaluated' || !open(row.family)) continue;
-            const held = best.get(row.family);
-            const fundable = Number(Network.fundable(row.wish)), heldFundable = held ? Number(Network.fundable(held.wish)) : -1;
-            if (!held || fundable > heldFundable || fundable === heldFundable && before(row, held)) best.set(row.family, row);
-        }
-        return [...best.values()].sort((a, b) => b.node.progressionPriority - a.node.progressionPriority
-            || (luxury ? Number(Network.fundable(b.wish)) - Number(Network.fundable(a.wish)) : 0)
-            || (before(a, b) ? -1 : before(b, a) ? 1 : 0));
-    };
-    // Family winners enter one at a time by score while the union of their
-    // descriptors stays within forty; a winner that does not fit is pending
-    // and the others proceed. Shared stock: after each admission except the
-    // last, only candidates holding a newly claimed item are re-evaluated.
-    function* admitGear() {
-        let used = new Map();
-        for (const row of gear) { evaluate(row, used); yield row; }
-        admission.rounds = gear.length ? 1 : 0;
-        const admitted = [], closed = new Set(), union = new Set();
-        for (;;) {
-            if (admitted.length >= GEAR_ROOTS) break;
-            const [winner] = winners(family => !closed.has(family));
-            if (!winner) break;
-            closed.add(winner.family);
-            if ([...winner.keys, winner.node.key].filter(key => !union.has(key)).length + union.size > Network.MAX_NODES) {
-                admission.pending.push({ key: winner.node.key, reason: 'node_limit' });
-                continue;
-            }
-            for (const key of winner.keys) union.add(key);
-            union.add(winner.node.key);
-            admitted.push(winner);
-            if (admitted.length >= GEAR_ROOTS || !winner.claims || admission.rounds >= GEAR_ROUNDS) continue;
-            const claimed = new Set();
-            for (const [id, count] of winner.claims) if (count > (used.get(id) || 0)) claimed.add(`item:${id}`);
-            used = new Map(used);
-            for (const [id, count] of winner.claims) used.set(id, Math.max(used.get(id) || 0, count));
-            const affected = gear.filter(row => !closed.has(row.family) && row.keys.some(key => claimed.has(key)));
-            if (!affected.length) continue;
-            admission.rounds++;
-            for (const row of affected) { evaluate(row, used); yield row; }
-        }
-        // families with an evaluated winner left out because the gear roots cap of 4 was reached.
-        if (Diagnostics.active() && admitted.length >= GEAR_ROOTS) {
-            const left = winners(family => !closed.has(family)).length;
-            if (left) {
-                Diagnostics.count('cap', 'gear_roots', 'cut');
-                Diagnostics.count('cap', 'gear_roots', 'dropped', left);
-            }
-        }
-        // Shared held stock: the network allocates it in the author's
-        // money priority (stockless full value per price, an unquoted root at
-        // its market price), not by score. Admitted roots whose arenas share
-        // a held item someone claimed are allocated again in that order, one
-        // evaluation each (a stockless solve for the order and an allocation),
-        // so every witness is the expanded wish. A root the network would then
-        // drop leaves admission as pending; its family waits for the next review.
-        const shared = new Set(), seen = new Set();
-        for (const row of admitted) for (const key of new Set(row.keys)) (seen.has(key) ? shared : seen).add(key);
-        const claimed = key => admitted.some(row => row.claims?.get(Number(key.slice(5))) > 0);
-        if (solverOptions.stockFor && [...shared].some(key => key.startsWith('item:') && claimed(key))) {
-            const rows = [];
-            for (const row of admitted) {
-                admission.evaluations++; row.evaluations++;
-                row.status = 'limit'; row.wish = null; row.claims = null;
-                try {
-                    const solver = Network.createSolver({ ...solverOptions, nodes: [...row.keys.map(key => descriptors.get(key)), row.node] });
-                    const base = solver.rootWish(row.node.key);
-                    if (base.plan && base.fullValueHours > 0) rows.push({ row, solver, base });
-                    else row.status = 'no_path';
-                } catch (error) {
-                    if (!SOLVER_LIMITS.has(error?.message)) throw error;
-                }
-            }
-            rows.sort((a, b) => Number(b.base.key === ctx.completionKey) - Number(a.base.key === ctx.completionKey)
-                || b.base.fullValueHours / Math.max(1, b.base.price) - a.base.fullValueHours / Math.max(1, a.base.price)
-                || a.base.key.localeCompare(b.base.key));
-            used = new Map();
-            for (const { row, solver } of rows) {
-                const wish = { key: row.node.key, need: row.node.need, object: row.node.object };
-                const claims = solver.allocate(wish, used);
-                row.wish = wish; row.claims = wish.plan ? claims : null;
-                row.readyGear = readyGear(row);
-                row.fundedNow = fundedNow(wish);
-            row.fundedNow = fundedNow(wish);
-                row.status = statusOf(wish, row.node);
-                // Only a root that stays admitted keeps its claim on held stock.
-                if (row.status === 'evaluated') used = claims;
-                yield row;
-            }
-            for (let at = admitted.length - 1; at >= 0; at--) if (admitted[at].status !== 'evaluated') {
-                if (admitted[at].status === 'no_path') admission.pending.push({ key: admitted[at].node.key, reason: 'no_path' });
-                admitted.splice(at, 1);
-            }
-        }
-        for (const row of gear) if (row.status === 'limit' && !admitted.includes(row))
-            admission.pending.push({ key: row.node.key, reason: 'evaluation_limit' });
-        for (const row of gear) if (row.status === 'not_ready')
-            admission.pending.push({ key: row.node.key, reason: 'not_ready_in_horizon' });
-        // The selected-path witness: the scalar facts the expanded root must repeat.
-        admission.admitted = admitted.map(row => ({ key: row.node.key, family: row.family, scratch: row.keys.length,
-            evaluations: row.evaluations, price: row.wish.price, effort: row.wish.effort, valueHours: row.wish.valueHours,
-            supported: row.wish.supported, resolved: row.wish.resolved }));
-        return admitted;
+    // Coarse-grained native Rust batch admission (`l2-wish-core::admit_gear`): decodes
+    // shared descriptors once and runs all admission rounds, family winner selection,
+    // claim re-evaluations, and shared held-stock re-allocation inside Rust.
+    const nativeAdmit = Network.admitGearNative({
+        gear,
+        descriptors,
+        hourAdena: ctx.hourAdena,
+        riskWeight: ctx.riskWeight,
+        stockFor: ctx.stockFor || null,
+        wallet: ctx.wallet ?? positive(state.adena),
+        refillReserve: ctx.refillReserve,
+        luxury: Boolean(luxury),
+        completionKey: ctx.completionKey ?? null,
+        gearRootsLimit: GEAR_ROOTS,
+        gearRoundsLimit: GEAR_ROUNDS,
+        maxNodes: Network.MAX_NODES,
+        Valuation
+    });
+    admission.evaluations = nativeAdmit.evaluations;
+    admission.rounds = nativeAdmit.rounds;
+    admission.pending.push(...nativeAdmit.pending);
+    admission.admitted = nativeAdmit.admitted.map(entry => entry.witness);
+    if (Diagnostics.active() && nativeAdmit.gearRootsDropped > 0) {
+        Diagnostics.count('cap', 'gear_roots', 'cut');
+        Diagnostics.count('cap', 'gear_roots', 'dropped', nativeAdmit.gearRootsDropped);
     }
-    // ARCH-NOTE: the provider runs inside the synchronous EconomyContext
-    // forState; yielding each evaluation through prepareNative would need
-    // forState and its callers as generators (the continuation gate,
-    // not met). The generator keeps the per-evaluation step and is drained
-    // here synchronously.
-    const admitting = admitGear();
-    let step = admitting.next();
-    while (!step.done) step = admitting.next();
-    const admittedGear = step.value;
+    const admittedGear = nativeAdmit.admitted.map(entry => entry.row);
     blocks?.lap('admission');
     if (!progression.required && rare && statusWeight > 0) {
         const held = admittedGear.some(row => row.node.object.itemId === Number(rare.item.selfId));
