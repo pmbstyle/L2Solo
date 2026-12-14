@@ -1,0 +1,7 @@
+[package]
+name = "l2-bot-economy-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe zero-dependency bot economy pricing, market counters, valuation, funding, and craft/improvement policy kernels"
+
+[dependencies]
