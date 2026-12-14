@@ -210,12 +210,17 @@ function statSources(profile, timestamp, options = {}) {
     return sources;
 }
 
-// The stat sources of one profile across the hits of a fight. Of the inputs
-// of statSources only the effects still active and the night move with the
-// hit's time, so held (the caller's last answer, kept on its fighter) stands
-// while the profile and its effects list are the same objects, the night is
-// the same and the time lies between its build and the first effect expiry
-// after it. Returns held or a new { profile, effects, night, from, until, sources }.
+// Coarse-grained Rust stat snapshot (`l2-stat-core`) evaluating all active
+// effects and passives for `profile` at `timestamp` in one native pass.
+function statSnapshot(profile, timestamp, options = {}) {
+    return ColdCombatProfileNative.evalColdProfileStats(profile, timestamp, options);
+}
+
+// The stat snapshot of one profile across the hits of a fight. Of the inputs
+// only the effects still active and the night move with the hit's time, so
+// held (the caller's last answer, kept on its fighter) stands while the
+// profile and its effects list are the same objects, the night is the same
+// and the time lies between its build and the first effect expiry after it.
 function fightSources(profile, timestamp, held = null) {
     const night = GameTime.isNight(timestamp);
     if (held !== null && held.profile === profile && held.effects === profile.effects && held.night === night
@@ -225,12 +230,14 @@ function fightSources(profile, timestamp, held = null) {
         const end = number(effect?.expiresAt);
         if (end > timestamp && end < until) until = end;
     }
-    return { profile, effects: profile.effects, night, from: timestamp, until, sources: statSources(profile, timestamp) };
+    return { profile, effects: profile.effects, night, from: timestamp, until, sources: statSnapshot(profile, timestamp, { night }) };
 }
 
-// The sum and the product of one stat's finite values over the sources, in
-// their order (a numbers pass reads ~35 stats; no array per stat).
-function add(profile, stat, timestamp, sources = statSources(profile, timestamp)) {
+// The sum and the product of one stat's finite values over the profile's
+// Rust-evaluated snapshot (or an explicit sources array when passed).
+function add(profile, stat, timestamp, sources = undefined) {
+    if (sources === undefined) return statSnapshot(profile, timestamp).add(stat, 0);
+    if (ColdCombatProfileNative.isNativeStatSnapshot(sources)) return sources.add(stat, 0);
     let sum = 0;
     for (const stats of sources) {
         const value = Number(stats?.[stat]);
@@ -239,7 +246,9 @@ function add(profile, stat, timestamp, sources = statSources(profile, timestamp)
     return sum;
 }
 
-function multiplier(profile, stat, timestamp, sources = statSources(profile, timestamp)) {
+function multiplier(profile, stat, timestamp, sources = undefined) {
+    if (sources === undefined) return statSnapshot(profile, timestamp).multiplier(stat, 1);
+    if (ColdCombatProfileNative.isNativeStatSnapshot(sources)) return sources.multiplier(stat, 1);
     let total = 1;
     for (const stats of sources) {
         const value = Number(stats?.[stat]);
@@ -1394,7 +1403,7 @@ const attackerViews = new WeakMap(), defenderViews = new WeakMap(), viewSources 
 function profileViewSources(subject, timestamp, fighter) {
     if (fighter) return hitSources(fighter, timestamp);
     let sources = viewSources.get(subject);
-    if (!sources) viewSources.set(subject, sources = statSources(subject, timestamp));
+    if (!sources) viewSources.set(subject, sources = statSnapshot(subject, timestamp));
     return sources;
 }
 function attackerView(subject, timestamp = Date.now(), fighter = null) {
@@ -1537,7 +1546,7 @@ module.exports = {
     fightProfile, heldFightProfile, currentCp, seedSnapshot, oldSeedRepair, candidateProfiles, fightSources, combatView, kitEvents, gearOf, skillsFor, forgetBuild, kitStoreSize,
     isAttackSkill, offensiveSkills, summonDetails, summonSkills, corpseSummonSkills, activeMusicEffects, partyMusicSkills, partyMusicMpCost, partyMusicEffect, normalAttackMs,
     spotSpawns, npcForSpot, killDraw, killChances, npcCombatStats, npcVulnerability, npcTraitResist, skillSnapshotsFromRecords, skillRecordsFromTree, treeSkillLevel,
-    statMultiplier: multiplier, statAdd: add, hitStatAdd, statSources,
+    statMultiplier: multiplier, statAdd: add, hitStatAdd, statSources, statSnapshot,
     // The cold fight's views, hit roll, action times, shots and opening (BackgroundResolver, the solo gate).
     hitSources, attackerView, defenderView, forgetViews, hitSucceeds, expectedHitChance, actionDelayMs, summonAttackMs,
     shotSupply, actionShot, openingMs, attackReach,

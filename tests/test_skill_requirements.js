@@ -188,4 +188,166 @@ for (const [name, f, weaponKind, shield] of [
     }
 }
 
+// ---------- unified Rust l2-stat-core cache invalidation, mutation, posture & lazy-getter checks ----------
+{
+    const EffectStore = invoke('GameServer/Effects/EffectStore');
+    const StatNative = require('../src/GameServer/Bot/Population/ColdCombatProfileNative');
+    const SkillModel = invoke('GameServer/Model/Skill');
+
+    // 1. Hot EffectStats: in-place effect.stats value & key mutations, expiry, and posture overrides.
+    let hp = 1000;
+    let maxHp = 1000;
+    let moving = false;
+    let walking = false;
+    let seated = false;
+    let night = false;
+    let weapon = 'Weapon.Sword';
+    let shieldOn = true;
+    const armors = [{ fetchKind: () => 'Armor.Chain', fetchSlot: () => 10 }, { fetchKind: () => 'Armor.Chain', fetchSlot: () => 11 }];
+    const dynamicSkills = [
+        new SkillModel({ selfId: 231, level: 50, name: 'Heavy Armor Mastery', passive: true }),
+        new SkillModel({ selfId: 290, level: 14, name: 'Final Frenzy', passive: true })
+    ];
+    const liveActor = {
+        effects: {},
+        skillset: { fetchSkills: () => dynamicSkills },
+        fetchPassiveSkills: () => [],
+        backpack: {
+            fetchEquippedArmors: () => armors,
+            fetchTotalWeaponKind: () => weapon,
+            fetchEquippedWeapon: () => ({ fetchSlot: () => 7 }),
+            fetchTotalShieldPDef: () => (shieldOn ? 200 : 0)
+        },
+        fetchHp: () => hp,
+        fetchMaxHp: () => maxHp,
+        fetchStr: () => 40,
+        isNight: () => night,
+        state: { inMotion: () => moving, fetchWalkin: () => walking, fetchSeated: () => seated }
+    };
+    const applied = EffectStore.apply(liveActor, {
+        key: 'mut_buff', id: 9901, type: 'buff',
+        stats: { pAtkAdd: 10, pAtkMul: 1.1, STR: 2 },
+        durationMs: 60000
+    });
+    const basePDef = EffectStats.add(liveActor, 'pDefAdd');
+    assert.ok(basePDef > 0, 'positive control: Heavy Armor Mastery applies with chain set');
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 10);
+    assert.strictEqual(EffectStats.multiplier(liveActor, 'pAtkMul'), 1.1);
+    assert.strictEqual(EffectStats.baseStat(liveActor, 'STR'), 42);
+    assert.strictEqual(EffectStats.add(liveActor, 'untouchedStat', 7), 7, 'untouched stat returns fallback');
+
+    // In-place mutation of effect.stats value & new key addition must invalidate cached snapshot.
+    applied.stats.pAtkAdd = 27;
+    applied.stats.mAtkAdd = 33;
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 27, 'in-place value mutation invalidates EffectStats cache');
+    assert.strictEqual(EffectStats.add(liveActor, 'mAtkAdd'), 33, 'in-place key addition invalidates EffectStats cache');
+
+    // Dropping HP across actorHpPercentAtMost (Final Frenzy <= 30%) activates bonus; maxHp=0 disables it.
+    hp = 300;
+    assert.ok(EffectStats.add(liveActor, 'pAtkAdd') > 27, 'Final Frenzy activates at 30% HP');
+    hp = 301;
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 27, 'Final Frenzy turns off above 30% HP');
+    hp = 0;
+    maxHp = 0;
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 27, 'maxHp=0 fails actorHpPercentAtMost guard');
+    hp = 1000;
+    maxHp = 1000;
+
+    // Switching armor in place invalidates gear-dependent passive cache.
+    armors[1] = { fetchKind: () => 'Armor.Leather', fetchSlot: () => 11 };
+    assert.strictEqual(EffectStats.add(liveActor, 'pDefAdd'), 0, 'mixed armor turns off Heavy Armor Mastery');
+    armors[1] = { fetchKind: () => 'Armor.Chain', fetchSlot: () => 11 };
+    assert.strictEqual(EffectStats.add(liveActor, 'pDefAdd'), basePDef, 'restoring chain set re-enables Heavy Armor Mastery');
+
+    // Expired effect is pruned and stops applying immediately.
+    applied.expiresAt = Date.now() - 1;
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 0, 'expired effect stops applying');
+    assert.strictEqual(liveActor.effects.mut_buff, undefined, 'expired effect is pruned from actor.effects');
+
+    // 2. EffectStore.list monkey-patch must be respected (never bypassed by cache).
+    const origList = EffectStore.list;
+    try {
+        EffectStore.list = () => [{ key: 'patched', stats: { pAtkAdd: 123 } }];
+        assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 123, 'monkey-patched EffectStore.list is honored');
+    } finally {
+        EffectStore.list = origList;
+    }
+    assert.strictEqual(EffectStats.add(liveActor, 'pAtkAdd'), 0, 'restored EffectStore.list returns to normal');
+
+    // 3. Lazy-getter guarantee: unconditional passives must NOT invoke fetchMaxHp() or backpack getters.
+    let hpReads = 0;
+    let backpackReads = 0;
+    const uncondActor = {
+        effects: {},
+        skillset: { fetchSkills: () => [] },
+        fetchPassiveSkills: () => [new SkillModel({ selfId: 211, level: 10, name: 'Boost HP', passive: true })],
+        get backpack() { backpackReads += 1; return null; },
+        fetchHp: () => { hpReads += 1; return 500; },
+        fetchMaxHp: () => { hpReads += 1; return 500; }
+    };
+    assert.strictEqual(EffectStats.add(uncondActor, 'maxHpAdd'), 480, 'unconditional Boost HP passive applies');
+    assert.strictEqual(EffectStats.multiplier(uncondActor, 'maxHpMul'), 1);
+    assert.strictEqual(hpReads, 0, 'unconditional passive must not invoke fetchHp/fetchMaxHp');
+    assert.strictEqual(backpackReads, 0, 'unconditional passive must not read backpack');
+
+    // 4. Custom inline fetchSemantic() mock with situational stats & moving/walking/seated posture.
+    const customActor = {
+        effects: {
+            sit_eff: {
+                key: 'sit_eff',
+                stats: { pAtkAdd: 5 },
+                situationalStats: [
+                    { position: 'behind', requires: { weaponKinds: ['Weapon.Knife'] }, stats: { pCritRateMul: 1.6 } },
+                    { position: 'front', requires: { weaponKinds: ['Weapon.Knife'] }, stats: { pCritRateMul: 0.7 } }
+                ]
+            }
+        },
+        skillset: {
+            fetchSkills: () => [{
+                fetchPassive: () => true,
+                fetchSelfId: () => 999991,
+                fetchLevel: () => 1,
+                fetchName: () => 'CustomMockPassive',
+                fetchSemantic: () => ({
+                    condition: { moving: false, seated: true },
+                    stats: { regMp: 1.5 }
+                })
+            }]
+        },
+        fetchPassiveSkills: () => [],
+        backpack: {
+            fetchEquippedArmors: () => [],
+            fetchTotalWeaponKind: () => weapon,
+            fetchEquippedWeapon: () => ({ fetchSlot: () => 7 }),
+            fetchTotalShieldPDef: () => 0
+        },
+        state: { inMotion: () => false, fetchWalkin: () => false, fetchSeated: () => false }
+    };
+    assert.strictEqual(EffectStats.multiplier(customActor, 'regMp'), 1, 'custom seated passive off while standing');
+    assert.strictEqual(EffectStats.multiplier(customActor, 'regMp', 1, { seated: true }), 1.5, 'custom seated passive on with seated posture');
+    weapon = 'Weapon.Knife';
+    assert.strictEqual(EffectStats.situationalMultiplier(customActor, 'pCritRateMul', { behind: true }), 1.6);
+    assert.strictEqual(EffectStats.situationalMultiplier(customActor, 'pCritRateMul', { front: true }), 0.7);
+    assert.strictEqual(EffectStats.situationalMultiplier(customActor, 'pCritRateMul', {}), 1);
+    weapon = 'Weapon.Sword';
+    assert.strictEqual(EffectStats.situationalMultiplier(customActor, 'pCritRateMul', { behind: true }), 1, 'weapon switch clears dagger situational bonus');
+
+    // 5. Cold statSnapshot: in-place effect.stats mutation, expiry boundary, and catalog reset.
+    const coldProf = ColdCombatProfile.profileFor(paladin.state, DAY, { store: false });
+    const mutCold = {
+        ...coldProf,
+        effects: [{ key: 'cold_mut', id: 8801, type: 'buff', stats: { pAtkAdd: 14 }, expiresAt: DAY + 5000 }]
+    };
+    const baseColdAdd = ColdCombatProfile.statAdd(coldProf, 'pAtkAdd', DAY);
+    assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY), baseColdAdd + 14);
+    mutCold.effects[0].stats.pAtkAdd = 41;
+    assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY), baseColdAdd + 41, 'in-place cold effect mutation invalidates snapshot');
+    assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY + 5000), baseColdAdd, 'expired cold effect excluded at boundary');
+
+    // 6. Catalog reset invalidates epochs cleanly and preserves exact results.
+    StatNative.resetCatalogState();
+    assert.strictEqual(EffectStats.add(uncondActor, 'maxHpAdd'), 480, 'catalog reset preserves hot EffectStats parity');
+    assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY), baseColdAdd + 41, 'catalog reset preserves cold statSnapshot parity');
+}
+
 console.log('test_skill_requirements passed');

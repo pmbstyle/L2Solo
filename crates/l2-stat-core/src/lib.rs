@@ -22,13 +22,19 @@ use l2_stat_verified::{
 use std::collections::HashMap;
 
 pub const NUM_STATS: usize = 64;
+pub const MAX_DYNAMIC_STATS: usize = 2048;
 pub const MAX_PASSIVES_PER_CALL: usize = 1024;
 pub const MAX_EFFECT_BLOCKS_PER_CALL: usize = 1024;
-pub const MAX_DELTAS_PER_BLOCK: usize = 64;
+pub const MAX_SITUATIONAL_BLOCKS_PER_CALL: usize = 1024;
+pub const MAX_DELTAS_PER_BLOCK: usize = 128;
 pub const NUMBERS_PASS_OUT_LEN: usize = 20;
 pub const NUMBERS_PASS_TERMS_LEN: usize = 31;
 pub const COMBAT_STATS_OFFSET: usize = 40;
 pub const COMBAT_STATS_LEN: usize = 24;
+
+pub const POS_FRONT: u8 = 1;
+pub const POS_SIDE: u8 = 2;
+pub const POS_BEHIND: u8 = 3;
 
 // Stat IDs 0..40: `numbersPass` + `powerTerms`
 pub const STAT_STR: usize = 0;
@@ -109,13 +115,26 @@ pub const IS_MUL_STAT: [bool; NUM_STATS] = [
     true, true, true, true, true, true, true, true, true, // 55..64: 9 vulns
 ];
 
-// Condition bitflags (evaluated against cold full-HP standing/seated day/night situation):
-//   hp = 1, maxHp = 1, moving = false, walking = false
-pub const COND_ALWAYS_FALSE: u32 = 1; // e.g. actorHpPercentAtMost < 100, moving === true, walking === true
+// Condition bitflags mirroring `SkillRequirements.conditionMet` across both hot
+// `EffectStats` and cold `ColdCombatProfile` (cold uses hp=1, maxHp=1, moving=false, walking=false).
+pub const COND_ALWAYS_FALSE: u32 = 1;
 pub const COND_REQ_SEATED_TRUE: u32 = 2;
 pub const COND_REQ_SEATED_FALSE: u32 = 4;
 pub const COND_REQ_NIGHT_TRUE: u32 = 8;
 pub const COND_REQ_NIGHT_FALSE: u32 = 16;
+pub const COND_REQ_MOVING_TRUE: u32 = 32;
+pub const COND_REQ_MOVING_FALSE: u32 = 64;
+pub const COND_REQ_WALKING_TRUE: u32 = 128;
+pub const COND_REQ_WALKING_FALSE: u32 = 256;
+pub const COND_REQ_HP_PCT_AT_MOST: u32 = 512;
+
+// Watched situation bits reported by `eval_actor_stats` so callers know which
+// situation fields any effect or passive on the actor inspects.
+pub const WATCH_SEATED: u32 = 1;
+pub const WATCH_NIGHT: u32 = 2;
+pub const WATCH_MOVING: u32 = 4;
+pub const WATCH_WALKING: u32 = 8;
+pub const WATCH_HP: u32 = 16;
 
 #[inline]
 fn js_round(x: f64) -> f64 {
@@ -196,7 +215,7 @@ fn clamp_magic_crit_f64(v: f64) -> f64 {
 
 #[derive(Debug, Clone, Copy)]
 pub struct StatDelta {
-    pub stat_id: u8,
+    pub stat_id: u16,
     pub value: f64,
 }
 
@@ -210,6 +229,7 @@ pub struct RuleGuard {
     pub excl_armor: u32,
     pub req_set: u32,
     pub excl_set: u32,
+    pub hp_pct_at_most: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -220,13 +240,89 @@ pub struct GearSituation {
     pub has_shield: bool,
     pub seated: bool,
     pub is_night: bool,
+    pub moving: bool,
+    pub walking: bool,
+    pub hp: f64,
+    pub max_hp: f64,
+}
+
+impl GearSituation {
+    /// Cold-simulation situation matching `ColdCombatProfile.statSources`
+    /// (`hp = 1, maxHp = 1, moving = false, walking = false`).
+    #[inline]
+    pub fn cold(
+        weapon_bit: u32,
+        armor_mask: u32,
+        set_bit: u32,
+        has_shield: bool,
+        seated: bool,
+        is_night: bool,
+    ) -> Self {
+        Self {
+            weapon_bit,
+            armor_mask,
+            set_bit,
+            has_shield,
+            seated,
+            is_night,
+            moving: false,
+            walking: false,
+            hp: 1.0,
+            max_hp: 1.0,
+        }
+    }
 }
 
 impl RuleGuard {
     #[inline]
+    pub fn watched_cond_bits(&self) -> u32 {
+        let mut mask = 0u32;
+        if (self.cond_flags & (COND_REQ_SEATED_TRUE | COND_REQ_SEATED_FALSE)) != 0 {
+            mask |= WATCH_SEATED;
+        }
+        if (self.cond_flags & (COND_REQ_NIGHT_TRUE | COND_REQ_NIGHT_FALSE)) != 0 {
+            mask |= WATCH_NIGHT;
+        }
+        if (self.cond_flags & (COND_REQ_MOVING_TRUE | COND_REQ_MOVING_FALSE)) != 0 {
+            mask |= WATCH_MOVING;
+        }
+        if (self.cond_flags & (COND_REQ_WALKING_TRUE | COND_REQ_WALKING_FALSE)) != 0 {
+            mask |= WATCH_WALKING;
+        }
+        if (self.cond_flags & COND_REQ_HP_PCT_AT_MOST) != 0 {
+            mask |= WATCH_HP;
+        }
+        mask
+    }
+
+    #[inline]
+    pub fn watched_gear_bits(&self) -> u32 {
+        self.req_flags
+    }
+
+    #[inline]
     pub fn holds(&self, g: &GearSituation) -> bool {
         if self.cond_flags != 0 {
             if (self.cond_flags & COND_ALWAYS_FALSE) != 0 {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_HP_PCT_AT_MOST) != 0
+                && (g.max_hp == 0.0
+                    || g.max_hp.is_nan()
+                    || g.hp > (g.max_hp * self.hp_pct_at_most) / 100.0)
+            {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_MOVING_TRUE) != 0 && !g.moving {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_MOVING_FALSE) != 0 && g.moving {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_WALKING_TRUE) != 0 && !g.walking {
+                return false;
+            }
+            if (self.cond_flags & COND_REQ_WALKING_FALSE) != 0 && g.walking {
                 return false;
             }
             if (self.cond_flags & COND_REQ_SEATED_TRUE) != 0 && !g.seated {
@@ -269,6 +365,30 @@ pub struct PassiveSpec {
     pub top_guard: RuleGuard,
     pub base_deltas: Vec<StatDelta>,
     pub conditional_blocks: Vec<ConditionalBlock>,
+    pub watched_cond_mask: u32,
+    pub watched_gear_mask: u32,
+}
+
+impl PassiveSpec {
+    pub fn new(
+        top_guard: RuleGuard,
+        base_deltas: Vec<StatDelta>,
+        conditional_blocks: Vec<ConditionalBlock>,
+    ) -> Self {
+        let mut watched_cond_mask = top_guard.watched_cond_bits();
+        let mut watched_gear_mask = top_guard.watched_gear_bits();
+        for cb in &conditional_blocks {
+            watched_cond_mask |= cb.guard.watched_cond_bits();
+            watched_gear_mask |= cb.guard.watched_gear_bits();
+        }
+        Self {
+            top_guard,
+            base_deltas,
+            conditional_blocks,
+            watched_cond_mask,
+            watched_gear_mask,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +406,24 @@ pub struct EffectBlockSlice {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct SituationalBlockSlice {
+    pub position: u8,
+    pub guard: RuleGuard,
+    pub delta_start: usize,
+    pub delta_len: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActorStatsOutputMeta {
+    pub normal_count: usize,
+    pub sit_count: usize,
+    pub watched_cond_mask: u32,
+    pub watched_gear_mask: u32,
+    pub overflow_normal: bool,
+    pub overflow_sit: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct NumbersPassInput<'a> {
     pub class_id: u32,
     pub level: f64,
@@ -297,7 +435,7 @@ pub struct NumbersPassInput<'a> {
     /// (already resolved via `number(equipment.x, number(base.x))` and `number(classTemplate.speed?.run)`)
     pub raw_combat: [f64; 10],
     pub effect_blocks: &'a [EffectBlockSlice],
-    pub effect_delta_ids: &'a [u8],
+    pub effect_delta_ids: &'a [u16],
     pub effect_delta_vals: &'a [f64],
     /// Flat `(self_id, level)` passive pairs
     pub passive_ids: &'a [u32],
@@ -309,6 +447,14 @@ pub struct StatCatalog {
     class_vitals: HashMap<u32, ClassVitals>,
     revitalize_hp: Vec<f64>,
     passives: HashMap<u64, PassiveSpec>,
+    // Generation-stamped sparse scratch for O(touched) `eval_actor_stats` with zero per-call allocs.
+    scratch_gen: u32,
+    touched_gen: Vec<u32>,
+    touched_slot: Vec<u16>,
+    touched_ids: Vec<u16>,
+    touched_adds: Vec<f64>,
+    touched_muls: Vec<f64>,
+    sit_entries: Vec<(u8, u16, f64)>,
 }
 
 impl Default for StatCatalog {
@@ -323,6 +469,13 @@ impl StatCatalog {
             class_vitals: HashMap::with_capacity(128),
             revitalize_hp: Vec::new(),
             passives: HashMap::with_capacity(2048),
+            scratch_gen: 0,
+            touched_gen: vec![0u32; MAX_DYNAMIC_STATS],
+            touched_slot: vec![0u16; MAX_DYNAMIC_STATS],
+            touched_ids: Vec::with_capacity(64),
+            touched_adds: Vec::with_capacity(64),
+            touched_muls: Vec::with_capacity(64),
+            sit_entries: Vec::with_capacity(8),
         }
     }
 
@@ -365,7 +518,7 @@ impl StatCatalog {
     }
 
     #[inline]
-    fn apply_delta(acc: &mut [f64; NUM_STATS], stat_id: u8, value: f64) {
+    fn apply_delta(acc: &mut [f64; NUM_STATS], stat_id: u16, value: f64) {
         let idx = stat_id as usize;
         if idx < NUM_STATS && value.is_finite() {
             if IS_MUL_STAT[idx] {
@@ -380,7 +533,7 @@ impl StatCatalog {
         &self,
         gear: &GearSituation,
         effect_blocks: &[EffectBlockSlice],
-        effect_delta_ids: &[u8],
+        effect_delta_ids: &[u16],
         effect_delta_vals: &[f64],
         passive_ids: &[u32],
         passive_levels: &[u32],
@@ -655,7 +808,7 @@ impl StatCatalog {
         &self,
         gear: &GearSituation,
         effect_blocks: &[EffectBlockSlice],
-        effect_delta_ids: &[u8],
+        effect_delta_ids: &[u16],
         effect_delta_vals: &[f64],
         passive_ids: &[u32],
         passive_levels: &[u32],
@@ -675,6 +828,227 @@ impl StatCatalog {
         out[..COMBAT_STATS_LEN]
             .copy_from_slice(&acc[COMBAT_STATS_OFFSET..COMBAT_STATS_OFFSET + COMBAT_STATS_LEN]);
         Ok(())
+    }
+
+    #[inline]
+    fn apply_dynamic_delta(
+        gen: u32,
+        touched_gen: &mut [u32],
+        touched_slot: &mut [u16],
+        touched_ids: &mut Vec<u16>,
+        touched_adds: &mut Vec<f64>,
+        touched_muls: &mut Vec<f64>,
+        stat_id: u16,
+        value: f64,
+    ) -> Result<(), &'static str> {
+        let idx = stat_id as usize;
+        if idx >= MAX_DYNAMIC_STATS {
+            return Err("stat_id out of bounds");
+        }
+        if !value.is_finite() {
+            return Ok(());
+        }
+        if touched_gen[idx] != gen {
+            let slot = touched_ids.len() as u16;
+            touched_gen[idx] = gen;
+            touched_slot[idx] = slot;
+            touched_ids.push(stat_id);
+            touched_adds.push(value);
+            touched_muls.push(value);
+        } else {
+            let slot = touched_slot[idx] as usize;
+            touched_adds[slot] += value;
+            touched_muls[slot] *= value;
+        }
+        Ok(())
+    }
+
+    /// Evaluates ALL active effects, conditional blocks, situational positional blocks,
+    /// and passive skills for an actor in ONE single coarse-grained Rust pass.
+    ///
+    /// Writes sparse touched normal stats into `(out_stat_ids, out_adds, out_muls)` and
+    /// sparse touched situational multipliers into `(out_sit_pos, out_sit_ids, out_sit_muls)`,
+    /// preserving exact left-to-right IEEE-754 order and reporting `watched_cond_mask` /
+    /// `watched_gear_mask` across all inspected guards.
+    #[allow(clippy::too_many_arguments)]
+    pub fn eval_actor_stats(
+        &mut self,
+        gear: &GearSituation,
+        effect_blocks: &[EffectBlockSlice],
+        effect_delta_ids: &[u16],
+        effect_delta_vals: &[f64],
+        sit_blocks: &[SituationalBlockSlice],
+        sit_delta_ids: &[u16],
+        sit_delta_vals: &[f64],
+        passive_ids: &[u32],
+        passive_levels: &[u32],
+        out_stat_ids: &mut [u16],
+        out_adds: &mut [f64],
+        out_muls: &mut [f64],
+        out_sit_pos: &mut [u8],
+        out_sit_ids: &mut [u16],
+        out_sit_muls: &mut [f64],
+    ) -> Result<ActorStatsOutputMeta, &'static str> {
+        if effect_blocks.len() > MAX_EFFECT_BLOCKS_PER_CALL {
+            return Err("effect_blocks exceeds MAX_EFFECT_BLOCKS_PER_CALL");
+        }
+        if sit_blocks.len() > MAX_SITUATIONAL_BLOCKS_PER_CALL {
+            return Err("sit_blocks exceeds MAX_SITUATIONAL_BLOCKS_PER_CALL");
+        }
+        if passive_ids.len() > MAX_PASSIVES_PER_CALL || passive_ids.len() != passive_levels.len() {
+            return Err("invalid passive array length");
+        }
+
+        self.scratch_gen = self.scratch_gen.wrapping_add(1);
+        if self.scratch_gen == 0 {
+            self.touched_gen.fill(0);
+            self.scratch_gen = 1;
+        }
+        let gen = self.scratch_gen;
+        self.touched_ids.clear();
+        self.touched_adds.clear();
+        self.touched_muls.clear();
+        self.sit_entries.clear();
+
+        let mut watched_cond_mask = 0u32;
+        let mut watched_gear_mask = 0u32;
+
+        // 1. Active effects & conditional effect blocks (exact caller order).
+        for blk in effect_blocks {
+            if blk.delta_len > MAX_DELTAS_PER_BLOCK {
+                return Err("effect block delta_len exceeds MAX_DELTAS_PER_BLOCK");
+            }
+            let end = blk
+                .delta_start
+                .checked_add(blk.delta_len)
+                .ok_or("effect delta range overflow")?;
+            if end > effect_delta_ids.len() || end > effect_delta_vals.len() {
+                return Err("effect delta range out of bounds");
+            }
+            watched_cond_mask |= blk.guard.watched_cond_bits();
+            watched_gear_mask |= blk.guard.watched_gear_bits();
+            if !blk.guard.holds(gear) {
+                continue;
+            }
+            for i in blk.delta_start..end {
+                Self::apply_dynamic_delta(
+                    gen,
+                    &mut self.touched_gen,
+                    &mut self.touched_slot,
+                    &mut self.touched_ids,
+                    &mut self.touched_adds,
+                    &mut self.touched_muls,
+                    effect_delta_ids[i],
+                    effect_delta_vals[i],
+                )?;
+            }
+        }
+
+        // 2. Passive skills (exact caller order).
+        for i in 0..passive_ids.len() {
+            let key = Self::passive_key(passive_ids[i], passive_levels[i]);
+            let Some(spec) = self.passives.get(&key) else {
+                return Err("unregistered passive skill");
+            };
+            watched_cond_mask |= spec.watched_cond_mask;
+            watched_gear_mask |= spec.watched_gear_mask;
+            if !spec.top_guard.holds(gear) {
+                continue;
+            }
+            for d in &spec.base_deltas {
+                Self::apply_dynamic_delta(
+                    gen,
+                    &mut self.touched_gen,
+                    &mut self.touched_slot,
+                    &mut self.touched_ids,
+                    &mut self.touched_adds,
+                    &mut self.touched_muls,
+                    d.stat_id,
+                    d.value,
+                )?;
+            }
+            for cb in &spec.conditional_blocks {
+                if cb.guard.holds(gear) {
+                    for d in &cb.deltas {
+                        Self::apply_dynamic_delta(
+                            gen,
+                            &mut self.touched_gen,
+                            &mut self.touched_slot,
+                            &mut self.touched_ids,
+                            &mut self.touched_adds,
+                            &mut self.touched_muls,
+                            d.stat_id,
+                            d.value,
+                        )?;
+                    }
+                }
+            }
+        }
+
+        // 3. Situational positional stats (`front` / `side` / `behind`).
+        for blk in sit_blocks {
+            if blk.delta_len > MAX_DELTAS_PER_BLOCK {
+                return Err("situational block delta_len exceeds MAX_DELTAS_PER_BLOCK");
+            }
+            let end = blk
+                .delta_start
+                .checked_add(blk.delta_len)
+                .ok_or("situational delta range overflow")?;
+            if end > sit_delta_ids.len() || end > sit_delta_vals.len() {
+                return Err("situational delta range out of bounds");
+            }
+            watched_cond_mask |= blk.guard.watched_cond_bits();
+            watched_gear_mask |= blk.guard.watched_gear_bits();
+            if blk.position < POS_FRONT || blk.position > POS_BEHIND || !blk.guard.holds(gear) {
+                continue;
+            }
+            for i in blk.delta_start..end {
+                let sid = sit_delta_ids[i];
+                if (sid as usize) >= MAX_DYNAMIC_STATS {
+                    return Err("stat_id out of bounds");
+                }
+                let val = sit_delta_vals[i];
+                if !val.is_finite() {
+                    continue;
+                }
+                if let Some(entry) = self
+                    .sit_entries
+                    .iter_mut()
+                    .find(|e| e.0 == blk.position && e.1 == sid)
+                {
+                    entry.2 *= val;
+                } else {
+                    self.sit_entries.push((blk.position, sid, val));
+                }
+            }
+        }
+
+        let normal_count = self.touched_ids.len();
+        let sit_count = self.sit_entries.len();
+        let overflow_normal =
+            out_stat_ids.len() < normal_count || out_adds.len() < normal_count || out_muls.len() < normal_count;
+        let overflow_sit =
+            out_sit_pos.len() < sit_count || out_sit_ids.len() < sit_count || out_sit_muls.len() < sit_count;
+
+        if !overflow_normal && !overflow_sit {
+            out_stat_ids[..normal_count].copy_from_slice(&self.touched_ids);
+            out_adds[..normal_count].copy_from_slice(&self.touched_adds);
+            out_muls[..normal_count].copy_from_slice(&self.touched_muls);
+            for (idx, &(pos, sid, mul)) in self.sit_entries.iter().enumerate() {
+                out_sit_pos[idx] = pos;
+                out_sit_ids[idx] = sid;
+                out_sit_muls[idx] = mul;
+            }
+        }
+
+        Ok(ActorStatsOutputMeta {
+            normal_count,
+            sit_count,
+            watched_cond_mask,
+            watched_gear_mask,
+            overflow_normal,
+            overflow_sit,
+        })
     }
 }
 
@@ -697,41 +1071,34 @@ mod tests {
         cat.register_passive(
             212,
             5,
-            PassiveSpec {
-                top_guard: RuleGuard::default(),
-                base_deltas: vec![
+            PassiveSpec::new(
+                RuleGuard::default(),
+                vec![
                     StatDelta {
-                        stat_id: STAT_PATK_MUL as u8,
+                        stat_id: STAT_PATK_MUL as u16,
                         value: 1.1,
                     },
                     StatDelta {
-                        stat_id: STAT_PATK_ADD as u8,
+                        stat_id: STAT_PATK_ADD as u16,
                         value: 25.0,
                     },
                 ],
-                conditional_blocks: Vec::new(),
-            },
+                Vec::new(),
+            ),
         );
         let eff_blocks = [EffectBlockSlice {
             guard: RuleGuard::default(),
             delta_start: 0,
             delta_len: 1,
         }];
-        let eff_ids = [STAT_STR as u8];
+        let eff_ids = [STAT_STR as u16];
         let eff_vals = [2.0];
         let mut out = [0.0; NUMBERS_PASS_OUT_LEN + NUMBERS_PASS_TERMS_LEN];
         let input = NumbersPassInput {
             class_id: 0,
             level: 40.0,
             has_weapon: true,
-            gear: GearSituation {
-                weapon_bit: 1,
-                armor_mask: 1,
-                set_bit: 1,
-                has_shield: false,
-                seated: false,
-                is_night: false,
-            },
+            gear: GearSituation::cold(1, 1, 1, false, false, false),
             base_stats: [40.0, 30.0, 43.0, 21.0, 11.0, 25.0],
             raw_combat: [150.0, 80.0, 200.0, 150.0, 379.0, 0.0, 0.0, 80.0, 0.0, 115.0],
             effect_blocks: &eff_blocks,
@@ -770,14 +1137,14 @@ mod tests {
         cap_cat.register_class(0, ClassVitals { hp: vec![100.0; 80], mp: vec![50.0; 80], cp: vec![40.0; 80] });
         cap_cat.set_revitalize_hp(vec![2.0; 81]);
         let cap_blks = [EffectBlockSlice { guard: RuleGuard::default(), delta_start: 0, delta_len: 4 }];
-        let cap_ids = [STAT_CRIT_ADD as u8, STAT_PATK_SPD_MUL as u8, STAT_CAST_SPD_MUL as u8, STAT_RUNSPD_ADD as u8];
+        let cap_ids = [STAT_CRIT_ADD as u16, STAT_PATK_SPD_MUL as u16, STAT_CAST_SPD_MUL as u16, STAT_RUNSPD_ADD as u16];
         let cap_vals = [900.0, 10.0, 10.0, 500.0];
         let mut cap_out = [0.0; NUMBERS_PASS_OUT_LEN];
         let cap_in = NumbersPassInput {
             class_id: 0,
             level: 75.0,
             has_weapon: true,
-            gear: GearSituation { weapon_bit: 1, armor_mask: 0, set_bit: 0, has_shield: false, seated: false, is_night: false },
+            gear: GearSituation::cold(1, 0, 0, false, false, false),
             base_stats: [40.0, 35.0, 40.0, 40.0, 30.0, 30.0],
             raw_combat: [200.0, 150.0, 200.0, 150.0, 400.0, 0.0, 0.0, 120.0, 0.0, 140.0],
             effect_blocks: &cap_blks,
@@ -803,12 +1170,183 @@ mod tests {
             delta_start: 0,
             delta_len: MAX_DELTAS_PER_BLOCK + 1,
         }];
-        let ids = vec![0u8; MAX_DELTAS_PER_BLOCK + 1];
+        let ids = vec![0u16; MAX_DELTAS_PER_BLOCK + 1];
         let vals = vec![1.0f64; MAX_DELTAS_PER_BLOCK + 1];
         let mut out = [0.0; COMBAT_STATS_LEN];
         assert!(c2.eval_combat_stats(
-            &GearSituation { weapon_bit: 0, armor_mask: 0, set_bit: 0, has_shield: false, seated: false, is_night: false },
+            &GearSituation::cold(0, 0, 0, false, false, false),
             &blk, &ids, &vals, &[], &[], &mut out
         ).is_err());
+    }
+
+    #[test]
+    fn eval_actor_stats_hot_conditions_dynamic_ids_and_situational() {
+        let mut cat = StatCatalog::new();
+        const STAT_REG_HP: u16 = 64;
+        const STAT_ABSORB_DAM: u16 = 65;
+
+        // Passive 1001: activates when HP <= 30% and adds +50 to pAtkAdd + 8% absorbDam
+        let hp_guard = RuleGuard {
+            cond_flags: COND_REQ_HP_PCT_AT_MOST,
+            hp_pct_at_most: 30.0,
+            ..RuleGuard::default()
+        };
+        cat.register_passive(
+            1001,
+            1,
+            PassiveSpec::new(
+                hp_guard,
+                vec![
+                    StatDelta { stat_id: STAT_PATK_ADD as u16, value: 50.0 },
+                    StatDelta { stat_id: STAT_ABSORB_DAM, value: 8.0 },
+                ],
+                Vec::new(),
+            ),
+        );
+
+        // Passive 1002: Clear Mind-style moving=false, walking=false, seated=false -> regHp *= 1.3
+        let stand_guard = RuleGuard {
+            cond_flags: COND_REQ_MOVING_FALSE | COND_REQ_WALKING_FALSE | COND_REQ_SEATED_FALSE,
+            ..RuleGuard::default()
+        };
+        cat.register_passive(
+            1002,
+            1,
+            PassiveSpec::new(
+                RuleGuard::default(),
+                Vec::new(),
+                vec![ConditionalBlock {
+                    guard: stand_guard,
+                    deltas: vec![StatDelta { stat_id: STAT_REG_HP, value: 1.3 }],
+                }],
+            ),
+        );
+
+        // Effect block: unconditional regHp = 1.2 + pAtkAdd = 15
+        let eff_blocks = [EffectBlockSlice {
+            guard: RuleGuard::default(),
+            delta_start: 0,
+            delta_len: 2,
+        }];
+        let eff_ids = [STAT_REG_HP, STAT_PATK_ADD as u16];
+        let eff_vals = [1.2, 15.0];
+
+        // Situational block: behind with dagger (weapon bit 2) -> pCritRateMul *= 1.6
+        let sit_blocks = [
+            SituationalBlockSlice {
+                position: POS_BEHIND,
+                guard: RuleGuard { req_flags: 1, req_weapon: 2, ..RuleGuard::default() },
+                delta_start: 0,
+                delta_len: 1,
+            },
+            SituationalBlockSlice {
+                position: POS_FRONT,
+                guard: RuleGuard { req_flags: 1, req_weapon: 2, ..RuleGuard::default() },
+                delta_start: 1,
+                delta_len: 1,
+            },
+        ];
+        let sit_ids = [STAT_CRIT_MUL as u16, STAT_CRIT_MUL as u16];
+        let sit_vals = [1.6, 0.7];
+
+        let mut out_ids = [0u16; 16];
+        let mut out_adds = [0.0; 16];
+        let mut out_muls = [0.0; 16];
+        let mut out_spos = [0u8; 8];
+        let mut out_sids = [0u16; 8];
+        let mut out_smuls = [0.0; 8];
+
+        // Case 1: Full HP (100/100), standing still, dagger equipped -> HP passive OFF, regHp ON, sit ON
+        let full_hp = GearSituation {
+            weapon_bit: 2,
+            armor_mask: 0,
+            set_bit: 0,
+            has_shield: false,
+            seated: false,
+            is_night: false,
+            moving: false,
+            walking: false,
+            hp: 100.0,
+            max_hp: 100.0,
+        };
+        let meta = cat
+            .eval_actor_stats(
+                &full_hp,
+                &eff_blocks, &eff_ids, &eff_vals,
+                &sit_blocks, &sit_ids, &sit_vals,
+                &[1001, 1002], &[1, 1],
+                &mut out_ids, &mut out_adds, &mut out_muls,
+                &mut out_spos, &mut out_sids, &mut out_smuls,
+            )
+            .expect("eval full_hp");
+        assert!(!meta.overflow_normal && !meta.overflow_sit);
+        // Even though passive 1001 did NOT trigger at 100% HP, WATCH_HP MUST be set!
+        assert_ne!(meta.watched_cond_mask & WATCH_HP, 0);
+        assert_ne!(meta.watched_cond_mask & (WATCH_MOVING | WATCH_WALKING | WATCH_SEATED), 0);
+        assert_eq!(meta.watched_gear_mask, 1);
+        assert_eq!(meta.normal_count, 2);
+        assert_eq!(meta.sit_count, 2);
+        // regHp = 1.2 * 1.3
+        let reg_pos = out_ids[..meta.normal_count].iter().position(|&id| id == STAT_REG_HP).unwrap();
+        assert!((out_muls[reg_pos] - 1.2 * 1.3).abs() < 1e-12);
+        // pAtkAdd = 15 (HP passive off)
+        let patk_pos = out_ids[..meta.normal_count].iter().position(|&id| id == STAT_PATK_ADD as u16).unwrap();
+        assert_eq!(out_adds[patk_pos], 15.0);
+
+        // Case 2: Low HP (30/100), moving=true, sword (weapon bit 1) -> HP passive ON, stand passive OFF, sit OFF
+        let low_hp_moving = GearSituation {
+            weapon_bit: 1,
+            moving: true,
+            hp: 30.0,
+            ..full_hp
+        };
+        let meta2 = cat
+            .eval_actor_stats(
+                &low_hp_moving,
+                &eff_blocks, &eff_ids, &eff_vals,
+                &sit_blocks, &sit_ids, &sit_vals,
+                &[1001, 1002], &[1, 1],
+                &mut out_ids, &mut out_adds, &mut out_muls,
+                &mut out_spos, &mut out_sids, &mut out_smuls,
+            )
+            .expect("eval low_hp_moving");
+        assert_eq!(meta2.normal_count, 3);
+        assert_eq!(meta2.sit_count, 0);
+        let patk_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == STAT_PATK_ADD as u16).unwrap();
+        assert_eq!(out_adds[patk_pos2], 65.0); // 15 + 50
+        let abs_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == STAT_ABSORB_DAM).unwrap();
+        assert_eq!(out_adds[abs_pos2], 8.0);
+        let reg_pos2 = out_ids[..meta2.normal_count].iter().position(|&id| id == STAT_REG_HP).unwrap();
+        assert_eq!(out_muls[reg_pos2], 1.2); // stand passive off while moving
+
+        // Case 3: max_hp == 0 -> HP condition fails (matches JS `!maxHp`)
+        let zero_max = GearSituation { hp: 0.0, max_hp: 0.0, ..low_hp_moving };
+        let meta3 = cat
+            .eval_actor_stats(
+                &zero_max,
+                &[], &[], &[], &[], &[], &[],
+                &[1001], &[1],
+                &mut out_ids, &mut out_adds, &mut out_muls,
+                &mut out_spos, &mut out_sids, &mut out_smuls,
+            )
+            .expect("eval zero_max");
+        assert_eq!(meta3.normal_count, 0);
+
+        // Case 4: Output buffer overflow reports exact required count cleanly
+        let mut tiny_ids = [0u16; 1];
+        let mut tiny_adds = [0.0; 1];
+        let mut tiny_muls = [0.0; 1];
+        let meta4 = cat
+            .eval_actor_stats(
+                &low_hp_moving,
+                &eff_blocks, &eff_ids, &eff_vals,
+                &[], &[], &[],
+                &[1001], &[1],
+                &mut tiny_ids, &mut tiny_adds, &mut tiny_muls,
+                &mut out_spos, &mut out_sids, &mut out_smuls,
+            )
+            .expect("eval overflow");
+        assert!(meta4.overflow_normal);
+        assert_eq!(meta4.normal_count, 3);
     }
 }

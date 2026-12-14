@@ -27,9 +27,9 @@ function regenTerms(profile, seated, timestamp) {
     const still = !(profile.effects?.length);
     const held = still ? kitTerms.get(profile) : null;
     if (held?.[seated]) return held[seated];
-    const P = ColdCombatProfile, sources = P.statSources(profile, timestamp, { seated });
-    const terms = { regHp: P.statMultiplier(profile, 'regHp', timestamp, sources), regHpAdd: P.statAdd(profile, 'regHpAdd', timestamp, sources),
-        regMp: P.statMultiplier(profile, 'regMp', timestamp, sources), regMpAdd: P.statAdd(profile, 'regMpAdd', timestamp, sources) };
+    const P = ColdCombatProfile, snap = P.statSnapshot(profile, timestamp, { seated });
+    const terms = { regHp: P.statMultiplier(profile, 'regHp', timestamp, snap), regHpAdd: P.statAdd(profile, 'regHpAdd', timestamp, snap),
+        regMp: P.statMultiplier(profile, 'regMp', timestamp, snap), regMpAdd: P.statAdd(profile, 'regMpAdd', timestamp, snap) };
     if (still) kitTerms.set(profile, { ...held, [seated]: terms });
     return terms;
 }

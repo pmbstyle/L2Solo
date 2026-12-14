@@ -2,30 +2,62 @@
 
 // Required native Rust (`l2-napi` -> `l2-stat-core`, calling Lean-4-verified
 // `l2-stat-verified` integer clamps and bitmask requirement checks) engine
-// for `ColdCombatProfile` stat accumulation and `numbersPass`:
+// for unified hot (`EffectStats`) and cold (`ColdCombatProfile`) stat
+// accumulation and `numbersPass`:
 //   - `numbersPass` (returns `{ profile, terms }` in one Rust pass)
 //   - `profileNumbers`
 //   - `evalProfileCombatStats` (used by `BotTargetMatchupNative.getCompiledSet`)
+//   - `evalColdProfileStats` (used by `ColdCombatProfile`, `ColdRest`, `RaidCombatAssessment`)
+//   - `evalHotActorStats` (used by `EffectStats` across `Attack`, `CalculateStats`, `Npc`, `Automation`)
 //
 // C4 class vitals (`class-vitals.json`) and resolved passive skills
-// (`C4SkillRules.resolveCached`) are registered lazily once per worker into a
+// (`C4SkillRules.resolveCached`) are registered lazily once per thread into a
 // per-thread `NativeStatCatalog` owned by Rust. Pure worker-safe module: zero
-// Database / World / BotManager / Network imports.
+// Database / World / BotManager / Network / EffectStore imports.
 
 const NativeAddon = require('../../../NativeAddon');
 
+const MAX_DYNAMIC_STATS = 2048;
 const MAX_PASSIVES_PER_CALL = 1024;
 const MAX_EFFECT_BLOCKS_PER_CALL = 1024;
+const MAX_SITUATIONAL_BLOCKS_PER_CALL = 1024;
+const MAX_DELTAS_PER_BLOCK = 128;
 const NUMBERS_PASS_OUT_LEN = 20;
 const NUMBERS_PASS_TERMS_LEN = 31;
 const NUMBERS_PASS_FULL_LEN = NUMBERS_PASS_OUT_LEN + NUMBERS_PASS_TERMS_LEN;
 const COMBAT_STATS_LEN = 24;
 const GUARD_U32_STRIDE = 8;
 const BLOCK_U32_STRIDE = 10;
+const SIT_BLOCK_U32_STRIDE = 11;
+const MAX_CANONICAL_SEMANTIC_HANDLES = 32768;
 
-// Exact stat ID mapping matching `crates/l2-stat-core/src/lib.rs` (0..64).
+const COND_ALWAYS_FALSE = 1;
+const COND_REQ_SEATED_TRUE = 2;
+const COND_REQ_SEATED_FALSE = 4;
+const COND_REQ_NIGHT_TRUE = 8;
+const COND_REQ_NIGHT_FALSE = 16;
+const COND_REQ_MOVING_TRUE = 32;
+const COND_REQ_MOVING_FALSE = 64;
+const COND_REQ_WALKING_TRUE = 128;
+const COND_REQ_WALKING_FALSE = 256;
+const COND_REQ_HP_PCT_AT_MOST = 512;
+
+const WATCH_SEATED = 1;
+const WATCH_NIGHT = 2;
+const WATCH_MOVING = 4;
+const WATCH_WALKING = 8;
+const WATCH_HP = 16;
+const WATCH_ALL_COND = WATCH_SEATED | WATCH_NIGHT | WATCH_MOVING | WATCH_WALKING | WATCH_HP;
+
+const POS_FRONT = 1;
+const POS_SIDE = 2;
+const POS_BEHIND = 3;
+
+const NATIVE_STAT_SNAPSHOT = Symbol('native_stat_snapshot');
+
+// Exact fixed stat ID mapping matching `crates/l2-stat-core/src/lib.rs` (0..64).
 // Null-prototype object avoids matching `Object.prototype` keys (`toString`, `valueOf`, `constructor`).
-const STAT_ID = Object.freeze(Object.assign(Object.create(null), {
+const FIXED_STAT_ID = Object.freeze(Object.assign(Object.create(null), {
     STR: 0,
     DEX: 1,
     CON: 2,
@@ -96,6 +128,11 @@ const STAT_ID = Object.freeze(Object.assign(Object.create(null), {
 const PASSIVE_UNSUPPORTED = Symbol('passive_unsupported');
 const PASSIVE_EMPTY = Symbol('passive_empty');
 const EMPTY_OPTS = Object.freeze({});
+const EMPTY_F64 = new Float64Array(0);
+const EMPTY_U8 = new Uint8Array(0);
+const EMPTY_U16 = new Uint16Array(0);
+const EMPTY_U32 = new Uint32Array(0);
+const HAS_OWN = Object.prototype.hasOwnProperty;
 
 const number = (value, fallback = 0) => {
     const resolved = Number(value);
@@ -124,7 +161,12 @@ function loadNativeAddon() {
     return requireStatAddon();
 }
 
+function createStatNameTable() {
+    return Object.assign(Object.create(null), FIXED_STAT_ID);
+}
+
 // Per-thread catalog state.
+let currentCatalogEpoch = 0;
 let catalog = null;
 let lastRevitalizeHp = null;
 let lastRevitalizeLen = -1;
@@ -132,12 +174,22 @@ let lastRevitalizeSig = '';
 let lastClassTemplates = null;
 let lastClassTemplatesLen = -1;
 let classRunSpdMap = new Map();
-let registeredPassives = new Map(); // (selfId * 65536 + level) -> true
+let statNameToId = createStatNameTable();
+let nextDynamicStatId = 64;
+let registeredPassives = new Map(); // (selfId * 65536 + level) -> { status, semantic, watchedCondMask, watchedGearMask }
+let registeredCanonicalSemantics = new WeakMap(); // semantic -> { status, handle, level, watchedCondMask, watchedGearMask }
+let nextCanonicalSemanticHandle = 1;
+let lastSkillResolveFn = null;
 let weaponKindBits = new Map();
 let armorKindBits = new Map();
 let setKindBits = new Map();
 
+function catalogEpoch() {
+    return currentCatalogEpoch;
+}
+
 function resetCatalogState() {
+    currentCatalogEpoch += 1;
     catalog = null;
     lastRevitalizeHp = null;
     lastRevitalizeLen = -1;
@@ -145,10 +197,30 @@ function resetCatalogState() {
     lastClassTemplates = null;
     lastClassTemplatesLen = -1;
     classRunSpdMap = new Map();
+    statNameToId = createStatNameTable();
+    nextDynamicStatId = 64;
     registeredPassives = new Map();
+    registeredCanonicalSemantics = new WeakMap();
+    nextCanonicalSemanticHandle = 1;
+    lastSkillResolveFn = null;
     weaponKindBits = new Map();
     armorKindBits = new Map();
     setKindBits = new Map();
+}
+
+function internStatId(name) {
+    const existing = statNameToId[name];
+    if (existing !== undefined) return existing;
+    if (nextDynamicStatId >= MAX_DYNAMIC_STATS) return -1;
+    const id = nextDynamicStatId;
+    nextDynamicStatId += 1;
+    statNameToId[name] = id;
+    return id;
+}
+
+function lookupStatId(name) {
+    const id = statNameToId[name];
+    return id === undefined ? -1 : id;
 }
 
 function kindBit(map, kind, allocate) {
@@ -161,23 +233,43 @@ function kindBit(map, kind, allocate) {
     return bit;
 }
 
-function encodeGuardInto(buf, off, requires, condition) {
+function guardWatchedCond(condFlags) {
+    let mask = 0;
+    if ((condFlags & (COND_REQ_SEATED_TRUE | COND_REQ_SEATED_FALSE)) !== 0) mask |= WATCH_SEATED;
+    if ((condFlags & (COND_REQ_NIGHT_TRUE | COND_REQ_NIGHT_FALSE)) !== 0) mask |= WATCH_NIGHT;
+    if ((condFlags & (COND_REQ_MOVING_TRUE | COND_REQ_MOVING_FALSE)) !== 0) mask |= WATCH_MOVING;
+    if ((condFlags & (COND_REQ_WALKING_TRUE | COND_REQ_WALKING_FALSE)) !== 0) mask |= WATCH_WALKING;
+    if ((condFlags & COND_REQ_HP_PCT_AT_MOST) !== 0) mask |= WATCH_HP;
+    return mask;
+}
+
+function encodeGuardInto(buf, off, hpBuf, hpIdx, requires, condition) {
     let condFlags = 0;
+    let hpPct = 0;
     if (condition) {
-        if (condition.actorHpPercentAtMost !== undefined && 1 > Number(condition.actorHpPercentAtMost) / 100) {
-            condFlags |= 1;
+        if (condition.actorHpPercentAtMost !== undefined) {
+            condFlags |= COND_REQ_HP_PCT_AT_MOST;
+            hpPct = Number(condition.actorHpPercentAtMost);
         }
-        if (condition.moving !== undefined && condition.moving !== false) condFlags |= 1;
-        if (condition.walking !== undefined && condition.walking !== false) condFlags |= 1;
+        if (condition.moving !== undefined) {
+            if (condition.moving === true) condFlags |= COND_REQ_MOVING_TRUE;
+            else if (condition.moving === false) condFlags |= COND_REQ_MOVING_FALSE;
+            else condFlags |= COND_ALWAYS_FALSE;
+        }
+        if (condition.walking !== undefined) {
+            if (condition.walking === true) condFlags |= COND_REQ_WALKING_TRUE;
+            else if (condition.walking === false) condFlags |= COND_REQ_WALKING_FALSE;
+            else condFlags |= COND_ALWAYS_FALSE;
+        }
         if (condition.seated !== undefined) {
-            if (condition.seated === true) condFlags |= 2;
-            else if (condition.seated === false) condFlags |= 4;
-            else condFlags |= 1;
+            if (condition.seated === true) condFlags |= COND_REQ_SEATED_TRUE;
+            else if (condition.seated === false) condFlags |= COND_REQ_SEATED_FALSE;
+            else condFlags |= COND_ALWAYS_FALSE;
         }
         if (condition.night !== undefined) {
-            if (condition.night === true) condFlags |= 8;
-            else if (condition.night === false) condFlags |= 16;
-            else condFlags |= 1;
+            if (condition.night === true) condFlags |= COND_REQ_NIGHT_TRUE;
+            else if (condition.night === false) condFlags |= COND_REQ_NIGHT_FALSE;
+            else condFlags |= COND_ALWAYS_FALSE;
         }
     }
 
@@ -251,6 +343,7 @@ function encodeGuardInto(buf, off, requires, condition) {
     buf[off + 5] = exclArmor;
     buf[off + 6] = reqSet;
     buf[off + 7] = exclSet;
+    if (hpBuf) hpBuf[hpIdx] = hpPct;
     return true;
 }
 
@@ -272,6 +365,8 @@ function ensureCatalog(m) {
         lastRevitalizeLen = -1;
         lastRevitalizeSig = '';
         registeredPassives = new Map();
+        registeredCanonicalSemantics = new WeakMap();
+        nextCanonicalSemanticHandle = 1;
     }
     const revHp = m.DataCache.revitalize?.hp;
     if (Array.isArray(revHp)) {
@@ -303,10 +398,19 @@ function ensureCatalog(m) {
             lastRevitalizeSig = sig;
         }
     } else if (revHp !== lastRevitalizeHp || lastRevitalizeLen !== -1) {
-        catalog.setRevitalizeHp(new Float64Array(0));
+        catalog.setRevitalizeHp(EMPTY_F64);
         lastRevitalizeHp = revHp;
         lastRevitalizeLen = -1;
         lastRevitalizeSig = '';
+    }
+    const resolveFn = m.C4SkillRules.resolve;
+    if (lastSkillResolveFn !== resolveFn) {
+        if (lastSkillResolveFn !== null) {
+            currentCatalogEpoch += 1;
+            registeredPassives = new Map();
+            registeredCanonicalSemantics = new WeakMap();
+        }
+        lastSkillResolveFn = resolveFn;
     }
     return catalog;
 }
@@ -331,12 +435,18 @@ function classRunSpeed(m, classId) {
 // Reusable scratch buffers for passive registration and eval calls (guarded by busy flags).
 let regScratchBusy = false;
 const regTopGuardBuf = new Uint32Array(GUARD_U32_STRIDE);
+const regTopHpBuf = new Float64Array(1);
+const regTmpGuardBuf = new Uint32Array(GUARD_U32_STRIDE);
+const regTmpHpBuf = new Float64Array(1);
 let regCondBlocksBuf = new Uint32Array(16 * BLOCK_U32_STRIDE);
-let regDeltaIdsBuf = new Uint8Array(64);
+let regCondHpBuf = new Float64Array(16);
+let regDeltaIdsBuf = new Uint16Array(64);
 let regDeltaValsBuf = new Float64Array(64);
 
 let evalScratchBusy = false;
 const evalGearBuf = new Uint32Array(3);
+const evalTmpGuardBuf = new Uint32Array(GUARD_U32_STRIDE);
+const evalTmpHpBuf = new Float64Array(1);
 const evalBaseBuf = new Float64Array(6);
 const evalRawBuf = new Float64Array(10);
 const evalNumbersOutBuf = new Float64Array(NUMBERS_PASS_OUT_LEN);
@@ -344,20 +454,33 @@ const evalNumbersFullOutBuf = new Float64Array(NUMBERS_PASS_FULL_LEN);
 const evalPassiveIdsBuf = new Uint32Array(MAX_PASSIVES_PER_CALL);
 const evalPassiveLevelsBuf = new Uint32Array(MAX_PASSIVES_PER_CALL);
 let evalEffBlocksBuf = new Uint32Array(32 * BLOCK_U32_STRIDE);
-let evalEffDeltaIdsBuf = new Uint8Array(128);
+let evalEffHpBuf = new Float64Array(32);
+let evalEffDeltaIdsBuf = new Uint16Array(128);
 let evalEffDeltaValsBuf = new Float64Array(128);
+let evalSitBlocksBuf = new Uint32Array(8 * SIT_BLOCK_U32_STRIDE);
+let evalSitDeltaIdsBuf = new Uint16Array(32);
+let evalSitDeltaValsBuf = new Float64Array(32);
+let evalOutStatIdsBuf = new Uint16Array(256);
+let evalOutAddsBuf = new Float64Array(256);
+let evalOutMulsBuf = new Float64Array(256);
+let evalOutSitPosBuf = new Uint8Array(64);
+let evalOutSitIdsBuf = new Uint16Array(64);
+let evalOutSitMulsBuf = new Float64Array(64);
+const evalOutMetaBuf = new Uint32Array(4);
 
-function appendStatsDeltas(stats, deltaIds, deltaVals, count, grow) {
-    if (!stats || typeof stats !== 'object') return { count, ids: deltaIds, vals: deltaVals };
-    const keys = Object.keys(stats);
-    for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
-        const sid = STAT_ID[k];
-        if (typeof sid !== 'number') continue;
+function appendStatsDeltas(stats, deltaIds, deltaVals, count, grow, fixedOnly) {
+    if (!stats || typeof stats !== 'object') return { count, ids: deltaIds, vals: deltaVals, overflow: false };
+    for (const k in stats) {
+        if (!HAS_OWN.call(stats, k)) continue;
         const raw = stats[k];
         if (raw === undefined) continue;
         const val = Number(raw);
         if (!Number.isFinite(val)) continue;
+        const sid = fixedOnly ? FIXED_STAT_ID[k] : internStatId(k);
+        if (typeof sid !== 'number' || sid < 0) {
+            if (!fixedOnly) return { count, ids: deltaIds, vals: deltaVals, overflow: true };
+            continue;
+        }
         if (count >= deltaIds.length) {
             const next = grow(count + 1);
             deltaIds = next.ids;
@@ -367,44 +490,47 @@ function appendStatsDeltas(stats, deltaIds, deltaVals, count, grow) {
         deltaVals[count] = val;
         count++;
     }
-    return { count, ids: deltaIds, vals: deltaVals };
+    return { count, ids: deltaIds, vals: deltaVals, overflow: false };
 }
 
-function ensurePassiveRegistered(m, cat, selfId, level) {
-    const key = selfId * 65536 + level;
-    const held = registeredPassives.get(key);
-    if (held !== undefined) return held;
-
-    const semantic = m.C4SkillRules.resolveCached({ selfId, level });
+function registerSemanticPassive(cat, slotSelfId, slotLevel, semantic) {
     if (!semantic || typeof semantic !== 'object') {
-        registeredPassives.set(key, PASSIVE_EMPTY);
-        return PASSIVE_EMPTY;
+        return { status: PASSIVE_EMPTY, semantic, watchedCondMask: 0, watchedGearMask: 0 };
     }
 
     const useLocal = regScratchBusy;
     if (!useLocal) regScratchBusy = true;
     try {
         const topBuf = useLocal ? new Uint32Array(GUARD_U32_STRIDE) : regTopGuardBuf;
-        if (!encodeGuardInto(topBuf, 0, semantic.requires, semantic.condition)) {
-            registeredPassives.set(key, PASSIVE_UNSUPPORTED);
-            return PASSIVE_UNSUPPORTED;
+        const topHp = useLocal ? new Float64Array(1) : regTopHpBuf;
+        if (!encodeGuardInto(topBuf, 0, topHp, 0, semantic.requires, semantic.condition)) {
+            return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
         }
+        let watchedCondMask = guardWatchedCond(topBuf[0]);
+        let watchedGearMask = topBuf[1];
+
         const condList = Array.isArray(semantic.conditionalStats) ? semantic.conditionalStats : [];
-        const nCond = condList.length;
-        let condBuf;
-        if (useLocal) {
-            condBuf = new Uint32Array(Math.max(1, nCond) * BLOCK_U32_STRIDE);
-        } else {
-            if (regCondBlocksBuf.length < nCond * BLOCK_U32_STRIDE) {
-                regCondBlocksBuf = new Uint32Array(Math.max(nCond, 16) * BLOCK_U32_STRIDE);
+        let condBuf = useLocal ? new Uint32Array(Math.max(1, condList.length) * BLOCK_U32_STRIDE) : regCondBlocksBuf;
+        let condHp = useLocal ? new Float64Array(Math.max(1, condList.length)) : regCondHpBuf;
+        const growCond = (need) => {
+            const cap = Math.max(need, (condBuf.length / BLOCK_U32_STRIDE) * 2, 16);
+            const nb = new Uint32Array(cap * BLOCK_U32_STRIDE);
+            const nh = new Float64Array(cap);
+            nb.set(condBuf);
+            nh.set(condHp);
+            condBuf = nb;
+            condHp = nh;
+            if (!useLocal) {
+                regCondBlocksBuf = nb;
+                regCondHpBuf = nh;
             }
-            condBuf = regCondBlocksBuf;
-        }
-        let dIds = useLocal ? new Uint8Array(64) : regDeltaIdsBuf;
+        };
+
+        let dIds = useLocal ? new Uint16Array(64) : regDeltaIdsBuf;
         let dVals = useLocal ? new Float64Array(64) : regDeltaValsBuf;
         const grow = (need) => {
             const cap = Math.max(need, dIds.length * 2);
-            const ni = new Uint8Array(cap);
+            const ni = new Uint16Array(cap);
             const nv = new Float64Array(cap);
             ni.set(dIds);
             nv.set(dVals);
@@ -418,44 +544,134 @@ function ensurePassiveRegistered(m, cat, selfId, level) {
         };
 
         let dCount = 0;
+        let nCond = 0;
+
         if (semantic.stats) {
-            const r = appendStatsDeltas(semantic.stats, dIds, dVals, dCount, grow);
+            const r = appendStatsDeltas(semantic.stats, dIds, dVals, dCount, grow, false);
+            if (r.overflow) {
+                return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+            }
             dCount = r.count;
             dIds = r.ids;
             dVals = r.vals;
         }
-        const nBase = dCount;
-
-        for (let b = 0; b < nCond; b++) {
-            const entry = condList[b];
-            const off = b * BLOCK_U32_STRIDE;
-            if (!encodeGuardInto(condBuf, off, entry?.requires, entry?.condition)) {
-                registeredPassives.set(key, PASSIVE_UNSUPPORTED);
-                return PASSIVE_UNSUPPORTED;
+        // If base stats exceed MAX_DELTAS_PER_BLOCK, spill extra chunks into unconditional conditionalBlocks.
+        const nBase = Math.min(dCount, MAX_DELTAS_PER_BLOCK);
+        for (let spill = nBase; spill < dCount; spill += MAX_DELTAS_PER_BLOCK) {
+            const chunkLen = Math.min(MAX_DELTAS_PER_BLOCK, dCount - spill);
+            if (nCond >= MAX_EFFECT_BLOCKS_PER_CALL) {
+                return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
             }
+            if ((nCond + 1) * BLOCK_U32_STRIDE > condBuf.length) growCond(nCond + 1);
+            const off = nCond * BLOCK_U32_STRIDE;
+            condBuf.fill(0, off, off + GUARD_U32_STRIDE);
+            condHp[nCond] = 0;
+            condBuf[off + 8] = spill;
+            condBuf[off + 9] = chunkLen;
+            nCond++;
+        }
+
+        const tmpGuard = useLocal ? new Uint32Array(GUARD_U32_STRIDE) : regTmpGuardBuf;
+        const tmpHp = useLocal ? new Float64Array(1) : regTmpHpBuf;
+        for (let b = 0; b < condList.length; b++) {
+            const entry = condList[b];
+            if (!encodeGuardInto(tmpGuard, 0, tmpHp, 0, entry?.requires, entry?.condition)) {
+                return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+            }
+            watchedCondMask |= guardWatchedCond(tmpGuard[0]);
+            watchedGearMask |= tmpGuard[1];
             const start = dCount;
             if (entry?.stats) {
-                const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, grow);
+                const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, grow, false);
+                if (r.overflow) {
+                    return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+                }
                 dCount = r.count;
                 dIds = r.ids;
                 dVals = r.vals;
             }
-            condBuf[off + 8] = start;
-            condBuf[off + 9] = dCount - start;
+            const totalLen = dCount - start;
+            if (totalLen === 0) {
+                // Still record an empty conditional block if guard watches conditions/gear,
+                // so standalone Rust callers report exact watched masks.
+                if (tmpGuard[0] !== 0 || tmpGuard[1] !== 0) {
+                    if (nCond >= MAX_EFFECT_BLOCKS_PER_CALL) {
+                        return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+                    }
+                    if ((nCond + 1) * BLOCK_U32_STRIDE > condBuf.length) growCond(nCond + 1);
+                    const off = nCond * BLOCK_U32_STRIDE;
+                    condBuf.set(tmpGuard, off);
+                    condHp[nCond] = tmpHp[0];
+                    condBuf[off + 8] = start;
+                    condBuf[off + 9] = 0;
+                    nCond++;
+                }
+                continue;
+            }
+            for (let pos = start; pos < dCount; pos += MAX_DELTAS_PER_BLOCK) {
+                const chunkLen = Math.min(MAX_DELTAS_PER_BLOCK, dCount - pos);
+                if (nCond >= MAX_EFFECT_BLOCKS_PER_CALL) {
+                    return { status: PASSIVE_UNSUPPORTED, semantic, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+                }
+                if ((nCond + 1) * BLOCK_U32_STRIDE > condBuf.length) growCond(nCond + 1);
+                const off = nCond * BLOCK_U32_STRIDE;
+                condBuf.set(tmpGuard, off);
+                condHp[nCond] = tmpHp[0];
+                condBuf[off + 8] = pos;
+                condBuf[off + 9] = chunkLen;
+                nCond++;
+            }
         }
 
-        cat.registerPassive(selfId, level, topBuf, nBase, nCond, condBuf, dIds, dVals);
-        registeredPassives.set(key, true);
-        return true;
+        if (nBase === 0 && nCond === 0 && watchedCondMask === 0 && watchedGearMask === 0) {
+            return { status: PASSIVE_EMPTY, semantic, watchedCondMask: 0, watchedGearMask: 0 };
+        }
+
+        cat.registerPassive(slotSelfId, slotLevel, topBuf, topHp[0], nBase, nCond, condBuf, condHp, dIds, dVals);
+        return { status: true, semantic, watchedCondMask, watchedGearMask };
     } finally {
         if (!useLocal) regScratchBusy = false;
     }
 }
 
+function ensurePassiveRegistered(m, cat, selfId, level) {
+    const key = selfId * 65536 + level;
+    const held = registeredPassives.get(key);
+    if (held !== undefined) return held;
+
+    const semantic = m.C4SkillRules.resolveCached({ selfId, level });
+    const entry = registerSemanticPassive(cat, selfId, level, semantic);
+    registeredPassives.set(key, entry);
+    return entry;
+}
+
+function ensureCanonicalSemanticRegistered(cat, semantic) {
+    const held = registeredCanonicalSemantics.get(semantic);
+    if (held !== undefined) return held;
+    if (nextCanonicalSemanticHandle >= MAX_CANONICAL_SEMANTIC_HANDLES) {
+        return { status: PASSIVE_UNSUPPORTED, handle: 0, watchedCondMask: WATCH_ALL_COND, watchedGearMask: 127 };
+    }
+    const handle = nextCanonicalSemanticHandle;
+    const slotSelfId = (0x80000000 | handle) >>> 0;
+    const entry = registerSemanticPassive(cat, slotSelfId, 0, semantic);
+    const wrapped = {
+        status: entry.status,
+        handle: entry.status === true ? slotSelfId : 0,
+        level: 0,
+        watchedCondMask: entry.watchedCondMask,
+        watchedGearMask: entry.watchedGearMask
+    };
+    if (entry.status === true) nextCanonicalSemanticHandle += 1;
+    registeredCanonicalSemantics.set(semantic, wrapped);
+    return wrapped;
+}
+
 function resolveEffectStats(m, effect) {
     const structured = effect.stats;
-    if (structured && typeof structured === 'object' && Object.keys(structured).length > 0) {
-        return structured;
+    if (structured && typeof structured === 'object') {
+        for (const k in structured) {
+            if (HAS_OWN.call(structured, k)) return structured;
+        }
     }
     const legacy = m.BuffCatalog.byTypeOrKey(effect.key)
         || Object.values(m.BuffCatalog.ALL_BUFFS || {}).find((buff) => Number(buff.id) === Number(effect.id));
@@ -477,11 +693,33 @@ function encodeGear(equipment, gearBuf) {
     gearBuf[2] = kindBit(setKindBits, sKind, false);
 }
 
-function packEffectsAndPassives(
+function pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, guardBuf, hpPct, start, end) {
+    for (let pos = start; pos < end; pos += MAX_DELTAS_PER_BLOCK) {
+        if (nBlocks >= MAX_EFFECT_BLOCKS_PER_CALL) return -1;
+        if ((nBlocks + 1) * BLOCK_U32_STRIDE > blkBuf.length) {
+            const grown = growBlocks(nBlocks + 1);
+            blkBuf = grown.blkBuf;
+            hpBuf = grown.hpBuf;
+        }
+        const off = nBlocks * BLOCK_U32_STRIDE;
+        if (guardBuf) {
+            blkBuf.set(guardBuf, off);
+        } else {
+            blkBuf.fill(0, off, off + GUARD_U32_STRIDE);
+        }
+        hpBuf[nBlocks] = hpPct;
+        blkBuf[off + 8] = pos;
+        blkBuf[off + 9] = Math.min(MAX_DELTAS_PER_BLOCK, end - pos);
+        nBlocks++;
+    }
+    return { nBlocks, blkBuf, hpBuf };
+}
+
+function packColdEffectsAndPassives(
     m, cat, equipment, effects, skills, timestamp, seated, isNight,
-    useLocal, pIds, pLevels
+    useLocal, pIds, pLevels, fixedOnly
 ) {
-    // 1. Pack & register passives first (so any new weapon/armor/set kinds get bits BEFORE gear encoding!).
+    // 1. Pack & register passives first (so any new weapon/armor/set kinds get bits BEFORE gear encoding).
     let nPassives = 0;
     let extraPassiveBlocks = null;
     if (Array.isArray(skills)) {
@@ -490,7 +728,7 @@ function packEffectsAndPassives(
             if (!sk || !sk.passive) continue;
             const sid = Number(sk.selfId);
             const lv = Number(sk.level);
-            if (!Number.isInteger(sid) || sid < 0 || sid > 0xFFFFFFFF
+            if (!Number.isInteger(sid) || sid < 0 || sid > 0x7FFFFFFF
                 || !Number.isInteger(lv) || lv < 0 || lv > 0xFFFF) {
                 const semantic = m.C4SkillRules.resolveCached({ selfId: sk.selfId, level: sk.level });
                 if (semantic && typeof semantic === 'object') {
@@ -499,9 +737,9 @@ function packEffectsAndPassives(
                 }
                 continue;
             }
-            const status = ensurePassiveRegistered(m, cat, sid, lv);
-            if (status === PASSIVE_EMPTY) continue;
-            if (status === PASSIVE_UNSUPPORTED) {
+            const entry = ensurePassiveRegistered(m, cat, sid, lv);
+            if (entry.status === PASSIVE_EMPTY) continue;
+            if (entry.status === PASSIVE_UNSUPPORTED) {
                 const semantic = m.C4SkillRules.resolveCached({ selfId: sid, level: lv });
                 if (semantic && typeof semantic === 'object') {
                     if (!extraPassiveBlocks) extraPassiveBlocks = [];
@@ -518,18 +756,26 @@ function packEffectsAndPassives(
 
     // 2. Pack active effects (in exact `ColdCombatProfile.statSources` order).
     let blkBuf = useLocal ? new Uint32Array(32 * BLOCK_U32_STRIDE) : evalEffBlocksBuf;
-    let dIds = useLocal ? new Uint8Array(128) : evalEffDeltaIdsBuf;
+    let hpBuf = useLocal ? new Float64Array(32) : evalEffHpBuf;
+    let dIds = useLocal ? new Uint16Array(128) : evalEffDeltaIdsBuf;
     let dVals = useLocal ? new Float64Array(128) : evalEffDeltaValsBuf;
     const growBlocks = (need) => {
-        const cap = Math.max(need, (blkBuf.length / BLOCK_U32_STRIDE) * 2);
+        const cap = Math.max(need, (blkBuf.length / BLOCK_U32_STRIDE) * 2, 32);
         const nb = new Uint32Array(cap * BLOCK_U32_STRIDE);
+        const nh = new Float64Array(cap);
         nb.set(blkBuf);
-        if (!useLocal) evalEffBlocksBuf = nb;
+        nh.set(hpBuf);
+        if (!useLocal) {
+            evalEffBlocksBuf = nb;
+            evalEffHpBuf = nh;
+        }
         blkBuf = nb;
+        hpBuf = nh;
+        return { blkBuf: nb, hpBuf: nh };
     };
     const growDeltas = (need) => {
-        const cap = Math.max(need, dIds.length * 2);
-        const ni = new Uint8Array(cap);
+        const cap = Math.max(need, dIds.length * 2, 128);
+        const ni = new Uint16Array(cap);
         const nv = new Float64Array(cap);
         ni.set(dIds);
         nv.set(dVals);
@@ -546,104 +792,7 @@ function packEffectsAndPassives(
     let dCount = 0;
     let lazyGear = null;
     let lazySituation = null;
-
-    if (Array.isArray(effects)) {
-        for (let i = 0; i < effects.length; i++) {
-            const effect = effects[i];
-            if (!effect || effect.type === 'debuff' || effect.toggle === true) continue;
-            if (effect.expiresAt && !(number(effect.expiresAt) > timestamp)) continue;
-
-            if (effect.conditionalStats?.length) {
-                // Match `SkillRequirements.passiveStats(effect, gear, situation)`:
-                // top-level `effect.condition` and `effect.requires` gate both `effect.stats`
-                // and every `conditionalStats` entry.
-                if (effect.condition || effect.requires) {
-                    if (!lazyGear) {
-                        lazyGear = {
-                            weaponKind: equipment.weaponKind || '',
-                            armorKinds: equipment.armorKinds || [],
-                            setKind: equipment.setKind || '',
-                            shield: number(equipment.shieldPDef) > 0
-                        };
-                        lazySituation = { hp: 1, maxHp: 1, moving: false, walking: false, seated, night: isNight };
-                    }
-                    if (!m.SkillRequirements.conditionMet(effect.condition, lazySituation)
-                        || !m.SkillRequirements.requirementsMet(effect.requires, lazyGear)) {
-                        continue;
-                    }
-                }
-                if (effect.stats) {
-                    const start = dCount;
-                    const r = appendStatsDeltas(effect.stats, dIds, dVals, dCount, growDeltas);
-                    dCount = r.count;
-                    dIds = r.ids;
-                    dVals = r.vals;
-                    if (dCount > start) {
-                        if (nBlocks >= MAX_EFFECT_BLOCKS_PER_CALL) return null;
-                        if ((nBlocks + 1) * BLOCK_U32_STRIDE > blkBuf.length) growBlocks(nBlocks + 1);
-                        const off = nBlocks * BLOCK_U32_STRIDE;
-                        blkBuf.fill(0, off, off + GUARD_U32_STRIDE);
-                        blkBuf[off + 8] = start;
-                        blkBuf[off + 9] = dCount - start;
-                        nBlocks++;
-                    }
-                }
-                const cList = effect.conditionalStats;
-                for (let b = 0; b < cList.length; b++) {
-                    const entry = cList[b];
-                    if (!entry?.stats) continue;
-                    const start = dCount;
-                    const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, growDeltas);
-                    dCount = r.count;
-                    dIds = r.ids;
-                    dVals = r.vals;
-                    if (dCount === start) continue;
-                    if (nBlocks >= MAX_EFFECT_BLOCKS_PER_CALL) return null;
-                    if ((nBlocks + 1) * BLOCK_U32_STRIDE > blkBuf.length) growBlocks(nBlocks + 1);
-                    const off = nBlocks * BLOCK_U32_STRIDE;
-                    if (!encodeGuardInto(blkBuf, off, entry.requires, entry.condition)) {
-                        if (!lazyGear) {
-                            lazyGear = {
-                                weaponKind: equipment.weaponKind || '',
-                                armorKinds: equipment.armorKinds || [],
-                                setKind: equipment.setKind || '',
-                                shield: number(equipment.shieldPDef) > 0
-                            };
-                            lazySituation = { hp: 1, maxHp: 1, moving: false, walking: false, seated, night: isNight };
-                        }
-                        if (!m.SkillRequirements.conditionMet(entry.condition, lazySituation)
-                            || !m.SkillRequirements.requirementsMet(entry.requires, lazyGear)) {
-                            dCount = start;
-                            continue;
-                        }
-                        blkBuf.fill(0, off, off + GUARD_U32_STRIDE);
-                    }
-                    blkBuf[off + 8] = start;
-                    blkBuf[off + 9] = dCount - start;
-                    nBlocks++;
-                }
-            } else {
-                const stats = resolveEffectStats(m, effect);
-                if (!stats) continue;
-                const start = dCount;
-                const r = appendStatsDeltas(stats, dIds, dVals, dCount, growDeltas);
-                dCount = r.count;
-                dIds = r.ids;
-                dVals = r.vals;
-                if (dCount > start) {
-                    if (nBlocks >= MAX_EFFECT_BLOCKS_PER_CALL) return null;
-                    if ((nBlocks + 1) * BLOCK_U32_STRIDE > blkBuf.length) growBlocks(nBlocks + 1);
-                    const off = nBlocks * BLOCK_U32_STRIDE;
-                    blkBuf.fill(0, off, off + GUARD_U32_STRIDE);
-                    blkBuf[off + 8] = start;
-                    blkBuf[off + 9] = dCount - start;
-                    nBlocks++;
-                }
-            }
-        }
-    }
-
-    if (extraPassiveBlocks) {
+    const ensureLazy = () => {
         if (!lazyGear) {
             lazyGear = {
                 weaponKind: equipment.weaponKind || '',
@@ -653,28 +802,941 @@ function packEffectsAndPassives(
             };
             lazySituation = { hp: 1, maxHp: 1, moving: false, walking: false, seated, night: isNight };
         }
-        for (let i = 0; i < extraPassiveBlocks.length; i++) {
-            const statList = m.SkillRequirements.passiveStats(extraPassiveBlocks[i], lazyGear, lazySituation);
-            for (let j = 0; j < statList.length; j++) {
+    };
+    const tmpGuard = useLocal ? new Uint32Array(GUARD_U32_STRIDE) : evalTmpGuardBuf;
+    const tmpHp = useLocal ? new Float64Array(1) : evalTmpHpBuf;
+
+    if (Array.isArray(effects)) {
+        for (let i = 0; i < effects.length; i++) {
+            const effect = effects[i];
+            if (!effect || effect.type === 'debuff' || effect.toggle === true) continue;
+            if (effect.expiresAt && !(number(effect.expiresAt) > timestamp)) continue;
+
+            if (effect.conditionalStats?.length) {
+                if (effect.condition || effect.requires) {
+                    ensureLazy();
+                    if (!m.SkillRequirements.conditionMet(effect.condition, lazySituation)
+                        || !m.SkillRequirements.requirementsMet(effect.requires, lazyGear)) {
+                        continue;
+                    }
+                }
+                if (effect.stats) {
+                    const start = dCount;
+                    const r = appendStatsDeltas(effect.stats, dIds, dVals, dCount, growDeltas, fixedOnly);
+                    if (r.overflow) return null;
+                    dCount = r.count;
+                    dIds = r.ids;
+                    dVals = r.vals;
+                    if (dCount > start) {
+                        const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                        if (pushed === -1) return null;
+                        nBlocks = pushed.nBlocks;
+                        blkBuf = pushed.blkBuf;
+                        hpBuf = pushed.hpBuf;
+                    }
+                }
+                const cList = effect.conditionalStats;
+                for (let b = 0; b < cList.length; b++) {
+                    const entry = cList[b];
+                    if (!entry?.stats) continue;
+                    const start = dCount;
+                    const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, growDeltas, fixedOnly);
+                    if (r.overflow) return null;
+                    dCount = r.count;
+                    dIds = r.ids;
+                    dVals = r.vals;
+                    if (dCount === start) continue;
+                    let useGuard = tmpGuard;
+                    let useHp = 0;
+                    if (!encodeGuardInto(tmpGuard, 0, tmpHp, 0, entry.requires, entry.condition)) {
+                        ensureLazy();
+                        if (!m.SkillRequirements.conditionMet(entry.condition, lazySituation)
+                            || !m.SkillRequirements.requirementsMet(entry.requires, lazyGear)) {
+                            dCount = start;
+                            continue;
+                        }
+                        useGuard = null;
+                    } else {
+                        useHp = tmpHp[0];
+                    }
+                    const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, useGuard, useHp, start, dCount);
+                    if (pushed === -1) return null;
+                    nBlocks = pushed.nBlocks;
+                    blkBuf = pushed.blkBuf;
+                    hpBuf = pushed.hpBuf;
+                }
+            } else {
+                const stats = resolveEffectStats(m, effect);
+                if (!stats) continue;
                 const start = dCount;
-                const r = appendStatsDeltas(statList[j], dIds, dVals, dCount, growDeltas);
+                const r = appendStatsDeltas(stats, dIds, dVals, dCount, growDeltas, fixedOnly);
+                if (r.overflow) return null;
                 dCount = r.count;
                 dIds = r.ids;
                 dVals = r.vals;
                 if (dCount > start) {
-                    if (nBlocks >= MAX_EFFECT_BLOCKS_PER_CALL) return null;
-                    if ((nBlocks + 1) * BLOCK_U32_STRIDE > blkBuf.length) growBlocks(nBlocks + 1);
-                    const off = nBlocks * BLOCK_U32_STRIDE;
-                    blkBuf.fill(0, off, off + GUARD_U32_STRIDE);
-                    blkBuf[off + 8] = start;
-                    blkBuf[off + 9] = dCount - start;
-                    nBlocks++;
+                    const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                    if (pushed === -1) return null;
+                    nBlocks = pushed.nBlocks;
+                    blkBuf = pushed.blkBuf;
+                    hpBuf = pushed.hpBuf;
                 }
             }
         }
     }
 
-    return { nPassives, nBlocks, blkBuf, dIds, dVals };
+    if (extraPassiveBlocks) {
+        ensureLazy();
+        for (let i = 0; i < extraPassiveBlocks.length; i++) {
+            const statList = m.SkillRequirements.passiveStats(extraPassiveBlocks[i], lazyGear, lazySituation);
+            for (let j = 0; j < statList.length; j++) {
+                const start = dCount;
+                const r = appendStatsDeltas(statList[j], dIds, dVals, dCount, growDeltas, fixedOnly);
+                if (r.overflow) return null;
+                dCount = r.count;
+                dIds = r.ids;
+                dVals = r.vals;
+                if (dCount > start) {
+                    const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                    if (pushed === -1) return null;
+                    nBlocks = pushed.nBlocks;
+                    blkBuf = pushed.blkBuf;
+                    hpBuf = pushed.hpBuf;
+                }
+            }
+        }
+    }
+
+    return { nPassives, nBlocks, blkBuf, hpBuf, dIds, dVals };
+}
+
+class NativeStatSnapshot {
+    constructor(count, ids, adds, muls, sitCount, sitPos, sitIds, sitMuls) {
+        this[NATIVE_STAT_SNAPSHOT] = true;
+        this.count = count;
+        this.ids = ids;
+        this.adds = adds;
+        this.muls = muls;
+        this.slotById = null;
+        if (count > 24) {
+            const map = new Map();
+            for (let i = 0; i < count; i++) map.set(ids[i], i);
+            this.slotById = map;
+        }
+        this.sitCount = sitCount;
+        this.sitPos = sitPos;
+        this.sitIds = sitIds;
+        this.sitMuls = sitMuls;
+    }
+
+    slotOf(statName) {
+        if (this.count === 0) return -1;
+        const sid = statNameToId[statName];
+        if (sid === undefined) return -1;
+        if (this.slotById !== null) {
+            const idx = this.slotById.get(sid);
+            return idx === undefined ? -1 : idx;
+        }
+        const ids = this.ids;
+        for (let i = 0; i < this.count; i++) {
+            if (ids[i] === sid) return i;
+        }
+        return -1;
+    }
+
+    add(statName, fallback = 0) {
+        const slot = this.slotOf(statName);
+        if (slot < 0) return fallback;
+        return fallback + this.adds[slot];
+    }
+
+    multiplier(statName, fallback = 1) {
+        const slot = this.slotOf(statName);
+        if (slot < 0) return fallback;
+        return fallback * this.muls[slot];
+    }
+
+    situationalMultiplier(statName, posCode, fallback = 1) {
+        const n = this.sitCount;
+        if (n === 0) return fallback;
+        const sid = statNameToId[statName];
+        if (sid === undefined) return fallback;
+        const sPos = this.sitPos;
+        const sIds = this.sitIds;
+        for (let i = 0; i < n; i++) {
+            if (sPos[i] === posCode && sIds[i] === sid) {
+                return fallback * this.sitMuls[i];
+            }
+        }
+        return fallback;
+    }
+}
+
+const EMPTY_SNAPSHOT = Object.freeze(new NativeStatSnapshot(0, EMPTY_U16, EMPTY_F64, EMPTY_F64, 0, EMPTY_U8, EMPTY_U16, EMPTY_F64));
+
+function isNativeStatSnapshot(value) {
+    return Boolean(value && value[NATIVE_STAT_SNAPSHOT] === true);
+}
+
+function runActorStatsCall(
+    cat, flags, hp, maxHp, gearBuf,
+    nBlocks, blkBuf, hpBuf, dIds, dVals,
+    nSitBlocks, sitBuf, sitDIds, sitDVals,
+    nPassives, pIds, pLevels,
+    useLocal
+) {
+    let outIds = useLocal ? new Uint16Array(256) : evalOutStatIdsBuf;
+    let outAdds = useLocal ? new Float64Array(256) : evalOutAddsBuf;
+    let outMuls = useLocal ? new Float64Array(256) : evalOutMulsBuf;
+    let outSPos = useLocal ? new Uint8Array(64) : evalOutSitPosBuf;
+    let outSIds = useLocal ? new Uint16Array(64) : evalOutSitIdsBuf;
+    let outSMuls = useLocal ? new Float64Array(64) : evalOutSitMulsBuf;
+    const outMeta = useLocal ? new Uint32Array(4) : evalOutMetaBuf;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const rc = cat.evalActorStats(
+            flags, hp, maxHp, gearBuf,
+            nBlocks, blkBuf, hpBuf, dIds, dVals,
+            nSitBlocks, sitBuf, sitDIds, sitDVals,
+            nPassives, pIds, pLevels,
+            outIds, outAdds, outMuls,
+            outSPos, outSIds, outSMuls,
+            outMeta
+        );
+        if (rc === 0) {
+            const count = outMeta[0];
+            const sitCount = outMeta[1];
+            const snap = count === 0 && sitCount === 0
+                ? EMPTY_SNAPSHOT
+                : new NativeStatSnapshot(
+                    count,
+                    count > 0 ? outIds.slice(0, count) : EMPTY_U16,
+                    count > 0 ? outAdds.slice(0, count) : EMPTY_F64,
+                    count > 0 ? outMuls.slice(0, count) : EMPTY_F64,
+                    sitCount,
+                    sitCount > 0 ? outSPos.slice(0, sitCount) : EMPTY_U8,
+                    sitCount > 0 ? outSIds.slice(0, sitCount) : EMPTY_U16,
+                    sitCount > 0 ? outSMuls.slice(0, sitCount) : EMPTY_F64
+                );
+            return {
+                snap,
+                watchedCondMask: outMeta[2],
+                watchedGearMask: outMeta[3]
+            };
+        }
+        if (rc === -1) {
+            const need = Math.max(outMeta[0], outIds.length * 2);
+            outIds = new Uint16Array(need);
+            outAdds = new Float64Array(need);
+            outMuls = new Float64Array(need);
+            if (!useLocal) {
+                evalOutStatIdsBuf = outIds;
+                evalOutAddsBuf = outAdds;
+                evalOutMulsBuf = outMuls;
+            }
+        } else if (rc === -2) {
+            const need = Math.max(outMeta[1], outSPos.length * 2);
+            outSPos = new Uint8Array(need);
+            outSIds = new Uint16Array(need);
+            outSMuls = new Float64Array(need);
+            if (!useLocal) {
+                evalOutSitPosBuf = outSPos;
+                evalOutSitIdsBuf = outSIds;
+                evalOutSitMulsBuf = outSMuls;
+            }
+        } else {
+            throw new Error(`ColdCombatProfileNative: unexpected evalActorStats return code ${rc}`);
+        }
+    }
+    throw new RangeError('ColdCombatProfileNative: evalActorStats output buffer retry exhausted');
+}
+
+const coldSnapCache = new WeakMap();
+
+function captureColdGearSnap(equipment) {
+    const ak = Array.isArray(equipment.armorKinds) ? equipment.armorKinds.slice() : EMPTY_ARR_FROZEN;
+    return {
+        weaponKind: equipment.weaponKind || '',
+        setKind: equipment.setKind || '',
+        hasShield: number(equipment.shieldPDef) > 0,
+        armorKinds: ak
+    };
+}
+
+function matchesColdGearSnap(snap, equipment) {
+    if ((equipment.weaponKind || '') !== snap.weaponKind
+        || (equipment.setKind || '') !== snap.setKind
+        || (number(equipment.shieldPDef) > 0) !== snap.hasShield) {
+        return false;
+    }
+    const ak = Array.isArray(equipment.armorKinds) ? equipment.armorKinds : EMPTY_ARR_FROZEN;
+    if (ak.length !== snap.armorKinds.length) return false;
+    for (let i = 0; i < ak.length; i++) {
+        if (ak[i] !== snap.armorKinds[i]) return false;
+    }
+    return true;
+}
+
+const EMPTY_ARR_FROZEN = Object.freeze([]);
+
+function captureColdSkillsSnap(skills) {
+    if (!Array.isArray(skills) || skills.length === 0) {
+        return { len: 0, refs: EMPTY_ARR_FROZEN, ids: EMPTY_ARR_FROZEN, levels: EMPTY_ARR_FROZEN, flags: EMPTY_U8 };
+    }
+    const len = skills.length;
+    const refs = new Array(len);
+    const ids = new Array(len);
+    const levels = new Array(len);
+    const flags = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+        const sk = skills[i];
+        refs[i] = sk;
+        const p = Boolean(sk && sk.passive);
+        flags[i] = p ? 1 : 0;
+        if (p) {
+            ids[i] = sk.selfId;
+            levels[i] = sk.level;
+        }
+    }
+    return { len, refs, ids, levels, flags };
+}
+
+function matchesColdSkillsSnap(snap, skills) {
+    const len = Array.isArray(skills) ? skills.length : 0;
+    if (len !== snap.len) return false;
+    if (len === 0) return true;
+    const refs = snap.refs;
+    const flags = snap.flags;
+    const ids = snap.ids;
+    const levels = snap.levels;
+    for (let i = 0; i < len; i++) {
+        const sk = skills[i];
+        if (sk !== refs[i]) return false;
+        const p = Boolean(sk && sk.passive);
+        if ((p ? 1 : 0) !== flags[i]) return false;
+        if (p && (sk.selfId !== ids[i] || sk.level !== levels[i])) return false;
+    }
+    return true;
+}
+
+function captureColdEffectsSnap(effects, ts) {
+    if (!Array.isArray(effects) || effects.length === 0) {
+        return {
+            cacheable: true,
+            len: 0,
+            from: -Infinity,
+            until: Infinity,
+            refs: EMPTY_ARR_FROZEN,
+            types: EMPTY_ARR_FROZEN,
+            toggles: EMPTY_U8,
+            expires: EMPTY_F64,
+            statsRefs: EMPTY_ARR_FROZEN,
+            keys: EMPTY_ARR_FROZEN,
+            ids: EMPTY_ARR_FROZEN,
+            statChecks: EMPTY_ARR_FROZEN
+        };
+    }
+    const len = effects.length;
+    let from = -Infinity;
+    let until = Infinity;
+    const refs = new Array(len);
+    const types = new Array(len);
+    const toggles = new Uint8Array(len);
+    const expires = new Float64Array(len);
+    const statsRefs = new Array(len);
+    const keys = new Array(len);
+    const ids = new Array(len);
+    const statChecks = [];
+    for (let i = 0; i < len; i++) {
+        const eff = effects[i];
+        refs[i] = eff;
+        if (!eff) continue;
+        if (eff.conditionalStats?.length > 0) return { cacheable: false };
+        types[i] = eff.type;
+        toggles[i] = eff.toggle === true ? 1 : 0;
+        const exp = eff.expiresAt ? number(eff.expiresAt) : 0;
+        expires[i] = exp;
+        if (eff.expiresAt) {
+            if (exp > ts) {
+                if (exp < until) until = exp;
+            } else if (exp > from) {
+                from = exp;
+            }
+        }
+        const st = eff.stats;
+        statsRefs[i] = st;
+        keys[i] = eff.key;
+        ids[i] = eff.id;
+        if (st && typeof st === 'object') {
+            const ks = Object.keys(st);
+            const vs = new Array(ks.length);
+            for (let j = 0; j < ks.length; j++) vs[j] = st[ks[j]];
+            statChecks.push({ obj: st, ks, vs });
+        }
+    }
+    return { cacheable: true, len, from, until, refs, types, toggles, expires, statsRefs, keys, ids, statChecks };
+}
+
+function matchesColdEffectsSnap(snap, effects, ts) {
+    if (ts < snap.from || ts >= snap.until) return false;
+    const len = Array.isArray(effects) ? effects.length : 0;
+    if (len !== snap.len) return false;
+    if (len === 0) return true;
+    const refs = snap.refs;
+    const types = snap.types;
+    const toggles = snap.toggles;
+    const expires = snap.expires;
+    const statsRefs = snap.statsRefs;
+    const keys = snap.keys;
+    const ids = snap.ids;
+    for (let i = 0; i < len; i++) {
+        const eff = effects[i];
+        if (eff !== refs[i]) return false;
+        if (!eff) continue;
+        if (eff.type !== types[i]
+            || (eff.toggle === true ? 1 : 0) !== toggles[i]
+            || (eff.expiresAt ? number(eff.expiresAt) : 0) !== expires[i]
+            || eff.stats !== statsRefs[i]
+            || eff.key !== keys[i]
+            || eff.id !== ids[i]
+            || eff.conditionalStats?.length > 0) {
+            return false;
+        }
+    }
+    const checks = snap.statChecks;
+    for (let i = 0; i < checks.length; i++) {
+        const c = checks[i];
+        const obj = c.obj;
+        const ks = c.ks;
+        const vs = c.vs;
+        let count = 0;
+        for (const k in obj) {
+            if (!HAS_OWN.call(obj, k)) continue;
+            if (count >= ks.length || ks[count] !== k || !Object.is(obj[k], vs[count])) return false;
+            count++;
+        }
+        if (count !== ks.length) return false;
+    }
+    return true;
+}
+
+/**
+ * Evaluates ALL active effects and passives for a cold `profile` at `timestamp`
+ * in ONE coarse-grained Rust pass, returning a `NativeStatSnapshot`.
+ */
+function evalColdProfileStats(profile, timestamp, options = EMPTY_OPTS) {
+    if (!profile || typeof profile !== 'object') return EMPTY_SNAPSHOT;
+    const m = mods();
+    const cat = ensureCatalog(m);
+    const ts = timestamp === undefined ? Date.now() : timestamp;
+    const equipment = profile.equipment || EMPTY_OPTS;
+    const seated = options?.seated === true;
+    const isNight = Boolean(options?.night ?? m.GameTime.isNight(ts));
+    const effects = profile.effects;
+    const cacheSlot = (seated ? 2 : 0) | (isNight ? 1 : 0);
+
+    const bucket = coldSnapCache.get(profile);
+    const cached = bucket ? bucket[cacheSlot] : null;
+    if (cached && cached.epoch === currentCatalogEpoch
+        && matchesColdEffectsSnap(cached.effectsSnap, effects, ts)
+        && matchesColdGearSnap(cached.gearSnap, equipment)
+        && matchesColdSkillsSnap(cached.skillsSnap, profile.skills)) {
+        return cached.snap;
+    }
+
+    const hasShield = number(equipment.shieldPDef) > 0;
+    const useLocal = evalScratchBusy;
+    if (!useLocal) evalScratchBusy = true;
+    try {
+        const gearBuf = useLocal ? new Uint32Array(3) : evalGearBuf;
+        const pIds = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveIdsBuf;
+        const pLevels = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveLevelsBuf;
+        const packed = packColdEffectsAndPassives(
+            m, cat, equipment, effects, profile.skills, ts, seated, isNight,
+            useLocal, pIds, pLevels, false
+        );
+        if (!packed) {
+            throw new RangeError('ColdCombatProfileNative: passive or effect block limits exceeded');
+        }
+        let snap;
+        if (packed.nBlocks === 0 && packed.nPassives === 0) {
+            snap = EMPTY_SNAPSHOT;
+        } else {
+            encodeGear(equipment, gearBuf);
+            const flags = (equipment.weaponKind ? 1 : 0) | (hasShield ? 2 : 0) | (seated ? 4 : 0) | (isNight ? 8 : 0);
+            const result = runActorStatsCall(
+                cat, flags, 1.0, 1.0, gearBuf,
+                packed.nBlocks, packed.blkBuf, packed.hpBuf, packed.dIds, packed.dVals,
+                0, EMPTY_U32, EMPTY_U16, EMPTY_F64,
+                packed.nPassives, pIds, pLevels,
+                useLocal
+            );
+            snap = result.snap;
+        }
+        const effectsSnap = captureColdEffectsSnap(effects, ts);
+        if (effectsSnap.cacheable) {
+            let store = bucket;
+            if (!store) {
+                store = [null, null, null, null];
+                coldSnapCache.set(profile, store);
+            }
+            store[cacheSlot] = {
+                epoch: currentCatalogEpoch,
+                effectsSnap,
+                gearSnap: captureColdGearSnap(equipment),
+                skillsSnap: captureColdSkillsSnap(profile.skills),
+                snap
+            };
+        }
+        return snap;
+    } finally {
+        if (!useLocal) evalScratchBusy = false;
+    }
+}
+
+function posCodeOf(position) {
+    if (position === 'front') return POS_FRONT;
+    if (position === 'side') return POS_SIDE;
+    if (position === 'behind') return POS_BEHIND;
+    return 0;
+}
+
+function conditionWatchMask(condition) {
+    if (!condition) return 0;
+    let mask = 0;
+    if (condition.actorHpPercentAtMost !== undefined) mask |= WATCH_HP;
+    if (condition.moving !== undefined) mask |= WATCH_MOVING;
+    if (condition.walking !== undefined) mask |= WATCH_WALKING;
+    if (condition.seated !== undefined) mask |= WATCH_SEATED;
+    if (condition.night !== undefined) mask |= WATCH_NIGHT;
+    return mask;
+}
+
+/**
+ * Evaluates ALL hot `EffectStats` (effects, conditionalStats, situationalStats,
+ * and passive skills) for a live actor in ONE coarse-grained Rust pass.
+ *
+ * Lazily queries `readGear()` and `readSituation(watchedCondMask)` ONLY for
+ * fields actually referenced by at least one effect or passive guard.
+ */
+function evalHotActorStats(effects, effectCount, skillsetList, passiveList, readGear, readSituation, lazyContexts = null) {
+    const m = mods();
+    const cat = ensureCatalog(m);
+
+    const useLocal = evalScratchBusy;
+    if (!useLocal) evalScratchBusy = true;
+    try {
+        const gearBuf = useLocal ? new Uint32Array(3) : evalGearBuf;
+        const pIds = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveIdsBuf;
+        const pLevels = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveLevelsBuf;
+        let blkBuf = useLocal ? new Uint32Array(32 * BLOCK_U32_STRIDE) : evalEffBlocksBuf;
+        let hpBuf = useLocal ? new Float64Array(32) : evalEffHpBuf;
+        let dIds = useLocal ? new Uint16Array(128) : evalEffDeltaIdsBuf;
+        let dVals = useLocal ? new Float64Array(128) : evalEffDeltaValsBuf;
+        let sitBuf = useLocal ? new Uint32Array(8 * SIT_BLOCK_U32_STRIDE) : evalSitBlocksBuf;
+        let sitDIds = useLocal ? new Uint16Array(32) : evalSitDeltaIdsBuf;
+        let sitDVals = useLocal ? new Float64Array(32) : evalSitDeltaValsBuf;
+
+        const growBlocks = (need) => {
+            const cap = Math.max(need, (blkBuf.length / BLOCK_U32_STRIDE) * 2, 32);
+            const nb = new Uint32Array(cap * BLOCK_U32_STRIDE);
+            const nh = new Float64Array(cap);
+            nb.set(blkBuf);
+            nh.set(hpBuf);
+            if (!useLocal) {
+                evalEffBlocksBuf = nb;
+                evalEffHpBuf = nh;
+            }
+            blkBuf = nb;
+            hpBuf = nh;
+            return { blkBuf: nb, hpBuf: nh };
+        };
+        const growDeltas = (need) => {
+            const cap = Math.max(need, dIds.length * 2, 128);
+            const ni = new Uint16Array(cap);
+            const nv = new Float64Array(cap);
+            ni.set(dIds);
+            nv.set(dVals);
+            dIds = ni;
+            dVals = nv;
+            if (!useLocal) {
+                evalEffDeltaIdsBuf = ni;
+                evalEffDeltaValsBuf = nv;
+            }
+            return { ids: ni, vals: nv };
+        };
+        const growSitBlocks = (need) => {
+            const cap = Math.max(need, (sitBuf.length / SIT_BLOCK_U32_STRIDE) * 2, 8);
+            const nb = new Uint32Array(cap * SIT_BLOCK_U32_STRIDE);
+            nb.set(sitBuf);
+            if (!useLocal) evalSitBlocksBuf = nb;
+            sitBuf = nb;
+        };
+        const growSitDeltas = (need) => {
+            const cap = Math.max(need, sitDIds.length * 2, 32);
+            const ni = new Uint16Array(cap);
+            const nv = new Float64Array(cap);
+            ni.set(sitDIds);
+            nv.set(sitDVals);
+            sitDIds = ni;
+            sitDVals = nv;
+            if (!useLocal) {
+                evalSitDeltaIdsBuf = ni;
+                evalSitDeltaValsBuf = nv;
+            }
+            return { ids: ni, vals: nv };
+        };
+
+        let watchedCondMask = 0;
+        let watchedGearMask = 0;
+        let nPassives = 0;
+        let extraPassives = null;
+
+        // 1. Register / collect passives from both skillset and passiveSkills lists.
+        for (let listIdx = 0; listIdx < 2; listIdx++) {
+            const list = listIdx === 0 ? skillsetList : passiveList;
+            if (!list || !list.length) continue;
+            for (let i = 0; i < list.length; i++) {
+                const skill = list[i];
+                if (skill?.fetchPassive?.() !== true) continue;
+                const inlineSem = skill.fetchSemantic?.();
+                const sidRaw = skill.fetchSelfId?.();
+                const lvRaw = skill.fetchLevel?.();
+                const sid = Number(sidRaw);
+                const lv = Number(lvRaw);
+                const validPair = Number.isInteger(sid) && sid >= 0 && sid <= 0x7FFFFFFF
+                    && Number.isInteger(lv) && lv >= 0 && lv <= 0xFFFF;
+                let semantic = inlineSem;
+                if (!semantic) {
+                    semantic = m.C4SkillRules.resolveCached({
+                        selfId: sidRaw,
+                        name: skill.fetchName?.(),
+                        level: lvRaw
+                    });
+                }
+                if (!semantic || typeof semantic !== 'object') continue;
+
+                // Fast O(1) hit for any previously registered canonical semantic object (including SkillModel).
+                const cachedCanon = registeredCanonicalSemantics.get(semantic);
+                if (cachedCanon !== undefined) {
+                    watchedCondMask |= cachedCanon.watchedCondMask;
+                    watchedGearMask |= cachedCanon.watchedGearMask;
+                    if (cachedCanon.status === PASSIVE_EMPTY) continue;
+                    if (cachedCanon.status === true) {
+                        if (nPassives >= MAX_PASSIVES_PER_CALL) {
+                            throw new RangeError('ColdCombatProfileNative: passive count exceeds limit');
+                        }
+                        pIds[nPassives] = cachedCanon.handle;
+                        pLevels[nPassives] = cachedCanon.level;
+                        nPassives++;
+                        continue;
+                    }
+                } else {
+                    let registered = null;
+                    if (validPair) {
+                        const canonical = m.C4SkillRules.resolveCached({ selfId: sid, level: lv });
+                        if (semantic === canonical) {
+                            const entry = ensurePassiveRegistered(m, cat, sid, lv);
+                            registeredCanonicalSemantics.set(semantic, {
+                                status: entry.status,
+                                handle: sid,
+                                level: lv,
+                                watchedCondMask: entry.watchedCondMask,
+                                watchedGearMask: entry.watchedGearMask
+                            });
+                            watchedCondMask |= entry.watchedCondMask;
+                            watchedGearMask |= entry.watchedGearMask;
+                            if (entry.status === PASSIVE_EMPTY) continue;
+                            if (entry.status === true) {
+                                if (nPassives >= MAX_PASSIVES_PER_CALL) {
+                                    throw new RangeError('ColdCombatProfileNative: passive count exceeds limit');
+                                }
+                                pIds[nPassives] = sid;
+                                pLevels[nPassives] = lv;
+                                nPassives++;
+                                continue;
+                            }
+                            registered = PASSIVE_UNSUPPORTED;
+                        }
+                    }
+                    if (registered === null) {
+                        // Canonical C4SkillRules semantic (SkillModel or resolveCached with name/power/distance).
+                        const isCanonical = !inlineSem
+                            || (skill.model && semantic === m.C4SkillRules.resolveCached(skill.model))
+                            || semantic === m.C4SkillRules.resolveCached({
+                                selfId: sidRaw,
+                                name: skill.fetchName?.(),
+                                level: lvRaw
+                            });
+                        if (isCanonical) {
+                            const entry = ensureCanonicalSemanticRegistered(cat, semantic);
+                            watchedCondMask |= entry.watchedCondMask;
+                            watchedGearMask |= entry.watchedGearMask;
+                            if (entry.status === PASSIVE_EMPTY) continue;
+                            if (entry.status === true) {
+                                if (nPassives >= MAX_PASSIVES_PER_CALL) {
+                                    throw new RangeError('ColdCombatProfileNative: passive count exceeds limit');
+                                }
+                                pIds[nPassives] = entry.handle;
+                                pLevels[nPassives] = 0;
+                                nPassives++;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                // Custom inline semantic (e.g. test mock) or >32 gear kinds: evaluate via SkillRequirements
+                // and pack into ad-hoc blocks; record exact watched masks without eagerly reading unused fields.
+                watchedCondMask |= conditionWatchMask(semantic.condition);
+                if (semantic.requires) watchedGearMask |= 127;
+                if (Array.isArray(semantic.conditionalStats)) {
+                    for (let c = 0; c < semantic.conditionalStats.length; c++) {
+                        watchedCondMask |= conditionWatchMask(semantic.conditionalStats[c]?.condition);
+                        if (semantic.conditionalStats[c]?.requires) watchedGearMask |= 127;
+                    }
+                }
+                if (!extraPassives) extraPassives = [];
+                extraPassives.push(semantic);
+            }
+        }
+
+        // 2. Pack hot effects in EXACT `EffectStats.js` order:
+        //    Pass 2a: base `effect.stats` for every effect (unconditional).
+        //    Pass 2b: `effect.conditionalStats` for every effect (guarded).
+        //    Pass 2c: `effect.situationalStats` for every effect (position + requires).
+        let nBlocks = 0;
+        let dCount = 0;
+        let nSitBlocks = 0;
+        let sitDCount = 0;
+        let extraCondBlocks = null;
+        let extraSitBlocks = null;
+        const tmpGuard = useLocal ? new Uint32Array(GUARD_U32_STRIDE) : evalTmpGuardBuf;
+        const tmpHp = useLocal ? new Float64Array(1) : evalTmpHpBuf;
+
+        for (let i = 0; i < effectCount; i++) {
+            const effect = effects[i];
+            if (!effect || !effect.stats) continue;
+            const start = dCount;
+            const r = appendStatsDeltas(effect.stats, dIds, dVals, dCount, growDeltas, false);
+            if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+            dCount = r.count;
+            dIds = r.ids;
+            dVals = r.vals;
+            if (dCount > start) {
+                const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                if (pushed === -1) throw new RangeError('ColdCombatProfileNative: effect block limit exceeded');
+                nBlocks = pushed.nBlocks;
+                blkBuf = pushed.blkBuf;
+                hpBuf = pushed.hpBuf;
+            }
+        }
+
+        for (let i = 0; i < effectCount; i++) {
+            const effect = effects[i];
+            const cList = effect?.conditionalStats;
+            if (!cList || !cList.length) continue;
+            for (let b = 0; b < cList.length; b++) {
+                const entry = cList[b];
+                if (!entry) continue;
+                if (encodeGuardInto(tmpGuard, 0, tmpHp, 0, entry.requires, entry.condition)) {
+                    watchedCondMask |= guardWatchedCond(tmpGuard[0]);
+                    watchedGearMask |= tmpGuard[1];
+                    if (!entry.stats) continue;
+                    const start = dCount;
+                    const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, growDeltas, false);
+                    if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+                    dCount = r.count;
+                    dIds = r.ids;
+                    dVals = r.vals;
+                    if (dCount > start) {
+                        const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, tmpGuard, tmpHp[0], start, dCount);
+                        if (pushed === -1) throw new RangeError('ColdCombatProfileNative: effect block limit exceeded');
+                        nBlocks = pushed.nBlocks;
+                        blkBuf = pushed.blkBuf;
+                        hpBuf = pushed.hpBuf;
+                    }
+                } else {
+                    if (entry.condition) watchedCondMask |= conditionWatchMask(entry.condition);
+                    if (entry.requires) watchedGearMask |= 127;
+                    if (entry.stats) {
+                        if (!extraCondBlocks) extraCondBlocks = [];
+                        extraCondBlocks.push(entry);
+                    }
+                }
+            }
+        }
+
+        for (let i = 0; i < effectCount; i++) {
+            const effect = effects[i];
+            const sList = effect?.situationalStats;
+            if (!sList || !sList.length) continue;
+            for (let b = 0; b < sList.length; b++) {
+                const entry = sList[b];
+                if (!entry) continue;
+                const posCode = posCodeOf(entry.position);
+                if (posCode === 0) continue;
+                if (encodeGuardInto(tmpGuard, 0, tmpHp, 0, entry.requires, null)) {
+                    watchedGearMask |= tmpGuard[1];
+                    if (!entry.stats) continue;
+                    const start = sitDCount;
+                    const r = appendStatsDeltas(entry.stats, sitDIds, sitDVals, sitDCount, growSitDeltas, false);
+                    if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+                    sitDCount = r.count;
+                    sitDIds = r.ids;
+                    sitDVals = r.vals;
+                    if (sitDCount > start) {
+                        for (let pos = start; pos < sitDCount; pos += MAX_DELTAS_PER_BLOCK) {
+                            if (nSitBlocks >= MAX_SITUATIONAL_BLOCKS_PER_CALL) {
+                                throw new RangeError('ColdCombatProfileNative: situational block limit exceeded');
+                            }
+                            if ((nSitBlocks + 1) * SIT_BLOCK_U32_STRIDE > sitBuf.length) growSitBlocks(nSitBlocks + 1);
+                            const off = nSitBlocks * SIT_BLOCK_U32_STRIDE;
+                            sitBuf[off] = posCode;
+                            sitBuf.set(tmpGuard, off + 1);
+                            sitBuf[off + 9] = pos;
+                            sitBuf[off + 10] = Math.min(MAX_DELTAS_PER_BLOCK, sitDCount - pos);
+                            nSitBlocks++;
+                        }
+                    }
+                } else {
+                    if (entry.requires) watchedGearMask |= 127;
+                    if (entry.stats) {
+                        if (!extraSitBlocks) extraSitBlocks = [];
+                        extraSitBlocks.push({ posCode, entry });
+                    }
+                }
+            }
+        }
+
+        // 3. Read ONLY the gear & situation fields required by watchedGearMask / watchedCondMask!
+        let gearState = null;
+        let sitState = null;
+        if (watchedGearMask !== 0) {
+            gearState = readGear();
+            encodeGear(gearState, gearBuf);
+        } else {
+            gearBuf[0] = 0;
+            gearBuf[1] = 0;
+            gearBuf[2] = 0;
+        }
+        if (watchedCondMask !== 0) {
+            sitState = readSituation(watchedCondMask);
+        }
+
+        // Resolve any unsupported/custom-inline blocks before invoking Rust.
+        if (extraCondBlocks || extraSitBlocks || extraPassives) {
+            const gObj = lazyContexts ? lazyContexts.gear() : (gearState || readGear());
+            const sObj = lazyContexts ? lazyContexts.situation() : (sitState || readSituation(watchedCondMask));
+            if (extraCondBlocks) {
+                for (let i = 0; i < extraCondBlocks.length; i++) {
+                    const entry = extraCondBlocks[i];
+                    if (!m.SkillRequirements.conditionMet(entry.condition, sObj)
+                        || !m.SkillRequirements.requirementsMet(entry.requires, gObj)) continue;
+                    const start = dCount;
+                    const r = appendStatsDeltas(entry.stats, dIds, dVals, dCount, growDeltas, false);
+                    if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+                    dCount = r.count;
+                    dIds = r.ids;
+                    dVals = r.vals;
+                    if (dCount > start) {
+                        const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                        if (pushed === -1) throw new RangeError('ColdCombatProfileNative: effect block limit exceeded');
+                        nBlocks = pushed.nBlocks;
+                        blkBuf = pushed.blkBuf;
+                        hpBuf = pushed.hpBuf;
+                    }
+                }
+            }
+            if (extraSitBlocks) {
+                for (let i = 0; i < extraSitBlocks.length; i++) {
+                    const { posCode, entry } = extraSitBlocks[i];
+                    if (!m.SkillRequirements.requirementsMet(entry.requires, gObj)) continue;
+                    const start = sitDCount;
+                    const r = appendStatsDeltas(entry.stats, sitDIds, sitDVals, sitDCount, growSitDeltas, false);
+                    if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+                    sitDCount = r.count;
+                    sitDIds = r.ids;
+                    sitDVals = r.vals;
+                    if (sitDCount > start) {
+                        for (let pos = start; pos < sitDCount; pos += MAX_DELTAS_PER_BLOCK) {
+                            if (nSitBlocks >= MAX_SITUATIONAL_BLOCKS_PER_CALL) {
+                                throw new RangeError('ColdCombatProfileNative: situational block limit exceeded');
+                            }
+                            if ((nSitBlocks + 1) * SIT_BLOCK_U32_STRIDE > sitBuf.length) growSitBlocks(nSitBlocks + 1);
+                            const off = nSitBlocks * SIT_BLOCK_U32_STRIDE;
+                            sitBuf[off] = posCode;
+                            sitBuf.fill(0, off + 1, off + 1 + GUARD_U32_STRIDE);
+                            sitBuf[off + 9] = pos;
+                            sitBuf[off + 10] = Math.min(MAX_DELTAS_PER_BLOCK, sitDCount - pos);
+                            nSitBlocks++;
+                        }
+                    }
+                }
+            }
+            if (extraPassives) {
+                for (let i = 0; i < extraPassives.length; i++) {
+                    const statList = m.SkillRequirements.passiveStats(extraPassives[i], gObj, sObj);
+                    for (let j = 0; j < statList.length; j++) {
+                        const start = dCount;
+                        const r = appendStatsDeltas(statList[j], dIds, dVals, dCount, growDeltas, false);
+                        if (r.overflow) throw new RangeError('ColdCombatProfileNative: dynamic stat limit exceeded');
+                        dCount = r.count;
+                        dIds = r.ids;
+                        dVals = r.vals;
+                        if (dCount > start) {
+                            const pushed = pushChunkedBlocks(blkBuf, hpBuf, nBlocks, growBlocks, null, 0, start, dCount);
+                            if (pushed === -1) throw new RangeError('ColdCombatProfileNative: effect block limit exceeded');
+                            nBlocks = pushed.nBlocks;
+                            blkBuf = pushed.blkBuf;
+                            hpBuf = pushed.hpBuf;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (nBlocks === 0 && nSitBlocks === 0 && nPassives === 0) {
+            return {
+                snap: EMPTY_SNAPSHOT,
+                watchedCondMask,
+                watchedGearMask,
+                gearState,
+                sitState
+            };
+        }
+
+        const hasShield = gearState ? Boolean(gearState.shield) : false;
+        const seated = sitState ? Boolean(sitState.seated) : false;
+        const isNight = sitState ? Boolean(sitState.night) : false;
+        const moving = sitState ? Boolean(sitState.moving) : false;
+        const walking = sitState ? Boolean(sitState.walking) : false;
+        const hp = sitState ? Number(sitState.hp) : 0;
+        const maxHp = sitState ? Number(sitState.maxHp) : 0;
+
+        const flags = (hasShield ? 2 : 0)
+            | (seated ? 4 : 0)
+            | (isNight ? 8 : 0)
+            | (moving ? 16 : 0)
+            | (walking ? 32 : 0);
+
+        const result = runActorStatsCall(
+            cat, flags, hp, maxHp, gearBuf,
+            nBlocks, blkBuf, hpBuf, dIds, dVals,
+            nSitBlocks, sitBuf, sitDIds, sitDVals,
+            nPassives, pIds, pLevels,
+            useLocal
+        );
+
+        return {
+            snap: result.snap,
+            watchedCondMask: watchedCondMask | result.watchedCondMask,
+            watchedGearMask: watchedGearMask | result.watchedGearMask,
+            gearState,
+            sitState
+        };
+    } finally {
+        if (!useLocal) evalScratchBusy = false;
+    }
 }
 
 /**
@@ -699,9 +1761,9 @@ function evalProfileCombatStats(profile, timestamp, out24, options = EMPTY_OPTS)
         const gearBuf = useLocal ? new Uint32Array(3) : evalGearBuf;
         const pIds = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveIdsBuf;
         const pLevels = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveLevelsBuf;
-        const packed = packEffectsAndPassives(
+        const packed = packColdEffectsAndPassives(
             m, cat, equipment, profile.effects, profile.skills, ts, seated, isNight,
-            useLocal, pIds, pLevels
+            useLocal, pIds, pLevels, true
         );
         if (!packed) {
             throw new RangeError('ColdCombatProfileNative: passive or effect block limits exceeded');
@@ -709,7 +1771,7 @@ function evalProfileCombatStats(profile, timestamp, out24, options = EMPTY_OPTS)
         encodeGear(equipment, gearBuf);
         const flags = (equipment.weaponKind ? 1 : 0) | (hasShield ? 2 : 0) | (seated ? 4 : 0) | (isNight ? 8 : 0);
         cat.evalCombatStats(
-            flags, gearBuf, packed.nBlocks, packed.blkBuf, packed.dIds, packed.dVals,
+            flags, gearBuf, packed.nBlocks, packed.blkBuf, packed.hpBuf, packed.dIds, packed.dVals,
             packed.nPassives, pIds, pLevels, out24
         );
         return true;
@@ -748,9 +1810,9 @@ function evalNumbersPass(kitPart, effects, timestamp, sourceOptions, withTerms) 
         const pIds = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveIdsBuf;
         const pLevels = useLocal ? new Uint32Array(MAX_PASSIVES_PER_CALL) : evalPassiveLevelsBuf;
 
-        const packed = packEffectsAndPassives(
+        const packed = packColdEffectsAndPassives(
             m, cat, equipment, effects, kitPart.skills, ts, seated, isNight,
-            useLocal, pIds, pLevels
+            useLocal, pIds, pLevels, true
         );
         if (!packed) {
             throw new RangeError('ColdCombatProfileNative: passive or effect block limits exceeded');
@@ -778,7 +1840,7 @@ function evalNumbersPass(kitPart, effects, timestamp, sourceOptions, withTerms) 
         const flags = (hasWeapon ? 1 : 0) | (hasShield ? 2 : 0) | (seated ? 4 : 0) | (isNight ? 8 : 0);
         cat.evalNumbersPass(
             rustClassId, level, flags, gearBuf, baseBuf, rawBuf,
-            packed.nBlocks, packed.blkBuf, packed.dIds, packed.dVals,
+            packed.nBlocks, packed.blkBuf, packed.hpBuf, packed.dIds, packed.dVals,
             packed.nPassives, pIds, pLevels, outBuf
         );
 
@@ -878,8 +1940,23 @@ function numbersPass(kitPart, effects, timestamp, sourceOptions) {
 module.exports = {
     loadNativeAddon,
     resetCatalogState,
+    catalogEpoch,
+    internStatId,
+    lookupStatId,
+    isNativeStatSnapshot,
     evalProfileCombatStats,
+    evalColdProfileStats,
+    evalHotActorStats,
     profileNumbers,
     numbersPass,
-    COMBAT_STATS_LEN
+    EMPTY_SNAPSHOT,
+    COMBAT_STATS_LEN,
+    WATCH_SEATED,
+    WATCH_NIGHT,
+    WATCH_MOVING,
+    WATCH_WALKING,
+    WATCH_HP,
+    POS_FRONT,
+    POS_SIDE,
+    POS_BEHIND
 };
