@@ -1,10 +1,9 @@
 //! Thin, `worker_threads`-safe Node-API bindings for
-//! `l2_cold_resolver_core::hot_raid_lifecycle` (`OpportunisticRaidDirector` and
-//! `HotPartyLifecycle`).
+//! `l2_cold_resolver_core::hot_raid_lifecycle` (`OpportunisticRaidDirector`).
 
 use l2_cold_resolver_core::hot_raid_lifecycle::{
-    self, ArmFailureEntry, BossChoiceItem, MinionSnap, PartyMemberReadyIn, RaidDirectorState,
-    RepairMemberIn, RepairRankItem, to_id_i64,
+    self, ArmFailureEntry, BossChoiceItem, MinionSnap, RaidDirectorState, RepairMemberIn,
+    RepairRankItem, to_id_i64,
 };
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
@@ -39,12 +38,6 @@ pub struct JsFinishSearchStepOut {
     pub trace_reason: String,
     pub needs_arm_failure: bool,
     pub pending_rosters: u32,
-}
-
-#[napi(object)]
-pub struct JsCpuBudgetState {
-    pub available_ms: f64,
-    pub debt_ms: f64,
 }
 
 #[napi(object)]
@@ -146,20 +139,6 @@ pub struct JsRepairRankItem {
 pub struct JsForecastOutcomeOut {
     pub queue_cursor: u32,
     pub swap_index: Option<u32>,
-}
-
-#[napi(object)]
-pub struct JsPartyMemberReadyIn {
-    pub id: f64,
-    pub phase: String,
-    pub has_account: bool,
-    pub activity: String,
-    pub wait_combat: bool,
-    pub wait_until: f64,
-    pub travel: bool,
-    pub supply_errand: bool,
-    pub warehouse_workflow: bool,
-    pub hp: f64,
 }
 
 #[napi]
@@ -465,15 +444,6 @@ impl ColdResHrRaidDirector {
     }
 
     #[napi]
-    pub fn refill_forecast_budget(&mut self, timestamp: f64) -> JsCpuBudgetState {
-        let out = self.inner.refill_forecast_budget(timestamp);
-        JsCpuBudgetState {
-            available_ms: out.available_ms,
-            debt_ms: out.debt_ms,
-        }
-    }
-
-    #[napi]
     pub fn consume_forecast_budget(
         &mut self,
         work_ms: f64,
@@ -540,6 +510,26 @@ impl ColdResHrRaidDirector {
             next_forecast_at: out.next_forecast_at,
             reason: out.reason,
         }
+    }
+
+    #[napi]
+    pub fn forecast_admission(
+        &mut self,
+        timestamp: f64,
+        can_work: bool,
+        pressure_ready: bool,
+        lag_ms: f64,
+        utilization: f64,
+        no_pending_goals: bool,
+    ) -> bool {
+        self.inner.forecast_admission(
+            timestamp,
+            can_work,
+            pressure_ready,
+            lag_ms,
+            utilization,
+            no_pending_goals,
+        )
     }
 
     #[napi]
@@ -621,8 +611,18 @@ impl ColdResHrRaidDirector {
     }
 
     #[napi]
-    pub fn delete_encounter(&mut self, party_id: String) {
-        self.inner.encounters.remove(&party_id);
+    pub fn delete_encounter(&mut self, party_id: String) -> bool {
+        self.inner.encounters.remove(&party_id).is_some()
+    }
+
+    #[napi]
+    pub fn has_encounter(&self, party_id: String) -> bool {
+        self.inner.encounters.contains_key(&party_id)
+    }
+
+    #[napi(getter)]
+    pub fn encounter_count(&self) -> u32 {
+        self.inner.encounters.len() as u32
     }
 
     #[napi]
@@ -683,36 +683,6 @@ impl ColdResHrRaidDirector {
     pub fn clear_placement_failure(&mut self, party_id: String) {
         self.inner.clear_placement_failure(&party_id);
     }
-}
-
-#[napi]
-pub fn cold_res_hr_room_available(
-    spot_avg_level: f64,
-    catalog_avg_levels: Float64Array,
-    catalog_template_ids: Float64Array,
-    alive_ids: Float64Array,
-    claimed_ids: Float64Array,
-    alive_fraction: f64,
-) -> Result<bool> {
-    if catalog_avg_levels.len() != catalog_template_ids.len() {
-        return Err(Error::from_reason(
-            "cold_res_hr_room_available catalog array length mismatch",
-        ));
-    }
-    let tpl_ids: Vec<i64> = catalog_template_ids
-        .iter()
-        .map(|&v| to_id_i64(v))
-        .collect();
-    let alive: Vec<i64> = alive_ids.iter().map(|&v| to_id_i64(v)).collect();
-    let claimed: Vec<i64> = claimed_ids.iter().map(|&v| to_id_i64(v)).collect();
-    Ok(hot_raid_lifecycle::room_available(
-        spot_avg_level,
-        &catalog_avg_levels,
-        &tpl_ids,
-        &alive,
-        &claimed,
-        alive_fraction,
-    ))
 }
 
 #[napi]
@@ -794,28 +764,4 @@ pub fn cold_res_hr_classify_forecast_outcome(
         queue_cursor: queue_cursor as u32,
         swap_index: swap_index.map(|i| i as u32),
     }
-}
-
-#[napi]
-pub fn cold_res_hr_first_unready_party_member(
-    members: Vec<JsPartyMemberReadyIn>,
-    timestamp: f64,
-    can_continue: bool,
-) -> Option<String> {
-    let converted: Vec<PartyMemberReadyIn> = members
-        .into_iter()
-        .map(|m| PartyMemberReadyIn {
-            id: to_id_i64(m.id),
-            phase: m.phase,
-            has_account: m.has_account,
-            activity: m.activity,
-            wait_combat: m.wait_combat,
-            wait_until: m.wait_until,
-            travel: m.travel,
-            supply_errand: m.supply_errand,
-            warehouse_workflow: m.warehouse_workflow,
-            hp: m.hp,
-        })
-        .collect();
-    hot_raid_lifecycle::first_unready_party_member(&converted, timestamp, can_continue)
 }

@@ -1,10 +1,9 @@
 //! Thin, `worker_threads`-safe Node-API bindings for `l2_cold_resolver_core::cold_sim_kernel`.
 
 use l2_cold_resolver_core::cold_sim_kernel::{
-    self, CommandCompletionIn, CommitAckIn, ComputeDueAtIn, DueHeapCore, DuePartyIn,
-    DuePartyMemberIn, FlushPackItemIn, KernelEngineCore, PartyCandidateIn, PartyMemberSlotIn,
-    PartyTransitionIn, PartyTravelPhaseIn, PriorityForResultIn, SnapshotDueEntryIn,
-    StalledEntryIn,
+    self, CommandCompletionIn, ComputeDueAtIn, DueHeapCore, DuePartyIn, DuePartyMemberIn,
+    FlushPackItemIn, KernelEngineCore, PartyCandidateIn, PartyMemberSlotIn, PartyTransitionIn,
+    PartyTravelPhaseIn, SnapshotDueEntryIn, StalledEntryIn,
 };
 use napi_derive::napi;
 
@@ -202,45 +201,6 @@ pub struct JsFlushBatchPlanOut {
     pub fast_admitted_indices: Vec<u32>,
     pub fast_proposal_bytes: Vec<f64>,
     pub fast_item_bytes: f64,
-}
-
-#[napi(object)]
-pub struct JsCommitAckIn {
-    pub character_id: f64,
-    pub ok: bool,
-    pub has_committed: bool,
-    pub started_at: f64,
-    pub late_from: f64,
-    pub raw_event_wait_ms: f64,
-    pub party_id: String,
-    pub review_steps: Vec<String>,
-    pub has_economy_plan: bool,
-    pub has_buff_offer: bool,
-    pub is_stale_refusal: bool,
-    pub checkpoint_ok: bool,
-    pub already_commanding: bool,
-}
-
-#[napi(object)]
-pub struct JsCommitAckAction {
-    pub idx: u32,
-    pub mode: String,
-    pub forget_sent_plan: bool,
-    pub start_review: bool,
-    pub review_plan: bool,
-    pub review_buff: bool,
-    pub review_training: bool,
-    pub refuse_checkpoint: bool,
-    pub reviews_skipped: bool,
-}
-
-#[napi(object)]
-pub struct JsCommitAckBatchOut {
-    pub actions: Vec<JsCommitAckAction>,
-    pub stale_delta: u32,
-    pub steps_refused_delta: u32,
-    pub ack_unbuilt_delta: u32,
-    pub reviews_skipped_delta: u32,
 }
 
 #[napi(object)]
@@ -457,6 +417,7 @@ impl ColdResSkEngine {
     }
 
     #[napi]
+    #[allow(clippy::too_many_arguments)]
     pub fn decide_flush_due(
         &self,
         now: f64,
@@ -465,6 +426,9 @@ impl ColdResSkEngine {
         in_flight_count: u32,
         commanding_count: u32,
         party_capacity_blocked: bool,
+        max_batch: f64,
+        flush_target_ms: f64,
+        flush_hard_ms: f64,
     ) -> JsFlushDueDecision {
         let out = self.inner.decide_flush_due(
             now,
@@ -473,6 +437,9 @@ impl ColdResSkEngine {
             in_flight_count,
             commanding_count,
             party_capacity_blocked,
+            max_batch,
+            flush_target_ms,
+            flush_hard_ms,
         );
         JsFlushDueDecision {
             should_flush: out.should_flush,
@@ -491,6 +458,7 @@ impl ColdResSkEngine {
         limit: u32,
         filter_priority_rank: i32,
         force: bool,
+        flush_hard_ms: f64,
         max_expedition_members: u32,
         protocol_max_batch: u32,
         empty_payload_bytes: f64,
@@ -515,6 +483,7 @@ impl ColdResSkEngine {
             limit,
             filter_priority_rank,
             force,
+            flush_hard_ms,
             max_expedition_members,
             protocol_max_batch,
             empty_payload_bytes,
@@ -538,55 +507,26 @@ impl ColdResSkEngine {
     }
 
     #[napi]
-    pub fn process_commit_acks(
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_commit_ack(
         &mut self,
-        acks: Vec<JsCommitAckIn>,
+        character_id: f64,
         now: f64,
-        occupied_slots: u32,
-        dev_diag: bool,
-    ) -> JsCommitAckBatchOut {
-        let core_acks: Vec<CommitAckIn> = acks
-            .into_iter()
-            .map(|ack| CommitAckIn {
-                character_id: ack.character_id,
-                ok: ack.ok,
-                has_committed: ack.has_committed,
-                started_at: ack.started_at,
-                late_from: ack.late_from,
-                raw_event_wait_ms: ack.raw_event_wait_ms,
-                party_id: ack.party_id,
-                review_steps: ack.review_steps,
-                has_economy_plan: ack.has_economy_plan,
-                has_buff_offer: ack.has_buff_offer,
-                is_stale_refusal: ack.is_stale_refusal,
-                checkpoint_ok: ack.checkpoint_ok,
-                already_commanding: ack.already_commanding,
-            })
-            .collect();
-        let out = self
-            .inner
-            .process_commit_acks(&core_acks, now, occupied_slots, dev_diag);
-        JsCommitAckBatchOut {
-            actions: out
-                .actions
-                .into_iter()
-                .map(|a| JsCommitAckAction {
-                    idx: a.idx,
-                    mode: a.mode,
-                    forget_sent_plan: a.forget_sent_plan,
-                    start_review: a.start_review,
-                    review_plan: a.review_plan,
-                    review_buff: a.review_buff,
-                    review_training: a.review_training,
-                    refuse_checkpoint: a.refuse_checkpoint,
-                    reviews_skipped: a.reviews_skipped,
-                })
-                .collect(),
-            stale_delta: out.stale_delta,
-            steps_refused_delta: out.steps_refused_delta,
-            ack_unbuilt_delta: out.ack_unbuilt_delta,
-            reviews_skipped_delta: out.reviews_skipped_delta,
-        }
+        started_at: f64,
+        late_from: f64,
+        raw_event_wait_ms: f64,
+        party_id: String,
+        measure_lead: bool,
+    ) {
+        self.inner.record_commit_ack(
+            character_id,
+            now,
+            started_at,
+            late_from,
+            raw_event_wait_ms,
+            &party_id,
+            measure_lead,
+        );
     }
 }
 
@@ -624,6 +564,7 @@ pub struct JsComputeDueAtIn {
     pub rest_until: f64,
     pub timestamp: f64,
     pub party_min_size: f64,
+    pub check_party_meetings: Option<bool>,
     pub leader_party: Option<JsDuePartyIn>,
 }
 
@@ -657,6 +598,7 @@ pub fn cold_res_sk_compute_due_at(input: JsComputeDueAtIn) -> f64 {
         rest_until: input.rest_until,
         timestamp: input.timestamp,
         party_min_size: input.party_min_size,
+        check_party_meetings: input.check_party_meetings.unwrap_or(false),
         leader_party,
     })
 }
@@ -824,27 +766,6 @@ pub fn cold_res_sk_eval_party_travel_phase(input: JsPartyTravelPhaseIn) -> JsPar
         action: out.action,
         arrival_at: out.arrival_at,
     }
-}
-
-#[napi(object)]
-pub struct JsPriorityForResultIn {
-    pub state_activity: String,
-    pub patch_activity: Option<String>,
-    pub event_types: Vec<String>,
-    pub trade_meeting: bool,
-    pub non_adena_nonzero_item: bool,
-}
-
-#[napi]
-pub fn cold_res_sk_priority_for_result(input: JsPriorityForResultIn) -> String {
-    cold_sim_kernel::priority_for_result(&PriorityForResultIn {
-        state_activity: input.state_activity,
-        patch_activity: input.patch_activity,
-        event_types: input.event_types,
-        trade_meeting: input.trade_meeting,
-        non_adena_nonzero_item: input.non_adena_nonzero_item,
-    })
-    .to_string()
 }
 
 #[napi(object)]

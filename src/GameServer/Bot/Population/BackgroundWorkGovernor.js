@@ -21,7 +21,7 @@ function config() {
         playerBudgetMs: num(Config.backgroundGovernorPlayerBudgetMs, Number.NaN),
         idleBudgetMs: num(Config.backgroundGovernorIdleBudgetMs, Number.NaN),
         playerSiege: Boolean(Metrics.schedulerState?.playerSiege),
-        lagAbortMs: num(Config.backgroundGovernorLagAbortMs, Config.schedulerLagAbortMs || 120),
+        lagAbortMs: num(Config.backgroundGovernorLagAbortMs, num(Config.schedulerLagAbortMs, 120)),
         playerDbQueueMax: num(Config.backgroundGovernorPlayerDbQueueMax, Number.NaN),
         idleDbQueueMax: num(Config.backgroundGovernorIdleDbQueueMax, Number.NaN),
         developerDiagnostics: Boolean(Config.developerDiagnostics)

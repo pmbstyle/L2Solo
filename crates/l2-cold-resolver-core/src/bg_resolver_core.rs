@@ -16,7 +16,7 @@ pub const BUFF_LIMIT: i32 = 20;
 pub const DEBUFF_RESERVED_SLOTS: i32 = 10;
 pub const BUFF_RECAST_SHARE: f64 = 0.25;
 pub const BUFF_RECAST_MAX_MS: f64 = 120_000.0;
-pub const SPOT_CELL_SIZE_SQ: f64 = 9_000_000.0; // 3000 * 3000 fallback if spawnArea unset
+pub const SPOT_CELL_SIZE_SQ: f64 = 36_000_000.0; // 6000 * 6000 fallback if spawnArea unset
 
 #[inline]
 fn num_or(v: f64, fallback: f64) -> f64 {
@@ -391,26 +391,6 @@ pub fn solo_pre_gate(input: &SoloPreGateInput) -> Option<SoloPreGateOutput> {
         });
     }
 
-    if act == "traveling" {
-        return Some(SoloPreGateOutput {
-            action: "travel".to_string(),
-            patch_activity: None,
-            clear_travel: false,
-            clear_supply_errand: false,
-            last_reason: None,
-            use_spot_on_recovery: false,
-            region_out: None,
-            event_type: None,
-            event_summary: None,
-            event_weight: None,
-            event_wait: None,
-            next_resolve_at: 0.0,
-            debug_reason: None,
-            debug_activity: None,
-            include_fights_wins: false,
-        });
-    }
-
     if let Some(expires_at) = input.raid_supply_expires_at {
         if act != "dead" && input.hp > 0.0 {
             let shopping = act == "shopping" || act == "merchant";
@@ -705,7 +685,7 @@ pub fn solo_round_finalize(input: &SoloRoundFinalizeInput) -> SoloRoundFinalizeO
     };
     let next_resolve_at = if input.died {
         input.done_at
-    } else if let Some(ru) = input.rest_until {
+    } else if let Some(ru) = input.rest_until.filter(|v| v.is_finite() && *v > 0.0) {
         ru
     } else {
         input.done_at + 30_000.0 + js_round(input.rng_roll * 90_000.0)
@@ -954,7 +934,7 @@ fn buff_held(effects: &[EffectSnapshot], skill: &BuffSkillInput, timestamp: f64)
     let long_left = |e: &EffectSnapshot| -> bool {
         match e.expires_at {
             None => true,
-            Some(exp) if !exp.is_finite() || exp == 0.0 => true,
+            Some(exp) if exp.is_nan() || exp == 0.0 => true,
             Some(exp) => exp - timestamp > threshold,
         }
     };
@@ -1204,7 +1184,7 @@ where
             .iter()
             .filter(|e| match e.expires_at {
                 None => true,
-                Some(exp) if !exp.is_finite() || exp == 0.0 => true,
+                Some(exp) if exp.is_nan() || exp == 0.0 => true,
                 Some(exp) => exp > timestamp,
             })
             .collect();
@@ -1286,7 +1266,7 @@ where
                 beneficiaries,
                 priority: buff_priority(&w.group),
                 efficiency,
-                stack_order: w.skill.stack_order.unwrap_or(0.0),
+                stack_order: num_or(w.skill.stack_order.unwrap_or(0.0), 0.0),
                 level: pos_or(w.skill.level, 1.0),
                 mp: nonneg(w.skill.mp),
                 provider_id: actors[p_idx].id,
@@ -1374,7 +1354,7 @@ pub fn replace_cold_buff(
         .enumerate()
         .filter(|(_, e)| match e.expires_at {
             None => true,
-            Some(exp) if !exp.is_finite() || exp == 0.0 => true,
+            Some(exp) if exp.is_nan() || exp == 0.0 => true,
             Some(exp) => exp > at,
         })
         .map(|(i, _)| i)
@@ -1527,7 +1507,7 @@ fn active_music_effect_for_skill(
             && !e.toggle
             && match e.expires_at {
                 None => true,
-                Some(exp) if !exp.is_finite() || exp == 0.0 => true,
+                Some(exp) if exp.is_nan() || exp == 0.0 => true,
                 Some(exp) => exp > timestamp,
             }
             && (e.id == skill_id || (!effect_name.is_empty() && e.key == effect_name))
@@ -1614,7 +1594,7 @@ pub fn choose_music(input: &ChooseMusicInput) -> Option<ChooseMusicOutput> {
 
     for idx in order {
         let sk = &input.skills[idx];
-        if sk.cost > input.provider_mp {
+        if !(sk.cost <= input.provider_mp) {
             continue;
         }
         if input.solo {
@@ -2031,20 +2011,211 @@ mod tests {
         let picked = res.expect("should pick dance_of_warrior");
         assert_eq!(picked.skill_idx, 0);
 
-        let none_on_nan = choose_music(&ChooseMusicInput {
-            provider_mp: f64::NAN,
+        let music_skill = MusicSkillInput {
+            self_id: 271,
+            cost: 60.0,
+            duration_ms: 120_000.0,
+            radius: 1000.0,
+            effect: "dance_of_warrior".to_string(),
+            p_atk_mul: 1.12,
+            p_atk_spd_mul: 1.0,
+            p_crit_rate_mul: 1.0,
+            p_crit_damage_mul: 1.0,
+        };
+        let music_target = MusicTargetInput {
+            hp: 500.0,
+            loc_x: Some(100.0),
+            loc_y: Some(100.0),
+            is_caster: false,
+            is_mage: false,
+            effects: vec![],
+        };
+        let ok_music = choose_music(&ChooseMusicInput {
+            provider_mp: 200.0,
             provider_loc_x: None,
             provider_loc_y: None,
-            provider_critical: f64::NAN,
-            provider_rest_ms_per_mp: f64::NAN,
-            skills: vec![],
-            targets: vec![],
+            provider_critical: 100.0,
+            provider_rest_ms_per_mp: 10.0,
+            skills: vec![music_skill.clone()],
+            targets: vec![music_target.clone()],
             timestamp: 1000.0,
             solo: false,
             hunt: true,
             mob_undead: false,
         });
-        assert!(none_on_nan.is_none());
+        assert!(ok_music.is_some());
+
+        let none_on_nan_mp = choose_music(&ChooseMusicInput {
+            provider_mp: f64::NAN,
+            provider_loc_x: None,
+            provider_loc_y: None,
+            provider_critical: 100.0,
+            provider_rest_ms_per_mp: 10.0,
+            skills: vec![music_skill.clone()],
+            targets: vec![music_target.clone()],
+            timestamp: 1000.0,
+            solo: false,
+            hunt: true,
+            mob_undead: false,
+        });
+        assert!(none_on_nan_mp.is_none());
+
+        let none_on_nan_cost = choose_music(&ChooseMusicInput {
+            provider_mp: 200.0,
+            provider_loc_x: None,
+            provider_loc_y: None,
+            provider_critical: 100.0,
+            provider_rest_ms_per_mp: 10.0,
+            skills: vec![MusicSkillInput {
+                cost: f64::NAN,
+                ..music_skill
+            }],
+            targets: vec![music_target],
+            timestamp: 1000.0,
+            solo: false,
+            hunt: true,
+            mob_undead: false,
+        });
+        assert!(none_on_nan_cost.is_none());
+    }
+
+    #[test]
+    fn test_solo_walk_ms_default_cell_size_and_finalize_rest_until() {
+        // Default spawn_area: None uses SPOT_CELL_SIZE = 6000 (36_000_000 sq), not 3000.
+        assert_eq!(solo_walk_ms(1.0, 100.0, None, 0.0), 30_000.0);
+        assert_eq!(solo_walk_ms(4.0, 100.0, None, 100.0), 14_000.0);
+
+        let base_fin = SoloRoundFinalizeInput {
+            bot_name: "Bot1".to_string(),
+            spot_name: "Cruma".to_string(),
+            no_prey: false,
+            unhuntable: false,
+            share: None,
+            share_mobs: f64::INFINITY,
+            mobs_killed: 1.0,
+            wins: 1.0,
+            died: false,
+            done_at: 200_000.0,
+            rest_until: Some(0.0),
+            rng_roll: 0.5,
+        };
+        let zero_ru = solo_round_finalize(&base_fin);
+        assert_eq!(zero_ru.next_resolve_at, 200_000.0 + 30_000.0 + 45_000.0);
+        let nan_ru = solo_round_finalize(&SoloRoundFinalizeInput {
+            rest_until: Some(f64::NAN),
+            ..base_fin.clone()
+        });
+        assert_eq!(nan_ru.next_resolve_at, 200_000.0 + 30_000.0 + 45_000.0);
+        let pos_ru = solo_round_finalize(&SoloRoundFinalizeInput {
+            rest_until: Some(500_000.0),
+            ..base_fin
+        });
+        assert_eq!(pos_ru.next_resolve_at, 500_000.0);
+    }
+
+    #[test]
+    fn test_buff_held_none_stack_order_and_neg_inf_expiry() {
+        let sk = BuffSkillInput {
+            provider_idx: 0,
+            skill_idx: 0,
+            self_id: 1040,
+            level: 3.0,
+            mp: 10.0,
+            buff_time: 1_200_000.0,
+            duration_ms: Some(1_200_000.0),
+            effect: "shield".to_string(),
+            stack_family: Some("pDef".to_string()),
+            stack_order: None,
+            target: "party".to_string(),
+            is_dance: false,
+            skill_type: "buff".to_string(),
+            has_condition: false,
+            weapons_allowed: 0,
+            passive: false,
+            effect_type: "buff".to_string(),
+            cooldown_until: 0.0,
+        };
+        let held_effect = EffectSnapshot {
+            stack_family: Some("pDef".to_string()),
+            stack_order: None,
+            expires_at: Some(1_000_000.0),
+            ..eff(1040, "shield", 3.0)
+        };
+        assert!(buff_held(&[held_effect.clone()], &sk, 10_000.0));
+
+        let weaker_effect = EffectSnapshot {
+            level: 2.0,
+            ..held_effect.clone()
+        };
+        assert!(!buff_held(&[weaker_effect], &sk, 10_000.0));
+
+        let neg_inf_effect = EffectSnapshot {
+            expires_at: Some(f64::NEG_INFINITY),
+            ..held_effect
+        };
+        assert!(!buff_held(&[neg_inf_effect.clone()], &sk, 10_000.0));
+
+        let actor = BuffActorInput {
+            id: 1.0,
+            dead: false,
+            clan_id: 0.0,
+            weapon_mask: 0,
+            class_id: 1.0,
+            role: "dps".to_string(),
+            is_party_caster_support: false,
+            is_caster: false,
+            has_shield: false,
+            weapon_kind: String::new(),
+            effects: vec![neg_inf_effect.clone()],
+        };
+        assert!(buff_due_any(&actor, &[sk.clone()], 50.0, 10_000.0, |_, _, _, _| Some(true)));
+        let planned = plan_buffs(&[actor], &[sk], 10_000.0, true, |_, _, _, _| Some(true));
+        assert_eq!(planned.len(), 1);
+
+        let next_weak = EffectSnapshot {
+            stack_family: Some("pDef".to_string()),
+            stack_order: Some(1.0),
+            ..eff(1040, "shield", 1.0)
+        };
+        let rep = replace_cold_buff(&[neg_inf_effect], &next_weak, 10_000.0);
+        assert!(rep.accepted);
+
+        let music_sk = MusicSkillInput {
+            self_id: 271,
+            cost: 60.0,
+            duration_ms: 120_000.0,
+            radius: 1000.0,
+            effect: "dance_of_warrior".to_string(),
+            p_atk_mul: 1.12,
+            p_atk_spd_mul: 1.0,
+            p_crit_rate_mul: 1.0,
+            p_crit_damage_mul: 1.0,
+        };
+        let expired_music = EffectSnapshot {
+            expires_at: Some(f64::NEG_INFINITY),
+            ..eff(271, "dance_of_warrior", 1.0)
+        };
+        let chosen = choose_music(&ChooseMusicInput {
+            provider_mp: 200.0,
+            provider_loc_x: None,
+            provider_loc_y: None,
+            provider_critical: 100.0,
+            provider_rest_ms_per_mp: 10.0,
+            skills: vec![music_sk],
+            targets: vec![MusicTargetInput {
+                hp: 500.0,
+                loc_x: None,
+                loc_y: None,
+                is_caster: false,
+                is_mage: false,
+                effects: vec![expired_music],
+            }],
+            timestamp: 10_000.0,
+            solo: false,
+            hunt: false,
+            mob_undead: false,
+        });
+        assert!(chosen.is_some());
     }
 
     #[test]

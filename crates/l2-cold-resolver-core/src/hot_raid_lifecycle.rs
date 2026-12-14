@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 //! Pure-safe Rust domain kernels & stateful orchestration machines for
-//! `OpportunisticRaidDirector` and `HotPartyLifecycle`.
+//! `OpportunisticRaidDirector`.
 
-use crate::{clamp, f64_cmp_asc, f64_cmp_desc, js_max, js_min};
+use crate::{f64_cmp_asc, f64_cmp_desc, js_max, js_min};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const ROSTER_SIZE: usize = 9;
@@ -776,6 +776,7 @@ impl RaidDirectorState {
                 pending_rosters: 0,
             };
         }
+        self.roster_window_cursor = (self.roster_window_cursor + 1) % 3;
         if !has_proposals {
             self.deferred_rosters.clear();
             return EndDrainOut {
@@ -794,7 +795,6 @@ impl RaidDirectorState {
         proposals: Vec<Vec<i64>>,
         priority_ids: Option<&[i64]>,
     ) -> Vec<OrderedQueue> {
-        self.roster_window_cursor = (self.roster_window_cursor + 1) % 3;
         self.deferred_rosters = proposals.clone();
         if proposals.is_empty() {
             return Vec::new();
@@ -960,30 +960,6 @@ impl RaidDirectorState {
 // ---------------------------------------------------------------------------
 // Pure Stateless Kernels for OpportunisticRaidDirector
 // ---------------------------------------------------------------------------
-
-pub fn room_available(
-    spot_avg_level: f64,
-    catalog_avg_levels: &[f64],
-    catalog_template_ids: &[i64],
-    alive_ids: &[i64],
-    claimed_ids: &[i64],
-    alive_fraction: f64,
-) -> bool {
-    let band = (spot_avg_level / 10.0).floor();
-    let alive: HashSet<i64> = alive_ids.iter().copied().collect();
-    let claimed: HashSet<i64> = claimed_ids.iter().copied().collect();
-    let mut peers = 0usize;
-    let mut free = 0usize;
-    for (&avg, &tid) in catalog_avg_levels.iter().zip(catalog_template_ids.iter()) {
-        if (avg / 10.0).floor() == band {
-            peers += 1;
-            if alive.contains(&tid) && !claimed.contains(&tid) {
-                free += 1;
-            }
-        }
-    }
-    (free as f64) - 1.0 >= ((peers as f64) * alive_fraction).ceil()
-}
 
 #[derive(Debug, Clone)]
 pub struct RepairMemberIn {
@@ -1166,235 +1142,6 @@ pub fn classify_forecast_outcome(
     } else {
         (start_cursor + 1, spot_index_in_choices)
     }
-}
-
-// ---------------------------------------------------------------------------
-// HotPartyLifecycle Pure Kernels
-// ---------------------------------------------------------------------------
-
-#[derive(Debug, Clone)]
-pub struct PartyMemberReadyIn {
-    pub id: i64,
-    pub phase: String,
-    pub has_account: bool,
-    pub activity: String,
-    pub wait_combat: bool,
-    pub wait_until: f64,
-    pub travel: bool,
-    pub supply_errand: bool,
-    pub warehouse_workflow: bool,
-    pub hp: f64,
-}
-
-pub fn first_unready_party_member(
-    members: &[PartyMemberReadyIn],
-    timestamp: f64,
-    can_continue: bool,
-) -> Option<String> {
-    for m in members {
-        let tolerated_corpse = can_continue && !(m.hp > 0.0);
-        let activity_ok = matches!(m.activity.as_str(), "grouped" | "hunting" | "resting")
-            || tolerated_corpse;
-        let wait_blocked = m.wait_combat && m.wait_until > timestamp;
-        let dead_blocked = !(m.hp > 0.0) && !tolerated_corpse;
-        let bad = m.phase != "cold"
-            || !m.has_account
-            || !activity_ok
-            || wait_blocked
-            || m.travel
-            || m.supply_errand
-            || m.warehouse_workflow
-            || dead_blocked;
-        if !bad {
-            continue;
-        }
-        if m.phase != "cold" {
-            return Some(format!("member_{}_not_cold", m.id));
-        }
-        if !m.has_account {
-            return Some(format!("member_{}_missing_account", m.id));
-        }
-        if !matches!(m.activity.as_str(), "grouped" | "hunting" | "resting") {
-            let act = if m.activity.is_empty() {
-                "missing"
-            } else {
-                m.activity.as_str()
-            };
-            return Some(format!("member_{}_activity_{}", m.id, act));
-        }
-        if wait_blocked {
-            return Some(format!("member_{}_competition_wait", m.id));
-        }
-        if m.travel {
-            return Some(format!("member_{}_traveling", m.id));
-        }
-        if m.supply_errand {
-            return Some(format!("member_{}_supply_errand", m.id));
-        }
-        if m.warehouse_workflow {
-            return Some(format!("member_{}_warehouse", m.id));
-        }
-        return Some(format!("member_{}_dead", m.id));
-    }
-    None
-}
-
-#[derive(Debug, Clone)]
-pub struct CaptureHotRaidHpIn {
-    pub boss_template_id: i64,
-    pub party_id: String,
-    pub has_boss: bool,
-    pub boss_hp: f64,
-    pub boss_max_hp: f64,
-    pub boss_dead: bool,
-    pub boss_instance_id: Option<String>,
-    pub prev_key: Option<String>,
-    pub prev_max_hp: f64,
-    pub prev_encounter_mob_max_hp: f64,
-    pub prev_encounter_slices: f64,
-    pub prev_raid_instance_id: Option<String>,
-    pub prev_revision: f64,
-    pub prev_winner_party_id: Option<String>,
-    pub prev_defeated_at: Option<f64>,
-    pub hot_raid_boss_max_hp: f64,
-    pub hot_raid_boss_instance_id: Option<String>,
-    pub timestamp: f64,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct CaptureHotRaidHpOut {
-    pub defeated: bool,
-    pub key: String,
-    pub raid_instance_id: Option<String>,
-    pub status: String,
-    pub hp: f64,
-    pub max_hp: f64,
-    pub encounter_at: f64,
-    pub encounter_slices: f64,
-    pub revision: f64,
-    pub updated_at: f64,
-    pub winner_party_id: Option<String>,
-    pub defeated_at: Option<f64>,
-}
-
-pub fn capture_hot_raid_hp(input: &CaptureHotRaidHpIn) -> CaptureHotRaidHpOut {
-    let hp = clean_nonneg(input.boss_hp);
-    let raw_max = if input.boss_max_hp > 0.0 {
-        input.boss_max_hp
-    } else if input.prev_max_hp > 0.0 {
-        input.prev_max_hp
-    } else if input.hot_raid_boss_max_hp > 0.0 {
-        input.hot_raid_boss_max_hp
-    } else if input.prev_encounter_mob_max_hp > 0.0 {
-        input.prev_encounter_mob_max_hp
-    } else if hp > 0.0 {
-        hp
-    } else {
-        1.0
-    };
-    let max_hp = js_max(1.0, raw_max);
-    let defeated = !input.has_boss || input.boss_dead || hp <= 0.0;
-    let key = input
-        .prev_key
-        .clone()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("raid:{}", input.boss_template_id));
-    let raid_instance_id = input
-        .boss_instance_id
-        .clone()
-        .filter(|s| !s.is_empty())
-        .or_else(|| input.prev_raid_instance_id.clone().filter(|s| !s.is_empty()))
-        .or_else(|| {
-            input
-                .hot_raid_boss_instance_id
-                .clone()
-                .filter(|s| !s.is_empty())
-        });
-    let winner_party_id = if defeated {
-        Some(input.party_id.clone())
-    } else {
-        input.prev_winner_party_id.clone().filter(|s| !s.is_empty())
-    };
-    let defeated_at = if defeated {
-        Some(input.timestamp)
-    } else {
-        input.prev_defeated_at
-    };
-    CaptureHotRaidHpOut {
-        defeated,
-        key,
-        raid_instance_id,
-        status: if defeated {
-            "defeated".to_string()
-        } else {
-            "active".to_string()
-        },
-        hp,
-        max_hp,
-        encounter_at: input.timestamp,
-        encounter_slices: clean_nonneg(input.prev_encounter_slices),
-        revision: clean_nonneg(input.prev_revision) + 1.0,
-        updated_at: input.timestamp,
-        winner_party_id,
-        defeated_at,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct RaidDeathPlanOut {
-    pub remaining_hp_ratio: f64,
-    pub continued: bool,
-    pub failure_reason: String,
-    pub casualty_role: String,
-}
-
-pub fn raid_death_plan(
-    hp_at_death: f64,
-    max_hp_at_death: f64,
-    option_reason: Option<&str>,
-    disposition: &str,
-    inferred_role: &str,
-    is_music_fighter: bool,
-) -> RaidDeathPlanOut {
-    let denom = js_max(1.0, clean_nonneg(max_hp_at_death));
-    let ratio = clamp(clean_nonneg(hp_at_death) / denom, 0.0, 1.0);
-    let eff_disp = if option_reason.is_some_and(|r| !r.is_empty()) {
-        "abort"
-    } else {
-        disposition
-    };
-    let continued = eff_disp == "continue";
-    let failure_reason = if let Some(r) = option_reason.filter(|r| !r.is_empty()) {
-        r.to_string()
-    } else if eff_disp == "fail_attrition" {
-        "damage_attrition".to_string()
-    } else {
-        "critical_role_death".to_string()
-    };
-    let casualty_role = if is_music_fighter {
-        "damage".to_string()
-    } else {
-        inferred_role.to_string()
-    };
-    RaidDeathPlanOut {
-        remaining_hp_ratio: ratio,
-        continued,
-        failure_reason,
-        casualty_role,
-    }
-}
-
-pub fn continuing_raid_vitals(
-    hp: f64,
-    max_hp: f64,
-    mp: f64,
-    max_mp: f64,
-    actor_max_hp: f64,
-    actor_max_mp: f64,
-) -> (f64, f64, bool) {
-    let hp_ratio = clamp(hp / js_max(1.0, max_hp), 0.0, 1.0);
-    let mp_ratio = clamp(mp / js_max(1.0, max_mp), 0.0, 1.0);
-    (actor_max_hp * hp_ratio, actor_max_mp * mp_ratio, !(hp > 0.0))
 }
 
 #[cfg(test)]
@@ -1653,28 +1400,6 @@ mod tests {
     }
 
     #[test]
-    fn room_available_matches_band_ceiling_rule() {
-        // 2 bosses in 20s band, 1 alive, fraction 0.5 -> ceil(2*0.5) = 1; free-1 = 0 < 1 -> false
-        assert!(!room_available(
-            23.0,
-            &[23.0, 24.0],
-            &[10366, 10362],
-            &[10366],
-            &[],
-            0.5
-        ));
-        // Both alive -> free-1 = 1 >= 1 -> true
-        assert!(room_available(
-            23.0,
-            &[23.0, 24.0],
-            &[10366, 10362],
-            &[10366, 10362],
-            &[],
-            0.5
-        ));
-    }
-
-    #[test]
     fn repair_surviving_and_sort_respect_caps_and_nan() {
         let members = vec![
             RepairMemberIn {
@@ -1736,68 +1461,51 @@ mod tests {
     }
 
     #[test]
-    fn hot_party_readiness_and_raid_capture_and_death_plan() {
-        let members = vec![
-            PartyMemberReadyIn {
-                id: 1,
-                phase: "cold".to_string(),
-                has_account: true,
-                activity: "dead".to_string(),
-                wait_combat: false,
-                wait_until: 0.0,
-                travel: false,
-                supply_errand: false,
-                warehouse_workflow: false,
-                hp: 0.0,
-            },
-            PartyMemberReadyIn {
-                id: 2,
-                phase: "cold".to_string(),
-                has_account: true,
-                activity: "grouped".to_string(),
-                wait_combat: false,
-                wait_until: 0.0,
-                travel: false,
-                supply_errand: false,
-                warehouse_workflow: false,
-                hp: 100.0,
-            },
-        ];
-        assert_eq!(first_unready_party_member(&members, 1000.0, true), None);
-        assert_eq!(
-            first_unready_party_member(&members, 1000.0, false).as_deref(),
-            Some("member_1_activity_dead")
-        );
+    fn roster_window_cursor_advances_on_no_roster_and_skips_no_candidates_and_drain() {
+        let mut dir = RaidDirectorState::new();
+        assert_eq!(dir.roster_window_cursor, 0);
 
-        let cap = capture_hot_raid_hp(&CaptureHotRaidHpIn {
-            boss_template_id: 10131,
-            party_id: "p1".to_string(),
-            has_boss: false,
-            boss_hp: 0.0,
-            boss_max_hp: 0.0,
-            boss_dead: true,
-            boss_instance_id: None,
-            prev_key: None,
-            prev_max_hp: 0.0,
-            prev_encounter_mob_max_hp: 0.0,
-            prev_encounter_slices: 2.0,
-            prev_raid_instance_id: None,
-            prev_revision: 1.0,
-            prev_winner_party_id: None,
-            prev_defeated_at: None,
-            hot_raid_boss_max_hp: 1000.0,
-            hot_raid_boss_instance_id: Some("inst-1".to_string()),
-            timestamp: 5000.0,
-        });
-        assert!(cap.defeated);
-        assert_eq!(cap.max_hp, 1000.0);
-        assert_eq!(cap.raid_instance_id.as_deref(), Some("inst-1"));
-        assert_eq!(cap.winner_party_id.as_deref(), Some("p1"));
-        assert_eq!(cap.revision, 2.0);
+        // no_candidates leaves roster_window_cursor unchanged
+        let nc = dir.observe_discovery_shortlist(false, false, 8);
+        assert_eq!(nc.action, "no_candidates");
+        assert_eq!(dir.roster_window_cursor, 0);
 
-        let plan = raid_death_plan(400.0, 1000.0, None, "continue", "bard", true);
-        assert!(plan.continued);
-        assert_eq!(plan.remaining_hp_ratio, 0.4);
-        assert_eq!(plan.casualty_role, "damage");
+        // drain_only with !has_proposals leaves roster_window_cursor unchanged
+        let cmw = dir.observe_discovery_shortlist(true, false, 12);
+        assert_eq!(cmw.action, "complete_mid_wake");
+        assert_eq!(dir.roster_window_cursor, 0);
+
+        // no_roster (candidates >= 9, !has_proposals) advances cursor mod 3
+        let nr1 = dir.observe_discovery_shortlist(false, false, 9);
+        assert_eq!(nr1.action, "no_roster");
+        assert_eq!(dir.roster_window_cursor, 1);
+
+        let nr2 = dir.observe_discovery_shortlist(false, false, 9);
+        assert_eq!(nr2.action, "no_roster");
+        assert_eq!(dir.roster_window_cursor, 2);
+
+        // Proposals present advances cursor on observe_discovery_shortlist and not again in order_discovery_queues
+        let ok = dir.observe_discovery_shortlist(false, true, 9);
+        assert_eq!(ok.action, "none");
+        assert_eq!(dir.roster_window_cursor, 0);
+        let queues = dir.order_discovery_queues(vec![vec![1, 2]], None);
+        assert_eq!(queues.len(), 1);
+        assert_eq!(dir.roster_window_cursor, 0);
+    }
+
+    #[test]
+    fn forecast_admission_defers_without_refilling_budget() {
+        let mut dir = RaidDirectorState::new();
+        dir.forecast_cpu_tokens = 25.0;
+        dir.forecast_cpu_at = Some(1000.0);
+
+        assert!(dir.forecast_admission(65_000.0, true, true, 10.0, 0.2, true));
+        assert_eq!(dir.forecast_cpu_tokens, 25.0);
+        assert_eq!(dir.forecast_cpu_at, Some(1000.0));
+
+        // Disallowed on NaN lag or utilization, and sets next_forecast_at without refilling CPU tokens
+        assert!(!dir.forecast_admission(65_000.0, true, true, f64::NAN, 0.2, true));
+        assert_eq!(dir.next_forecast_at, 65_000.0 + LIMITS_FORECAST_GAP_MS);
+        assert_eq!(dir.forecast_cpu_tokens, 25.0);
     }
 }

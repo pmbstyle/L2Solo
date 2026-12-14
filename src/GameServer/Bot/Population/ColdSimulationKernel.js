@@ -53,7 +53,7 @@ const C4Unseal = require('../../Items/C4Unseal');
 const addon = require('../../../NativeAddon').createRequiredLoader([
     'ColdResSkDueHeap', 'ColdResSkEngine', 'coldResSkComputeDueAt', 'coldResSkEvalPartyCandidate',
     'coldResSkPartyTransitionPlan', 'coldResSkEvalPartyTravelPhase', 'coldResSkEvalPartyResolvePlan',
-    'coldResSkPriorityForResult', 'coldResSkEvalCommandCompletion', 'coldResSkEvalStalledSteps',
+    'coldResSkEvalCommandCompletion', 'coldResSkEvalStalledSteps',
     'coldResSkEvalSnapshotDue', 'coldResSkClassifyEmptyTick'
 ])();
 let PartyStayModule = null, PartyRewardMathModule = null;
@@ -155,12 +155,23 @@ function makeProposal(id, startedAt, enqueuedAt, revision, priority, baseInv, ne
         ...InventorySummary.bagChange(baseInv, nextState?.inventory), nextState, durable: null, result, options, ...extra };
 }
 
-function dueInput(state = {}, timestamp = Date.now(), partyMinSize = 2, party = null, members = []) {
+function soloNextDueAt(state = {}, timestamp = Date.now()) {
+    const stateDue = Number(state.timing?.nextResolveAt || 0);
+    if (state.stats?.tradeMeeting) {
+        const transitionDue = state.activity === 'traveling' ? Number(state.stats.travel?.arrivalAt || 0)
+            : state.activity === 'resting' ? Number(state.stats.restUntil || 0) : 0;
+        return transitionDue > 0 ? transitionDue : stateDue > 0 ? stateDue : timestamp;
+    }
+    return stateDue > 0 ? stateDue : Math.max(0, Number(state.updatedAt || timestamp));
+}
+
+function dueInput(state = {}, timestamp = Date.now(), partyMinSize = 2, party = null, members = [], checkPartyMeetings = false) {
     return {
         activity: String(state.activity || ''), updatedAt: Number(state.updatedAt || 0),
         nextResolveAt: Number(state.timing?.nextResolveAt || 0), tradeMeeting: Boolean(state.stats?.tradeMeeting),
         travelArrivalAt: Number(state.stats?.travel?.arrivalAt || 0), restUntil: Number(state.stats?.restUntil || 0),
         timestamp: Number(timestamp), partyMinSize: Number(partyMinSize || 2),
+        checkPartyMeetings: Boolean(checkPartyMeetings),
         leaderParty: party ? {
             partyId: String(party.partyId || ''), nextResolveAt: Number(party.nextResolveAt || 0),
             raidDefeated: party.stats?.objective?.sourceKind === 'raid' && party.stats?.raidEncounter?.status === 'defeated',
@@ -176,8 +187,9 @@ function dueInput(state = {}, timestamp = Date.now(), partyMinSize = 2, party = 
 
 function nextDueAt(state = {}, timestamp = Date.now(), partySession = {}, facts = NO_FACTS) {
     const party = state.stats?.tradeMeeting ? null : facts.leaderParty(state.characterId, state);
+    if (!party) return soloNextDueAt(state, timestamp);
     return addon.coldResSkComputeDueAt(dueInput(state, timestamp, Math.max(2, Number(partySession.partyMinSize) || 2),
-        party, party ? facts.partyMembers(party) : []));
+        party, facts.partyMembers(party), false));
 }
 
 function finishPartyRouteTravelState(state = {}, timestamp = Date.now()) {
@@ -209,7 +221,7 @@ function partyTransitionProposals(run, memberStates, party, timestamp, enqueuedA
         memberIds: memberStates.map(s => Number(s.characterId)), timestamp: Number(timestamp),
         enqueuedAt: Number(enqueuedAt), prevPartyUpdatedAt: Number(run.party.updatedAt || 0),
         activity: String(activity), fence: Boolean(fence), hasWarOperation: Boolean(run.party.stats?.warOperation),
-        isCraftMaterialObjective: CraftMaterialParty.isObjective(run.party.stats?.objective)
+        isCraftMaterialObjective: Boolean(CraftMaterialParty.isObjective(run.party.stats?.objective))
     });
     const atomicGroup = { id: plan.atomicGroupId, memberIds: plan.atomicGroupMemberIds };
     if (plan.shouldFenceParty) {
@@ -452,15 +464,15 @@ function postedPlan(plan) {
 }
 
 function priorityForResult(state, result) {
-    return addon.coldResSkPriorityForResult({
-        stateActivity: String(state?.activity || ''),
-        patchActivity: result?.patch?.activity ? String(result.patch.activity) : undefined,
-        eventTypes: (result?.events || []).map((event) => String(event?.type || '')),
-        tradeMeeting: Boolean(state?.stats?.tradeMeeting),
-        nonAdenaNonzeroItem: (result?.materialize?.items || []).some(
-            (item) => Number(item.selfId) !== 57 && Number(item.amount || 0) !== 0
-        )
-    });
+    const activity = String(result?.patch?.activity || state?.activity || '');
+    if (activity === 'dead' || state?.activity === 'dead' || (result?.events || []).some((event) => (
+        ['death', 'respawn', 'resurrection'].includes(String(event?.type || ''))
+    ))) return 'P0';
+    if (state?.stats?.tradeMeeting) return 'P1';
+    if ((result?.materialize?.items || []).some((item) => Number(item.selfId) !== 57 && Number(item.amount || 0) !== 0)) {
+        return 'P1';
+    }
+    return 'P2';
 }
 
 // JSON of { proposals: [a, b] } is the empty payload plus each proposal's
@@ -744,10 +756,12 @@ class ColdSimulationKernel {
         // Compact catalog members carry no stats. Read the current roster
         // locally; no additional snapshot fields or population scan.
         const party = this.leaderParty(state.characterId, state);
-        const members = party ? (party.memberIds || []).map((id) => (
+        if (!party) return soloNextDueAt(state, timestamp);
+        const members = (party.memberIds || []).map((id) => (
             Number(id) === Number(state.characterId) ? state : this.states.get(Number(id))?.state
-        )) : [];
-        return addon.coldResSkComputeDueAt(dueInput(state, timestamp, this.partyMinSize, party, members));
+        ));
+        return addon.coldResSkComputeDueAt(dueInput(state, timestamp,
+            Math.max(2, Number(this.partySession?.partyMinSize ?? this.partyMinSize) || 2), party, members, true));
     }
 
     // The 'parties' table (ColdSimulationWorker watch): the rows by party id
@@ -1193,18 +1207,22 @@ class ColdSimulationKernel {
                     candidates.push({ characterId: id, purpose: { kind: 'resolver' } });
                 } else if (kind === 'party') {
                     const row = this.leaderParty(id);
+                    const partyHold = row?.partyId ? this._eng.faultHoldUntil(`party:${row.partyId}`) : 0;
+                    if (partyHold > timestamp) { this.requeue(id, partyHold); continue; }
                     const { raidOwner = null, requirementRefresh = false, ...party } = row || {};
                     const declared = Array.isArray(row?.memberIds) && row.memberIds.length ? row.memberIds.map(Number) : [id];
                     const memberIds = [...new Set(declared.filter(Boolean))];
                     const members = memberIds.map(mid => this.states.get(mid)?.state);
+                    if (members.some(m => !m)) { this.requeue(id, this.now() + 1000); continue; }
+                    if (members.some(m => m.stats?.pvpEncounter)) { this.requeueAtDue(id); continue; }
                     const marker = row?.stats?.objective?.fullRoster;
                     const evalOut = addon.coldResSkEvalPartyCandidate({
                         leaderId: id, partyId: String(party?.partyId || ''), partyPresent: Boolean(row),
-                        partyHoldUntil: row?.partyId ? this._eng.faultHoldUntil(`party:${row.partyId}`) : 0, timestamp: Number(timestamp),
+                        partyHoldUntil: 0, timestamp: Number(timestamp),
                         declaredMemberIds: declared, members: memberIds.map((mid, i) => ({
-                            characterId: mid, present: Boolean(members[i]),
+                            characterId: mid, present: true,
                             partyId: String(members[i]?.party?.partyId || members[i]?.partyId || ''),
-                            hasPvpEncounter: Boolean(members[i]?.stats?.pvpEncounter), inFlight: this.inFlight.has(mid) })),
+                            hasPvpEncounter: false, inFlight: this.inFlight.has(mid) })),
                         reserved: Boolean(row && require('./PartyMarketBreak').pending(party, timestamp).length > 0),
                         partyMinSize: this.partyMinSize, maxAtomicPartySize: this.maxAtomicPartySize,
                         fullRosterValid: Boolean(marker && require('../../Clan/ClanRaidRoster').valid(marker)),
@@ -1804,18 +1822,19 @@ class ColdSimulationKernel {
             }
 
             const partyTravel = run.party.stats?.travel;
-            const travelPre = addon.coldResSkEvalPartyTravelPhase({
-                meetingPending, partyTravelReason: partyTravel?.reason ? String(partyTravel.reason) : undefined,
-                partyTravelArrivalAt: Number(partyTravel?.arrivalAt || 0),
-                memberReplanArrivals: run.members.map(s => (s.stats?.travel?.reason === 'party_spot_replan' ? Number(s.stats.travel.arrivalAt || 0) : 0)),
-                startedAt, routeNeeded: false, routeTravelMs: 0, fightHoldsTrip: false
-            });
-            if (travelPre.action === 'travel_wait') {
+            const travelPre = !meetingPending && partyTravel?.reason === 'party_spot_replan'
+                ? addon.coldResSkEvalPartyTravelPhase({
+                    meetingPending: false, partyTravelReason: 'party_spot_replan',
+                    partyTravelArrivalAt: Number(partyTravel.arrivalAt || 0),
+                    memberReplanArrivals: run.members.map(s => (s.stats?.travel?.reason === 'party_spot_replan' ? Number(s.stats.travel.arrivalAt || 0) : 0)),
+                    startedAt, routeNeeded: false, routeTravelMs: 0, fightHoldsTrip: false
+                }) : null;
+            if (travelPre?.action === 'travel_wait') {
                 publish(partyTransitionProposals(run, run.members.map(s => ({ ...s, timing: { ...(s.timing || {}), nextResolveAt: travelPre.arrivalAt } })),
                     { ...run.party, nextResolveAt: travelPre.arrivalAt }, startedAt, this.now(), null, 'party_travel_wait'));
                 return;
             }
-            if (travelPre.action === 'travel_arrive') {
+            if (travelPre?.action === 'travel_arrive') {
                 const arrivedMembers = run.members.map(s => finishPartyRouteTravelState(s, startedAt) || { ...s, timing: { ...(s.timing || {}), nextResolveAt: startedAt + 1000 } });
                 let arrivedParty = { ...run.party, nextResolveAt: startedAt + 1000, stats: { ...(run.party.stats || {}), lastResolveAt: startedAt, travel: null } };
                 const materialArrival = CraftMaterialPartyRoute.arrived(run.party, arrivedMembers, startedAt);
@@ -1837,11 +1856,12 @@ class ColdSimulationKernel {
             }
             const route = spotStep?.route || null;
             const fightHoldsTrip = !spotStep?.evacuate && PveEncounter.holdsTrip(run.party, route, startedAt);
-            const routeTravel = addon.coldResSkEvalPartyTravelPhase({
-                meetingPending, partyTravelReason: undefined, partyTravelArrivalAt: 0, memberReplanArrivals: [],
-                startedAt, routeNeeded: Boolean(route?.needed), routeTravelMs: Number(route?.travelMs || 0), fightHoldsTrip
-            });
-            if (routeTravel.action === 'start_route_travel') {
+            const routeTravel = route?.needed && !fightHoldsTrip
+                ? addon.coldResSkEvalPartyTravelPhase({
+                    meetingPending: Boolean(meetingPending), partyTravelReason: undefined, partyTravelArrivalAt: 0, memberReplanArrivals: [],
+                    startedAt, routeNeeded: true, routeTravelMs: Number(route.travelMs) || 0, fightHoldsTrip: false
+                }) : null;
+            if (routeTravel?.action === 'start_route_travel') {
                 const arrivalAt = routeTravel.arrivalAt;
                 const travellingMembers = run.members.map(s => {
                     const src = s.stats?.restUntil != null ? { ...s, stats: { ...s.stats, restUntil: null } } : s;
@@ -1902,10 +1922,10 @@ class ColdSimulationKernel {
             const nativeExpedition = run.party.stats?.objective?.opportunisticRaid === true;
             const resolvePlan = addon.coldResSkEvalPartyResolvePlan(
                 Boolean(pendingRecruits), Boolean(pendingRecruits && recruitIds.some(id => this.busy(id))),
-                meetingPending, resolvedParty.status === 'dissolved', raid, paidHelp, materialHunt,
+                Boolean(meetingPending), resolvedParty.status === 'dissolved', Boolean(raid), Boolean(paidHelp), Boolean(materialHunt),
                 Boolean(resolution.atomic), (resolution.memberResults || []).some(({ result }) => Boolean(result.memoryEvents?.length)),
                 Number(run.party.leaderId || 0), Number(run.startedAt || 0), resolveStartedAt, Number(run.party.updatedAt || 0),
-                run.spot?.raidWorldAvailable !== false, Number(run.spot?.raidAuthorityRevision || 0), nativeExpedition,
+                run.spot?.raidWorldAvailable !== false, Number(run.spot?.raidAuthorityRevision || 0), Boolean(nativeExpedition),
                 Boolean(requirementProgress), Boolean(requirementProgress && run.members.every(m => requirementProgress.has(Number(m.characterId))))
             );
             let recruitCheck = null;
@@ -2197,9 +2217,10 @@ class ColdSimulationKernel {
     // The health line's count of a solo hunting step: rounds and hunt time over
     // its window, what ended it (none when no window opened).
     countHuntStep(first, round) {
+        if (!ColdSoloWindow.huntingRound(first.result) || first.state.party?.partyId || first.state.partyId) return;
         this._eng.recordSoloWindowStep(
-            Boolean(ColdSoloWindow.huntingRound(first.result)),
-            Boolean(first.state.party?.partyId || first.state.partyId),
+            true,
+            false,
             round.rounds || 1,
             Number(round.result.nextResolveAt || 0),
             first.timestamp,
@@ -2213,16 +2234,24 @@ class ColdSimulationKernel {
 
     flush(priority = null, force = false, options = {}) {
         const timestamp = this.now(), limit = Math.max(1, Math.min(this.maxBatch, Number(options.limit) || this.maxBatch));
-        const items = [...this.dirty.values()];
-        if (!items.length) return 0;
+        if (!this.dirty.size) return 0;
         const rank = { P0: 0, P1: 1, P2: 2 }, maxExpedition = require('../../Clan/ClanRaidExpedition').MAX_MEMBERS;
-        const pack = this._eng.packFlushBatch(items.map((p, idx) => ({
-            idx, characterId: Number(p.characterId), priorityRank: rank[p.priority] ?? 2, enqueuedAt: Number(p.enqueuedAt || 0),
-            atomicGroupId: p.atomicGroup?.id ? String(p.atomicGroup.id) : undefined,
-            atomicGroupMemberCount: p.atomicGroup?.memberIds?.length || 0, byteSize: Protocol.byteLength(p)
-        })), timestamp, limit, priority === null ? -1 : (rank[priority] ?? 99), Boolean(force),
-        maxExpedition, Protocol.MAX_BATCH, EMPTY_PROPOSAL_PAYLOAD_BYTES, PROPOSAL_PAYLOAD_LIMIT_BYTES,
-        DiagnosticConfig.developerDiagnostics === true);
+        const items = [], packItems = [], measuredSizes = [];
+        for (const p of this.dirty.values()) {
+            if (!force && priority !== null && p.priority !== priority && timestamp - Number(p.enqueuedAt || 0) < this.flushHardMs) continue;
+            const idx = items.length, byteSize = Protocol.byteLength(p);
+            items.push(p);
+            measuredSizes.push(byteSize);
+            packItems.push({
+                idx, characterId: Number(p.characterId), priorityRank: rank[p.priority] ?? 2, enqueuedAt: Number(p.enqueuedAt || 0),
+                atomicGroupId: p.atomicGroup?.id ? String(p.atomicGroup.id) : undefined,
+                atomicGroupMemberCount: p.atomicGroup?.memberIds?.length || 0, byteSize
+            });
+        }
+        if (!items.length) return 0;
+        const pack = this._eng.packFlushBatch(packItems, timestamp, limit, priority === null ? -1 : (rank[priority] ?? 99), Boolean(force),
+            Number(this.flushHardMs), maxExpedition, Protocol.MAX_BATCH, EMPTY_PROPOSAL_PAYLOAD_BYTES, PROPOSAL_PAYLOAD_LIMIT_BYTES,
+            DiagnosticConfig.developerDiagnostics === true);
         const proposals = [], proposalBytes = [], oversized = [], proposed = new Map();
         let itemBytes = 0;
         if (!pack.needsSlowPath) {
@@ -2241,7 +2270,7 @@ class ColdSimulationKernel {
                     && group.length <= maxExpedition && planGroup.atomicGroupMemberCount === group.length;
                 if (proposals.length + group.length > limit && !atomicBurst) break;
                 group.forEach(entry => proposed.set(Number(entry.characterId), entry.nextState));
-                let transportGroup = group, transportSizes = proposalSizes(group);
+                let transportGroup = group, transportSizes = planGroup.memberIndices.map(i => measuredSizes[i]);
                 if (devDiag && groupPayloadBytes(transportSizes) > PROPOSAL_PAYLOAD_LIMIT_BYTES) {
                     group.forEach(entry => require('../Economy/ConsumptionDiagnostics').drop(entry));
                     transportSizes = proposalSizes(group);
@@ -2339,16 +2368,16 @@ class ColdSimulationKernel {
         let oldest = now;
         for (const p of this.dirty.values()) oldest = Math.min(oldest, Number(p.enqueuedAt || now));
         const decision = this._eng.decideFlushDue(now, this.dirty.size, oldest, this.inFlight.size,
-            this.commanding.size, this.partyCapacityBlocked === true);
+            this.commanding.size, this.partyCapacityBlocked === true,
+            Number(this.maxBatch), Number(this.flushTargetMs), Number(this.flushHardMs));
         return decision.shouldFlush
             ? this.flush(null, decision.force, { reason: decision.reason, limit: decision.limit })
             : 0;
     }
 
     onCommitAck(payload = {}) {
-        const accepted = [], requeued = [], reviews = [];
+        const accepted = [], requeued = [], reviews = [], sampledParties = new Set();
         if (this.stopping) return accepted;
-        const now = this.now(), occupiedBefore = this.inFlight.size + this.commanding.size, batch = [];
         for (const result of payload.results || []) {
             const identity = Protocol.commitAckIdentity(result);
             if (!identity) continue;
@@ -2358,44 +2387,36 @@ class ColdSimulationKernel {
             if (active.pendingRaidStepId) require('./ColdRaidEncounter').acknowledge(active.pendingRaidStepId, id, result.ok);
             this.inFlight.delete(id);
             Trace.settle(id, result.ok);
-            const committed = result.ok ? result.state || Protocol.committedState(active.proposed, result) : null;
-            batch.push({ result, id, active, committed, input: {
-                characterId: id, ok: Boolean(result.ok), hasCommitted: Boolean(committed),
-                startedAt: Number(active.startedAt || 0), lateFrom: Number(active.lateFrom || 0),
-                rawEventWaitMs: typeof result.eventWaitMs === 'number' ? result.eventWaitMs : Number.NaN,
-                partyId: String(active.partyId || ''), reviewSteps: [], hasEconomyPlan: Boolean(active.economyPlan),
-                hasBuffOffer: Boolean(active.buffOffer),
-                isStaleRefusal: Boolean(!result.ok && !committed && Protocol.staleRefusal(result)),
-                checkpointOk: true, alreadyCommanding: false
-            } });
-        }
-        if (batch.length) {
-            const ackOut = this._eng.processCommitAcks(batch.map(b => b.input), now, occupiedBefore, DiagnosticConfig.developerDiagnostics);
-            this.ackUnbuilt += ackOut.ackUnbuiltDelta;
-            this.stepsRefused += ackOut.stepsRefusedDelta;
-            if (ackOut.staleDelta) this.stats.stale += ackOut.staleDelta;
-            for (const { result, id, active, committed } of batch) {
-                if (result.ok) for (let i = 0; i < (active.grievances || 0); i++) (Situations ||= require('../Situations')).note('spot:contest:grievance');
-                if (committed) {
-                    this.stepWakeAnswered(this.states.get(id), active.stepWakeSeq);
-                    this.upsert({ state: committed, ownOutput: result.state ? null : 'commit' });
-                    const review = this.beginReview(id, result.review, active);
-                    if (review) reviews.push(review);
-                } else if (result.ok) {
-                    requeued.push(id);
-                } else {
-                    this.reopenReplan(active, id, 'refused');
-                    if (active?.economyPlan) this.forgetSentPlan(id);
-                    EconomyDiagnostics.count('commit_ack', 'refused', result.detail || result.reason);
-                    if (this.tracedBots.has(id)) console.info('ColdWorker :: overdue refusal %s', JSON.stringify({ id, reason: result.reason, detail: result.detail,
-                        stage: result.stage, revision: result.revision, proposed: active?.proposed?.simulation?.revision, stateRevision: result.state?.simulation?.revision,
-                        activity: active?.proposed?.activity, proposedDue: active?.proposed?.timing?.nextResolveAt, keys: Object.keys(result).slice(0, 12) }));
-                    if (result.state) this.upsert({ state: { ...result.state, timing: { ...(result.state.timing || {}),
-                        nextResolveAt: Math.max(this.now() + 1000, Number(result.state.timing?.nextResolveAt || 0)) } } });
-                    requeued.push(id);
-                }
-                accepted.push(result);
+            if (result.ok) {
+                const partyId = String(active.partyId || ''), measureLead = !(partyId && sampledParties.has(partyId));
+                if (partyId) sampledParties.add(partyId);
+                this._eng.recordCommitAck(id, this.now(), Number(active.startedAt || 0), Number(active.lateFrom || 0),
+                    typeof result.eventWaitMs === 'number' ? result.eventWaitMs : Number.NaN, partyId, measureLead);
+                for (let i = 0; i < (active.grievances || 0); i++) (Situations ||= require('../Situations')).note('spot:contest:grievance');
             }
+            const committed = result.ok ? result.state || Protocol.committedState(active.proposed, result) : null;
+            if (committed) {
+                this.stepWakeAnswered(this.states.get(id), active.stepWakeSeq);
+                this.upsert({ state: committed, ownOutput: result.state ? null : 'commit' });
+                const review = this.beginReview(id, result.review, active);
+                if (review) reviews.push(review);
+            } else if (result.ok) {
+                this.ackUnbuilt += 1;
+                requeued.push(id);
+            } else {
+                this.reopenReplan(active, id, 'refused');
+                if (active?.economyPlan) this.forgetSentPlan(id);
+                this.stepsRefused += 1;
+                if (DiagnosticConfig.developerDiagnostics && Protocol.staleRefusal(result)) this.stats.stale += 1;
+                EconomyDiagnostics.count('commit_ack', 'refused', result.detail || result.reason);
+                if (this.tracedBots.has(id)) console.info('ColdWorker :: overdue refusal %s', JSON.stringify({ id, reason: result.reason, detail: result.detail,
+                    stage: result.stage, revision: result.revision, proposed: active?.proposed?.simulation?.revision, stateRevision: result.state?.simulation?.revision,
+                    activity: active?.proposed?.activity, proposedDue: active?.proposed?.timing?.nextResolveAt, keys: Object.keys(result).slice(0, 12) }));
+                if (result.state) this.upsert({ state: { ...result.state, timing: { ...(result.state.timing || {}),
+                    nextResolveAt: Math.max(this.now() + 1000, Number(result.state.timing?.nextResolveAt || 0)) } } });
+                requeued.push(id);
+            }
+            accepted.push(result);
         }
         requeued.forEach(id => this.requeueAtDue(id));
         if (reviews.length && this.emit('command_request', { requests: reviews.map(r => r.request) }) === false) {
@@ -2456,9 +2477,6 @@ class ColdSimulationKernel {
             || !Protocol.sameCommandCheckpoint(attempt.checkpoint, identity.checkpoint)) return false;
         Trace.settle(id, payload.ok);
         this.cancelCommand(id, attempt);
-        const retryAt = payload.fault && payload.ok === false
-            ? this.fault(id, { message: payload.reason, stack: payload.fault.stack }, 'main_command')
-            : this.now() + Math.max(1000, Number(payload.retryAfterMs) || 5000);
         let output = payload.state;
         const outputCheckpoint = output ? Protocol.commandCheckpoint(output) : null;
         const latest = output ? Protocol.commandCheckpoint(current.state) : null;
@@ -2472,21 +2490,24 @@ class ColdSimulationKernel {
             latestRevision: Number(latest?.simulationRevision || 0), latestUpdatedAt: Number(latest?.updatedAt || 0),
             sameLatestAttempt: Boolean(output && Protocol.sameCommandCheckpoint(latest, attempt.checkpoint)),
             sameOutputLatest: Boolean(outputCheckpoint && latest && Protocol.sameCommandCheckpoint(outputCheckpoint, latest)),
-            retryAfterMs: Number(payload.retryAfterMs || 0), retryAt
+            retryAfterMs: Number(payload.retryAfterMs || 0), retryAt: 0
         });
         if (comp.cardCommitMode === 'wait') current.cardCommit = { ...ride, waiting: true };
         else if (comp.cardCommitMode === 'clear') current.cardCommit = null;
         if (comp.forgetSentPlan) this.forgetSentPlan(id);
         if (comp.clearFault) this.clearFault(id);
         if (comp.answerWake) this.stepWakeAnswered(current, attempt.stepWakeSeq);
+        const retryAt = payload.fault && payload.ok === false
+            ? this.fault(id, { message: payload.reason, stack: payload.fault.stack }, 'main_command')
+            : this.now() + Math.max(1000, Number(payload.retryAfterMs) || 5000);
         if (output) {
             if (comp.keepCurrentOutput) output = current.state;
             this.upsert({ state: output, ownOutput: comp.ownOutput ?? null });
             if (comp.shouldUnschedule) this.unschedule(id);
             else if (comp.shouldRequeue && this.scheduleTokens.has(id)) {
-                this.requeue(id, Math.max(this.scheduleTokens.get(id).dueAt, comp.requeueDueAt));
+                this.requeue(id, Math.max(this.scheduleTokens.get(id).dueAt, retryAt));
             }
-        } else if (comp.shouldRequeue) this.requeue(id, comp.requeueDueAt);
+        } else if (comp.shouldRequeue) this.requeue(id, retryAt);
         return true;
     }
 

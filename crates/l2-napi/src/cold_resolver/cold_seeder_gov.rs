@@ -362,18 +362,6 @@ pub struct SgTargetSpotChoice {
 }
 
 #[napi(object)]
-pub struct SgMigrationBaseInput {
-    pub class_id: f64,
-    pub stored_race: f64,
-    pub raw_index: f64,
-    pub stats_service_crafter: bool,
-    pub has_craft_station_id: bool,
-    pub activity: Option<String>,
-    pub account_name: Option<String>,
-    pub role: Option<String>,
-}
-
-#[napi(object)]
 pub struct SgMigrationBaseResult {
     pub class_id: f64,
     pub race: Option<f64>,
@@ -602,32 +590,6 @@ pub fn cold_res_sg_select_target_spot_index(
     SgTargetSpotChoice {
         from_guided: out.from_guided,
         index: out.index,
-    }
-}
-
-#[napi]
-pub fn cold_res_sg_migration_base_for(
-    input: SgMigrationBaseInput,
-    craft_service_count: u32,
-    station_crafter_class_id: i32,
-) -> SgMigrationBaseResult {
-    let out = cold_seeder_gov::migration_base_for(
-        input.class_id,
-        input.stored_race,
-        input.raw_index,
-        input.stats_service_crafter,
-        input.has_craft_station_id,
-        input.activity.as_deref(),
-        input.account_name.as_deref(),
-        input.role.as_deref(),
-        craft_service_count,
-        station_crafter_class_id,
-    );
-    SgMigrationBaseResult {
-        class_id: out.class_id,
-        race: out.race,
-        role: out.role,
-        service_crafter: out.service_crafter,
     }
 }
 

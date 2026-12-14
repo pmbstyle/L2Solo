@@ -64,17 +64,17 @@ const bgAddon = require('../../../NativeAddon').createRequiredLoader([
     'coldResBgChooseMusic'
 ])();
 const strOpt = v => (v == null ? undefined : String(v));
-const mapEffectSnap = (e = {}) => ({
+const mapEffectSnap = (e = {}, nullOrderZero = false) => ({
     key: String(e.key || ''), id: (Number(e.id) || 0) >>> 0, level: Number(e.level || 0), effectType: String(e.type || ''),
     toggle: e.toggle === true, dispellable: e.dispellable !== false,
     expiresAt: e.expiresAt == null ? undefined : Number(e.expiresAt),
     stackFamily: e.stackFamily == null ? undefined : String(e.stackFamily),
-    stackOrder: e.stackOrder === undefined ? undefined : Number(e.stackOrder),
+    stackOrder: e.stackOrder == null ? (nullOrderZero && e.stackOrder === null ? 0 : undefined) : Number(e.stackOrder),
     regHp: Number(e.stats?.regHp) || 0, runSpdAdd: Number(e.stats?.runSpdAdd) || 0, pAtkMul: Number(e.stats?.pAtkMul) || 0,
     pDefMul: Number(e.stats?.pDefMul) || 0, pAtkSpdMul: Number(e.stats?.pAtkSpdMul) || 0,
     castSpdMul: Number(e.stats?.castSpdMul) || 0, mAtkMul: Number(e.stats?.mAtkMul) || 0
 });
-const mapEffects = (effects) => (effects || []).filter(Boolean).map(mapEffectSnap);
+const mapEffects = (effects, nullOrderZero = false) => (effects || []).filter(Boolean).map((e) => mapEffectSnap(e, nullOrderZero));
 const sumProp = (list, key) => list.reduce((sum, item) => sum + Number(item?.[key] || 0), 0);
 const SUM_KEYS = Object.freeze(['shotActions', 'skillUses', 'heals', 'petHeals', 'musicUses', 'summonUses',
     'summonActions', 'potionsUsed', 'damageTaken', 'spellTaken', 'petTaken', 'summonDeaths', 'areaPullHits']);
@@ -581,8 +581,15 @@ function buffActorIn(state, profile, vitals, effects) {
         isCaster, hasShield: ColdCombatProfile.hasEquippedShield(actor), weaponKind, effects: mapEffects(effects) };
 }
 
-function buffSkillIn(providerIdx, skillIdx, record, cooldownUntil = 0) {
-    const sem = C4SkillRules.resolveCached(record || {});
+function isColdBuffSkill(sk, sem = C4SkillRules.resolveCached(sk || {}), self = false) {
+    if (!sk || sk.passive === true || sem.effectType !== 'buff' || sem.isDance === true) return false;
+    if (!(['friendly', 'ally', 'party'].includes(sem.target) || (self && sem.target === 'self' && !sem.condition))) return false;
+    if (['hot', 'healHot', 'manaHot'].includes(String(sem.skillType || ''))) return false;
+    if (String(sem.effect || '').toLowerCase() === 'kiss_of_eva') return false;
+    return Math.max(0, Number(sem.durationMs ?? sk.buffTime) || 0) >= 60000;
+}
+
+function buffSkillIn(providerIdx, skillIdx, record, cooldownUntil = 0, sem = C4SkillRules.resolveCached(record || {})) {
     return { providerIdx, skillIdx, selfId: Number(record?.selfId || 0) >>> 0, level: Number(record?.level || 1),
         mp: Math.max(0, Number(record?.mp || 0)), buffTime: Number(record?.buffTime || 0),
         durationMs: sem.durationMs == null ? undefined : Number(sem.durationMs),
@@ -603,14 +610,14 @@ function coldBuffEffect(record, timestamp) {
 }
 
 function replaceColdBuff(effects, nextEffect, at) {
-    const list = effects || [];
-    const out = bgAddon.coldResBgReplaceColdBuff(mapEffects(list), mapEffectSnap(nextEffect), at);
+    const list = (effects || []).filter(Boolean);
+    const out = bgAddon.coldResBgReplaceColdBuff(list.map((e) => mapEffectSnap(e, true)), mapEffectSnap(nextEffect, true), at);
     return out.accepted ? [...out.keptIndices.map((i) => list[i]), nextEffect] : effects;
 }
 
 function raidPreparationFighters(members, timestamp) {
     return members.map((state) => {
-        const fighter = buildColdFighter(state, timestamp, null);
+        const fighter = buildColdFighter(state, timestamp, null, { shot: null });
         refreshFighterProfile(fighter, (fighter.profile.effects || []).filter((e) => !e?.expiresAt || Number(e.expiresAt) > timestamp), timestamp);
         return fighter;
     });
@@ -621,8 +628,10 @@ function coldBuffPlan(fighters, timestamp, { self = false } = {}) {
     for (let pIdx = 0; pIdx < fighters.length; pIdx++) {
         if (Number(fighters[pIdx].vitals.hp) <= 0) continue;
         for (const sk of fighters[pIdx].profile.skills || []) {
-            if (sk && sk.passive !== true && C4SkillRules.resolveCached(sk).effectType === 'buff') {
-                skills.push(buffSkillIn(pIdx, records.length, sk));
+            if (!sk || sk.passive === true) continue;
+            const sem = C4SkillRules.resolveCached(sk);
+            if (isColdBuffSkill(sk, sem, self)) {
+                skills.push(buffSkillIn(pIdx, records.length, sk, 0, sem));
                 records.push(sk);
             }
         }
@@ -651,11 +660,7 @@ function castPartyBuffs(fighters, timestamp, options = {}) {
 }
 
 function castHuntPartyBuffs(members, timestamp) {
-    const buffer = members.some((state) => ColdCombatProfile.skillsFor(state).some((sk) => {
-        if (!sk || sk.passive === true) return false;
-        const sem = C4SkillRules.resolveCached(sk);
-        return sem.effectType === 'buff' && ['friendly', 'ally', 'party'].includes(sem.target) && sem.isDance !== true;
-    }));
+    const buffer = members.some((state) => ColdCombatProfile.skillsFor(state).some((sk) => isColdBuffSkill(sk)));
     if (!buffer) return { buffCasts: 0, members };
     const fighters = raidPreparationFighters(members, timestamp), { buffCasts } = castPartyBuffs(fighters, timestamp);
     if (buffCasts === 0) return { buffCasts, members };
@@ -665,8 +670,12 @@ function castHuntPartyBuffs(members, timestamp) {
 
 function castSoloBuffs(state, timestamp, profile) {
     const effects = state.stats?.coldCombat?.effects, cooldowns = state.stats?.coldCombat?.cooldowns || {};
-    const skills = (profile.skills || []).filter((sk) => sk && sk.passive !== true && C4SkillRules.resolveCached(sk).effectType === 'buff')
-        .map((sk, idx) => buffSkillIn(0, idx, sk, Number(cooldowns[sk.selfId] || 0)));
+    const skills = [];
+    for (const sk of profile.skills || []) {
+        if (!sk || sk.passive === true) continue;
+        const sem = C4SkillRules.resolveCached(sk);
+        if (isColdBuffSkill(sk, sem, true)) skills.push(buffSkillIn(0, skills.length, sk, Number(cooldowns[sk.selfId] || 0), sem));
+    }
     if (!skills.length || !bgAddon.coldResBgBuffDueAny(buffActorIn(state, profile, { hp: 1, maxHp: 1 }, effects),
         skills, Number(state.vitals?.mp) || 0, timestamp)) return null;
     const fighters = raidPreparationFighters([state], timestamp);
@@ -2285,16 +2294,18 @@ const BackgroundResolver = {
             if (travelResult) return travelResult;
         }
         const raidSupply = state.stats?.raidSupplyPreparation ? require('./RaidSupplyPolicy').held(state, timestamp) : null;
-        const gate = bgAddon.coldResBgSoloPreGate({
-            botName: String(state.name || ''), activity: karmaBlocks ? 'traveling' : (traveling ? '' : String(state.activity || '')),
-            hp: Number(state.vitals?.hp) || 0, karmaBlocksTown: karmaBlocks,
-            raidSupplyExpiresAt: raidSupply ? Number(raidSupply.expiresAt) : undefined,
-            hasSupplyErrand: Boolean(state.stats?.supplyErrand),
-            supplyErrandExpiresAt: Number(state.stats?.supplyErrand?.expiresAt || 0),
-            supplyErrandNativeMeeting: Boolean(state.stats?.supplyErrand?.meetingToken && state.stats?.tradeMeeting),
-            hasMarketReturn: Boolean(state.stats?.marketReturn),
-            currentRegion: strOpt(state.currentRegion), homeRegion: strOpt(state.homeRegion), hasSpot: Boolean(spot), timestamp
-        });
+        const gate = (karmaBlocks || raidSupply || state.stats?.supplyErrand
+            || state.activity === 'shopping' || state.activity === 'merchant' || state.activity === 'crafting')
+            ? bgAddon.coldResBgSoloPreGate({
+                botName: String(state.name || ''), activity: String(state.activity || ''),
+                hp: Number(state.vitals?.hp) || 0, karmaBlocksTown: karmaBlocks,
+                raidSupplyExpiresAt: raidSupply ? Number(raidSupply.expiresAt) : undefined,
+                hasSupplyErrand: Boolean(state.stats?.supplyErrand),
+                supplyErrandExpiresAt: Number(state.stats?.supplyErrand?.expiresAt || 0),
+                supplyErrandNativeMeeting: Boolean(state.stats?.supplyErrand?.meetingToken && state.stats?.tradeMeeting),
+                hasMarketReturn: Boolean(state.stats?.marketReturn),
+                currentRegion: strOpt(state.currentRegion), homeRegion: strOpt(state.homeRegion), hasSpot: Boolean(spot), timestamp
+            }) : null;
         if (gate) {
             const patch = { activity: gate.patchActivity || state.activity };
             if (gate.clearTravel) patch.stats = { ...(state.stats || {}), travel: null };
@@ -2573,12 +2584,12 @@ const BackgroundResolver = {
         }
         const combatMs = clock.activeMs, doneAt = ColdClock.end(clock, bound);
         if (patch.activity === 'hunting') wear(ColdClock.advance(clock, body(), doneAt - clock.at, 'standing', roundRates));
-        const restUntil = patch.stats?.restUntil ?? null;
+        const restUntil = Number(patch.stats?.restUntil || 0);
         const fin = bgAddon.coldResBgSoloRoundFinalize({
             botName: String(state.name || ''), spotName: String(spot.name || ''),
             noPrey, unhuntable, share: share == null ? undefined : share, shareMobs, mobsKilled: st.mobsKilled,
-            wins: st.wins, died: st.died, doneAt, restUntil: restUntil == null ? undefined : Number(restUntil),
-            rngRoll: st.died || restUntil ? 0 : rng()
+            wins: st.wins, died: st.died, doneAt, restUntil: restUntil > 0 ? restUntil : undefined,
+            rngRoll: st.died || restUntil > 0 ? 0 : rng()
         });
         if (fin.emptyGroundAction === 1) patch.stats.emptyGround = String(spot.id);
         else if (fin.emptyGroundAction === 2 && patch.stats.emptyGround != null) patch.stats.emptyGround = null;

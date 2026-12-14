@@ -21,7 +21,7 @@ pub const STEP_LEAD_RISE: f64 = 0.25;
 pub const STEP_LEAD_FALL: f64 = 0.02;
 pub const STEP_LEAD_MAX_MS: f64 = 5_000.0;
 pub const PLAYER_FLUSH_TARGET_MS: f64 = 250.0;
-pub const HUNTING_TRAVEL_MS: f64 = 30_000.0;
+pub const HUNTING_TRAVEL_MS: f64 = 25_000.0;
 
 pub const BACKOFF_MS: [f64; 4] = [1_000.0, 5_000.0, 30_000.0, 120_000.0];
 pub const QUARANTINE_AFTER: u32 = 5;
@@ -582,45 +582,6 @@ pub struct FlushBatchPlanOut {
     pub fast_item_bytes: f64,
 }
 
-#[derive(Clone, Debug)]
-pub struct CommitAckIn {
-    pub character_id: f64,
-    pub ok: bool,
-    pub has_committed: bool,
-    pub started_at: f64,
-    pub late_from: f64,
-    pub raw_event_wait_ms: f64,
-    pub party_id: String,
-    pub review_steps: Vec<String>,
-    pub has_economy_plan: bool,
-    pub has_buff_offer: bool,
-    pub is_stale_refusal: bool,
-    pub checkpoint_ok: bool,
-    pub already_commanding: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommitAckAction {
-    pub idx: u32,
-    pub mode: String, // "committed" | "unbuilt" | "refused"
-    pub forget_sent_plan: bool,
-    pub start_review: bool,
-    pub review_plan: bool,
-    pub review_buff: bool,
-    pub review_training: bool,
-    pub refuse_checkpoint: bool,
-    pub reviews_skipped: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommitAckBatchOut {
-    pub actions: Vec<CommitAckAction>,
-    pub stale_delta: u32,
-    pub steps_refused_delta: u32,
-    pub ack_unbuilt_delta: u32,
-    pub reviews_skipped_delta: u32,
-}
-
 #[derive(Debug)]
 pub struct KernelEngineCore {
     pub max_batch: u32,
@@ -921,6 +882,7 @@ impl KernelEngineCore {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn decide_flush_due(
         &self,
         now: f64,
@@ -929,6 +891,9 @@ impl KernelEngineCore {
         in_flight_count: u32,
         commanding_count: u32,
         party_capacity_blocked: bool,
+        max_batch: f64,
+        flush_target_ms: f64,
+        flush_hard_ms: f64,
     ) -> FlushDueDecision {
         if dirty_count == 0 {
             return FlushDueDecision {
@@ -948,12 +913,17 @@ impl KernelEngineCore {
                 limit: self.max_in_flight,
             };
         }
-        if dirty_count >= self.max_batch {
+        let batch_limit = if max_batch.is_finite() && max_batch >= 0.0 {
+            max_batch.min(u32::MAX as f64) as u32
+        } else {
+            self.max_batch
+        };
+        if (dirty_count as f64) >= max_batch {
             return FlushDueDecision {
                 should_flush: true,
                 force: false,
                 reason: "batch".to_string(),
-                limit: self.max_batch,
+                limit: batch_limit,
             };
         }
         if dirty_count >= self.max_in_flight.div_ceil(2) {
@@ -961,28 +931,28 @@ impl KernelEngineCore {
                 should_flush: true,
                 force: false,
                 reason: "half_window".to_string(),
-                limit: self.max_batch,
+                limit: batch_limit,
             };
         }
-        if age_ms >= self.flush_hard_ms {
+        if age_ms >= flush_hard_ms {
             return FlushDueDecision {
                 should_flush: true,
                 force: true,
                 reason: "hard_age".to_string(),
-                limit: self.max_batch,
+                limit: batch_limit,
             };
         }
         let target = if self.player {
-            js_min(self.flush_target_ms, PLAYER_FLUSH_TARGET_MS)
+            js_min(flush_target_ms, PLAYER_FLUSH_TARGET_MS)
         } else {
-            self.flush_target_ms
+            flush_target_ms
         };
         if age_ms >= target {
             return FlushDueDecision {
                 should_flush: true,
                 force: false,
                 reason: "target_age".to_string(),
-                limit: self.max_batch,
+                limit: batch_limit,
             };
         }
         FlushDueDecision {
@@ -999,6 +969,7 @@ impl KernelEngineCore {
         timestamp: f64,
         filter_priority_rank: i32,
         force: bool,
+        flush_hard_ms: f64,
     ) -> Vec<FlushGroupPlan> {
         let mut eligible: Vec<&FlushItemIn> = items
             .iter()
@@ -1006,7 +977,7 @@ impl KernelEngineCore {
                 force
                     || filter_priority_rank < 0
                     || item.priority_rank as i32 == filter_priority_rank
-                    || (timestamp - item.enqueued_at) >= self.flush_hard_ms
+                    || (timestamp - item.enqueued_at) >= flush_hard_ms
             })
             .collect();
 
@@ -1054,6 +1025,7 @@ impl KernelEngineCore {
         limit: u32,
         filter_priority_rank: i32,
         force: bool,
+        flush_hard_ms: f64,
         max_expedition_members: u32,
         protocol_max_batch: u32,
         empty_payload_bytes: f64,
@@ -1071,8 +1043,13 @@ impl KernelEngineCore {
                 atomic_group_member_count: it.atomic_group_member_count,
             })
             .collect();
-        let ordered_groups =
-            self.plan_flush_groups(&base_items, timestamp, filter_priority_rank, force);
+        let ordered_groups = self.plan_flush_groups(
+            &base_items,
+            timestamp,
+            filter_priority_rank,
+            force,
+            flush_hard_ms,
+        );
         let mut fast_admitted_indices = Vec::new();
         let mut fast_proposal_bytes = Vec::new();
         let mut fast_item_bytes = 0.0_f64;
@@ -1137,140 +1114,34 @@ impl KernelEngineCore {
         }
     }
 
-    pub fn process_commit_acks(
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_commit_ack(
         &mut self,
-        acks: &[CommitAckIn],
+        character_id: f64,
         now: f64,
-        mut occupied_slots: u32,
-        dev_diag: bool,
-    ) -> CommitAckBatchOut {
-        let mut sampled_parties: HashSet<String> = HashSet::new();
-        let mut actions = Vec::with_capacity(acks.len());
-        let mut stale_delta = 0u32;
-        let mut steps_refused_delta = 0u32;
-        let mut ack_unbuilt_delta = 0u32;
-        let mut reviews_skipped_delta = 0u32;
-
-        for (idx, ack) in acks.iter().enumerate() {
-            occupied_slots = occupied_slots.saturating_sub(1);
-            let elapsed_ms = js_max(0.0, now - ack.started_at);
-            let event_wait_ms = if ack.raw_event_wait_ms.is_finite()
-                && ack.raw_event_wait_ms >= 0.0
-                && ack.raw_event_wait_ms <= elapsed_ms
-            {
-                ack.raw_event_wait_ms
-            } else {
-                0.0
-            };
-
-            if ack.ok {
-                self.note_step_late(now, ack.late_from, ack.character_id, event_wait_ms);
-                self.clear_fault(&format_id_key(ack.character_id));
-                if !ack.party_id.is_empty() {
-                    let party_key = format!("party:{}", ack.party_id);
-                    self.clear_fault(&party_key);
-                }
-                if ack.party_id.is_empty() || sampled_parties.insert(ack.party_id.clone()) {
-                    self.measure_step_lead(elapsed_ms - event_wait_ms);
-                }
-            }
-
-            if ack.has_committed {
-                let mut has_plan_step = false;
-                let mut has_buff_step = false;
-                let mut has_training_step = false;
-                for s in &ack.review_steps {
-                    match s.as_str() {
-                        "plan" => has_plan_step = true,
-                        "buff" => has_buff_step = true,
-                        "training" => has_training_step = true,
-                        _ => {}
-                    }
-                }
-                let review_plan = has_plan_step && ack.has_economy_plan;
-                let review_buff = has_buff_step && ack.has_buff_offer;
-                let review_training = has_training_step;
-                let mut forget_sent_plan = ack.has_economy_plan && !review_plan;
-                let mut start_review = false;
-                let mut refuse_checkpoint = false;
-                let mut reviews_skipped = false;
-
-                if review_plan || review_buff || review_training {
-                    let valid_id = ack.character_id.is_finite()
-                        && ack.character_id > 0.0
-                        && ack.character_id.fract() == 0.0
-                        && ack.character_id <= 9_007_199_254_740_991.0;
-                    if !valid_id
-                        || self.stopping
-                        || ack.already_commanding
-                        || occupied_slots >= self.max_in_flight
-                    {
-                        reviews_skipped_delta = reviews_skipped_delta.saturating_add(1);
-                        reviews_skipped = true;
-                        if review_plan {
-                            forget_sent_plan = true;
-                        }
-                    } else if !ack.checkpoint_ok {
-                        refuse_checkpoint = self.refuse_checkpoint(ack.character_id);
-                        reviews_skipped_delta = reviews_skipped_delta.saturating_add(1);
-                        reviews_skipped = true;
-                        if review_plan {
-                            forget_sent_plan = true;
-                        }
-                    } else {
-                        occupied_slots = occupied_slots.saturating_add(1);
-                        start_review = true;
-                    }
-                }
-
-                actions.push(CommitAckAction {
-                    idx: idx as u32,
-                    mode: "committed".to_string(),
-                    forget_sent_plan,
-                    start_review,
-                    review_plan,
-                    review_buff,
-                    review_training,
-                    refuse_checkpoint,
-                    reviews_skipped,
-                });
-            } else if ack.ok {
-                ack_unbuilt_delta = ack_unbuilt_delta.saturating_add(1);
-                actions.push(CommitAckAction {
-                    idx: idx as u32,
-                    mode: "unbuilt".to_string(),
-                    forget_sent_plan: false,
-                    start_review: false,
-                    review_plan: false,
-                    review_buff: false,
-                    review_training: false,
-                    refuse_checkpoint: false,
-                    reviews_skipped: false,
-                });
-            } else {
-                steps_refused_delta = steps_refused_delta.saturating_add(1);
-                if dev_diag && ack.is_stale_refusal {
-                    stale_delta = stale_delta.saturating_add(1);
-                }
-                actions.push(CommitAckAction {
-                    idx: idx as u32,
-                    mode: "refused".to_string(),
-                    forget_sent_plan: ack.has_economy_plan,
-                    start_review: false,
-                    review_plan: false,
-                    review_buff: false,
-                    review_training: false,
-                    refuse_checkpoint: false,
-                    reviews_skipped: false,
-                });
-            }
+        started_at: f64,
+        late_from: f64,
+        raw_event_wait_ms: f64,
+        party_id: &str,
+        measure_lead: bool,
+    ) {
+        let elapsed_ms = js_max(0.0, now - started_at);
+        let event_wait_ms = if raw_event_wait_ms.is_finite()
+            && raw_event_wait_ms >= 0.0
+            && raw_event_wait_ms <= elapsed_ms
+        {
+            raw_event_wait_ms
+        } else {
+            0.0
+        };
+        self.note_step_late(now, late_from, character_id, event_wait_ms);
+        self.clear_fault(&format_id_key(character_id));
+        if !party_id.is_empty() {
+            let party_key = format!("party:{party_id}");
+            self.clear_fault(&party_key);
         }
-        CommitAckBatchOut {
-            actions,
-            stale_delta,
-            steps_refused_delta,
-            ack_unbuilt_delta,
-            reviews_skipped_delta,
+        if measure_lead {
+            self.measure_step_lead(elapsed_ms - event_wait_ms);
         }
     }
 }
@@ -1324,6 +1195,7 @@ pub struct ComputeDueAtIn {
     pub rest_until: f64,
     pub timestamp: f64,
     pub party_min_size: f64,
+    pub check_party_meetings: bool,
     pub leader_party: Option<DuePartyIn>,
 }
 
@@ -1392,41 +1264,44 @@ fn solo_next_due_at(
 }
 
 pub fn compute_due_at(input: &ComputeDueAtIn) -> f64 {
-    if let Some(ref party) = input.leader_party {
-        let meeting_pending = input.trade_meeting || party.members.iter().any(|m| m.trade_meeting);
-        if meeting_pending {
-            if party.raid_defeated {
-                return input.timestamp;
-            }
-            let mut transition_due = f64::INFINITY;
-            for member in &party.members {
-                if !(member.trade_meeting
-                    || member.activity == "resting"
-                    || member.activity == "dead")
-                {
-                    continue;
+    if input.check_party_meetings {
+        if let Some(ref party) = input.leader_party {
+            let meeting_pending =
+                input.trade_meeting || party.members.iter().any(|m| m.trade_meeting);
+            if meeting_pending {
+                if party.raid_defeated {
+                    return input.timestamp;
                 }
-                if !matches!(
-                    member.activity.as_str(),
-                    "traveling" | "resting" | "dead" | "fighting"
-                ) {
-                    continue;
+                let mut transition_due = f64::INFINITY;
+                for member in &party.members {
+                    if !(member.trade_meeting
+                        || member.activity == "resting"
+                        || member.activity == "dead")
+                    {
+                        continue;
+                    }
+                    if !matches!(
+                        member.activity.as_str(),
+                        "traveling" | "resting" | "dead" | "fighting"
+                    ) {
+                        continue;
+                    }
+                    let due = solo_next_due_at(
+                        &member.activity,
+                        member.updated_at,
+                        member.next_resolve_at,
+                        member.trade_meeting,
+                        member.travel_arrival_at,
+                        member.rest_until,
+                        input.timestamp,
+                    );
+                    if due > 0.0 {
+                        transition_due = js_min(transition_due, due);
+                    }
                 }
-                let due = solo_next_due_at(
-                    &member.activity,
-                    member.updated_at,
-                    member.next_resolve_at,
-                    member.trade_meeting,
-                    member.travel_arrival_at,
-                    member.rest_until,
-                    input.timestamp,
-                );
-                if due > 0.0 {
-                    transition_due = js_min(transition_due, due);
+                if transition_due.is_finite() {
+                    return transition_due;
                 }
-            }
-            if transition_due.is_finite() {
-                return transition_due;
             }
         }
     }
@@ -1797,8 +1672,12 @@ pub fn eval_party_travel_phase(input: &PartyTravelPhaseIn) -> PartyTravelPhaseOu
         };
     }
     if input.route_needed && !input.fight_holds_trip {
-        let ms = norm_num_or_zero(input.route_travel_ms);
-        let travel_ms = if ms > 0.0 { ms } else { HUNTING_TRAVEL_MS };
+        let ms = input.route_travel_ms;
+        let travel_ms = if !ms.is_finite() || ms == 0.0 {
+            HUNTING_TRAVEL_MS
+        } else {
+            ms
+        };
         return PartyTravelPhaseOut {
             action: "start_route_travel".to_string(),
             arrival_at: input.started_at + js_max(1_000.0, travel_ms),
@@ -1808,36 +1687,6 @@ pub fn eval_party_travel_phase(input: &PartyTravelPhaseIn) -> PartyTravelPhaseOu
         action: "none".to_string(),
         arrival_at: 0.0,
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct PriorityForResultIn {
-    pub state_activity: String,
-    pub patch_activity: Option<String>,
-    pub event_types: Vec<String>,
-    pub trade_meeting: bool,
-    pub non_adena_nonzero_item: bool,
-}
-
-pub fn priority_for_result(input: &PriorityForResultIn) -> &'static str {
-    let activity = input
-        .patch_activity
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&input.state_activity);
-    if activity == "dead"
-        || input.state_activity == "dead"
-        || input
-            .event_types
-            .iter()
-            .any(|t| matches!(t.as_str(), "death" | "respawn" | "resurrection"))
-    {
-        return "P0";
-    }
-    if input.trade_meeting || input.non_adena_nonzero_item {
-        return "P1";
-    }
-    "P2"
 }
 
 #[derive(Clone, Debug)]
@@ -2039,7 +1888,7 @@ pub fn eval_snapshot_due(entries: &[SnapshotDueEntryIn], now: f64) -> SnapshotDu
     let mut commanding = 0u32;
     let mut orphaned = 0u32;
     for entry in entries {
-        if entry.due_at > now {
+        if !(entry.due_at <= now) {
             continue;
         }
         due += 1;
@@ -2336,10 +2185,21 @@ mod tests {
     #[test]
     fn flush_due_and_plan_groups_parity() {
         let eng = KernelEngineCore::new(64.0, 32.0, 2000.0, 5000.0, 2.0, 5.0);
-        let d = eng.decide_flush_due(10_000.0, 1, 7_000.0, 0, 0, false);
+        let d = eng.decide_flush_due(10_000.0, 1, 7_000.0, 0, 0, false, 64.0, 2000.0, 5000.0);
         assert!(d.should_flush);
         assert_eq!(d.reason, "target_age");
         assert!(!d.force);
+
+        // Live mutable config overrides initial engine defaults immediately.
+        let d_mut = eng.decide_flush_due(10_000.0, 4, 9_900.0, 0, 0, false, 4.0, 2000.0, 5000.0);
+        assert!(d_mut.should_flush);
+        assert_eq!(d_mut.reason, "batch");
+        assert_eq!(d_mut.limit, 4);
+
+        let d_hard = eng.decide_flush_due(10_000.0, 1, 8_500.0, 0, 0, false, 64.0, 2000.0, 1000.0);
+        assert!(d_hard.should_flush);
+        assert!(d_hard.force);
+        assert_eq!(d_hard.reason, "hard_age");
 
         let items = vec![
             FlushItemIn {
@@ -2367,7 +2227,7 @@ mod tests {
                 atomic_group_member_count: 2,
             },
         ];
-        let groups = eng.plan_flush_groups(&items, 1000.0, -1, false);
+        let groups = eng.plan_flush_groups(&items, 1000.0, -1, false, 5000.0);
         assert_eq!(
             groups,
             vec![
@@ -2419,7 +2279,7 @@ mod tests {
     }
 
     #[test]
-    fn compute_due_at_and_priority_parity() {
+    fn compute_due_at_parity_and_check_party_meetings() {
         let due = compute_due_at(&ComputeDueAtIn {
             activity: "hunting".to_string(),
             updated_at: 5_000.0,
@@ -2429,6 +2289,7 @@ mod tests {
             rest_until: 0.0,
             timestamp: 10_000.0,
             party_min_size: 2.0,
+            check_party_meetings: true,
             leader_party: Some(DuePartyIn {
                 party_id: "p1".to_string(),
                 next_resolve_at: 30_000.0,
@@ -2447,64 +2308,135 @@ mod tests {
         });
         assert_eq!(due, 10_000.0);
 
-        assert_eq!(
-            priority_for_result(&PriorityForResultIn {
-                state_activity: "traveling".to_string(),
-                patch_activity: Some("dead".to_string()),
-                event_types: vec![],
-                trade_meeting: false,
-                non_adena_nonzero_item: false,
-            }),
-            "P0"
-        );
+        let meeting_party = Some(DuePartyIn {
+            party_id: "p2".to_string(),
+            next_resolve_at: 50_000.0,
+            raid_defeated: false,
+            member_ids: vec![10.0, 11.0],
+            members: vec![
+                DuePartyMemberIn {
+                    activity: "hunting".to_string(),
+                    party_id: "p2".to_string(),
+                    trade_meeting: false,
+                    travel_arrival_at: 0.0,
+                    rest_until: 0.0,
+                    next_resolve_at: 50_000.0,
+                    updated_at: 5_000.0,
+                },
+                DuePartyMemberIn {
+                    activity: "traveling".to_string(),
+                    party_id: "p2".to_string(),
+                    trade_meeting: true,
+                    travel_arrival_at: 18_000.0,
+                    rest_until: 0.0,
+                    next_resolve_at: 40_000.0,
+                    updated_at: 5_000.0,
+                },
+            ],
+        });
+        let due_with_meetings = compute_due_at(&ComputeDueAtIn {
+            activity: "hunting".to_string(),
+            updated_at: 5_000.0,
+            next_resolve_at: 50_000.0,
+            trade_meeting: false,
+            travel_arrival_at: 0.0,
+            rest_until: 0.0,
+            timestamp: 10_000.0,
+            party_min_size: 2.0,
+            check_party_meetings: true,
+            leader_party: meeting_party.clone(),
+        });
+        assert_eq!(due_with_meetings, 18_000.0);
+
+        let due_without_meetings = compute_due_at(&ComputeDueAtIn {
+            activity: "hunting".to_string(),
+            updated_at: 5_000.0,
+            next_resolve_at: 50_000.0,
+            trade_meeting: false,
+            travel_arrival_at: 0.0,
+            rest_until: 0.0,
+            timestamp: 10_000.0,
+            party_min_size: 2.0,
+            check_party_meetings: false,
+            leader_party: meeting_party,
+        });
+        assert_eq!(due_without_meetings, 50_000.0);
     }
 
     #[test]
-    fn process_commit_acks_handles_reviews_budget_and_event_wait() {
+    fn party_travel_phase_fallback_and_clamping() {
+        assert_eq!(HUNTING_TRAVEL_MS, 25_000.0);
+        let mk = |route_travel_ms: f64| {
+            eval_party_travel_phase(&PartyTravelPhaseIn {
+                meeting_pending: false,
+                party_travel_reason: None,
+                party_travel_arrival_at: 0.0,
+                member_replan_arrivals: vec![],
+                started_at: 10_000.0,
+                route_needed: true,
+                route_travel_ms,
+                fight_holds_trip: false,
+            })
+        };
+        assert_eq!(mk(0.0).arrival_at, 35_000.0);
+        assert_eq!(mk(f64::NAN).arrival_at, 35_000.0);
+        assert_eq!(mk(f64::INFINITY).arrival_at, 35_000.0);
+        assert_eq!(mk(-500.0).arrival_at, 11_000.0);
+        assert_eq!(mk(500.0).arrival_at, 11_000.0);
+        assert_eq!(mk(40_000.0).arrival_at, 50_000.0);
+    }
+
+    #[test]
+    fn record_commit_ack_updates_lateness_faults_and_lead() {
         let mut eng = KernelEngineCore::new(64.0, 2.0, 2000.0, 5000.0, 2.0, 5.0);
-        let out = eng.process_commit_acks(
+        eng.record_fault(
+            "1".to_string(),
+            "err".to_string(),
+            "solo_project".to_string(),
+            9_000.0,
+        );
+        eng.record_fault(
+            "party:p1".to_string(),
+            "err".to_string(),
+            "party_project".to_string(),
+            9_000.0,
+        );
+        assert_eq!(eng.fault_size(), 2);
+        eng.record_commit_ack(1.0, 12_000.0, 10_000.0, 10_500.0, 500.0, "p1", true);
+        assert_eq!(eng.fault_size(), 0);
+        assert_eq!(eng.take_step_late_max().max_ms, 1_000.0);
+        assert_eq!(eng.step_lead_ms, 1_500.0 * STEP_LEAD_RISE);
+    }
+
+    #[test]
+    fn eval_snapshot_due_skips_nan_due_at() {
+        let snap = eval_snapshot_due(
             &[
-                CommitAckIn {
-                    character_id: 1.0,
-                    ok: true,
-                    has_committed: true,
-                    started_at: 10_000.0,
-                    late_from: 10_000.0,
-                    raw_event_wait_ms: 500.0,
-                    party_id: String::new(),
-                    review_steps: vec!["plan".to_string()],
-                    has_economy_plan: true,
-                    has_buff_offer: false,
-                    is_stale_refusal: false,
-                    checkpoint_ok: true,
-                    already_commanding: false,
+                SnapshotDueEntryIn {
+                    due_at: f64::NAN,
+                    in_flight: false,
+                    commanding: false,
+                    scheduled: true,
                 },
-                CommitAckIn {
-                    character_id: 2.0,
-                    ok: true,
-                    has_committed: true,
-                    started_at: 10_000.0,
-                    late_from: 10_000.0,
-                    raw_event_wait_ms: 0.0,
-                    party_id: String::new(),
-                    review_steps: vec!["plan".to_string()],
-                    has_economy_plan: true,
-                    has_buff_offer: false,
-                    is_stale_refusal: false,
-                    checkpoint_ok: true,
-                    already_commanding: false,
+                SnapshotDueEntryIn {
+                    due_at: 850.0,
+                    in_flight: false,
+                    commanding: false,
+                    scheduled: true,
+                },
+                SnapshotDueEntryIn {
+                    due_at: 1_200.0,
+                    in_flight: false,
+                    commanding: false,
+                    scheduled: false,
                 },
             ],
-            12_000.0,
-            3, // 3 occupied -> after 1st ack frees 1 => 2 == max_in_flight => skipped!
-            true,
+            1_000.0,
         );
-        assert_eq!(out.actions.len(), 2);
-        assert!(!out.actions[0].start_review);
-        assert!(out.actions[0].reviews_skipped);
-        assert!(out.actions[0].forget_sent_plan);
-        assert!(out.actions[1].start_review);
-        assert_eq!(out.reviews_skipped_delta, 1);
+        assert_eq!(snap.due, 1);
+        assert_eq!(snap.due_age_ms, 150.0);
+        assert_eq!(snap.scheduled, 1);
+        assert_eq!(snap.orphaned, 0);
     }
 
     #[test]

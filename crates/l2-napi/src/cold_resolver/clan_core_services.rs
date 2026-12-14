@@ -189,7 +189,6 @@ pub struct JsCsClanWarehouseSummary {
 
 #[napi(object)]
 pub struct JsCsAssembleBaseResult {
-    pub clan_available: u32,
     pub clan_levels: Option<JsCsClanLevelsSummary>,
     pub warehouse: JsCsClanWarehouseSummary,
     pub current_goal: Option<JsCsCompactGoal>,
@@ -307,7 +306,6 @@ pub fn cold_res_cs_assemble_context_base(
     events: Vec<JsCsGoalEventInput>,
     current_goal: Option<JsCsGoalInput>,
     member_levels: Float64Array,
-    member_is_cold_free: Vec<bool>,
     warehouse_self_ids: Float64Array,
     warehouse_amounts: Float64Array,
 ) -> JsCsAssembleBaseResult {
@@ -317,13 +315,11 @@ pub fn cold_res_cs_assemble_context_base(
         &core_events,
         core_goal.as_ref(),
         member_levels.as_ref(),
-        &member_is_cold_free,
         warehouse_self_ids.as_ref(),
         warehouse_amounts.as_ref(),
     );
 
     JsCsAssembleBaseResult {
-        clan_available: base.clan_available,
         clan_levels: base.clan_levels.map(|l| JsCsClanLevelsSummary {
             min: l.min,
             max: l.max,

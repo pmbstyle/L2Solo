@@ -10,7 +10,6 @@ const Trace = require('../DecisionTrace');
 
 const loadAddon = require('../../../NativeAddon').createRequiredLoader([
     'ColdResHrRaidDirector',
-    'coldResHrRoomAvailable',
     'coldResHrFilterRepairSurvivingBase',
     'coldResHrSortRepairRoleCandidates',
     'coldResHrClassifyForecastOutcome'
@@ -51,12 +50,15 @@ class OpportunisticRaidDirector {
     constructor(deps) {
         Object.assign(this, deps);
         this._addon = loadAddon();
-        this._native = new this._addon.ColdResHrRaidDirector();
+        const native = this._native = new this._addon.ColdResHrRaidDirector();
+        this._hasFailureState = false;
         this.pool = new Map();
         this.cooldowns = new Map();
         this.encounters = {
-            clear: () => this._native.clearEncounters(),
-            delete: key => this._native.deleteEncounter(String(key))
+            clear: () => native.clearEncounters(),
+            delete: key => native.deleteEncounter(String(key)),
+            has: key => native.hasEncounter(String(key)),
+            get size() { return native.encounterCount; }
         };
         this.spawnedBosses = new Set();
         this.pendingSearch = null;
@@ -81,7 +83,11 @@ class OpportunisticRaidDirector {
     get pacingAt() { return this._native.pacingAt; }
     set pacingAt(v) { this._native.pacingAt = Number(v) || 0; }
     get poolAtFailure() { return this._native.poolAtFailure ?? null; }
-    set poolAtFailure(v) { this._native.poolAtFailure = v == null ? undefined : Number(v); }
+    set poolAtFailure(v) {
+        const next = v == null ? undefined : Number(v);
+        this._native.poolAtFailure = next;
+        this._hasFailureState = next !== undefined;
+    }
     get failureStatus() { return this._native.failureStatus ?? null; }
     set failureStatus(v) { this._native.failureStatus = v == null ? undefined : String(v); }
     get nextCooldownWakeAt() { return this._native.nextCooldownWakeAt; }
@@ -125,6 +131,7 @@ class OpportunisticRaidDirector {
             if (packet.kind === 'reset') {
                 this.finishSearch('interrupted');
                 this._native.resetWorld(this.active);
+                this._hasFailureState = false;
                 this.searchEpoch++;
                 this.pool.clear();
                 this.coverage.clear();
@@ -136,7 +143,7 @@ class OpportunisticRaidDirector {
             const state = this.life.cachedState(id);
             if (state && Policy.available(state, clock)) {
                 const characterId = Number(state.characterId);
-                if (this.poolAtFailure === null) {
+                if (!this._hasFailureState) {
                     this.pool.set(characterId, state);
                     return;
                 }
@@ -154,15 +161,16 @@ class OpportunisticRaidDirector {
                 const fast = this._native.stepPoolPublicationUnchanged(
                     characterId, this.pool.size, level, classId, hasCash, gearSig, cooldown, clock, this.active
                 );
+                if (fast.woke) { this._hasFailureState = false; return; }
                 if (fast.handled) return;
                 const meta = this.metaFor(state, clock, level, classId, hasCash, gearSig);
-                this._native.commitPoolPublicationMeta(
+                if (this._native.commitPoolPublicationMeta(
                     characterId, this.pool.size, level, classId, hasCash, gearSig,
                     String(meta.role || ''), meta.ready, cooldown, clock, this.active
-                );
+                )) this._hasFailureState = false;
             } else {
                 this.pool.delete(id);
-                this._native.onPoolRemoval(id);
+                if (this._hasFailureState) this._native.onPoolRemoval(id);
             }
         }, { replay: true });
         this.unsubscribeParty = this.parties.subscribeChanges(party => {
@@ -211,9 +219,13 @@ class OpportunisticRaidDirector {
             });
         }
         this._native.armFailureState(String(status), timestamp, entries);
+        this._hasFailureState = true;
     }
 
-    wake(reason) { this._native.wake(String(reason), this.active); }
+    wake(reason) {
+        this._native.wake(String(reason), this.active);
+        if (this.active) this._hasFailureState = false;
+    }
 
     stop() {
         this.finishSearch('interrupted');
@@ -223,6 +235,7 @@ class OpportunisticRaidDirector {
         this.unsubscribeLife?.(); this.unsubscribeParty?.(); this.unsubscribeBoss?.();
         this.pool.clear(); this.spawnedBosses.clear();
         this._native.stop();
+        this._hasFailureState = false;
         this.coverage.clear(); this.searchCounters.pendingRosters = 0;
     }
 
@@ -241,14 +254,11 @@ class OpportunisticRaidDirector {
         preparations: this.preparations?.snapshot() || [], search: this.searchCounters.snapshot() }; }
 
     room(spot, catalog, alive, admitted) {
-        return this._addon.coldResHrRoomAvailable(
-            Number(spot.avgLevel),
-            Float64Array.from(catalog, s => Number(s.avgLevel)),
-            Float64Array.from(catalog, s => Number(s.raidBossTemplateId)),
-            Float64Array.from(alive, Number),
-            Float64Array.from(admitted, p => Number(p.stats?.objective?.raidBossTemplateId || 0)),
-            Number(this.config.opportunisticRaidAliveFraction)
-        );
+        const band = Math.floor(spot.avgLevel / 10);
+        const peers = catalog.filter(s => Math.floor(s.avgLevel / 10) === band);
+        const claimed = new Set(admitted.map(p => Number(p.stats?.objective?.raidBossTemplateId || 0)));
+        const free = peers.filter(s => alive.has(s.raidBossTemplateId) && !claimed.has(s.raidBossTemplateId));
+        return free.length - 1 >= Math.ceil(peers.length * this.config.opportunisticRaidAliveFraction);
     }
 
     finishSearch(status, timestamp = this.clockNow()) {
@@ -714,15 +724,16 @@ class OpportunisticRaidDirector {
                 targets.push(next);
             }
             if (!targets.length) { queue.cursor = inspected; this.retireRoster(queue.ids); continue; }
-            const pressure = this.forecastPressure?.(timestamp) || { ready: true, lagMs: 0, utilization: 0, pendingGoals: 0 };
+            const admissionNow = Math.max(timestamp, this.now());
+            const pressure = this.forecastPressure?.(admissionNow) || { ready: true, lagMs: 0, utilization: 0, pendingGoals: 0 };
             this.searchCounters.pacing.pressure = { ...pressure };
-            const gate = this._native.pulseAdmitAndBudget(
-                Math.max(timestamp, this.now()), true, Boolean(this.canWork()), Boolean(pressure.ready),
+            const allowed = this._native.forecastAdmission(
+                admissionNow, Boolean(this.canWork()), Boolean(pressure.ready),
                 Number(pressure.lagMs), Number(pressure.utilization), !pressure.pendingGoals
             );
-            if (gate.loadDeferral) {
+            if (!allowed) {
                 this.searchCounters.pacing.loadDeferrals++;
-                this.lastResult = { reason: gate.reason };
+                this.lastResult = { reason: 'raid_worker_busy' };
                 search.cursor--; return;
             }
             if (!current()) { search.cursor--; return; }
@@ -808,15 +819,21 @@ class OpportunisticRaidDirector {
     async pulse(timestamp = Date.now()) {
         if (!this.active || this.running) return;
         this.running = true;
+        this.lastPulseAt = timestamp;
         const epoch = this.searchEpoch, current = () => this.active && this.searchEpoch === epoch;
         try {
             await this.maintain(timestamp);
             if (!current()) return;
             for (const id of this.spawnedBosses) {
                 this.spawnedBosses.delete(id);
-                if (this.bossAlive?.(id)) this._native.onBossSpawned(id, this.active);
+                if (this.bossAlive?.(id)) {
+                    this._native.onBossSpawned(id, this.active);
+                    if (this.active) this._hasFailureState = false;
+                }
             }
-            if (!this._native.prePulseCheck(timestamp, this.active, this.config.opportunisticRaidIntervalMs, 0, 0x7fffffff)) return;
+            const preCheck = this._native.prePulseCheck(timestamp, this.active, this.config.opportunisticRaidIntervalMs, 0, 0x7fffffff);
+            if (this._hasFailureState && this.poolAtFailure === null) this._hasFailureState = false;
+            if (!preCheck) return;
             const admitted = [...this.parties.admitted(), ...(this.preparations?.admitted() || [])];
             if (admitted.filter(p => Policy.isObjective(p.stats?.objective)).length >= this.config.opportunisticRaidMaxParties) {
                 this.due = null; return;

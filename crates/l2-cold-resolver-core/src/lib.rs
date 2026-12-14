@@ -63,12 +63,18 @@ pub fn f64_cmp_desc(a: f64, b: f64) -> Ordering {
     }
 }
 
-/// Exact JS `Math.max` / `Math.min` (propagates NaN).
+/// Exact JS `Math.max` / `Math.min` (propagates NaN, `+0.0 > -0.0`).
 #[inline]
 pub fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
-    } else if a >= b {
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_positive() || b.is_sign_positive() {
+            0.0
+        } else {
+            -0.0
+        }
+    } else if a > b {
         a
     } else {
         b
@@ -79,7 +85,13 @@ pub fn js_max(a: f64, b: f64) -> f64 {
 pub fn js_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
-    } else if a <= b {
+    } else if a == 0.0 && b == 0.0 {
+        if a.is_sign_negative() || b.is_sign_negative() {
+            -0.0
+        } else {
+            0.0
+        }
+    } else if a < b {
         a
     } else {
         b
@@ -96,5 +108,28 @@ pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
         hi
     } else {
         x
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_js_min_max_signed_zero_and_nan() {
+        let p_max = js_max(-0.0, 0.0);
+        assert_eq!(p_max, 0.0);
+        assert!(p_max.is_sign_positive());
+        assert!(js_max(0.0, -0.0).is_sign_positive());
+        assert!(js_max(-0.0, -0.0).is_sign_negative());
+
+        let n_min = js_min(0.0, -0.0);
+        assert_eq!(n_min, 0.0);
+        assert!(n_min.is_sign_negative());
+        assert!(js_min(-0.0, 0.0).is_sign_negative());
+        assert!(js_min(0.0, 0.0).is_sign_positive());
+
+        assert!(js_max(f64::NAN, 1.0).is_nan());
+        assert!(js_min(1.0, f64::NAN).is_nan());
     }
 }

@@ -176,13 +176,13 @@ fn encode_dxt1_block(colors: &[Rgb; 16], target: &mut [u8]) {
     target[4..8].copy_from_slice(&indices.to_le_bytes());
 }
 
-fn write_dxt1_header(buf: &mut [u8], width: u32, height: u32) {
+fn write_dxt1_header(buf: &mut [u8], width: u32, height: u32, linear_size: u32) {
     buf[0..4].copy_from_slice(b"DDS ");
     buf[4..8].copy_from_slice(&124u32.to_le_bytes());
     buf[8..12].copy_from_slice(&0x0a1007u32.to_le_bytes());
     buf[12..16].copy_from_slice(&height.to_le_bytes());
     buf[16..20].copy_from_slice(&width.to_le_bytes());
-    buf[20..24].copy_from_slice(&((width * height) / 2).to_le_bytes());
+    buf[20..24].copy_from_slice(&linear_size.to_le_bytes());
     buf[76..80].copy_from_slice(&32u32.to_le_bytes());
     buf[80..84].copy_from_slice(&4u32.to_le_bytes());
     buf[84..88].copy_from_slice(b"DXT1");
@@ -234,10 +234,12 @@ pub fn bmp_to_dxt1_dds(source: &[u8]) -> Option<Vec<u8>> {
     let tex_w_u32 = u32::try_from(texture_width).ok()?;
     let tex_h_u32 = u32::try_from(texture_height).ok()?;
     let dxt_bytes = texture_width.checked_mul(texture_height)? / 2;
+    let linear_size = u32::try_from(dxt_bytes).ok()?;
+    let total_bytes = 128usize.checked_add(dxt_bytes)?;
     let top_padding = texture_height - height;
 
-    let mut result = vec![0u8; 128 + dxt_bytes];
-    write_dxt1_header(&mut result, tex_w_u32, tex_h_u32);
+    let mut result = vec![0u8; total_bytes];
+    write_dxt1_header(&mut result, tex_w_u32, tex_h_u32, linear_size);
 
     let mut output_offset = 128usize;
     for block_y in (0..texture_height).step_by(4) {
@@ -300,8 +302,14 @@ pub fn rgba_to_dxt1_dds(
     let texture_width = 16usize;
     let texture_height = 16usize;
     let top_padding = texture_height - source_height;
-    let mut result = vec![0u8; 128 + ((texture_width * texture_height) / 2)];
-    write_dxt1_header(&mut result, texture_width as u32, texture_height as u32);
+    let dxt_bytes = (texture_width * texture_height) / 2;
+    let mut result = vec![0u8; 128 + dxt_bytes];
+    write_dxt1_header(
+        &mut result,
+        texture_width as u32,
+        texture_height as u32,
+        dxt_bytes as u32,
+    );
 
     let mut output_offset = 128usize;
     for block_y in (0..texture_height).step_by(4) {
@@ -415,6 +423,7 @@ impl JsonValue {
 }
 
 struct JsonParser<'a> {
+    input: &'a str,
     bytes: &'a [u8],
     pos: usize,
 }
@@ -422,6 +431,7 @@ struct JsonParser<'a> {
 impl<'a> JsonParser<'a> {
     fn new(input: &'a str) -> Self {
         Self {
+            input,
             bytes: input.as_bytes(),
             pos: 0,
         }
@@ -492,56 +502,63 @@ impl<'a> JsonParser<'a> {
         self.pos += 1;
         let mut out = String::new();
         while self.pos < self.bytes.len() {
+            let start = self.pos;
+            while self.pos < self.bytes.len() {
+                let b = self.bytes[self.pos];
+                if b == b'"' || b == b'\\' || b < 0x20 {
+                    break;
+                }
+                self.pos += 1;
+            }
+            if self.pos > start {
+                out.push_str(&self.input[start..self.pos]);
+            }
+            if self.pos >= self.bytes.len() {
+                return None;
+            }
             let b = self.bytes[self.pos];
             if b == b'"' {
                 self.pos += 1;
                 return Some(out);
             }
-            if b == b'\\' {
-                self.pos += 1;
-                let esc = *self.bytes.get(self.pos)?;
-                self.pos += 1;
-                match esc {
-                    b'"' => out.push('"'),
-                    b'\\' => out.push('\\'),
-                    b'/' => out.push('/'),
-                    b'b' => out.push('\u{0008}'),
-                    b'f' => out.push('\u{000C}'),
-                    b'n' => out.push('\n'),
-                    b'r' => out.push('\r'),
-                    b't' => out.push('\t'),
-                    b'u' => {
-                        let code = self.parse_hex4()?;
-                        if (0xD800..=0xDBFF).contains(&code)
-                            && self.bytes.get(self.pos..self.pos + 2) == Some(b"\\u")
-                        {
-                            let saved = self.pos;
-                            self.pos += 2;
-                            if let Some(low) = self.parse_hex4() {
-                                if (0xDC00..=0xDFFF).contains(&low) {
-                                    let combined = 0x10000
-                                        + (((u32::from(code) - 0xD800) << 10)
-                                            | (u32::from(low) - 0xDC00));
-                                    if let Some(ch) = char::from_u32(combined) {
-                                        out.push(ch);
-                                        continue;
-                                    }
+            if b < 0x20 {
+                return None;
+            }
+            self.pos += 1;
+            let esc = *self.bytes.get(self.pos)?;
+            self.pos += 1;
+            match esc {
+                b'"' => out.push('"'),
+                b'\\' => out.push('\\'),
+                b'/' => out.push('/'),
+                b'b' => out.push('\u{0008}'),
+                b'f' => out.push('\u{000C}'),
+                b'n' => out.push('\n'),
+                b'r' => out.push('\r'),
+                b't' => out.push('\t'),
+                b'u' => {
+                    let code = self.parse_hex4()?;
+                    if (0xD800..=0xDBFF).contains(&code)
+                        && self.bytes.get(self.pos..self.pos + 2) == Some(b"\\u")
+                    {
+                        let saved = self.pos;
+                        self.pos += 2;
+                        if let Some(low) = self.parse_hex4() {
+                            if (0xDC00..=0xDFFF).contains(&low) {
+                                let combined = 0x10000
+                                    + (((u32::from(code) - 0xD800) << 10)
+                                        | (u32::from(low) - 0xDC00));
+                                if let Some(ch) = char::from_u32(combined) {
+                                    out.push(ch);
+                                    continue;
                                 }
                             }
-                            self.pos = saved;
                         }
-                        out.push(char::from_u32(u32::from(code)).unwrap_or('\u{FFFD}'));
+                        self.pos = saved;
                     }
-                    _ => return None,
+                    out.push(char::from_u32(u32::from(code)).unwrap_or('\u{FFFD}'));
                 }
-            } else if b < 0x20 {
-                return None;
-            } else {
-                // Decode UTF-8 sequence starting at self.pos
-                let rest = std::str::from_utf8(&self.bytes[self.pos..]).ok()?;
-                let ch = rest.chars().next()?;
-                out.push(ch);
-                self.pos += ch.len_utf8();
+                _ => return None,
             }
         }
         None
@@ -821,7 +838,6 @@ pub struct ClanWarehouseSummary {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssembledContextBase {
-    pub clan_available: u32,
     pub clan_levels: Option<ClanLevelsSummary>,
     pub warehouse: ClanWarehouseSummary,
     pub current_goal: Option<CompactGoal>,
@@ -1238,12 +1254,9 @@ pub fn assemble_context_base(
     events: &[GoalEventInput],
     current_goal: Option<&GoalInput>,
     member_levels: &[f64],
-    member_is_cold_free: &[bool],
     warehouse_self_ids: &[f64],
     warehouse_amounts: &[f64],
 ) -> AssembledContextBase {
-    let clan_available = member_is_cold_free.iter().filter(|&&v| v).count() as u32;
-
     let mut min_lvl = f64::INFINITY;
     let mut max_lvl = f64::NEG_INFINITY;
     let mut sum_lvl = 0.0;
@@ -1279,7 +1292,6 @@ pub fn assemble_context_base(
     }
 
     AssembledContextBase {
-        clan_available,
         clan_levels,
         warehouse: ClanWarehouseSummary {
             adena,
@@ -1537,11 +1549,9 @@ mod tests {
             &events,
             None,
             &[40.0, 41.0, 0.0, f64::NAN],
-            &[true, false, true, false],
             &[57.0, 1419.0, 57.0],
             &[1000.0, 5.0, 250.0],
         );
-        assert_eq!(base.clan_available, 2);
         assert_eq!(
             base.clan_levels,
             Some(ClanLevelsSummary {
@@ -1557,5 +1567,34 @@ mod tests {
                 item_stacks: 3,
             }
         );
+    }
+
+    #[test]
+    fn test_json_parser_large_multibyte_and_escapes() {
+        let chunk = "Привет мир こんにちは 🚀 \\\"q\\\" \\uD83D\\uDE80 ";
+        let repeated = chunk.repeat(2000);
+        let json = format!(r#"{{"text":"{repeated}"}}"#);
+        let parsed = parse_json_str(&json).expect("large multi-byte JSON must parse");
+        let expected_chunk = "Привет мир こんにちは 🚀 \"q\" 🚀 ";
+        let expected = expected_chunk.repeat(2000);
+        assert_eq!(parsed.get("text").unwrap().as_js_string(), expected);
+        assert!(parse_json_str("{\"bad\":\"line\nbreak\"}").is_none());
+        assert!(parse_json_str("{\"unterminated\":\"abc").is_none());
+    }
+
+    #[test]
+    fn test_bmp_to_dxt1_dds_overflow_dimensions_rejected() {
+        let mut huge_bmp = vec![0u8; 54];
+        huge_bmp[0..2].copy_from_slice(b"BM");
+        huge_bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+        huge_bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+        huge_bmp[18..22].copy_from_slice(&(65536i32).to_le_bytes());
+        huge_bmp[22..26].copy_from_slice(&(65536i32).to_le_bytes());
+        huge_bmp[28..30].copy_from_slice(&8u16.to_le_bytes());
+        assert!(bmp_to_dxt1_dds(&huge_bmp).is_none());
+
+        huge_bmp[18..22].copy_from_slice(&(1i32 << 20).to_le_bytes());
+        huge_bmp[22..26].copy_from_slice(&(1i32 << 20).to_le_bytes());
+        assert!(bmp_to_dxt1_dds(&huge_bmp).is_none());
     }
 }

@@ -768,7 +768,7 @@ pub fn profile_for_index(
             band: "craft_service".to_owned(),
         };
     }
-    if let Some(lvl) = seed_level.filter(|l| l.is_finite() && *l != 0.0) {
+    if let Some(lvl) = seed_level.filter(|l| !l.is_nan() && *l != 0.0) {
         let clamped = js_max(1.0, js_min(lvl, max_level_cap));
         let band = match seed_band {
             Some(b) if !b.is_empty() => b.to_owned(),
@@ -1027,8 +1027,12 @@ pub fn plan_name_migrations(
             || starts_with_ignore_ascii_case(&c.account_name, "bot_craft_")
             || c.generated_cold
             || c.generated_index >= 10000.0;
-        let needs_update =
-            finite_or(c.name_generator_version, 0.0) < f64::from(NAME_GENERATOR_VERSION);
+        let name_ver = if c.name_generator_version.is_nan() {
+            0.0
+        } else {
+            c.name_generator_version
+        };
+        let needs_update = name_ver < f64::from(NAME_GENERATOR_VERSION);
         if !(is_bot && needs_update) {
             continue;
         }
@@ -1087,8 +1091,12 @@ pub fn plan_appearance_migrations(
     let mut out = Vec::new();
     for c in candidates {
         let is_generated = c.generated_cold || c.generated_index >= 10000.0;
-        let stale =
-            finite_or(c.appearance_version, 0.0) < f64::from(APPEARANCE_VERSION);
+        let app_ver = if c.appearance_version.is_nan() {
+            0.0
+        } else {
+            c.appearance_version
+        };
+        let stale = app_ver < f64::from(APPEARANCE_VERSION);
         if is_generated && stale && c.generated_index.is_finite() {
             out.push(AppearanceMigrationPlan {
                 character_id: c.character_id,
@@ -1205,14 +1213,18 @@ pub struct StateDerivedFields {
 }
 
 pub fn username_for(index: f64) -> String {
-    let s = if index.is_finite() {
-        if index.fract() == 0.0 && index >= 0.0 && index <= 9_007_199_254_740_991.0 {
-            format!("{:.0}", index)
-        } else {
-            format!("{index}")
-        }
-    } else {
+    let s = if index.is_nan() {
         "NaN".to_owned()
+    } else if index == f64::INFINITY {
+        "Infinity".to_owned()
+    } else if index == f64::NEG_INFINITY {
+        "-Infinity".to_owned()
+    } else if index == 0.0 {
+        "0".to_owned()
+    } else if index.fract() == 0.0 && index >= 0.0 && index <= 9_007_199_254_740_991.0 {
+        format!("{:.0}", index)
+    } else {
+        format!("{index}")
     };
     let padded = if s.len() < 4 {
         format!("{s:0>4}")
@@ -1312,11 +1324,12 @@ pub fn prepare_population_batch(
         regional_class_totals[profile.race as usize] += count;
     }
 
-    let mut regional_intake = [0.0f64; 5];
+    let mut regional_intake: std::collections::HashMap<&str, f64> =
+        std::collections::HashMap::new();
     for slot in slots {
-        if let Some(race) = starter_region_race(Some(&slot.starter_region)) {
-            regional_intake[race as usize] += 1.0;
-        }
+        *regional_intake
+            .entry(slot.starter_region.as_str())
+            .or_insert(0.0) += 1.0;
     }
 
     let band = format!("wave_{wave}");
@@ -1331,12 +1344,16 @@ pub fn prepare_population_batch(
             .find(|(r, _)| r == &slot.starter_region)
             .map(|(_, v)| finite_or(*v, 0.0))
             .unwrap_or(0.0);
-        let class_total = if (0..5).contains(&race) {
-            let r = race as usize;
-            js_max(target_val, regional_class_totals[r] + regional_intake[r])
+        let intake_val = regional_intake
+            .get(slot.starter_region.as_str())
+            .copied()
+            .unwrap_or(0.0);
+        let regional_class_total = if (0..5).contains(&race) {
+            regional_class_totals[race as usize]
         } else {
-            target_val
+            0.0
         };
+        let class_total = js_max(target_val, regional_class_total + intake_val);
         out.push(PreparedBatchSlot {
             index,
             username: pop_username_for(index),
@@ -1817,5 +1834,71 @@ mod tests {
         assert_eq!(batch[0].class_total, 20.0);
         assert_eq!(batch[0].username, pop_username_for(1000.0));
         assert_eq!(batch[0].band, "wave_2");
+    }
+
+    #[test]
+    fn infinity_thresholds_usernames_and_unknown_region_intake_parity() {
+        let inf_prof = profile_for_index(0.0, false, 70.0, Some(f64::INFINITY), None, 78.0);
+        assert_eq!(inf_prof.level, 78.0);
+        assert_eq!(inf_prof.band, "population_wave");
+
+        let neg_inf_prof =
+            profile_for_index(0.0, false, 70.0, Some(f64::NEG_INFINITY), Some("w"), 78.0);
+        assert_eq!(neg_inf_prof.level, 1.0);
+        assert_eq!(neg_inf_prof.band, "w");
+
+        assert_eq!(username_for(f64::INFINITY), "bot_scale_Infini");
+        assert_eq!(username_for(f64::NEG_INFINITY), "bot_scale_-Infin");
+        assert_eq!(username_for(-0.0), "bot_scale_0000");
+
+        let name_plans = plan_name_migrations(
+            &[NameMigrationInput {
+                state_idx: 0,
+                character_id: 1.0,
+                account_name: "bot_pop_1".into(),
+                name_generator_version: f64::INFINITY,
+                generated_cold: true,
+                generated_index: 100.0,
+                has_generated_index: true,
+                class_id: 0.0,
+                stored_race: 0.0,
+                stats_service_crafter: false,
+                has_craft_station_id: false,
+                activity: None,
+                role: None,
+            }],
+            35,
+            57,
+        );
+        assert!(name_plans.is_empty());
+
+        let app_plans = plan_appearance_migrations(&[AppearanceMigrationInput {
+            character_id: 11.0,
+            appearance_version: f64::INFINITY,
+            generated_cold: true,
+            generated_index: 700.0,
+            sex_seed_str: "700:sex".into(),
+        }]);
+        assert!(app_plans.is_empty());
+
+        let unknown_batch = prepare_population_batch(
+            &[
+                BatchSlotInput {
+                    starter_region: "custom_zone".into(),
+                    min_level: 5.0,
+                },
+                BatchSlotInput {
+                    starter_region: "custom_zone".into(),
+                    min_level: 5.0,
+                },
+            ],
+            &[],
+            &[],
+            1.0,
+            10.0,
+        );
+        assert_eq!(unknown_batch.len(), 2);
+        assert_eq!(unknown_batch[0].race, -1);
+        assert_eq!(unknown_batch[0].class_total, 2.0);
     }
 }

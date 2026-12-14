@@ -10,9 +10,6 @@ const Database = invoke('Database');
 const ColdClock = require('./ColdClock');
 const RealClock = require('../../../RealClock');
 const Guests = require('./HotPartyGuests');
-const loadAddon = require('../../../NativeAddon').createRequiredLoader([
-    'coldResHrFirstUnreadyPartyMember'
-]);
 const pending = new Set();
 const raidFailures = new Set();
 const RAID_FAILURE_RETREAT_MS = 15000;
@@ -281,22 +278,35 @@ function readinessReason(party, states, timestamp = Date.now()) {
         !require('./ClanEquipmentPartyPolicy').raidLevelAllowed(state, objective)
     ));
     if (unsafeRaidMember) return `member_${unsafeRaidMember.characterId}_raid_level`;
-    const continuingRaid = Boolean(raidObjective(party) && party.stats?.raidEncounter?.status === 'active'
-        && party.stats.raidEncounter.encounter);
-    const casualties = continuingRaid ? states.filter(s => !(s.vitals.hp > 0)) : [];
+    const continuingRaid = raidObjective(party) && party.stats?.raidEncounter?.status === 'active'
+        && !!party.stats.raidEncounter.encounter;
+    const casualties = states.filter(s => !(s.vitals.hp > 0));
     const canContinue = continuingRaid && casualties.every(s => require('./RaidCasualtyPolicy').disposition(s, {
         previousDamageCasualties: Math.max(0, casualties.length - 1),
         remainingHpRatio: Number(party.stats.raidEncounter.hp) / Math.max(1, Number(party.stats.raidEncounter.maxHp))
     }) === 'continue');
-    const unready = loadAddon().coldResHrFirstUnreadyPartyMember(states.map(s => ({
-        id: Number(s.characterId), phase: String(s.phase || ''), hasAccount: Boolean(s.accountName),
-        activity: String(s.activity || ''), waitCombat: Boolean(s.stats?.coldCompetition?.wait?.combat),
-        waitUntil: Number(s.stats?.coldCompetition?.wait?.until ?? NaN), travel: Boolean(s.stats?.travel),
-        supplyErrand: Boolean(s.stats?.supplyErrand), warehouseWorkflow: Boolean(s.stats?.warehouseWorkflow),
-        hp: Number(s.vitals?.hp)
-    })), Number(timestamp), canContinue);
-    if (unready != null) return unready;
-    return require('./PartyHuntingAssembly').gathered(states, groundOf(party)) ? null : 'party_not_gathered';
+    const toleratedCorpse = s => canContinue && !(s.vitals.hp > 0);
+    const member = states.find(s => s.phase !== 'cold'
+        || !s.accountName
+        || (!['grouped', 'hunting', 'resting'].includes(s.activity) && !toleratedCorpse(s))
+        || (s.stats?.coldCompetition?.wait?.combat && s.stats.coldCompetition.wait.until > timestamp)
+        || s.stats?.travel
+        || s.stats?.supplyErrand
+        || s.stats?.warehouseWorkflow
+        || (!(s.vitals.hp > 0) && !toleratedCorpse(s)));
+    if (!member) return require('./PartyHuntingAssembly').gathered(states, groundOf(party)) ? null : 'party_not_gathered';
+    if (member.phase !== 'cold') return `member_${member.characterId}_not_cold`;
+    if (!member.accountName) return `member_${member.characterId}_missing_account`;
+    if (!['grouped', 'hunting', 'resting'].includes(member.activity)) {
+        return `member_${member.characterId}_activity_${member.activity || 'missing'}`;
+    }
+    if (member.stats?.coldCompetition?.wait?.combat && member.stats.coldCompetition.wait.until > timestamp) {
+        return `member_${member.characterId}_competition_wait`;
+    }
+    if (member.stats?.travel) return `member_${member.characterId}_traveling`;
+    if (member.stats?.supplyErrand) return `member_${member.characterId}_supply_errand`;
+    if (member.stats?.warehouseWorkflow) return `member_${member.characterId}_warehouse`;
+    return `member_${member.characterId}_dead`;
 }
 
 function ready(party, states) {
@@ -773,13 +783,6 @@ function markedHotStates(party, sessions) {
     return states.every(Boolean) ? states : [];
 }
 
-function markedArrived(party, sessions, states, spot) {
-    return sessions.every(session => World.registeredActorById(id(session))?.session === session
-        && session.hotBackgroundPartyId === party.partyId && !session.partyCompanion)
-        && require('./PartyHuntingAssembly').gathered(states, spot)
-        && states.every(state => !state.stats?.travel);
-}
-
 async function openMarkedRaid(party, sessions, timestamp = Date.now()) {
     const Roster = require('../../Clan/ClanRaidRoster');
     if (!Roster.markerFor(party) || Roster.held(party)) return { ok: true, party };
@@ -795,7 +798,11 @@ async function openMarkedRaid(party, sessions, timestamp = Date.now()) {
         if (current.length !== marker.memberIds.length || current.some(state => state.phase !== 'hot' || state.partyId !== party.partyId))
             return { ok: false, reason: 'raid_roster_member_changed' };
         const states = markedHotStates(party, sessions);
-        const arrived = Roster.exact(sessions.map(id), marker.memberIds) && markedArrived(party, sessions, states, spot);
+        const arrived = Roster.exact(sessions.map(id), marker.memberIds)
+            && sessions.every(session => World.registeredActorById(id(session))?.session === session
+                && session.hotBackgroundPartyId === party.partyId && !session.partyCompanion)
+            && require('./PartyHuntingAssembly').gathered(states, spot)
+            && states.every(state => !state.stats?.travel);
         // A compact eligibility pass is cheap. The native gear/power assessor
         // runs in the already admitted clan planning worker, once on opening.
         const early = Roster.admission(party, states, spot, { owner, arrived, timestamp, phase: 'hot',
@@ -821,7 +828,10 @@ async function openMarkedRaid(party, sessions, timestamp = Date.now()) {
             return !shot || shot.selfId !== plan.selfId || shot.perAction !== plan.perAction
                 || Number(state.inventory?.[plan.selfId]?.amount || 0) + Shots.beginnerAmount(state, shot) < plan.required;
         })) return { ok: false, reason: 'raid_shot_reserve' };
-        const freshArrived = markedArrived(party, sessions, fresh, spot);
+        const freshArrived = sessions.every(session => World.registeredActorById(id(session))?.session === session
+            && session.hotBackgroundPartyId === party.partyId && !session.partyCompanion)
+            && require('./PartyHuntingAssembly').gathered(fresh, spot)
+            && fresh.every(state => !state.stats?.travel);
         const checked = Roster.admission(party, fresh, spot, { owner: Database.clanRaidOwner(marker), arrived: freshArrived, timestamp, phase: 'hot',
             assessment: { ready: true, eligible: fresh } });
         if (!checked.ok) { cancellation = checked.reason; return checked; }
@@ -848,7 +858,11 @@ function markedAttackInputs(party, sessions, paidActorId = null, paidCost = null
     const states = markedHotStates(party, sessions);
     const payer = paidCost && states.find(state => state.characterId === paidActorId);
     if (payer) payer.openingPaidCost = paidCost;
-    const arrived = Roster.exact(sessions.map(id), marker.memberIds) && markedArrived(party, sessions, states, spot);
+    const arrived = Roster.exact(sessions.map(id), marker.memberIds)
+        && sessions.every(session => World.registeredActorById(id(session))?.session === session
+            && session.hotBackgroundPartyId === party.partyId && !session.partyCompanion)
+        && require('./PartyHuntingAssembly').gathered(states, spot)
+        && states.every(state => !state.stats?.travel);
     return arrived && states.length === marker.memberIds.length && states.every(state => state.phase === 'hot' && state.partyId === party.partyId
         && state.vitals.hp > 0 && !state.stats?.playerPartyTakeover && !state.stats?.tradeMeeting
         && invoke('GameServer/Bot/AI/RestPolicy').raidReady(state, state.vitals, state.openingPaidCost)

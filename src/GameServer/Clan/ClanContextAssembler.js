@@ -148,7 +148,6 @@ async function assemble(clan, candidateSnapshot, options = {}) {
     const baseRes = requireNative().coldResCsAssembleContextBase(
         events.map(packEvent), packGoal(clan.state?.goal || null),
         Float64Array.from(members, (m) => number(m.level)),
-        members.map((m) => m.phase === 'cold' && !m.partyId),
         Float64Array.from(warehouseRows, (r) => number(r.selfId)),
         Float64Array.from(warehouseRows, (r) => number(r.amount))
     );
@@ -157,7 +156,7 @@ async function assemble(clan, candidateSnapshot, options = {}) {
         stall: candidateSnapshot.stall?.stalled ? candidateSnapshot.stall : null,
         clan: {
             id: number(clan.id), level: number(clan.level), revision: number(clan.state?.updatedAt),
-            members: members.length, available: baseRes.clanAvailable, roles: ClanPolicy.roleCounts(members),
+            members: members.length, available: members.reduce((n, m) => n + (m.phase === 'cold' && !m.partyId ? 1 : 0), 0), roles: ClanPolicy.roleCounts(members),
             levels: baseRes.clanLevels ?? null, warehouse: baseRes.warehouse
         },
         currentGoal: mapGoal(baseRes.currentGoal),

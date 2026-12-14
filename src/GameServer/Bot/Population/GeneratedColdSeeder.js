@@ -68,13 +68,13 @@ function baseForIndex(index, starterRegion = null, intake = null) {
 function profileForIndex(index, base = baseForIndex(index), seedProfile = null) {
     const serviceCrafter = Boolean(base?.serviceCrafter);
     const stationLevel = serviceCrafter ? Number(CraftShopService.stationCrafter().level) : 0;
-    const seedLevel = seedProfile?.level ? (Number(seedProfile.level) || 1) : undefined;
-    const seedBand = seedProfile?.band ? String(seedProfile.band) : undefined;
+    const seedLevel = !serviceCrafter && seedProfile?.level ? (Number(seedProfile.level) || 1) : undefined;
+    const seedBand = !serviceCrafter && seedProfile?.band ? String(seedProfile.band) : undefined;
     const maxCap = seedLevel !== undefined ? Number(ProgressionCap.effectiveLevelCap()) : 0;
     return addon().coldResSgProfileForIndex(numOrNaN(index), serviceCrafter, stationLevel, seedLevel, seedBand, maxCap);
 }
 
-function charCreateFor(template, level, loc, index, sex) {
+function charCreateFor(template, level, loc, index, sex, needLoc = true) {
     const base = template?.vitals || {};
     const m = addon().coldResSgBuildCharCreate(
         numOrNaN(index), Number(base.maxHp || 100), Number(base.maxMp || 50),
@@ -83,7 +83,7 @@ function charCreateFor(template, level, loc, index, sex) {
     return {
         appearance: { sex, face: m.face, hair: m.hair, hairColor: m.hairColor },
         vitals: { hp: m.hp, maxHp: m.maxHp, mp: m.mp, maxMp: m.maxMp },
-        loc: { locX: m.locX, locY: m.locY, locZ: GeodataEngine.getHeight(m.locX, m.locY, Number(loc?.locZ || 0)) }
+        loc: needLoc ? { locX: m.locX, locY: m.locY, locZ: GeodataEngine.getHeight(m.locX, m.locY, Number(loc?.locZ || 0)) } : null
     };
 }
 
@@ -283,7 +283,7 @@ function stateFor(character, index, seedMeta = {}) {
     const level = ProgressionCap.clampLevel(character.level || levelProfile.level);
     const spot = base.serviceCrafter ? null : seedMeta.spot || targetSpot(level, index, { ...base, classId });
     const created = (!seedMeta.loc || !seedMeta.vitals)
-        ? charCreateFor(classInfo(base.classId), level, spot?.center || { locX: character.locX, locY: character.locY, locZ: character.locZ }, index, base.sex)
+        ? charCreateFor(!seedMeta.vitals ? classInfo(base.classId) : null, level, spot?.center || { locX: character.locX, locY: character.locY, locZ: character.locZ }, index, base.sex, !seedMeta.loc)
         : null;
     const loc = seedMeta.loc || created.loc;
     const vitals = seedMeta.vitals || created.vitals;
