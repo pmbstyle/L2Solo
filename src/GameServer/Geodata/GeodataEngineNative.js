@@ -806,6 +806,7 @@ function collectZoneAreas(zone, out) {
     }
     const bounds = zone.bounds || zone;
     if (!Array.isArray(bounds) || bounds.length < 6) return;
+    if (Array.isArray(zone.points) && zone.points.length === 0) return;
     const points = Array.isArray(zone.points) ? zone.points : [];
     out.push(
         Number(bounds[0]), Number(bounds[1]), Number(bounds[2]),
@@ -821,10 +822,14 @@ function findNearbyFieldPosts(target, center, field, step, maxRadius = 448, maxV
     if (!center || !field) return [];
     const cx = Number(center.locX), cy = Number(center.locY), cz = Number(center.locZ);
     const s = Number(step), r = Number(maxRadius);
+    const rawCap = maxVisited === undefined ? 16384 : Number(maxVisited);
     if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(cz)
-        || !Number.isFinite(s) || s <= 0 || !Number.isFinite(r) || r < 0) {
+        || !Number.isFinite(s) || s <= 0 || !Number.isFinite(r) || r < 0
+        || !Number.isFinite(rawCap) || rawCap <= 0) {
         return [];
     }
+    const cap = Math.min(16384, Math.trunc(rawCap));
+    if (cap <= 0) return [];
     const areaNums = [];
     collectZoneAreas(field, areaNums);
     if (!areaNums.length) return [];
@@ -844,7 +849,6 @@ function findNearbyFieldPosts(target, center, field, step, maxRadius = 448, maxV
         nearbyParamsF64[3] = s;
         nearbyParamsF64[4] = r;
         const areasF64 = Float64Array.from(areaNums);
-        const cap = Math.max(0, Math.min(16384, Math.trunc(Number(maxVisited) || 16384)));
 
         for (let attempt = 0; attempt < MAX_REGION_RETRIES; attempt++) {
             const rc = w.findNearbyFieldPosts(

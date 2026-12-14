@@ -215,6 +215,20 @@ function coldBotTell(playerSession, state, text) {
 
 const { CLIENT_VISIBILITY_RADIUS, NPC_GRID_SIZE, inClientView } = invoke('GameServer/World/WorldConstants');
 
+function parseNpcGridCode(key) {
+    if (typeof key !== 'string') return null;
+    const sep = key.indexOf('_');
+    if (sep <= 0 || sep === key.length - 1) return null;
+    const egx = Number(key.slice(0, sep));
+    const egy = Number(key.slice(sep + 1));
+    if (!Number.isInteger(egx) || !Number.isInteger(egy)
+        || egx < -32768 || egx > 32767 || egy < -32768 || egy > 32767
+        || `${egx}_${egy}` !== key) {
+        return null;
+    }
+    return (egx + 32768) * 65536 + (egy + 32768);
+}
+
 function isBotSession(session) {
     return !!session && (
         session.botSession === true ||
@@ -1115,17 +1129,13 @@ const World = {
         if (!npc.fetchLocX || !npc.fetchLocY) return raidIndexed;
         if (!(this.npc.gridKeys instanceof WeakMap)) this.npc.gridKeys = new WeakMap();
         if (!(this.npc.gridCodes instanceof WeakMap)) this.npc.gridCodes = new WeakMap();
-        if (this.npc.gridMirror !== this.npc.grid) {
+        if (this.npc.gridMirror !== this.npc.grid || !(this.npc.gridByCode instanceof Map)) {
             this.npc.gridByCode = new Map();
             this.npc.gridMirror = this.npc.grid;
             for (const [existingKey, existingSector] of Object.entries(this.npc.grid)) {
-                const sep = existingKey.indexOf('_');
-                if (sep <= 0) continue;
-                const egx = Number(existingKey.slice(0, sep));
-                const egy = Number(existingKey.slice(sep + 1));
-                if (Number.isInteger(egx) && Number.isInteger(egy) && egx >= -32768 && egx <= 32767 && egy >= -32768 && egy <= 32767) {
-                    this.npc.gridByCode.set((egx + 32768) * 65536 + (egy + 32768), existingSector);
-                }
+                if (!Array.isArray(existingSector)) continue;
+                const existingCode = parseNpcGridCode(existingKey);
+                if (existingCode !== null) this.npc.gridByCode.set(existingCode, existingSector);
             }
         }
         const gx = Math.floor(npc.fetchLocX() / NPC_GRID_SIZE);
@@ -1144,14 +1154,19 @@ const World = {
             }
             if (previousSector?.length === 0) {
                 delete this.npc.grid[previousKey];
-                if (previousCode !== undefined && previousCode !== null) this.npc.gridByCode.delete(previousCode);
+                const deleteCode = previousCode !== undefined && previousCode !== null
+                    ? previousCode
+                    : parseNpcGridCode(previousKey);
+                if (deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
             }
         }
         let sector = this.npc.grid[key];
-        if (!sector) {
+        if (!Array.isArray(sector)) {
             sector = [];
             this.npc.grid[key] = sector;
-            if (code !== null) this.npc.gridByCode.set(code, sector);
+        }
+        if (code !== null && this.npc.gridByCode.get(code) !== sector) {
+            this.npc.gridByCode.set(code, sector);
         }
         if (!sector.includes(npc)) sector.push(npc);
         this.npc.gridKeys.set(npc, key);
@@ -1187,18 +1202,8 @@ const World = {
         if (sector.length === 0) {
             delete this.npc.grid[key];
             if (this.npc.gridMirror === this.npc.grid && this.npc.gridByCode instanceof Map) {
-                let deleteCode = code;
-                if (deleteCode === undefined || deleteCode === null) {
-                    const sep = key.indexOf('_');
-                    if (sep > 0) {
-                        const egx = Number(key.slice(0, sep));
-                        const egy = Number(key.slice(sep + 1));
-                        if (Number.isInteger(egx) && Number.isInteger(egy) && egx >= -32768 && egx <= 32767 && egy >= -32768 && egy <= 32767) {
-                            deleteCode = (egx + 32768) * 65536 + (egy + 32768);
-                        }
-                    }
-                }
-                if (deleteCode !== undefined && deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
+                const deleteCode = code !== undefined && code !== null ? code : parseNpcGridCode(key);
+                if (deleteCode !== null) this.npc.gridByCode.delete(deleteCode);
             }
         }
         this.npc.gridKeys.delete(npc);

@@ -2227,19 +2227,10 @@ impl GeodataWorld {
             return NearbyPostsOutcome::Found(Vec::new());
         }
 
-        #[inline]
-        fn norm_bits(v: f64) -> u64 {
-            if v == 0.0 {
-                0.0f64.to_bits()
-            } else {
-                v.to_bits()
-            }
-        }
-
         let mut posts: Vec<(f64, f64, f64)> = Vec::with_capacity(64);
         posts.push((center_x, center_y, center_z));
         let mut seen: std::collections::HashSet<(u64, u64)> = std::collections::HashSet::with_capacity(128);
-        seen.insert((norm_bits(center_x), norm_bits(center_y)));
+        seen.insert((canon_f64_bits(center_x), canon_f64_bits(center_y)));
         let mut yielded: Vec<(f64, f64, f64)> = Vec::new();
         let mut memo = (u64::MAX, usize::MAX);
         let mut slot_buf = CellSlot::new();
@@ -2256,7 +2247,7 @@ impl GeodataWorld {
                 if !lx.is_finite() || !ly.is_finite() {
                     continue;
                 }
-                let key = (norm_bits(lx), norm_bits(ly));
+                let key = (canon_f64_bits(lx), canon_f64_bits(ly));
                 if seen.contains(&key) || (lx - center_x).hypot(ly - center_y) > max_radius {
                     continue;
                 }

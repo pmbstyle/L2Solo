@@ -53,14 +53,27 @@ fn floor_cell_i32(coord: f64, inv_cell_size: f64) -> Option<i32> {
     Some(v as i32)
 }
 
+#[inline]
+fn within_radius(dx: f64, dy: f64, radius: f64, radius_sq: f64) -> bool {
+    if radius_sq.is_finite() {
+        dx * dx + dy * dy <= radius_sq
+    } else {
+        dx.hypot(dy) <= radius
+    }
+}
+
 impl SpatialGrid2D {
     pub fn new(cell_size: f64) -> Result<Self, &'static str> {
         if !cell_size.is_finite() || cell_size <= 0.0 {
             return Err("cell_size must be finite and positive");
         }
+        let inv_cell_size = 1.0 / cell_size;
+        if !inv_cell_size.is_finite() || inv_cell_size <= 0.0 {
+            return Err("cell_size reciprocal must be finite and positive");
+        }
         Ok(Self {
             cell_size,
-            inv_cell_size: 1.0 / cell_size,
+            inv_cell_size,
             cells: HashMap::new(),
             entries: HashMap::new(),
         })
@@ -170,43 +183,43 @@ impl SpatialGrid2D {
         if !x.is_finite() || !y.is_finite() || !radius.is_finite() || radius < 0.0 || self.entries.is_empty() {
             return;
         }
-        let Some(min_gx) = floor_cell_i32(x - radius, self.inv_cell_size) else {
-            return;
-        };
-        let Some(max_gx) = floor_cell_i32(x + radius, self.inv_cell_size) else {
-            return;
-        };
-        let Some(min_gy) = floor_cell_i32(y - radius, self.inv_cell_size) else {
-            return;
-        };
-        let Some(max_gy) = floor_cell_i32(y + radius, self.inv_cell_size) else {
-            return;
-        };
-        let span_x = (max_gx as i64 - min_gx as i64).saturating_add(1);
-        let span_y = (max_gy as i64 - min_gy as i64).saturating_add(1);
         let radius_sq = radius * radius;
+        let cell_bounds = match (
+            floor_cell_i32(x - radius, self.inv_cell_size),
+            floor_cell_i32(x + radius, self.inv_cell_size),
+            floor_cell_i32(y - radius, self.inv_cell_size),
+            floor_cell_i32(y + radius, self.inv_cell_size),
+        ) {
+            (Some(min_gx), Some(max_gx), Some(min_gy), Some(max_gy)) => {
+                let span_x = (max_gx as i64 - min_gx as i64).saturating_add(1);
+                let span_y = (max_gy as i64 - min_gy as i64).saturating_add(1);
+                if span_x.saturating_mul(span_y) <= (self.entries.len() as i64).saturating_mul(4).max(256) {
+                    Some((min_gx, max_gx, min_gy, max_gy))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
 
-        // If the query box spans far more empty cells than live entries, iterate entries directly.
-        if span_x.saturating_mul(span_y) > (self.entries.len() as i64).saturating_mul(4).max(256) {
+        // If the query box overflows i32 cell bounds or spans far more empty cells
+        // than live entries, iterate entries directly.
+        let Some((min_gx, max_gx, min_gy, max_gy)) = cell_bounds else {
             for (&id, entry) in &self.entries {
-                let dx = entry.x - x;
-                let dy = entry.y - y;
-                if dx * dx + dy * dy <= radius_sq {
+                if within_radius(entry.x - x, entry.y - y, radius, radius_sq) {
                     out.push(id);
                 }
             }
             out.sort_unstable();
             return;
-        }
+        };
 
         for gx in min_gx..=max_gx {
             for gy in min_gy..=max_gy {
                 if let Some(bucket) = self.cells.get(&pack_cell_key(gx, gy)) {
                     for &id in bucket {
                         if let Some(entry) = self.entries.get(&id) {
-                            let dx = entry.x - x;
-                            let dy = entry.y - y;
-                            if dx * dx + dy * dy <= radius_sq {
+                            if within_radius(entry.x - x, entry.y - y, radius, radius_sq) {
                                 out.push(id);
                             }
                         }
@@ -403,9 +416,7 @@ impl AdaptiveSpatialIndex {
                 let start = self.cell_starts[cell] as usize;
                 let end = self.cell_starts[cell + 1] as usize;
                 for i in start..end {
-                    let dx = self.sx[i] - x;
-                    let dy = self.sy[i] - y;
-                    if dx * dx + dy * dy <= r_sq {
+                    if within_radius(self.sx[i] - x, self.sy[i] - y, radius, r_sq) {
                         out.push(self.s_id[i]);
                     }
                 }
@@ -423,7 +434,9 @@ impl AdaptiveSpatialIndex {
         let cx1 = adaptive_coord_to_cell(x + max_radius, ADAPTIVE_ORIGIN_X);
         let cy0 = adaptive_coord_to_cell(y - max_radius, ADAPTIVE_ORIGIN_Y);
         let cy1 = adaptive_coord_to_cell(y + max_radius, ADAPTIVE_ORIGIN_Y);
-        let mut best_sq = max_radius * max_radius;
+        let max_sq = max_radius * max_radius;
+        let use_sq = max_sq.is_finite();
+        let mut best_metric = if use_sq { max_sq } else { max_radius };
         let mut best_id: Option<u32> = None;
 
         for cy in cy0..=cy1 {
@@ -438,16 +451,16 @@ impl AdaptiveSpatialIndex {
                 for i in start..end {
                     let dx = self.sx[i] - x;
                     let dy = self.sy[i] - y;
-                    let d_sq = dx * dx + dy * dy;
+                    let metric = if use_sq { dx * dx + dy * dy } else { dx.hypot(dy) };
                     let id = self.s_id[i];
-                    if d_sq < best_sq || (d_sq == best_sq && best_id.is_none_or(|b| id < b)) {
-                        best_sq = d_sq;
+                    if metric < best_metric || (metric == best_metric && best_id.is_none_or(|b| id < b)) {
+                        best_metric = metric;
                         best_id = Some(id);
                     }
                 }
             }
         }
-        best_id.map(|id| (id, best_sq.sqrt()))
+        best_id.map(|id| (id, if use_sq { best_metric.sqrt() } else { best_metric }))
     }
 }
 
@@ -758,5 +771,30 @@ mod tests {
         assert!(contains_zone(std::slice::from_ref(&poly), 80.0, 20.0, 0.0));
         assert!(!contains_zone(std::slice::from_ref(&poly), 20.0, 80.0, 0.0));
         assert!(!contains_zone(&[poly], 80.0, 20.0, 150.0));
+    }
+
+    #[test]
+    fn spatial_grid_handles_huge_radius_and_extreme_coords_and_subnormal_cell() {
+        assert!(SpatialGrid2D::new(f64::MIN_POSITIVE / 1e10).is_err());
+
+        let mut grid = SpatialGrid2D::new(1.0).unwrap();
+        assert!(grid.upsert(1, 0.0, 0.0));
+        assert!(grid.upsert(2, 100.0, 0.0));
+        // Radius overflowing i32 cell bounds must fall back to entry scan instead of returning empty.
+        assert_eq!(grid.query_radius(0.0, 0.0, 3.0e9), vec![1, 2]);
+
+        // Extreme coordinates where r^2 overflows f64::INFINITY must use hypot, avoiding INF <= INF false positives.
+        let mut wide = SpatialGrid2D::new(1.0e195).unwrap();
+        assert!(wide.upsert(1, 0.0, 0.0));
+        assert!(wide.upsert(2, 1.0e200, 0.0));
+        assert_eq!(wide.query_radius(0.0, 0.0, 1.0e160), vec![1]);
+
+        let mut adaptive = AdaptiveSpatialIndex::new();
+        assert_eq!(adaptive.rebuild(&[1, 2], &[0.0, 1.0e200], &[0.0, 0.0]).unwrap(), 2);
+        let mut out = Vec::new();
+        adaptive.query_radius_into(0.0, 0.0, 1.0e160, &mut out);
+        assert_eq!(out, vec![1]);
+        assert_eq!(adaptive.query_nearest(1.0e200, 0.0, 1.0e160), Some((2, 0.0)));
+        assert_eq!(adaptive.query_nearest(0.0, 0.0, 1.0e160), Some((1, 0.0)));
     }
 }

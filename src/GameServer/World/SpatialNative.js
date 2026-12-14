@@ -30,10 +30,23 @@ function createAdaptiveSpatialIndex() {
     return new Addon.NativeAdaptiveSpatialIndex();
 }
 
+function requirePositiveU32(value, name) {
+    if (!Number.isInteger(value) || value <= 0 || value > 0xFFFFFFFF) {
+        throw new RangeError(`${name} must be a positive 32-bit integer`);
+    }
+    return value;
+}
+
 function createFlowField25D(width, height, layers, nswe) {
     const Addon = loadAddon();
-    const bytes = nswe instanceof Uint8Array ? nswe : new Uint8Array(nswe);
-    return new Addon.NativeFlowField25D(width >>> 0, height >>> 0, layers >>> 0, bytes);
+    const w = requirePositiveU32(width, 'width');
+    const h = requirePositiveU32(height, 'height');
+    const l = requirePositiveU32(layers, 'layers');
+    if (!(nswe instanceof Uint8Array || Array.isArray(nswe))) {
+        throw new TypeError('nswe must be a Uint8Array or Array');
+    }
+    const bytes = nswe instanceof Uint8Array ? nswe : Uint8Array.from(nswe);
+    return new Addon.NativeFlowField25D(w, h, l, bytes);
 }
 
 module.exports = {

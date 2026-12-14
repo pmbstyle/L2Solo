@@ -2898,6 +2898,13 @@ impl NativeTimingWheel {
 // Wave 7A: Spatial & 2.5D Siege Flow-Field Bindings (l2-spatial-core)
 // ============================================================================
 
+fn exact_u32(val: f64) -> Option<u32> {
+    if !val.is_finite() || val < 0.0 || val > u32::MAX as f64 || val.fract() != 0.0 {
+        return None;
+    }
+    Some(val as u32)
+}
+
 #[napi]
 pub struct NativeSpatialGrid {
     inner: l2_spatial_core::SpatialGrid2D,
@@ -2923,12 +2930,18 @@ impl NativeSpatialGrid {
     }
 
     #[napi]
-    pub fn upsert(&mut self, id: u32, x: f64, y: f64) -> bool {
+    pub fn upsert(&mut self, id: f64, x: f64, y: f64) -> bool {
+        let Some(id) = exact_u32(id) else {
+            return false;
+        };
         self.inner.upsert(id, x, y)
     }
 
     #[napi]
-    pub fn remove(&mut self, id: u32) -> bool {
+    pub fn remove(&mut self, id: f64) -> bool {
+        let Some(id) = exact_u32(id) else {
+            return false;
+        };
         self.inner.remove(id)
     }
 
@@ -2946,7 +2959,6 @@ impl NativeSpatialGrid {
 #[napi]
 pub struct NativeAdaptiveSpatialIndex {
     inner: l2_spatial_core::AdaptiveSpatialIndex,
-    scratch: Vec<u32>,
 }
 
 #[napi]
@@ -2955,7 +2967,6 @@ impl NativeAdaptiveSpatialIndex {
     pub fn new() -> Self {
         Self {
             inner: l2_spatial_core::AdaptiveSpatialIndex::new(),
-            scratch: Vec::new(),
         }
     }
 
@@ -2979,9 +2990,10 @@ impl NativeAdaptiveSpatialIndex {
     }
 
     #[napi]
-    pub fn query_radius(&mut self, x: f64, y: f64, radius: f64) -> Uint32Array {
-        self.inner.query_radius_into(x, y, radius, &mut self.scratch);
-        Uint32Array::new(self.scratch.clone())
+    pub fn query_radius(&self, x: f64, y: f64, radius: f64) -> Uint32Array {
+        let mut out = Vec::new();
+        self.inner.query_radius_into(x, y, radius, &mut out);
+        Uint32Array::new(out)
     }
 
     #[napi]
@@ -3000,7 +3012,14 @@ pub struct NativeFlowField25D {
 #[napi]
 impl NativeFlowField25D {
     #[napi(constructor)]
-    pub fn new(width: u32, height: u32, layers: u32, nswe: Uint8Array) -> Result<Self> {
+    pub fn new(width: f64, height: f64, layers: f64, nswe: Uint8Array) -> Result<Self> {
+        let (Some(width), Some(height), Some(layers)) =
+            (exact_u32(width), exact_u32(height), exact_u32(layers))
+        else {
+            return Err(Error::from_reason(
+                "FlowField25D dimensions must be positive 32-bit integers",
+            ));
+        };
         let inner = l2_spatial_core::FlowField25D::new(
             width as usize,
             height as usize,
@@ -3012,13 +3031,25 @@ impl NativeFlowField25D {
     }
 
     #[napi]
-    pub fn set_blocked(&mut self, layer: u32, x: u32, y: u32, is_blocked: bool) -> bool {
+    pub fn set_blocked(&mut self, layer: f64, x: f64, y: f64, is_blocked: bool) -> bool {
+        let (Some(layer), Some(x), Some(y)) = (exact_u32(layer), exact_u32(x), exact_u32(y)) else {
+            return false;
+        };
         self.inner
             .set_blocked(layer as usize, x as usize, y as usize, is_blocked)
     }
 
     #[napi]
-    pub fn recompute(&mut self, goal_layer: u32, goal_x: u32, goal_y: u32) -> Result<u32> {
+    pub fn recompute(&mut self, goal_layer: f64, goal_x: f64, goal_y: f64) -> Result<u32> {
+        let (Some(goal_layer), Some(goal_x), Some(goal_y)) = (
+            exact_u32(goal_layer),
+            exact_u32(goal_x),
+            exact_u32(goal_y),
+        ) else {
+            return Err(Error::from_reason(
+                "FlowField25D goal coordinates must be non-negative 32-bit integers",
+            ));
+        };
         let reachable = self
             .inner
             .recompute(goal_layer as usize, goal_x as usize, goal_y as usize)
@@ -3027,7 +3058,10 @@ impl NativeFlowField25D {
     }
 
     #[napi]
-    pub fn sample(&self, layer: u32, x: u32, y: u32) -> Option<Vec<i32>> {
+    pub fn sample(&self, layer: f64, x: f64, y: f64) -> Option<Vec<i32>> {
+        let (Some(layer), Some(x), Some(y)) = (exact_u32(layer), exact_u32(x), exact_u32(y)) else {
+            return None;
+        };
         self.inner
             .sample(layer as usize, x as usize, y as usize)
             .map(|(dx, dy, dl, dist)| vec![dx as i32, dy as i32, dl as i32, dist as i32])

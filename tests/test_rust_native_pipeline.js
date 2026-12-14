@@ -43,14 +43,17 @@ async function runWorkerPurityCheck() {
         });
     });
 
-    // Positive control: all 5 native adapter modules + NativeAddon loaded in the worker.
+    // Positive control: all native adapter modules + NativeAddon loaded in the worker.
     for (const basename of [
         'NativeAddon.js',
         'WishNetworkNative.js',
         'ColdCombatProfileNative.js',
         'BotTargetMatchupNative.js',
         'GearAcquisitionPlannerNative.js',
-        'GeodataEngineNative.js'
+        'GeodataEngineNative.js',
+        'C4RulesNative.js',
+        'EconomyNative.js',
+        'SpatialNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -640,21 +643,31 @@ function testLiveAdapters() {
     const SpatialNative = require('../src/GameServer/World/SpatialNative');
     assert.throws(() => SpatialNative.createSpatialGrid(0), /cell_size/);
     assert.throws(() => SpatialNative.createSpatialGrid(Number.NaN), /cell_size/);
+    assert.throws(() => SpatialNative.createSpatialGrid(Number.MIN_VALUE), /cell_size/);
     const grid = SpatialNative.createSpatialGrid(6000);
     assert.equal(grid.upsert(1, 100, 100), true);
     assert.equal(grid.upsert(2, 400, 100), true);
     assert.equal(grid.upsert(3, 20000, 20000), true);
     assert.equal(grid.upsert(4, Number.NaN, 0), false, 'NaN coords must be rejected');
+    assert.equal(grid.upsert(Number.NaN, 0, 0), false, 'NaN id must be rejected');
+    assert.equal(grid.upsert(-1, 0, 0), false, 'negative id must be rejected');
+    assert.equal(grid.upsert(1.5, 0, 0), false, 'fractional id must be rejected');
     assert.equal(grid.len(), 3);
     assert.deepEqual(Array.from(grid.queryRadius(100, 100, 300)), [1, 2]);
     assert.deepEqual(Array.from(grid.queryRadius(100, 100, 299.9)), [1]);
     assert.equal(grid.upsert(3, 150, 100), true);
     assert.deepEqual(Array.from(grid.queryRadius(100, 100, 100)), [1, 3]);
+    assert.equal(grid.remove(Number.NaN), false);
     assert.equal(grid.remove(1), true);
     assert.equal(grid.remove(1), false);
     assert.deepEqual(Array.from(grid.queryRadius(100, 100, 100)), [3]);
     grid.clear();
     assert.equal(grid.len(), 0);
+
+    // Large radius overflowing i32 cell bounds must fall back to full entry scan instead of returning [].
+    const unitGrid = SpatialNative.createSpatialGrid(1);
+    assert.equal(unitGrid.upsert(1, 0, 0), true);
+    assert.deepEqual(Array.from(unitGrid.queryRadius(0, 0, 3e9)), [1]);
 
     const adaptive = SpatialNative.createAdaptiveSpatialIndex();
     assert.equal(adaptive.rebuild(new Uint32Array([10, 20, 30]), new Float64Array([0, 500, 9000]), new Float64Array([0, 0, 0])), 3);
@@ -682,7 +695,17 @@ function testLiveAdapters() {
     const detoured = ff.sample(0, 0, 1);
     assert.ok(detoured && detoured[3] > 4, 'closing gate reroutes through layer-1 bridge');
     assert.equal(ff.sample(0, 1, 2)?.[2], 1, 'ramp steers up to layer 1');
-    assert.throws(() => SpatialNative.createFlowField25D(0, 3, 1, new Uint8Array(0)), /positive/);
+    // Strict integer & buffer validation on FlowField25D FFI boundaries.
+    assert.throws(() => SpatialNative.createFlowField25D(0, 3, 1, new Uint8Array(0)), RangeError);
+    assert.throws(() => SpatialNative.createFlowField25D(-4294967294, 1, 1, new Uint8Array([15, 15])), RangeError);
+    assert.throws(() => SpatialNative.createFlowField25D(2.9, 1, 1, new Uint8Array([15, 15])), RangeError);
+    assert.throws(() => SpatialNative.createFlowField25D(2, 1, 1, 2), TypeError);
+    assert.equal(ff.sample(0, Number.NaN, 0), null);
+    assert.equal(ff.sample(-4294967296, 0, 0), null);
+    assert.equal(ff.sample(0, 1.5, 0), null);
+    assert.equal(ff.setBlocked(0, Number.NaN, 0, true), false);
+    assert.equal(ff.setBlocked(-1, 0, 0, true), false);
+    assert.throws(() => ff.recompute(0, Number.NaN, 0), /non-negative 32-bit integers/);
     assert.throws(() => ff.recompute(5, 0, 0), /out of bounds/);
 }
 
