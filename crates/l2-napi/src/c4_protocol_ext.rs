@@ -4,6 +4,7 @@
 //! and strict boundary validation on all FFI inputs.
 
 use l2_c4_protocol::{
+    door_packets::{encode_door_info, encode_door_status_update},
     economy_responses::{
         encode_items_list, encode_multi_sell_list, encode_pet_item_list,
         encode_private_store_list_buy, encode_private_store_list_sell,
@@ -736,4 +737,45 @@ pub fn c4_encode_shortcut_init(entries: Int32Array) -> Result<Buffer> {
 pub fn c4_encode_skills_list(entries: Int32Array) -> Result<Buffer> {
     check_stride(entries.len(), 3, "skills_list entries")?;
     Ok(Buffer::from(encode_skills_list(entries.as_ref())))
+}
+
+#[napi]
+pub fn c4_encode_door_info(
+    object_id: f64,
+    door_id: f64,
+    include_state: bool,
+    open: bool,
+    max_hp: f64,
+    hp: f64,
+) -> Buffer {
+    Buffer::from(encode_door_info(
+        js_num_to_wire_i32(object_id),
+        js_num_to_wire_i32(door_id),
+        include_state,
+        open,
+        js_num_to_wire_i32(max_hp),
+        js_num_to_wire_i32(hp),
+    ))
+}
+
+#[napi]
+#[allow(clippy::too_many_arguments)]
+pub fn c4_encode_door_status_update(
+    object_id: f64,
+    open: bool,
+    damage: f64,
+    attackable: bool,
+    door_id: f64,
+    max_hp: f64,
+    hp: f64,
+) -> Buffer {
+    Buffer::from(encode_door_status_update(
+        js_num_to_wire_i32(object_id),
+        open,
+        js_num_to_wire_i32(damage),
+        attackable,
+        js_num_to_wire_i32(door_id),
+        js_num_to_wire_i32(max_hp),
+        js_num_to_wire_i32(hp),
+    ))
 }

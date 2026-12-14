@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // Single JS source of truth matching `crates/l2-napi/src/lib.rs::native_abi_version()`.
-const EXPECTED_ABI = 25;
+const EXPECTED_ABI = 26;
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const NATIVE_DIR = path.join(ROOT_DIR, 'src', 'native');

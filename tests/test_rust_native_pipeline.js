@@ -34,6 +34,7 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
         path.join(ROOT, 'src', 'PersistNative.js'),
         path.join(ROOT, 'src', 'C4ProtocolNative.js'),
+        path.join(ROOT, 'src', 'NetTokioNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'WorldDataNative.js')
     ];
@@ -68,6 +69,7 @@ async function runWorkerPurityCheck() {
         'TownWays.js',
         'PersistNative.js',
         'C4ProtocolNative.js',
+        'NetTokioNative.js',
         'HotWorldNative.js',
         'WorldDataNative.js'
     ]) {
@@ -1965,6 +1967,40 @@ async function runCrossThreadWorldDataShareTest() {
     assert.throws(() => C4ProtocolNative.encodeQuestList(new Int32Array([1])), /multiple of 2/);
     assert.throws(() => C4ProtocolNative.encodeShortcutInit(new Int32Array([1, 2])), /multiple of 5/);
     assert.throws(() => C4ProtocolNative.encodeSkillsList(new Int32Array([1, 2])), /multiple of 3/);
+
+    // NetTokioNative FFI boundary checks (NativeTcpFramer + NativeTcpServer).
+    const NetTokioNative = require('../src/NetTokioNative');
+    const framer = NetTokioNative.createTcpFramer();
+    const pushed = framer.push(Buffer.from([4, 0, 0x0a, 0x0b]));
+    assert.equal(pushed.frames.length, 1);
+    assert.deepEqual(pushed.frames[0], Buffer.from([4, 0, 0x0a, 0x0b]));
+    assert.equal(pushed.invalidSize, undefined);
+    const badFrame = framer.push(Buffer.from([0, 0]));
+    assert.equal(badFrame.invalidSize, 0);
+    assert.equal(framer.pendingBytes(), 0);
+    assert.throws(() => NetTokioNative.bindTcpServer('127.0.0.1', 65536, () => {}), RangeError);
+    assert.throws(() => NetTokioNative.bindTcpServer('127.0.0.1', '', () => {}), RangeError);
+    assert.throws(() => NetTokioNative.bindTcpServer('127.0.0.1', null, () => {}), RangeError);
+    assert.throws(() => NetTokioNative.bindTcpServer('127.0.0.1', false, () => {}), RangeError);
+    const netAddon = NativeAddon.requireAddon(['NativeTcpServer']);
+    assert.throws(() => netAddon.NativeTcpServer.bind('127.0.0.1', 65536, () => {}), /0\.\.=65535/);
+    assert.throws(() => netAddon.NativeTcpServer.bind('127.0.0.1', -4294967296, () => {}), /0\.\.=65535/);
+    assert.throws(() => netAddon.NativeTcpServer.bind('127.0.0.1', Number.NaN, () => {}), /0\.\.=65535/);
+    assert.throws(() => netAddon.NativeTcpServer.bind('127.0.0.1', 1.5, () => {}), /0\.\.=65535/);
+    assert.throws(() => netAddon.NativeTcpServer.bind('127.0.0.1', -1, () => {}), /0\.\.=65535/);
+    const probeSrv = NetTokioNative.bindTcpServer('127.0.0.1', 0, () => {});
+    try {
+        assert.ok(probeSrv.port() > 0);
+        assert.equal(probeSrv.connectionCount(), 0);
+        assert.throws(() => probeSrv.send(0, Buffer.alloc(1)), /positive safe integer/);
+        assert.throws(() => probeSrv.send(Number.NaN, Buffer.alloc(1)), /positive safe integer/);
+        assert.throws(() => probeSrv.end(-1, null), /positive safe integer/);
+        assert.throws(() => probeSrv.closeConnection(1.5), /positive safe integer/);
+        assert.equal(probeSrv.send(999999, Buffer.alloc(1)), false);
+        assert.equal(probeSrv.closeConnection(999999), false);
+    } finally {
+        probeSrv.close();
+    }
 }
 
 async function main() {

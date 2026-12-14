@@ -1,0 +1,9 @@
+[package]
+name = "l2-net-tokio"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe tokio async TCP listener and backpressure-bounded framing transport for L2Solo"
+
+[dependencies]
+l2-c4-protocol = { path = "../l2-c4-protocol" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
