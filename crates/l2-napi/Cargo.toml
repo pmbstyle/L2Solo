@@ -41,6 +41,7 @@ l2-items-core = { path = "../l2-items-core" }
 l2-world-data = { path = "../l2-world-data" }
 l2-bot-travel-core = { path = "../l2-bot-travel-core" }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
+l2-cold-resolver-core = { path = "../l2-cold-resolver-core" }
 l2-quest-core = { path = "../l2-quest-core" }
 
 [build-dependencies]
