@@ -1,4 +1,4 @@
-const Receive = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Clans = invoke('GameServer/Clan/ClanService');
 function consume(session, name, action) {
     const actor = session?.actor;
@@ -20,9 +20,9 @@ function fail(session, code) {
     return { ok: false, code };
 }
 const handler = action => (session, buffer) => {
-    const packet = new Receive(buffer); packet.readS(); // a name without its terminator fails the packet
-    if (packet.offset !== buffer.length || packet.data[0].length > 16) return Promise.resolve(fail(session, 'invalid_clan_name'));
-    return consume(session, packet.data[0], action);
+    const name = C4ProtocolNative.decodeClanWarName(buffer); // a name without its terminator fails the packet
+    if (name === null || name === undefined) return Promise.resolve(fail(session, 'invalid_clan_name'));
+    return consume(session, name, action);
 };
 function list(session, command) {
     const own = Number(session?.actor?.fetchClanId?.() || 0), wars = invoke('GameServer/Clan/ClanWarRuntime').view;

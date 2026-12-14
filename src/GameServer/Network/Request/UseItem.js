@@ -1,6 +1,6 @@
 const InventoryMutationQueue = require('../../Inventory/InventoryMutationQueue');
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function isBlocked(session) {
     const actor = session?.actor;
@@ -18,14 +18,9 @@ function useItem(session, buffer) {
         return;
     }
 
-    const packet = new ReceivePacket(buffer);
+    const [id] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Id
-
-    consume(session, {
-        id: packet.data[0]
-    });
+    consume(session, { id });
 }
 
 function consume(session, data) {

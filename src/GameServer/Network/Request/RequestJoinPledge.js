@@ -1,17 +1,12 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ClanInviteService = invoke('GameServer/Clan/ClanInviteService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function requestJoinPledge(session, buffer) {
-    const packet = new ReceivePacket(buffer);
+    const [targetId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Target object id
-
-    consume(session, {
-        targetId: packet.data[0]
-    });
+    consume(session, { targetId });
 }
 
 function consume(session, data) {

@@ -1331,6 +1331,79 @@ assert.strictEqual(charSelectInfo[charSelectInfo.length - 11], 9, 'C4 CharSelect
     const nanEquipItem = { ...hugeEnchantItem, fetchEquipped: () => Number.NaN, fetchEnchantLevel: () => 0 };
     const petItemsPkt = ServerResponse.petItemList([nanEquipItem]);
     assert.strictEqual(petItemsPkt.readInt16LE(21), 0, 'PetItemList must encode NaN equipped flag as 0');
+
+    // M2B-4 SevenSigns Status pages 2/3/4 and Siege Thrones 0x99/0xe1 wire parity vs SendPacket.
+    const ssqStatus = require('../src/GameServer/Events/SevenSigns/Status');
+    const SsqRules = require('../src/GameServer/Events/SevenSigns/Rules');
+    const ssqState = {
+        period: 1,
+        cycle: 3,
+        next: Date.now() + 86400000,
+        players: {
+            1: { side: 1, seal: 1, contribution: 100 },
+            2: { side: 2, seal: 2, contribution: 200 }
+        },
+        records: { 0: { side: 2 } },
+        owners: [0, 2, 1, 0],
+        previousOwners: [0, 2, 2, 0],
+        winner: 2,
+        best: {
+            '1-0': { score: 120, names: ['Alpha', 'Beta'] },
+            '2-0': { score: 250, names: ['Gamma'] }
+        }
+    };
+    const standings = SsqRules.standings(ssqState);
+    const [, dusk, dawn] = standings.teams;
+    const refPage2 = new SendPacket(0xf5).writeC(2).writeC(1).writeH(1).writeC(5);
+    SsqRules.points.forEach((pts, i) => {
+        refPage2.writeC(i + 1).writeD(pts);
+        for (const side of [SsqRules.DUSK, SsqRules.DAWN]) {
+            const rec = ssqState.best[side + '-' + i];
+            refPage2.writeD(rec?.score || 0).writeC(rec?.names.length || 0);
+            for (const nm of rec?.names || []) refPage2.writeS(nm);
+        }
+    });
+    assert.deepStrictEqual(ssqStatus(ssqState, 1, 2), refPage2.fetchBuffer(), 'SSQStatus page 2 must match SendPacket byte-for-byte');
+
+    const refPage3 = new SendPacket(0xf5).writeC(3).writeC(1).writeC(10).writeC(35).writeC(3);
+    for (let i = 1; i <= 3; i += 1) refPage3.writeC(i).writeC(ssqState.owners[i]).writeC(dusk.percent[i]).writeC(dawn.percent[i]);
+    assert.deepStrictEqual(ssqStatus(ssqState, 1, 3), refPage3.fetchBuffer(), 'SSQStatus page 3 must match SendPacket byte-for-byte');
+
+    const refPage4 = new SendPacket(0xf5).writeC(4).writeC(1).writeC(standings.winner).writeC(3);
+    for (let i = 1; i <= 3; i += 1) {
+        const kept = ssqState.owners[i] === standings.winner;
+        const msg = !standings.winner ? 1294 : standings.owners[i] === standings.winner ? (kept ? 1289 : 1290) : (kept ? 1291 : 1292);
+        refPage4.writeC(i).writeC(standings.owners[i]).writeH(msg).writeH(0);
+    }
+    assert.deepStrictEqual(ssqStatus(ssqState, 1, 4), refPage4.fetchBuffer(), 'SSQStatus page 4 must match SendPacket byte-for-byte');
+
+    const Thrones = require('../src/GameServer/Siege/Thrones');
+    const fakeWorld = { npc: { nextId: 900001 } };
+    const throneObjId = Thrones.add(fakeWorld, [20220010, 100, 200, 0]);
+    const seatedActor = {
+        fetchId: () => 2000001,
+        fetchLocX: () => 100,
+        fetchLocY: () => 200,
+        fetchLocZ: () => 0,
+        castleChair: throneObjId,
+        state: { fetchSeated: () => true },
+        isDead: () => false
+    };
+    const sentThronePackets = [];
+    const throneSession = {
+        accountId: 'headless-account-throne',
+        dataSendToMe: (pkt) => sentThronePackets.push(pkt)
+    };
+    Thrones.sync(throneSession, seatedActor, true);
+    assert.strictEqual(sentThronePackets.length, 1, 'Thrones.sync must send 0x99 StaticObject packet');
+    assert.deepStrictEqual(
+        sentThronePackets[0],
+        new SendPacket(0x99).writeD(20220010).writeD(throneObjId).fetchBuffer(),
+        'Thrones.sync 0x99 must match SendPacket byte-for-byte'
+    );
+    const chairPkt = Thrones.chairPacket(seatedActor);
+    assert.deepStrictEqual(chairPkt, new SendPacket(0xe1).writeD(2000001).writeD(20220010).fetchBuffer(), 'Thrones chairPacket 0xe1 must match SendPacket');
+    Thrones.remove(throneObjId, { user: { sessions: [] } });
 }
 
 console.log('C4 protocol packet checks passed');

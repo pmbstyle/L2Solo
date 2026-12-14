@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const TradeService   = invoke('GameServer/Bot/TradeService');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
@@ -51,29 +51,20 @@ function merchantSellRows(actor, store) {
 }
 
 function sell(session, buffer) {
-    const count = buffer.length >= 9 ? buffer.readInt32LE(5) : -1;
-    if (count < 1 || count > InventoryLimits.MAX_CAPACITY || buffer.length !== 9 + count * 12) {
+    const flat = Buffer.isBuffer(buffer)
+        ? C4ProtocolNative.decodeSell(buffer, InventoryLimits.MAX_CAPACITY)
+        : null;
+    if (!flat) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return;
     }
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // List Id
-        .readD(); // Count
 
     const list = [];
-
-    for (let i = 0; i < count; i++) {
-        packet
-            .readD()
-            .readD()
-            .readD();
-
+    for (let i = 0; i < flat.length; i += 3) {
         list.push({
-            objectId: packet.data[2 + (i * 3)],
-            selfId: packet.data[3 + (i * 3)],
-            amount: packet.data[4 + (i * 3)]
+            objectId: flat[i],
+            selfId: flat[i + 1],
+            amount: flat[i + 2]
         });
     }
 

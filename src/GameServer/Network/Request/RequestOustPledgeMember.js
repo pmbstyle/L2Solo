@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
@@ -12,17 +12,15 @@ function requestOustPledgeMember(session, buffer) {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'malformed_packet' });
     }
-    const packet = new ReceivePacket(buffer);
+    let decoded;
     try {
-        packet.readS(); // Target name
+        decoded = C4ProtocolNative.decodeFields(buffer, 's');
     } catch {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return Promise.resolve({ ok: false, code: 'malformed_packet' });
     }
 
-    return consume(session, {
-        name: packet.data[0]
-    });
+    return consume(session, { name: decoded.strings[0] });
 }
 
 function consume(session, data) {

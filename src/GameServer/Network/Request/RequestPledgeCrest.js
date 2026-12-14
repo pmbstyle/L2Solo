@@ -1,19 +1,9 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function requestPledgeCrest(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet.readD();
-
-    const crestId = Number(packet.data[0]) || 0;
-    // The C4 client sends only crestId. Some later protocol variants append
-    // clanId, so consume it only when it is present instead of rejecting the
-    // native C4 request as a truncated packet.
-    const clanId = buffer && buffer.length >= 9
-        ? (packet.readD(), Number(packet.data[1]) || 0)
-        : 0;
+    const { crestId, clanId } = C4ProtocolNative.decodePledgeCrest(buffer);
     const actorName = session?.actor?.fetchName?.() || session?.accountId || 'unknown';
     utils.infoSuccess('ClanCrest', 'request actor=%s crest=%d clan=%d packetBytes=%d',
         actorName, crestId, clanId, buffer?.length || 0);

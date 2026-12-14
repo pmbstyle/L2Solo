@@ -1,19 +1,14 @@
 const FailureLog = require('../../../FailureLog');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Database      = invoke('Database');
 
 const MAX_SHORTCUT_SLOTS = 120;
 
 function removeShortcut(session, buffer) {
     if (!Buffer.isBuffer(buffer) || buffer.length < 5) return;
-    const packet = new ReceivePacket(buffer);
+    const [slot] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
 
-    packet
-        .readD(); // Slot
-
-    return consume(session, {
-        slot: packet.data[0]
-    });
+    return consume(session, { slot });
 }
 
 function consume(session, data) {

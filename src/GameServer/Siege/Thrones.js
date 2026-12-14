@@ -1,4 +1,4 @@
-const SendPacket = invoke('Packet/Send');
+const C4ProtocolNative = require('../../C4ProtocolNative');
 const Response = invoke('GameServer/Network/Response');
 const { CLIENT_VISIBILITY_RADIUS } = invoke('GameServer/World/WorldConstants');
 const { distance, position } = require('./Rules');
@@ -27,7 +27,7 @@ function sync(session, actor, force) {
         if (distance(throne, coords) > CLIENT_VISIBILITY_RADIUS) continue;
         next.add(throne.objectId);
         if (force || !previous?.has(throne.objectId)) session.dataSendToMe(
-            new SendPacket(0x99).writeD(throne.id).writeD(throne.objectId).fetchBuffer());
+            C4ProtocolNative.encodeD2(0x99, throne.id, throne.objectId));
     }
     for (const id of previous || []) {
         if (!next.has(id)) session.dataSendToMe(Response.deleteOb(id));
@@ -55,7 +55,7 @@ function seat(session, actor) {
 
 function chairPacket(actor, throne = thrones.get(actor.castleChair)) {
     if (!throne || !actor.state.fetchSeated() || actor.isDead() || distance(throne, position(actor)) > 150) return null;
-    return new SendPacket(0xe1).writeD(actor.fetchId()).writeD(throne.id).fetchBuffer();
+    return C4ProtocolNative.encodeD2(0xe1, actor.fetchId(), throne.id);
 }
 
 module.exports = { add, remove, sync, select, seat, chairPacket };

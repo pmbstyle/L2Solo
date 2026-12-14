@@ -1,6 +1,6 @@
 const InventoryMutationQueue = require('../../Inventory/InventoryMutationQueue');
 const Item = invoke('GameServer/Item/Item');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const Response = invoke('GameServer/Network/Response');
 
 module.exports = async function multiSellChoose(session, buffer) {
@@ -8,10 +8,10 @@ module.exports = async function multiSellChoose(session, buffer) {
     try {
         if (!actor || session.characterLeaving) throw Error('luxury_shop_unavailable');
         if (!Buffer.isBuffer(buffer) || buffer.length < 13) throw Error('invalid_multisell_packet');
-        const packet = new ReceivePacket(buffer).readD().readD().readD();
+        const args = C4ProtocolNative.decodeFields(buffer, 'ddd').ints;
         await InventoryMutationQueue.run(InventoryMutationQueue.target(actor), async () => {
             if (session.actor !== actor || session.characterLeaving) throw Error('multisell_interrupted');
-            await invoke('GameServer/Items/LuxuryShopService').exchange(session, ...packet.data);
+            await invoke('GameServer/Items/LuxuryShopService').exchange(session, ...args);
             if (actor.backpack) {
                 Item.bindInventory(actor.backpack);
                 actor.backpack.inventoryRevision = Number(actor.backpack.inventoryRevision || 0) + 1;

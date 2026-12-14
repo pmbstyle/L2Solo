@@ -1,5 +1,7 @@
+'use strict';
+
 const HennaService = invoke('GameServer/Henna/HennaService');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function hennaItemInfo(session, buffer) {
@@ -8,9 +10,8 @@ function hennaItemInfo(session, buffer) {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return;
     }
-    const packet = new ReceivePacket(buffer);
-    packet.readD();
-    HennaService.sendHennaItemInfo(session, packet.data[0]);
+    const [symbolId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    HennaService.sendHennaItemInfo(session, symbolId);
 }
 
 module.exports = hennaItemInfo;

@@ -2005,6 +2005,171 @@ async function runCrossThreadWorldDataShareTest() {
     } finally {
         probeSrv.close();
     }
+
+    // M2B-4 GameServer request decoder & SSQ status FFI boundary checks.
+    const Frame = require('../src/Packet/Frame');
+    const actionBuf = Buffer.alloc(18);
+    actionBuf[0] = 0x04;
+    actionBuf.writeInt32LE(20001, 1);
+    actionBuf.writeInt32LE(100, 5);
+    actionBuf.writeInt32LE(-200, 9);
+    actionBuf.writeInt32LE(-3400, 13);
+    actionBuf[17] = 1;
+    const decAction = C4ProtocolNative.decodeFields(actionBuf, 'ddddc');
+    assert.deepEqual(decAction.ints, [20001, 100, -200, -3400, 1]);
+    assert.equal(decAction.endOffset, 18);
+    assert.throws(() => C4ProtocolNative.decodeFields(actionBuf, 'x'), /unsupported field spec/);
+    assert.throws(() => C4ProtocolNative.decodeFields(Buffer.from([0x04, 1, 2]), 'd'), /unexpected EOF/);
+
+    // Unterminated UTF-16LE string must throw Frame.unterminated and increment refusal counter.
+    const beforeUnterm = Frame.refusals().unterminated;
+    assert.throws(
+        () => C4ProtocolNative.decodeSpeak(Buffer.from([0x38, 0x41, 0x00, 0x42, 0x00])),
+        (err) => err && err.code === 'PACKET_STRING_UNTERMINATED'
+    );
+    assert.equal(Frame.refusals().unterminated, beforeUnterm + 1);
+
+    // Raw N-API f64 integer validation & paired positive controls for all 15 M2B-4 decoders.
+    const reqAddon = NativeAddon.requireAddon(['c4DecodePurchase', 'c4DecodePrivateStoreBuyRows', 'c4DecodeSetPledgeCrest']);
+    assert.throws(() => reqAddon.c4DecodePurchase(Buffer.alloc(9), -1), /non-negative 32-bit integer/);
+    assert.throws(() => reqAddon.c4DecodePurchase(Buffer.alloc(9), Number.NaN), /non-negative 32-bit integer/);
+    assert.throws(() => reqAddon.c4DecodePurchase(Buffer.alloc(9), 1.5), /non-negative 32-bit integer/);
+    assert.throws(() => reqAddon.c4DecodePurchase(Buffer.alloc(9), -4294967296), /non-negative 32-bit integer/);
+    assert.throws(() => reqAddon.c4DecodePrivateStoreBuyRows(Buffer.alloc(9), -1), /non-negative 32-bit integer/);
+    assert.throws(() => reqAddon.c4DecodeSetPledgeCrest(Buffer.alloc(9), Number.NaN), /non-negative 32-bit integer/);
+    assert.throws(() => C4ProtocolNative.decodePurchase(Buffer.alloc(9)), /non-negative 32-bit integer/);
+    assert.throws(() => C4ProtocolNative.decodeSell(Buffer.alloc(9), null), /non-negative 32-bit integer/);
+    assert.throws(() => C4ProtocolNative.decodePrivateStoreBuyRows(Buffer.alloc(9), undefined), /non-negative 32-bit integer/);
+    assert.throws(() => C4ProtocolNative.decodeSetPledgeCrest(Buffer.alloc(9), null), /non-negative 32-bit integer/);
+
+    // Speak (Tell vs normal).
+    const ucs2 = (s) => Buffer.concat([Buffer.from(s, 'ucs2'), Buffer.alloc(2)]);
+    const speakTell = Buffer.concat([Buffer.from([0x38]), ucs2('hi'), Buffer.from([2, 0, 0, 0]), ucs2('Alice')]);
+    assert.deepEqual(C4ProtocolNative.decodeSpeak(speakTell), { text: 'hi', kind: 2, target: 'Alice' });
+    const speakAll = Buffer.concat([Buffer.from([0x38]), ucs2('yo'), Buffer.from([0, 0, 0, 0])]);
+    const speakAllDec = C4ProtocolNative.decodeSpeak(speakAll);
+    assert.deepEqual(speakAllDec, { text: 'yo', kind: 0 });
+    assert.equal(speakAllDec.target, undefined);
+
+    // Purchase (exact length, trailing rejection, 148-slot cap).
+    const purBuf = Buffer.alloc(9 + 148 * 8);
+    purBuf[0] = 0x1f;
+    purBuf.writeInt32LE(42, 1);
+    purBuf.writeInt32LE(148, 5);
+    purBuf.writeInt32LE(17, 9);
+    purBuf.writeInt32LE(5, 13);
+    const purRes = C4ProtocolNative.decodePurchase(purBuf, 148);
+    assert.equal(purRes.listId, 42);
+    assert.equal(purRes.itemsFlat.length, 296);
+    assert.equal(purRes.itemsFlat[0], 17);
+    assert.equal(purRes.itemsFlat[1], 5);
+    assert.equal(C4ProtocolNative.decodePurchase(Buffer.concat([purBuf, Buffer.from([0])]), 148), null);
+
+    // Sell (exact length + trailing rejection).
+    const sellBuf = Buffer.alloc(9 + 12);
+    sellBuf[0] = 0x1e;
+    sellBuf.writeInt32LE(1, 1);
+    sellBuf.writeInt32LE(1, 5);
+    sellBuf.writeInt32LE(9001, 9);
+    sellBuf.writeInt32LE(17, 13);
+    sellBuf.writeInt32LE(3, 17);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodeSell(sellBuf, 148)), [9001, 17, 3]);
+    assert.equal(C4ProtocolNative.decodeSell(Buffer.concat([sellBuf, Buffer.from([0])]), 148), null);
+
+    // Warehouse lines (exact length + non-Buffer rejection).
+    const whBuf = Buffer.alloc(5 + 8);
+    whBuf[0] = 0x31;
+    whBuf.writeInt32LE(1, 1);
+    whBuf.writeInt32LE(501, 5);
+    whBuf.writeInt32LE(25, 9);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodeWarehouseLines(whBuf)), [501, 25]);
+    assert.equal(C4ProtocolNative.decodeWarehouseLines(null), null);
+
+    // PrivateStore row decoders (including signed i16 enchant, skipped h fields, and huge-count OOM guard).
+    const psBuyBuf = Buffer.alloc(9 + 12);
+    psBuyBuf.writeInt32LE(101, 9);
+    psBuyBuf.writeInt32LE(4, 13);
+    psBuyBuf.writeInt32LE(777, 17);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodePrivateStoreBuyRows(psBuyBuf, 1)), [101, 4, 777]);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodePrivateStoreListSellRows(psBuyBuf, 1)), [101, 4, 777]);
+    assert.throws(() => C4ProtocolNative.decodePrivateStoreBuyRows(psBuyBuf, 1_000_000_000), /invalid/);
+
+    const psSellBuf = Buffer.alloc(9 + 20);
+    psSellBuf.writeInt32LE(201, 9);
+    psSellBuf.writeInt32LE(129, 13);
+    psSellBuf.writeInt16LE(99, 17);
+    psSellBuf.writeInt16LE(88, 19);
+    psSellBuf.writeInt32LE(2, 21);
+    psSellBuf.writeInt32LE(500, 25);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodePrivateStoreSellRows(psSellBuf, 1)), [201, 129, 2, 500]);
+
+    const psListBuyBuf = Buffer.alloc(5 + 16);
+    psListBuyBuf.writeInt32LE(1864, 5);
+    psListBuyBuf.writeInt16LE(-32768, 9);
+    psListBuyBuf.writeInt16LE(7, 11);
+    psListBuyBuf.writeInt32LE(1, 13);
+    psListBuyBuf.writeInt32LE(10, 17);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodePrivateStoreListBuyRows(psListBuyBuf, 1)), [1864, -32768, 1, 10]);
+
+    // RecipeShopListSet.
+    const rslBuf = Buffer.alloc(5 + 8);
+    rslBuf.writeInt32LE(1, 1);
+    rslBuf.writeInt32LE(50, 5);
+    rslBuf.writeInt32LE(1200, 9);
+    assert.deepEqual(Array.from(C4ProtocolNative.decodeRecipeShopListSet(rslBuf)), [50, 1200]);
+
+    // MacroMake (positive .type property + unterminated command string negative control).
+    const macroBuf = Buffer.concat([
+        Buffer.from([0xc1, 0, 0, 0, 0]),
+        ucs2('Heal'), ucs2('Desc'), ucs2('HL'),
+        Buffer.from([2, 1, 1, 3, 0x04, 0x05, 0, 0, 0]),
+        ucs2('/sit')
+    ]);
+    const macroParsed = C4ProtocolNative.decodeMacroMake(macroBuf);
+    assert.equal(macroParsed.name, 'Heal');
+    assert.equal(macroParsed.commands.length, 1);
+    assert.equal(macroParsed.commands[0].type, 3);
+    assert.equal(macroParsed.commands[0].command, '/sit');
+    const badMacroBuf = macroBuf.subarray(0, macroBuf.length - 2);
+    const beforeMacroUnterm = Frame.refusals().unterminated;
+    assert.throws(() => C4ProtocolNative.decodeMacroMake(badMacroBuf), (err) => err && err.code === 'PACKET_STRING_UNTERMINATED');
+    assert.equal(Frame.refusals().unterminated, beforeMacroUnterm + 1);
+
+    // PledgeCrest (5B vs 9B), SetPledgeCrest (all 4 outcomes), PledgePower, ClanWarName.
+    const crest5 = Buffer.alloc(5);
+    crest5.writeInt32LE(321, 1);
+    assert.deepEqual(C4ProtocolNative.decodePledgeCrest(crest5), { crestId: 321, clanId: 0 });
+    const crest9 = Buffer.alloc(9);
+    crest9.writeInt32LE(321, 1);
+    crest9.writeInt32LE(77, 5);
+    assert.deepEqual(C4ProtocolNative.decodePledgeCrest(crest9), { crestId: 321, clanId: 77 });
+
+    assert.equal(C4ProtocolNative.decodeSetPledgeCrest(Buffer.alloc(3), 256).status, 'truncated_header');
+    const crestBig = Buffer.alloc(5);
+    crestBig.writeInt32LE(300, 1);
+    assert.equal(C4ProtocolNative.decodeSetPledgeCrest(crestBig, 256).status, 'invalid_size');
+    const crestShort = Buffer.alloc(6);
+    crestShort.writeInt32LE(8, 1);
+    assert.equal(C4ProtocolNative.decodeSetPledgeCrest(crestShort, 256).status, 'truncated_data');
+    const crestOk = Buffer.concat([Buffer.from([0x53, 4, 0, 0, 0]), Buffer.from('DDS ')]);
+    const crestOkRes = C4ProtocolNative.decodeSetPledgeCrest(crestOk, 256);
+    assert.equal(crestOkRes.status, 'ok');
+    assert.deepEqual(crestOkRes.data, Buffer.from('DDS '));
+
+    const ppBuf = Buffer.alloc(13);
+    ppBuf.writeInt32LE(55, 1);
+    ppBuf.writeInt32LE(3, 5);
+    ppBuf.writeInt32LE(0x1ff, 9);
+    assert.deepEqual(C4ProtocolNative.decodePledgePower(ppBuf), { memberId: 55, action: 3, privileges: 0x1ff });
+    assert.equal(C4ProtocolNative.decodePledgePower(ppBuf.subarray(0, 9)), null);
+
+    const cwBuf = Buffer.concat([Buffer.from([0x4d]), ucs2('Alpha')]);
+    assert.equal(C4ProtocolNative.decodeClanWarName(cwBuf), 'Alpha');
+    assert.equal(C4ProtocolNative.decodeClanWarName(Buffer.concat([cwBuf, Buffer.from([0])])), null);
+
+    assert.throws(() => C4ProtocolNative.encodeSsqStatusPage2(1, new Int32Array(4), new Int32Array(10), new Uint8Array(10), []), /5 elements/);
+    assert.throws(() => C4ProtocolNative.encodeSsqStatusPage3(1, new Int32Array(2), new Int32Array(3), new Int32Array(3)), /3 elements/);
+    assert.throws(() => C4ProtocolNative.encodeSsqStatusPage4(4, 1, 2, new Int32Array(3), new Int32Array(2)), /3 elements/);
 }
 
 async function runColdWorldCoreTest() {

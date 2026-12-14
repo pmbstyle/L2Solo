@@ -1,20 +1,16 @@
+'use strict';
+
 const ServerResponse = invoke('GameServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function stopMove(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // X
-        .readD()  // Y
-        .readD()  // Z
-        .readD(); // Head
+    const [locX, locY, locZ, head] = C4ProtocolNative.decodeFields(buffer, 'dddd').ints;
 
     consume(session, {
-        locX: packet.data[0],
-        locY: packet.data[1],
-        locZ: packet.data[2],
-        head: packet.data[3],
+        locX,
+        locY,
+        locZ,
+        head
     });
 }
 

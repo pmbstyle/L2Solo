@@ -1,15 +1,11 @@
-const World         = invoke('GameServer/World/World');
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const World = invoke('GameServer/World/World');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function oustPartyMember(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readS(); // Name of member to oust
-
-    consume(session, {
-        name: packet.data[0],
-    });
+    const [name] = C4ProtocolNative.decodeFields(buffer, 's').strings;
+    consume(session, { name });
 }
 
 function consume(session, data) {

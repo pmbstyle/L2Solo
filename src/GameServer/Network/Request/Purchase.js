@@ -1,5 +1,5 @@
 const World         = invoke('GameServer/World/World');
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const TradeService   = invoke('GameServer/Bot/TradeService');
 const BotSocialMemory = invoke('GameServer/Bot/AI/BotSocialMemory');
@@ -30,37 +30,25 @@ function canUseNpcShop(session, actor, shop) {
 }
 
 function purchase(session, buffer) {
-    if (!Buffer.isBuffer(buffer) || buffer.length < 9) {
-        session.dataSendToMe(ServerResponse.actionFailed());
-        return Promise.resolve();
-    }
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // List Id
-        .readD(); // Count
-
-    const count = packet.data[1];
-    if (!Number.isSafeInteger(count) || count < 1 || count > InventoryLimits.MAX_CAPACITY || buffer.length !== 9 + count * 8) {
+    const decoded = Buffer.isBuffer(buffer)
+        ? C4ProtocolNative.decodePurchase(buffer, InventoryLimits.MAX_CAPACITY)
+        : null;
+    if (!decoded) {
         session.dataSendToMe(ServerResponse.actionFailed());
         return Promise.resolve();
     }
 
-    let list = [];
-
-    for (let i = 0; i < count; i++) {
-        packet
-            .readD()
-            .readD();
-
-        list.push({ selfId: packet.data[2 + (i * 2)], amount: packet.data[3 + (i * 2)] });
+    const flat = decoded.itemsFlat;
+    const list = [];
+    for (let i = 0; i < flat.length; i += 2) {
+        list.push({ selfId: flat[i], amount: flat[i + 1] });
     }
 
     // Server.js drops the connection when this Promise rejects; left
     // unreturned, the rejection would end the process.
     return consume(session, {
-        listId: packet.data[0],
-          list: list
+        listId: decoded.listId,
+        list
     });
 }
 

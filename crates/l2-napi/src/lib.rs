@@ -54,6 +54,7 @@ pub mod cold_world;
 pub mod persist_wal;
 pub mod c4_protocol;
 pub mod c4_protocol_ext;
+pub mod game_requests;
 pub mod net_tokio;
 
 fn map_solve_err(err: SolveError) -> Error {
@@ -5987,5 +5988,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    27
+    28
 }

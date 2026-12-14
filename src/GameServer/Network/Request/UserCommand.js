@@ -1,14 +1,10 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function userCommand(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD(); // Command
-
-    consume(session, {
-        command: packet.data[0]
-    });
+    const [command] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
+    consume(session, { command });
 }
 
 function consume(session, data) {

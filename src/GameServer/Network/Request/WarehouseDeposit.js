@@ -1,15 +1,16 @@
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 const Warehouse = invoke('GameServer/Warehouse/PersonalWarehouse');
 const ClanWarehouse = invoke('GameServer/Warehouse/ClanWarehouse');
 
 function lines(buffer) {
-    if (!Buffer.isBuffer(buffer) || buffer.length < 5) return null;
-    const count = buffer.readInt32LE(1);
-    if (!Number.isSafeInteger(count) || count < 0 || count > 100 || buffer.length !== 5 + (count * 8)) return null;
-    return Array.from({ length: count }, (_, index) => ({
-        objectId: buffer.readInt32LE(5 + (index * 8)),
-        amount: buffer.readInt32LE(9 + (index * 8))
-    }));
+    const flat = C4ProtocolNative.decodeWarehouseLines(buffer);
+    if (!flat) return null;
+    const result = new Array(flat.length / 2);
+    for (let i = 0; i < flat.length; i += 2) {
+        result[i / 2] = { objectId: flat[i], amount: flat[i + 1] };
+    }
+    return result;
 }
 
 module.exports = async function warehouseDeposit(session, buffer) {

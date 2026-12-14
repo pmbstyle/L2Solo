@@ -1,16 +1,12 @@
-const World         = invoke('GameServer/World/World');
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const World = invoke('GameServer/World/World');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function htmlLink(session, buffer) {
     if (!session?.actor || session.characterLeaving || !buffer || buffer.length < 3) return;
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readS();
-
-    consume(session, {
-        link: packet.data[0]
-    });
+    const [link] = C4ProtocolNative.decodeFields(buffer, 's').strings;
+    consume(session, { link });
 }
 
 function consume(session, data) {

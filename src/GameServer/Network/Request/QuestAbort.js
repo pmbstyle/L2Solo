@@ -1,10 +1,8 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ServerResponse = invoke('GameServer/Network/Response');
 
 function questAbort(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-    packet.readD();
-    const questId = Number(packet.data[0]);
+    const [questId] = C4ProtocolNative.decodeFields(buffer, 'd').ints;
     const QuestService = invoke('GameServer/Quest/QuestService');
 
     const actor = session.actor;

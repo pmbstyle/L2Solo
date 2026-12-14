@@ -1,4 +1,4 @@
-const ReceivePacket = invoke('Packet/Receive');
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
 const EffectStats = invoke('GameServer/Effects/EffectStats');
 const GeodataEngine = invoke('GameServer/Geodata/GeodataEngine');
@@ -17,21 +17,14 @@ function validatePosition(session, buffer) {
     if (!session?.actor || session.characterLeaving || !Buffer.isBuffer(buffer) || buffer.length < 21) {
         return false;
     }
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // X
-        .readD()  // Y
-        .readD()  // Z
-        .readD()  // Head
-        .readD(); // Vehicle Id
+    const [locX, locY, locZ, head, vehicleId] = C4ProtocolNative.decodeFields(buffer, 'ddddd').ints;
 
     return consume(session, {
-        locX: packet.data[0],
-        locY: packet.data[1],
-        locZ: packet.data[2],
-        head: packet.data[3],
-    }, packet.data[4]);
+        locX,
+        locY,
+        locZ,
+        head
+    }, vehicleId);
 }
 
 function canCheckUnderground(actor, data, vehicleId) {

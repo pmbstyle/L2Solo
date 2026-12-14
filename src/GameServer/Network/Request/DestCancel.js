@@ -1,11 +1,12 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 
 function destCancel(session, buffer) {
     invoke('GameServer/Geodata/PlayerTransitionRecovery').cancel(session);
-    const packet = new ReceivePacket(buffer);
-    packet.readH();
+    const [unselectMode] = C4ProtocolNative.decodeFields(buffer, 'h').ints;
 
-    const isEscKeyPressed = packet.data[0] === 0;
+    const isEscKeyPressed = unselectMode === 0;
     if (isEscKeyPressed && session.actor.attack?.abortCast?.(session, session.actor)) {
         return;
     }

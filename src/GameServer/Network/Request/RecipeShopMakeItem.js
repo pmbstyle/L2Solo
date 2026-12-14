@@ -1,9 +1,10 @@
-const ReceivePacket = invoke('Packet/Receive');
+'use strict';
+
+const C4ProtocolNative = require('../../../C4ProtocolNative');
 const ManufactureShop = invoke('GameServer/Crafting/ManufactureShop');
 
 module.exports = (session, buffer) => {
     if (!Buffer.isBuffer(buffer) || buffer.length !== 13) return Promise.resolve(session?.dataSendToMe?.(invoke('GameServer/Network/Response').actionFailed()));
-    const packet = new ReceivePacket(buffer);
-    packet.readD().readD().readD();
-    return ManufactureShop.craft(session, packet.data[0], packet.data[1]);
+    const [crafterId, recipeId] = C4ProtocolNative.decodeFields(buffer, 'ddd').ints;
+    return ManufactureShop.craft(session, crafterId, recipeId);
 };

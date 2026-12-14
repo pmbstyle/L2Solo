@@ -5,6 +5,7 @@
 // be imported safely from worker threads and standalone protocol tools.
 
 const NativeAddon = require('./NativeAddon');
+const Frame = require('./Packet/Frame');
 
 const REQUIRED_EXPORTS = [
     'c4BlowfishEncipher',
@@ -102,7 +103,25 @@ const REQUIRED_EXPORTS = [
     'c4EncodeShortcutInit',
     'c4EncodeSkillsList',
     'c4EncodeDoorInfo',
-    'c4EncodeDoorStatusUpdate'
+    'c4EncodeDoorStatusUpdate',
+    'c4DecodeFields',
+    'c4DecodeSpeak',
+    'c4DecodePurchase',
+    'c4DecodeSell',
+    'c4DecodeWarehouseLines',
+    'c4DecodePrivateStoreBuyRows',
+    'c4DecodePrivateStoreSellRows',
+    'c4DecodePrivateStoreListBuyRows',
+    'c4DecodePrivateStoreListSellRows',
+    'c4DecodeRecipeShopListSet',
+    'c4DecodeMacroMake',
+    'c4DecodePledgeCrest',
+    'c4DecodeSetPledgeCrest',
+    'c4DecodePledgePower',
+    'c4DecodeClanWarName',
+    'c4EncodeSsqStatusPage2',
+    'c4EncodeSsqStatusPage3',
+    'c4EncodeSsqStatusPage4'
 ];
 
 const requireAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
@@ -113,8 +132,34 @@ function num(value) {
     return value === undefined || value === null ? 0 : Number(value);
 }
 
+function strictCount(value) {
+    if (value === undefined || value === null || typeof value === 'boolean'
+        || (typeof value === 'string' && value.trim() === '')) {
+        return Number.NaN;
+    }
+    return Number(value);
+}
+
 function str(value) {
     return value === undefined || value === null ? '' : String(value);
+}
+
+function callDecoder(fn) {
+    try {
+        return fn();
+    } catch (err) {
+        const match = typeof err?.message === 'string' && /^UNTERMINATED_STRING:(\d+)$/.exec(err.message);
+        if (match) {
+            throw Frame.unterminated(Number(match[1]));
+        }
+        throw err;
+    }
+}
+
+function asBuffer(value) {
+    if (Buffer.isBuffer(value)) return value;
+    if (ArrayBuffer.isView(value)) return Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    throw new TypeError('packet buffer must be a Buffer or Uint8Array');
 }
 
 function keyBytes(key) {
@@ -519,5 +564,41 @@ module.exports = {
     ),
     encodeDoorStatusUpdate: (objectId, open, damage, attackable, doorId, maxHp, hp) => requireAddon().c4EncodeDoorStatusUpdate(
         num(objectId), Boolean(open), num(damage), Boolean(attackable), num(doorId), num(maxHp), num(hp)
+    ),
+    decodeFields: (buf, spec) => callDecoder(() => requireAddon().c4DecodeFields(asBuffer(buf), String(spec))),
+    decodeSpeak: (buf) => callDecoder(() => requireAddon().c4DecodeSpeak(asBuffer(buf))),
+    decodePurchase: (buf, maxCount) => callDecoder(() => requireAddon().c4DecodePurchase(asBuffer(buf), strictCount(maxCount))),
+    decodeSell: (buf, maxCount) => callDecoder(() => requireAddon().c4DecodeSell(asBuffer(buf), strictCount(maxCount))),
+    decodeWarehouseLines: (buf) => {
+        if (!Buffer.isBuffer(buf)) return null;
+        return requireAddon().c4DecodeWarehouseLines(buf);
+    },
+    decodePrivateStoreBuyRows: (buf, count) => callDecoder(() => requireAddon().c4DecodePrivateStoreBuyRows(asBuffer(buf), strictCount(count))),
+    decodePrivateStoreSellRows: (buf, count) => callDecoder(() => requireAddon().c4DecodePrivateStoreSellRows(asBuffer(buf), strictCount(count))),
+    decodePrivateStoreListBuyRows: (buf, count) => callDecoder(() => requireAddon().c4DecodePrivateStoreListBuyRows(asBuffer(buf), strictCount(count))),
+    decodePrivateStoreListSellRows: (buf, count) => callDecoder(() => requireAddon().c4DecodePrivateStoreListSellRows(asBuffer(buf), strictCount(count))),
+    decodeRecipeShopListSet: (buf) => {
+        if (!Buffer.isBuffer(buf)) return null;
+        return requireAddon().c4DecodeRecipeShopListSet(buf);
+    },
+    decodeMacroMake: (buf) => {
+        if (!Buffer.isBuffer(buf)) return null;
+        return callDecoder(() => requireAddon().c4DecodeMacroMake(buf));
+    },
+    decodePledgeCrest: (buf) => callDecoder(() => requireAddon().c4DecodePledgeCrest(asBuffer(buf))),
+    decodeSetPledgeCrest: (buf, maxBytes) => requireAddon().c4DecodeSetPledgeCrest(asBuffer(buf), strictCount(maxBytes)),
+    decodePledgePower: (buf) => {
+        if (!Buffer.isBuffer(buf)) return null;
+        return callDecoder(() => requireAddon().c4DecodePledgePower(buf));
+    },
+    decodeClanWarName: (buf) => callDecoder(() => requireAddon().c4DecodeClanWarName(asBuffer(buf))),
+    encodeSsqStatusPage2: (period, points, scores, nameCounts, names) => requireAddon().c4EncodeSsqStatusPage2(
+        num(period), points, scores, nameCounts, names
+    ),
+    encodeSsqStatusPage3: (period, owners, duskPct, dawnPct) => requireAddon().c4EncodeSsqStatusPage3(
+        num(period), owners, duskPct, dawnPct
+    ),
+    encodeSsqStatusPage4: (page, period, outcomeWinner, sealOwners, sealMessages) => requireAddon().c4EncodeSsqStatusPage4(
+        num(page), num(period), num(outcomeWinner), sealOwners, sealMessages
     )
 };

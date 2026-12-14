@@ -210,6 +210,11 @@ impl<'a> PacketReader<'a> {
     }
 
     #[inline]
+    pub fn new_from_offset(buf: &'a [u8], offset: usize) -> Self {
+        Self { buf, offset }
+    }
+
+    #[inline]
     pub fn opcode(&self) -> Option<u8> {
         self.buf.first().copied()
     }
@@ -283,7 +288,7 @@ impl<'a> PacketReader<'a> {
         let start = self.offset;
         let mut i = start;
         let mut term = None;
-        while i + 1 < self.buf.len() {
+        while i < self.buf.len().saturating_sub(1) {
             if self.buf[i] == 0x00 && self.buf[i + 1] == 0x00 {
                 term = Some(i);
                 break;
@@ -352,6 +357,18 @@ mod tests {
         let bad = [0x4a, b'A', 0x00, b'B', 0x00];
         let mut br = PacketReader::new(&bad);
         assert_eq!(br.read_s(), Err(WireError::UnterminatedString { offset: 1 }));
+
+        // Out-of-bounds and usize::MAX offsets must never panic or wrap.
+        let mut max_off = PacketReader::new_from_offset(b"abc", usize::MAX);
+        assert_eq!(
+            max_off.read_s(),
+            Err(WireError::UnterminatedString { offset: usize::MAX })
+        );
+        let mut oob_off = PacketReader::new_from_offset(b"abc", 99);
+        assert_eq!(
+            oob_off.read_s(),
+            Err(WireError::UnterminatedString { offset: 99 })
+        );
     }
 
     #[test]
