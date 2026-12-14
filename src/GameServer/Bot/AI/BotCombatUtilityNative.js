@@ -298,11 +298,46 @@ function compileSkillSet(skills) {
 
 function isPlainSkillModel(sk, SkillModel) {
     if (!(sk instanceof SkillModel) || Object.getPrototypeOf(sk) !== SkillModel.prototype) return false;
-    const keys = Object.keys(sk);
-    for (let i = 0; i < keys.length; i++) {
-        if (typeof sk[keys[i]] === 'function') return false;
+    const names = Object.getOwnPropertyNames(sk);
+    for (let i = 0; i < names.length; i++) {
+        const name = names[i];
+        if (name !== 'model' && name !== 'semantic' && name !== 'coldRecord') return false;
     }
     return true;
+}
+
+function captureSkillSnap(sk) {
+    const md = sk.model;
+    return {
+        ref: sk,
+        model: md,
+        semantic: sk.semantic,
+        passive: md?.passive,
+        spell: md?.spell,
+        distance: md?.distance,
+        hp: md?.hp,
+        mp: md?.mp,
+        hitTime: md?.hitTime,
+        reuse: md?.reuse,
+        power: md?.power,
+        itemId: md?.itemId,
+        itemCount: md?.itemCount
+    };
+}
+
+function matchesSkillSnap(sk, snap) {
+    if (sk !== snap.ref || sk.model !== snap.model || sk.semantic !== snap.semantic) return false;
+    const md = sk.model;
+    return md?.passive === snap.passive
+        && md?.spell === snap.spell
+        && md?.distance === snap.distance
+        && md?.hp === snap.hp
+        && md?.mp === snap.mp
+        && md?.hitTime === snap.hitTime
+        && md?.reuse === snap.reuse
+        && md?.power === snap.power
+        && md?.itemId === snap.itemId
+        && md?.itemCount === snap.itemCount;
 }
 
 function getOrCompileSkillModelArray(m, skills) {
@@ -310,10 +345,11 @@ function getOrCompileSkillModelArray(m, skills) {
     if (n === 0 || n > MAX_COMBAT_SKILLS) return null;
     const SkillModel = m.SkillModel;
     const cached = compiledArrayCache.get(skills);
-    if (cached && cached.refs.length === n) {
+    if (cached && cached.snaps.length === n) {
         let same = true;
         for (let i = 0; i < n; i++) {
-            if (cached.refs[i] !== skills[i] || !isPlainSkillModel(skills[i], SkillModel)) {
+            const sk = skills[i];
+            if (!matchesSkillSnap(sk, cached.snaps[i]) || !isPlainSkillModel(sk, SkillModel)) {
                 same = false;
                 break;
             }
@@ -324,9 +360,11 @@ function getOrCompileSkillModelArray(m, skills) {
         if (!isPlainSkillModel(skills[i], SkillModel)) return null;
     }
     const nativeSet = compileSkillSet(skills);
+    const snaps = new Array(n);
+    for (let i = 0; i < n; i++) snaps[i] = captureSkillSnap(skills[i]);
     const entry = {
         nativeSet,
-        refs: skills.slice(),
+        snaps,
         hasChargePrep: nativeSet.hasChargePrep,
         hasRearRequired: nativeSet.hasRearRequired,
         hasItemConsume: nativeSet.hasItemConsume,
@@ -415,10 +453,13 @@ function distance2d(a, b) {
 
 function selectTurn(bot, target, role, policy, options, priceHelpers) {
     const m = mods();
-    const isSingle = options.singleSkill !== undefined;
+    const isSingle = options.isSingle === true;
+    if (isSingle && (!options.singleSkill || options.singleSkill.fetchPassive?.())) {
+        return null;
+    }
     const skills = isSingle ? [options.singleSkill] : (bot?.skillset?.skills || []);
     const n = skills.length;
-    if (n === 0 || (isSingle && (!options.singleSkill || options.singleSkill.fetchPassive?.()))) {
+    if (n === 0) {
         return options.wantCharge && options.wantReady ? { ready: null, charge: null } : null;
     }
     if (n > MAX_COMBAT_SKILLS) {
@@ -435,21 +476,6 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
 
     const cachedSet = isSingle ? null : getOrCompileSkillModelArray(m, skills);
     const mod = cachedSet ? null : requireSelectorAddon();
-
-    // Determine mana pricing eligibility cleanly (exact BotCombatUtility.pricesMana).
-    let priceCtx = null;
-    if (!isSingle) {
-        const shouldPrice = policy.pvp !== true
-            && !String(classProfile.mode || '').endsWith('pvp')
-            && policy.raid !== true
-            && !m.BotRaidSafety.isProtectedRaidEntity(target)
-            && policy.priceMana !== false
-            && stance === 'balanced'
-            && !hasPriorities;
-        if (shouldPrice) {
-            priceCtx = priceHelpers.priceContext(bot, target, { ...policy, classProfile });
-        }
-    }
 
     const useLocal = scratchBusy;
     if (!useLocal) scratchBusy = true;
@@ -492,8 +518,14 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
         const hasBackpackItemLookup = needItemCheck && typeof bot?.backpack?.fetchItemFromSelfId === 'function';
         const hasAreaCheck = needAuraCheck && hasLoc && role === 'mage' && typeof bot?.attack?.isWithinSkillArea === 'function';
 
+        let anyLiveCandidate = false;
         for (let i = 0; i < n; i++) {
             const sk = skills[i];
+            if (!sk || sk.fetchPassive?.()) {
+                dynFlags[i] = 0;
+                if (hasPriorities) prioBuf[i] = 0;
+                continue;
+            }
             let df = 0;
             if (hasFeedback) {
                 if (m.Feedback.blocked(bot, target, sk)) df |= DFLAG_BLOCKED_FEEDBACK;
@@ -501,7 +533,7 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
             }
             if (hasCanUse && bot.canUseSkill(sk) === false) df |= DFLAG_REUSE_BLOCKED;
             if (hasBackpackItemLookup && !hasRequiredSkillItems(bot, sk)) df |= DFLAG_MISSING_ITEMS;
-            if (hasAreaCheck && sk?.fetchSpell?.() === true) {
+            if (hasAreaCheck && sk.fetchSpell?.() === true) {
                 const sem = sk.fetchSemantic?.();
                 if (sem?.sourceTarget === 'aura') {
                     const r = Number(sem.radius);
@@ -511,14 +543,33 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
                 }
             }
             dynFlags[i] = df;
+            if ((df & (DFLAG_BLOCKED_FEEDBACK | DFLAG_REUSE_BLOCKED | DFLAG_MISSING_ITEMS)) === 0) {
+                anyLiveCandidate = true;
+            }
             if (hasPriorities) {
-                const id = String(sk?.fetchSelfId?.() || '');
+                const id = String(sk.fetchSelfId?.() || '');
                 prioBuf[i] = Number(priorities[id] || 0);
             }
         }
 
+        // Determine mana pricing eligibility only when at least one skill is usable (matches BotCombatUtility.select).
+        let priceCtx = null;
+        if (!isSingle && anyLiveCandidate) {
+            const shouldPrice = policy.pvp !== true
+                && !String(classProfile.mode || '').endsWith('pvp')
+                && policy.raid !== true
+                && !m.BotRaidSafety.isProtectedRaidEntity(target)
+                && policy.priceMana !== false
+                && stance === 'balanced'
+                && !hasPriorities;
+            if (shouldPrice) {
+                priceCtx = priceHelpers.priceContext(bot, target, { ...policy, classProfile });
+            }
+        }
+
         const defRatios = [1, 1];
-        fillTargetView(target, isSingle ? (policy.matchupTarget || null) : null, neededVulnsMask, targetVulns, defRatios);
+        const explicitView = (isSingle || !options.wantReady) ? (policy.matchupTarget || null) : null;
+        fillTargetView(target, explicitView, neededVulnsMask, targetVulns, defRatios);
 
         const targetDead = target?.isDead?.() === true || target?.state?.fetchDead?.() === true || target?.fetchHp?.() <= 0;
         const targetUndead = target?.fetchUndead?.() === true;
@@ -700,7 +751,7 @@ function selectCold(cached, opts) {
         if (cooldowns) {
             for (let i = 0; i < n; i++) {
                 const readyAt = Number(cooldowns[selfIds[i]] || 0);
-                dynFlags[i] = readyAt > time ? DFLAG_REUSE_BLOCKED : 0;
+                dynFlags[i] = !(readyAt <= time) ? DFLAG_REUSE_BLOCKED : 0;
             }
         } else {
             dynFlags.fill(0, 0, n);
@@ -927,6 +978,8 @@ function manaPrice(context, decision, totalMp = decision.cost, extraMs = 0) {
     const spell = skill.fetchSpell?.() === true;
     const isBlow = skill.fetchSkillType?.() === m.Rules.BLOW;
     const hitsArea = m.Rules.hitsArea(skill.fetchSemantic?.());
+    const pDefRaw = Number(context.pDef);
+    const mDefRaw = Number(context.mDef);
     const rate = mod.combatManaPriceRate(
         spell,
         isBlow,
@@ -936,17 +989,18 @@ function manaPrice(context, decision, totalMp = decision.cost, extraMs = 0) {
         Number(decision.effectiveness) || 0,
         Number(totalMp) || 0,
         Number(extraMs) || 0,
-        context.pAtk,
-        context.pDef,
-        context.mAtk,
-        context.mDef,
-        context.targetHp,
-        context.atkSpd,
-        context.castSpd,
+        Number(context.pAtk) || 0,
+        Number.isFinite(pDefRaw) ? pDefRaw : 1,
+        Number(context.mAtk) || 0,
+        Number.isFinite(mDefRaw) ? mDefRaw : 1,
+        Number(context.targetHp) || 0,
+        Number(context.atkSpd) || 1,
+        Number(context.castSpd) || 1,
         Number(context.huntTargets) || 0,
-        context.restMsPerMp
+        Number(context.restMsPerMp) || 0
     );
-    return { rate, attackRate: context.attackRate, pays: rate > context.attackRate };
+    const attackRate = Number(context.attackRate);
+    return { rate, attackRate: context.attackRate, pays: rate > attackRate };
 }
 
 module.exports = {

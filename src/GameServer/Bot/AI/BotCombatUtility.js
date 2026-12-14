@@ -124,7 +124,7 @@ function policyAdjustment(skill, role, range, cost, maxMp, policy = {}) {
 
 function evaluate(bot, target, skill, role, policy = {}) {
     return NativeSelector.selectTurn(bot, target, role, policy,
-        { wantReady: true, wantCharge: false, singleSkill: skill }, PRICE_HELPERS);
+        { wantReady: true, wantCharge: false, isSingle: true, singleSkill: skill }, PRICE_HELPERS);
 }
 
 function select(bot, target, role, policy = {}) {

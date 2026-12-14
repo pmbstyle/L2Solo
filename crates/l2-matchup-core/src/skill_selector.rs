@@ -235,7 +235,7 @@ fn skill_power(skill_type: u8, base_power: f64, hp: f64, max_hp: f64) -> f64 {
     if skill_type == SKILL_TYPE_DEATH_LINK {
         let ratio = if max_h > 0.0 { cur_h / max_h } else { 1.0 };
         let diff = 1.7165 - ratio;
-        base_power * diff * diff * 0.577
+        base_power * (diff * diff) * 0.577
     } else if skill_type == SKILL_TYPE_FATAL {
         let ratio = if max_h > 0.0 {
             clamp_f64(cur_h / max_h, 0.0, 1.0)
@@ -929,7 +929,7 @@ pub fn select_turn_slice(
                 &mut rej_count,
                 &mut rej_indices,
                 &mut rej_codes,
-                record_rejects && want_ready,
+                record_rejects,
             ) {
                 passing[pass_len] = cand;
                 pass_len += 1;
@@ -948,13 +948,11 @@ pub fn select_turn_slice(
                     0.0,
                 );
                 if !verdict.pays {
-                    if want_ready {
-                        mana_price_rejected += 1;
-                        if record_rejects && ctx.existing_rejected_len + rej_count < MAX_REJECTED {
-                            rej_indices[rej_count] = cand.idx as i32;
-                            rej_codes[rej_count] = REJ_MP_PRICE;
-                            rej_count += 1;
-                        }
+                    mana_price_rejected += 1;
+                    if record_rejects && ctx.existing_rejected_len + rej_count < MAX_REJECTED {
+                        rej_indices[rej_count] = cand.idx as i32;
+                        rej_codes[rej_count] = REJ_MP_PRICE;
+                        rej_count += 1;
                     }
                     continue;
                 }
@@ -1552,6 +1550,24 @@ mod tests {
             .expect("ready spender");
         assert_eq!(oi[0], 1, "ready Force Blaster fires");
         assert_eq!(oi[5], -1, "no preparation needed when already ready");
+
+        // Positive & negative control for TFLAG_AVOID_AREA_DAMAGE with cap=2 (so cap allows skill 2).
+        let mut f64_cap2 = f64_buf;
+        f64_cap2[8] = 2.0; // Focus Force cap = 2
+        let set_cap2 = CompiledCombatSkillSet::compile(&i32_buf, &f64_cap2, 3).expect("cap2");
+        cf[4] = 0.0;
+        let dflags_block_s1 = [0u8, DFLAG_REUSE_BLOCKED, 0u8];
+        ci[5] = TFLAG_WANT_READY | TFLAG_WANT_CHARGE;
+        set_cap2
+            .select_turn(&ci, &cf, &vulns, &dflags_block_s1, &[], &mut oi, &mut of)
+            .expect("area allowed");
+        assert_eq!(oi[5], 0, "prepares for 2-charge area spender when area damage is allowed");
+        assert_eq!(oi[6], 2);
+        ci[5] |= TFLAG_AVOID_AREA_DAMAGE;
+        set_cap2
+            .select_turn(&ci, &cf, &vulns, &dflags_block_s1, &[], &mut oi, &mut of)
+            .expect("area forbidden");
+        assert_eq!(oi[5], -1, "TFLAG_AVOID_AREA_DAMAGE must block preparing an area spender");
     }
 
     #[test]

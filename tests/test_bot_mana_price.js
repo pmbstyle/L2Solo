@@ -128,6 +128,59 @@ assert.notStrictEqual(BotCombatUtility.select(hotArcher(200), target, 'archer', 
     assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sLow,
         'own-method override on SkillModel must bypass compiled set cache');
     delete sLow.fetchPower;
+    Object.defineProperty(sLow, 'fetchPower', { value: () => 9999, configurable: true, enumerable: false });
+    assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sLow,
+        'non-enumerable method override on SkillModel must bypass compiled set cache');
+    delete sLow.fetchPower;
+    // In-place model field mutation must invalidate compiled SkillModel array cache.
+    assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sHigh);
+    sHigh.model.mp = 9999;
+    assert.strictEqual(BotCombatUtility.select(fighter, dummyTarget, 'dps', { pvp: true })?.skill, sLow,
+        'in-place SkillModel.model.mp mutation must invalidate compiled cache');
+    sHigh.model.mp = 5;
+
+    // evaluate() with undefined/null skill must return null (never run full select()).
+    assert.strictEqual(BotCombatUtility.evaluate(fighter, dummyTarget, undefined, 'dps', { pvp: true }), null,
+        'evaluate with undefined skill must return null');
+    assert.strictEqual(BotCombatUtility.evaluate(fighter, dummyTarget, null, 'dps', { pvp: true }), null,
+        'evaluate with null skill must return null');
+
+    // Null entries inside bot.skillset.skills must not crash dynamic flag collection.
+    const sparseFighter = {
+        ...fighter,
+        canUseSkill: (sk) => sk.fetchSelfId() === 3,
+        skillset: { skills: [null, sLow], fetchSkills: () => [null, sLow] }
+    };
+    assert.strictEqual(BotCombatUtility.select(sparseFighter, dummyTarget, 'dps', { pvp: true })?.skill, sLow,
+        'null skill entries in skillset must be skipped cleanly');
+
+    // manaPrice() with omitted optional numeric fields (e.g. mAtk omitted on physical skill) must not throw.
+    const evalLow = BotCombatUtility.evaluate(fighter, dummyTarget, sLow, 'dps', { pvp: true });
+    const mpVerdict = BotCombatUtility.manaPrice({
+        pAtk: 500, pDef: 200, targetHp: 5000, attackRate: 0.1, atkSpd: 300, castSpd: 333, restMsPerMp: 0
+    }, evalLow);
+    assert(mpVerdict && Number.isFinite(mpVerdict.rate) && mpVerdict.rate > 0,
+        'manaPrice must coerce omitted optional numeric fields cleanly');
+
+    // selectChargePlan() preserves explicit policy.matchupTarget and records ready rejections.
+    const focus = new Skill({ selfId: 50, name: 'Focus Force', level: 1, passive: false, spell: false,
+        mp: 7, hp: 0, power: 1, distance: 0, hitTime: 1000, reuse: 0, buff: 0 });
+    const blaster = new Skill({ selfId: 54, name: 'Force Blaster', level: 1, passive: false, spell: false,
+        mp: 21, hp: 0, power: 200, distance: 600, hitTime: 1000, reuse: 0, buff: 0 });
+    const monk = {
+        fetchClassId: () => 47, fetchLevel: () => 50, fetchHp: () => 1000, fetchMaxHp: () => 1000,
+        fetchMp: () => 200, fetchMaxMp: () => 200, fetchCharges: () => 0, fetchLocX: () => 0, fetchLocY: () => 0,
+        skillset: { skills: [focus, blaster] },
+        backpack: { fetchTotalWeaponKind: () => 'Weapon.DualFist', fetchEquippedArmors: () => [] }
+    };
+    const rej = [];
+    const planWeak = BotCombatUtility.selectChargePlan(monk, 'dps',
+        { pvp: true, rejectedAlternatives: rej, matchupTarget: { vulnerabilities: {}, basePDef: 100, pDef: 400 } }, dummyTarget);
+    const planNorm = BotCombatUtility.selectChargePlan(monk, 'dps', { pvp: true }, dummyTarget);
+    assert(planWeak && planNorm && planWeak.score < planNorm.score - 200,
+        'selectChargePlan must honor explicit policy.matchupTarget defense ratio');
+    assert(rej.some((entry) => entry.skillId === 54 && entry.reason === 'charges'),
+        'selectChargePlan must populate rejectedAlternatives from ready selection');
 
     const hpGated = {
         selfId: 1159, fetchSelfId: () => 1159, fetchName: () => 'CDL', fetchConsumedMp: () => 20, fetchPassive: () => false,
@@ -145,6 +198,9 @@ assert.notStrictEqual(BotCombatUtility.select(hotArcher(200), target, 'archer', 
     assert.strictEqual(ColdClassPolicy.select(hawkeye, { hp: hawkeye.maxHp, mp: hawkeye.maxMp,
         cooldowns: {}, time: -500, mob, mobHp: mob.maxHp }), null,
         'negative cold timestamp treats unset cooldown 0 as still cooling down');
+    assert.strictEqual(ColdClassPolicy.select(hawkeye, { hp: hawkeye.maxHp, mp: hawkeye.maxMp,
+        cooldowns: {}, time: undefined, mob, mobHp: mob.maxHp }), null,
+        'undefined/NaN cold timestamp blocks reuse consistently with skillReadyInMs');
 }
 
 console.log('test_bot_mana_price passed');

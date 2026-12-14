@@ -132,7 +132,7 @@ function adapter(profile) {
         mAtk: finiteNum(profile.mAtk, 0),
         atkSpd: Math.max(1, finiteNum(profile.atkSpd, 0)),
         castSpd: Math.max(1, finiteNum(profile.castSpd, 0)),
-        maxHp: finiteNum(profile.maxHp, 0),
+        maxHp: Number(profile.maxHp),
         maxMp: finiteNum(profile.maxMp, 0),
         modeData: new Map()
     };
