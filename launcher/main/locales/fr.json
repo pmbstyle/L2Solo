@@ -607,6 +607,14 @@
       "label": "Chance avec un parchemin béni",
       "description": "Chance de réussite de 0 à 100 % pour les armes au-delà du niveau garanti avec un parchemin béni."
     },
+    "Enchant.mageWeaponChance": {
+      "label": "Chance pour armes magiques (ordinaire)",
+      "description": "Chance de réussite de 0 à 100 % pour les armes magiques au-delà du niveau garanti avec un parchemin ordinaire."
+    },
+    "Enchant.blessedMageWeaponChance": {
+      "label": "Chance pour armes magiques (béni)",
+      "description": "Chance de réussite de 0 à 100 % pour les armes magiques au-delà du niveau garanti avec un parchemin béni."
+    },
     "Enchant.maxWeapon": {
       "label": "Enchantement maximal des armes",
       "description": "Niveau maximal autorisé pour les armes. La valeur 0 désactive ce plafond."

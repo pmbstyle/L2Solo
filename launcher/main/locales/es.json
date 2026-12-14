@@ -607,6 +607,14 @@
       "label": "Probabilidad con pergamino bendito",
       "description": "Probabilidad de éxito del 0 al 100 % al encantar armas por encima del nivel seguro con un pergamino bendito."
     },
+    "Enchant.mageWeaponChance": {
+      "label": "Probabilidad para armas mágicas (normal)",
+      "description": "Probabilidad de éxito del 0 al 100 % al encantar armas mágicas por encima del nivel seguro con un pergamino normal."
+    },
+    "Enchant.blessedMageWeaponChance": {
+      "label": "Probabilidad para armas mágicas (bendito)",
+      "description": "Probabilidad de éxito del 0 al 100 % al encantar armas mágicas por encima del nivel seguro con un pergamino bendito."
+    },
     "Enchant.maxWeapon": {
       "label": "Encantamiento máximo de armas",
       "description": "Nivel máximo permitido para armas. Con 0, esta opción no impone ningún límite."
