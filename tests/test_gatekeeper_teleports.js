@@ -149,6 +149,43 @@ for (const npcId of [8256, 8300]) {
             }
         }
     } finally { Generics.teleportTo = originalTeleport; }
+
+    // Drive the actual OK bypass, inventory debit and delayed arrival without
+    // attaching the test character to the live world or persistence queue.
+    const Actor = invoke('GameServer/Actor/Actor');
+    const traveler = {
+        persistenceMode: 'ephemeral',
+        activeNpcTalk: { selfId: 7080, objectId: 1007080 },
+        dataSendToMe(packet) { packets.push(packet); },
+        dataSendToOthers() {},
+        dataSendToMeAndOthers(packet) { packets.push(packet); }
+    };
+    const template = invoke('GameServer/DataCache').classTemplates.find(row => row.classId === 0);
+    const actor = traveler.actor = new Actor(traveler, {
+        ...utils.crushOb(template), id: 9001, name: 'Traveler', title: '', username: 'test',
+        level: 30, hp: 900, mp: 200, classId: 0, karma: 0, locX: 83400, locY: 147943, locZ: -3404,
+        items: [{ id: 5555, selfId: 57, amount: 100000, equipped: 0 }],
+        paperdoll: utils.tupleAlloc(16, {})
+    });
+    const updateEnvironment = Generics.updateEnvironment;
+    try {
+        Generics.updateEnvironment = () => {};
+        const click = command => invoke('GameServer/Network/Request/HtmlLink')(traveler,
+            Buffer.concat([Buffer.from([0x21]), Buffer.from(command + '\0', 'ucs2')]));
+        packets.length = 0;
+        click('gatekeeper-teleport');
+        assert.match(packets[0].toString('ucs2', 5), /gatekeeper-teleport 25" msg="811;The Town of Dion"/);
+        click('gatekeeper-teleport 25');
+        assert.strictEqual(actor.backpack.fetchItemFromSelfId(57).fetchAmount(), 91900);
+        const position = (packet, offset) => [0, 4, 8].map(i => packet.readInt32LE(offset + i));
+        const dion = [15670, 142983, -2705];
+        assert.deepStrictEqual(position(packets.find(p => p[0] === 0x28), 5), dion);
+        assert.strictEqual(actor.fetchLocX(), 83400);
+        assert.deepStrictEqual(position(invoke('GameServer/Network/Response').userInfo(actor), 1), dion);
+        await new Promise(resolve => setTimeout(resolve, 1100));
+        assert.strictEqual(traveler.pendingActorTeleport, undefined);
+        assert.deepStrictEqual([actor.fetchLocX(), actor.fetchLocY(), actor.fetchLocZ()], dion);
+    } finally { Generics.updateEnvironment = updateEnvironment; }
     console.log('gatekeeper teleport checks passed');
 })().catch((error) => {
     console.error(error);

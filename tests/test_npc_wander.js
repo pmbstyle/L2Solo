@@ -299,21 +299,48 @@ try {
         }
     });
 
+    check('territory walks stay near each individual spawn even after repeated steps toward the center', () => {
+        const bounds = [[0, 0], [6000, 0], [6000, 6000], [0, 6000]].map(([locX, locY]) => ({ locX, locY }));
+        const definition = { spawn: { coords: [] }, bounds };
+        for (const x of [500, 5500]) {
+            const npc = npcAt({ locX: x, locY: x });
+            npc.spawnDefinition = definition;
+            for (let i = 0; i < 30; i++) {
+                const to = Wander.destination(npc, () => x === 500 ? 0.8 : 0.2);
+                assert(to);
+                assert(Math.hypot(to.locX - x, to.locY - x) <= 300);
+                npc.model.locX = to.locX;
+                npc.model.locY = to.locY;
+            }
+            assert.notEqual(npc.fetchLocX(), x);
+            // A fight can end inside the polygon but far from this NPC's own spawn.
+            npc.model.locX = 3000;
+            npc.model.locY = x;
+            const step = Wander.destination(npc, () => assert.fail('returning home needs no roll'));
+            assert.equal(step.locX, x === 500 ? 2600 : 3400);
+            const world = worldFor([npc], []);
+            assert.equal(Wander.leaveFight(npc, world), true);
+            assert.equal(npc.fetchLocX(), x);
+        }
+    });
+
     check('territory sampling stays within polygon, bounds each step, and cannot loop forever', () => {
         const npc = npcAt(); npc.spawnDefinition = { spawn: { coords: [] }, bounds: [
             { locX: 0, locY: 0 }, { locX: 1000, locY: 0 }, { locX: 1000, locY: 1000 }, { locX: 0, locY: 1000 }] };
-        const to = Wander.destination(npc, () => 0.9);
+        const to = Wander.destination(npc, () => 0.75);
         assert(to.locX >= 0 && to.locY >= 0 && to.locX < 1000 && to.locY < 1000);
         assert(Math.hypot(to.locX - 8, to.locY - 8) <= 201);
-        // Degenerate polygon has no interior, and must stop after eight tries.
-        npc.spawnDefinition.bounds = [{ locX: 0, locY: 0 }, { locX: 0, locY: 0 }, { locX: 0, locY: 0 }];
+        // Eight rejected points near the corner must not trap the game loop.
         let calls = 0;
-        assert.equal(Wander.destination(npc, () => { calls++; return 0.5; }), null);
+        assert.equal(Wander.destination(npc, () => { calls++; return 0.25; }), null);
         assert.equal(calls, 16);
+        npc.spawnDefinition.bounds = [{ locX: 0, locY: 0 }, { locX: 0, locY: 0 }, { locX: 0, locY: 0 }];
+        assert.equal(Wander.destination(npc, () => 0.5), null);
         npc.model.locX = 50; npc.model.locY = 50;
+        npc.spawnOrigin = { locX: 50, locY: 50, locZ: 0 };
         npc.spawnDefinition.bounds = [[0, 0], [100, 0], [100, 200], [200, 200],
             [200, 0], [300, 0], [300, 300], [0, 300]].map(([locX, locY]) => ({ locX, locY }));
-        assert.equal(Wander.destination(npc, rolls([250 / 300, 50 / 300])), null,
+        assert.equal(Wander.destination(npc, rolls([5 / 6, 0.5])), null,
             'a route between two interior points must not cross outside a concave territory');
     });
 
@@ -460,6 +487,7 @@ try {
     check('a territory mob outside walks in on every tick, one inside keeps the roll', () => {
         const bounds = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]].map(([locX, locY]) => ({ locX, locY }));
         const inside = npcAt({ locX: 500, locY: 500 }), outside = npcAt({ locX: 2000, locY: 500 });
+        outside.spawnOrigin = { ...inside.spawnOrigin };
         for (const npc of [inside, outside]) npc.spawnDefinition = { spawn: {}, bounds };
         const world = worldFor([inside, outside], [observer(1500)]);
         Geo.hasLineOfSight = Geo.canWalkStraight = () => true;

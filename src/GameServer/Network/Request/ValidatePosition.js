@@ -74,6 +74,9 @@ function snapUnderground(session, actor, data, vehicleId, { applyFallDamage = fa
 function consume(session, data, vehicleId = 0) {
     const actor = session?.actor;
     if (!actor || session.characterLeaving) return false;
+    // TeleportToLocation precedes arrival. Reports from either end of the
+    // transition cannot establish a walking position or a fall distance.
+    if (session.pendingActorTeleport?.actor === actor) return false;
     if (!Number.isFinite(data?.locX) || !Number.isFinite(data?.locY) || !Number.isFinite(data?.locZ)) {
         return false;
     }

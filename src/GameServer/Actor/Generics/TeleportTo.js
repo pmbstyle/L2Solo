@@ -125,7 +125,7 @@ function teleportTo(session, actor, coords, options = {}) {
     const PetTravel = invoke('GameServer/Pets/PetTravel');
     const movedPets = PetTravel.begin(session, actor);
     const teleportId = actor.teleportSequence = (actor.teleportSequence || 0) + 1;
-    const pendingTeleport = session.pendingActorTeleport = { actor, sequence: teleportId };
+    const pendingTeleport = session.pendingActorTeleport = { actor, sequence: teleportId, destination: coords };
     session.dataSendToMeAndOthers(ServerResponse.teleportToLocation(actor.fetchId(), coords), actor);
 
     // Turns out to be a viable solution

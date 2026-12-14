@@ -59,6 +59,14 @@ try {
             return validatePosition(session, packet);
         };
         GeodataEngine.getHeight = () => 400;
+        session.pendingActorTeleport = { actor: e, sequence: 1 };
+        e.updatePosition = () => assert.fail('A report must not move the actor during teleport');
+        assert.strictEqual(report(500), false);
+        assert.strictEqual(e.hp, 1000);
+        assert.strictEqual(e.fallingUntil, undefined);
+        assert.strictEqual(sent.length, 0);
+        delete session.pendingActorTeleport;
+        e.updatePosition = () => {};
         report(500);
         const fall = sent.filter((b) => b[0] === 0x64);
         assert.strictEqual(fall.length, 1, 'Fall damage must send one system message');
