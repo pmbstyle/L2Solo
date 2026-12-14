@@ -109,13 +109,13 @@ try {
             assert.equal(reg.popDueDeadline(4000), t1);
             assert.equal(ColdRaidEncounter.keyFor({ raidBossTemplateId: 25001 }), 'raid:25001');
             assert.equal(ColdRaidEncounter.keyFor({}), null);
-            assert.ok(addon.botPopRaidHealEfficiency({ mp: 50, power: 200 }) > 0);
-            assert.equal(addon.botPopRaidHealEfficiency({ mp: 0, power: 200 }), 0);
+            assert.equal(addon.botPopRaidHealEfficiency({ mp: 50, power: 200, maxHp: 1000 }), 4);
+            assert.equal(addon.botPopRaidHealEfficiency({ mp: 0, power: 200, maxHp: 1000 }), 0);
             assert.equal(RaidRosterCoverage.choose(5, 2), 10n);
             const spotStore = new addon.BotPopSpotRecordsStore();
-            assert.equal(spotStore.repelledSpots(1, { look: { weapon: 0, armor: 0, glow: 0 }, people: 1 }), null);
+            assert.equal(spotStore.repelledSpots(1, '', { weapon: 0, glow: 0, body: 0 }), null);
             assert.equal(typeof SpotRecords.reader, 'function');
-            assert.equal(typeof ColdNpcPlanningCatalog.offers, 'function');
+            assert.equal(typeof ColdNpcPlanningCatalog.createLookup, 'function');
 
             const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
             assert.deepEqual(forbidden, [], 'worker-safe bot-population modules must load zero forbidden modules');
