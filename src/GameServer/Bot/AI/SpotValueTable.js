@@ -128,8 +128,10 @@ function dropRows() {
     if (table) {
         table.spotRewardEntries.fill(undefined);
         table.spotLiveEntries.fill(undefined);
+        if (table.spotRooms) table.spotRooms.fill(NaN);
         table.spotCatalogVersion = catalogVersion;
         if (table.bestExpByKit) table.bestExpByKit.clear();
+        if (table.refLevelCache) table.refLevelCache.clear();
     }
 }
 
@@ -454,6 +456,11 @@ function loadNativeTable() {
             bucket.push(i);
         }
     }
+    // Order each level bucket by descending spawn density so best() hits high-yield
+    // spots first and prunes low-yield spots early via expUpperBoundFromBundle.
+    for (const bucket of spotsByLevel.values()) {
+        bucket.sort((a, b) => (spotRecs[b].density - spotRecs[a].density) || (a - b));
+    }
     return {
         native: true,
         header: {
@@ -476,6 +483,8 @@ function loadNativeTable() {
         spotLevels,
         spotsByLevel,
         bestExpByKit: new Map(),
+        refLevelCache: new Map(),
+        spotRooms: new Float64Array(spotCount).fill(NaN),
         shotsSlots: new Int32Array([0, 1, 2]),
         shotsCount: 3,
         bandLevels: NativeEval.BAND_LEVELS,
@@ -493,6 +502,7 @@ function liveSpotAt(t, s) {
         t.spotCatalogVersion = catalogVersion;
         t.spotRewardEntries.fill(undefined);
         t.spotLiveEntries.fill(undefined);
+        if (t.spotRooms) t.spotRooms.fill(NaN);
     }
     let live = t.spotLiveEntries[s];
     if (live === undefined) {
@@ -500,6 +510,22 @@ function liveSpotAt(t, s) {
         t.spotLiveEntries[s] = live;
     }
     return live;
+}
+
+function spotRoomAt(t, s) {
+    if (t.spotCatalogVersion !== catalogVersion) {
+        liveSpotAt(t, s);
+    }
+    if (t.spotRooms) {
+        const cached = t.spotRooms[s];
+        if (cached === cached) return cached;
+    }
+    if (t.native) liveSpotAt(t, s);
+    else spotMetaAt(t, s);
+    const spot = t.spotLiveEntries[s] || { density: t.spots[s][2] };
+    const room = (LevelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes')).roomForSpot(spot);
+    if (t.spotRooms) t.spotRooms[s] = room;
+    return room;
 }
 
 const PROD_CACHE_BITS = 15;
@@ -1359,6 +1385,7 @@ function spotLevel(spotId) {
 
 // The level the table measured the spot at for the role: where the role
 // hunts it in the author's combat.
+const MAX_REF_LEVEL_CACHE = 65536;
 function referenceLevel(spotId, role, shots = true, evalLevel = null) {
     const t = load();
     refreshCatalog(ProgressionRates.profile());
@@ -1366,12 +1393,44 @@ function referenceLevel(spotId, role, shots = true, evalLevel = null) {
     const r = roleSlot(t, role);
     if (s === undefined || r === undefined) return null;
     if (t.native) {
-        return NativeEval.referenceLevel(t.spotRecs[s], liveSpotAt(t, s), t.roles[r], shots, catalogVersion, evalLevel);
+        const useCache = evalLevel === null || evalLevel === undefined;
+        let cacheKey = -1;
+        if (useCache && t.refLevelCache) {
+            cacheKey = (s * t.roles.length + r) * 3 + shotKey(shots);
+            const hit = t.refLevelCache.get(cacheKey);
+            if (hit !== undefined) return hit;
+        }
+        const lvl = NativeEval.referenceLevel(t.spotRecs[s], liveSpotAt(t, s), t.roles[r], shots, catalogVersion, evalLevel);
+        if (useCache && t.refLevelCache) {
+            if (t.refLevelCache.size >= MAX_REF_LEVEL_CACHE) {
+                t.refLevelCache.delete(t.refLevelCache.keys().next().value);
+            }
+            t.refLevelCache.set(cacheKey, lvl);
+        }
+        return lvl;
     }
     const shotSlot = t.shotsSlots[shotKey(shots)];
     if (shotSlot < 0) return null;
     const rowIdx = tableRowIndex(t, s, r * t.shotsCount + shotSlot);
     return rowIdx >= 0 ? t.spots[s][1] + t.rows.numbers[rowIdx * t.rows.fields + t.f.refGap] : null;
+}
+
+const bestExpScratch = new Float64Array(3);
+function expScanLevelOrder(botLevel, minSpotLvl, maxSpotLvl) {
+    const levels = [];
+    const seen = new Set();
+    const push = (lvl) => {
+        if (lvl >= minSpotLvl && lvl <= maxSpotLvl && !seen.has(lvl)) {
+            seen.add(lvl);
+            levels.push(lvl);
+        }
+    };
+    push(botLevel);
+    for (let d = 1; d <= maxSpotLvl - minSpotLvl + 4; d++) {
+        push(botLevel + d);
+        push(botLevel - d);
+    }
+    return levels;
 }
 
 // Static role/level/shot result, shared by every bot of that role: the row
@@ -1407,29 +1466,57 @@ function best(role, level, shots = true, metric = 'exp') {
             } else {
                 const minSpotLvl = Math.max(1, Math.floor(botLevel - deepBlue));
                 const maxSpotLvl = Math.ceil(botLevel + 4);
-                for (let lvl = maxSpotLvl; lvl >= minSpotLvl; lvl--) {
-                    const bucket = t.spotsByLevel.get(lvl);
-                    if (!bucket) continue;
-                    const gap = botLevel - lvl;
-                    if (gap > deepBlue || gap < -4) continue;
-                    for (let bi = 0; bi < bucket.length; bi++) {
-                        const s = bucket[bi];
-                        const spotRec = t.spotRecs[s];
-                        const liveSpot = liveSpotAt(t, s);
-                        if (!isIncome && bestIndex >= 0
-                            && NativeEval.expUpperBound(spotRec, liveSpot, line, botLevel, shots, rates.exp) <= bestHeld) {
-                            continue;
+                if (!isIncome) {
+                    const scan = NativeEval.prepareBestScan(line, botLevel, shots, catalogVersion);
+                    if (scan) {
+                        const scanLevels = expScanLevelOrder(botLevel, minSpotLvl, maxSpotLvl);
+                        let bestLvl = -1, bestS = 0x7fffffff;
+                        const expRate = rates.exp;
+                        const out3 = bestExpScratch;
+                        for (let li = 0; li < scanLevels.length; li++) {
+                            const lvl = scanLevels[li];
+                            const bucket = t.spotsByLevel.get(lvl);
+                            if (!bucket) continue;
+                            const gap = botLevel - lvl;
+                            if (gap > deepBlue || gap < -4) continue;
+                            for (let bi = 0; bi < bucket.length; bi++) {
+                                const s = bucket[bi];
+                                const spotRec = t.spotRecs[s];
+                                const liveSpot = liveSpotAt(t, s);
+                                const room = spotRoomAt(t, s);
+                                if (bestIndex >= 0
+                                    && NativeEval.expUpperBoundFromBundle(spotRec, liveSpot, scan.bundle, botLevel, expRate, room) < bestHeld) {
+                                    continue;
+                                }
+                                if (!NativeEval.evalSpotExpFast(scan, spotRec, liveSpot, out3)) continue;
+                                const kills = out3[0];
+                                const exp = kills * out3[1] * expRate;
+                                const held = exp * huntShare(out3[2], room, kills);
+                                if (bestIndex < 0 || held > bestHeld
+                                    || (held === bestHeld && (lvl > bestLvl || (lvl === bestLvl && s < bestS)))) {
+                                    bestIndex = s;
+                                    bestHeld = held;
+                                    bestLvl = lvl;
+                                    bestS = s;
+                                }
+                            }
                         }
-                        const combat = NativeEval.combatForSpot(spotRec, liveSpot, line, botLevel, shots, catalogVersion);
-                        if (!combat) continue;
-                        if (isIncome) {
+                    }
+                } else {
+                    for (let lvl = maxSpotLvl; lvl >= minSpotLvl; lvl--) {
+                        const bucket = t.spotsByLevel.get(lvl);
+                        if (!bucket) continue;
+                        const gap = botLevel - lvl;
+                        if (gap > deepBlue || gap < -4) continue;
+                        for (let bi = 0; bi < bucket.length; bi++) {
+                            const s = bucket[bi];
+                            const spotRec = t.spotRecs[s];
+                            const liveSpot = liveSpotAt(t, s);
+                            const combat = NativeEval.combatForSpot(spotRec, liveSpot, line, botLevel, shots, catalogVersion);
+                            if (!combat) continue;
                             const inc = NativeEval.incomeFromCombat(combat, spotRec, liveSpot, botLevel, rates, skill, testOverrides);
                             if (!inc) continue;
                             const held = inc.money * fullShare(t, s, combat.production, inc.kills);
-                            if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
-                        } else {
-                            const exp = combat.kills * combat.expPerKill * rates.exp;
-                            const held = exp * fullShare(t, s, combat.production, combat.kills);
                             if (bestIndex < 0 || held > bestHeld) { bestIndex = s; bestHeld = held; }
                         }
                     }
@@ -1626,10 +1713,7 @@ function rankIncome(t, rates, role, level, costs, minGap, shots, skill) {
 // value (SpotEconomics.create, crowded).
 function fullShare(t, s, production, kills) {
     if (!(production > 0 && kills > 0)) return 1;
-    if (t.native) liveSpotAt(t, s);
-    else spotMetaAt(t, s);
-    const spot = t.spotLiveEntries[s] || { density: t.spots[s][2] };
-    return huntShare(production, (LevelingRoutes ||= invoke('GameServer/Bot/AI/LevelingRoutes')).roomForSpot(spot), kills); // lazy: cycle LevelingRoutes' chain loads the combat profiles
+    return huntShare(production, spotRoomAt(t, s), kills);
 }
 let LevelingRoutes = null;
 

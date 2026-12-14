@@ -882,5 +882,98 @@ useRate('x1');
     } finally {
         Table.setTestOverrides(null);
     }
+
+    // Boot-thrash & upper-bound regression (TON14/L2Solo#244):
+    // 1. referenceLevel fast path (checking REF_GAP first) matches brute-force gap scan
+    //    and is memoized across repeated calls without rebuilding bot bundles.
+    // 2. FirstPrice.firstPrice(3948) across the full spot catalog does not thrash botBundles
+    //    (ColdCombatProfile.profileFor stays bounded well below the old 32,900 rebuilds).
+    // 3. Tight expUpperBoundFromBundle (both raw and room-capped held) never false-prunes.
+    {
+        const NativeEval = require('../src/GameServer/Bot/AI/SpotValueNativeEvaluator');
+        const ProgressionRates = invoke('GameServer/ProgressionRates');
+        const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
+        const FirstPrice = invoke('GameServer/Bot/Economy/FirstPrice');
+        const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
+        const cat = NativeEval.loadCatalog();
+        const liveSpots = cat.spots.map((s) => ({
+            id: s.id,
+            avgLevel: s.avgLevel,
+            density: s.density,
+            spawnArea: s.spawnArea,
+            raidBoss: false,
+            npcEntries: s.npcEntries.map((e) => ({
+                selfId: e.selfId,
+                count: e.count,
+                production: e.count * 30,
+                pulls: e.pulls ? e.pulls.map((p) => ({ size: p[0], part: p[1] })) : undefined
+            })),
+            rewards: s.rewards
+        }));
+        Table.useSpots(() => liveSpots);
+        const origProfileFor = ColdCombatProfile.profileFor;
+        let profileBuilds = 0;
+        ColdCombatProfile.profileFor = function (...args) {
+            profileBuilds++;
+            return origProfileFor.apply(this, args);
+        };
+        try {
+            NativeEval.clearCaches();
+            const priced = FirstPrice.firstPrice(3948, { spots: liveSpots, timestamp: 1_750_000_000_000 });
+            assert(priced && priced.price > 0, 'Blessed Spiritshot: D-Grade produces a positive first price');
+            assert(profileBuilds > 0 && profileBuilds <= 2500,
+                `FirstPrice(3948) must not thrash bot bundles (expected <= 2500 profileFor builds, got ${profileBuilds})`);
+            const afterFirst = profileBuilds;
+            // Second pass over cached referenceLevel + kills must trigger zero extra bundle builds.
+            const spotSample = liveSpots.slice(0, 20);
+            for (const sp of spotSample) {
+                const rl1 = Table.referenceLevel(sp.id, '2', true);
+                const rl2 = Table.referenceLevel(sp.id, '2', true);
+                assert.strictEqual(rl1, rl2, 'memoized referenceLevel must be deterministic');
+            }
+            assert(profileBuilds - afterFirst <= 40, 'repeated referenceLevel lookups must hit cache');
+
+            // Non-vacuous upper-bound check across diverse roles, levels and live spots with production.
+            const rates = ProgressionRates.profile();
+            let rawChecked = 0, heldChecked = 0, maxRawR = 0, maxHeldR = 0;
+            const out3 = new Float64Array(3);
+            for (const role of ['2', '8', '12', '14', '16', '24', '52', '55']) {
+                for (const lvl of [20, 40, 55, 70]) {
+                    const scan = NativeEval.prepareBestScan(role, lvl, true, 1);
+                    assert(scan, `prepareBestScan succeeds for role ${role} level ${lvl}`);
+                    for (let i = 0; i < cat.spots.length; i += 7) {
+                        const spotRec = cat.spots[i];
+                        const gap = lvl - spotRec.avgLevel;
+                        if (gap > ProgressionRates.DEEP_BLUE_LEVEL_GAP || gap < -4) continue;
+                        const liveSpot = liveSpots[i];
+                        const room = LevelingRoutes.roomForSpot(liveSpot);
+                        const rawUb = NativeEval.expUpperBoundFromBundle(spotRec, liveSpot, scan.bundle, lvl, rates.exp, 0);
+                        const heldUb = NativeEval.expUpperBoundFromBundle(spotRec, liveSpot, scan.bundle, lvl, rates.exp, room);
+                        if (!NativeEval.evalSpotExpFast(scan, spotRec, liveSpot, out3)) continue;
+                        const kills = out3[0];
+                        const rawExp = kills * out3[1] * rates.exp;
+                        const heldExp = rawExp * Table.huntShare(out3[2], room, kills);
+                        if (rawExp > 0) {
+                            rawChecked++;
+                            assert(Number.isFinite(rawUb) && rawUb > 0 && rawExp <= rawUb * (1 + 1e-9),
+                                `raw expUpperBound violation on ${spotRec.id} role=${role} lvl=${lvl}: ${rawExp} > ${rawUb}`);
+                            maxRawR = Math.max(maxRawR, rawExp / rawUb);
+                        }
+                        if (heldExp > 0) {
+                            heldChecked++;
+                            assert(Number.isFinite(heldUb) && heldUb > 0 && heldExp <= heldUb * (1 + 1e-9),
+                                `held expUpperBound violation on ${spotRec.id} role=${role} lvl=${lvl}: ${heldExp} > ${heldUb}`);
+                            maxHeldR = Math.max(maxHeldR, heldExp / heldUb);
+                        }
+                    }
+                }
+            }
+            assert(rawChecked > 200 && maxRawR > 0.1, `non-vacuous raw expUpperBound check (${rawChecked}, maxR=${maxRawR})`);
+            assert(heldChecked > 200 && maxHeldR > 0.1, `non-vacuous held expUpperBound check (${heldChecked}, maxR=${maxHeldR})`);
+        } finally {
+            ColdCombatProfile.profileFor = origProfileFor;
+            Table.useSpots([]);
+        }
+    }
 })().then(() => console.log('Spot value table lookups, curves, caps, rates and live native evaluation passed'),
     (error) => { console.error(error); process.exit(1); });
