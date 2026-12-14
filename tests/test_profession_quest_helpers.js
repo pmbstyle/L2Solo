@@ -7,11 +7,12 @@ require("../src/Global");
 // the default chance of Q401 and the partial-exchange behaviour on a failed
 // take, so a shared helper keeps them exactly.
 const QuestService = invoke("GameServer/Quest/QuestService");
-const Q401 = require("../src/GameServer/Quest/quests/Q401_PathToWarrior");
-const Q404 = require("../src/GameServer/Quest/quests/Q404_PathToWizard");
-const Q405 = require("../src/GameServer/Quest/quests/Q405_PathToCleric");
-const Q406 = require("../src/GameServer/Quest/quests/Q406_PathToElvenKnight");
-const Q408 = require("../src/GameServer/Quest/quests/Q408_PathToElvenWizard");
+const QuestRegistry = require("../src/GameServer/Quest/QuestRegistry");
+const Q401 = QuestRegistry.byId(401);
+const Q404 = QuestRegistry.byId(404);
+const Q405 = QuestRegistry.byId(405);
+const Q406 = QuestRegistry.byId(406);
+const Q408 = QuestRegistry.byId(408);
 
 const MIDDLE = "ItemSound.quest_middle";
 const ITEM = "ItemSound.quest_itemget";
