@@ -11,6 +11,7 @@ members = [
     "crates/l2-combat-verified",
     "crates/l2-matchup-core",
     "crates/l2-bot-ops-core",
+    "crates/l2-bot-party-core",
     "crates/l2-stat-verified",
     "crates/l2-stat-core",
     "crates/l2-trade-core",

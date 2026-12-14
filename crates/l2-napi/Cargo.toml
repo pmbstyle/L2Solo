@@ -20,6 +20,7 @@ l2-wish-core = { path = "../l2-wish-core" }
 l2-wish-verified = { path = "../l2-wish-verified" }
 l2-matchup-core = { path = "../l2-matchup-core" }
 l2-bot-ops-core = { path = "../l2-bot-ops-core" }
+l2-bot-party-core = { path = "../l2-bot-party-core" }
 l2-stat-core = { path = "../l2-stat-core" }
 l2-trade-core = { path = "../l2-trade-core" }
 l2-planner-core = { path = "../l2-planner-core" }
