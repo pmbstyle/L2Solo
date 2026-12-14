@@ -1,0 +1,1254 @@
+#![forbid(unsafe_code)]
+//! Static Chronicle 4 world datapack loader for `l2-server`.
+//!
+//! Reads JSON templates, vitals curves, experience thresholds, starter spawns,
+//! starter inventories, and item catalogs from `data/` using [`crate::json`]
+//! and populates an [`Arc<StaticWorldData>`] alongside spawn/starter/wire metadata.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use l2_world_data::{
+    ClassTemplate, ClassVitals, ExperienceTable, ItemTemplate, ItemTextMeta, RevitalizeTable,
+    StaticWorldData, ADENA_ITEM_ID, ITEM_FLAG_CONSUMABLE, ITEM_FLAG_QUEST, ITEM_FLAG_STACKABLE,
+    ITEM_FLAG_STACKABLE_STRICT, ITEM_RANK_A, ITEM_RANK_B, ITEM_RANK_C, ITEM_RANK_D, ITEM_RANK_NONE,
+    ITEM_RANK_S,
+};
+
+use crate::json::{parse_json, JsonValue};
+
+/// Canonical Chronicle 4 CON percentage modifiers (`index = clamp(floor(CON), 1, 99)`).
+const CON_BONUS_PCT: [i16; 100] = [
+    -54, -54, -53, -52, -50, -49, -47, -46, -44, -42, -41, -39, -37, -35, -33, -31, -29, -27, -25,
+    -23, -20, -18, -15, -13, -10, -7, -5, -2, 1, 4, 7, 10, 14, 17, 21, 24, 28, 32, 36, 40, 44, 48,
+    53, 58, 62, 67, 72, 77, 83, 88, 94, 100, 106, 112, 118, 125, 131, 138, 145, 153, 160, 168, 176,
+    184, 193, 202, 211, 220, 230, 240, 250, 260, 271, 282, 294, 306, 318, 330, 343, 356, 370, 384,
+    399, 414, 429, 445, 461, 478, 496, 513, 532, 551, 570, 590, 611, 633, 654, 677, 700, 724,
+];
+
+/// Canonical Chronicle 4 MEN percentage modifiers (`index = clamp(floor(MEN), 1, 99)`).
+const MEN_BONUS_PCT: [i16; 100] = [
+    1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 25, 26, 27, 28,
+    30, 31, 32, 34, 35, 36, 38, 39, 40, 42, 43, 45, 46, 48, 49, 50, 52, 53, 55, 57, 58, 60, 61, 63,
+    65, 66, 68, 70, 71, 73, 75, 76, 78, 80, 82, 84, 85, 87, 89, 91, 93, 95, 97, 99, 101, 103, 105,
+    107, 109, 111, 113, 115, 117, 120, 122, 124, 126, 129, 131, 133, 135, 138, 140, 143, 145, 147,
+    150, 152, 155, 158, 160, 163, 165, 168,
+];
+
+/// 3D world spawn coordinate for a starter class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpawnPoint {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+}
+
+/// Starter inventory item definition from `Templates/Items/items.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StarterItemSpec {
+    pub self_id: u32,
+    pub name: String,
+    pub amount: i64,
+    pub equipped: bool,
+}
+
+/// Movement, carry-weight, and collision metadata for a character class.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClassMotionMeta {
+    pub class_name: String,
+    pub walk_speed: i32,
+    pub run_speed: i32,
+    pub swim_speed: i32,
+    pub max_load: f64,
+    pub radius: f64,
+    pub size: f64,
+    pub is_crafter: bool,
+}
+
+/// Item protocol/wire metadata retained alongside [`ItemTemplate`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemWireMeta {
+    pub self_id: u32,
+    pub name: String,
+    pub class1: i16,
+    pub class2: i16,
+    pub slot: u32,
+    pub stackable: bool,
+    pub mass: f64,
+    pub price: f64,
+}
+
+/// Error returned while loading static C4 world data from disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DataLoadError {
+    Io { path: PathBuf, message: String },
+    Json { path: PathBuf, message: String },
+    InvalidSchema { path: PathBuf, message: String },
+}
+
+impl fmt::Display for DataLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io { path, message } => {
+                write!(f, "failed to read '{}': {}", path.display(), message)
+            }
+            Self::Json { path, message } => {
+                write!(f, "invalid JSON in '{}': {}", path.display(), message)
+            }
+            Self::InvalidSchema { path, message } => {
+                write!(f, "invalid data schema in '{}': {}", path.display(), message)
+            }
+        }
+    }
+}
+
+impl std::error::Error for DataLoadError {}
+
+/// Fully loaded static C4 world catalog and protocol metadata.
+pub struct LoadedWorldData {
+    pub static_world: Arc<StaticWorldData>,
+    pub class_spawns: HashMap<u32, Vec<SpawnPoint>>,
+    pub starter_items: HashMap<u32, Vec<StarterItemSpec>>,
+    pub class_motion: HashMap<u32, ClassMotionMeta>,
+    pub item_wire: HashMap<u32, ItemWireMeta>,
+}
+
+impl fmt::Debug for LoadedWorldData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoadedWorldData")
+            .field("items_len", &self.static_world.items_len())
+            .field("class_templates_len", &self.static_world.class_templates_len())
+            .field("class_vitals_len", &self.static_world.class_vitals_len())
+            .field("class_spawns_len", &self.class_spawns.len())
+            .field("starter_items_len", &self.starter_items.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl LoadedWorldData {
+    /// Load canonical Chronicle 4 world tables and item catalogs from `data_dir`.
+    pub fn load_from_dir(data_dir: &Path) -> Result<Self, DataLoadError> {
+        let templates_path = data_dir.join("Templates").join("templates.json");
+        let vitals_path = data_dir.join("Templates").join("class-vitals.json");
+        let exp_path = data_dir
+            .join("Templates")
+            .join("Experience")
+            .join("experience.json");
+        let rev_path = data_dir
+            .join("Templates")
+            .join("Revitalize")
+            .join("revitalize.json");
+        let spawns_path = data_dir.join("Templates").join("Spawns").join("spawns.json");
+        let starter_items_path = data_dir.join("Templates").join("Items").join("items.json");
+
+        let (class_templates, class_motion) = load_templates(&templates_path)?;
+        let class_vitals = load_class_vitals(&vitals_path)?;
+        let experience = load_experience(&exp_path)?;
+        let revitalize = load_revitalize(&rev_path)?;
+        let class_spawns = load_spawns(&spawns_path)?;
+        let starter_items = load_starter_items(&starter_items_path)?;
+
+        let mut items: HashMap<u32, ItemTemplate> = HashMap::with_capacity(8192);
+        let mut item_meta: HashMap<u32, ItemTextMeta> = HashMap::with_capacity(8192);
+        let mut item_wire: HashMap<u32, ItemWireMeta> = HashMap::with_capacity(8192);
+
+        for subdir in ["Armors", "Weapons", "Others"] {
+            let dir = data_dir.join("Items").join(subdir);
+            if dir.exists() {
+                load_item_directory(&dir, &mut items, &mut item_meta, &mut item_wire)?;
+            }
+        }
+
+        let fingerprint = compute_fingerprint(
+            items.len(),
+            class_templates.len(),
+            class_vitals.len(),
+            experience.max_level(),
+            class_spawns.len(),
+        );
+
+        let static_world = Arc::new(StaticWorldData::with_full_data(
+            fingerprint,
+            items,
+            item_meta,
+            Vec::new(),
+            HashMap::new(),
+            HashMap::new(),
+            experience,
+            class_vitals,
+            revitalize,
+            class_templates,
+            HashMap::new(),
+        ));
+
+        Ok(Self {
+            static_world,
+            class_spawns,
+            starter_items,
+            class_motion,
+            item_wire,
+        })
+    }
+
+    /// Construct a lightweight, self-contained Chronicle 4 dataset for the 9
+    /// starting classes and their starter items without reading from disk.
+    pub fn minimal_builtin() -> Self {
+        let mut class_templates = HashMap::new();
+        let mut class_motion = HashMap::new();
+        let mut class_vitals = HashMap::new();
+        let mut class_spawns = HashMap::new();
+        let mut starter_items = HashMap::new();
+
+        // (class_id, race, name, crafter, [str, dex, con, int, wit, men], [p_atk, m_atk, p_def, m_def],
+        //  [walk, run, swim], max_load, [radius, size], [lv1_hp, lv1_mp, lv1_cp], spawn)
+        struct BuiltinClass {
+            class_id: u32,
+            race: u32,
+            name: &'static str,
+            crafter: bool,
+            base: [f64; 6],
+            combat: [f64; 4],
+            speed: [i32; 3],
+            max_load: f64,
+            collision: [f64; 2],
+            lv1_vitals: [f64; 3],
+            spawn: SpawnPoint,
+        }
+
+        let classes = [
+            BuiltinClass {
+                class_id: 0,
+                race: 0,
+                name: "Human Fighter",
+                crafter: false,
+                base: [40.0, 30.0, 43.0, 21.0, 11.0, 25.0],
+                combat: [4.0, 6.0, 80.0, 41.0],
+                speed: [80, 115, 50],
+                max_load: 81900.0,
+                collision: [9.0, 23.0],
+                lv1_vitals: [80.0, 30.0, 32.0],
+                spawn: SpawnPoint { loc_x: -72662, loc_y: 258431, loc_z: -3104 },
+            },
+            BuiltinClass {
+                class_id: 10,
+                race: 0,
+                name: "Human Mystic",
+                crafter: false,
+                base: [22.0, 21.0, 27.0, 41.0, 20.0, 39.0],
+                combat: [3.0, 6.0, 54.0, 41.0],
+                speed: [78, 120, 50],
+                max_load: 62500.0,
+                collision: [7.5, 22.8],
+                lv1_vitals: [101.0, 40.0, 50.5],
+                spawn: SpawnPoint { loc_x: -88832, loc_y: 248256, loc_z: -3570 },
+            },
+            BuiltinClass {
+                class_id: 18,
+                race: 1,
+                name: "Elven Fighter",
+                crafter: false,
+                base: [36.0, 35.0, 36.0, 23.0, 14.0, 26.0],
+                combat: [4.0, 6.0, 80.0, 41.0],
+                speed: [90, 125, 50],
+                max_load: 73840.0,
+                collision: [7.5, 24.0],
+                lv1_vitals: [89.0, 30.0, 35.6],
+                spawn: SpawnPoint { loc_x: 43648, loc_y: 40352, loc_z: -3440 },
+            },
+            BuiltinClass {
+                class_id: 25,
+                race: 1,
+                name: "Elven Mystic",
+                crafter: false,
+                base: [21.0, 24.0, 25.0, 37.0, 23.0, 40.0],
+                combat: [3.0, 6.0, 54.0, 41.0],
+                speed: [85, 122, 50],
+                max_load: 62400.0,
+                collision: [7.5, 24.0],
+                lv1_vitals: [104.0, 40.0, 52.0],
+                spawn: SpawnPoint { loc_x: 43648, loc_y: 40352, loc_z: -3440 },
+            },
+            BuiltinClass {
+                class_id: 31,
+                race: 2,
+                name: "Dark Elven Fighter",
+                crafter: false,
+                base: [41.0, 34.0, 32.0, 25.0, 12.0, 26.0],
+                combat: [4.0, 6.0, 80.0, 41.0],
+                speed: [85, 122, 50],
+                max_load: 69000.0,
+                collision: [7.5, 24.0],
+                lv1_vitals: [94.0, 30.0, 37.6],
+                spawn: SpawnPoint { loc_x: 26716, loc_y: 11680, loc_z: -4224 },
+            },
+            BuiltinClass {
+                class_id: 38,
+                race: 2,
+                name: "Dark Elven Mystic",
+                crafter: false,
+                base: [23.0, 23.0, 24.0, 44.0, 19.0, 37.0],
+                combat: [3.0, 6.0, 54.0, 41.0],
+                speed: [85, 122, 50],
+                max_load: 61000.0,
+                collision: [7.5, 24.0],
+                lv1_vitals: [106.0, 40.0, 53.0],
+                spawn: SpawnPoint { loc_x: 26716, loc_y: 11680, loc_z: -4224 },
+            },
+            BuiltinClass {
+                class_id: 44,
+                race: 3,
+                name: "Orc Fighter",
+                crafter: false,
+                base: [40.0, 26.0, 47.0, 18.0, 12.0, 27.0],
+                combat: [4.0, 6.0, 80.0, 41.0],
+                speed: [70, 117, 50],
+                max_load: 87000.0,
+                collision: [11.0, 28.0],
+                lv1_vitals: [80.0, 30.0, 40.0],
+                spawn: SpawnPoint { loc_x: -56936, loc_y: -112448, loc_z: -679 },
+            },
+            BuiltinClass {
+                class_id: 49,
+                race: 3,
+                name: "Orc Mystic",
+                crafter: false,
+                base: [27.0, 24.0, 31.0, 31.0, 15.0, 42.0],
+                combat: [3.0, 6.0, 54.0, 41.0],
+                speed: [70, 121, 50],
+                max_load: 68000.0,
+                collision: [7.0, 27.5],
+                lv1_vitals: [95.0, 40.0, 47.5],
+                spawn: SpawnPoint { loc_x: -56936, loc_y: -112448, loc_z: -679 },
+            },
+            BuiltinClass {
+                class_id: 53,
+                race: 4,
+                name: "Dwarven Fighter",
+                crafter: true,
+                base: [39.0, 29.0, 45.0, 20.0, 10.0, 27.0],
+                combat: [4.0, 6.0, 80.0, 41.0],
+                speed: [80, 115, 50],
+                max_load: 83000.0,
+                collision: [9.0, 18.0],
+                lv1_vitals: [80.0, 30.0, 56.0],
+                spawn: SpawnPoint { loc_x: 107520, loc_y: -175808, loc_z: -400 },
+            },
+        ];
+
+        for c in classes {
+            class_templates.insert(
+                c.class_id,
+                ClassTemplate {
+                    class_id: c.class_id,
+                    race: c.race,
+                    base_str: c.base[0],
+                    base_dex: c.base[1],
+                    base_con: c.base[2],
+                    base_int: c.base[3],
+                    base_wit: c.base[4],
+                    base_men: c.base[5],
+                    p_atk: c.combat[0],
+                    m_atk: c.combat[1],
+                    p_def: c.combat[2],
+                    m_def: c.combat[3],
+                    crit: 40.0,
+                    atk_spd: 300.0,
+                    cast_spd: 333.0,
+                    run_spd: c.speed[1] as f64,
+                },
+            );
+            class_motion.insert(
+                c.class_id,
+                ClassMotionMeta {
+                    class_name: c.name.to_string(),
+                    walk_speed: c.speed[0],
+                    run_speed: c.speed[1],
+                    swim_speed: c.speed[2],
+                    max_load: c.max_load,
+                    radius: c.collision[0],
+                    size: c.collision[1],
+                    is_crafter: c.crafter,
+                },
+            );
+            let mut hp = Vec::with_capacity(80);
+            let mut mp = Vec::with_capacity(80);
+            let mut cp = Vec::with_capacity(80);
+            for lv in 0..80 {
+                let f = lv as f64;
+                hp.push(c.lv1_vitals[0] + f * 12.0);
+                mp.push(c.lv1_vitals[1] + f * 6.0);
+                cp.push(c.lv1_vitals[2] + f * 5.0);
+            }
+            class_vitals.insert(c.class_id, ClassVitals { hp, mp, cp });
+            class_spawns.insert(c.class_id, vec![c.spawn]);
+        }
+
+        let fighter_items = vec![
+            StarterItemSpec { self_id: 10, name: "Dagger".to_string(), amount: 1, equipped: false },
+            StarterItemSpec { self_id: 1146, name: "Squire's Shirt".to_string(), amount: 1, equipped: true },
+            StarterItemSpec { self_id: 1147, name: "Squire's Pants".to_string(), amount: 1, equipped: true },
+            StarterItemSpec { self_id: 2369, name: "Squire's Sword".to_string(), amount: 1, equipped: true },
+        ];
+        let mystic_items = vec![
+            StarterItemSpec { self_id: 6, name: "Apprentice's Wand".to_string(), amount: 1, equipped: true },
+            StarterItemSpec { self_id: 425, name: "Apprentice's Tunic".to_string(), amount: 1, equipped: true },
+            StarterItemSpec { self_id: 461, name: "Apprentice's Stockings".to_string(), amount: 1, equipped: true },
+        ];
+        for cid in [0, 18, 31] {
+            starter_items.insert(cid, fighter_items.clone());
+        }
+        for cid in [10, 25, 38] {
+            starter_items.insert(cid, mystic_items.clone());
+        }
+        starter_items.insert(
+            44,
+            vec![
+                StarterItemSpec { self_id: 1146, name: "Squire's Shirt".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 1147, name: "Squire's Pants".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 2369, name: "Squire's Sword".to_string(), amount: 1, equipped: false },
+                StarterItemSpec { self_id: 2368, name: "Training Gloves".to_string(), amount: 1, equipped: true },
+            ],
+        );
+        starter_items.insert(
+            49,
+            vec![
+                StarterItemSpec { self_id: 425, name: "Apprentice's Tunic".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 461, name: "Apprentice's Stockings".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 2368, name: "Training Gloves".to_string(), amount: 1, equipped: true },
+            ],
+        );
+        starter_items.insert(
+            53,
+            vec![
+                StarterItemSpec { self_id: 1146, name: "Squire's Shirt".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 1147, name: "Squire's Pants".to_string(), amount: 1, equipped: true },
+                StarterItemSpec { self_id: 2369, name: "Squire's Sword".to_string(), amount: 1, equipped: false },
+                StarterItemSpec { self_id: 2370, name: "Guild Member's Club".to_string(), amount: 1, equipped: true },
+            ],
+        );
+
+        let mut items = HashMap::new();
+        let mut item_meta = HashMap::new();
+        let mut item_wire = HashMap::new();
+
+        struct BuiltinItem {
+            id: u32,
+            name: &'static str,
+            kind: &'static str,
+            class1: i16,
+            class2: i16,
+            slot: u32,
+            stackable: bool,
+            mass: f64,
+            price: f64,
+            p_atk: f64,
+            p_atk_rnd: f64,
+            m_atk: f64,
+            p_def: f64,
+            atk_spd: f64,
+            crit: f64,
+            accur: f64,
+            max_mp: f64,
+            shots: u8,
+        }
+
+        let builtin_items = [
+            BuiltinItem {
+                id: 6, name: "Apprentice's Wand", kind: "Weapon.Blunt",
+                class1: 0, class2: 0, slot: 7, stackable: false, mass: 1350.0, price: 138.0,
+                p_atk: 5.0, p_atk_rnd: 20.0, m_atk: 7.0, p_def: 0.0, atk_spd: 379.0, crit: 40.0, accur: 4.75, max_mp: 0.0, shots: 1,
+            },
+            BuiltinItem {
+                id: 10, name: "Dagger", kind: "Weapon.Knife",
+                class1: 0, class2: 0, slot: 7, stackable: false, mass: 1160.0, price: 138.0,
+                p_atk: 5.0, p_atk_rnd: 5.0, m_atk: 5.0, p_def: 0.0, atk_spd: 433.0, crit: 120.0, accur: -3.75, max_mp: 0.0, shots: 1,
+            },
+            BuiltinItem {
+                id: ADENA_ITEM_ID, name: "Adena", kind: "Other.None",
+                class1: 4, class2: 4, slot: 0, stackable: true, mass: 0.0, price: 1.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 425, name: "Apprentice's Tunic", kind: "Armor.Fabric",
+                class1: 1, class2: 1, slot: 10, stackable: false, mass: 2150.0, price: 26.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 17.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 19.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 461, name: "Apprentice's Stockings", kind: "Armor.Fabric",
+                class1: 1, class2: 1, slot: 11, stackable: false, mass: 1100.0, price: 6.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 10.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 10.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 1146, name: "Squire's Shirt", kind: "Armor.Leather",
+                class1: 1, class2: 1, slot: 10, stackable: false, mass: 3301.0, price: 26.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 33.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 1147, name: "Squire's Pants", kind: "Armor.Leather",
+                class1: 1, class2: 1, slot: 11, stackable: false, mass: 1750.0, price: 6.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 20.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 2368, name: "Training Gloves", kind: "Weapon.DualFist",
+                class1: 0, class2: 0, slot: 14, stackable: false, mass: 1580.0, price: 138.0,
+                p_atk: 7.0, p_atk_rnd: 5.0, m_atk: 5.0, p_def: 0.0, atk_spd: 325.0, crit: 40.0, accur: 4.75, max_mp: 0.0, shots: 1,
+            },
+            BuiltinItem {
+                id: 2369, name: "Squire's Sword", kind: "Weapon.Sword",
+                class1: 0, class2: 0, slot: 7, stackable: false, mass: 1600.0, price: 138.0,
+                p_atk: 6.0, p_atk_rnd: 10.0, m_atk: 5.0, p_def: 0.0, atk_spd: 379.0, crit: 80.0, accur: 0.0, max_mp: 0.0, shots: 1,
+            },
+            BuiltinItem {
+                id: 2370, name: "Guild Member's Club", kind: "Weapon.Blunt",
+                class1: 0, class2: 0, slot: 7, stackable: false, mass: 1910.0, price: 138.0,
+                p_atk: 6.0, p_atk_rnd: 20.0, m_atk: 5.0, p_def: 0.0, atk_spd: 379.0, crit: 40.0, accur: 4.75, max_mp: 0.0, shots: 1,
+            },
+        ];
+
+        for it in builtin_items {
+            let flags = if it.stackable {
+                ITEM_FLAG_STACKABLE | ITEM_FLAG_STACKABLE_STRICT
+            } else {
+                ITEM_FLAG_STACKABLE
+            };
+            items.insert(
+                it.id,
+                ItemTemplate {
+                    self_id: it.id,
+                    price: it.price,
+                    mass: it.mass,
+                    p_atk: it.p_atk,
+                    p_atk_rnd: it.p_atk_rnd,
+                    m_atk: it.m_atk,
+                    p_def: it.p_def,
+                    m_def: 0.0,
+                    crit: it.crit,
+                    atk_spd: it.atk_spd,
+                    accur: it.accur,
+                    evasion: 0.0,
+                    attack_range: 0.0,
+                    reuse_delay: 0.0,
+                    shield_rate: 0.0,
+                    max_mp: it.max_mp,
+                    bow_mp: 0.0,
+                    cristals: 0,
+                    slot: it.slot,
+                    rank_code: ITEM_RANK_NONE,
+                    soulshots: it.shots,
+                    spiritshots: it.shots,
+                    flags,
+                },
+            );
+            item_meta.insert(
+                it.id,
+                ItemTextMeta {
+                    name: it.name.to_string(),
+                    kind: it.kind.to_string(),
+                    rank: if it.class1 < 4 {
+                        "none".to_string()
+                    } else {
+                        String::new()
+                    },
+                },
+            );
+            item_wire.insert(
+                it.id,
+                ItemWireMeta {
+                    self_id: it.id,
+                    name: it.name.to_string(),
+                    class1: it.class1,
+                    class2: it.class2,
+                    slot: it.slot,
+                    stackable: it.stackable,
+                    mass: it.mass,
+                    price: it.price,
+                },
+            );
+        }
+
+        let experience = ExperienceTable::new(vec![
+            0, 68, 363, 1168, 2884, 6038, 11287, 19423, 31378, 48229, 71201, 101676, 141192,
+            191452, 254327, 331864, 426284, 539995, 675590, 835854, 1023775, 1242536, 1495531,
+            1786365, 2118860, 2497059, 2925229, 3407873, 3949727, 4555766, 5231213, 5981539,
+            6812472, 7729999, 8740372, 9850111, 11066012, 12395149, 13844879, 15422851, 17137002,
+            18995573, 21007103, 23180442, 25524751, 28049509, 30764519, 33679907, 36806133,
+            40153995, 45524865, 51262204, 57383682, 63907585, 70852742, 80700339, 91162131,
+            102265326, 114038008, 126509030, 146307211, 167243291, 189363788, 212716741, 237351413,
+            271973532, 308441375, 346825235, 387197529, 429632402, 474205751, 532692055, 606319094,
+            696376867, 804219972, 931275828, 1151275834, 1511275834, 2099275834, 4200000000,
+        ]);
+
+        let mut rev_hp = Vec::with_capacity(81);
+        let mut rev_mp = Vec::with_capacity(81);
+        rev_hp.push(0.0);
+        rev_mp.push(0.0);
+        for lv in 1..=80 {
+            rev_hp.push(2.0 + ((lv - 1) as f64) * 0.1);
+            rev_mp.push(0.9 + ((lv / 10) as f64) * 0.3);
+        }
+
+        let static_world = Arc::new(StaticWorldData::with_full_data(
+            compute_fingerprint(items.len(), class_templates.len(), class_vitals.len(), 80, 9),
+            items,
+            item_meta,
+            Vec::new(),
+            HashMap::new(),
+            HashMap::new(),
+            experience,
+            class_vitals,
+            RevitalizeTable::new(rev_hp, rev_mp),
+            class_templates,
+            HashMap::new(),
+        ));
+
+        Self {
+            static_world,
+            class_spawns,
+            starter_items,
+            class_motion,
+            item_wire,
+        }
+    }
+
+    /// Return the default starter spawn point for `class_id` (falling back to
+    /// Human Fighter's Talking Island spawn if the class has no explicit spawns).
+    pub fn default_spawn_for_class(&self, class_id: u32) -> SpawnPoint {
+        self.class_spawns
+            .get(&class_id)
+            .and_then(|spawns| spawns.first().copied())
+            .or_else(|| {
+                self.class_spawns
+                    .get(&0)
+                    .and_then(|spawns| spawns.first().copied())
+            })
+            .unwrap_or(SpawnPoint {
+                loc_x: -72662,
+                loc_y: 258431,
+                loc_z: -3104,
+            })
+    }
+
+    /// Return the starter item slice for `class_id` (empty slice if none).
+    pub fn starter_items_for_class(&self, class_id: u32) -> &[StarterItemSpec] {
+        self.starter_items
+            .get(&class_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Compute Chronicle 4 CON/MEN-scaled `(max_hp, max_mp, max_cp)` for
+    /// `class_id` at `level` (1-based).
+    pub fn vitals_for(&self, class_id: u32, level: u32) -> (f64, f64, f64) {
+        let vitals = self
+            .static_world
+            .get_class_vitals(class_id)
+            .or_else(|| self.static_world.get_class_vitals(0));
+        let tmpl = self
+            .static_world
+            .get_class_template(class_id)
+            .or_else(|| self.static_world.get_class_template(0));
+
+        let (base_con, base_men) = tmpl
+            .map(|t| (t.base_con, t.base_men))
+            .unwrap_or((43.0, 25.0));
+        let con_mod = base_stat_mod(&CON_BONUS_PCT, base_con);
+        let men_mod = base_stat_mod(&MEN_BONUS_PCT, base_men);
+
+        let Some(v) = vitals else {
+            return (80.0 * con_mod, 30.0 * men_mod, 32.0 * con_mod);
+        };
+
+        let idx = level.saturating_sub(1) as usize;
+        let base_hp = sample_vital(&v.hp, idx, 80.0);
+        let base_mp = sample_vital(&v.mp, idx, 30.0);
+        let base_cp = sample_vital(&v.cp, idx, 32.0);
+
+        let max_hp = (base_hp * con_mod).max(1.0);
+        let max_mp = (base_mp * men_mod).max(1.0);
+        let max_cp = (base_cp * con_mod).max(0.0);
+        (max_hp, max_mp, max_cp)
+    }
+
+    /// Return `true` iff `(class_id, race)` is a valid Chronicle 4 starting class.
+    ///
+    /// Valid pairs:
+    /// - Human (`race = 0`): Fighter (`0`), Mystic (`10`)
+    /// - Elf (`race = 1`): Elven Fighter (`18`), Elven Mystic (`25`)
+    /// - Dark Elf (`race = 2`): Dark Elven Fighter (`31`), Dark Elven Mystic (`38`)
+    /// - Orc (`race = 3`): Orc Fighter (`44`), Orc Mystic (`49`)
+    /// - Dwarf (`race = 4`): Dwarven Fighter (`53`)
+    pub fn is_starting_class(class_id: i32, race: i32) -> bool {
+        matches!(
+            (race, class_id),
+            (0, 0) | (0, 10)
+                | (1, 18) | (1, 25)
+                | (2, 31) | (2, 38)
+                | (3, 44) | (3, 49)
+                | (4, 53)
+        )
+    }
+}
+
+#[inline]
+fn base_stat_mod(table: &[i16; 100], val: f64) -> f64 {
+    let idx = if !val.is_finite() || val <= 1.0 {
+        1usize
+    } else if val >= 99.0 {
+        99usize
+    } else {
+        val.floor() as usize
+    };
+    (100.0 + table[idx] as f64) / 100.0
+}
+
+#[inline]
+fn sample_vital(curve: &[f64], idx: usize, fallback: f64) -> f64 {
+    if curve.is_empty() {
+        return fallback;
+    }
+    let clamped = idx.min(curve.len() - 1);
+    let val = curve[clamped];
+    if val.is_finite() {
+        val
+    } else {
+        fallback
+    }
+}
+
+fn read_json_file(path: &Path) -> Result<JsonValue, DataLoadError> {
+    let raw = fs::read_to_string(path).map_err(|err| DataLoadError::Io {
+        path: path.to_path_buf(),
+        message: err.to_string(),
+    })?;
+    parse_json(&raw).map_err(|err| DataLoadError::Json {
+        path: path.to_path_buf(),
+        message: err.to_string(),
+    })
+}
+
+fn get_f64_or(obj: &JsonValue, key: &str, default: f64) -> f64 {
+    obj.get(key).and_then(JsonValue::as_f64).unwrap_or(default)
+}
+
+type LoadedTemplates = (HashMap<u32, ClassTemplate>, HashMap<u32, ClassMotionMeta>);
+
+fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level JSON array".to_string(),
+    })?;
+
+    let mut templates = HashMap::with_capacity(arr.len());
+    let mut motion = HashMap::with_capacity(arr.len());
+
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let tmpl = entry.get("template");
+        let base = entry.get("base");
+        let stats = entry.get("stats");
+        let vitals = entry.get("vitals");
+        let speed = entry.get("speed");
+        let collision = entry.get("collision");
+
+        let class_name = tmpl
+            .and_then(|t| t.get("class"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let race = tmpl
+            .and_then(|t| t.get("race"))
+            .and_then(JsonValue::as_u32)
+            .unwrap_or(0);
+        let is_crafter = tmpl
+            .and_then(|t| t.get("crafter"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+
+        let walk_speed = speed
+            .and_then(|s| s.get("walk"))
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(80.0) as i32;
+        let run_speed = speed
+            .and_then(|s| s.get("run"))
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(115.0) as i32;
+        let swim_speed = speed
+            .and_then(|s| s.get("swim"))
+            .and_then(JsonValue::as_f64)
+            .unwrap_or(50.0) as i32;
+
+        templates.entry(class_id).or_insert(ClassTemplate {
+            class_id,
+            race,
+            base_str: base.map(|b| get_f64_or(b, "str", 40.0)).unwrap_or(40.0),
+            base_dex: base.map(|b| get_f64_or(b, "dex", 30.0)).unwrap_or(30.0),
+            base_con: base.map(|b| get_f64_or(b, "con", 43.0)).unwrap_or(43.0),
+            base_int: base.map(|b| get_f64_or(b, "int", 21.0)).unwrap_or(21.0),
+            base_wit: base.map(|b| get_f64_or(b, "wit", 11.0)).unwrap_or(11.0),
+            base_men: base.map(|b| get_f64_or(b, "men", 25.0)).unwrap_or(25.0),
+            p_atk: stats.map(|s| get_f64_or(s, "pAtk", 4.0)).unwrap_or(4.0),
+            m_atk: stats.map(|s| get_f64_or(s, "mAtk", 6.0)).unwrap_or(6.0),
+            p_def: stats.map(|s| get_f64_or(s, "pDef", 80.0)).unwrap_or(80.0),
+            m_def: stats.map(|s| get_f64_or(s, "mDef", 41.0)).unwrap_or(41.0),
+            crit: stats.map(|s| get_f64_or(s, "crit", 40.0)).unwrap_or(40.0),
+            atk_spd: stats.map(|s| get_f64_or(s, "atkSpd", 300.0)).unwrap_or(300.0),
+            cast_spd: stats.map(|s| get_f64_or(s, "castSpd", 333.0)).unwrap_or(333.0),
+            run_spd: run_speed as f64,
+        });
+
+        motion.entry(class_id).or_insert(ClassMotionMeta {
+            class_name,
+            walk_speed,
+            run_speed,
+            swim_speed,
+            max_load: vitals
+                .map(|v| get_f64_or(v, "maxLoad", 69000.0))
+                .unwrap_or(69000.0),
+            radius: collision
+                .map(|c| get_f64_or(c, "radius", 9.0))
+                .unwrap_or(9.0),
+            size: collision
+                .map(|c| get_f64_or(c, "size", 23.0))
+                .unwrap_or(23.0),
+            is_crafter,
+        });
+    }
+
+    Ok((templates, motion))
+}
+
+fn load_class_vitals(path: &Path) -> Result<HashMap<u32, ClassVitals>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let classes_obj = root
+        .get("classes")
+        .and_then(JsonValue::as_object)
+        .ok_or_else(|| DataLoadError::InvalidSchema {
+            path: path.to_path_buf(),
+            message: "expected 'classes' object".to_string(),
+        })?;
+
+    let mut out = HashMap::with_capacity(classes_obj.len());
+    for (raw_id, entry) in classes_obj {
+        let Ok(class_id) = raw_id.parse::<u32>() else {
+            continue;
+        };
+        let hp = parse_f64_array(entry.get("hp"));
+        let mp = parse_f64_array(entry.get("mp"));
+        let cp = parse_f64_array(entry.get("cp"));
+        out.insert(class_id, ClassVitals { hp, mp, cp });
+    }
+    Ok(out)
+}
+
+fn parse_f64_array(val: Option<&JsonValue>) -> Vec<f64> {
+    val.and_then(JsonValue::as_array)
+        .map(|arr| {
+            arr.iter()
+                .map(|item| item.as_f64().unwrap_or(0.0))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn load_experience(path: &Path) -> Result<ExperienceTable, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of experience thresholds".to_string(),
+    })?;
+    let mut levels = Vec::with_capacity(arr.len());
+    for item in arr {
+        let n = item.as_f64().ok_or_else(|| DataLoadError::InvalidSchema {
+            path: path.to_path_buf(),
+            message: "experience entry must be numeric".to_string(),
+        })?;
+        if n < 0.0 || n.fract() != 0.0 || n > (u64::MAX as f64) {
+            return Err(DataLoadError::InvalidSchema {
+                path: path.to_path_buf(),
+                message: "experience threshold out of u64 range".to_string(),
+            });
+        }
+        levels.push(n as u64);
+    }
+    Ok(ExperienceTable::new(levels))
+}
+
+fn load_revitalize(path: &Path) -> Result<RevitalizeTable, DataLoadError> {
+    let root = read_json_file(path)?;
+    let hp = parse_f64_array(root.get("hp"));
+    let mp = parse_f64_array(root.get("mp"));
+    Ok(RevitalizeTable::new(hp, mp))
+}
+
+fn load_spawns(path: &Path) -> Result<HashMap<u32, Vec<SpawnPoint>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of class spawns".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(spawns_arr) = entry.get("spawns").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut points = Vec::with_capacity(spawns_arr.len());
+        for pt in spawns_arr {
+            let Some(loc_x) = pt.get("locX").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(loc_y) = pt.get("locY").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(loc_z) = pt.get("locZ").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            points.push(SpawnPoint {
+                loc_x: loc_x as i32,
+                loc_y: loc_y as i32,
+                loc_z: loc_z as i32,
+            });
+        }
+        out.entry(class_id).or_insert(points);
+    }
+    Ok(out)
+}
+
+fn load_starter_items(path: &Path) -> Result<HashMap<u32, Vec<StarterItemSpec>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of starter items".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(items_arr) = entry.get("items").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut specs = Vec::with_capacity(items_arr.len());
+        for item in items_arr {
+            let Some(self_id) = item.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let name = item
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let amount = item.get("amount").and_then(JsonValue::as_i64).unwrap_or(1);
+            let equipped = item
+                .get("equipped")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            specs.push(StarterItemSpec {
+                self_id,
+                name,
+                amount,
+                equipped,
+            });
+        }
+        out.entry(class_id).or_insert(specs);
+    }
+    Ok(out)
+}
+
+fn load_item_directory(
+    dir: &Path,
+    items: &mut HashMap<u32, ItemTemplate>,
+    item_meta: &mut HashMap<u32, ItemTextMeta>,
+    item_wire: &mut HashMap<u32, ItemWireMeta>,
+) -> Result<(), DataLoadError> {
+    let read_dir = fs::read_dir(dir).map_err(|err| DataLoadError::Io {
+        path: dir.to_path_buf(),
+        message: err.to_string(),
+    })?;
+
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry_res in read_dir {
+        let entry = entry_res.map_err(|err| DataLoadError::Io {
+            path: dir.to_path_buf(),
+            message: err.to_string(),
+        })?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(file_name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        // Skip `.schema.json` and any non-JSON or hidden files.
+        if file_name.starts_with('.') || !file_name.ends_with(".json") {
+            continue;
+        }
+        files.push(path);
+    }
+
+    // Load base catalog files (`armors.json`, `weapons.json`, `others.json`) before `c4_*.json`
+    // overrides so first-match-wins matches `DataCache.js`.
+    files.sort_by(|a, b| {
+        let a_name = a.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let b_name = b.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        let a_is_c4 = a_name.starts_with("c4_");
+        let b_is_c4 = b_name.starts_with("c4_");
+        a_is_c4.cmp(&b_is_c4).then_with(|| a_name.cmp(b_name))
+    });
+
+    for file_path in files {
+        let root = read_json_file(&file_path)?;
+        let Some(arr) = root.as_array() else {
+            // Skip non-array JSON files cleanly (e.g. schema/metadata objects).
+            continue;
+        };
+        for raw_item in arr {
+            let Some(self_id) = raw_item.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            if items.contains_key(&self_id) {
+                continue;
+            }
+            let tmpl = raw_item.get("template");
+            let stats = raw_item.get("stats");
+            let etc = raw_item.get("etc");
+
+            let name = tmpl
+                .and_then(|t| t.get("name"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let kind = tmpl
+                .and_then(|t| t.get("kind"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let class1 = tmpl
+                .and_then(|t| t.get("class1"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i16;
+            let class2 = tmpl
+                .and_then(|t| t.get("class2"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i16;
+            let mass = tmpl.map(|t| get_f64_or(t, "mass", 0.0)).unwrap_or(0.0);
+            let price = tmpl.map(|t| get_f64_or(t, "price", 0.0)).unwrap_or(0.0);
+
+            let slot = etc
+                .and_then(|e| e.get("slot"))
+                .and_then(JsonValue::as_u32)
+                .unwrap_or(0);
+            let cristals = etc
+                .and_then(|e| e.get("cristals"))
+                .and_then(JsonValue::as_u32)
+                .unwrap_or(0);
+            let soulshots = etc
+                .and_then(|e| e.get("soulshot"))
+                .and_then(JsonValue::as_u32)
+                .unwrap_or(0)
+                .min(255) as u8;
+            let spiritshots = etc
+                .and_then(|e| e.get("spiritshot"))
+                .and_then(JsonValue::as_u32)
+                .unwrap_or(0)
+                .min(255) as u8;
+            let bow_mp = etc.map(|e| get_f64_or(e, "mp", 0.0)).unwrap_or(0.0);
+            let rank_str = etc
+                .and_then(|e| e.get("rank"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("");
+            let rank_code = match rank_str.to_ascii_lowercase().as_str() {
+                "d" => ITEM_RANK_D,
+                "c" => ITEM_RANK_C,
+                "b" => ITEM_RANK_B,
+                "a" => ITEM_RANK_A,
+                "s" => ITEM_RANK_S,
+                _ => ITEM_RANK_NONE,
+            };
+
+            let stackable_opt = etc.and_then(|e| e.get("stackable")).and_then(JsonValue::as_bool);
+            let consumable = etc
+                .and_then(|e| e.get("consumable"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let is_quest = kind == "Other.Quest";
+            let stackable_strict = stackable_opt == Some(true);
+
+            let mut flags = 0u16;
+            if stackable_opt != Some(false) {
+                flags |= ITEM_FLAG_STACKABLE;
+            }
+            if consumable {
+                flags |= ITEM_FLAG_CONSUMABLE;
+            }
+            if is_quest {
+                flags |= ITEM_FLAG_QUEST;
+            }
+            if stackable_strict {
+                flags |= ITEM_FLAG_STACKABLE_STRICT;
+            }
+
+            items.insert(
+                self_id,
+                ItemTemplate {
+                    self_id,
+                    price,
+                    mass,
+                    p_atk: stats.map(|s| get_f64_or(s, "pAtk", 0.0)).unwrap_or(0.0),
+                    p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 0.0)).unwrap_or(0.0),
+                    m_atk: stats.map(|s| get_f64_or(s, "mAtk", 0.0)).unwrap_or(0.0),
+                    p_def: stats.map(|s| get_f64_or(s, "pDef", 0.0)).unwrap_or(0.0),
+                    m_def: stats.map(|s| get_f64_or(s, "mDef", 0.0)).unwrap_or(0.0),
+                    crit: stats.map(|s| get_f64_or(s, "crit", 0.0)).unwrap_or(0.0),
+                    atk_spd: stats.map(|s| get_f64_or(s, "atkSpd", 0.0)).unwrap_or(0.0),
+                    accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
+                    evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
+                    attack_range: stats
+                        .map(|s| get_f64_or(s, "attackRange", 0.0))
+                        .unwrap_or(0.0),
+                    reuse_delay: stats
+                        .map(|s| get_f64_or(s, "reuseDelay", 0.0))
+                        .unwrap_or(0.0),
+                    shield_rate: stats
+                        .map(|s| get_f64_or(s, "shieldRate", 0.0))
+                        .unwrap_or(0.0),
+                    max_mp: stats.map(|s| get_f64_or(s, "maxMp", 0.0)).unwrap_or(0.0),
+                    bow_mp,
+                    cristals,
+                    slot,
+                    rank_code,
+                    soulshots,
+                    spiritshots,
+                    flags,
+                },
+            );
+
+            item_meta.insert(
+                self_id,
+                ItemTextMeta {
+                    name: name.clone(),
+                    kind,
+                    rank: rank_str.to_string(),
+                },
+            );
+
+            item_wire.insert(
+                self_id,
+                ItemWireMeta {
+                    self_id,
+                    name,
+                    class1,
+                    class2,
+                    slot,
+                    stackable: stackable_strict,
+                    mass,
+                    price,
+                },
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn compute_fingerprint(
+    items_len: usize,
+    templates_len: usize,
+    vitals_len: usize,
+    exp_len: usize,
+    spawns_len: usize,
+) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for val in [items_len, templates_len, vitals_len, exp_len, spawns_len] {
+        hash ^= val as u64;
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_real_worktree_data_directory() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+
+        assert!(world.static_world.items_len() > 1000);
+        assert!(world.static_world.class_templates_len() >= 50);
+        assert!(world.static_world.class_vitals_len() >= 50);
+        assert!(world.static_world.experience().max_level() >= 78);
+
+        // Verify starter spawns and starter items for Human Fighter (0) and Dwarven Fighter (53)
+        assert!(!world.class_spawns.get(&0).map(Vec::is_empty).unwrap_or(true));
+        assert!(!world.class_spawns.get(&53).map(Vec::is_empty).unwrap_or(true));
+        assert!(!world.starter_items_for_class(0).is_empty());
+        assert!(!world.starter_items_for_class(53).is_empty());
+
+        let spawn_hf = world.default_spawn_for_class(0);
+        assert_eq!(spawn_hf.loc_z, -3104);
+        let spawn_df = world.default_spawn_for_class(53);
+        assert_eq!(spawn_df.loc_z, -400);
+
+        // Verify Adena and Squire's Sword wire & template metadata
+        let adena_wire = world.item_wire.get(&ADENA_ITEM_ID).expect("Adena wire meta");
+        assert!(adena_wire.stackable);
+        assert_eq!(adena_wire.class1, 4);
+        assert_eq!(adena_wire.class2, 4);
+
+        let sword = world.static_world.get_item(2369).expect("Squire's Sword");
+        assert_eq!(sword.p_atk, 6.0);
+        assert_eq!(sword.slot, 7);
+
+        // Verify CON/MEN-scaled vitals at level 1 for Human Fighter (base HP=80, CON=43 -> 1.58x)
+        let (hp, mp, cp) = world.vitals_for(0, 1);
+        assert!((hp - 80.0 * 1.58).abs() < 1e-6);
+        assert!((mp - 30.0 * 1.28).abs() < 1e-6);
+        assert!((cp - 32.0 * 1.58).abs() < 1e-6);
+
+        // Verify starting class validation
+        assert!(LoadedWorldData::is_starting_class(0, 0));
+        assert!(LoadedWorldData::is_starting_class(10, 0));
+        assert!(LoadedWorldData::is_starting_class(18, 1));
+        assert!(LoadedWorldData::is_starting_class(25, 1));
+        assert!(LoadedWorldData::is_starting_class(31, 2));
+        assert!(LoadedWorldData::is_starting_class(38, 2));
+        assert!(LoadedWorldData::is_starting_class(44, 3));
+        assert!(LoadedWorldData::is_starting_class(49, 3));
+        assert!(LoadedWorldData::is_starting_class(53, 4));
+        assert!(!LoadedWorldData::is_starting_class(1, 0));
+        assert!(!LoadedWorldData::is_starting_class(0, 1));
+    }
+
+    #[test]
+    fn minimal_builtin_provides_valid_c4_defaults() {
+        let world = LoadedWorldData::minimal_builtin();
+        assert_eq!(world.static_world.class_templates_len(), 9);
+        assert_eq!(world.static_world.class_vitals_len(), 9);
+        assert!(world.static_world.experience().max_level() >= 78);
+
+        for cid in [0u32, 10, 18, 25, 31, 38, 44, 49, 53] {
+            assert!(world.static_world.get_class_template(cid).is_some());
+            assert!(world.class_motion.contains_key(&cid));
+            assert!(!world.starter_items_for_class(cid).is_empty());
+            let (hp, mp, cp) = world.vitals_for(cid, 1);
+            assert!(hp > 50.0);
+            assert!(mp > 20.0);
+            assert!(cp > 10.0);
+        }
+
+        for item_id in [10u32, 1146, 1147, 2369, 6, 425, 461, 2368, 2370, ADENA_ITEM_ID] {
+            assert!(world.static_world.get_item(item_id).is_some());
+            assert!(world.item_wire.contains_key(&item_id));
+        }
+    }
+}

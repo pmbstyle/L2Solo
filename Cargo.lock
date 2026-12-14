@@ -275,6 +275,20 @@ name = "l2-quest-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-server"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-protocol",
+ "l2-hot-world-core",
+ "l2-net-tokio",
+ "l2-persist-core",
+ "l2-sim-clock",
+ "l2-spatial-core",
+ "l2-world-data",
+ "tokio",
+]
+
+[[package]]
 name = "l2-siege-core"
 version = "0.1.0"
 
