@@ -30,8 +30,6 @@ const SpotRiskPolicy = invoke('GameServer/Bot/Population/SpotRiskPolicy');
 const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
 const BotPullEstimate = invoke('GameServer/Bot/AI/BotPullEstimate');
 const EncounterReadiness = invoke('GameServer/Bot/AI/BotEncounterReadiness');
-const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
-const EffectStore = invoke('GameServer/Effects/EffectStore');
 const Karma = invoke('GameServer/Karma');
 const NpcHate = invoke('GameServer/Npc/NpcHate');
 const HitRules = invoke('GameServer/Combat/HitRules');
@@ -54,6 +52,34 @@ const Diagnostics = require('../Economy/EconomyDiagnostics');
 const GameTime = invoke('GameServer/World/GameTime');
 const WorldDataNative = invoke('GameServer/WorldDataNative');
 const { VULN_STAT_LIST, VULN_INDEX, CHOICE_AI_CODE } = WorldDataNative;
+const bgAddon = require('../../../NativeAddon').createRequiredLoader([
+    'coldResBgResolveTravel',
+    'coldResBgResolveDeathRecovery',
+    'coldResBgSoloPreGate',
+    'coldResBgSoloRoundPlan',
+    'coldResBgSoloRoundFinalize',
+    'coldResBgPlanBuffs',
+    'coldResBgBuffDueAny',
+    'coldResBgReplaceColdBuff',
+    'coldResBgChooseMusic'
+])();
+const strOpt = v => (v == null ? undefined : String(v));
+const mapEffectSnap = (e = {}, nullOrderZero = false) => ({
+    key: String(e.key || ''), id: (Number(e.id) || 0) >>> 0, level: Number(e.level || 0), effectType: String(e.type || ''),
+    toggle: e.toggle === true, dispellable: e.dispellable !== false,
+    expiresAt: e.expiresAt == null ? undefined : Number(e.expiresAt),
+    stackFamily: e.stackFamily == null ? undefined : String(e.stackFamily),
+    stackOrder: e.stackOrder == null ? (nullOrderZero && e.stackOrder === null ? 0 : undefined) : Number(e.stackOrder),
+    regHp: Number(e.stats?.regHp) || 0, runSpdAdd: Number(e.stats?.runSpdAdd) || 0, pAtkMul: Number(e.stats?.pAtkMul) || 0,
+    pDefMul: Number(e.stats?.pDefMul) || 0, pAtkSpdMul: Number(e.stats?.pAtkSpdMul) || 0,
+    castSpdMul: Number(e.stats?.castSpdMul) || 0, mAtkMul: Number(e.stats?.mAtkMul) || 0
+});
+const mapEffects = (effects, nullOrderZero = false) => (effects || []).filter(Boolean).map((e) => mapEffectSnap(e, nullOrderZero));
+const sumProp = (list, key) => list.reduce((sum, item) => sum + Number(item?.[key] || 0), 0);
+const SUM_KEYS = Object.freeze(['shotActions', 'skillUses', 'heals', 'petHeals', 'musicUses', 'summonUses',
+    'summonActions', 'potionsUsed', 'damageTaken', 'spellTaken', 'petTaken', 'summonDeaths', 'areaPullHits']);
+const emptyMat = () => ({ exp: 0, sp: 0, adena: 0, items: [] });
+const soloEarly = (patch, nextResolveAt, debug, extra = null) => ({ patch, events: [], materialize: emptyMat(), nextResolveAt, ...extra, debug });
 const SOLO_POTION_IDS = Object.freeze([1060, 727, 1061, 1539, 1540]);
 const RULE_NAMES = Object.freeze(['lethal', 'reflect', 'drain', 'life_steal', 'effect_landed', 'bow_mp_wait']);
 let fightScratchBusy = false;
@@ -95,9 +121,6 @@ function combatRoleForState(state) {
         : persistedRole || BotRoles.combatRoleFor(state);
 }
 
-// A party buff is cast again once it has this share of its duration left, at most this many ms.
-const BUFF_RECAST_SHARE = 0.25;
-const BUFF_RECAST_MAX_MS = 120000;
 // Monsters have template vulnerabilities and race bonuses. Characters use
 // their profile's resistances, including worn armor sets.
 function coldTargetModifier(fighter, target, semantic, { magic = false, skill = false, at, vsMob }) {
@@ -197,68 +220,32 @@ function soloRestMs(state, vitals, { refused = false } = {}) {
 
 function resolveRest(state, elapsedMs, timestamp, options = {}) {
     const combat = botCombatStats(state, timestamp);
-    // Seated over the step's credited span (ColdClock.seated, the round's rest rule).
     const seated = ColdClock.seated(state, { vitals: {
-        hp: Math.max(0, Number(state.vitals?.hp || 0)),
-        maxHp: combat.maxHp,
-        mp: Math.max(0, Number(state.vitals?.mp || 0)),
-        maxMp: combat.maxMp
+        hp: Math.max(0, Number(state.vitals?.hp || 0)), maxHp: combat.maxHp,
+        mp: Math.max(0, Number(state.vitals?.mp || 0)), maxMp: combat.maxMp
     }, stats: state.stats }, elapsedMs, timestamp, combat, options);
     const { vitals, regen } = seated;
-
     const requireMana = requiresManaRecovery(state, options);
-    // The pet rests too (RestPolicy.petRested): one its owner cannot heal waits to be whole.
     const summon = seated.stats?.coldCombat?.summon;
     const petView = coldPetView(combat, summon, vitals, seated.stats?.coldCombat?.cooldowns, timestamp);
     const petReady = RestPolicy.petRested(petView);
-    // Use the same target for readiness and the timer. Raids retain their preparation rule.
     const party = options.party === true, persona = party ? null : BotPersona.of(state);
     const line = party ? (options.hunt ? RestPolicy.partyHuntLine(state) : null) : RestPolicy.restedLine(persona);
-    const recoveryNeeded = !RestPolicy.restOver(vitals, { mana: requireMana, pet: petView, party, line });
-    // The deadline is an estimate, not an additional readiness condition.
-    // Regeneration can fill the member slightly before that deadline; keeping
-    // the deadline alive in that case would move it forward on every resolve.
-    const scheduledRemainingMs = recoveryNeeded && requireMana
-        ? Math.max(0, Number(state.stats?.restUntil || 0) - timestamp)
-        : 0;
-    const remainingMs = recoveryNeeded
-        ? Math.max(estimateRestMs(state, vitals, line ? { ...options, line } : options),
-            scheduledRemainingMs, petReady ? 0 : petRestMs(combat, summon, vitals, timestamp))
-        : 0;
-    const resting = recoveryNeeded;
-    // A solo rest that ends with no ground under it (a town visit's end hands the bot
-    // back with no spot) is due now: the worker's next step routes it to the spot it is
-    // sent to hunt (BotRoute.huntSpot), not half a minute later. Only a resting bot
-    // reaches it, and the state it leaves hunts. A respawn keeps the spot it died at, so
-    // it is not one. A party's rest ends on its party's step.
-    const routeNow = !resting && state.activity === 'resting' && state.spotId == null
-        && !options.party && !state.party?.partyId && !state.partyId;
-    // ARCH-NOTE: Native checkpoints require integer milliseconds. A pet's regen
-    // and a potion's ms are fractions; ceil the deadline so a rest never ends early.
+    const resting = !RestPolicy.restOver(vitals, { mana: requireMana, pet: petView, party, line });
+    const scheduledRemainingMs = resting && requireMana ? Math.max(0, Number(state.stats?.restUntil || 0) - timestamp) : 0;
+    const remainingMs = resting ? Math.max(estimateRestMs(state, vitals, line ? { ...options, line } : options),
+        scheduledRemainingMs, petReady ? 0 : petRestMs(combat, summon, vitals, timestamp)) : 0;
+    const routeNow = !resting && state.activity === 'resting' && state.spotId == null && !options.party && !state.party?.partyId && !state.partyId;
     const restUntil = resting ? Math.ceil(timestamp + remainingMs) : null;
-
     return {
-        patch: {
-            activity: resting ? 'resting' : 'hunting',
-            vitals,
-            stats: { ...(seated.stats || {}), restUntil }
-        },
-        events: resting ? [] : [{
-            type: 'recovered',
-            summary: `${state.name || 'Bot'} finished recovering and returned to hunting`,
-            weight: 1
-        }],
-        materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-        // Sleeping is not an active simulation state.  Persist the exact
-        // recovery deadline so the scheduler can leave this bot alone until
-        // HP/MP should have changed.
+        patch: { activity: resting ? 'resting' : 'hunting', vitals, stats: { ...(seated.stats || {}), restUntil } },
+        events: resting ? [] : [{ type: 'recovered', summary: `${state.name || 'Bot'} finished recovering and returned to hunting`, weight: 1 }],
+        materialize: emptyMat(),
         nextResolveAt: resting ? restUntil : routeNow ? timestamp : timestamp + 30000,
         debug: { activity: resting ? 'resting' : 'recovered', regen, remainingMs, requireMana }
     };
 }
 
-// A trip record the background step resolves as travel (no fight); the held
-// economy card (ColdEconomyDecision.canReuse) reads the same rule.
 function travelRecord(travel) {
     return !!(travel?.to && travel.arrivalAt);
 }
@@ -266,125 +253,52 @@ function travelRecord(travel) {
 function resolveTravel(state, timestamp = Date.now()) {
     const travel = state.stats?.travel;
     if (!travelRecord(travel)) return null;
-    const isLegacyGiranMarketTrip = travel.townName === 'Giran'
-        && ['market_sale_inventory', 'market_search_for_weapon', 'market_search_for_gear'].includes(travel.reason)
-        && !['soe_gatekeeper', 'walk_gatekeeper'].includes(travel.method);
-    // Cold bots model the native SoE/gatekeeper sequence as a short transit,
-    // not a visible straight-line cross-continent walk.  They remain at the
-    // origin while casting/transiting and appear only at the destination.
-    const nativeTransit = ['soe_gatekeeper', 'gatekeeper_spot', 'walk_gatekeeper'].includes(travel.method)
-        // Routes persisted before native cold travel had no method.  Treat the
-        // known long-distance lifecycle reasons as native too, so a restart
-        // does not leave old craft/market travellers visibly map-walking.
-        || ['component_craft', 'component_craft_return', 'equipment_craft', 'equipment_craft_return', 'dual_sword_combine', 'dual_sword_combine_return', 'return_after_market'].includes(travel.reason);
-    const startedAt = Number(travel.startedAt || timestamp);
-    const arrivalAt = Number(travel.arrivalAt);
-    const progress = isLegacyGiranMarketTrip ? 1 : nativeTransit
-        ? (timestamp >= arrivalAt ? 1 : 0)
-        : Math.max(0, Math.min(1, (timestamp - startedAt) / Math.max(1, arrivalAt - startedAt)));
-    const from = travel.from || state.loc || {};
-    const to = travel.to;
-    const loc = {
-        locX: Math.round(Number(from.locX || 0) + (Number(to.locX || 0) - Number(from.locX || 0)) * progress),
-        locY: Math.round(Number(from.locY || 0) + (Number(to.locY || 0) - Number(from.locY || 0)) * progress),
-        locZ: Math.round(Number(from.locZ || 0) + (Number(to.locZ || 0) - Number(from.locZ || 0)) * progress)
-    };
-    const arrived = progress >= 1;
-    const arrivalActivity = travel.arrivalActivity || 'shopping';
-    const nextStats = { ...(state.stats || {}), travel: arrived ? null : travel };
-    if (arrived && travel.clearMarketReturn) nextStats.marketReturn = null;
+    const from = travel.from || state.loc || {}, to = travel.to;
+    const out = bgAddon.coldResBgResolveTravel({
+        botName: String(state.name || ''), fromX: Number(from.locX || 0), fromY: Number(from.locY || 0), fromZ: Number(from.locZ || 0),
+        toX: Number(to.locX || 0), toY: Number(to.locY || 0), toZ: Number(to.locZ || 0),
+        startedAt: Number(travel.startedAt || timestamp), arrivalAt: Number(travel.arrivalAt), timestamp,
+        townName: strOpt(travel.townName), regionName: strOpt(travel.regionName), currentRegion: strOpt(state.currentRegion),
+        viaTown: strOpt(travel.viaTown), stationId: strOpt(travel.stationId), reason: strOpt(travel.reason), method: strOpt(travel.method),
+        arrivalActivity: strOpt(travel.arrivalActivity), arrivalEvent: strOpt(travel.arrivalEvent),
+        hasTravelSpotId: Boolean(travel.spotId), clearMarketReturn: Boolean(travel.clearMarketReturn)
+    });
+    const nextStats = { ...(state.stats || {}), travel: out.clearTravel ? null : travel, ...(out.clearMarketReturn ? { marketReturn: null } : {}) };
     return {
-        patch: {
-            activity: arrived ? arrivalActivity : 'traveling',
-            loc,
-            currentRegion: arrived ? travel.regionName || travel.townName || state.currentRegion : state.currentRegion,
-            spotId: arrived && travel.spotId ? travel.spotId : state.spotId,
-            stats: nextStats
-        },
-        events: arrived ? [{
-            type: travel.arrivalEvent || (arrivalActivity === 'crafting' ? 'arrived_craft_station' : 'arrived_town'),
-            summary: travel.method === 'walk'
-                ? `${state.name || 'Bot'} reached ${travel.regionName || 'the hunting area'} on foot`
-                : travel.method === 'walk_gatekeeper'
-                ? `${state.name || 'Bot'} walked to ${travel.viaTown || 'town'} without a Scroll of Escape and reached ${travel.townName || 'town'}`
-                : arrivalActivity === 'shopping'
-                ? `${state.name || 'Bot'} used SoE via ${travel.viaTown || 'town'} and reached ${travel.townName || 'town'} to shop`
-                : arrivalActivity === 'crafting'
-                    ? `${state.name || 'Bot'} arrived at ${travel.stationId || 'a Giran craft station'} via SoE and gatekeeper`
-                    : `${state.name || 'Bot'} reached ${travel.regionName || 'the hunting area'} via gatekeeper`,
-            weight: 2,
-            meta: { townName: travel.townName || null, stationId: travel.stationId || null, reason: travel.reason || null }
-        }] : [],
-        materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-        // Until arrival nothing changes.  On arrival, schedule the finite
-        // shopping/crafting transition for the next scheduler pass instead of
-        // parking the bot for another arbitrary polling interval.
-        nextResolveAt: arrived && ['shopping', 'crafting'].includes(arrivalActivity)
-            ? timestamp
-            : arrived ? timestamp + 30000 : arrivalAt,
-        debug: { activity: 'traveling', arrived, progress, townName: travel.townName || null, arrivalActivity }
+        patch: { activity: out.activity, loc: { locX: out.locX, locY: out.locY, locZ: out.locZ },
+            currentRegion: out.currentRegion ?? state.currentRegion, spotId: out.useTravelSpotId ? travel.spotId : state.spotId, stats: nextStats },
+        events: out.eventType ? [{ type: out.eventType, summary: out.eventSummary, weight: out.eventWeight,
+            meta: { townName: out.metaTownName ?? null, stationId: out.metaStationId ?? null, reason: out.metaReason ?? null } }] : [],
+        materialize: emptyMat(), nextResolveAt: out.nextResolveAt,
+        debug: { activity: 'traveling', arrived: out.arrived, progress: out.progress, townName: out.debugTownName ?? null, arrivalActivity: out.debugArrivalActivity }
     };
 }
 
-// A shopping state left behind by an old town loop: no market return to
-// finish, no companion supply errand, and not at the Giran market.
 function staleShopping(state) {
-    return state?.activity === 'shopping'
-        && !state.stats?.marketReturn
-        && !state.stats?.supplyErrand
-        && state.currentRegion !== 'Giran';
+    return state?.activity === 'shopping' && !state.stats?.marketReturn && !state.stats?.supplyErrand && state.currentRegion !== 'Giran';
 }
 
-// diedAt: the death's moment; the restart runs from it, never from a later wake.
 function resolveDeathRecovery(state, timestamp = Date.now(), diedAt = timestamp) {
     const pvpRecovery = Number(state.stats?.coldPvp?.recoverUntil || 0);
-    if (pvpRecovery > timestamp) return { patch: {}, events: [],
-        materialize: { exp: 0, sp: 0, adena: 0, items: [] }, nextResolveAt: pvpRecovery,
-        debug: { activity: 'dead', reason: 'pvp_recovery' } };
+    if (pvpRecovery > timestamp) {
+        return { patch: {}, events: [], materialize: emptyMat(), nextResolveAt: pvpRecovery, debug: { activity: 'dead', reason: 'pvp_recovery' } };
+    }
     const combat = botCombatStats(state, timestamp);
-    const respawnDelayMs = pvpRecovery ? 1000 : 90000;
-    // A PvP death keeps its own timing (recoverUntil runs from that death).
-    const startAt = pvpRecovery ? timestamp : diedAt;
-
-    // The town restart, as hot Revive: 70 % HP (Formulas.respawnHp), MP and
-    // CP as death left them.
+    const out = bgAddon.coldResBgResolveDeathRecovery({
+        botName: String(state.name || ''), currentRegion: strOpt(state.currentRegion), pvpRecoverUntil: pvpRecovery,
+        timestamp, diedAt, maxHp: Number(combat.maxHp), maxMp: Number(combat.maxMp), mp: Number(state.vitals?.mp) || 0
+    });
+    const coldCombat = { ...(state.stats?.coldCombat || {}), ...(out.clearPvp ? { effects: [] } : {}),
+        ...(Number.isFinite(state.stats?.coldCombat?.cp) ? { cpAt: timestamp } : {}), charges: 0, chargeExpiresAt: null, summon: null };
     return {
-        patch: {
-            activity: 'resting',
-            clearDeathExperience: 'restart_to_town',
-            vitals: {
-                hp: Formulas.respawnHp(combat.maxHp),
-                maxHp: combat.maxHp,
-                mp: Math.max(0, Math.min(combat.maxMp, Number(state.vitals?.mp) || 0)),
-                maxMp: combat.maxMp
-            },
-            stats: {
-                ...(state.stats || {}),
-                lastRespawnAt: startAt,
-                ...(pvpRecovery ? { coldPvp: { ...state.stats.coldPvp, recoverUntil: 0, flagUntil: 0 } } : {}),
-                restUntil: startAt + respawnDelayMs,
-                coldCombat: {
-                    ...(state.stats?.coldCombat || {}),
-                    ...(pvpRecovery ? { effects: [] } : {}),
-                    // No CP regained while dead: it regenerates from the respawn.
-                    ...(Number.isFinite(state.stats?.coldCombat?.cp) ? { cpAt: timestamp } : {}),
-                    charges: 0,
-                    chargeExpiresAt: null,
-                    summon: null
-                }
-            }
-        },
-        events: [{
-            type: 'respawn',
-            summary: `${state.name || 'Bot'} recovered after dying near ${state.currentRegion || 'the hunting area'}`,
-            weight: 2,
-            meta: { spotId: state.spotId || null }
-        }],
-        materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-        // The bot's clock stays at the death: the rest step credits the restart's whole wait.
-        doneAt: startAt,
-        nextResolveAt: startAt + respawnDelayMs,
-        debug: { activity: 'respawning', respawnDelayMs }
+        patch: { activity: 'resting', clearDeathExperience: 'restart_to_town',
+            vitals: { hp: out.hp, maxHp: out.maxHp, mp: out.mp, maxMp: out.maxMp },
+            stats: { ...(state.stats || {}), lastRespawnAt: out.startAt,
+                ...(out.clearPvp ? { coldPvp: { ...state.stats.coldPvp, recoverUntil: 0, flagUntil: 0 } } : {}),
+                restUntil: out.nextResolveAt, coldCombat } },
+        events: [{ type: 'respawn', summary: out.eventSummary, weight: 2, meta: { spotId: state.spotId || null } }],
+        materialize: emptyMat(), doneAt: out.doneAt, nextResolveAt: out.nextResolveAt,
+        debug: { activity: 'respawning', respawnDelayMs: out.respawnDelayMs }
     };
 }
 
@@ -407,17 +321,11 @@ function coldSoloHeal(fighter, mobHp, time, at) {
     return skill ? { skill: skill.coldRecord, target: fighter } : null;
 }
 
-// The pet heal a summoner casts now on its living pet below its line: the
-// hot chooser (PetHealRule.choose) on the cold actor; its record, or null.
 function coldPetHeal(profile, summon, vitals, cooldowns, at) {
     if (!summon?.active || Number(summon.expiresAt || Infinity) <= at || !PetHealRule.wantsHeal(summon.hp, summon.maxHp)) return null;
     return PetHealRule.choose(ColdClassPolicy.actorFor(profile, { hp: vitals.hp, mp: vitals.mp, cooldowns, time: at }))?.coldRecord || null;
 }
 
-// Casts a pet heal: the pet's HP in place (a loaded spiritshot boosts it, as
-// the hot cast's), the owner's MP and the reuse; the shot is spent. shooter:
-// { shot, state, shotActions } (a fighter, or the resolve's gap between
-// fights), null without shots. Returns its action time.
 function castColdPetHeal(profile, summon, vitals, cooldowns, skill, at, shooter = null) {
     const shot = shooter ? loadColdShot(shooter, skill) : null;
     summon.hp = Math.min(Number(summon.maxHp), Number(summon.hp) + PetHealRule.amount(skill, shot));
@@ -427,17 +335,8 @@ function castColdPetHeal(profile, summon, vitals, cooldowns, skill, at, shooter 
     return actionDelayMs(profile, skill, shot?.spiritshot === true);
 }
 
-// The heals a bot casts between fights instead of sitting: its pet's
-// (PetHealRule), then its own where they beat sitting (solo only,
-// SoloSelfHeal.betweenFights): vitals and cooldowns change in place.
-// options.shooter: the shots (castColdPetHeal); options.solo false: the pet
-// only; options.wait (at a rest): one of its own heals on its reuse is waited
-// for, on its feet, and ends the pass. Returns { casts, petCasts, ms }: casts its own heals, ms
-// with the waits. Each pass casts at most the HP it misses.
 function coldHealBetweenFights(profile, vitals, cooldowns, at, summon = null, options = {}) {
     let casts = 0, petCasts = 0, ms = 0;
-    // The pet first, with the heals ready now: one on its reuse waits for
-    // the fight, as the hot bot walks on.
     for (let guard = 0; guard < 20; guard++) {
         const skill = coldPetHeal(profile, summon, vitals, cooldowns, at + ms);
         if (!skill) break;
@@ -456,25 +355,13 @@ function coldHealBetweenFights(profile, vitals, cooldowns, at, summon = null, op
         cooldowns[skill.fetchSelfId()] = at + ms + Math.max(0, Number(skill.fetchReuseTime?.()) || 0);
         ms += actionDelayMs(profile, skill.coldRecord);
         casts += 1;
-        // A heal waited for ends the pass, as the hot bot casts it once back
-        // and its rest door reads HP and MP again.
         if (pick.waitMs > 0) return { casts, petCasts, ms };
     }
 }
 
-// The healing potions a solo bot drinks between fights to save rest
-// (RestPotion): at the gap one, once the last has run out; sitting down
-// (options.resting) then one more each time the last runs out, as RestingState
-// does, the rest's regeneration counted for each next choice. vitals take a
-// bottle's heal at once, as a won fight's tail (settleColdTails). bag: the
-// round's inventory; options.shared: the state's own, copied before a debit.
-// stats: the bot's; a first round without its coldCombat drinks nothing.
-// Returns { bag, drunk (by selfId) or null, count, ms, until }: ms the rest the
-// bottles run for at least, until the last one's end.
 function coldRestPotions(profile, vitals, stats, bag, at, { resting = false, pet = null, shared = null, use = undefined } = {}) {
     const outcome = { bag, drunk: null, count: 0, ms: 0, until: 0 };
-    const combat = stats.coldCombat;
-    const waits = Math.max(0, Number(combat?.potionUntil || 0) - at);
+    const combat = stats.coldCombat, waits = Math.max(0, Number(combat?.potionUntil || 0) - at);
     if (!combat || (waits > 0 && !resting)) return outcome;
     const cooldowns = combat.cooldowns || {};
     const seated = ColdClassPolicy.actorFor(profile, { hp: vitals.hp, mp: vitals.mp, cooldowns, time: at });
@@ -488,9 +375,7 @@ function coldRestPotions(profile, vitals, stats, bag, at, { resting = false, pet
         HealingPotionStock.debitColdPotion(outcome.bag, potion);
         vitals.hp = Math.min(vitals.maxHp, vitals.hp + potion.heal);
         (outcome.drunk ||= {})[potion.selfId] = Number(outcome.drunk[potion.selfId] || 0) + 1;
-        outcome.count += 1;
-        outcome.ms = ms + HealingPotionStock.HOT_MS;
-        outcome.until = at + outcome.ms;
+        outcome.count += 1; outcome.ms = ms + HealingPotionStock.HOT_MS; outcome.until = at + outcome.ms;
         if (!resting) return outcome;
     }
 }
@@ -524,10 +409,6 @@ function chooseChargeSkill(profile, mp, cooldowns, time, charges = 0, context = 
     return ColdClassPolicy.select(profile,{hp:profile.maxHp,mp,cooldowns,time,charges,...context,prepare:true});
 }
 
-// The raid's minions its members hold: per member with MP for one, its
-// likeliest sleep, root or stun to land (ColdMobAction.controlLandChance: the
-// land rate by levels and M.Atk, cut by the encounter's trait resists, a raid
-// boss's passive 4045 to a tenth), at most the minions.
 function coldRaidControlCapacity(fighters = [], mob = {}) {
     const minionCount = Math.max(0, Number(mob.raidMinionCount || 0));
     if (!minionCount) return 0;
@@ -595,18 +476,6 @@ function coldRaidEncounterProfile(pending, spot = {}, targetNpcId = 0) {
     };
 }
 
-function activeMusicEffectForSkill(profile, skill, timestamp) {
-    const skillId = Number(skill.selfId) || 0;
-    const semantic = C4SkillRules.resolve(skill);
-    return (profile.effects || []).some((effect) => (
-        effect
-        && effect.type !== 'debuff'
-        && effect.toggle !== true
-        && (!effect.expiresAt || Number(effect.expiresAt) > timestamp)
-        && (Number(effect.id) === skillId || effect.key === semantic.effect)
-    ));
-}
-
 function actorLocation(state = {}) {
     return state.loc || state.location || state;
 }
@@ -616,81 +485,49 @@ function withinSkillRadius(source, target, semantic) {
     if (!radius) return true;
     const sourceLoc = actorLocation(source.state);
     const targetLoc = actorLocation(target.state);
-    const coordinates = ['locX', 'locY'].map((key) => [Number(sourceLoc?.[key]), Number(targetLoc?.[key])]);
-    if (coordinates.some(([from, to]) => !Number.isFinite(from) || !Number.isFinite(to))) return true;
-    const dx = coordinates[0][0] - coordinates[0][1];
-    const dy = coordinates[1][0] - coordinates[1][1];
-    return (dx * dx) + (dy * dy) <= radius * radius;
+    const x1 = Number(sourceLoc?.locX), y1 = Number(sourceLoc?.locY);
+    const x2 = Number(targetLoc?.locX), y2 = Number(targetLoc?.locY);
+    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return true;
+    return (x1 - x2) ** 2 + (y1 - y2) ** 2 <= radius * radius;
 }
 
-// options.solo: the provider sings only for itself, so a song must pay its MP
-// (soloMusicPays). An ordinary hunting party selects its repertoire by role.
+// options.solo: the provider sings only for itself, so a song must pay its MP.
 function chooseMusicAction(provider, targets, timestamp, options = {}) {
     const skills = ColdCombatProfile.partyMusicSkills(provider.profile);
-    const repertoire = options.hunt ? PartyHuntMana.music(skills, targets, options.mob)
-        : skills.sort((a, b) => Number(a.selfId) - Number(b.selfId));
-    return repertoire
-        .map((candidate) => {
-            const semantic = C4SkillRules.resolveCached(candidate);
-            const affected = targets.filter((target) => target.vitals.hp > 0
-                && withinSkillRadius(provider, target, semantic)
-                && !activeMusicEffectForSkill(target.profile, candidate, timestamp));
-            return {
-                skill: candidate,
-                affected,
-                cost: ColdCombatProfile.partyMusicMpCost(provider.profile, candidate, timestamp)
-            };
+    if (!skills.length) return null;
+    const provLoc = actorLocation(provider.state), px = Number(provLoc?.locX), py = Number(provLoc?.locY);
+    const solo = options.solo === true;
+    const providerRestMsPerMp = solo ? BotCombatUtility.restMsPerMp(ColdClassPolicy.actorFor(provider.profile, {
+        hp: provider.vitals.hp, mp: provider.vitals.mp, cooldowns: provider.cooldowns, time: timestamp })) : 0;
+    const picked = bgAddon.coldResBgChooseMusic({
+        providerMp: Number(provider.vitals.mp) || 0, providerLocX: Number.isFinite(px) ? px : undefined,
+        providerLocY: Number.isFinite(py) ? py : undefined, providerCritical: Number(provider.profile.critical) || 0,
+        providerRestMsPerMp, timestamp, solo, hunt: options.hunt === true, mobUndead: options.mob?.undead === true,
+        skills: skills.map((skill) => {
+            const sem = C4SkillRules.resolveCached(skill), st = sem.stats || {};
+            return { selfId: Number(skill.selfId) >>> 0, cost: ColdCombatProfile.partyMusicMpCost(provider.profile, skill, timestamp),
+                durationMs: solo ? ColdCombatProfile.partyMusicEffect(skill, timestamp).durationMs : 0,
+                radius: Math.max(0, Number(sem.radius) || 0), effect: String(sem.effect || ''),
+                pAtkMul: Number(st.pAtkMul ?? 1), pAtkSpdMul: Number(st.pAtkSpdMul ?? 1),
+                pCritRateMul: Number(st.pCritRateMul ?? 1), pCritDamageMul: Number(st.pCritDamageMul ?? 1) };
+        }),
+        targets: targets.map((t) => {
+            const loc = actorLocation(t.state), tx = Number(loc?.locX), ty = Number(loc?.locY);
+            return { hp: Number(t.vitals.hp) || 0, locX: Number.isFinite(tx) ? tx : undefined, locY: Number.isFinite(ty) ? ty : undefined,
+                isCaster: BotRoles.usesCasterWeaponCombat(t.profile), isMage: BotRoles.isRole(t.profile, 'mage'), effects: mapEffects(t.profile.effects) };
         })
-        .find(candidate => candidate.cost <= provider.vitals.mp && candidate.affected.length > 0
-            && (options.solo !== true || soloMusicPays(provider, candidate, timestamp))) || null;
-}
-
-// The share a song adds to the provider's own normal-attack damage rate, from
-// the song's own stats (P.Atk, attack speed, critical rate and damage; a
-// critical hit doubles): a song that only defends, heals or helps casters
-// adds nothing here.
-function soloMusicGain(provider, skill) {
-    const stats = C4SkillRules.resolveCached(skill).stats || {};
-    const mul = (name) => Math.max(0, Number(stats[name] ?? 1));
-    const rate = Math.min(1, Math.max(0, Number(provider.profile.critical) || 0) / 1000);
-    const hit = (critical, damage) => 1 + critical * (2 * damage - 1);
-    return Math.max(0, mul('pAtkMul') * mul('pAtkSpdMul')
-        * hit(Math.min(1, rate * mul('pCritRateMul')), mul('pCritDamageMul')) / hit(rate, 1) - 1);
-}
-
-// BotCombatUtility.manaPrice's rule for a
-// solo song. Its damage gain over its duration must cover the attacks lost
-// sitting for its MP (BotCombatUtility.restMsPerMp, the skills' price: none
-// for a bot that never rests for MP); the attack rate cancels out.
-function soloMusicPays(provider, candidate, timestamp) {
-    const gain = soloMusicGain(provider, candidate.skill);
-    if (!(gain > 0)) return false;
-    const actor = ColdClassPolicy.actorFor(provider.profile, { hp: provider.vitals.hp, mp: provider.vitals.mp,
-        cooldowns: provider.cooldowns, time: timestamp });
-    const restMs = BotCombatUtility.restMsPerMp(actor) * candidate.cost;
-    return gain * ColdCombatProfile.partyMusicEffect(candidate.skill, timestamp).durationMs >= restMs;
+    });
+    return picked ? { skill: skills[picked.skillIdx], affected: picked.affectedIndices.map((i) => targets[i]), cost: picked.cost } : null;
 }
 
 function replaceMusicEffect(effects, nextEffect) {
-    return [
-        ...(effects || []).filter((effect) => Number(effect.id) !== Number(nextEffect.id) && effect.key !== nextEffect.key),
-        nextEffect
-    ];
+    return [...(effects || []).filter((effect) => Number(effect.id) !== Number(nextEffect.id) && effect.key !== nextEffect.key), nextEffect];
 }
 
 function refreshFighterProfile(fighter, effects, timestamp) {
-    const coldCombat = {
-        ...(fighter.state.stats?.coldCombat || {}),
-        classId: fighter.profile.classId,
-        skills: fighter.profile.skills,
-        effects
-    };
-    fighter.state = {
-        ...fighter.state,
-        stats: { ...(fighter.state.stats || {}), coldCombat }
-    };
-    const hp = fighter.vitals.hp;
-    const mp = fighter.vitals.mp;
+    const coldCombat = { ...(fighter.state.stats?.coldCombat || {}), classId: fighter.profile.classId, skills: fighter.profile.skills, effects };
+    fighter.state = { ...fighter.state, stats: { ...(fighter.state.stats || {}), coldCombat } };
+    const { hp, mp } = fighter.vitals;
     fighter.profile = botCombatStats(fighter.state, timestamp);
     fighter.vitals.maxHp = fighter.profile.maxHp;
     fighter.vitals.maxMp = fighter.profile.maxMp;
@@ -700,410 +537,211 @@ function refreshFighterProfile(fighter, effects, timestamp) {
 
 function applyMusicAction(provider, action, timestamp) {
     if (!action?.affected?.length) return 0;
-    const effect = ColdCombatProfile.partyMusicEffect(action.skill, timestamp);
-    const semantic = C4SkillRules.resolveCached(action.skill);
+    const effect = ColdCombatProfile.partyMusicEffect(action.skill, timestamp), semantic = C4SkillRules.resolveCached(action.skill);
     const targets = action.affected.length === 1 && action.affected[0] === provider
-        ? action.affected
-        : [provider, ...action.affected.filter((target) => target !== provider)];
+        ? action.affected : [provider, ...action.affected.filter((target) => target !== provider)];
     targets.filter((target) => target.vitals.hp > 0 && withinSkillRadius(provider, target, semantic))
         .forEach((target) => refreshFighterProfile(target, replaceMusicEffect(target.profile.effects, effect), timestamp));
     return action.cost;
 }
 
-// self: the caster's own buffs too (target self, no cast condition such as
-// Frenzy's HP gate): a solo bot buffs itself; a party casts only its
-// buffs for others.
-function coldBuffSkill(skill, self = false) {
-    if (!skill || skill.passive === true) return false;
-    const semantic = C4SkillRules.resolveCached(skill);
-    const skillType = String(semantic.skillType || '');
-    const durationMs = Math.max(0, Number(semantic.durationMs ?? skill?.buffTime) || 0);
-    return semantic.effectType === 'buff'
-        && (['friendly', 'ally', 'party'].includes(semantic.target) || self && semantic.target === 'self' && !semantic.condition)
-        && semantic.isDance !== true
-        && !['hot', 'healHot', 'manaHot'].includes(skillType)
-        && !['kiss_of_eva'].includes(String(semantic.effect || '').toLowerCase())
-        && durationMs >= 60000;
-}
-
-function coldSkillAdapter(record) {
-    const semantic = C4SkillRules.resolveCached(record || {});
+function buildColdFighter(state, timestamp, pending = null, overrides = null) {
+    const fighterState = overrides?.state || mutableCombatState(state);
+    const profile = overrides?.profile || botCombatStats(fighterState, timestamp);
+    const chargeState = coldChargeState(fighterState, timestamp);
+    const baseRole = combatRoleForState(fighterState);
     return {
-        coldRecord: record,
-        fetchSelfId: () => Number(record?.selfId || 0),
-        fetchLevel: () => Number(record?.level || 1),
-        fetchPassive: () => record?.passive === true,
-        fetchConsumedMp: () => Math.max(0, Number(record?.mp || 0)),
-        fetchBuffTime: () => Math.max(0, Number(semantic.durationMs ?? record?.buffTime) || 0),
-        fetchSemantic: () => semantic,
-        fetchSkillType: () => semantic.skillType,
-        fetchTargetKind: () => semantic.target
+        state: fighterState, profile,
+        role: Expedition.helper(Expedition.memberMarker(fighterState), fighterState) && baseRole === 'tank' ? 'damage' : baseRole,
+        vitals: { hp: clamp(Number(state.vitals?.hp ?? profile.maxHp), 0, profile.maxHp), maxHp: profile.maxHp,
+            mp: clamp(Number(state.vitals?.mp ?? profile.maxMp), 0, profile.maxMp), maxMp: profile.maxMp },
+        cooldowns: { ...(state.stats?.coldCombat?.cooldowns || {}) }, readyAt: Number(pending?.readyAt?.[state.characterId] || 0),
+        hate: Number(pending?.hate?.[state.characterId] || 0), petHate: Number(pending?.petHate?.[state.characterId] || 0),
+        soulCrystalMark: pending?.soulCrystalMarks?.[state.characterId] || null, actions: 0,
+        shot: overrides && Object.hasOwn(overrides, 'shot') ? overrides.shot : coldShotSupply(fighterState, timestamp),
+        shotActions: 0, skillUses: 0, heals: 0, musicUses: 0, charges: chargeState.charges, chargeExpiresAt: chargeState.chargeExpiresAt,
+        summonUses: 0, summonActions: 0, summonReadyAt: Number.POSITIVE_INFINITY, potionsUsed: 0, potionHot: null, now: timestamp, ...overrides
     };
 }
 
-function coldBuffActor(fighter) {
-    const weaponKind = String(fighter.profile?.equipment?.weaponKind || '');
-    const weapon = weaponKind ? {
-        fetchKind: () => weaponKind,
-        fetchName: () => '',
-        fetchPAtk: () => Number(fighter.profile?.equipment?.pAtk || 0),
-        fetchMAtk: () => Number(fighter.profile?.equipment?.mAtk || 0)
-    } : null;
-    return {
-        fighter,
-        inventory: fighter.state.inventory,
-        classId: fighter.profile.classId,
-        level: fighter.profile.level,
-        fetchId: () => Number(fighter.state.characterId || 0),
-        fetchClassId: () => Number(fighter.profile.classId || 0),
-        fetchLevel: () => Number(fighter.profile.level || 1),
-        fetchHp: () => Number(fighter.vitals.hp || 0),
-        fetchMaxHp: () => Number(fighter.vitals.maxHp || 1),
-        isDead: () => Number(fighter.vitals.hp || 0) <= 0,
-        backpack: {
-            fetchItems: () => [],
-            fetchEquippedWeapon: () => weapon,
-            fetchTotalWeaponKind: () => weaponKind
-        }
-    };
+function buffActorIn(state, profile, vitals, effects) {
+    const weaponKind = String(profile.equipment?.weaponKind || '');
+    const weapon = weaponKind ? { fetchKind: () => weaponKind, fetchName: () => '',
+        fetchPAtk: () => Number(profile.equipment?.pAtk || 0), fetchMAtk: () => Number(profile.equipment?.mAtk || 0) } : null;
+    const actor = { inventory: state.inventory, classId: profile.classId, level: profile.level,
+        fetchId: () => Number(state.characterId || 0), fetchClassId: () => Number(profile.classId || 0),
+        fetchLevel: () => Number(profile.level || 1), fetchHp: () => Number(vitals.hp || 0),
+        fetchMaxHp: () => Number(vitals.maxHp || 1), isDead: () => Number(vitals.hp || 0) <= 0,
+        backpack: { fetchItems: () => [], fetchEquippedWeapon: () => weapon, fetchTotalWeaponKind: () => weaponKind } };
+    const isCaster = BotRoles.usesCasterWeaponCombat(actor)
+        || ([49, 50, 51, 52].includes(BotRoles.roleClassId(actor)) && Boolean(weaponKind) && !BotRoles.hasMeleeWeapon(actor));
+    return { id: actor.fetchId(), dead: actor.isDead(), clanId: Number(state.clanId || state.stats?.clanId || 0),
+        weaponMask: (Number(profile.weaponMask) || 0) >>> 0, classId: Number(profile.classId || 0),
+        role: String(BotRoles.inferRole(actor) || ''), isPartyCasterSupport: BotRoles.isPartyCasterSupport(actor),
+        isCaster, hasShield: ColdCombatProfile.hasEquippedShield(actor), weaponKind, effects: mapEffects(effects) };
 }
 
-function coldBuffEffect(skill, timestamp) {
-    const record = skill.coldRecord || {};
-    const semantic = skill.fetchSemantic();
-    const skillId = Number(skill.fetchSelfId() || 0);
-    const durationMs = Math.max(60000, Number(semantic.durationMs ?? record.buffTime) || 1200000);
-    const key = PartyBuffLoadout.normalize(semantic.effect || `skill_${skillId}`);
-    return {
-        key,
-        id: skillId,
-        name: semantic.effect || `Skill ${skillId}`,
-        level: Number(skill.fetchLevel() || 1),
-        type: 'buff',
-        durationMs,
-        expiresAt: timestamp + durationMs,
-        stackFamily: semantic.stackFamily || null,
-        stackOrder: semantic.stackOrder ?? null,
-        stats: { ...(semantic.stats || {}) }
-    };
+function isColdBuffSkill(sk, sem = C4SkillRules.resolveCached(sk || {}), self = false) {
+    if (!sk || sk.passive === true || sem.effectType !== 'buff' || sem.isDance === true) return false;
+    if (!(['friendly', 'ally', 'party'].includes(sem.target) || (self && sem.target === 'self' && !sem.condition))) return false;
+    if (['hot', 'healHot', 'manaHot'].includes(String(sem.skillType || ''))) return false;
+    if (String(sem.effect || '').toLowerCase() === 'kiss_of_eva') return false;
+    return Math.max(0, Number(sem.durationMs ?? sk.buffTime) || 0) >= 60000;
 }
 
-// Lands a cast buff or heal over time on a cold effect list by the store's
-// stack rule: a stronger member of the stack type in force at the landing time
-// `at` keeps the slot, an equal or weaker one is replaced (cold lists keep
-// expired rows, which hold nothing).
+function buffSkillIn(providerIdx, skillIdx, record, cooldownUntil = 0, sem = C4SkillRules.resolveCached(record || {})) {
+    return { providerIdx, skillIdx, selfId: Number(record?.selfId || 0) >>> 0, level: Number(record?.level || 1),
+        mp: Math.max(0, Number(record?.mp || 0)), buffTime: Number(record?.buffTime || 0),
+        durationMs: sem.durationMs == null ? undefined : Number(sem.durationMs),
+        effect: String(sem.effect || ''), stackFamily: sem.stackFamily == null ? undefined : String(sem.stackFamily),
+        stackOrder: sem.stackOrder == null ? undefined : Number(sem.stackOrder), target: String(sem.target || ''),
+        isDance: sem.isDance === true, skillType: String(sem.skillType || ''), hasCondition: Boolean(sem.condition),
+        weaponsAllowed: (Number(sem.requires?.weaponsAllowed) || 0) >>> 0, passive: record?.passive === true,
+        effectType: String(sem.effectType || ''), cooldownUntil };
+}
+
+function coldBuffEffect(record, timestamp) {
+    const semantic = C4SkillRules.resolveCached(record || {}), skillId = Number(record?.selfId || 0);
+    const durationMs = Math.max(60000, Number(semantic.durationMs ?? record?.buffTime) || 1200000);
+    const key = String(semantic.effect || `skill_${skillId}`).replace(/([a-z0-9])([A-Z])/g, '$1_$2').trim().toLowerCase().replace(/\s+/g, '_');
+    return { key, id: skillId, name: semantic.effect || `Skill ${skillId}`, level: Number(record?.level || 1), type: 'buff',
+        durationMs, expiresAt: timestamp + durationMs, stackFamily: semantic.stackFamily || null,
+        stackOrder: semantic.stackOrder ?? null, stats: { ...(semantic.stats || {}) } };
+}
+
 function replaceColdBuff(effects, nextEffect, at) {
-    const displaced = EffectStore.displacedBy((effects || []).filter((effect) => !effect?.expiresAt
-        || Number(effect.expiresAt) > at), nextEffect);
-    if (!displaced) return effects;
-    return [...(effects || []).filter((effect) => !displaced.includes(effect) && effect?.key !== nextEffect.key), nextEffect];
+    const list = (effects || []).filter(Boolean);
+    const out = bgAddon.coldResBgReplaceColdBuff(list.map((e) => mapEffectSnap(e, true)), mapEffectSnap(nextEffect, true), at);
+    return out.accepted ? [...out.keptIndices.map((i) => list[i]), nextEffect] : effects;
 }
 
 function raidPreparationFighters(members, timestamp) {
     return members.map((state) => {
-        const fighterState = mutableCombatState(state);
-        const profile = botCombatStats(fighterState, timestamp);
-        const active = (profile.effects || []).filter((effect) => !effect?.expiresAt || Number(effect.expiresAt) > timestamp);
-        const chargeState = coldChargeState(fighterState, timestamp);
-        const fighter = {
-            state: fighterState,
-            profile,
-            role: Expedition.helper(Expedition.memberMarker(fighterState), fighterState)
-                && combatRoleForState(fighterState) === 'tank' ? 'damage' : combatRoleForState(fighterState),
-            vitals: {
-                hp: Math.min(profile.maxHp, Math.max(0, Number(state.vitals?.hp ?? profile.maxHp))),
-                maxHp: profile.maxHp,
-                mp: Math.min(profile.maxMp, Math.max(0, Number(state.vitals?.mp ?? profile.maxMp))),
-                maxMp: profile.maxMp
-            },
-            cooldowns: { ...(state.stats?.coldCombat?.cooldowns || {}) },
-            readyAt: 0,
-            charges: chargeState.charges,
-            chargeExpiresAt: chargeState.chargeExpiresAt,
-            summonUses: 0,
-            summonActions: 0,
-            summonReadyAt: Number.POSITIVE_INFINITY,
-            potionsUsed: 0,
-            potionHot: null,
-            now: timestamp
-        };
-        refreshFighterProfile(fighter, active, timestamp);
+        const fighter = buildColdFighter(state, timestamp, null, { shot: null });
+        refreshFighterProfile(fighter, (fighter.profile.effects || []).filter((e) => !e?.expiresAt || Number(e.expiresAt) > timestamp), timestamp);
         return fighter;
     });
 }
 
-// The buffs a cold buff actor (coldBuffActor) may cast: its cold buff skills
-// (coldBuffSkill; self: its own self buffs too) that its weapon takes, as
-// adapters. The plan (coldBuffPlan) and the solo check before it
-// (castSoloBuffs) read this one list.
-function buffSkills(actor, self) {
-    const weaponMask = Number(actor.fighter.profile.weaponMask) || 0;
-    return (actor.fighter.profile.skills || [])
-        .filter((skill) => coldBuffSkill(skill, self))
-        .filter((skill) => {
-            const required = Number(C4SkillRules.resolveCached(skill).requires?.weaponsAllowed) || 0;
-            return !required || (required & weaponMask) !== 0;
-        })
-        .map(coldSkillAdapter);
-}
-
 function coldBuffPlan(fighters, timestamp, { self = false } = {}) {
-    const actors = fighters.map(coldBuffActor);
-    const skillCache = new Map();
-    const skills = (actor) => {
-        if (!skillCache.has(actor)) skillCache.set(actor, buffSkills(actor, self));
-        return skillCache.get(actor);
-    };
-    const chosen = PartyBuffLoadout.build(
-        actors.map((actor) => ({ actor })),
-        actors,
-        {},
-        {
-            skills,
-            recipients: (_members, provider, skill) => {
-                const target = skill.fetchSemantic().target;
-                if (target === 'self') return [provider];
-                if (target === 'party') return actors;
-                if (target !== 'ally') return [];
-                // Forecast the same clan coverage as admission. A stronger
-                // Paagrio cannot replace a weaker chant on foreign members.
-                const source = provider.fighter.state;
-                const clanId = Number(source.clanId || source.stats?.clanId || 0);
-                return actors.filter(actor => actor === provider || clanId > 0
-                    && clanId === Number(actor.fighter.state.clanId || actor.fighter.state.stats?.clanId || 0));
-            },
-            isAura: (skill) => ['party', 'ally', 'self'].includes(skill.fetchSemantic().target),
-            effects: (actor) => (actor.fighter.profile.effects || [])
-                .filter((effect) => !effect?.expiresAt || Number(effect.expiresAt) > timestamp),
-            useful: (actor, skill, _provider, context) => PartyBuffLoadout.useful(actor, skill, context)
+    const records = [], skills = [];
+    for (let pIdx = 0; pIdx < fighters.length; pIdx++) {
+        if (Number(fighters[pIdx].vitals.hp) <= 0) continue;
+        for (const sk of fighters[pIdx].profile.skills || []) {
+            if (!sk || sk.passive === true) continue;
+            const sem = C4SkillRules.resolveCached(sk);
+            if (isColdBuffSkill(sk, sem, self)) {
+                skills.push(buffSkillIn(pIdx, records.length, sk, 0, sem));
+                records.push(sk);
+            }
         }
-    ).chosen;
-    return chosen.filter((action) => action.beneficiaries.some((actor) => !buffHeld(actor.fighter.profile.effects, action.skill, timestamp)));
+    }
+    if (!skills.length) return [];
+    const actorsIn = fighters.map((f) => buffActorIn(f.state, f.profile, f.vitals, f.profile.effects));
+    return bgAddon.coldResBgPlanBuffs(actorsIn, skills, timestamp, self === true).map((act) => ({
+        provider: { fighter: fighters[act.providerIdx] }, skill: records[act.skillIdx],
+        recipients: act.recipientIndices.map((idx) => ({ fighter: fighters[idx] }))
+    }));
 }
 
-// Does effects hold the buff of skill (an adapter) at its strength or above,
-// with more than its recast share left? A buff of the skill's stack type holds
-// it at an equal order with its recast share left, and at a higher order always
-// (the landing refuses a weaker one).
-function buffHeld(effects, skill, timestamp) {
-    const semantic = skill.fetchSemantic();
-    const family = PartyBuffLoadout.family(PartyBuffLoadout.normalize(semantic.effect), semantic.stackFamily);
-    const level = Number(skill.fetchLevel() || 1);
-    const order = Number(semantic.stackOrder ?? level);
-    const durationMs = Math.max(60000, Number(semantic.durationMs ?? skill.fetchBuffTime()) || 1200000);
-    const threshold = Math.min(BUFF_RECAST_MAX_MS, Math.floor(durationMs * BUFF_RECAST_SHARE));
-    const longLeft = (effect) => !effect?.expiresAt || Number(effect.expiresAt) - timestamp > threshold;
-    return (effects || []).some((effect) => (
-        semantic.stackFamily && effect?.stackFamily === semantic.stackFamily
-            ? Number(effect.stackOrder ?? effect.level ?? 0) > order
-                || (Number(effect.stackOrder ?? effect.level ?? 0) >= order && longLeft(effect))
-            : (Number(effect?.id || 0) === Number(skill.fetchSelfId())
-                || PartyBuffLoadout.family(effect?.key, effect?.stackFamily) === family)
-                && Number(effect?.level || 0) >= level && longLeft(effect)
-    ));
-}
-
-// Whether a buff (an adapter) can be cast now: its MP, and its reuse when
-// cooldowns are the caster's (a party pass casts its plan whole: none).
-function buffCastable(skill, mp, cooldowns, at) {
-    return Number(skill.fetchConsumedMp() || 0) <= mp && !(Number(cooldowns[skill.fetchSelfId()] || 0) > at);
-}
-// Whether a solo bot's own buff is due: castable now and not held with more
-// than its recast share left (buffHeld). castSoloBuffs asks it before the
-// fighter is built; the plan's pass (coldBuffPlan, castPartyBuffs) asks the
-// same two halves.
-function buffDue(skill, effects, mp, cooldowns, at) {
-    return buffCastable(skill, mp, cooldowns, at) && !buffHeld(effects, skill, at);
-}
-
-// One cast pass of the planned party buffs: the raid preparation and an
-// ordinary cold party hunt both call it. Returns the casts and their duration.
 function castPartyBuffs(fighters, timestamp, options = {}) {
-    let buffCasts = 0;
-    let durationMs = 0;
+    let buffCasts = 0, durationMs = 0;
     for (const action of coldBuffPlan(fighters, timestamp, options)) {
-        const provider = action.provider.fighter;
-        const cost = Math.max(0, Number(action.skill.fetchConsumedMp() || 0));
-        // Alone, a buff still on its reuse waits (War Cry: 60 s on, 180 s
-        // reuse). A party pass casts its plan whole (its single-target buffs
-        // go to each member in one pass).
-        if (!buffCastable(action.skill, provider.vitals.mp, options.self ? provider.cooldowns : {}, timestamp + durationMs)) continue;
-        const effect = coldBuffEffect(action.skill, timestamp + durationMs);
-        action.recipients.forEach((actor) => {
-            const target = actor.fighter;
-            refreshFighterProfile(target, replaceColdBuff(target.profile.effects, effect, timestamp + durationMs), timestamp + durationMs);
-        });
+        const provider = action.provider.fighter, record = action.skill, cost = Math.max(0, Number(record?.mp || 0));
+        if (cost > provider.vitals.mp || (options.self && Number(provider.cooldowns[record.selfId] || 0) > timestamp + durationMs)) continue;
+        const at = timestamp + durationMs, effect = coldBuffEffect(record, at);
+        action.recipients.forEach((actor) => refreshFighterProfile(actor.fighter, replaceColdBuff(actor.fighter.profile.effects, effect, at), at));
         provider.vitals.mp = Math.max(0, provider.vitals.mp - cost);
-        provider.cooldowns[action.skill.fetchSelfId()] = timestamp + durationMs
-            + Math.max(0, Number(action.skill.coldRecord?.reuse || 0));
-        durationMs += actionDelayMs(provider.profile, action.skill.coldRecord);
+        provider.cooldowns[record.selfId] = at + Math.max(0, Number(record?.reuse || 0));
+        durationMs += actionDelayMs(provider.profile, record);
         buffCasts += 1;
     }
     return { buffCasts, durationMs };
 }
 
-// An ordinary cold party hunt: the party casts its buffs between fights
-// when the earliest one is about to expire. Cast time is not charged to the
-// hunt, it fits inside the gap between two party resolves.
-// The plan's skills are the profile's, ColdCombatProfile.skillsFor without the
-// build: a party where no member has a cold party buff casts nothing, and the
-// fighters are built only when one has.
 function castHuntPartyBuffs(members, timestamp) {
-    const buffer = members.some((state) => ColdCombatProfile.skillsFor(state)
-        .some((skill) => skill && skill.passive !== true && coldBuffSkill(skill)));
+    const buffer = members.some((state) => ColdCombatProfile.skillsFor(state).some((sk) => isColdBuffSkill(sk)));
     if (!buffer) return { buffCasts: 0, members };
-    const fighters = raidPreparationFighters(members, timestamp);
-    const { buffCasts } = castPartyBuffs(fighters, timestamp);
+    const fighters = raidPreparationFighters(members, timestamp), { buffCasts } = castPartyBuffs(fighters, timestamp);
     if (buffCasts === 0) return { buffCasts, members };
-    return {
-        buffCasts,
-        members: fighters.map((fighter) => ({
-            ...fighter.state,
-            vitals: { ...fighter.vitals },
-            stats: {
-                ...(fighter.state.stats || {}),
-                coldCombat: { ...(fighter.state.stats?.coldCombat || {}), cooldowns: fighter.cooldowns }
-            }
-        }))
-    };
+    return { buffCasts, members: fighters.map((f) => ({ ...f.state, vitals: { ...f.vitals },
+        stats: { ...(f.state.stats || {}), coldCombat: { ...(f.state.stats?.coldCombat || {}), cooldowns: f.cooldowns } } })) };
 }
 
-// A solo bot's own buffs before a fight:
-// the party plan (coldBuffPlan) on the bot alone, its own
-// buffs included, paying the MP and the cast time. The fighter is built only
-// when one of the plan's buffs (buffSkills, useful to the bot by the plan's
-// PartyBuffLoadout.useful) is missing or about to expire, castable now; the
-// check reads `profile` (the round's: its skills and weapon), without the
-// build. Null when none is due; buffCasts 0 when the plan casts none of them.
 function castSoloBuffs(state, timestamp, profile) {
     const effects = state.stats?.coldCombat?.effects, cooldowns = state.stats?.coldCombat?.cooldowns || {};
-    const mp = Number(state.vitals?.mp) || 0;
-    const actor = coldBuffActor({ profile, state, vitals: { hp: 1, maxHp: 1 } });
-    const due = buffSkills(actor, true).some((skill) => buffDue(skill, effects, mp, cooldowns, timestamp)
-        && PartyBuffLoadout.useful(actor, skill, {}));
-    if (!due) return null;
+    const skills = [];
+    for (const sk of profile.skills || []) {
+        if (!sk || sk.passive === true) continue;
+        const sem = C4SkillRules.resolveCached(sk);
+        if (isColdBuffSkill(sk, sem, true)) skills.push(buffSkillIn(0, skills.length, sk, Number(cooldowns[sk.selfId] || 0), sem));
+    }
+    if (!skills.length || !bgAddon.coldResBgBuffDueAny(buffActorIn(state, profile, { hp: 1, maxHp: 1 }, effects),
+        skills, Number(state.vitals?.mp) || 0, timestamp)) return null;
     const fighters = raidPreparationFighters([state], timestamp);
-    const { buffCasts, durationMs } = castPartyBuffs(fighters, timestamp, { self: true });
-    return { buffCasts, durationMs, fighter: fighters[0] };
+    return { ...castPartyBuffs(fighters, timestamp, { self: true }), fighter: fighters[0] };
 }
 
-// The solo round's patch after castSoloBuffs: the MP spent, the buffs and
-// reuses on its saved fight snapshot (seeded as a fight seeds it).
 function applySoloBuffs(patch, { buffCasts, fighter }, timestamp) {
     if (!(buffCasts > 0)) return;
     patch.vitals.mp = fighter.vitals.mp;
-    patch.stats.coldCombat = {
-        ...(patch.stats.coldCombat || ColdCombatProfile.seedSnapshot(fighter.state, timestamp)),
-        effects: fighter.profile.effects || [],
-        cooldowns: fighter.cooldowns
-    };
+    patch.stats.coldCombat = { ...(patch.stats.coldCombat || ColdCombatProfile.seedSnapshot(fighter.state, timestamp)),
+        effects: fighter.profile.effects || [], cooldowns: fighter.cooldowns };
 }
 
 function prepareRaidParty(members, timestamp = Date.now()) {
     const marker = Expedition.memberMarker(members[0]);
-    if (marker?.coreMemberIds && members.some(member => Expedition.helper(marker, member))
-        && members.some(member => !Expedition.helper(marker, member))) {
+    if (marker?.coreMemberIds && members.some(m => Expedition.helper(marker, m)) && members.some(m => !Expedition.helper(marker, m))) {
         const parts = Expedition.groups(marker).map(ids => prepareRaidParty(members.filter(m => ids.includes(m.characterId)), timestamp));
         const nextResolveAt = Math.max(...parts.map(p => p.nextResolveAt));
         return { ready: parts.every(p => p.ready), needsRest: parts.some(p => p.needsRest),
             restUntil: parts.some(p => p.restUntil) ? nextResolveAt : null, nextResolveAt,
             memberResults: parts.flatMap(p => p.memberResults), ...Object.fromEntries(
-                ['casts','buffCasts','musicCasts','summonCasts','chargeCasts','remainingBuffs','remainingMusic','durationMs']
-                    .map(key => [key, parts.reduce((sum, p) => sum + Number(p[key] || 0), 0)])) };
+                ['casts', 'buffCasts', 'musicCasts', 'summonCasts', 'chargeCasts', 'remainingBuffs', 'remainingMusic', 'durationMs']
+                    .map(key => [key, sumProp(parts, key)])) };
     }
     const fighters = raidPreparationFighters(members, timestamp);
-    const buffPass = castPartyBuffs(fighters, timestamp);
-    const buffCasts = buffPass.buffCasts;
-    let musicCasts = 0;
-    let summonCasts = 0;
-    let chargeCasts = 0;
-    let durationMs = buffPass.durationMs;
-
+    const { buffCasts, durationMs: initDur } = castPartyBuffs(fighters, timestamp);
+    let musicCasts = 0, summonCasts = 0, chargeCasts = 0, durationMs = initDur;
     for (const fighter of fighters) {
-        let action = chooseMusicAction(fighter, fighters, timestamp + durationMs);
-        while (action && fighter.vitals.mp >= action.cost && musicCasts < 32) {
+        for (let action = chooseMusicAction(fighter, fighters, timestamp + durationMs);
+            action && fighter.vitals.mp >= action.cost && musicCasts < 32;
+            action = chooseMusicAction(fighter, fighters, timestamp + durationMs)) {
             applyMusicAction(fighter, action, timestamp + durationMs);
             fighter.vitals.mp = Math.max(0, fighter.vitals.mp - action.cost);
             fighter.cooldowns[action.skill.selfId] = timestamp + durationMs + Math.max(0, Number(action.skill.reuse || 0));
             durationMs += actionDelayMs(fighter.profile, action.skill);
             musicCasts += 1;
-            action = chooseMusicAction(fighter, fighters, timestamp + durationMs);
         }
         const beforeSummon = Number(fighter.summonUses || 0);
         ensureColdSummon(fighter, timestamp + durationMs, fighter.cooldowns);
-        if (Number(fighter.summonUses || 0) > beforeSummon) {
-            summonCasts += 1;
-            durationMs = Math.max(durationMs, Number(fighter.readyAt || 0));
-        }
+        if (Number(fighter.summonUses || 0) > beforeSummon) { summonCasts += 1; durationMs = Math.max(durationMs, Number(fighter.readyAt || 0)); }
         for (let attempts = 0; attempts < 8; attempts += 1) {
             const charge = chooseChargeSkill(fighter.profile, fighter.vitals.mp, fighter.cooldowns,
                 timestamp + durationMs, fighter.charges, { party: true, summon: fighter.summon });
             if (!charge || Number(charge.mp || 0) > fighter.vitals.mp) break;
-            const semantic = C4SkillRules.resolve(charge);
-            addCharges(fighter, 1, semantic.maxCharges, timestamp + durationMs);
+            addCharges(fighter, 1, C4SkillRules.resolve(charge).maxCharges, timestamp + durationMs);
             fighter.vitals.mp = Math.max(0, fighter.vitals.mp - Number(charge.mp || 0));
             fighter.cooldowns[charge.selfId] = timestamp + durationMs + Math.max(0, Number(charge.reuse || 0));
             durationMs += actionDelayMs(fighter.profile, charge);
             chargeCasts += 1;
         }
     }
-
-    const remainingBuffs = coldBuffPlan(fighters, timestamp + durationMs).length;
-    const remainingMusic = fighters.reduce((count, fighter) => (
-        count + (chooseMusicAction(fighter, fighters, timestamp + durationMs) ? 1 : 0)
-    ), 0);
+    const checkAt = timestamp + durationMs, remainingBuffs = coldBuffPlan(fighters, checkAt).length;
+    const remainingMusic = fighters.reduce((n, f) => n + (chooseMusicAction(f, fighters, checkAt) ? 1 : 0), 0);
     const ready = remainingBuffs === 0 && remainingMusic === 0;
-    const restUntil = ready ? null : timestamp + Math.max(...fighters.map((fighter) => (
-        estimateRestMs(fighter.state, fighter.vitals, { party: true, requireMana: true })
-    )));
-    const casts = buffCasts + musicCasts + summonCasts + chargeCasts;
-    // ARCH-NOTE: Native checkpoints require integer milliseconds. Keep the exact
-    // cast duration; ceil only the persisted deadline so preparation never ends early.
-    const nextResolveAt = restUntil || Math.ceil(timestamp + Math.max(3000, durationMs));
-    const memberResults = fighters.map((fighter) => ({
-        state: fighter.state,
-        result: {
-            patch: {
-                activity: ready ? 'grouped' : 'resting',
-                ...(fighter.summonUses > 0 ? { inventory: fighter.state.inventory } : {}),
-                vitals: { ...fighter.vitals },
-                stats: {
-                    ...(fighter.state.stats || {}),
-                    restUntil,
-                    coldCombat: {
-                        ...(fighter.state.stats?.coldCombat || {}),
-                        classId: fighter.profile.classId,
-                        skills: fighter.profile.skills,
-                        effects: fighter.profile.effects || [],
-                        cooldowns: fighter.cooldowns,
-                        charges: fighter.charges || 0,
-                        chargeExpiresAt: fighter.chargeExpiresAt || null,
-                        summon: fighter.summon || null
-                    }
-                }
-            },
-            events: [],
-            memoryEvents: [],
-            materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-            nextResolveAt,
-            debug: { reason: ready ? 'raid_prepared' : 'raid_preparing', buffCasts, musicCasts, summonCasts, chargeCasts }
-        }
-    }));
-    return {
-        ready,
-        needsRest: !ready,
-        casts,
-        buffCasts,
-        musicCasts,
-        summonCasts,
-        chargeCasts,
-        remainingBuffs,
-        remainingMusic,
-        durationMs,
-        restUntil,
-        memberResults,
-        nextResolveAt
-    };
+    const restUntil = ready ? null : timestamp + Math.max(...fighters.map((f) => estimateRestMs(f.state, f.vitals, { party: true, requireMana: true })));
+    const casts = buffCasts + musicCasts + summonCasts + chargeCasts, nextResolveAt = restUntil || Math.ceil(timestamp + Math.max(3000, durationMs));
+    const memberResults = fighters.map((f) => ({ state: f.state, result: {
+        patch: { activity: ready ? 'grouped' : 'resting', ...(f.summonUses > 0 ? { inventory: f.state.inventory } : {}),
+            vitals: { ...f.vitals }, stats: { ...(f.state.stats || {}), restUntil, coldCombat: {
+                ...(f.state.stats?.coldCombat || {}), classId: f.profile.classId, skills: f.profile.skills,
+                effects: f.profile.effects || [], cooldowns: f.cooldowns, charges: f.charges || 0,
+                chargeExpiresAt: f.chargeExpiresAt || null, summon: f.summon || null } } },
+        events: [], memoryEvents: [], materialize: emptyMat(), nextResolveAt,
+        debug: { reason: ready ? 'raid_prepared' : 'raid_preparing', buffCasts, musicCasts, summonCasts, chargeCasts } } }));
+    return { ready, needsRest: !ready, casts, buffCasts, musicCasts, summonCasts, chargeCasts,
+        remainingBuffs, remainingMusic, durationMs, restUntil, memberResults, nextResolveAt };
 }
 
 // owned: what of the state its caller already owns (a solo round's carry,
@@ -1461,6 +1099,16 @@ function spendColdShot(fighter) {
 // A killing blow lets a living necromancer among the allies raise a servitor
 // from the corpse.
 const WAITED = Object.freeze({ waited: true });
+function castTurnSkill(fighter, skill, at, counterKey, applyFn, cost = Number(skill.mp || 0)) {
+    const shot = loadColdShot(fighter, skill);
+    applyFn(shot);
+    spendSkill(fighter, skill, at, cost);
+    fighter.skillUses += 1;
+    if (counterKey) fighter[counterKey] = (fighter[counterKey] || 0) + 1;
+    fighter.readyAt += actionDelayMs(fighter.profile, skill, shot?.spiritshot === true);
+    if (shot) spendColdShot(fighter);
+    return null;
+}
 function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, rng, party = false, hunt = false, help = null }) {
     const marker = Expedition.memberMarker(fighter.state);
     if (marker?.coreMemberIds) {
@@ -1483,17 +1131,12 @@ function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, r
     const heal = solo ? coldSoloHeal(fighter, mobHp, time, at)
         : chooseHeal(fighter.profile, allies, fighter.vitals.mp, fighter.cooldowns, at, fighter);
     if (heal) {
-        const shot = loadColdShot(fighter, heal.skill);
-        const hpBefore = fighter.vitals.hp;
-        const events = applyAllyHeal(fighter, allies, heal, shot, at);
-        if (fighter.pace) fighter.pace.healed += Math.max(0, fighter.vitals.hp - hpBefore);
-        if (help) for (const event of events) help.set(`${event.sourceId}:${event.targetId}:${event.type}`, event);
-        spendSkill(fighter, heal.skill, at);
-        fighter.skillUses += 1;
-        fighter.heals += 1;
-        fighter.readyAt += actionDelayMs(fighter.profile, heal.skill, shot?.spiritshot === true);
-        if (shot) spendColdShot(fighter);
-        return null;
+        return castTurnSkill(fighter, heal.skill, at, 'heals', (shot) => {
+            const hpBefore = fighter.vitals.hp;
+            const events = applyAllyHeal(fighter, allies, heal, shot, at);
+            if (fighter.pace) fighter.pace.healed += Math.max(0, fighter.vitals.hp - hpBefore);
+            if (help) for (const event of events) help.set(`${event.sourceId}:${event.targetId}:${event.type}`, event);
+        });
     }
     // A summoner keeps its pet alive, solo or in a party, as the hot one does (PetHealRule).
     const petHeal = coldPetHeal(fighter.profile, fighter.summon, fighter.vitals, fighter.cooldowns, at);
@@ -1506,38 +1149,16 @@ function coldBotTurn(fighter, { allies, mob, mobFight = null, mobHp, at, time, r
     const training = hunt && !solo;
     const recharge = training && PartyHuntMana.recharge(fighter, allies, at, withinSkillRadius);
     if (recharge) {
-        const { target, amount, skill } = recharge;
-        const shot = loadColdShot(fighter, skill);
-        target.vitals.mp += amount;
-        spendSkill(fighter, skill, at);
-        fighter.recharges = (fighter.recharges || 0) + 1;
-        fighter.skillUses++;
-        fighter.readyAt += actionDelayMs(fighter.profile, skill, shot?.spiritshot === true);
-        if (shot) spendColdShot(fighter);
-        return null;
+        return castTurnSkill(fighter, recharge.skill, at, 'recharges', () => { recharge.target.vitals.mp += recharge.amount; });
     }
     const music = chooseMusicAction(fighter, allies, at, { solo, hunt: training, mob });
     if (music) {
-        const shot = loadColdShot(fighter, music.skill);
-        applyMusicAction(fighter, music, at);
-        spendSkill(fighter, music.skill, at, music.cost);
-        fighter.skillUses += 1;
-        fighter.musicUses += 1;
-        fighter.readyAt += actionDelayMs(fighter.profile, music.skill, shot?.spiritshot === true);
-        if (shot) spendColdShot(fighter);
-        return null;
+        return castTurnSkill(fighter, music.skill, at, 'musicUses', () => applyMusicAction(fighter, music, at), music.cost);
     }
     const chargeSkill = chooseChargeSkill(fighter.profile, fighter.vitals.mp, fighter.cooldowns, at, fighter.charges,
         { hp: fighter.vitals.hp, mob, mobHp, party: party && !solo, summon: fighter.summon });
     if (chargeSkill) {
-        const shot = loadColdShot(fighter, chargeSkill);
-        const semantic = C4SkillRules.resolve(chargeSkill);
-        addCharges(fighter, 1, semantic.maxCharges, at);
-        spendSkill(fighter, chargeSkill, at);
-        fighter.skillUses += 1;
-        fighter.readyAt += actionDelayMs(fighter.profile, chargeSkill, shot?.spiritshot === true);
-        if (shot) spendColdShot(fighter);
-        return null;
+        return castTurnSkill(fighter, chargeSkill, at, null, () => addCharges(fighter, 1, C4SkillRules.resolve(chargeSkill).maxCharges, at));
     }
 
     if (ColdSoulCrystal.tryCast(fighter, mob, mobHp, at)) return null;
@@ -1929,39 +1550,18 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
     const vitals = {
         hp: clamp(Number(state.vitals?.hp ?? bot.maxHp), 0, bot.maxHp),
         mp: clamp(Number(state.vitals?.mp ?? bot.maxMp), 0, bot.maxMp),
-        maxHp: bot.maxHp,
-        maxMp: bot.maxMp
+        maxHp: bot.maxHp, maxMp: bot.maxMp
     };
-    const chargeState = coldChargeState(state, timestamp);
-    const soloFighter = {
-        state: fightState,
-        profile: bot,
-        role: BotRoles.combatRoleFor(fightState),
-        vitals,
-        cooldowns: { ...(state.stats?.coldCombat?.cooldowns || {}) },
-        readyAt: Number(pending?.botReadyAt || 0),
-        soulCrystalMark: pending?.soulCrystalMark || null,
-        shot,
-        shotActions: 0,
-        skillUses: 0,
-        heals: 0,
-        musicUses: 0,
-        charges: chargeState.charges,
-        chargeExpiresAt: chargeState.chargeExpiresAt,
-        summonUses: 0,
-        summonActions: 0,
-        summonReadyAt: Number.POSITIVE_INFINITY,
+    const soloFighter = buildColdFighter(state, timestamp, null, {
+        state: fightState, profile: bot, role: BotRoles.combatRoleFor(fightState), vitals,
+        readyAt: Number(pending?.botReadyAt || 0), soulCrystalMark: pending?.soulCrystalMark || null, shot,
         // Its hate and its pet's on the mob (mobHolder); one the mob came at
         // first (an aggressive interruption) has engaged the bot.
         hate: Number(pending?.ownerHate ?? (picked.aggressiveInterruption ? NpcHate.ENGAGE_HATE : 0)),
         petHate: Number(pending?.petHate || 0),
-        potionsUsed: 0,
-        potionHot: null,
         // A monster's damage over time still running from the last slice (ColdMobAction.addDot).
-        dots: (pending?.botDots || []).map((dot) => ({ ...dot })),
-        statSources: round?.statSources || null,
-        now: timestamp
-    };
+        dots: (pending?.botDots || []).map((dot) => ({ ...dot })), statSources: round?.statSources || null
+    });
     const allies = [soloFighter];
     let mobReadyAt = Number(pending?.mobReadyAt || 0);
     let time = 0;
@@ -2100,11 +1700,26 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
     if (round) Object.assign(round, { inventory: fightState.inventory, shot: soloFighter.shot, statSources: soloFighter.statSources });
 
     const died = vitals.hp <= 0;
+    const baseDebug = {
+        actions, durationMs: time, skillUses: soloFighter.skillUses, shotActions: soloFighter.shotActions,
+        heals: soloFighter.heals, musicUses: soloFighter.musicUses, summonUses: soloFighter.summonUses,
+        summonActions: soloFighter.summonActions, petTaken, petHeals: soloFighter.petHeals || 0,
+        summonDeaths: soloFighter.summonDeaths || 0, petWaits: soloFighter.petWaits || 0, potionsUsed: soloFighter.potionsUsed,
+        drunkPotions: soloFighter.drunkPotions || null, mobSelfId: mob.selfId || null,
+        pullMobs, areaPullHits, damageTaken: taken, spellTaken
+    };
+    const baseResult = {
+        won, fled: !!flight && !died, runMs: flight?.runMs || 0, died,
+        maxHp: vitals.maxHp, mp: Math.max(0, vitals.mp), maxMp: vitals.maxMp,
+        cooldowns: soloFighter.cooldowns, potionUntil: soloFighter.potionUntil,
+        charges: died ? 0 : soloFighter.charges, chargeExpiresAt: died ? null : soloFighter.chargeExpiresAt,
+        effects: soloFighter.profile.effects
+    };
     if (!won) {
         return {
-            won: false,
-            fled: !!flight && !died,
-            runMs: flight?.runMs || 0,
+            ...baseResult, hp: Math.max(0, vitals.hp), exp: 0, sp: 0, adena: 0, loot: [], inventory: fightState.inventory,
+            // A slice with no turn of the bot's never loaded its pet: the saved one stays.
+            summon: soloFighter.summon || soloFighter.state.stats?.coldCombat?.summon || null,
             encounter: !died && !flight ? PveEncounter.save(pending, encounterKey, mob, mobHp, timestamp + time, {
                 soulCrystalMark: soloFighter.soulCrystalMark || null,
                 botReadyAt: Math.max(0, soloFighter.readyAt - time), mobReadyAt: Math.max(0, mobReadyAt - time),
@@ -2115,27 +1730,7 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
                 ...(PetTankRule.binds(bot) ? { ownerHate: Math.round(soloFighter.hate), petHate: Math.round(soloFighter.petHate),
                     ...(mobFar > 0 ? { mobFar: Math.round(mobFar) } : {}) } : {})
             }) : null,
-            died,
-            hp: Math.max(0, vitals.hp),
-            maxHp: vitals.maxHp,
-            mp: Math.max(0, vitals.mp),
-            maxMp: vitals.maxMp,
-            exp: 0,
-            sp: 0,
-            adena: 0,
-            loot: [],
-            cooldowns: soloFighter.cooldowns,
-            potionUntil: soloFighter.potionUntil,
-            charges: died ? 0 : soloFighter.charges,
-            chargeExpiresAt: died ? null : soloFighter.chargeExpiresAt,
-            effects: soloFighter.profile.effects,
-            inventory: fightState.inventory,
-            // A slice with no turn of the bot's never loaded its pet: the saved one stays.
-            summon: soloFighter.summon || soloFighter.state.stats?.coldCombat?.summon || null,
-            debug: { actions, durationMs: time, skillUses: soloFighter.skillUses, shotActions: soloFighter.shotActions, heals: soloFighter.heals,
-                musicUses: soloFighter.musicUses, summonUses: soloFighter.summonUses, summonActions: soloFighter.summonActions, petTaken, petHeals: soloFighter.petHeals || 0, summonDeaths: soloFighter.summonDeaths || 0, petWaits: soloFighter.petWaits || 0,
-                potionsUsed: soloFighter.potionsUsed, drunkPotions: soloFighter.drunkPotions || null,
-                mobSelfId: mob.selfId || null, timedOut: !died && !flight, pullMobs, areaPullHits, damageTaken: taken, spellTaken }
+            debug: { ...baseDebug, timedOut: !died && !flight }
         };
     }
 
@@ -2146,51 +1741,23 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
         spot,
         kills: Array.from({ length: pulled }, (_, index) => ({ npcSelfId: mob.selfId,
             overhitContext: index === pulled - 1 ? overhitContext : null })),
-        killerLevel: Number(state.level || bot.level),
-        rng,
+        killerLevel: Number(state.level || bot.level), rng,
         spoiler: BotRoles.isSpoiler(state) ? ColdKillRewards.spoilerFor(state, soloFighter.profile) : null
     });
     const kill = rewards.progression.at(-1);
     const gained = ColdKillRewards.scaledProgression(pulled === 1 ? kill : {
-        exp: rewards.progression.reduce((sum, item) => sum + item.exp, 0),
-        sp: rewards.progression.reduce((sum, item) => sum + item.sp, 0)
-    }, {
-        rates: ProgressionRates.profile(),
-        profile: soloFighter.profile,
-        timestamp
-    });
+        exp: sumProp(rewards.progression, 'exp'), sp: sumProp(rewards.progression, 'sp')
+    }, { rates: ProgressionRates.profile(), profile: soloFighter.profile, timestamp });
 
     return {
-        won: true,
-        fled: !!flight && !died,
-        runMs: flight?.runMs || 0,
-        died,
-        hp: died ? 0 : vitals.hp,
-        maxHp: vitals.maxHp,
-        mp: Math.max(0, vitals.mp),
-        maxMp: vitals.maxMp,
-        exp: gained.exp,
-        sp: gained.sp,
-        adena: rewards.adena,
+        ...baseResult, hp: died ? 0 : vitals.hp, exp: gained.exp, sp: gained.sp, adena: rewards.adena,
         loot: rewards.loot.flatMap(({ drops, spoil }) => [...drops, ...spoil]),
-        cooldowns: soloFighter.cooldowns,
-        potionUntil: soloFighter.potionUntil,
         // The fight's profile, for the heals between fights (resolveSolo); not stored.
-        profile: bot,
-        charges: died ? 0 : soloFighter.charges,
-        chargeExpiresAt: died ? null : soloFighter.chargeExpiresAt,
-        effects: soloFighter.profile.effects,
-        inventory: soloFighter.state.inventory,
-        soulCrystals: soloFighter.soulCrystals || [],
+        profile: bot, inventory: soloFighter.state.inventory, soulCrystals: soloFighter.soulCrystals || [],
         // A fight won before the bot's first turn never loaded its pet: the saved one stays.
         summon: soloFighter.summon === undefined ? soloFighter.state.stats?.coldCombat?.summon ?? null : soloFighter.summon,
-        debug: { actions, durationMs: time, skillUses: soloFighter.skillUses, shotActions: soloFighter.shotActions, heals: soloFighter.heals,
-            musicUses: soloFighter.musicUses, summonUses: soloFighter.summonUses, summonActions: soloFighter.summonActions, petTaken, petHeals: soloFighter.petHeals || 0, summonDeaths: soloFighter.summonDeaths || 0, petWaits: soloFighter.petWaits || 0,
-            potionsUsed: soloFighter.potionsUsed, drunkPotions: soloFighter.drunkPotions || null,
-            mobSelfId: mob.selfId || null, timedOut: false, overhit: kill.overhit, pullMobs, areaPullHits, killsPaid: pulled,
-            // The killing action ends after the kill: its swing or cast (resolveSolo's floor per kill).
-            killMs: Math.max(time, soloFighter.readyAt),
-            damageTaken: taken, spellTaken }
+        // The killing action ends after the kill: its swing or cast (resolveSolo's floor per kill).
+        debug: { ...baseDebug, timedOut: false, overhit: kill.overhit, killsPaid: pulled, killMs: Math.max(time, soloFighter.readyAt) }
     };
 }
 
@@ -2210,14 +1777,13 @@ function chooseHeal(profile, allies, mp, cooldowns, time, caster) {
             && (!semantic.hot || !BotSkillIntent.equivalentIn(running, semantic, candidate.selfId, candidate.level, emergency))
             && (semantic.target !== 'self' || caster?.vitals.hp > 0 && caster.vitals.hp < caster.vitals.maxHp * 0.7);
     }).sort((a, b) => {
-        const score = skill => {
-            const semantic = C4SkillRules.resolveCached(skill);
-            return invoke('GameServer/Bot/AI/PartyHealPolicy').score({
+        const score = sk => {
+            const sem = C4SkillRules.resolveCached(sk);
+            return PartyHealPolicy.score({
                 missingHp: injured.vitals.maxHp - injured.vitals.hp, maxHp: injured.vitals.maxHp,
-                power: semantic.hot?.heal ?? coldDirectHeal(injured, skill, semantic, {}, time),
-                cost: Number(skill.mp || 0), castMs: Number(skill.hitTime || 0),
-                periodic: !!semantic.hot, ticks: semantic.hot?.count,
-                recipients: ['party', 'ally'].includes(semantic.target) ? allies.filter(f => f.vitals.hp > 0 && f.vitals.hp < f.vitals.maxHp * 0.7).length : 1
+                power: sem.hot?.heal ?? coldDirectHeal(injured, sk, sem, {}, time),
+                cost: Number(sk.mp || 0), castMs: Number(sk.hitTime || 0), periodic: !!sem.hot, ticks: sem.hot?.count,
+                recipients: ['party', 'ally'].includes(sem.target) ? allies.filter(f => f.vitals.hp > 0 && f.vitals.hp < f.vitals.maxHp * 0.7).length : 1
             });
         };
         return score(b) - score(a);
@@ -2282,45 +1848,8 @@ function applyPartyHotTicks(fighter, at) {
 function resolvePartyFight({ members, spot, targetNpcId = 0, rng = Math.random, timestamp = Date.now(), encounter = null,
     partyId = '', encounterKey: sharedEncounterKey = null, sharedEncounter = false, partyProfiles = null }) {
     const encounterKey = sharedEncounterKey || PveEncounter.key(members, spot, partyId);
-    const pending = PveEncounter.read(encounter, encounterKey, timestamp, {
-        maxSlices: sharedEncounter ? 1000 : PveEncounter.MAX_SLICES
-    });
-    const fighters = members.map((state) => {
-        const fighterState = mutableCombatState(state);
-        const profile = botCombatStats(fighterState, timestamp);
-        const chargeState = coldChargeState(fighterState, timestamp);
-        return {
-            state: fighterState,
-            profile,
-            role: Expedition.helper(Expedition.memberMarker(fighterState), fighterState)
-                && combatRoleForState(fighterState) === 'tank' ? 'damage' : combatRoleForState(fighterState),
-            vitals: {
-                hp: Math.min(profile.maxHp, Math.max(0, Number(state.vitals?.hp ?? profile.maxHp))),
-                maxHp: profile.maxHp,
-                mp: Math.min(profile.maxMp, Math.max(0, Number(state.vitals?.mp ?? profile.maxMp))),
-                maxMp: profile.maxMp
-            },
-            cooldowns: { ...(state.stats?.coldCombat?.cooldowns || {}) },
-            readyAt: Number(pending?.readyAt?.[state.characterId] || 0),
-            hate: Number(pending?.hate?.[state.characterId] || 0),
-            petHate: Number(pending?.petHate?.[state.characterId] || 0),
-            soulCrystalMark: pending?.soulCrystalMarks?.[state.characterId] || null,
-            actions: 0,
-            shot: coldShotSupply(fighterState, timestamp),
-            shotActions: 0,
-            skillUses: 0,
-            heals: 0,
-            musicUses: 0,
-            charges: chargeState.charges,
-            chargeExpiresAt: chargeState.chargeExpiresAt,
-            summonUses: 0,
-            summonActions: 0,
-            summonReadyAt: Number.POSITIVE_INFINITY,
-            potionsUsed: 0,
-            potionHot: null,
-            now: timestamp
-        };
-    });
+    const pending = PveEncounter.read(encounter, encounterKey, timestamp, { maxSlices: sharedEncounter ? 1000 : PveEncounter.MAX_SLICES });
+    const fighters = members.map((state) => buildColdFighter(state, timestamp, pending));
     const matchupProfiles = pending ? [] : partyProfiles || fighters.filter(f => f.vitals.hp > 0)
         .flatMap(f => TargetMatchup.coldProfiles(f.profile, f.state, timestamp, { shot: f.shot }));
     const persistedRaid = sharedEncounter
@@ -2522,24 +2051,15 @@ function resolvePartyFight({ members, spot, targetNpcId = 0, rng = Math.random, 
         members: fighters,
         help: [...help.values()],
         debug: {
-            actions,
-            actionLimit,
-            actionBound: actions >= actionLimit && time < fightLimitMs && mobHp > 0,
-            durationMs: time,
-            skillUses: fighters.reduce((sum, fighter) => sum + fighter.skillUses, 0),
-            musicUses: fighters.reduce((sum, fighter) => sum + fighter.musicUses, 0),
-            recharges: fighters.reduce((sum, fighter) => sum + (fighter.recharges || 0), 0),
-            summonUses: fighters.reduce((sum, fighter) => sum + Number(fighter.summonUses || 0), 0),
-            summonActions: fighters.reduce((sum, fighter) => sum + Number(fighter.summonActions || 0), 0),
-            potionsUsed: fighters.reduce((sum, fighter) => sum + Number(fighter.potionsUsed || 0), 0),
+            actions, actionLimit, actionBound: actions >= actionLimit && time < fightLimitMs && mobHp > 0, durationMs: time,
+            skillUses: sumProp(fighters, 'skillUses'), musicUses: sumProp(fighters, 'musicUses'),
+            recharges: sumProp(fighters, 'recharges'), summonUses: sumProp(fighters, 'summonUses'),
+            summonActions: sumProp(fighters, 'summonActions'), potionsUsed: sumProp(fighters, 'potionsUsed'),
             mobSelfId: mob.selfId || null,
             // Every mob of the pull is a kill (resolveFight's killsPaid).
             ...(mobHp <= 0 ? { killsPaid: Number(mob.pull || 1) } : {}),
-            remainingHp: Math.max(0, mobHp),
-            raidControlCapacity,
-            raidProfileUpgraded: persistedRaid.upgraded,
-            raidMinionPressure: coldRaidMinionPressure(mob, mobHp, raidControlCapacity),
-            overhitContext
+            remainingHp: Math.max(0, mobHp), raidControlCapacity, raidProfileUpgraded: persistedRaid.upgraded,
+            raidMinionPressure: coldRaidMinionPressure(mob, mobHp, raidControlCapacity), overhitContext
         }
     };
 }
@@ -2765,259 +2285,102 @@ const BackgroundResolver = {
     // spotHunters: the bots on the spot, from the caller's occupancy.
     // lastFight: the bot's next act waits for the engaged fight: the round starts no new one (PveEncounter.holdsTrip).
     resolveSolo({ state, spot, targetNpcId = 0, lastFight = false, elapsedMs = 60000, spotHunters = 1, rng = Math.random, timestamp = Date.now() }) {
-        if (!state) {
-            return {
-                patch: {},
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 60000,
-                debug: { reason: 'missing_state_or_spot' }
-            };
-        }
-
-        if (state.activity === 'traveling' && Karma.closesTowns(state.stats?.karma)
-            && !['hunting', 'grouped'].includes(state.stats?.travel?.arrivalActivity)
-            && state.stats?.travel?.townName !== Karma.TOWN_NAME) {
-            return { patch: { activity: 'hunting', stats: { ...state.stats, travel: null } },
-                events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 1000, debug: { reason: 'karma_blocks_town' } };
-        }
-        if (state.activity === 'traveling') {
+        if (!state) return soloEarly({}, timestamp + 60000, { reason: 'missing_state_or_spot' });
+        const traveling = state.activity === 'traveling';
+        const karmaBlocks = traveling && Karma.closesTowns(state.stats?.karma)
+            && !['hunting', 'grouped'].includes(state.stats?.travel?.arrivalActivity) && state.stats?.travel?.townName !== Karma.TOWN_NAME;
+        if (traveling && !karmaBlocks) {
             const travelResult = resolveTravel(state, timestamp);
             if (travelResult) return travelResult;
         }
-
-        const raidSupply = require('./RaidSupplyPolicy').held(state, timestamp);
-        if (raidSupply && state.activity !== 'dead' && Number(state.vitals?.hp) > 0) {
-            // In town the command retries its purchase (a bounded
-            // wait poll). Parked, the bot waits for main's preparation: its party,
-            // its cancel or an errand trip each write the row with their own
-            // due; the hold ends by itself when the reservation expires.
-            const shopping = ['shopping', 'merchant'].includes(state.activity);
-            return { patch: { activity: shopping ? 'shopping' : 'party_wait' }, events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: shopping ? timestamp + 30000 : Number(raidSupply.expiresAt),
-                ...(shopping ? {} : { eventWait: 'raid_supply_preparing' }),
-                debug: { reason: 'raid_supply_preparing', fights: 0, wins: 0 } };
-        }
-
-        if (state.stats?.supplyErrand) {
-            const expiresAt = Number(state.stats.supplyErrand.expiresAt || 0);
-            // A native accepted obligation has no lateness deadline. Its
-            // terminal event releases this workflow; downtime cannot abandon it.
-            const deadline = !(state.stats.supplyErrand.meetingToken && state.stats.tradeMeeting) && expiresAt > 0;
-            if (deadline && timestamp >= expiresAt) {
-                return {
-                    patch: {
-                        activity: 'hunting',
-                        stats: {
-                            ...(state.stats || {}),
-                            supplyErrand: null,
-                            lastReason: 'supply_errand_expired'
-                        }
-                    },
-                    events: [{
-                        type: 'supply_errand_expired',
-                        summary: `${state.name || 'Bot'} abandoned an expired companion supply errand and resumed hunting`,
-                        weight: 2
-                    }],
-                    materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                    nextResolveAt: timestamp + 30000,
-                    debug: { activity: 'supply_errand_expired' }
-                };
-            }
-            // The parked companion shops hot; its return writes the row hot
-            // (BotTownTravel.returnSupplyHot) and a meeting writes its own
-            // state. The row's own end is the errand's deadline above.
+        const raidSupply = state.stats?.raidSupplyPreparation ? require('./RaidSupplyPolicy').held(state, timestamp) : null;
+        const gate = (karmaBlocks || raidSupply || state.stats?.supplyErrand
+            || state.activity === 'shopping' || state.activity === 'merchant' || state.activity === 'crafting')
+            ? bgAddon.coldResBgSoloPreGate({
+                botName: String(state.name || ''), activity: String(state.activity || ''),
+                hp: Number(state.vitals?.hp) || 0, karmaBlocksTown: karmaBlocks,
+                raidSupplyExpiresAt: raidSupply ? Number(raidSupply.expiresAt) : undefined,
+                hasSupplyErrand: Boolean(state.stats?.supplyErrand),
+                supplyErrandExpiresAt: Number(state.stats?.supplyErrand?.expiresAt || 0),
+                supplyErrandNativeMeeting: Boolean(state.stats?.supplyErrand?.meetingToken && state.stats?.tradeMeeting),
+                hasMarketReturn: Boolean(state.stats?.marketReturn),
+                currentRegion: strOpt(state.currentRegion), homeRegion: strOpt(state.homeRegion), hasSpot: Boolean(spot), timestamp
+            }) : null;
+        if (gate) {
+            const patch = { activity: gate.patchActivity || state.activity };
+            if (gate.clearTravel) patch.stats = { ...(state.stats || {}), travel: null };
+            else if (gate.clearSupplyErrand) patch.stats = { ...(state.stats || {}), supplyErrand: null, lastReason: gate.lastReason };
+            else if (gate.useSpotOnRecovery) {
+                patch.spotId = spot.id; patch.currentRegion = gate.regionOut ?? state.currentRegion;
+                patch.loc = { ...spot.center }; patch.stats = { ...(state.stats || {}) };
+            } else if (gate.action === 'supply_errand') patch.stats = { ...(state.stats || {}) };
             return {
-                patch: { activity: 'shopping', stats: { ...(state.stats || {}) } },
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: deadline ? expiresAt : timestamp + 30000,
-                debug: { activity: 'supply_errand' }
+                patch, events: gate.eventType ? [{ type: gate.eventType, summary: gate.eventSummary, weight: gate.eventWeight }] : [],
+                materialize: emptyMat(), nextResolveAt: gate.nextResolveAt, ...(gate.eventWait ? { eventWait: gate.eventWait } : {}),
+                debug: gate.includeFightsWins ? { reason: gate.debugReason, fights: 0, wins: 0 }
+                    : gate.debugReason ? { reason: gate.debugReason } : { activity: gate.debugActivity }
             };
         }
-
-        if (staleShopping(state) && spot) {
-            return {
-                patch: {
-                    activity: 'hunting',
-                    spotId: spot.id,
-                    currentRegion: state.homeRegion || state.currentRegion,
-                    loc: { ...spot.center },
-                    stats: { ...(state.stats || {}) }
-                },
-                events: [{
-                    type: 'shopping_recovered',
-                    summary: `${state.name || 'Bot'} left a stale town-shopping state and returned to hunting`,
-                    weight: 1
-                }],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 30000,
-                debug: { activity: 'shopping_recovered' }
-            };
-        }
-
-        if (state.activity === 'shopping') {
-            return {
-                patch: { activity: 'shopping' },
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 120000,
-                debug: { activity: 'shopping' }
-            };
-        }
-
-        if (state.activity === 'merchant') {
-            return {
-                patch: { activity: 'merchant' },
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 60000,
-                debug: { activity: 'merchant' }
-            };
-        }
-
-        if (state.activity === 'crafting') {
-            return {
-                patch: { activity: 'crafting' },
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 60000,
-                debug: { activity: 'crafting' }
-            };
-        }
-
         const reportedHp = Number(state.vitals?.hp);
-        if (state.activity === 'dead' || (Number.isFinite(reportedHp) && reportedHp <= 0)) {
-            return resolveDeathRecovery(state, timestamp, timestamp - elapsedMs);
-        }
+        if (state.activity === 'dead' || (Number.isFinite(reportedHp) && reportedHp <= 0)) return resolveDeathRecovery(state, timestamp, timestamp - elapsedMs);
+        if (state.activity === 'resting') return resolveRest(state, elapsedMs, timestamp);
 
-        if (state.activity === 'resting') {
-            return resolveRest(state, elapsedMs, timestamp);
-        }
-
-        // The floor is a between-fights read too: a pending fight goes on first.
         const continuing = PveEncounter.read(state.stats?.pveEncounter, PveEncounter.key([state], spot), timestamp);
         const floor = continuing ? null : SurvivalFloor.forState(state, timestamp);
         if (floor?.action === 'rest') {
-            // It sat down at its last round's end (the floor reads that round's vitals).
             const resting = resolveRest(state, elapsedMs, timestamp, { requireMana: true });
             resting.debug.reason = 'survival_no_mp';
             return resting;
         }
-        if (floor?.action === 'unload') {
-            return { patch: {}, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 30000, debug: { reason: `survival_${floor.reason}`, fights: 0, wins: 0 } };
-        }
-
+        if (floor?.action === 'unload') return soloEarly({}, timestamp + 30000, { reason: `survival_${floor.reason}`, fights: 0, wins: 0 });
         const clanDuty = invoke('GameServer/Bot/Population/ClanPartyDuty');
         if (clanDuty.released(state)) return clanDuty.release(state, timestamp);
         if (clanDuty.waiting(state)) return clanDuty.hold(state, timestamp);
-
-        if (invoke('GameServer/Bot/Population/RaidSoloBoundary').blocked(state, spot, targetNpcId)) {
-            const cleared = invoke('GameServer/Bot/Population/RaidSoloBoundary').clear(state);
-            return {
-                patch: { activity: 'hunting', spotId: cleared.spotId, stats: cleared.stats },
-                events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 30000,
-                debug: { reason: 'solo_raid_forbidden', fights: 0, wins: 0 }
-            };
+        const RaidSoloBoundary = invoke('GameServer/Bot/Population/RaidSoloBoundary');
+        if (RaidSoloBoundary.blocked(state, spot, targetNpcId)) {
+            const cleared = RaidSoloBoundary.clear(state);
+            return soloEarly({ activity: 'hunting', spotId: cleared.spotId, stats: cleared.stats }, timestamp + 30000,
+                { reason: 'solo_raid_forbidden', fights: 0, wins: 0 });
         }
+        if (!spot) return soloEarly({}, timestamp + 60000, { reason: 'missing_spot' });
 
-        if (!spot) {
-            return {
-                patch: {},
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 60000,
-                debug: { reason: 'missing_spot' }
-            };
-        }
-
-        // The worker may already have selected a safe destination while the
-        // persisted bot is still physically inside its previous room. Never
-        // resolve destination fights at the old coordinates: travel must be
-        // committed first. When both ids match, prefer the full spot profile
-        // so the exceptional-solo equipment check keeps its level bounds.
         const currentGround = state.spotId && String(state.spotId) === String(spot.id)
-            ? spot
-            : {
-                id: state.spotId || null,
-                name: state.currentRegion || null,
-                area: state.area || state.stats?.area || null
-            };
+            ? spot : { id: state.spotId || null, name: state.currentRegion || null, area: state.area || state.stats?.area || null };
         const currentHuntingGround = LevelingRoutes.groundVerdict(currentGround, state);
-        const destinationHuntingGround = LevelingRoutes.groundVerdict(spot, state);
-        const huntingGround = !currentHuntingGround.allowed
-            ? currentHuntingGround
-            : destinationHuntingGround;
+        const huntingGround = !currentHuntingGround.allowed ? currentHuntingGround : LevelingRoutes.groundVerdict(spot, state);
         if (!huntingGround.allowed) {
-            return {
-                patch: {
-                    activity: 'hunting',
-                    stats: { ...(state.stats || {}), lastReason: huntingGround.reason }
-                },
-                events: [],
-                materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-                nextResolveAt: timestamp + 30000,
-                debug: { reason: huntingGround.reason, spotId: spot.id, fights: 0, wins: 0 }
-            };
+            return soloEarly({ activity: 'hunting', stats: { ...(state.stats || {}), lastReason: huntingGround.reason } },
+                timestamp + 30000, { reason: huntingGround.reason, spotId: spot.id, fights: 0, wins: 0 });
         }
 
-        // The round's clock: it starts where the bot's last action ended (roundStart)
-        // and advances action by action (at); every stamp is its action's own
-        // moment. The step's timestamp bounds it: no action starts at or past it,
-        // one begun before it runs to its end (doneAt, the next round's start).
-        const roundStart = timestamp - elapsedMs;
+        const roundStartSeed = timestamp - elapsedMs, roundProfile = botCombatStats(state, roundStartSeed);
+        const profiles = roundProfiles(state, roundStartSeed, roundProfile), admitted = admittedShares(state, spot, roundStartSeed, profiles);
+        const { roundStart, walkMs, fights, share = null, shareMobs, actionBudget } = bgAddon.coldResBgSoloRoundPlan({
+            spotDensity: Number(spot.density) || 1, spawnArea: spot.spawnArea == null ? undefined : Number(spot.spawnArea),
+            raidBoss: spot.raidBoss === true, hasShares: Boolean(admitted), runSpd: Number(roundProfile.runSpd || RUN_SPEED) || RUN_SPEED,
+            attackReach: ColdCombatProfile.attackReach(roundProfile), elapsedMs, spotHunters: Number(spotHunters) || 1,
+            hasShareSpotMatch: String(state.stats?.coldShare?.spotId) === String(spot.id),
+            prevCarry: Number(state.stats?.coldShare?.carry) || 0, timestamp,
+            entries: (spot.npcEntries || []).map((entry) => ({ count: Number(entry.count) || 1,
+                production: Number.isFinite(entry.production) ? entry.production : undefined, share: admitted ? (admitted.get(entry) ?? 0) : undefined }))
+        });
         const clock = ColdClock.open(roundStart);
-        const roundProfile = botCombatStats(state, roundStart);
-        const profiles = roundProfiles(state, roundStart, roundProfile);
-        const admitted = admittedShares(state, spot, roundStart, profiles);
-        // Nothing here for it to fight alone: no walk, no pick (a fight already begun goes on).
         let noPrey = !continuing && TargetMatchup.admitsNone(admitted);
-        // the round's kills are limited by the walk to each next mob and
-        // by the share below; fights, gap heals, buffs and walks run by their
-        // own time within the elapsed time. The fights a round may hold at
-        // most (CPU bound): a mob engaged before, one per walk that starts
-        // within the elapsed time. A profile without a template run speed
-        // walks at the cold trip's.
-        const walkMs = soloWalkMs(admittedDensity(spot, admitted), roundProfile.runSpd || RUN_SPEED, spot.spawnArea || undefined,
-            ColdCombatProfile.attackReach(roundProfile));
-        // A ranged bot on a dense spot may not walk: the round's action budget
-        // still bounds its fights.
-        const fights = Math.ceil(elapsedMs / Math.max(1, walkMs)) + 1;
-        // The share's fraction left from the last round on this spot carries
-        // over; a pull above it is owed (a negative carry).
-        const share = soloShareMobs(spot, elapsedMs, spotHunters, admitted);
-        const shareCarry = share !== null && String(state.stats?.coldShare?.spotId) === String(spot.id)
-            ? Number(state.stats.coldShare.carry) || 0 : 0;
-        const shareMobs = share === null ? Infinity : share + shareCarry;
-        const actionBudget = fights * 48;
-        const events = [];
-        const materialize = { exp: 0, sp: 0, adena: 0, items: [] };
+        const events = [], materialize = emptyMat();
         const patch = {
-            vitals: {
-                hp: Math.max(0, Number(state.vitals?.hp ?? roundProfile.maxHp)),
-                maxHp: roundProfile.maxHp,
-                mp: Math.max(0, Number(state.vitals?.mp ?? roundProfile.maxMp)),
-                maxMp: roundProfile.maxMp
-            },
+            vitals: { hp: Math.max(0, Number(state.vitals?.hp ?? roundProfile.maxHp)), maxHp: roundProfile.maxHp,
+                mp: Math.max(0, Number(state.vitals?.mp ?? roundProfile.maxMp)), maxMp: roundProfile.maxMp },
             activity: 'hunting',
             // A prior recovery deadline must not reschedule a new hunt in the
             // past. A fight that needs recovery below assigns a fresh deadline.
-            stats: { ...(state.stats || {}), restUntil: null, pveEncounter: continuing },
-            spotId: spot.id
+            stats: { ...(state.stats || {}), restUntil: null, pveEncounter: continuing }, spotId: spot.id
         };
         // C4 regeneration goes on while the bot fights and stands and walks, its pet's
         // with it: each action advances the round's clock in its posture (ColdClock.advance)
         // and the body it returns is the round's (its vitals; its pet in stats).
         const roundRates = ColdClock.rates(state, roundProfile, roundStart);
         const body = () => ({ vitals: patch.vitals, stats: patch.stats });
-        const wear = (next) => {
-            patch.vitals = next.vitals;
-            patch.stats = next.stats;
-        };
+        const wear = (next) => { patch.vitals = next.vitals; patch.stats = next.stats; };
         // A rest inside the round (ColdClock.sit, RestPolicy.restOver's need read at the
         // sit): one that ends by the round's bound stands the bot up to hunt on (true);
         // past it the bot rests on (restUntil, the rest step).
@@ -3028,46 +2391,15 @@ const BackgroundResolver = {
             return sat.up;
         };
 
-        let wins = 0;
-        let died = false;
-        let combatActions = 0;
-        let shotActions = 0;
-        let skillUses = 0;
-        let heals = 0;
-        // Of the heals, those cast between fights (SoloSelfHeal.betweenFights),
-        // those cast instead of a rest included.
-        let gapHeals = 0;
-        // The pet's heals (PetHealRule), in fights and between them: apart from the bot's own.
-        let petHeals = 0;
-        let musicUses = 0;
-        let summonUses = 0;
-        let summonActions = 0;
-        let potionsUsed = 0;
-        const drunkPotions = {};
-        let damageTaken = 0, spellTaken = 0;
-        // The pet's share (it tanks a solo fight): the damage it took, its deaths.
-        let petTaken = 0, summonDeaths = 0, petWaits = 0;
-        const foughtNpcIds = [];
-        // The mobs killed by species (the spot table's measured kill mix).
-        const killedNpcs = {};
-        const soulCrystals = [];
-        let attemptedFights = 0;
-        let completedFights = 0;
-        let pulls = 0;
-        let pullMobs = 0;
-        let areaPullHits = 0;
-        let mobsKilled = 0;
-        let shareCut = 0;
-        let walkedMs = 0, buffCasts = 0, buffsTried = false;
-        // The fights' shared setup (resolveFight's round).
-        const round = {};
-        // The round's running bag: the fights' own (the shots and bottles they spent) with
-        // the drops kept so far (RoundLoot.addTo, the step's own merge).
-        const held = () => materialize.items.length ? RoundLoot.addTo(patch.inventory || state.inventory, materialize.items)
-            : patch.inventory || state.inventory;
-        // C4 pickup on the running bag (RoundLoot.keep): a drop past its slots or carrying
-        // load stays on the ground.
-        let slotLimit = null, refused = 0;
+        const st = {
+            wins: 0, died: false, combatActions: 0, shotActions: 0, skillUses: 0, heals: 0, gapHeals: 0,
+            petHeals: 0, musicUses: 0, summonUses: 0, summonActions: 0, potionsUsed: 0, drunkPotions: {},
+            damageTaken: 0, spellTaken: 0, petTaken: 0, summonDeaths: 0, foughtNpcIds: [], killedNpcs: {},
+            attemptedFights: 0, pulls: 0, pullMobs: 0, areaPullHits: 0, mobsKilled: 0, shareCut: 0, walkedMs: 0, buffCasts: 0
+        };
+        const soulCrystals = [], round = {};
+        let completedFights = 0, petWaits = 0, buffsTried = false, slotLimit = null, refused = 0;
+        const held = () => materialize.items.length ? RoundLoot.addTo(patch.inventory || state.inventory, materialize.items) : patch.inventory || state.inventory;
         const keep = (loot) => {
             if (!loot?.length) return [];
             slotLimit ??= InventoryLimits.forState(state, roundProfile);
@@ -3075,392 +2407,213 @@ const BackgroundResolver = {
             refused += picked.refused;
             return picked.kept;
         };
-        // The round ends at the end of a won fight that gained a level (its profile, rates and
-        // walk are one level's; C4 applies a level at the kill that reaches it, its stats and
-        // full HP/MP at once: L2J C4 PcStat.addLevel, the hot LevelUp) or crossed a situation
-        // the bot hears now (Situations.roundCrossing, on its running state: the bag, the
-        // supply, the kills, the wallet). Each part is read again only when a fight moved its
-        // input. Returns what ended it ('level' or the situation's name), null to go on.
-        const level = Number(state.level || 1);
-        const nextLevelExp = Number(DataCache.experience?.[level]);
-        let start = null, facts = null, marks = null;
+        const level = Number(state.level || 1), nextLevelExp = Number(DataCache.experience?.[level]);
+        let start = null, facts = null, marks = null, bound = timestamp, ended = null;
         const roundEnds = () => {
             if (Number(state.exp || 0) + materialize.exp >= nextLevelExp && ProgressionCap.levelForExperience(
                 ProgressionCap.applyAward(state.exp, materialize.exp).totalExp, level) > level) return 'level';
             const Situations = invoke('GameServer/Bot/Situations');
             start ||= Situations.roundFacts(state);
-            const now = { spent: shotActions + potionsUsed, items: materialize.items.length, adena: materialize.adena };
+            const now = { spent: st.shotActions + st.potionsUsed, items: materialize.items.length, adena: materialize.adena };
             const was = marks || { spent: 0, items: 0, adena: 0 };
             const moved = { supply: now.spent !== was.spent, bag: now.items !== was.items, money: now.adena !== was.adena || now.items !== was.items };
             marks = now;
             const adenaItems = materialize.items.reduce((sum, item) => Number(item.selfId) === 57 ? sum + Number(item.amount || 0) : sum, 0);
             facts = Situations.roundFacts({ ...state, inventory: moved.supply || moved.bag ? held() : state.inventory,
                 adena: Number(state.adena || 0) + materialize.adena + adenaItems,
-                stats: { ...(state.stats || {}), fightsWon: Number(state.stats?.fightsWon || 0) + wins } }, facts || start, moved);
+                stats: { ...(state.stats || {}), fightsWon: Number(state.stats?.fightsWon || 0) + st.wins } }, facts || start, moved);
             return Situations.roundCrossing(state.stats, start, facts);
         };
-        // The step's bound, or the end of the fight a round ends at (ended: what ended it there).
-        let bound = timestamp, ended = null;
-        // The bottles that save rest (coldRestPotions) go into the round's
-        // counts; returns the ms they run for.
         const drinkToRest = (profile, resting, pet) => {
-            // The potion line by the kit's one use rule (EquipmentIncomeRoute.spotUseOf).
             const use = invoke('GameServer/Bot/Economy/EquipmentIncomeRoute').spotUseOf({ ...state, stats: patch.stats || state.stats });
             const drank = coldRestPotions(profile, patch.vitals, patch.stats, patch.inventory || state.inventory,
                 clock.at, { resting, pet, shared: state.inventory, use });
             if (!drank.count) return 0;
             patch.inventory = drank.bag;
             patch.stats.coldCombat = { ...patch.stats.coldCombat, potionUntil: drank.until };
-            potionsUsed += drank.count;
-            for (const [selfId, count] of Object.entries(drank.drunk)) {
-                drunkPotions[selfId] = Number(drunkPotions[selfId] || 0) + count;
-            }
+            st.potionsUsed += drank.count;
+            for (const [selfId, count] of Object.entries(drank.drunk)) st.drunkPotions[selfId] = Number(st.drunkPotions[selfId] || 0) + count;
             if (Diagnostics.active()) Diagnostics.count('cold_fight', 'potion', 'rest', drank.count);
             return drank.ms;
         };
+        const recordGapHeal = (healed, gap = true) => {
+            wear(ColdClock.advance(clock, body(), healed.ms, 'standing', roundRates));
+            st.heals += healed.casts;
+            if (gap) st.gapHeals += healed.casts;
+            st.petHeals += healed.petCasts;
+            st.skillUses += healed.casts + healed.petCasts;
+        };
 
         for (let i = 0; i < fights && !noPrey; i++) {
-            // The first fight starts in any round (its readiness may send the bot to rest).
-            if (i > 0 && (clock.at >= timestamp || combatActions >= actionBudget)) break;
-            // A mob already engaged is finished; a new one needs a whole mob of the share.
+            if (i > 0 && (clock.at >= timestamp || st.combatActions >= actionBudget)) break;
             const engaged = i === 0 && !!continuing;
             if (lastFight && !engaged) break;
-            if (mobsKilled + 1 > shareMobs && !engaged) {
-                // The fights the walk would still allow.
-                shareCut = Math.max(1, Math.ceil((timestamp - clock.at) / Math.max(1, walkMs)));
+            if (st.mobsKilled + 1 > shareMobs && !engaged) {
+                st.shareCut = Math.max(1, Math.ceil((timestamp - clock.at) / Math.max(1, walkMs)));
                 break;
             }
+            const curState = () => ({ ...state, vitals: patch.vitals, inventory: patch.inventory || state.inventory,
+                stats: { ...(state.stats || {}), ...(patch.stats || {}) } });
             let target = null;
             if (!engaged) {
-                // Its own buffs first (a round builds the fighter for them once at most).
-                const buffed = buffsTried ? null : castSoloBuffs({ ...state, vitals: patch.vitals,
-                    inventory: patch.inventory || state.inventory,
-                    stats: { ...(state.stats || {}), ...(patch.stats || {}) } }, clock.at, roundProfile);
+                const buffed = buffsTried ? null : castSoloBuffs(curState(), clock.at, roundProfile);
                 if (buffed) {
                     buffsTried = buffed.buffCasts === 0;
                     applySoloBuffs(patch, buffed, clock.at);
                     wear(ColdClock.advance(clock, body(), buffed.durationMs, 'standing', roundRates));
-                    buffCasts += buffed.buffCasts;
+                    st.buffCasts += buffed.buffCasts;
                 }
-                // Then the target scan, before the walk (as hot's): below its line,
-                // or before a mob it is not ready for, the bot sits where it stands.
-                target = resolveFight({ state: { ...state, vitals: patch.vitals, inventory: patch.inventory || state.inventory,
-                    stats: { ...(state.stats || {}), ...(patch.stats || {}) } }, spot, targetNpcId, rng,
-                    timestamp: clock.at, roundProfiles: profiles, round, scanOnly: true });
-                // Then the walk to the mob. A walk past the round's end
-                // engages the mob still (the opening action, at least 1 ms of
-                // fight): its fight goes on in the next round.
-                if (!target.avoided) {
-                    wear(ColdClock.advance(clock, body(), walkMs, 'moving', roundRates));
-                    walkedMs += walkMs;
-                }
+                target = resolveFight({ state: curState(), spot, targetNpcId, rng, timestamp: clock.at, roundProfiles: profiles, round, scanOnly: true });
+                if (!target.avoided) { wear(ColdClock.advance(clock, body(), walkMs, 'moving', roundRates)); st.walkedMs += walkMs; }
             }
-            const fightState = {
-                ...state,
-                vitals: patch.vitals,
-                inventory: patch.inventory || state.inventory,
-                stats: { ...(state.stats || {}), ...(patch.stats || {}) }
-            };
+            const fightState = curState();
             const result = target?.avoided ? target : countedBuilds('fight', 'solo', resolveFight, { state: fightState, spot,
                 targetNpcId, rng, timestamp: clock.at, fightLimitMs: Math.max(1, timestamp - clock.at),
-                maxActions: actionBudget - combatActions, roundProfiles: profiles, round, target: target?.target });
+                maxActions: actionBudget - st.combatActions, roundProfiles: profiles, round, target: target?.target });
             if (result.avoided) {
                 patch.stats.lastReason = result.reason;
                 noPrey = result.reason === NO_PREY;
                 if (result.needsRest) {
-                    // A heal, ready or on its reuse, that beats the rest is
-                    // cast instead, on its feet; readiness is then read again.
                     const cooldowns = { ...(patch.stats.coldCombat?.cooldowns || {}) };
                     const healed = coldHealBetweenFights(roundProfile, patch.vitals, cooldowns, clock.at, null, { wait: true });
                     if (healed.casts) {
-                        patch.stats.coldCombat = { ...(patch.stats.coldCombat
-                            || ColdCombatProfile.seedSnapshot(fightState, clock.at)), cooldowns };
-                        wear(ColdClock.advance(clock, body(), healed.ms, 'standing', roundRates));
-                        heals += healed.casts;
-                        gapHeals += healed.casts;
-                        skillUses += healed.casts;
+                        patch.stats.coldCombat = { ...(patch.stats.coldCombat || ColdCombatProfile.seedSnapshot(fightState, clock.at)), cooldowns };
+                        recordGapHeal(healed);
                         continue;
                     }
                     const drinkMs = drinkToRest(roundProfile, true, coldPetView(roundProfile, patch.stats.coldCombat?.summon, patch.vitals,
                         patch.stats.coldCombat?.cooldowns, clock.at));
-                    events.push({ type: 'rest', weight: 2,
-                        summary: `${state.name || 'Bot'} sat down before another fight near ${spot.name}`,
+                    events.push({ type: 'rest', weight: 2, summary: `${state.name || 'Bot'} sat down before another fight near ${spot.name}`,
                         meta: { spotId: spot.id, reason: result.reason } });
                     if (seat(ColdClock.sit(clock, body(), Math.max(soloRestMs(fightState, patch.vitals, { refused: true }), drinkMs),
                         timestamp, state, roundRates))) continue;
                 }
                 break;
             }
-            attemptedFights += 1;
+            st.attemptedFights += 1;
             if (result.won || result.died || result.fled) completedFights += 1;
-            patch.stats.pveEncounter = result.encounter || null;
-            patch.vitals.hp = result.hp;
-            patch.vitals.maxHp = result.maxHp;
-            patch.vitals.mp = result.mp;
-            patch.vitals.maxMp = result.maxMp;
+            Object.assign(patch.vitals, { hp: result.hp, maxHp: result.maxHp, mp: result.mp, maxMp: result.maxMp });
             patch.inventory = result.inventory || patch.inventory || state.inventory;
             soulCrystals.push(...(result.soulCrystals || []));
             patch.stats = {
-                ...(patch.stats || state.stats || {}),
-                // patch.stats starts as the state's stats, so its coldCombat
-                // carries every field of the state's (or of the seed the
-                // first fight seeded it with): only a bot without one builds.
+                ...(patch.stats || state.stats || {}), pveEncounter: result.encounter || null,
                 coldCombat: {
                     ...(patch.stats?.coldCombat || ColdCombatProfile.seedSnapshot(fightState, timestamp)),
-                    effects: result.effects || patch.stats?.coldCombat?.effects || [],
-                    cooldowns: result.cooldowns || {},
+                    effects: result.effects || patch.stats?.coldCombat?.effects || [], cooldowns: result.cooldowns || {},
                     ...(result.potionUntil ? { potionUntil: result.potionUntil } : {}),
-                    charges: result.charges || 0,
-                    chargeExpiresAt: result.chargeExpiresAt || null,
-                    summon: result.died ? null : (result.summon || null)
+                    charges: result.charges || 0, chargeExpiresAt: result.chargeExpiresAt || null, summon: result.died ? null : (result.summon || null)
                 }
             };
-            materialize.exp += result.exp;
-            materialize.sp += result.sp;
-            materialize.adena += result.adena;
+            materialize.exp += result.exp; materialize.sp += result.sp; materialize.adena += result.adena;
             materialize.items.push(...keep(result.loot));
-            combatActions += Number(result.debug?.actions || 0);
-            shotActions += Number(result.debug?.shotActions || 0);
-            // A kill costs at least its killing action, walk or not:
-            // the swing or cast that killed ends after the kill.
-            const foughtMs = Math.max(Number(result.debug?.durationMs || 0), Number(result.debug?.killMs || 0));
-            skillUses += Number(result.debug?.skillUses || 0);
-            heals += Number(result.debug?.heals || 0);
-            petHeals += Number(result.debug?.petHeals || 0);
-            musicUses += Number(result.debug?.musicUses || 0);
-            summonUses += Number(result.debug?.summonUses || 0);
-            summonActions += Number(result.debug?.summonActions || 0);
-            potionsUsed += Number(result.debug?.potionsUsed || 0);
-            damageTaken += Number(result.debug?.damageTaken || 0);
-            spellTaken += Number(result.debug?.spellTaken || 0);
-            petTaken += Number(result.debug?.petTaken || 0);
-            summonDeaths += Number(result.debug?.summonDeaths || 0);
-            petWaits += Number(result.debug?.petWaits || 0);
-            if (result.debug?.pullMobs > 0) {
-                pulls += 1;
-                pullMobs += result.debug.pullMobs;
+            const rDbg = result.debug || {}, foughtMs = Math.max(Number(rDbg.durationMs || 0), Number(rDbg.killMs || 0));
+            st.combatActions += Number(rDbg.actions || 0);
+            petWaits += Number(rDbg.petWaits || 0);
+            for (const k of SUM_KEYS) st[k] += Number(rDbg[k] || 0);
+            if (rDbg.pullMobs > 0) { st.pulls += 1; st.pullMobs += rDbg.pullMobs; }
+            for (const [selfId, count] of Object.entries(rDbg.drunkPotions || {})) {
+                st.drunkPotions[selfId] = Number(st.drunkPotions[selfId] || 0) + Number(count);
             }
-            areaPullHits += Number(result.debug?.areaPullHits || 0);
-            for (const [selfId, count] of Object.entries(result.debug?.drunkPotions || {})) {
-                drunkPotions[selfId] = Number(drunkPotions[selfId] || 0) + Number(count);
-            }
-
             if (result.won) {
-                wins += 1;
-                // The share pays the kills the fight paid, also for a pull begun last round.
-                const paid = Math.max(1, Number(result.debug?.killsPaid) || 1);
-                mobsKilled += paid;
-                if (Number(result.debug?.mobSelfId) > 0) {
-                    foughtNpcIds.push(Number(result.debug.mobSelfId));
-                    killedNpcs[result.debug.mobSelfId] = (killedNpcs[result.debug.mobSelfId] || 0) + paid;
+                st.wins += 1;
+                const paid = Math.max(1, Number(rDbg.killsPaid) || 1);
+                st.mobsKilled += paid;
+                if (Number(rDbg.mobSelfId) > 0) {
+                    st.foughtNpcIds.push(Number(rDbg.mobSelfId));
+                    st.killedNpcs[rDbg.mobSelfId] = (st.killedNpcs[rDbg.mobSelfId] || 0) + paid;
                 }
             }
             if (result.died) {
-                died = true;
-                patch.activity = 'dead';
-                patch.deathCount = (state.stats?.deaths || 0) + 1;
-                events.push({
-                    type: 'death',
-                    summary: `${state.name || 'Bot'} died near ${spot.name}`,
-                    weight: 4,
-                    // killer: the mob's template id (the decision trace's death record).
-                    meta: { spotId: spot.id, fights: i + 1, killer: Number(result.debug?.mobSelfId) || 0 }
-                });
-                // The fight's time passes; the dead regenerate nothing (its body is not worn).
+                st.died = true; patch.activity = 'dead'; patch.deathCount = (state.stats?.deaths || 0) + 1;
+                events.push({ type: 'death', summary: `${state.name || 'Bot'} died near ${spot.name}`, weight: 4,
+                    meta: { spotId: spot.id, fights: i + 1, killer: Number(rDbg.mobSelfId) || 0 } });
                 ColdClock.advance(clock, body(), foughtMs, 'standing', roundRates);
-                // The round ends at the death, as a crossing ends it at its action.
                 bound = clock.at;
                 break;
             }
-            // The fight's time, on its feet.
             wear(ColdClock.advance(clock, body(), foughtMs, 'standing', roundRates));
-            // A won fight's gap: the pet's heals, then the self-heals that
-            // beat sitting (SoloSelfHeal); the shots of the round.
             if (result.won && result.profile) {
-                // The round's inventory: the fight spent from its own copy (resolveFight), not fightState's.
-                const shooter = round.shot ? { shot: round.shot, state: { ...fightState, inventory: round.inventory || patch.inventory },
-                    shotActions: 0 } : null;
-                const healed = coldHealBetweenFights(result.profile, patch.vitals, patch.stats.coldCombat.cooldowns,
-                    clock.at, patch.stats.coldCombat.summon, { shooter });
-                if (shooter) { round.shot = shooter.shot; shotActions += shooter.shotActions; }
-                wear(ColdClock.advance(clock, body(), healed.ms, 'standing', roundRates));
-                heals += healed.casts;
-                gapHeals += healed.casts;
-                petHeals += healed.petCasts;
-                skillUses += healed.casts + healed.petCasts;
+                const shooter = round.shot ? { shot: round.shot, state: { ...fightState, inventory: round.inventory || patch.inventory }, shotActions: 0 } : null;
+                recordGapHeal(coldHealBetweenFights(result.profile, patch.vitals, patch.stats.coldCombat.cooldowns, clock.at, patch.stats.coldCombat.summon, { shooter }));
+                if (shooter) { round.shot = shooter.shot; st.shotActions += shooter.shotActions; }
             }
             if (result.won) ended = roundEnds();
-            if (ended) {
-                bound = clock.at;
-                break;
-            }
+            if (ended) { bound = clock.at; break; }
 
             const hpPct = patch.vitals.hp / Math.max(1, patch.vitals.maxHp || patch.vitals.hp);
             const mpPct = patch.vitals.mp / Math.max(1, patch.vitals.maxMp || patch.vitals.mp || 1);
-            const summonLeft = patch.stats.coldCombat?.summon;
-            const fightProfile = result.profile || (result.fled ? roundProfile : null);
+            const summonLeft = patch.stats.coldCombat?.summon, fightProfile = result.profile || (result.fled ? roundProfile : null);
             const petView = coldPetView(fightProfile, summonLeft, patch.vitals, patch.stats.coldCombat?.cooldowns, clock.at);
-            // A rest is a between-fights choice, as HuntingState's (its guard
-            // !encounterActionInFlight): a fight the round cut goes on in the
-            // next round, whatever the bot's HP and MP; only a kill, a death,
-            // a flight (coldDangerMoment: it rests after it, as a hot flight's
-            // recovery lock) or the slice bound below ends it. The rest is decided
-            // at the HP the fight left: a bottle's heal runs on while the hot bot sits down.
             let resting = result.fled || (!patch.stats.pveEncounter && needsRest(fightState, patch.vitals, { pet: petView }));
-            // A heal, ready or on its reuse, that beats the rest is cast
-            // instead, on its feet; MP still low, it sits (a flight's rest stays).
             if (resting && !result.fled && fightProfile) {
-                const healed = coldHealBetweenFights(fightProfile, patch.vitals, patch.stats.coldCombat.cooldowns,
-                    clock.at, null, { wait: true });
-                if (healed.casts) {
-                    wear(ColdClock.advance(clock, body(), healed.ms, 'standing', roundRates));
-                    heals += healed.casts;
-                    gapHeals += healed.casts;
-                    skillUses += healed.casts;
-                    resting = needsRest(fightState, patch.vitals, { pet: petView });
-                }
+                const healed = coldHealBetweenFights(fightProfile, patch.vitals, patch.stats.coldCombat.cooldowns, clock.at, null, { wait: true });
+                if (healed.casts) { recordGapHeal(healed); resting = needsRest(fightState, patch.vitals, { pet: petView }); }
             }
             const drinkMs = result.won || resting ? drinkToRest(fightProfile || roundProfile, resting, petView) : 0;
             if (resting) {
-                // cold_fight:pet:rest: a rest its pet sent it to (the live read).
                 if (Diagnostics.active() && !RestPolicy.petRested(petView)) Diagnostics.count('cold_fight', 'pet', 'rest');
-                // A flight's run is no rest: the bot sits where it ends.
                 wear(ColdClock.advance(clock, body(), Math.round(result.runMs || 0), 'moving', roundRates));
-                events.push({
-                    type: 'rest',
-                    summary: `${state.name || 'Bot'} sat down to recover near ${spot.name}`,
-                    weight: 2,
-                    meta: { spotId: spot.id, hpPct, mpPct }
-                });
+                events.push({ type: 'rest', summary: `${state.name || 'Bot'} sat down to recover near ${spot.name}`, weight: 2,
+                    meta: { spotId: spot.id, hpPct, mpPct } });
                 if (seat(ColdClock.sit(clock, body(), Math.max(soloRestMs(fightState, patch.vitals), drinkMs,
-                    RestPolicy.petRested(petView) ? 0 : petRestMs(fightProfile, summonLeft, patch.vitals, clock.at)),
-                timestamp, state, roundRates))) continue;
+                    RestPolicy.petRested(petView) ? 0 : petRestMs(fightProfile, summonLeft, patch.vitals, clock.at)), timestamp, state, roundRates))) continue;
                 break;
             }
-            if (result.debug?.timedOut) {
+            if (rDbg.timedOut) {
                 if (patch.stats.pveEncounter?.slices >= PveEncounter.MAX_SLICES) {
-                    patch.stats.pveEncounter = null;
-                    patch.stats.lastReason = 'pve_encounter_stalled';
-                    completedFights += 1;
-                    // cold_fight:stalled: a fight given up at the slice bound (the live read).
+                    patch.stats.pveEncounter = null; patch.stats.lastReason = 'pve_encounter_stalled'; completedFights += 1;
                     if (Diagnostics.active()) Diagnostics.count('cold_fight', 'stalled', 'all');
                 }
                 break;
             }
         }
 
-        // stats.emptyGround: the spot whose emptiness was raised (here or by a hot
-        // body, BotDecisionService), the stay's memory; a round with prey clears it.
-        // The first empty round of a stay that the route also refuses raises the
-        // ground (unhuntable: BotLifeState.prepareResolve).
         const raised = String(state.stats?.emptyGround ?? '') === String(spot.id);
         let unhuntable = noPrey && !raised && routeRefuses(state, spot, timestamp, profiles);
         if (noPrey) patch.stats.lastReason = NO_PREY;
-        // Short only of what the route counts whole (a pet, its HP, a summon's MP or
-        // reuse): the bot gets ready instead of standing (getReady); when nothing it
-        // can do changes what the gate reads, the ground is raised after all.
         if (noPrey && !raised && !unhuntable) {
             const ready = getReady(state, patch, roundProfile, clock.at);
-            summonUses += ready.summonUses;
-            petHeals += ready.petCasts;
-            skillUses += ready.summonUses + ready.petCasts;
+            st.summonUses += ready.summonUses; st.petHeals += ready.petCasts; st.skillUses += ready.summonUses + ready.petCasts;
             wear(ColdClock.advance(clock, body(), ready.ms, 'standing', roundRates));
             if (ready.restMs > 0) {
                 patch.stats.lastReason = 'solo_recovery_needed';
-                events.push({ type: 'rest', weight: 2,
-                    summary: `${state.name || 'Bot'} sat down to get ready near ${spot.name}`,
+                events.push({ type: 'rest', weight: 2, summary: `${state.name || 'Bot'} sat down to get ready near ${spot.name}`,
                     meta: { spotId: spot.id, reason: 'solo_recovery_needed' } });
-                // Ready inside the round, it stands (no prey: nothing to go on with).
                 seat(ColdClock.sit(clock, body(), ready.restMs, timestamp, state, roundRates));
             } else if (!ready.acted) unhuntable = true;
         }
-        // The time the round acted (fights, buffs, heals, walks), before it stands.
-        const combatMs = clock.activeMs;
-        // A hunting bot stands to the round's bound or its last action's end.
-        const doneAt = ColdClock.end(clock, bound);
+        const combatMs = clock.activeMs, doneAt = ColdClock.end(clock, bound);
         if (patch.activity === 'hunting') wear(ColdClock.advance(clock, body(), doneAt - clock.at, 'standing', roundRates));
-        if (unhuntable) patch.stats.emptyGround = String(spot.id);
-        else if (!noPrey && patch.stats.emptyGround != null) patch.stats.emptyGround = null;
-        if (share !== null) {
-            const left = shareMobs - mobsKilled;
-            // Whole mobs left unused stay for the other hunters.
-            patch.stats.coldShare = { spotId: spot.id, carry: Math.round((left < 0 ? left : left % 1) * 1000) / 1000 };
-        }
-        // cold_fight:pet: the round's pet damage, deaths, heals and an owner's waits for the live read;
-        // cold_fight:continued: a fight carried into the next round; only while diagnostics count.
-        // cold_fight:loot:refused: the drops left on the ground at a full bag.
+        const restUntil = Number(patch.stats?.restUntil || 0);
+        const fin = bgAddon.coldResBgSoloRoundFinalize({
+            botName: String(state.name || ''), spotName: String(spot.name || ''),
+            noPrey, unhuntable, share: share == null ? undefined : share, shareMobs, mobsKilled: st.mobsKilled,
+            wins: st.wins, died: st.died, doneAt, restUntil: restUntil > 0 ? restUntil : undefined,
+            rngRoll: st.died || restUntil > 0 ? 0 : rng()
+        });
+        if (fin.emptyGroundAction === 1) patch.stats.emptyGround = String(spot.id);
+        else if (fin.emptyGroundAction === 2 && patch.stats.emptyGround != null) patch.stats.emptyGround = null;
+        if (fin.carryOut != null) patch.stats.coldShare = { spotId: spot.id, carry: fin.carryOut };
         if (Diagnostics.active()) {
             if (refused > 0) Diagnostics.count('cold_fight', 'loot', 'refused', refused);
             if (patch.stats.pveEncounter) Diagnostics.count('cold_fight', 'continued', 'all');
             if (petWaits > 0) Diagnostics.count('cold_fight', 'pet', 'waits', petWaits);
-            if (petTaken > 0) Diagnostics.count('cold_fight', 'pet', 'taken', Math.round(petTaken));
-            if (summonDeaths > 0) Diagnostics.count('cold_fight', 'pet', 'deaths', summonDeaths);
-            if (petHeals > 0) Diagnostics.count('cold_fight', 'pet', 'heals', petHeals);
+            if (st.petTaken > 0) Diagnostics.count('cold_fight', 'pet', 'taken', Math.round(st.petTaken));
+            if (st.summonDeaths > 0) Diagnostics.count('cold_fight', 'pet', 'deaths', st.summonDeaths);
+            if (st.petHeals > 0) Diagnostics.count('cold_fight', 'pet', 'heals', st.petHeals);
         }
-
-        // The round's sample is recorded once its lifecycle is applied
-        // (BotLifeState.prepareResolve): net exp, until the next round.
         const lootValue = invoke('GameServer/Bot/AI/BotHuntEfficiency').lootValue(materialize.items);
-        if (wins > 0 && !died) {
-            events.push({
-                type: 'hunt',
-                summary: `${state.name || 'Bot'} won ${wins} fights near ${spot.name}`,
-                weight: wins >= 3 ? 2 : 1,
-                meta: { spotId: spot.id, wins }
-            });
+        if (fin.huntEventSummary) {
+            events.push({ type: 'hunt', summary: fin.huntEventSummary, weight: fin.huntEventWeight, meta: { spotId: spot.id, wins: st.wins } });
         }
-
         return {
-            patch,
-            events,
-            materialize,
-            soulCrystals,
-            // The next round starts where this one's last action ended (BotLifeState.prepareResolve).
-            doneAt,
-            // A death is a situation: the respawn step is due at once.
-            nextResolveAt: died ? doneAt : patch.stats?.restUntil || doneAt + huntCycleDelayMs(rng()),
+            patch, events, materialize, soulCrystals, doneAt, nextResolveAt: fin.nextResolveAt,
             debug: {
-                ...(noPrey ? { reason: NO_PREY, unhuntable } : {}),
-                elapsedMs,
-                combatMs,
-                seatedMs: clock.seatedMs,
-                fights: completedFights,
-                attemptedFights,
-                ended,
-                pendingFight: !!patch.stats.pveEncounter,
-                wins,
-                died,
-                lootValue,
-                dropsRolled: materialize.items.length,
-                dropsAwarded: materialize.items.reduce((sum, item) => sum + Number(item.amount || 0), 0),
-                spotId: spot.id,
-                route: spot.route || null,
-                combatActions,
-                shotActions,
-                skillUses,
-                heals,
-                gapHeals,
-                petHeals,
-                musicUses,
-                summonUses,
-                summonActions,
-                potionsUsed,
-                drunkPotions,
-                damageTaken,
-                spellTaken,
-                petTaken,
-                summonDeaths,
-                pulls,
-                pullMobs,
-                areaPullHits,
-                shareCut,
-                walkedMs,
-                buffCasts,
-                targetNpcId: Number(targetNpcId) || null,
-                targetOnSpot: ColdCombatProfile.spotSpawns(spot, targetNpcId) ? 1 : 0,
-                foughtNpcIds,
-                mobsKilled,
-                killedNpcs
+                ...(noPrey ? { reason: NO_PREY, unhuntable } : {}), elapsedMs, combatMs, seatedMs: clock.seatedMs,
+                fights: completedFights, ended, pendingFight: !!patch.stats.pveEncounter, lootValue,
+                dropsRolled: materialize.items.length, dropsAwarded: sumProp(materialize.items, 'amount'),
+                spotId: spot.id, route: spot.route || null, targetNpcId: Number(targetNpcId) || null,
+                targetOnSpot: ColdCombatProfile.spotSpawns(spot, targetNpcId) ? 1 : 0, ...st
             }
         };
     }
@@ -3472,15 +2625,11 @@ const resolveSolo = BackgroundResolver.resolveSolo;
 BackgroundResolver.resolveSolo = (options = {}) => {
     const timestamp = options.timestamp ?? Date.now();
     const competition = invoke('GameServer/Bot/Population/ColdCompetitionWait').consume(options.state, options.elapsedMs ?? 60000, timestamp);
-    const competitionReason = options.state?.stats?.coldCompetition?.action === 'contest' ? 'competition_contest' : 'competition_yield';
-    if (competition.waiting) return { patch: { stats: { ...options.state?.stats, pveEncounter: null } }, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-        nextResolveAt: competition.until, debug: { reason: competitionReason, fights: 0, wins: 0 } };
+    const reason = options.state?.stats?.coldCompetition?.action === 'contest' ? 'competition_contest' : 'competition_yield';
+    if (competition.waiting) return soloEarly({ stats: { ...options.state?.stats, pveEncounter: null } }, competition.until, { reason, fights: 0, wins: 0 });
     const result = options.state?.stats?.coldCompetition?.wait && competition.state && competition.elapsedMs === 0
-        ? { patch: { stats: competition.state.stats }, events: [], materialize: { exp: 0, sp: 0, adena: 0, items: [] },
-            nextResolveAt: timestamp + 1000, debug: { reason: competitionReason, fights: 0, wins: 0 } }
-        : countedBuilds('step', 'solo', resolveSolo, {
-            ...options, state: competition.state, elapsedMs: competition.elapsedMs, timestamp
-        });
+        ? soloEarly({ stats: competition.state.stats }, timestamp + 1000, { reason, fights: 0, wins: 0 })
+        : countedBuilds('step', 'solo', resolveSolo, { ...options, state: competition.state, elapsedMs: competition.elapsedMs, timestamp });
     if (options.state?.stats?.pveEncounter && !Object.hasOwn(result.debug || {}, 'pendingFight')) {
         result.patch = { ...result.patch, stats: { ...(result.patch?.stats || options.state.stats), pveEncounter: null } };
     }

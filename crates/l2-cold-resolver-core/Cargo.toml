@@ -1,0 +1,7 @@
+[package]
+name = "l2-cold-resolver-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe Rust domain kernels for L2Solo cold simulation resolution, scheduling, seeding, lifecycle, and clan service rules"
+
+[dependencies]

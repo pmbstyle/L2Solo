@@ -147,6 +147,10 @@ name = "l2-clan-core"
 version = "0.1.0"
 
 [[package]]
+name = "l2-cold-resolver-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-cold-world-core"
 version = "0.1.0"
 dependencies = [
@@ -211,6 +215,7 @@ dependencies = [
  "l2-c4-protocol",
  "l2-c4-rules-core",
  "l2-clan-core",
+ "l2-cold-resolver-core",
  "l2-cold-world-core",
  "l2-economy-verified",
  "l2-geodata-core",
