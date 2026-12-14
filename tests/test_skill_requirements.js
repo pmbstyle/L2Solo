@@ -348,6 +348,165 @@ for (const [name, f, weaponKind, shield] of [
     StatNative.resetCatalogState();
     assert.strictEqual(EffectStats.add(uncondActor, 'maxHpAdd'), 480, 'catalog reset preserves hot EffectStats parity');
     assert.strictEqual(ColdCombatProfile.statAdd(mutCold, 'pAtkAdd', DAY), baseColdAdd + 41, 'catalog reset preserves cold statSnapshot parity');
+
+    // 7. Monkey-patching C4SkillRules.resolve / resolveCached invalidates both hot and cold caches.
+    const patchedHotActor = {
+        effects: {},
+        skillset: {
+            fetchSkills: () => [{
+                fetchPassive: () => true,
+                fetchSelfId: () => 211,
+                fetchLevel: () => 1,
+                fetchName: () => 'Boost HP'
+            }]
+        }
+    };
+    const patchedColdProf = {
+        equipment: {},
+        skills: [{ selfId: 211, level: 1, passive: true }],
+        effects: []
+    };
+    assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 60, 'baseline hot passive cached');
+    assert.strictEqual(ColdCombatProfile.statAdd(patchedColdProf, 'maxHpAdd', DAY), 60, 'baseline cold passive cached');
+    const origResolve = C4SkillRules.resolve;
+    const origResolveCached = C4SkillRules.resolveCached;
+    try {
+        C4SkillRules.resolve = () => ({ stats: { maxHpAdd: 9999 } });
+        C4SkillRules.resolveCached = () => ({ stats: { maxHpAdd: 9999 } });
+        assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 9999, 'hot cache invalidates on C4SkillRules patch');
+        assert.strictEqual(ColdCombatProfile.statAdd(patchedColdProf, 'maxHpAdd', DAY), 9999, 'cold cache invalidates on C4SkillRules patch');
+        // Patching resolveCached alone also invalidates cached entries.
+        C4SkillRules.resolveCached = () => ({ stats: { maxHpAdd: 8888 } });
+        assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 8888, 'hot cache invalidates on resolveCached-only patch');
+        assert.strictEqual(ColdCombatProfile.statAdd(patchedColdProf, 'maxHpAdd', DAY), 8888, 'cold cache invalidates on resolveCached-only patch');
+    } finally {
+        C4SkillRules.resolve = origResolve;
+        C4SkillRules.resolveCached = origResolveCached;
+    }
+    assert.strictEqual(EffectStats.add(patchedHotActor, 'maxHpAdd'), 60, 'hot cache restores after C4SkillRules unpatch');
+
+    // 8. Cold effects cache handles NaN timestamps and null -> '0' expiresAt mutation.
+    const nanColdProf = {
+        equipment: {},
+        skills: [],
+        effects: [{ key: 'b1', type: 'buff', stats: { pAtkAdd: 50 }, expiresAt: 1000 }]
+    };
+    assert.strictEqual(ColdCombatProfile.statAdd(nanColdProf, 'pAtkAdd', 500), 50);
+    assert.strictEqual(ColdCombatProfile.statAdd(nanColdProf, 'pAtkAdd', Number.NaN), 0, 'NaN timestamp does not hit cached timed effect');
+    nanColdProf.effects[0].expiresAt = null;
+    assert.strictEqual(ColdCombatProfile.statAdd(nanColdProf, 'pAtkAdd', 500), 50, 'null expiresAt is active');
+    nanColdProf.effects[0].expiresAt = '0';
+    assert.strictEqual(ColdCombatProfile.statAdd(nanColdProf, 'pAtkAdd', 500), 0, 'truthy-zero expiresAt invalidates permanent cache');
+
+    // 9. SkillModel cache invalidates on semantic replacement and model.passive flip.
+    const skModel = new SkillModel({ selfId: 211, level: 1, name: 'Boost HP', passive: true });
+    const modelActor = { effects: {}, skillset: { fetchSkills: () => [skModel] } };
+    assert.strictEqual(EffectStats.add(modelActor, 'maxHpAdd'), 60);
+    const origSem = skModel.semantic;
+    skModel.semantic = { stats: { maxHpAdd: 777 } };
+    assert.strictEqual(EffectStats.add(modelActor, 'maxHpAdd'), 777, 'SkillModel semantic replacement invalidates cache');
+    skModel.semantic = origSem;
+    assert.strictEqual(EffectStats.add(modelActor, 'maxHpAdd'), 60);
+    skModel.model.passive = false;
+    assert.strictEqual(EffectStats.add(modelActor, 'maxHpAdd'), 0, 'SkillModel model.passive flip invalidates cache');
+
+    // 10. Lazy gear/situation short-circuiting & situationalMultiplier isolation.
+    let customBpReads = 0;
+    const customNoReqActor = {
+        effects: {},
+        get backpack() {
+            customBpReads++;
+            return null;
+        },
+        skillset: {
+            fetchSkills: () => [{
+                fetchPassive: () => true,
+                fetchSelfId: () => 999902,
+                fetchLevel: () => 1,
+                fetchName: () => 'Inline Flat',
+                fetchSemantic: () => ({ stats: { pAtkAdd: 10 } })
+            }]
+        }
+    };
+    assert.strictEqual(EffectStats.add(customNoReqActor, 'pAtkAdd'), 10);
+    assert.strictEqual(customBpReads, 0, 'unconditional custom passive must not read actor.backpack');
+
+    let reentrantMaxHpCalls = 0;
+    const shortCircuitNpc = {
+        effects: {},
+        backpack: {
+            fetchEquippedArmors: () => [],
+            fetchTotalWeaponKind: () => 'Weapon.Sword',
+            fetchEquippedWeapon: () => ({ fetchSlot: () => 7 }),
+            fetchTotalShieldPDef: () => 0
+        },
+        fetchHp: () => 50,
+        fetchMaxHp() {
+            reentrantMaxHpCalls++;
+            return 100 + EffectStats.add(this, 'maxHpAdd');
+        },
+        skillset: {
+            fetchSkills: () => [{
+                fetchPassive: () => true,
+                fetchSelfId: () => 999903,
+                fetchLevel: () => 1,
+                fetchName: () => 'Shielded Low HP',
+                fetchSemantic: () => ({
+                    requires: { shield: true },
+                    conditionalStats: [{ condition: { actorHpPercentAtMost: 30 }, stats: { pAtkAdd: 99 } }]
+                })
+            }]
+        }
+    };
+    assert.strictEqual(EffectStats.add(shortCircuitNpc, 'pAtkAdd'), 0);
+    assert.strictEqual(reentrantMaxHpCalls, 0, 'failing top_guard short-circuits without invoking fetchMaxHp');
+
+    let sitHpReads = 0;
+    let sitSkillReads = 0;
+    const sitIsolatedActor = {
+        effects: {
+            sit_only: {
+                key: 'sit_only',
+                sequence: 1,
+                stats: { pAtkAdd: 5 },
+                situationalStats: [{ position: 'behind', stats: { pCritDamageMul: 1.25 } }]
+            }
+        },
+        get skillset() {
+            sitSkillReads++;
+            return { fetchSkills: () => [] };
+        },
+        fetchHp: () => { sitHpReads++; return 100; },
+        fetchMaxHp: () => { sitHpReads++; return 100; }
+    };
+    assert.strictEqual(EffectStats.situationalMultiplier(sitIsolatedActor, 'pCritDamageMul', { behind: true }), 1.25);
+    assert.strictEqual(EffectStats.situationalMultiplier(sitIsolatedActor, 'pCritDamageMul', { front: true }), 1);
+    assert.strictEqual(sitHpReads, 0, 'situationalMultiplier must not inspect HP');
+    assert.strictEqual(sitSkillReads, 0, 'situationalMultiplier must not inspect skillset');
+
+    // 11. Duplicate armor slot: first slot-15 item with undefined kind preserves find() first-match semantics.
+    const dupSlotActor = {
+        effects: {},
+        backpack: {
+            fetchEquippedArmors: () => [
+                { fetchSlot: () => 15, fetchKind: () => undefined },
+                { fetchSlot: () => 15, fetchKind: () => 'Armor.Heavy' }
+            ],
+            fetchTotalWeaponKind: () => 'Weapon.Sword',
+            fetchEquippedWeapon: () => ({ fetchSlot: () => 7 }),
+            fetchTotalShieldPDef: () => 0
+        },
+        skillset: {
+            fetchSkills: () => [{
+                fetchPassive: () => true,
+                fetchSelfId: () => 999904,
+                fetchLevel: () => 1,
+                fetchName: () => 'Heavy Set Only',
+                fetchSemantic: () => ({ requires: { armorSetKind: 'Armor.Heavy' }, stats: { pDefAdd: 79.3 } })
+            }]
+        }
+    };
+    assert.strictEqual(EffectStats.add(dupSlotActor, 'pDefAdd'), 0, 'first slot-15 undefined kind does not fall through to second slot-15 item');
 }
 
 console.log('test_skill_requirements passed');

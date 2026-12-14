@@ -41,14 +41,17 @@ function readActorGear(actor) {
     let fullBodyKind;
     let chestKind;
     let legsKind;
+    let seen15 = false;
+    let seen10 = false;
+    let seen11 = false;
     for (let i = 0; i < len; i++) {
         const item = armors[i];
         const kind = item?.fetchKind?.();
         armorKinds[i] = kind;
         const slot = Number(item?.fetchSlot?.());
-        if (slot === 15 && fullBodyKind === undefined) fullBodyKind = kind;
-        else if (slot === 10 && chestKind === undefined) chestKind = kind;
-        else if (slot === 11 && legsKind === undefined) legsKind = kind;
+        if (slot === 15 && !seen15) { seen15 = true; fullBodyKind = kind; }
+        else if (slot === 10 && !seen10) { seen10 = true; chestKind = kind; }
+        else if (slot === 11 && !seen11) { seen11 = true; legsKind = kind; }
     }
     const weaponKind = WeaponMask.weaponType(
         backpack?.fetchTotalWeaponKind?.() || '',
@@ -96,14 +99,17 @@ function matchesActorGear(cachedGear, actor) {
     let fullBodyKind;
     let chestKind;
     let legsKind;
+    let seen15 = false;
+    let seen10 = false;
+    let seen11 = false;
     for (let i = 0; i < len; i++) {
         const item = armors[i];
         const kind = item?.fetchKind?.();
         if (kind !== expectedKinds[i]) return false;
         const slot = Number(item?.fetchSlot?.());
-        if (slot === 15 && fullBodyKind === undefined) fullBodyKind = kind;
-        else if (slot === 10 && chestKind === undefined) chestKind = kind;
-        else if (slot === 11 && legsKind === undefined) legsKind = kind;
+        if (slot === 15 && !seen15) { seen15 = true; fullBodyKind = kind; }
+        else if (slot === 10 && !seen10) { seen10 = true; chestKind = kind; }
+        else if (slot === 11 && !seen11) { seen11 = true; legsKind = kind; }
     }
     return SkillRequirements.wornSetKind(fullBodyKind, chestKind, legsKind) === cachedGear.setKind;
 }
@@ -185,9 +191,9 @@ function captureSkillCheck(skillsetList, passiveList) {
         for (let i = 0; i < len; i++) {
             const sk = list[i];
             refs[idx] = sk;
-            const isModel = sk instanceof SkillModel;
-            immutableModels[idx] = isModel ? 1 : 0;
-            if (!isModel) allImmutable = false;
+            const isModel = sk instanceof SkillModel
+                && sk.fetchPassive === SkillModel.prototype.fetchPassive
+                && sk.fetchSemantic === SkillModel.prototype.fetchSemantic;
             const isPassive = sk?.fetchPassive?.() === true;
             passiveFlags[idx] = isPassive ? 1 : 0;
             if (isPassive) {
@@ -199,12 +205,17 @@ function captureSkillCheck(skillsetList, passiveList) {
                 levels[idx] = lv;
                 names[idx] = name;
                 sems[idx] = sem;
-                if (!isModel && sem && !(sk.model && sem === C4SkillRules.resolveCached(sk.model))
-                    && sem !== C4SkillRules.resolveCached({ selfId: sid, level: lv })
-                    && sem !== C4SkillRules.resolveCached({ selfId: sid, name, level: lv })) {
-                    hasCustomSemantic = true;
+                if (sem) {
+                    const canonical = sk.model
+                        ? sem === C4SkillRules.resolveCached(sk.model)
+                        : (sem === C4SkillRules.resolveCached({ selfId: sid, level: lv })
+                            || sem === C4SkillRules.resolveCached({ selfId: sid, name, level: lv }));
+                    if (!canonical) hasCustomSemantic = true;
                 }
             }
+            const fastModel = isModel && (!isPassive || Boolean(sems[idx]));
+            immutableModels[idx] = fastModel ? 1 : 0;
+            if (!fastModel) allImmutable = false;
             idx++;
         }
     }
@@ -229,22 +240,34 @@ function matchesSkillCheck(check, skillsetList, passiveList) {
     if (n1 !== check.skillsetLen || n2 !== check.passiveListLen) return false;
     if (n1 === 0 && n2 === 0) return true;
     const refs = check.refs;
+    const passiveFlags = check.passiveFlags;
+    const sems = check.sems;
     if (check.allImmutable) {
         let idx = 0;
         for (let i = 0; i < n1; i++) {
-            if (skillsetList[i] !== refs[idx++]) return false;
+            const sk = skillsetList[i];
+            if (sk !== refs[idx]
+                || (sk.model?.passive === true ? 1 : 0) !== passiveFlags[idx]
+                || (passiveFlags[idx] === 1 && sk.semantic !== sems[idx])) {
+                return false;
+            }
+            idx++;
         }
         for (let i = 0; i < n2; i++) {
-            if (passiveList[i] !== refs[idx++]) return false;
+            const sk = passiveList[i];
+            if (sk !== refs[idx]
+                || (sk.model?.passive === true ? 1 : 0) !== passiveFlags[idx]
+                || (passiveFlags[idx] === 1 && sk.semantic !== sems[idx])) {
+                return false;
+            }
+            idx++;
         }
         return true;
     }
-    const passiveFlags = check.passiveFlags;
     const immutableModels = check.immutableModels;
     const ids = check.ids;
     const levels = check.levels;
     const names = check.names;
-    const sems = check.sems;
     let idx = 0;
     for (let listIdx = 0; listIdx < 2; listIdx++) {
         const list = listIdx === 0 ? skillsetList : passiveList;
@@ -253,6 +276,10 @@ function matchesSkillCheck(check, skillsetList, passiveList) {
             const sk = list[i];
             if (sk !== refs[idx]) return false;
             if (immutableModels[idx] === 1) {
+                if ((sk.model?.passive === true ? 1 : 0) !== passiveFlags[idx]
+                    || (passiveFlags[idx] === 1 && sk.semantic !== sems[idx])) {
+                    return false;
+                }
                 idx++;
                 continue;
             }
@@ -373,12 +400,12 @@ function resolveSnapshot(actor, posture) {
             () => readActorGear(actor),
             (watchMask) => readActorSituation(actor, posture, watchMask),
             {
-                gear: () => readActorGear(actor),
+                gear: () => new GearContext(actor),
                 situation: () => new SituationContext(actor, actor?.state, posture)
             }
         );
 
-        if (canCache) {
+        if (canCache && evalResult.cacheable) {
             const skillCheck = captureSkillCheck(skillsetList, passiveList);
             if (!skillCheck.hasCustomSemantic) {
                 const nEff = effInfo.count;
@@ -400,7 +427,7 @@ function resolveSnapshot(actor, posture) {
                 }
                 const sit = evalResult.sitState;
                 const entry = {
-                    epoch,
+                    epoch: StatNative.catalogEpoch(),
                     snap: evalResult.snap,
                     minExpiresAt: effInfo.minExpiresAt,
                     effectCount: nEff,
@@ -477,7 +504,27 @@ function situationalMultiplier(actor, stat, context = {}, fallback = 1) {
         }
         if (!hasSit) return fallback;
     }
-    return resolveSnapshot(actor, undefined).situationalMultiplier(stat, posCode, fallback);
+    const useLocal = scratchEffectsBusy;
+    if (!useLocal) scratchEffectsBusy = true;
+    const effBuf = useLocal ? [] : scratchEffects;
+    try {
+        const effInfo = collectActiveEffects(actor, effBuf);
+        if (effInfo.count === 0) return fallback;
+        return StatNative.evalHotSituationalMultiplier(
+            effInfo.effects,
+            effInfo.count,
+            stat,
+            posCode,
+            fallback,
+            () => readActorGear(actor),
+            () => new GearContext(actor)
+        );
+    } finally {
+        if (!useLocal) {
+            scratchEffects.length = 0;
+            scratchEffectsBusy = false;
+        }
+    }
 }
 
 // What stat evaluation reads apart from the gear, as one string: each stored effect
@@ -512,6 +559,23 @@ function inputKey(actor) {
         }
     }
     return key;
+}
+
+class GearContext {
+    constructor(actor) {
+        this.actor = actor;
+        this.resolved = null;
+    }
+
+    load() {
+        if (!this.resolved) this.resolved = readActorGear(this.actor);
+        return this.resolved;
+    }
+
+    get weaponKind() { return this.load().weaponKind; }
+    get armorKinds() { return this.load().armorKinds; }
+    get setKind() { return this.load().setKind; }
+    get shield() { return this.load().shield; }
 }
 
 class SituationContext {
