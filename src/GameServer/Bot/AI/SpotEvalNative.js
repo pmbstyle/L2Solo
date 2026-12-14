@@ -15,12 +15,17 @@ const REQUIRED_EXPORTS = Object.freeze([
 
 const loadAddon = NativeAddon.createRequiredLoader(REQUIRED_EXPORTS);
 
+function finiteOr(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+}
+
 function writeView(buf, offset, view = {}) {
     buf[offset] = Number(view.pAtk) || 0;
     buf[offset + 1] = Number(view.pAtkRnd) || 0;
     buf[offset + 2] = Number(view.mAtk) || 0;
     buf[offset + 3] = Number(view.critRate) || 0;
-    buf[offset + 4] = view.critDamageMul !== undefined ? Number(view.critDamageMul) : 1;
+    buf[offset + 4] = finiteOr(view.critDamageMul, 1);
     buf[offset + 5] = Number(view.critDamageAdd) || 0;
     buf[offset + 6] = Number(view.mCritRate) || 0;
     buf[offset + 7] = Number(view.pDef) || 1;
@@ -53,9 +58,9 @@ function packBotSpec(bot = {}) {
     out[36] = Number(bot.shotsPerHit) || 0;
     out[37] = Number(bot.weaponVulnIdx) || 0;
     out[38] = Number(bot.reflectDam) || 0;
-    out[39] = bot.undeadDamageMul !== undefined ? Number(bot.undeadDamageMul) : 1;
+    out[39] = finiteOr(bot.undeadDamageMul, 1);
     out[40] = Number(bot.potionHeal) || 0;
-    out[41] = bot.potionThresholdRatio !== undefined ? Number(bot.potionThresholdRatio) : 0.55;
+    out[41] = finiteOr(bot.potionThresholdRatio, 0.55);
     out[42] = Number(bot.potionCooldownS) || 15;
     out[43] = Number(bot.buffMpPerHour) || 0;
     out[44] = Number(bot.buffTimeSPerHour) || 0;
@@ -79,7 +84,7 @@ function packSkills(skills = []) {
         out[o + 4] = Number(s.castMs) || 1000;
         out[o + 5] = Number(s.reuseMs) || 0;
         out[o + 6] = Number(s.skillCritRate) || 0;
-        out[o + 7] = s.blowLandChance !== undefined ? Number(s.blowLandChance) : 1;
+        out[o + 7] = finiteOr(s.blowLandChance, 1);
         out[o + 8] = Number(s.magicLevel) || 0;
         out[o + 9] = Number(s.levelDepend) || 0;
         out[o + 10] = Number(s.drainRatio) || 0;
@@ -111,7 +116,7 @@ function packMobSpec(mob = {}) {
     writeView(out, 12, mob.defender || mob);
     const vuln = Array.isArray(mob.vuln) ? mob.vuln : [];
     for (let i = 0; i < 9; i++) {
-        out[24 + i] = vuln[i] !== undefined ? Number(vuln[i]) : 1;
+        out[24 + i] = finiteOr(vuln[i], 1);
     }
     out[33] = Number(mob.npcId) || 0;
     out[34] = Number(mob.level) || 1;
@@ -130,7 +135,7 @@ function packMobSpec(mob = {}) {
     out[47] = Number(mob.adenaAvg) || 0;
     out[48] = Number(mob.lootAvg) || 0;
     out[49] = Number(mob.spawnCapKph) || 0;
-    out[50] = mob.pullSize !== undefined ? Number(mob.pullSize) : 1;
+    out[50] = finiteOr(mob.pullSize, 1);
     return out;
 }
 

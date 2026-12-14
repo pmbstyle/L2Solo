@@ -41,75 +41,100 @@ const EMPTY_U32 = new Uint32Array(0);
 let nativeEngine = null;
 let nativeTableRef = null;
 
+function finiteFlatStride3(arr) {
+    if (!Array.isArray(arr)) return null;
+    const usable = arr.length - (arr.length % 3);
+    if (usable === 0) return EMPTY_F64;
+    const out = new Float64Array(usable);
+    for (let i = 0; i < usable; i++) {
+        const v = Number(arr[i]);
+        if (!Number.isFinite(v)) return null;
+        out[i] = v;
+    }
+    return out;
+}
+
 function ensureNativeEngine(loadedTable) {
     if (!loadedTable) return null;
     if (nativeEngine && nativeTableRef === loadedTable) return nativeEngine;
     if (!nativeEngine) nativeEngine = TownWaysNative.createTownWayEngine();
     else nativeEngine.clear();
-    nativeTableRef = loadedTable;
+    nativeTableRef = null;
 
-    for (const [townKey, townRow] of Object.entries(loadedTable.towns || {})) {
-        for (const row of townRow?.spurs || []) {
-            if (!Array.isArray(row?.points) || row.points.length % 3 !== 0) continue;
-            const hasAt = Array.isArray(row.at) && row.at.length >= 3;
-            if (!hasAt && row.points.length < 3) continue;
-            const backF64 = Float64Array.from(row.points);
-            let intoMode = 0;
-            let intoF64 = EMPTY_F64;
-            if (row.toNpc) {
-                if (Array.isArray(row.toNpc) && row.toNpc.length > 0 && row.toNpc.length % 3 === 0) {
-                    intoMode = 1;
-                    intoF64 = Float64Array.from(row.toNpc);
-                } else {
-                    intoMode = 2;
+    try {
+        for (const [townKey, townRow] of Object.entries(loadedTable.towns || {})) {
+            for (const row of townRow?.spurs || []) {
+                const backF64 = finiteFlatStride3(row?.points);
+                if (!backF64) continue;
+                const rawAt = Array.isArray(row.at) && row.at.length >= 3
+                    ? [Number(row.at[0]), Number(row.at[1]), Number(row.at[2])]
+                    : null;
+                const hasAt = rawAt !== null && rawAt.every(Number.isFinite);
+                if (row.at !== undefined && !hasAt) continue;
+                if (!hasAt && backF64.length < 3) continue;
+                let intoMode = 0;
+                let intoF64 = EMPTY_F64;
+                if (row.toNpc) {
+                    const parsedInto = finiteFlatStride3(row.toNpc);
+                    if (parsedInto && parsedInto.length > 0) {
+                        intoMode = 1;
+                        intoF64 = parsedInto;
+                    } else {
+                        intoMode = 2;
+                    }
+                }
+                const hasNpcId = Number.isInteger(row.npc) && row.npc >= -2147483648 && row.npc <= 2147483647;
+                nativeEngine.addTownSpur(
+                    townKey,
+                    hasNpcId,
+                    hasNpcId ? row.npc : 0,
+                    hasAt,
+                    hasAt ? rawAt[0] : 0,
+                    hasAt ? rawAt[1] : 0,
+                    hasAt ? rawAt[2] : 0,
+                    backF64,
+                    intoMode,
+                    intoF64
+                );
+            }
+        }
+
+        for (const [spotId, row] of Object.entries(loadedTable.ways || {})) {
+            if (!row || !Array.isArray(row.out) || row.out.length < 6 || !TownRespawn.towns[row.town]) {
+                continue;
+            }
+            const outF64 = finiteFlatStride3(row.out);
+            if (!outF64 || outF64.length < 6) continue;
+            const hasExplicitBack = Boolean(row.back);
+            const backF64 = hasExplicitBack ? (finiteFlatStride3(row.back) || EMPTY_F64) : EMPTY_F64;
+            const rawSpurs = Array.isArray(row.spurs) ? row.spurs : [];
+            let spursF64 = EMPTY_F64;
+            let spurLens = EMPTY_U32;
+            if (rawSpurs.length > 0) {
+                let total = 0;
+                const validSpurs = [];
+                for (const s of rawSpurs) {
+                    const pts = finiteFlatStride3(s?.points) || EMPTY_F64;
+                    validSpurs.push(pts);
+                    total += pts.length;
+                }
+                spursF64 = new Float64Array(total);
+                spurLens = new Uint32Array(validSpurs.length);
+                let off = 0;
+                for (let i = 0; i < validSpurs.length; i++) {
+                    const pts = validSpurs[i];
+                    spursF64.set(pts, off);
+                    spurLens[i] = pts.length;
+                    off += pts.length;
                 }
             }
-            const npcId = Number.isInteger(row.npc) ? row.npc : (Number.isFinite(Number(row.npc)) ? Math.trunc(Number(row.npc)) : 0);
-            nativeEngine.addTownSpur(
-                townKey,
-                npcId,
-                hasAt,
-                hasAt ? Number(row.at[0]) : 0,
-                hasAt ? Number(row.at[1]) : 0,
-                hasAt ? Number(row.at[2]) : 0,
-                backF64,
-                intoMode,
-                intoF64
-            );
+            nativeEngine.addWay(spotId, row.town, outF64, hasExplicitBack, backF64, spursF64, spurLens);
         }
-    }
-
-    for (const [spotId, row] of Object.entries(loadedTable.ways || {})) {
-        if (!row || !Array.isArray(row.out) || row.out.length < 6 || row.out.length % 3 !== 0 || !TownRespawn.towns[row.town]) {
-            continue;
-        }
-        const outF64 = Float64Array.from(row.out);
-        const hasExplicitBack = Boolean(row.back);
-        const backF64 = hasExplicitBack && Array.isArray(row.back) && row.back.length % 3 === 0
-            ? Float64Array.from(row.back)
-            : EMPTY_F64;
-        const rawSpurs = Array.isArray(row.spurs) ? row.spurs : [];
-        let spursF64 = EMPTY_F64;
-        let spurLens = EMPTY_U32;
-        if (rawSpurs.length > 0) {
-            let total = 0;
-            const validSpurs = [];
-            for (const s of rawSpurs) {
-                const pts = Array.isArray(s?.points) && s.points.length % 3 === 0 ? s.points : [];
-                validSpurs.push(pts);
-                total += pts.length;
-            }
-            spursF64 = new Float64Array(total);
-            spurLens = new Uint32Array(validSpurs.length);
-            let off = 0;
-            for (let i = 0; i < validSpurs.length; i++) {
-                const pts = validSpurs[i];
-                spursF64.set(pts, off);
-                spurLens[i] = pts.length;
-                off += pts.length;
-            }
-        }
-        nativeEngine.addWay(spotId, row.town, outF64, hasExplicitBack, backF64, spursF64, spurLens);
+        nativeTableRef = loadedTable;
+    } catch (error) {
+        nativeEngine.clear();
+        nativeTableRef = null;
+        throw error;
     }
 
     return nativeEngine;

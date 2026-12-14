@@ -109,9 +109,70 @@ pub fn next_on_points(pts: &[[f64; 3]], fx: f64, fy: f64, fz: f64) -> Option<[f6
     next_on_route(RouteSlice::single(pts), fx, fy, fz)
 }
 
+/// Zero-allocation flat-slice variant of `reached_on_points` with strict bounds checks.
+#[allow(clippy::manual_is_multiple_of)]
+pub fn reached_on_flat(
+    flat: &[f64],
+    fx: f64,
+    fy: f64,
+    fz: f64,
+    first_reach: f64,
+) -> Result<i32, &'static str> {
+    if flat.len() % 3 != 0 {
+        return Err("points_flat length must be a multiple of 3");
+    }
+    let n = flat.len() / 3;
+    if n > MAX_POINTS_PER_ROUTE {
+        return Err("route exceeds MAX_POINTS_PER_ROUTE");
+    }
+    for i in (0..n).rev() {
+        let base = i * 3;
+        let reach = if i == 0 {
+            first_reach
+        } else {
+            TOWN_WAY_ARRIVAL
+        };
+        if on_floor(flat[base + 2], fz) && flat_dist(flat[base], flat[base + 1], fx, fy) <= reach {
+            return Ok(i as i32);
+        }
+    }
+    Ok(-1)
+}
+
+/// Zero-allocation flat-slice variant of `next_on_points` with strict bounds checks.
+#[allow(clippy::manual_is_multiple_of)]
+pub fn next_on_flat(
+    flat: &[f64],
+    fx: f64,
+    fy: f64,
+    fz: f64,
+) -> Result<Option<[f64; 3]>, &'static str> {
+    let reached = reached_on_flat(flat, fx, fy, fz, TOWN_WAY_ARRIVAL)?;
+    let n = flat.len() / 3;
+    if reached >= 0 {
+        let next_idx = (reached as usize) + 1;
+        if next_idx < n {
+            let base = next_idx * 3;
+            return Ok(Some([flat[base], flat[base + 1], flat[base + 2]]));
+        }
+        return Ok(None);
+    }
+    let mut nearest: Option<[f64; 3]> = None;
+    let mut best = TOWN_WAY_JOIN;
+    for i in 0..n {
+        let base = i * 3;
+        let d = flat_dist(flat[base], flat[base + 1], fx, fy);
+        if d <= best && on_floor(flat[base + 2], fz) {
+            best = d;
+            nearest = Some([flat[base], flat[base + 1], flat[base + 2]]);
+        }
+    }
+    Ok(nearest)
+}
+
 #[derive(Debug, Clone)]
 struct TownSpurRecord {
-    npc_id: i32,
+    npc_id: Option<i32>,
     npc_pos: [f64; 3],
     back: Vec<[f64; 3]>,
     into: Option<Vec<[f64; 3]>>,
@@ -188,7 +249,7 @@ impl TownWayEngine {
     pub fn add_town_spur(
         &mut self,
         town_key: &str,
-        npc_id: i32,
+        npc_id: Option<i32>,
         npc_at: Option<[f64; 3]>,
         back_flat: &[f64],
         into_mode: u8,
@@ -362,10 +423,19 @@ impl TownWayEngine {
         npc_y: f64,
         npc_z: f64,
     ) -> Option<Vec<f64>> {
+        if !fx.is_finite()
+            || !fy.is_finite()
+            || !fz.is_finite()
+            || !npc_x.is_finite()
+            || !npc_y.is_finite()
+            || !npc_z.is_finite()
+        {
+            return None;
+        }
         let &tid = self.town_ids.get(town_key)?;
         let spurs = self.town_spurs.get(tid as usize)?;
         let spur = spurs.iter().find(|row| {
-            row.npc_id == npc_id
+            row.npc_id == Some(npc_id)
                 && row.into.is_some()
                 && flat_dist(row.npc_pos[0], row.npc_pos[1], npc_x, npc_y) <= TOWN_WAY_SPUR_ENTRY
                 && on_floor(row.npc_pos[2], npc_z)
@@ -383,12 +453,11 @@ impl TownWayEngine {
                 let dy = py - fy;
                 let dz = pz - fz;
                 let dist = dx.hypot(dy).hypot(dz);
-                if dist >= best {
-                    continue;
+                if dist < best {
+                    best = dist;
+                    best_route = Some(tag);
+                    best_start = i;
                 }
-                best = dist;
-                best_route = Some(tag);
-                best_start = i;
             }
         };
 
@@ -459,7 +528,7 @@ mod tests {
 
         let mut engine = TownWayEngine::new();
         engine
-            .add_town_spur("hunters_village", 7301, None, &flat(&npc_spur), 0, &[])
+            .add_town_spur("hunters_village", Some(7301), None, &flat(&npc_spur), 0, &[])
             .unwrap();
         let out_f = flat(&out);
         let sp1 = flat(&spawn_spur);

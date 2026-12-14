@@ -3082,6 +3082,11 @@ fn exact_u8(val: f64) -> Option<u8> {
     Some(val as u8)
 }
 
+#[inline]
+fn exact_bool(val: f64) -> bool {
+    val.is_finite() && val != 0.0
+}
+
 fn decode_combat_view(slice: &[f64]) -> l2_matchup_core::CombatView {
     l2_matchup_core::CombatView {
         p_atk: slice[0],
@@ -3114,18 +3119,31 @@ fn decode_bot_spec(
     if skill_count > l2_spot_eval_core::MAX_SIM_SKILLS {
         return Err(Error::from_reason("skills_f64 exceeds MAX_SIM_SKILLS"));
     }
-    let flags = bot_f64[35] as u32;
+    let Some(flags) = exact_u32(bot_f64[35]) else {
+        return Err(Error::from_reason("bot_f64[35] flags must be an exact u32"));
+    };
     let shot_mode = ((flags >> 3) & 0x3) as u8;
+    if shot_mode > l2_spot_eval_core::SHOT_BLESSED {
+        return Err(Error::from_reason("bot_f64[35] shot_mode must be 0, 1, or 2"));
+    }
+    let Some(weapon_vuln_idx) = exact_u8(bot_f64[37]) else {
+        return Err(Error::from_reason("bot_f64[37] weapon_vuln_idx must be an exact u8"));
+    };
     let mut skills = Vec::with_capacity(skill_count);
     for chunk in skills_f64.chunks_exact(12) {
-        let sf = chunk[0] as u32;
+        let Some(sf) = exact_u32(chunk[0]) else {
+            return Err(Error::from_reason("skills_f64 flags must be an exact u32"));
+        };
+        let Some(vuln_idx) = exact_u8(chunk[1]) else {
+            return Err(Error::from_reason("skills_f64 vuln_idx must be an exact u8"));
+        };
         skills.push(l2_spot_eval_core::SimSkill {
             magic: (sf & 1) != 0,
             blow: (sf & 2) != 0,
             area: (sf & 4) != 0,
             undead_only: (sf & 8) != 0,
             rolls_magic_level: (sf & 16) != 0,
-            vuln_idx: chunk[1].clamp(0.0, 255.0) as u8,
+            vuln_idx,
             power: chunk[2],
             mp_cost: chunk[3],
             cast_ms: chunk[4],
@@ -3152,7 +3170,7 @@ fn decode_bot_spec(
             heal_mp: pet_f64[29],
             heal_cast_ms: pet_f64[30],
             heal_reuse_ms: pet_f64[31],
-            tanks_pull: pet_f64[32] != 0.0,
+            tanks_pull: exact_bool(pet_f64[32]),
         })
     } else {
         return Err(Error::from_reason("pet_f64 must be empty or have length >= 33"));
@@ -3177,7 +3195,7 @@ fn decode_bot_spec(
         is_mage: (flags & 4) != 0,
         shot_mode,
         shots_per_hit: bot_f64[36],
-        weapon_vuln_idx: bot_f64[37].clamp(0.0, 255.0) as u8,
+        weapon_vuln_idx,
         reflect_dam: bot_f64[38],
         undead_damage_mul: bot_f64[39],
         potion_heal: bot_f64[40],
@@ -3196,9 +3214,15 @@ fn decode_mob_spec(mob_f64: &[f64]) -> Result<l2_spot_eval_core::MobSpec> {
     }
     let mut vuln = [1.0f64; l2_matchup_core::NUM_VULNS];
     vuln.copy_from_slice(&mob_f64[24..33]);
-    let mf = mob_f64[39] as u32;
-    let npc_id = exact_u32(mob_f64[33]).unwrap_or(0);
-    let pull_size = exact_u16(mob_f64[50]).unwrap_or(0);
+    let Some(mf) = exact_u32(mob_f64[39]) else {
+        return Err(Error::from_reason("mob_f64[39] flags must be an exact u32"));
+    };
+    let Some(npc_id) = exact_u32(mob_f64[33]) else {
+        return Err(Error::from_reason("mob_f64[33] npc_id must be an exact u32"));
+    };
+    let Some(pull_size) = exact_u16(mob_f64[50]) else {
+        return Err(Error::from_reason("mob_f64[50] pull_size must be an exact u16"));
+    };
     Ok(l2_spot_eval_core::MobSpec {
         attacker: decode_combat_view(&mob_f64[0..12]),
         defender: decode_combat_view(&mob_f64[12..24]),
@@ -3255,8 +3279,8 @@ fn decode_drop_streams(streams_f64: &[f64]) -> Result<Vec<l2_spot_eval_core::Dro
     for chunk in streams_f64.chunks_exact(3).take(count) {
         out.push(l2_spot_eval_core::DropStream {
             chance_per_kill: chunk[0],
-            stackable: chunk[1] != 0.0,
-            is_spoil: chunk[2] != 0.0,
+            stackable: exact_bool(chunk[1]),
+            is_spoil: exact_bool(chunk[2]),
         });
     }
     Ok(out)
@@ -3403,7 +3427,7 @@ impl NativeSpotEvalEngine {
         let mut pairs = Vec::with_capacity(n);
         for i in 0..n {
             let w = species_weights_f64[i * 2];
-            let adm = species_weights_f64[i * 2 + 1] != 0.0;
+            let adm = exact_bool(species_weights_f64[i * 2 + 1]);
             let f = &fights_f64[i * 16..(i + 1) * 16];
             pairs.push((
                 l2_spot_eval_core::SpotSpeciesEntry {
@@ -3426,7 +3450,7 @@ impl NativeSpotEvalEngine {
                     sp_per_hour: f[12],
                     adena_per_hour: f[13],
                     loot_per_hour: f[14],
-                    survived: f[15] != 0.0,
+                    survived: exact_bool(f[15]),
                 },
             ));
         }
@@ -3486,6 +3510,7 @@ impl NativeTownWayEngine {
     pub fn add_town_spur(
         &mut self,
         town_key: String,
+        has_npc_id: bool,
         npc_id: f64,
         has_npc_at: bool,
         npc_x: f64,
@@ -3495,8 +3520,13 @@ impl NativeTownWayEngine {
         into_mode: f64,
         into_flat: Float64Array,
     ) -> Result<()> {
-        let Some(npc_id) = exact_i32(npc_id) else {
-            return Err(Error::from_reason("npc_id must be a 32-bit integer"));
+        let npc_opt = if has_npc_id {
+            let Some(id) = exact_i32(npc_id) else {
+                return Err(Error::from_reason("npc_id must be a 32-bit integer"));
+            };
+            Some(id)
+        } else {
+            None
         };
         let Some(mode) = exact_u8(into_mode) else {
             return Err(Error::from_reason("into_mode must be 0, 1, or 2"));
@@ -3507,7 +3537,7 @@ impl NativeTownWayEngine {
             None
         };
         self.inner
-            .add_town_spur(&town_key, npc_id, npc_at, &back_flat, mode, &into_flat)
+            .add_town_spur(&town_key, npc_opt, npc_at, &back_flat, mode, &into_flat)
             .map_err(Error::from_reason)
     }
 
@@ -3536,6 +3566,11 @@ impl NativeTownWayEngine {
             }
             spur_slices.push(&raw_spurs[offset..end]);
             offset = end;
+        }
+        if offset != raw_spurs.len() {
+            return Err(Error::from_reason(
+                "spur_lengths sum must equal spurs_flat length",
+            ));
         }
         self.inner
             .add_way(
@@ -3604,22 +3639,8 @@ pub fn town_way_reached_on_flat(
     fz: f64,
     first_reach: f64,
 ) -> Result<i32> {
-    if points_flat.len() % 3 != 0 {
-        return Err(Error::from_reason(
-            "points_flat length must be a multiple of 3",
-        ));
-    }
-    let pts: Vec<[f64; 3]> = points_flat
-        .chunks_exact(3)
-        .map(|c| [c[0], c[1], c[2]])
-        .collect();
-    Ok(l2_spot_eval_core::reached_on_points(
-        &pts,
-        fx,
-        fy,
-        fz,
-        first_reach,
-    ))
+    l2_spot_eval_core::reached_on_flat(&points_flat, fx, fy, fz, first_reach)
+        .map_err(Error::from_reason)
 }
 
 #[napi]
@@ -3629,16 +3650,9 @@ pub fn town_way_next_on_flat(
     fy: f64,
     fz: f64,
 ) -> Result<Option<Vec<f64>>> {
-    if points_flat.len() % 3 != 0 {
-        return Err(Error::from_reason(
-            "points_flat length must be a multiple of 3",
-        ));
-    }
-    let pts: Vec<[f64; 3]> = points_flat
-        .chunks_exact(3)
-        .map(|c| [c[0], c[1], c[2]])
-        .collect();
-    Ok(l2_spot_eval_core::next_on_points(&pts, fx, fy, fz).map(|p| vec![p[0], p[1], p[2]]))
+    l2_spot_eval_core::next_on_flat(&points_flat, fx, fy, fz)
+        .map(|opt| opt.map(|p| vec![p[0], p[1], p[2]]))
+        .map_err(Error::from_reason)
 }
 
 #[napi]
