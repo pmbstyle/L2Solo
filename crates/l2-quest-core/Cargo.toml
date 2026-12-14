@@ -1,0 +1,7 @@
+[package]
+name = "l2-quest-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe zero-dependency Lineage 2 Chronicle 4 quest engine and definitions"
+
+[dependencies]

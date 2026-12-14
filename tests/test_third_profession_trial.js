@@ -159,6 +159,10 @@ async function run() {
         assert.match(world.page(session), /Hold the Road/);
         await Dialogue.click(session, world, `quest ${Trial.id} start`);
         assert.deepEqual(Service.active(session), [], 'the custom trial has no stock client text');
+        await Dialogue.click(session, world, `quest ${Trial.id} confirm_abandon`);
+        await Dialogue.click(session, world, `quest ${Trial.id} offer`);
+        assert.doesNotMatch(world.page(session), /NPC \d+/, 'offer while started must resolve monster template names');
+        assert.match(world.page(session), /Hames Orc/, 'offer while started must display real target monster names');
         assert.equal(await click(session, 'finish'), false);
         const [first, second] = Trial.forClass(2).assignment.stages;
         await world.kill(session, second.targets[0]);

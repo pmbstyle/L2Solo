@@ -170,6 +170,7 @@ dependencies = [
  "l2-net-tokio",
  "l2-persist-core",
  "l2-planner-core",
+ "l2-quest-core",
  "l2-sim-clock",
  "l2-spatial-core",
  "l2-spot-eval-core",
@@ -209,6 +210,10 @@ dependencies = [
 
 [[package]]
 name = "l2-planner-verified"
+version = "0.1.0"
+
+[[package]]
+name = "l2-quest-core"
 version = "0.1.0"
 
 [[package]]
