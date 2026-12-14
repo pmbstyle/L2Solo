@@ -136,9 +136,9 @@ assert.strictEqual(mCrit({}), 8, 'C4 base magic critical rate is 8 per mille');
 assert.strictEqual(Formulas.rollCritical(Formulas.magicCriticalRate({}), () => 0.0079), true, 'rng 0.0079 crits at 8 per mille');
 assert.strictEqual(Formulas.rollCritical(Formulas.magicCriticalRate({}), () => 0.009), false, 'rng 0.009 does not crit at 8 per mille');
 assert.strictEqual(mCrit({ wit: 30 }), 8, 'without a weapon WIT does not count');
-assert.strictEqual(mCrit({ wit: 20, weapon: true }), 8.4, 'WIT 20 with a weapon: 8.4 per mille');
-assert.strictEqual(mCrit({ wit: 30, weapon: true }), 13.7, 'WIT 30 with a weapon: 13.7 per mille');
-assert.strictEqual(mCrit({ wit: 40, weapon: true }), 22.3, 'WIT 40 with a weapon: 22.3 per mille');
+assert.strictEqual(mCrit({ wit: 20, weapon: true }), 8, 'WIT 20 with a weapon: 8.0 per mille (WIT bonus 1.00)');
+assert.strictEqual(mCrit({ wit: 30, weapon: true }), 13, 'WIT 30 with a weapon: 13.04 per mille (WIT bonus 1.63)');
+assert.strictEqual(mCrit({ wit: 40, weapon: true }), 21.2, 'WIT 40 with a weapon: 21.2 per mille (WIT bonus 2.65)');
 assert.strictEqual(mCrit({ multiplier: 4 }), 32, 'Wild Magic level 2 quadruples the rate');
 assert.strictEqual(mCrit({ add: 10 }), 18, 'flat bonuses add after the multipliers');
 assert.strictEqual(mCrit({ multiplier: 100, wit: 40, weapon: true }), 300, 'capped at 300 per mille');
@@ -292,5 +292,406 @@ attack.chargeShotForSkill({
 }, magicChargeActor, true, { fetchSsBoost: () => 0 });
 assert.strictEqual(spiritshotConsumed, true,
     'a magic heal or buff should consume spiritshots even when it has no offensive ssBoost');
+
+// Canonical C4 combat/stat/weight/enchant/resurrect/debuff/sell regression checks (Wave 6A).
+{
+    const CalculateStats = invoke('GameServer/Actor/Generics/CalculateStats');
+    const EffectStore = invoke('GameServer/Effects/EffectStore');
+    const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
+    const C4WeightPenalty = invoke('GameServer/Items/C4WeightPenalty');
+    const C4EnchantRules = invoke('GameServer/Items/C4EnchantRules');
+    const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
+    const C4SkillEffects = invoke('GameServer/Skills/C4SkillEffects');
+    const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
+    const EtcStatusUpdate = invoke('GameServer/Network/Response/EtcStatusUpdate');
+
+    // 1. Hard stat caps (500 crit, 1500 atkSpd, 1999 castSpd, 250 runSpd) + below-cap positive control.
+    const makeActor = (loadVal = 0, isBot = false) => {
+        let hp = 1000, maxHp = 1000, mp = 500, maxMp = 500, cp = 200, maxCp = 200;
+        let load = loadVal, maxLoad = 1000, weightPenalty = 0, expertisePenalty = 0;
+        let crit = 0, atkSpd = 0, castSpd = 0, runSpd = 0, walkSpd = 0, wit = 30;
+        const sent = [];
+        return {
+            isBot,
+            sent,
+            session: { botSession: isBot, dataSendToMe: (pkt) => sent.push(pkt) },
+            fetchId: () => 999100,
+            fetchLevel: () => 75,
+            fetchClassId: () => 2,
+            fetchStr: () => 40, fetchDex: () => 35, fetchCon: () => 40,
+            fetchInt: () => 21, fetchWit: () => 30, fetchMen: () => 25,
+            fetchPAtk: () => 100, fetchMAtk: () => 100, fetchPDef: () => 100, fetchMDef: () => 100,
+            fetchAccur: () => 0, fetchEvasion: () => 0, fetchCritical: () => 120,
+            fetchAtkSpd: () => 400, fetchWalkSpd: () => 80, fetchRunSpd: () => 140,
+            isSpellcaster: () => false,
+            fetchHp: () => hp, setHp: (v) => { hp = v; }, fetchMaxHp: () => maxHp, setMaxHp: (v) => { maxHp = v; },
+            fetchMp: () => mp, setMp: (v) => { mp = v; }, fetchMaxMp: () => maxMp, setMaxMp: (v) => { maxMp = v; },
+            fetchCp: () => cp, setCp: (v) => { cp = v; }, fetchMaxCp: () => maxCp, setMaxCp: (v) => { maxCp = v; },
+            fetchLoad: () => load, setLoad: (v) => { load = v; },
+            fetchMaxLoad: () => maxLoad, setMaxLoad: (v) => { maxLoad = v; },
+            fetchWeightPenalty: () => weightPenalty, setWeightPenalty: (v) => { weightPenalty = v; },
+            fetchExpertisePenalty: () => expertisePenalty, setExpertisePenalty: (v) => { expertisePenalty = v; },
+            setCollectivePAtk() {}, setCollectiveMAtk() {}, setCollectivePDef() {}, setCollectiveMDef() {},
+            setCollectiveAccur() {}, setCollectiveEvasion() {},
+            fetchCollectiveCritical: () => crit, setCollectiveCritical: (v) => { crit = v; },
+            fetchCollectiveAtkSpd: () => atkSpd, setCollectiveAtkSpd: (v) => { atkSpd = v; },
+            fetchCollectiveCastSpd: () => castSpd, setCollectiveCastSpd: (v) => { castSpd = v; },
+            fetchCollectiveWit: () => wit, setCollectiveWit: (v) => { wit = v; },
+            fetchCollectiveWalkSpd: () => walkSpd, setCollectiveWalkSpd: (v) => { walkSpd = v; },
+            fetchCollectiveRunSpd: () => runSpd, setCollectiveRunSpd: (v) => { runSpd = v; },
+            backpack: {
+                fetchItems: () => [],
+                fetchTotalArmorBonusMp: () => 0,
+                fetchTotalLoad: () => load,
+                fetchTotalWeaponPAtk: () => 200, fetchTotalWeaponMAtk: () => 100,
+                fetchTotalArmorPDef: () => 200, fetchTotalArmorMDef: () => 100,
+                fetchTotalWeaponAccur: () => 0, fetchTotalArmorEvasion: () => 0,
+                fetchTotalWeaponCritical: () => 120, fetchTotalWeaponAtkSpd: () => 400
+            }
+        };
+    };
+
+    const capped = makeActor(0);
+    CalculateStats({}, capped);
+    assert(capped.fetchCollectiveCritical() < 500, 'positive control: unbuffed crit stays below cap');
+    EffectStore.apply(capped, {
+        key: 'cap_test', id: 99999, level: 1, type: 'buff',
+        stats: { pCritRateAdd: 800, pAtkSpdMul: 8, castSpdMul: 8, runSpdAdd: 400 }
+    });
+    CalculateStats({}, capped);
+    assert.strictEqual(capped.fetchCollectiveCritical(), 500, 'C4 Critical Rate hard cap is 500');
+    assert.strictEqual(capped.fetchCollectiveAtkSpd(), 1500, 'C4 Atk.Spd hard cap is 1500');
+    assert.strictEqual(capped.fetchCollectiveCastSpd(), 1999, 'C4 Cast.Spd hard cap is 1999');
+    assert.strictEqual(capped.fetchCollectiveRunSpd(), 250, 'C4 RunSpd hard cap is 250');
+
+    // 2. Weight Penalty (4270) grade 0..4, EtcStatusUpdate packet, combat/move restrictions, bot unload guard.
+    const player = makeActor(0, false);
+    CalculateStats({}, player);
+    const maxLoad = player.fetchMaxLoad();
+    assert.strictEqual(player.fetchWeightPenalty(), 0);
+    assert.strictEqual(EffectRestrictions.canAttack(player), true);
+    assert.strictEqual(EffectRestrictions.canMove(player), true);
+
+    player.setLoad(Math.ceil(maxLoad * 0.85));
+    CalculateStats.refresh({}, player);
+    assert.strictEqual(player.fetchWeightPenalty(), 3, '85% load triggers Weight Penalty Lv 3');
+    assert.strictEqual(EtcStatusUpdate(player).readInt32LE(5), 3, 'EtcStatusUpdate writes Weight Penalty grade');
+    assert.strictEqual(EffectRestrictions.canAttack(player), false, 'Weight Penalty Lv 3 blocks attacks');
+    assert.strictEqual(EffectRestrictions.canCast(player), false, 'Weight Penalty Lv 3 blocks skills');
+    assert.strictEqual(EffectRestrictions.canMove(player), true, 'Weight Penalty Lv 3 still allows slow movement');
+
+    player.setLoad(Math.ceil(maxLoad * 1.05));
+    CalculateStats.refresh({}, player);
+    assert.strictEqual(player.fetchWeightPenalty(), 4, '105% load triggers Weight Penalty Lv 4');
+    assert.strictEqual(EffectRestrictions.canMove(player), false, 'Weight Penalty Lv 4 immobilizes players');
+
+    const bot = makeActor(0, true);
+    CalculateStats({}, bot);
+    bot.setLoad(Math.ceil(bot.fetchMaxLoad() * 1.05));
+    CalculateStats.refresh({}, bot);
+    assert.strictEqual(bot.fetchWeightPenalty(), 4);
+    assert.strictEqual(EffectRestrictions.canMove(bot), true, 'bot inventory safety guard prevents unload deadlock at 100% weight');
+    assert.strictEqual(C4WeightPenalty.penalty(bot), 4);
+
+    // 3. Shield perfect block default 5%, Chant of Life Lv 12 = 48, NpcSellRules 0-price = 0.
+    assert.strictEqual(Formulas.DEFAULT_PERFECT_SHIELD_BLOCK_RATE, 5, 'C4 shield perfect block default is 5%');
+    assert.strictEqual(Formulas.rollShieldUse({ shieldRate: 20, dex: 30, facing: true }, () => 0.96), Formulas.SHIELD_DEFENSE_PERFECT_BLOCK);
+    assert.strictEqual(C4SkillRules.resolve({ selfId: 1229, level: 12 }).hot.healByLevel[11], 48, 'Chant of Life Lv 12 HoT is 48');
+    assert.strictEqual(NpcSellRules.npcBuyPrice(0), 0, 'zero-price items sell for 0 Adena');
+    assert.strictEqual(NpcSellRules.npcBuyPrice(100), 50, 'positive control: priced items sell for half price');
+
+    // 4. Mage vs fighter weapon enchant chance + 2H/dual/fist/pole P.Atk scaling.
+    const arcanaMace = { isWeapon: () => true, isArmor: () => false, fetchSelfId: () => 6579, fetchKind: () => 'Weapon.Blunt', fetchRank: () => 'S', fetchSlot: () => 7, fetchEnchantLevel: () => 10, fetchPAtk: () => 225, fetchMAtk: () => 175 };
+    const forgottenBlade = { isWeapon: () => true, isArmor: () => false, fetchSelfId: () => 6364, fetchKind: () => 'Weapon.Sword', fetchRank: () => 'S', fetchSlot: () => 7, fetchEnchantLevel: () => 10, fetchPAtk: () => 281, fetchMAtk: () => 132 };
+    const dragonHunterAxe = { isWeapon: () => true, isArmor: () => false, fetchSelfId: () => 6369, fetchKind: () => 'Weapon.Blunt', fetchRank: () => 'S', fetchSlot: () => 14, fetchEnchantLevel: () => 10, fetchPAtk: () => 342, fetchMAtk: () => 132 };
+    assert.strictEqual(C4EnchantRules.chanceFor('weapon', 'normal', C4EnchantRules.DEFAULTS, arcanaMace), 40, 'mage weapons enchant at 40%');
+    assert.strictEqual(C4EnchantRules.chanceFor('weapon', 'normal', C4EnchantRules.DEFAULTS, forgottenBlade), 66, 'fighter weapons enchant at 66%');
+    assert.strictEqual(C4EnchantRules.statBonus(forgottenBlade, 'pAtk'), 85, '+10 S 1H sword gains +85 P.Atk');
+    assert.strictEqual(C4EnchantRules.statBonus(dragonHunterAxe, 'pAtk'), 102, '+10 S 2H fighter blunt gains +102 P.Atk');
+
+    // 5. CON debuff stat resistance + post-resist [1, 99] clamp + magic half-damage resist + WIT resurrection scaling.
+    const stunVsCon43 = Formulas.calcSkillEffectSuccessRate({
+        baseChance: 50, attackerLevel: 40, targetLevel: 40, magicLevel: 40, levelDepend: 2,
+        resistModifier: 1, resistStat: 'CON', targetBaseStat: 43
+    });
+    assert(Math.abs(stunVsCon43 - 38.637) < 0.05, `CON 43 stun resistance expected ~38.6%, got ${stunVsCon43}`);
+    assert.strictEqual(Formulas.calcSkillEffectSuccessRate({
+        baseChance: 95, attackerLevel: 60, targetLevel: 40, magicLevel: 60, levelDepend: 2, resistModifier: 1.2
+    }), 99, 'vulnerability modifier stays clamped at 99%');
+    assert.strictEqual(Formulas.calcSkillEffectSuccessRate({
+        baseChance: 80, attackerLevel: 60, targetLevel: 40, magicLevel: 60, levelDepend: 2, resistModifier: 0
+    }), 0, 'full immunity stays 0%');
+
+    const rollsHalf = [0.99, 0.05];
+    let ri = 0;
+    const halfDamageRes = C4SkillEffects.execute(
+        { dataSendToMe() {}, dataSendToMeAndOthers() {} },
+        { fetchId: () => 1, fetchLevel: () => 50, fetchCollectiveMAtk: () => 300, fetchHp: () => 1000, fetchMaxHp: () => 1000, fetchKind: () => undefined, state: { fetchDead: () => false } },
+        { fetchId: () => 2, fetchLevel: () => 55, fetchCollectiveMDef: () => 100, fetchHp: () => 1000, fetchMaxHp: () => 1000, fetchAttackable: () => true, state: { fetchDead: () => false } },
+        {
+            fetchSelfId: () => 1230, fetchLevel: () => 1, fetchPower: () => 100, fetchSpell: () => true,
+            fetchSemantic: () => ({ skillType: C4SkillRules.DAMAGE, target: 'enemy', magicLevel: 50, levelDepend: 0 })
+        },
+        {
+            magicSkill: true,
+            rng: () => rollsHalf[ri++] ?? 0.5,
+            attack: { prepareSkillDamage: () => 200, clearLoadedShot() {} }
+        }
+    );
+    assert.strictEqual(halfDamageRes.halfResisted, true, 'magic attack failing roll1 and passing roll2 within 9 levels half-resists');
+    assert.strictEqual(halfDamageRes.resisted, false);
+    assert.strictEqual(halfDamageRes.damage, 100, 'half-resisted magic attack deals half damage');
+
+    assert.strictEqual(Formulas.calcResurrectRestorePercent(70, 20), 70);
+    assert.strictEqual(Formulas.calcResurrectRestorePercent(70, 30), 90);
+    assert.strictEqual(typeof attack.positionContext({}, {}).night, 'boolean', 'positionContext wires day/night flag');
+
+    // 6. Missed melee swing discharges loaded soulshot (C4).
+    const origCalcHit = Formulas.calcHitChance;
+    const origSetTimeout = global.setTimeout;
+    const queuedTimers = [];
+    try {
+        Formulas.calcHitChance = () => false;
+        global.setTimeout = (fn) => { queuedTimers.push(fn); return { unref() {} }; };
+        const missAttack = new Attack();
+        const missActor = {
+            soulshotLoaded: true,
+            fetchId: () => 55501,
+            fetchCollectiveAtkSpd: () => 400,
+            fetchCollectivePAtk: () => 100,
+            fetchAtkRadius: () => 40,
+            fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, fetchHead: () => 0,
+            state: { fetchDead: () => false, fetchHits: () => false, setHits() {}, setCombats() {} },
+            backpack: {
+                fetchEquippedWeapon: () => null,
+                fetchTotalWeaponPAtkRnd: () => 0,
+                fetchTotalWeaponKind: () => 'Weapon.Sword',
+                isAutoShotEnabled: () => false
+            },
+            automation: { abortAll() {} }
+        };
+        const missTarget = {
+            fetchId: () => 55502,
+            fetchKind: () => 'Monster',
+            fetchHp: () => 500, fetchMaxHp: () => 500, fetchLevel: () => 40,
+            fetchCollectivePDef: () => 100, fetchCollectiveEvasion: () => 100,
+            fetchLocX: () => 10, fetchLocY: () => 0, fetchLocZ: () => 0, fetchHead: () => 0,
+            fetchAttackable: () => true,
+            state: { fetchDead: () => false },
+            isDead: () => false
+        };
+        const missSession = {
+            actor: missActor,
+            dataSendToMe() {},
+            dataSendToMeAndOthers() {},
+            dataSendToOthers() {}
+        };
+        missAttack.meleeHit(missSession, missTarget);
+        const initialTimers = queuedTimers.splice(0);
+        for (const fn of initialTimers) fn();
+        assert.strictEqual(missActor.soulshotLoaded, false, 'missed melee swing must discharge loaded soulshot');
+    } finally {
+        Formulas.calcHitChance = origCalcHit;
+        global.setTimeout = origSetTimeout;
+    }
+
+    // 7. Seven Signs Orator/Preacher applySigns sends canonical C4 level 2 effect.
+    const SSQWorld = require('../src/GameServer/Events/SevenSigns/World');
+    const SSQCatalog = require('../src/GameServer/Events/SevenSigns/Catalog');
+    const SSQRules = require('../src/GameServer/Events/SevenSigns/Rules');
+    const EffectTicker = invoke('GameServer/Effects/EffectTicker');
+    const ssqPt = SSQCatalog.locations[8094][0];
+    const ssqActor = {
+        fetchId: () => 77701,
+        fetchClassId: () => 0,
+        fetchLocX: () => ssqPt[0],
+        fetchLocY: () => ssqPt[1],
+        fetchLocZ: () => ssqPt[2],
+        fetchIsOnline: () => true,
+        isDead: () => false
+    };
+    const ssqSession = { actor: ssqActor, dataSendToMe() {}, dataSendToMeAndOthers() {} };
+    const origScheduleExpiry = EffectTicker.scheduleExpiry;
+    const origRefreshStats = EffectTicker.refreshStats;
+    const origRefreshEffects = EffectTicker.refreshEffects;
+    try {
+        EffectTicker.scheduleExpiry = () => {};
+        EffectTicker.refreshStats = () => {};
+        EffectTicker.refreshEffects = () => {};
+        SSQWorld.sync({
+            world: { user: { sessions: [ssqSession] } },
+            state: {
+                period: SSQRules.VALIDATE,
+                winner: SSQRules.DAWN,
+                owners: { [SSQRules.GNOSIS]: SSQRules.DAWN },
+                players: { 77701: { side: SSQRules.DAWN } },
+                start: 0
+            },
+            cfg: { rotation: 60000, restrictDungeons: false },
+            phase: 'validation',
+            population: 'validation/0',
+            scanAt: 0
+        }, 1000);
+        const ssqEffects = EffectStore.list(ssqActor).filter((e) => e.key === 'seven_signs');
+        assert.strictEqual(ssqEffects.length, 1, 'Orator buff applied near 8094');
+        assert.strictEqual(ssqEffects[0].level, 2, 'C4 Orator/Preacher effect packet uses level 2');
+    } finally {
+        EffectTicker.scheduleExpiry = origScheduleExpiry;
+        EffectTicker.refreshStats = origRefreshStats;
+        EffectTicker.refreshEffects = origRefreshEffects;
+    }
+
+    // 8. Weight Penalty downward transitions (4 -> 2 -> 1 -> 0) and stable CalculateStats inputKey.
+    {
+        const C4WeightPenalty = require('../src/GameServer/Items/C4WeightPenalty');
+        const EffectRestrictions = invoke('GameServer/Effects/EffectRestrictions');
+        const calculateStats = invoke('GameServer/Actor/Generics/CalculateStats');
+        let wpLoad = 10500;
+        let wpGrade = 0;
+        const wpActor = {
+            effects: {},
+            hennaStats: {},
+            fetchLevel: () => 40,
+            fetchClassId: () => 1,
+            fetchStr: () => 40, fetchDex: () => 30, fetchCon: () => 43,
+            fetchInt: () => 21, fetchWit: () => 11, fetchMen: () => 25,
+            fetchHp: () => 1000, fetchMp: () => 500, fetchCp: () => 200,
+            fetchMaxHp: () => 1000, fetchMaxMp: () => 500, fetchMaxCp: () => 200,
+            fetchPAtk: () => 10, fetchMAtk: () => 10, fetchPDef: () => 80, fetchMDef: () => 40,
+            fetchAccur: () => 0, fetchEvasion: () => 0, fetchCritical: () => 40,
+            fetchAtkSpd: () => 300, fetchWalkSpd: () => 80, fetchRunSpd: () => 115,
+            fetchMaxLoad: () => 10000,
+            fetchLoad: () => wpLoad,
+            fetchWeightPenalty: () => wpGrade,
+            setWeightPenalty(v) { wpGrade = v; },
+            isSpellcaster: () => 0,
+            setMaxHp() {}, setHp() {}, setMaxMp() {}, setMp() {}, setMaxCp() {}, setCp() {},
+            setMaxLoad() {}, setLoad() {},
+            setCollectivePAtk() {}, setCollectiveMAtk() {}, setCollectivePDef() {}, setCollectiveMDef() {},
+            setCollectiveAccur() {}, setCollectiveEvasion() {}, setCollectiveCritical() {},
+            setCollectiveAtkSpd() {}, setCollectiveCastSpd() {}, setCollectiveWalkSpd() {}, setCollectiveRunSpd() {},
+            backpack: {
+                fetchItems: () => [],
+                fetchTotalLoad: () => wpLoad,
+                fetchTotalArmorBonusMp: () => 0,
+                fetchTotalWeaponPAtk: () => null, fetchTotalWeaponMAtk: () => null,
+                fetchTotalArmorPDef: () => null, fetchTotalArmorMDef: () => null,
+                fetchTotalWeaponAccur: () => null, fetchTotalArmorEvasion: () => null,
+                fetchTotalWeaponCritical: () => null, fetchTotalWeaponAtkSpd: () => null
+            },
+            session: { dataSendToMe() {} }
+        };
+        calculateStats({}, wpActor);
+        assert.strictEqual(wpGrade, 4, '105% weight enters grade 4');
+        assert.strictEqual(wpActor.effects.weight_penalty?.level, 4, 'grade 4 effect active');
+        assert.strictEqual(EffectRestrictions.canMove(wpActor), false, 'grade 4 immobilizes player');
+        assert.strictEqual(typeof wpActor.statsInputKey, 'string', 'CalculateStats keeps stable statsInputKey after weight sync');
+
+        wpLoad = 7000;
+        calculateStats({}, wpActor);
+        assert.strictEqual(wpGrade, 2, '70% weight downgrades from grade 4 to grade 2');
+        assert.strictEqual(wpActor.effects.weight_penalty?.level, 2, 'grade 4 effect must downgrade to grade 2');
+        assert.strictEqual(EffectRestrictions.canMove(wpActor), true, 'downgrading to grade 2 restores movement');
+
+        wpLoad = 5500;
+        calculateStats({}, wpActor);
+        assert.strictEqual(wpGrade, 1, '55% weight downgrades from grade 2 to grade 1');
+        assert.strictEqual(wpActor.effects.weight_penalty?.level, 1, 'grade 2 effect must downgrade to grade 1');
+
+        wpLoad = 4000;
+        C4WeightPenalty.sync(wpActor);
+        assert.strictEqual(wpGrade, 0, '40% weight clears penalty to grade 0');
+        assert.strictEqual(wpActor.effects.weight_penalty, undefined, 'grade 0 removes weight_penalty effect');
+    }
+
+    // 9. default.ini [Enchant] reflects canonical C4 66% fighter / 40% mage rates.
+    {
+        const EnchantRules = invoke('GameServer/Items/C4EnchantRules');
+        const cfg = EnchantRules.configWith(global.options?.default?.Enchant);
+        const forgottenBlade = { selfId: 6364, template: { kind: 'Weapon.Sword' }, stats: { pAtk: 281, mAtk: 132 } };
+        const arcanaMace = { selfId: 6579, template: { kind: 'Weapon.Blunt' }, stats: { pAtk: 225, mAtk: 175 } };
+        assert.strictEqual(EnchantRules.chanceFor('weapon', 'normal', cfg, forgottenBlade), 66,
+            'default.ini fighter weapon enchant chance must be 66%');
+        assert.strictEqual(EnchantRules.chanceFor('weapon', 'normal', cfg, arcanaMace), 40,
+            'default.ini mage weapon enchant chance must be 40%');
+    }
+
+    // 10. resolveMagicLevelOutcome draws only 1 rng() call when roll1 succeeds or diff > 9; 2 only on half-resist window.
+    {
+        let draws = 0;
+        const fullOut = Formulas.resolveMagicLevelOutcome({ attackerLevel: 50, targetLevel: 50, magicLevel: 50, levelDepend: 0 }, () => { draws += 1; return 0.1; });
+        assert.strictEqual(fullOut, 'full', 'equal-level spell succeeds on 0.1');
+        assert.strictEqual(draws, 1, 'successful roll1 must consume exactly 1 rng() call');
+
+        draws = 0;
+        const farOut = Formulas.resolveMagicLevelOutcome({ attackerLevel: 40, targetLevel: 55, magicLevel: 40, levelDepend: 0 }, () => { draws += 1; return 0.99; });
+        assert.strictEqual(farOut, 'resisted', 'diff > 9 spell resists on failed roll1');
+        assert.strictEqual(draws, 1, 'diff > 9 failed roll1 must consume exactly 1 rng() call');
+
+        const seq = [0.99, 0.1];
+        draws = 0;
+        const halfOut = Formulas.resolveMagicLevelOutcome({ attackerLevel: 45, targetLevel: 50, magicLevel: 45, levelDepend: 0 }, () => { draws += 1; return seq.shift(); });
+        assert.strictEqual(halfOut, 'half', 'diff <= 9 failed roll1 + passing roll2 produces half damage');
+        assert.strictEqual(draws, 2, 'diff <= 9 failed roll1 consumes 2 rng() calls');
+    }
+
+    // 11. Situational crit rate stays capped at 500, missed pet swings discharge Beast Soulshot, and day/night accuracy.
+    {
+        const attack = new Attack();
+        const makeSituationalAttacker = (baseCrit) => ({
+            effects: {
+                focus_chance: {
+                    key: 'focus_chance',
+                    situationalStats: [{ position: 'behind', stats: { pCritRateMul: 2.0 } }]
+                }
+            },
+            fetchCollectiveCritical: () => baseCrit,
+            fetchLocX: () => -10, fetchLocY: () => 0, fetchLocZ: () => 0, fetchHead: () => 0,
+            backpack: { fetchItems: () => [] }
+        });
+        const critTarget = { fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0, fetchHead: () => 0 };
+        assert.strictEqual(attack.fetchSituationalCriticalRate(makeSituationalAttacker(200), critTarget), 400,
+            'positive control: behind-target situational pCritRateMul boosts 200 to 400');
+        assert.strictEqual(attack.fetchSituationalCriticalRate(makeSituationalAttacker(450), critTarget), 500,
+            'situational critical rate must respect C4 hard cap of 500');
+
+        const petMiss = {
+            soulshotLoaded: true,
+            fetchIsPet: () => true,
+            fetchCollectivePAtk: () => 50,
+            fetchPAtkRnd: () => 10,
+            fetchCollectiveCritical: () => 40,
+            fetchLocX: () => 0, fetchLocY: () => 0, fetchLocZ: () => 0
+        };
+        const missRes = attack.prepareNpcMeleeHit(petMiss, critTarget, false);
+        assert.strictEqual(missRes.damage, 0, 'missed pet swing deals 0 damage');
+        assert.strictEqual(petMiss.soulshotLoaded, false, 'missed pet swing must discharge Beast Soulshot');
+
+        assert.ok(Formulas.hitChance(100, 100, { night: true }) < Formulas.hitChance(100, 100, { night: false }),
+            'night context must strictly reduce hitChance relative to daytime');
+    }
+
+    // 12. C4RulesNative boundary safety (NaN clamps, Infinity integer args, extreme/fractional weight ratios, null target stat).
+    {
+        const C4RulesNative = require('../src/GameServer/C4RulesNative');
+        const HitRules = invoke('GameServer/Combat/HitRules');
+        assert.strictEqual(C4RulesNative.clampCritRate(NaN), 0, 'clampCritRate(NaN) returns 0');
+        assert.strictEqual(C4RulesNative.clampPatkSpd(NaN), 1, 'clampPatkSpd(NaN) returns 1');
+        assert.strictEqual(C4RulesNative.clampCastSpd(NaN), 1, 'clampCastSpd(NaN) returns 1');
+        assert.strictEqual(C4RulesNative.clampRunSpd(NaN), 0, 'clampRunSpd(NaN) returns 0');
+        assert.strictEqual(C4RulesNative.calcResurrectRestorePct(70, Infinity), C4RulesNative.calcResurrectRestorePct(70, 99),
+            'calcResurrectRestorePct(70, Infinity) saturates to WIT=99');
+        assert.strictEqual(C4RulesNative.raidCurseApplies(Infinity, 40), true, 'raidCurseApplies(Infinity, 40) is true');
+        assert.strictEqual(C4RulesNative.deathExpLossBps(Infinity, false), 400, 'deathExpLossBps(Infinity) uses high-level bracket');
+        assert.strictEqual(C4RulesNative.weightPenaltyGrade(1e25, 2e25), 1, 'large 50% weight ratio returns grade 1, not 4');
+        assert.strictEqual(C4RulesNative.weightPenaltyGrade(0.85, 1.0), 3, 'fractional 85% weight ratio returns grade 3');
+
+        const sem = { baseLandRate: 50, trait: 'shock', levelDepend: 2, magicLevel: 40 };
+        const atk = { level: 40, mAtk: 100 };
+        const rateNull = HitRules.effectLandChance(sem, false, atk, { level: 40, mDef: 100, con: null }, 1);
+        const rateOmitted = HitRules.effectLandChance(sem, false, atk, { level: 40, mDef: 100 }, 1);
+        assert.strictEqual(rateNull, rateOmitted, 'null target CON must not coerce to CON=0/1');
+    }
+}
 
 console.log('Skill damage formula checks passed');

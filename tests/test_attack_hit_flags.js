@@ -40,7 +40,7 @@ function target(options = {}) {
 
 const attack = new Attack();
 
-const plainHit = attack.prepareMeleeHit(attacker(), target({ shieldPDef: 0 }), true, false, () => 0.99);
+const plainHit = attack.prepareMeleeHit(attacker(), target({ shieldPDef: 0, shieldRate: 0 }), true, false, () => 0.99);
 assert.strictEqual(plainHit.flags, 0, 'plain melee hit should not include extra visual flags');
 assert.strictEqual(plainHit.damage, 70, 'plain melee hit should preserve base physical damage');
 

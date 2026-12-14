@@ -9,7 +9,7 @@ function templateId(value) {
 }
 const isGrandBoss = value => ids.has(templateId(value));
 const isEncounterNpc = value => isGrandBoss(value) || minionIds.has(templateId(value));
-const maxLevel = (source, ordinaryMaximum) => isGrandBoss(source) ? 78 : ordinaryMaximum;
+const maxLevel = (_source, ordinaryMaximum) => ordinaryMaximum;
 const isPassive = value => templateId(value) === 12002;
 
 function respawnDelayMs(value, random = Math.random) {
@@ -20,6 +20,5 @@ function respawnDelayMs(value, random = Math.random) {
     return (hours[0] - hours[1] + Math.floor(roll * (hours[1] * 2 + 1))) * 3600000;
 }
 
-// Grand bosses are raids for ownership, loot and safety, but Lisvus constructs
-// them with setIsRaid(true, false): no Raid Curse caster flag.
+// Grand bosses follow C4 Raid Curse (+8 level threshold) like ordinary Raid Bosses.
 module.exports = { data, templateId, isGrandBoss, isEncounterNpc, isPassive, maxLevel, respawnDelayMs };

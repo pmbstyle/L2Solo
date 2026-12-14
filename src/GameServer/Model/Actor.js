@@ -132,6 +132,10 @@ class ActorModel extends CreatureModel {
         this.model.expertisePenalty = Math.max(0, Number(data) || 0);
     }
 
+    setWeightPenalty(data) {
+        this.model.weightPenalty = Math.max(0, Math.min(4, Math.trunc(Number(data) || 0)));
+    }
+
     setPvp(data) {
         this.model.pvp = data;
     }
@@ -300,6 +304,10 @@ class ActorModel extends CreatureModel {
 
     fetchExpertisePenalty() {
         return this.model.expertisePenalty || 0;
+    }
+
+    fetchWeightPenalty() {
+        return this.model.weightPenalty || 0;
     }
 
     fetchSwim() {

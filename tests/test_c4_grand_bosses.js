@@ -49,11 +49,13 @@ async function main() {
         for (const [id, level, hp, hours] of [[12001, 40, 229898, 36], [12052, 50, 162561, 60], [12169, 50, 325124, 48]]) {
             const profile = Catalog.findById(`raid:${id}`);
             assert.equal(profile.avgLevel, level);
-            assert.equal(profile.maxLevel, 78);
+            assert.equal(profile.maxLevel, level + 8);
             assert.equal(profile.respawnSeconds, hours * 3600);
             assert.equal(profile.mob.hp, Math.round(hp * .75));
-            assert.equal(Curse.isAboveRaidThreshold(actor(1, 78), { fetchSelfId: () => id, fetchLevel: () => level }), false);
-            assert(Policy.levelAllowed({ level: 78 }, level, { npcId: id }));
+            assert.equal(Curse.isAboveRaidThreshold(actor(1, 78), { fetchSelfId: () => id, fetchLevel: () => level }), true);
+            assert.equal(Curse.isAboveRaidThreshold(actor(1, level + 8), { fetchSelfId: () => id, fetchLevel: () => level }), false);
+            assert.equal(Policy.levelAllowed({ level: 78 }, level, { npcId: id }), false);
+            assert.equal(Policy.levelAllowed({ level: level + 8 }, level, { npcId: id }), true);
             assert.equal(Rules.respawnDelayMs(id, () => .5), hours * 3600000);
             const spread = Rules.data.respawnHours[id][1];
             assert.equal(Rules.respawnDelayMs(id, () => 0), (hours - spread) * 3600000);

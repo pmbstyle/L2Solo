@@ -9,10 +9,29 @@ class Pet extends Npc {
     markSkillReuse(skill, now = Date.now()) {
         this.skillReuseUntil.set(skill.fetchSelfId(), now + Math.max(0, Number(skill.fetchReuseTime()) || 0));
     }
+    isHungry() {
+        return !!(this.petData && this.fetchMaxFeed() > 0 && this.fetchCurrentFeed() < this.fetchMaxFeed() * Rules.POLICY.hungerSpeed);
+    }
     fetchCollectiveCritical() { return Number(this.model.critical) || 40; }
+    fetchCollectivePAtk() {
+        const val = super.fetchCollectivePAtk();
+        return this.isHungry() ? Math.max(1, Math.round(val * 0.5)) : val;
+    }
+    fetchCollectiveMAtk() {
+        const val = super.fetchCollectiveMAtk();
+        return this.isHungry() ? Math.max(1, Math.round(val * 0.5)) : val;
+    }
+    fetchCollectiveAtkSpd() {
+        const val = super.fetchCollectiveAtkSpd();
+        return this.isHungry() ? Math.max(1, Math.round(val * 0.5)) : val;
+    }
+    fetchCollectiveCastSpd() {
+        const val = super.fetchCollectiveCastSpd();
+        return this.isHungry() ? Math.max(1, Math.round(val * 0.5)) : val;
+    }
     fetchCollectiveRunSpd() {
         const speed = super.fetchCollectiveRunSpd();
-        return this.petData && this.fetchCurrentFeed() < this.fetchMaxFeed() * Rules.POLICY.hungerSpeed ? speed * 0.5 : speed;
+        return this.isHungry() ? speed * 0.5 : speed;
     }
     fetchChargedSoulShot() { return !!this.soulshotLoaded; }
     setChargedSoulShot(value) { this.soulshotLoaded = !!value; }

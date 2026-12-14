@@ -43,6 +43,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-c4-rules-core"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-rules-verified",
+]
+
+[[package]]
+name = "l2-c4-rules-verified"
+version = "0.1.0"
+
+[[package]]
 name = "l2-combat-verified"
 version = "0.1.0"
 
@@ -61,6 +72,7 @@ version = "0.1.0"
 name = "l2-matchup-core"
 version = "0.1.0"
 dependencies = [
+ "l2-c4-rules-core",
  "l2-combat-verified",
 ]
 
@@ -68,6 +80,7 @@ dependencies = [
 name = "l2-napi"
 version = "0.1.0"
 dependencies = [
+ "l2-c4-rules-core",
  "l2-geodata-core",
  "l2-matchup-core",
  "l2-planner-core",
@@ -95,6 +108,7 @@ version = "0.1.0"
 name = "l2-stat-core"
 version = "0.1.0"
 dependencies = [
+ "l2-c4-rules-core",
  "l2-stat-verified",
 ]
 

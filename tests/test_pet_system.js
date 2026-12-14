@@ -156,7 +156,11 @@ async function main() {
     assert.strictEqual(restored.fetchLevel(), 16);
     assert.strictEqual(restored.fetchName(), 'Fang');
     assert.strictEqual(restored.fetchExp(), earned);
-    assert.strictEqual(restored.fetchCollectivePAtk(), Rules.stats(12077, 16).pAtk + 4);
+    assert.strictEqual(restored.isHungry(), true, 'partially fed pet below 55% feed is hungry');
+    assert.strictEqual(restored.fetchCollectivePAtk(), Math.round((Rules.stats(12077, 16).pAtk + 4) * 0.5), 'hungry pet suffers C4 -50% P.Atk penalty');
+    restored.setCurrentFeed(restored.fetchMaxFeed());
+    assert.strictEqual(restored.isHungry(), false, 'fully fed pet clears hunger');
+    assert.strictEqual(restored.fetchCollectivePAtk(), Rules.stats(12077, 16).pAtk + 4, 'fed pet restores full P.Atk + weapon bonus');
     restored.destructor(session);
     restored.state.setDead(true);
     Runtime.die(restored);

@@ -20,6 +20,8 @@ function adapter(item) {
         fetchEnchantLevel: () => EnchantLimits.levelOf(item), fetchSlot: () => Number(item.slot || source?.etc?.slot),
         fetchKind: () => kind, fetchRank: () => source?.etc?.rank || item.rank,
         fetchCristals: () => Number(source?.etc?.cristals || 0),
+        fetchPAtk: () => Number(source?.stats?.pAtk || item.pAtk || 0),
+        fetchMAtk: () => Number(source?.stats?.mAtk || item.mAtk || 0),
         isWeapon: () => kind.startsWith('Weapon.'), isArmor: () => kind.startsWith('Armor.') };
 }
 // The native improvement targets in the bag, in order. Market interest,
@@ -50,13 +52,13 @@ function enchantCost(item, from, to, scroll, config) {
     if (scroll.scrollType !== 'blessed') {
         for (let level = from; level < to; level++) {
             count += reach;
-            reach *= Rules.isSafe(a, level, config) ? 1 : Rules.chanceFor(category, scroll.scrollType, config) / 100;
+            reach *= Rules.isSafe(a, level, config) ? 1 : Rules.chanceFor(category, scroll.scrollType, config, a) / 100;
         }
         return { count, reach, lossChance: 1 - reach };
     }
     const coefficients = new Array(to + 1); coefficients[to] = { a: 0, b: 0 };
     for (let level = to - 1; level >= 0; level--) {
-        const p = Rules.isSafe(a, level, config) ? 1 : Rules.chanceFor(category, 'blessed', config) / 100;
+        const p = Rules.isSafe(a, level, config) ? 1 : Rules.chanceFor(category, 'blessed', config, a) / 100;
         const next = coefficients[level + 1];
         coefficients[level] = { a: 1 + p * next.a, b: (1 - p) + p * next.b };
     }

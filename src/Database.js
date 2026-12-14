@@ -10252,13 +10252,16 @@ const Database = {
                 const Limits = invoke('GameServer/EnchantLimits');
                 const item = one('SELECT * FROM items WHERE id = ? AND characterId = ?', [proposal.objectId, characterId]);
                 const scroll = Rules.resolveScroll(proposal.scrollId), config = Rules.configWith(globalThis.options?.default?.Enchant);
-                if (!item || item.selfId !== proposal.itemId || Number(item.enchant) !== proposal.from
-                    || !Rules.validTarget(Policy.adapter(item), scroll)) throw Error('improvement_source_changed');
-                const category = Rules.categoryOf(Policy.adapter(item)), max = Limits.maxFor(category, config);
+                if (!item || item.selfId !== proposal.itemId || Number(item.enchant) !== proposal.from) throw Error('improvement_source_changed');
+                const itemAdapter = Policy.adapter(item);
+                if (!Rules.validTarget(itemAdapter, scroll)) throw Error('improvement_source_changed');
+                const category = Rules.categoryOf(itemAdapter), max = Limits.maxFor(category, config);
                 const currentEnchant = Number(item.enchant ?? 0);
                 if (!Number.isSafeInteger(currentEnchant) || currentEnchant < 0 || currentEnchant >= max
-                    || scroll.scrollType === 'blessed' && Rules.isSafe(Policy.adapter(item), currentEnchant, config)) throw Error('invalid_bot_enchant');
-                const chance = Rules.isSafe(Policy.adapter(item), currentEnchant, config) ? 1 : Rules.chanceFor(category, scroll.scrollType, config) / 100;
+                    || scroll.scrollType === 'blessed' && Rules.isSafe(itemAdapter, currentEnchant, config)) throw Error('invalid_bot_enchant');
+                const chance = Rules.isSafe(itemAdapter, currentEnchant, config)
+                    ? 1
+                    : Rules.chanceFor(category, scroll.scrollType, config, itemAdapter) / 100;
                 const success = rng() < chance;
                 consume(proposal.scrollId, 1);
                 result = success ? 'success' : scroll.scrollType === 'blessed' ? 'blessed-fail' : 'break';

@@ -1,0 +1,9 @@
+[package]
+name = "l2-c4-rules-verified"
+version = "0.1.0"
+edition = "2021"
+description = "Verification-ready pure safe Rust Chronicle 4 integer rules, lookup tables, and stat caps for L2Solo"
+
+[lib]
+name = "l2_c4_rules_verified"
+path = "src/lib.rs"

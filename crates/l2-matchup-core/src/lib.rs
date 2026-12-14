@@ -11,6 +11,10 @@
 //! into `CompiledProfileSet` (with an internal verdict cache keyed by `(solo_safety,
 //! max_target_level, self_id, pull_size)`), eliminating per-mob JS object allocations.
 
+use l2_c4_rules_core::{
+    base_stat_mod_f64, calc_magic_success_rate as c4_calc_magic_success_rate,
+    DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT, STAT_DEX,
+};
 use l2_combat_verified::{clamp_hit_chance_permille, whole_pull};
 use std::collections::HashMap;
 
@@ -48,21 +52,15 @@ fn positive(v: f64) -> f64 {
     }
 }
 
-/// Exact `Formulas.calcBaseMod.DEX(dex)` (`Formulas.js:39`).
+/// Canonical C4 `Formulas.calcBaseMod.DEX(dex)` backed by `l2-c4-rules-core`.
 #[inline]
 pub fn calc_dex_mod(dex: f64) -> f64 {
-    let clamped = if dex.is_finite() {
-        js_round(dex).clamp(0.0, 99.0) as usize
+    let rounded = if dex.is_finite() {
+        js_round(dex).clamp(0.0, 99.0)
     } else {
-        0
+        0.0
     };
-    let mut base = 1.01_f64;
-    let mut i = 21usize;
-    while i < clamped {
-        base += base * 0.009553766764;
-        i += 1;
-    }
-    base
+    base_stat_mod_f64(STAT_DEX, rounded)
 }
 
 /// Exact `ColdCombatProfile.expectedHitChance(accuracy, evasion)` (`Formulas.hitChance`).
@@ -78,7 +76,7 @@ pub fn expected_hit_chance(accuracy: f64, evasion: f64) -> f64 {
     js_max(200.0, js_min(980.0, chance)) / 1000.0
 }
 
-/// Exact `Formulas.calcMagicSuccessRate` (`Formulas.js:386-395`), returning percent in `[1, 99]`.
+/// Exact `Formulas.calcMagicSuccessRate`, returning percent in `[1, 99]`.
 #[inline]
 pub fn calc_magic_success_rate(
     attacker_level: f64,
@@ -86,33 +84,7 @@ pub fn calc_magic_success_rate(
     magic_level: f64,
     level_depend: f64,
 ) -> f64 {
-    let atk_lv = if attacker_level.is_finite() && attacker_level != 0.0 {
-        attacker_level
-    } else {
-        1.0
-    };
-    let tgt_lv = if target_level.is_finite() && target_level != 0.0 {
-        target_level
-    } else {
-        1.0
-    };
-    let eff_magic_lv = if magic_level.is_finite() && magic_level > 0.0 {
-        magic_level
-    } else {
-        atk_lv
-    };
-    let ld = if level_depend.is_finite() {
-        level_depend
-    } else {
-        0.0
-    };
-    let diff = tgt_lv - (eff_magic_lv + ld);
-    let mut fail_rate = 100.0_f64;
-    if diff > 0.0 {
-        fail_rate = 1.3_f64.powf(diff) * 100.0;
-    }
-    fail_rate = fail_rate.min(9900.0);
-    (100.0 - (fail_rate / 100.0)).min(99.0).max(1.0)
+    c4_calc_magic_success_rate(attacker_level, target_level, magic_level, level_depend)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -132,18 +104,20 @@ pub struct CombatView {
 }
 
 #[inline]
-fn shield_succeed_chance(defender: &CombatView, bow: bool) -> f64 {
+fn shield_chances(defender: &CombatView, bow: bool) -> (f64, f64) {
     if !(defender.shield_rate > 0.0) {
-        return 0.0;
+        return (0.0, 0.0);
     }
     let mut rate = defender.shield_rate * calc_dex_mod(defender.dex);
     if bow {
         rate *= 1.3;
     }
     if !(rate > 0.0) {
-        return 0.0;
+        return (0.0, 0.0);
     }
-    (rate / 100.0).min(1.0)
+    let perfect = (DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT as f64 / 100.0).clamp(0.0, 1.0);
+    let succeed = (1.0 - perfect) * (rate / 100.0).min(1.0);
+    (perfect, succeed)
 }
 
 #[inline]
@@ -226,7 +200,7 @@ fn expected_melee(
     hit_chance: f64,
 ) -> f64 {
     let critical = (attacker.crit_rate.max(0.0) / 1000.0).min(1.0);
-    let succeed = shield_succeed_chance(defender, bow);
+    let (perfect, succeed) = shield_chances(defender, bow);
     let hit_at = |p_def: f64| -> f64 {
         let non_crit = calc_melee_mean(
             attacker.p_atk,
@@ -250,9 +224,10 @@ fn expected_melee(
         );
         (1.0 - critical) * non_crit + critical * crit
     };
-    let damage = if succeed > 0.0 {
-        succeed * hit_at(defender.p_def + defender.shield_p_def)
-            + (1.0 - succeed) * hit_at(defender.p_def)
+    let damage = if perfect > 0.0 || succeed > 0.0 {
+        perfect * 1.0
+            + succeed * hit_at(defender.p_def + defender.shield_p_def)
+            + (1.0 - perfect - succeed) * hit_at(defender.p_def)
     } else {
         hit_at(defender.p_def)
     };
@@ -268,7 +243,7 @@ fn expected_melee_fixed_crit(
     modifier: f64,
 ) -> f64 {
     let critical = (crit_rate.max(0.0) / 1000.0).min(1.0);
-    let succeed = shield_succeed_chance(defender, bow);
+    let (perfect, succeed) = shield_chances(defender, bow);
     let hit_at = |p_def: f64| -> f64 {
         if critical == 0.0 {
             calc_melee_mean(
@@ -316,9 +291,10 @@ fn expected_melee_fixed_crit(
             (1.0 - critical) * nc + critical * cr
         }
     };
-    let damage = if succeed > 0.0 {
-        succeed * hit_at(defender.p_def + defender.shield_p_def)
-            + (1.0 - succeed) * hit_at(defender.p_def)
+    let damage = if perfect > 0.0 || succeed > 0.0 {
+        perfect * 1.0
+            + succeed * hit_at(defender.p_def + defender.shield_p_def)
+            + (1.0 - perfect - succeed) * hit_at(defender.p_def)
     } else {
         hit_at(defender.p_def)
     };
@@ -339,7 +315,7 @@ fn expected_physical_skill(
     modifier: f64,
 ) -> f64 {
     let critical = (skill_crit_rate.max(0.0) / 1000.0).min(1.0);
-    let succeed = shield_succeed_chance(defender, bow);
+    let (perfect, succeed) = shield_chances(defender, bow);
     let hit_at = |p_def: f64| -> f64 {
         let raw = if blow {
             calc_blow_mean(
@@ -365,9 +341,10 @@ fn expected_physical_skill(
         };
         raw * (1.0 + critical)
     };
-    let damage = if succeed > 0.0 {
-        succeed * hit_at(defender.p_def + defender.shield_p_def)
-            + (1.0 - succeed) * hit_at(defender.p_def)
+    let damage = if perfect > 0.0 || succeed > 0.0 {
+        perfect * 1.0
+            + succeed * hit_at(defender.p_def + defender.shield_p_def)
+            + (1.0 - perfect - succeed) * hit_at(defender.p_def)
     } else {
         hit_at(defender.p_def)
     };
@@ -1874,9 +1851,10 @@ mod tests {
 
     #[test]
     fn dex_mod_and_hit_chance_match_c4() {
+        assert!((calc_dex_mod(10.0) - 0.92).abs() < 1e-12);
         assert!((calc_dex_mod(20.0) - 1.01).abs() < 1e-12);
         assert!((calc_dex_mod(21.0) - 1.01).abs() < 1e-12);
-        assert!(calc_dex_mod(30.0) > 1.09 && calc_dex_mod(30.0) < 1.11);
+        assert!((calc_dex_mod(30.0) - 1.10).abs() < 1e-12);
         assert_eq!(expected_hit_chance(100.0, 100.0), 0.8);
         assert_eq!(expected_hit_chance(500.0, 100.0), 0.98);
         assert_eq!(expected_hit_chance(10.0, 500.0), 0.2);

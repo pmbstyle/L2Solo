@@ -33,7 +33,8 @@ assert.strictEqual(pick(sorcerer, 0.8, { party: true, hunt: true }), 1275,
     'a mage switches to the cheaper nuke sooner when the party shares its rest');
 assert.strictEqual(pick(sorcerer, 0.8, { party: true }), 1231, 'non-hunting casts keep their old price');
 const spellsinger = profileOf(27, 55);
-assert.strictEqual(pick(spellsinger, 1, { party: true, hunt: true }), 1265);
+assert.strictEqual(pick(spellsinger, 1, { party: true, hunt: true }), 1231);
+assert.strictEqual(pick(spellsinger, 0.8, { party: true, hunt: true }), 1265);
 assert.strictEqual(pick(spellsinger, 1, { party: true, hunt: true, mob: { ...mob, pull: 3 } }), 1174,
     'the same MP buys three hits on a pack');
 // A staff caster's weapon only finishes (BotRoles.usesCasterWeaponCombat):

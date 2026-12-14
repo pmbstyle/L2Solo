@@ -37,12 +37,17 @@ async function run() {
     const start = Number(DataCache.experience[level - 1]);
     const interval = Number(DataCache.experience[level]) - start;
     const exp = start + Math.floor(interval / 2);
-    const expectedLoss = Math.round(interval * (6.5 - 0.07 * level) / 100);
+    // C4 death EXP bracket: Lv 20..39 loses 7.0%, Lv 40+ loses 4.0%, clan war /4.
+    const expectedLoss = Math.round(interval * 7 / 100);
     const ordinary = DeathExperience.calculateLoss(actorAt(1, level, exp));
     assert.strictEqual(ordinary.expLost, expectedLoss);
     assert.strictEqual(ordinary.expAfterDeath, exp - expectedLoss);
     assert.strictEqual(DeathExperience.calculateLoss(actorAt(1, level, exp), { clanWar: true }).expLost,
-        Math.round(interval * ((6.5 - 0.07 * level) / 4) / 100));
+        Math.round(interval * 1.75 / 100));
+    const lv76Start = Number(DataCache.experience[75]);
+    const lv76Interval = Number(DataCache.experience[76]) - lv76Start;
+    assert.strictEqual(DeathExperience.calculateLoss(actorAt(1, 76, lv76Start + Math.floor(lv76Interval / 2))).expLost,
+        Math.round(lv76Interval * 4 / 100), 'Lv 76 uses canonical C4 4% death EXP loss');
     assert.strictEqual(DeathExperience.calculateLoss(actorAt(1, level, exp), { arena: true }).expLost, 0);
     assert.strictEqual(DeathExperience.calculateLoss(actorAt(1, 4, 100, [{ selfId: 194 }])).expLost, 0);
 

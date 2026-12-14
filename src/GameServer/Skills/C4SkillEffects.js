@@ -41,6 +41,7 @@ function execute(session, actor, target, skill, context = {}) {
         effect: null,
         missed: false,
         resisted: false,
+        halfResisted: false,
         effectResisted: false,
         lethal: false,
         mpRestore: 0,
@@ -68,8 +69,12 @@ function execute(session, actor, target, skill, context = {}) {
         if (result.heal > 0 || result.resurrected) invoke('GameServer/Social/CombatHelpMemory').record(actor, target, result, beforeHelp);
         // Caster failure (158) also covers a resisted secondary effect on a
         // damaging skill; target-side resisted magic (159) is a separate packet.
-        if (!actor.fetchKind && session?.dataSendToMe && (result.resisted || result.effectResisted)) {
-            ConsoleText.transmit(session, ConsoleText.caption.attackFailed);
+        if (!actor.fetchKind && session?.dataSendToMe && (result.resisted || result.effectResisted || result.halfResisted)) {
+            if (result.halfResisted && semantic.skillType === C4SkillRules.DRAIN) {
+                session.dataSendToMe(ServerResponse.systemMessage(156));
+            } else {
+                ConsoleText.transmit(session, ConsoleText.caption.attackFailed);
+            }
         }
         result.aggroPointsApplied = applyAggroPoints(session, actor, target, skill, semantic);
         return result;
@@ -114,7 +119,12 @@ function execute(session, actor, target, skill, context = {}) {
     }
 
     if (semantic.skillType === C4SkillRules.RESURRECT) {
-        result.resurrected = applyResurrection(session, target, Number(skill.fetchPower?.()) || 0, actor);
+        const skillId = Number(skill.fetchSelfId?.()) || 0;
+        const baseRecovery = Number(skill.fetchPower?.()) || 0;
+        const recovery = (skillId === 1016 || skillId === 1254)
+            ? Formulas.calcResurrectRestorePercent(baseRecovery, EffectStats.baseStat(actor, 'WIT', 20))
+            : baseRecovery;
+        result.resurrected = applyResurrection(session, target, recovery, actor);
         return finish();
     }
 
@@ -251,10 +261,18 @@ function execute(session, actor, target, skill, context = {}) {
         return finish();
     }
 
-    if (HitRules.rollsMagicLevel(semantic, magicSkill) && !HitRules.magicLevelLands(semantic, actor.fetchLevel?.(), target.fetchLevel?.(), rng)) {
-        clearLoadedShot(context.attack, actor, magicSkill);
-        result.resisted = true;
-        return finish();
+    let magicDamageScale = 1;
+    if (HitRules.rollsMagicLevel(semantic, magicSkill)) {
+        const outcome = HitRules.magicLevelOutcome(semantic, actor.fetchLevel?.(), target.fetchLevel?.(), rng);
+        if (outcome === 'resisted') {
+            clearLoadedShot(context.attack, actor, magicSkill);
+            result.resisted = true;
+            return finish();
+        }
+        if (outcome === 'half') {
+            result.halfResisted = true;
+            magicDamageScale = 0.5;
+        }
     }
 
     if (semantic.mobOnly && !isAttackableNpc(target)) {
@@ -373,7 +391,7 @@ function execute(session, actor, target, skill, context = {}) {
     if (semantic.skillType === C4SkillRules.DRAIN) {
         const effectResisted = semantic.effect
             && resistEffect(actor, target, skill, semantic, magicSkill, rng);
-        const drain = applyDrain(session, actor, target, skill, semantic, magicSkill, context.attack, rng, context.cubicMAtk);
+        const drain = applyDrain(session, actor, target, skill, semantic, magicSkill, context.attack, rng, context.cubicMAtk, magicDamageScale);
         result.damage = drain.damage;
         result.heal = drain.heal;
         if (semantic.effect) {
@@ -395,6 +413,9 @@ function execute(session, actor, target, skill, context = {}) {
 
     if (semantic.skillType === C4SkillRules.DAMAGE || semantic.skillType === C4SkillRules.DAMAGE_EFFECT || semantic.skillType === C4SkillRules.DEATH_LINK || semantic.skillType === C4SkillRules.FATAL) {
         result.damage = context.attack.prepareSkillDamage(actor, target, skill, magicSkill, rng);
+        if (magicDamageScale !== 1 && result.damage > 0) {
+            result.damage = Math.max(1, Math.round(result.damage * magicDamageScale));
+        }
         const requiredCharges = Math.max(0, Number(semantic.requires?.charges) || 0);
         if (requiredCharges > 0) {
             const chargeCount = Math.max(requiredCharges, Number(context.chargeCount) || requiredCharges);
@@ -895,13 +916,16 @@ function fetchSummonCoords(actor, target, skill) {
     };
 }
 
-function applyDrain(session, actor, target, skill, semantic, magicSkill, attack, rng, cubicMAtk = null) {
+function applyDrain(session, actor, target, skill, semantic, magicSkill, attack, rng, cubicMAtk = null, damageScale = 1) {
     let damage = 0;
 
     if (semantic.target === 'corpse_mob') {
         clearLoadedShot(attack || actor.attack, actor, magicSkill);
     } else {
         damage = attack.prepareSkillDamage(actor, target, skill, magicSkill, rng, cubicMAtk);
+        if (damageScale !== 1 && damage > 0) {
+            damage = Math.max(1, Math.round(damage * damageScale));
+        }
     }
 
     const amount = Formulas.calcDrainHeal({
@@ -1234,11 +1258,25 @@ function clearNpcAggro(session, target, actor) {
 }
 
 
+function optionalBaseStat(target, stat) {
+    const getter = `fetch${stat[0]}${stat.slice(1).toLowerCase()}`;
+    if (typeof target?.[getter] !== 'function') return undefined;
+    const raw = Number(target[getter]());
+    if (!Number.isFinite(raw) || raw <= 0) return undefined;
+    return EffectStats.baseStat(target, stat, raw);
+}
+
 function resistEffect(actor, target, skill, semantic, magicSkill, rng) {
     const chance = HitRules.effectLandChance(semantic, magicSkill, {
         level: actor.fetchLevel?.(), mAtk: actor.fetchCollectiveMAtk?.(), soulshot: !!actor.soulshotLoaded,
         spiritshot: !!actor.spiritshotLoaded, blessedSpiritshot: !!actor.blessedSpiritshotLoaded
-    }, { level: target.fetchLevel?.(), mDef: target.fetchCollectiveMDef?.() },
+    }, {
+        level: target.fetchLevel?.(),
+        mDef: target.fetchCollectiveMDef?.(),
+        con: optionalBaseStat(target, 'CON'),
+        men: optionalBaseStat(target, 'MEN'),
+        wit: optionalBaseStat(target, 'WIT')
+    },
     traitResistModifier(target, semantic.effectTrait || semantic.trait));
     return !(chance >= rng() * 100);
 }
@@ -1322,7 +1360,7 @@ function hasStats(effect) {
     return Object.keys(effect?.stats || {}).length > 0 || effect?.conditionalStats?.length > 0;
 }
 
-function applyBalanceLife(session, actor) {
+function applyBalanceLife(session) {
     const PartyAwareness = invoke('GameServer/Bot/AI/PartyAwareness');
     // A companion can cast this skill too; PartyAwareness is rooted at the leader.
     const leaderSession = session?.followPlayerSession || session;

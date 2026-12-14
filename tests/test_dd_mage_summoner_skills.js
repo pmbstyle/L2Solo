@@ -138,11 +138,11 @@ assert.strictEqual(magicAttack.prepareSkillDamage(magicCaster, magicTarget, prom
 const unarmedCaster = combatant(2000103);
 assert.strictEqual(magicAttack.prepareSkillDamage(unarmedCaster, magicTarget, prominence, true, () => 0.0079), ordinaryMagicDamage * 4, 'rng 0.0079 is under the 8 per mille base: a magic critical');
 assert.strictEqual(magicAttack.prepareSkillDamage(unarmedCaster, magicTarget, prominence, true, () => 0.009), ordinaryMagicDamage, 'rng 0.009 is over the 8 per mille base: no magic critical');
-// C4 FuncMAtkCritical: with a weapon the base 8 is multiplied by the WIT bonus (WIT 30: 1.715 -> 13.7 per mille)
+// C4 FuncMAtkCritical: with a weapon the base 8 is multiplied by the canonical C4 WIT bonus (WIT 30: 1.63 -> 13.04 per mille)
 const armedCaster = { ...combatant(2000104), fetchCollectiveWit: () => 30,
     backpack: { fetchTotalWeaponPAtkRnd: () => 0, fetchEquippedWeapon: () => ({}) } };
-assert.strictEqual(magicAttack.prepareSkillDamage(armedCaster, magicTarget, prominence, true, () => 0.0135), ordinaryMagicDamage * 4, 'WIT 30 with a weapon: 13.7 per mille');
-assert.strictEqual(magicAttack.prepareSkillDamage(armedCaster, magicTarget, prominence, true, () => 0.014), ordinaryMagicDamage, 'WIT 30 with a weapon: not 14 per mille');
+assert.strictEqual(magicAttack.prepareSkillDamage(armedCaster, magicTarget, prominence, true, () => 0.013), ordinaryMagicDamage * 4, 'WIT 30 with a weapon: 13.04 per mille');
+assert.strictEqual(magicAttack.prepareSkillDamage(armedCaster, magicTarget, prominence, true, () => 0.0131), ordinaryMagicDamage, 'WIT 30 with a weapon: not 13.1 per mille');
 const unarmedWitCaster = { ...combatant(2000105), fetchCollectiveWit: () => 30 };
 assert.strictEqual(magicAttack.prepareSkillDamage(unarmedWitCaster, magicTarget, prominence, true, () => 0.009), ordinaryMagicDamage, 'without a weapon WIT does not raise the magic critical rate');
 const physicalCritCaster = combatant(2000106);

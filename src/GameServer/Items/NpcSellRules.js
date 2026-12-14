@@ -1,4 +1,5 @@
 const BeginnerShots = require('./C4BeginnerShots');
+const C4RulesNative = require('../C4RulesNative');
 // Use the same eligibility rule for offers and the final inventory mutation.
 // A stale SellList must not make a protected item sellable.
 function canSell(item) {
@@ -12,10 +13,10 @@ function canSell(item) {
         && item.fetchSelfId() !== 57;
 }
 
-// What an NPC pays for one item: half its datapack price, at least 1 adena.
+// What an NPC pays for one item: half its datapack price, or 0 for zero-price items.
 // The one price for every NPC sale and every valuation at NPC liquidation.
 function npcBuyPrice(basePrice) {
-    return Math.max(1, Math.floor(Number(basePrice || 0) * 0.5));
+    return C4RulesNative.npcBuyPrice(basePrice);
 }
 
 function rows(actor) {

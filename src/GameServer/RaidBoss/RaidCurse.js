@@ -36,9 +36,10 @@ function isRaidBoss(target) {
     return target?.fetchIsRaidBoss?.() === true || target?.model?.raidBoss === true;
 }
 
+const C4RulesNative = require('../C4RulesNative');
+
 function isAboveRaidThreshold(actor, boss) {
-    return !require('./GrandBossRules').isGrandBoss(boss)
-        && combatLevel(actor) > Number(boss?.fetchLevel?.() || 0) + RAID_LEVEL_MAX_DIFFERENCE;
+    return C4RulesNative.raidCurseApplies(combatLevel(actor), Number(boss?.fetchLevel?.() || 0));
 }
 
 function currentCombatTargetId(target) {

@@ -117,7 +117,7 @@ gladiator.level = 76;
 gladiator.classId = 2;
 calculateStats({}, gladiator);
 assert.strictEqual(gladiator.fetchMaxHp(), Formulas.calcHp(76, 2, 43), 'a Gladiator\'s max HP is its class template value');
-assert.strictEqual(Math.round(gladiator.fetchMaxHp()), 4847);
+assert.strictEqual(Math.round(gladiator.fetchMaxHp()), 4838);
 assert.strictEqual(gladiator.fetchMaxMp(), Formulas.calcMp(76, 2, 25), 'a Gladiator\'s max MP is its class template value');
 
 fighter.setCp(10);

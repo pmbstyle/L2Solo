@@ -2339,6 +2339,213 @@ impl NativeGeodataWorld {
 }
 
 #[napi]
+pub fn c4_base_stat_mod(stat_kind: u32, stat_val: f64) -> f64 {
+    l2_c4_rules_core::base_stat_mod_f64(stat_kind.min(255) as u8, stat_val)
+}
+
+#[napi]
+pub fn c4_clamp_crit_rate(val: f64) -> f64 {
+    if val.is_nan() {
+        return 0.0;
+    }
+    val.clamp(0.0, l2_c4_rules_core::MAX_CRIT_RATE as f64)
+}
+
+#[napi]
+pub fn c4_clamp_patk_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 1.0;
+    }
+    val.clamp(1.0, l2_c4_rules_core::MAX_PATK_SPD as f64)
+}
+
+#[napi]
+pub fn c4_clamp_cast_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 1.0;
+    }
+    val.clamp(1.0, l2_c4_rules_core::MAX_CAST_SPD as f64)
+}
+
+#[napi]
+pub fn c4_clamp_run_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 0.0;
+    }
+    val.clamp(0.0, l2_c4_rules_core::MAX_RUN_SPD as f64)
+}
+
+#[napi]
+pub fn c4_is_magic_weapon(item_id: u32, kind_id: u32, patk: f64, matk: f64) -> bool {
+    l2_c4_rules_core::is_magic_weapon(item_id, kind_id.min(255) as u8, patk, matk)
+}
+
+#[napi]
+pub fn c4_enchant_stat_bonus(
+    is_weapon: bool,
+    is_patk: bool,
+    item_id: u32,
+    kind_id: u32,
+    slot: u32,
+    grade_id: u32,
+    enchant_level: i32,
+    patk: f64,
+    matk: f64,
+) -> i32 {
+    l2_c4_rules_core::enchant_stat_bonus(
+        is_weapon,
+        is_patk,
+        item_id,
+        kind_id.min(255) as u8,
+        slot,
+        grade_id.min(255) as u8,
+        enchant_level,
+        patk,
+        matk,
+    )
+}
+
+#[napi]
+pub fn c4_default_weapon_enchant_chance(is_magic_weapon: bool) -> u32 {
+    l2_c4_rules_core::default_weapon_enchant_chance_pct(is_magic_weapon)
+}
+
+#[napi]
+pub fn c4_death_exp_loss_bps(level: u32, quarter_penalty: bool) -> u32 {
+    l2_c4_rules_core::death_exp_loss_bps(level, quarter_penalty)
+}
+
+#[napi]
+pub fn c4_calc_resurrect_restore_pct(base_power: f64, caster_wit: i32) -> f64 {
+    l2_c4_rules_core::calc_resurrect_restore_pct(base_power, caster_wit)
+}
+
+#[napi]
+pub fn c4_calc_skill_effect_success_rate(
+    params: Float64Array,
+    flags: u32,
+    resist_stat: u32,
+    target_base_stat: i32,
+) -> Result<f64> {
+    if params.len() < 8 {
+        return Err(Error::from_reason("params must have length >= 8"));
+    }
+    let magic = (flags & 1) != 0;
+    let soulshot = (flags & 2) != 0;
+    let spiritshot = (flags & 4) != 0;
+    let blessed_spiritshot = (flags & 8) != 0;
+    Ok(l2_c4_rules_core::calc_skill_effect_success_rate(
+        params[0],
+        magic,
+        params[1],
+        params[2],
+        soulshot,
+        spiritshot,
+        blessed_spiritshot,
+        params[3],
+        params[4],
+        params[5],
+        params[6],
+        params[7],
+        resist_stat.min(255) as u8,
+        target_base_stat,
+    ))
+}
+
+#[napi]
+pub fn c4_calc_magic_success_rate(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+) -> f64 {
+    l2_c4_rules_core::calc_magic_success_rate(
+        attacker_level,
+        target_level,
+        magic_level,
+        level_depend,
+    )
+}
+
+#[napi]
+pub fn c4_magic_resist_outcome(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+    roll1_unit: f64,
+    roll2_unit: f64,
+) -> u32 {
+    l2_c4_rules_core::magic_resist_outcome(
+        attacker_level,
+        target_level,
+        magic_level,
+        level_depend,
+        roll1_unit,
+        roll2_unit,
+    ) as u32
+}
+
+#[napi]
+pub fn c4_weight_penalty_grade(load: f64, max_load: f64) -> u32 {
+    if load.is_nan() || max_load.is_nan() || load <= 0.0 || max_load <= 0.0 {
+        return 0;
+    }
+    if max_load.is_infinite() {
+        return 0;
+    }
+    if load.is_infinite() {
+        return 4;
+    }
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
+    if load.fract() == 0.0 && max_load.fract() == 0.0 && load <= MAX_EXACT_INT && max_load <= MAX_EXACT_INT {
+        return l2_c4_rules_core::weight_penalty_grade(load as u64, max_load as u64) as u32;
+    }
+    let ratio = load / max_load;
+    if !ratio.is_finite() || ratio >= 1.0 {
+        return 4;
+    }
+    // SCALE divisible by 2, 3, and 5 at ~1-ULP granularity so exact C4 thresholds
+    // (1/2, 2/3, 4/5) snap cleanly without rounding sub-threshold floats upward.
+    const SCALE: u64 = 3_000_000_000_000_000;
+    let scaled_load = ((ratio * (SCALE as f64)).round().max(0.0) as u64).min(SCALE - 1);
+    l2_c4_rules_core::weight_penalty_grade(scaled_load, SCALE) as u32
+}
+
+#[napi]
+pub fn c4_servitor_exp_penalty_pct(skill_id: u32) -> u32 {
+    l2_c4_rules_core::servitor_exp_penalty_pct(skill_id) as u32
+}
+
+#[napi]
+pub fn c4_henna_slots(lineage_len: u32) -> u32 {
+    l2_c4_rules_core::henna_slots_for_lineage_len(lineage_len) as u32
+}
+
+#[napi]
+pub fn c4_henna_cancel_fee(wear_fee: f64) -> f64 {
+    if !wear_fee.is_finite() || wear_fee <= 0.0 {
+        return 0.0;
+    }
+    let fee = wear_fee.min(u64::MAX as f64) as u64;
+    l2_c4_rules_core::henna_cancel_fee(fee) as f64
+}
+
+#[napi]
+pub fn c4_raid_curse_applies(attacker_level: i32, boss_level: i32) -> bool {
+    l2_c4_rules_core::raid_curse_applies(attacker_level, boss_level)
+}
+
+#[napi]
+pub fn c4_npc_buy_price(base_price: f64) -> f64 {
+    if !base_price.is_finite() || base_price <= 0.0 {
+        return 0.0;
+    }
+    let bp = base_price.floor().min(i64::MAX as f64) as i64;
+    l2_c4_rules_core::npc_buy_price(bp) as f64
+}
+
+#[napi]
 pub fn native_abi_version() -> u32 {
-    8
+    9
 }

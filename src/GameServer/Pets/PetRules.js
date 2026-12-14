@@ -20,7 +20,7 @@ const typeIndex = require('../Knowledge/NativeServiceIndex').currentIndex(['npcI
 });
 // Explicit emulator policies for details not independently established as retail.
 const POLICY = Object.freeze({ maxLevel: 80, corpseMs: 20 * 60 * 1000, autoFeed: 0.55,
-    hungerSpeed: 0.5, starvationGraceMs: 60 * 1000, rewardRadius: 2500, inventorySlots: 80, inventoryWeight: 30000 });
+    hungerSpeed: 0.55, starvationGraceMs: 60 * 1000, rewardRadius: 2500, inventorySlots: 80, inventoryWeight: 30000 });
 const clamp = (n, min, max) => Math.max(min, Math.min(max, Number.isFinite(Number(n)) ? Number(n) : min));
 function stats(npcId, level) { return rows.get(`${npcId}:${level}`); }
 function levelFor(npcId, exp) {

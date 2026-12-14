@@ -10,6 +10,11 @@
 //! `clamp_effective_base_stat`, `clamp_vital_index`, `clamp_magic_crit_permille`,
 //! `clamp_positive_stat`, `clamp_nonneg_stat`, and `requirements_bitmask_holds`.
 
+use l2_c4_rules_core::{
+    base_stat_mod_f64, MAX_CAST_SPD, MAX_CRIT_RATE, MAX_PATK_SPD, MAX_RUN_SPD,
+    STAT_CON as C4_STAT_CON, STAT_DEX as C4_STAT_DEX, STAT_INT as C4_STAT_INT,
+    STAT_MEN as C4_STAT_MEN, STAT_STR as C4_STAT_STR, STAT_WIT as C4_STAT_WIT,
+};
 use l2_stat_verified::{
     clamp_effective_base_stat, clamp_magic_crit_permille, clamp_nonneg_stat, clamp_positive_stat,
     clamp_vital_index, requirements_bitmask_holds,
@@ -299,53 +304,11 @@ pub struct NumbersPassInput<'a> {
     pub passive_levels: &'a [u32],
 }
 
-fn build_base_mod_table(start: usize, init: f64, mul: f64) -> [f64; 128] {
-    let mut table = [init; 128];
-    let mut cur = init;
-    for idx in 0..128 {
-        if idx > start {
-            cur += cur * mul;
-        }
-        table[idx] = cur;
-    }
-    table
-}
-
-#[inline]
-fn eval_base_mod(table: &[f64; 128], start: usize, init: f64, mul: f64, data: f64) -> f64 {
-    if !data.is_finite() {
-        return init;
-    }
-    if data <= (start as f64) {
-        return init;
-    }
-    let iv = data as usize;
-    if (iv as f64) == data && iv < 128 {
-        return table[iv];
-    }
-    let mut base = init;
-    let mut i = start as f64;
-    while i < data {
-        base += base * mul;
-        if !base.is_finite() {
-            break;
-        }
-        i += 1.0;
-    }
-    base
-}
-
 /// Per-worker static catalog of C4 class vitals, revitalize curves, and resolved passive skills.
 pub struct StatCatalog {
     class_vitals: HashMap<u32, ClassVitals>,
     revitalize_hp: Vec<f64>,
     passives: HashMap<u64, PassiveSpec>,
-    mod_str: [f64; 128],
-    mod_dex: [f64; 128],
-    mod_con: [f64; 128],
-    mod_int: [f64; 128],
-    mod_wit: [f64; 128],
-    mod_men: [f64; 128],
 }
 
 impl Default for StatCatalog {
@@ -360,12 +323,6 @@ impl StatCatalog {
             class_vitals: HashMap::with_capacity(128),
             revitalize_hp: Vec::new(),
             passives: HashMap::with_capacity(2048),
-            mod_str: build_base_mod_table(1, 0.30, 0.036219821012),
-            mod_dex: build_base_mod_table(21, 1.01, 0.009553766764),
-            mod_con: build_base_mod_table(1, 0.46, 0.029863478935),
-            mod_int: build_base_mod_table(6, 0.61, 0.019828637467),
-            mod_wit: build_base_mod_table(0, 0.40, 0.049719998399),
-            mod_men: build_base_mod_table(25, 1.28, 0.010330633552),
         }
     }
 
@@ -554,12 +511,12 @@ impl StatCatalog {
         let eff_wit = eff[4];
         let eff_men = eff[5];
 
-        let str_mod = eval_base_mod(&self.mod_str, 1, 0.30, 0.036219821012, eff_str);
-        let dex_mod = eval_base_mod(&self.mod_dex, 21, 1.01, 0.009553766764, eff_dex);
-        let con_mod = eval_base_mod(&self.mod_con, 1, 0.46, 0.029863478935, eff_con);
-        let int_mod = eval_base_mod(&self.mod_int, 6, 0.61, 0.019828637467, eff_int);
-        let wit_mod = eval_base_mod(&self.mod_wit, 0, 0.40, 0.049719998399, eff_wit);
-        let men_mod = eval_base_mod(&self.mod_men, 25, 1.28, 0.010330633552, eff_men);
+        let str_mod = base_stat_mod_f64(C4_STAT_STR, eff_str);
+        let dex_mod = base_stat_mod_f64(C4_STAT_DEX, eff_dex);
+        let con_mod = base_stat_mod_f64(C4_STAT_CON, eff_con);
+        let int_mod = base_stat_mod_f64(C4_STAT_INT, eff_int);
+        let wit_mod = base_stat_mod_f64(C4_STAT_WIT, eff_wit);
+        let men_mod = base_stat_mod_f64(C4_STAT_MEN, eff_men);
 
         let level = input.level;
         let level_mod = (level + 89.0) / 100.0;
@@ -592,17 +549,26 @@ impl StatCatalog {
         let m_def = clamp_i64_pos(
             js_round((level_mod * men_mod * raw_m_def) * acc[STAT_MDEF_MUL]) + acc[STAT_MDEF_ADD],
         );
-        let atk_spd = clamp_i64_pos(js_round((dex_mod * raw_atk_spd) * acc[STAT_PATK_SPD_MUL]));
-        let cast_spd = clamp_i64_pos(js_round((333.0 * wit_mod) * acc[STAT_CAST_SPD_MUL]));
+        let atk_spd = js_min(
+            MAX_PATK_SPD as f64,
+            clamp_i64_pos(js_round((dex_mod * raw_atk_spd) * acc[STAT_PATK_SPD_MUL])),
+        );
+        let cast_spd = js_min(
+            MAX_CAST_SPD as f64,
+            clamp_i64_pos(js_round((333.0 * wit_mod) * acc[STAT_CAST_SPD_MUL])),
+        );
 
         let sqrt_dex_6 = sqrt_or_0(eff_dex) * 6.0;
         let accur = js_max(1.0, (sqrt_dex_6 + level + raw_accur) + acc[STAT_ACCUR_ADD]);
         let evasion = clamp_i64_nonneg(js_round(
             ((sqrt_dex_6 + level + raw_evasion) + acc[STAT_EVASION_ADD]) * acc[STAT_EVASION_MUL],
         ));
-        let critical = js_max(
-            0.0,
-            (dex_mod * raw_critical) * acc[STAT_CRIT_MUL] + acc[STAT_CRIT_ADD],
+        let critical = js_min(
+            MAX_CRIT_RATE as f64,
+            js_max(
+                0.0,
+                (dex_mod * raw_critical) * acc[STAT_CRIT_MUL] + acc[STAT_CRIT_ADD],
+            ),
         );
 
         let max_mp = js_max(
@@ -633,9 +599,12 @@ impl StatCatalog {
 
         let class_run_spd = input.raw_combat[9];
         let run_spd = if class_run_spd != 0.0 && class_run_spd.is_finite() {
-            js_max(
-                0.0,
-                ((dex_mod * class_run_spd) + acc[STAT_RUNSPD_ADD]) * acc[STAT_RUNSPD_MUL],
+            js_min(
+                MAX_RUN_SPD as f64,
+                js_max(
+                    0.0,
+                    ((dex_mod * class_run_spd) + acc[STAT_RUNSPD_ADD]) * acc[STAT_RUNSPD_MUL],
+                ),
             )
         } else {
             0.0
@@ -792,10 +761,36 @@ mod tests {
         assert_eq!(js_round(-0.5).to_bits(), (-0.0_f64).to_bits());
         assert_eq!(js_round(-0.5000000000000001), -1.0);
 
-        // eval_base_mod terminates immediately once base overflows to +inf
-        let cat = StatCatalog::new();
-        let huge = eval_base_mod(&cat.mod_str, 1, 0.30, 0.036219821012, 1e16);
-        assert!(huge.is_infinite() && huge.is_sign_positive());
+        // Canonical C4 base_stat_mod_f64 clamps extreme values safely to table index 99
+        let huge = base_stat_mod_f64(C4_STAT_STR, 1e16);
+        assert!(huge.is_finite() && (huge - 9.67).abs() < 1e-12);
+
+        // C4 hard stat caps clamp extreme stacked buffs cleanly
+        let mut cap_cat = StatCatalog::new();
+        cap_cat.register_class(0, ClassVitals { hp: vec![100.0; 80], mp: vec![50.0; 80], cp: vec![40.0; 80] });
+        cap_cat.set_revitalize_hp(vec![2.0; 81]);
+        let cap_blks = [EffectBlockSlice { guard: RuleGuard::default(), delta_start: 0, delta_len: 4 }];
+        let cap_ids = [STAT_CRIT_ADD as u8, STAT_PATK_SPD_MUL as u8, STAT_CAST_SPD_MUL as u8, STAT_RUNSPD_ADD as u8];
+        let cap_vals = [900.0, 10.0, 10.0, 500.0];
+        let mut cap_out = [0.0; NUMBERS_PASS_OUT_LEN];
+        let cap_in = NumbersPassInput {
+            class_id: 0,
+            level: 75.0,
+            has_weapon: true,
+            gear: GearSituation { weapon_bit: 1, armor_mask: 0, set_bit: 0, has_shield: false, seated: false, is_night: false },
+            base_stats: [40.0, 35.0, 40.0, 40.0, 30.0, 30.0],
+            raw_combat: [200.0, 150.0, 200.0, 150.0, 400.0, 0.0, 0.0, 120.0, 0.0, 140.0],
+            effect_blocks: &cap_blks,
+            effect_delta_ids: &cap_ids,
+            effect_delta_vals: &cap_vals,
+            passive_ids: &[],
+            passive_levels: &[],
+        };
+        cap_cat.eval_numbers_pass(&cap_in, &mut cap_out).expect("cap eval");
+        assert_eq!(cap_out[11], MAX_CRIT_RATE as f64);
+        assert_eq!(cap_out[13], MAX_PATK_SPD as f64);
+        assert_eq!(cap_out[14], MAX_CAST_SPD as f64);
+        assert_eq!(cap_out[19], MAX_RUN_SPD as f64);
 
         // 32-bit level in passive_key has no 16-bit aliasing
         assert_ne!(StatCatalog::passive_key(100, 0), StatCatalog::passive_key(100, 65536));

@@ -6,10 +6,11 @@ const World = invoke('GameServer/World/World');
 const InventoryMutationQueue = require('../Inventory/InventoryMutationQueue');
 const InventoryLimits = require('../Inventory/InventoryLimits');
 const NpcObjectIndex = require('../World/NpcObjectIndex');
+const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 
 const HennaRules = require('./HennaRules');
 const Symbols = HennaRules.serviceView();
-const { availableForClass, slotsForClass, totals } = HennaRules;
+const { availableForClass, slotsForClass, cancelFee: cancelFeeFor, totals } = HennaRules;
 const STAT_KEYS = ['STR', 'DEX', 'CON', 'INT', 'WIT', 'MEN'];
 const SLOT_COUNT = 3;
 const SYMBOL_MAKER_RADIUS = 300;
@@ -194,7 +195,7 @@ function fetchDye(session, dyeSelfId) {
 }
 
 function availableSlots(session) {
-    // Lisvus: 1 + ClassId.level(), with three physical storage slots.
+    // C4: 0 slots for base class, 2 slots after 1st transfer, 3 slots after 2nd/3rd transfer.
     return slotsForClass(session.actor.fetchClassId?.());
 }
 
@@ -330,6 +331,71 @@ function fetchRemoveList(session) {
     return hennas;
 }
 
+function snapshotSteps(backpack, steps) {
+    const byId = new Map();
+    for (const entry of backpackItems(backpack)) {
+        const id = itemObjectId(entry);
+        if (Number.isSafeInteger(id) && id > 0 && !byId.has(id)) byId.set(id, entry);
+    }
+    return steps.map((step) => ({
+        id: step.id,
+        selfId: step.selfId,
+        amount: step.amount,
+        previousAmount: itemAmount(byId.get(step.id))
+    }));
+}
+
+async function restoreAdena(session, actor, backpack, snapshots) {
+    const canPersist = session?.persistenceMode !== 'ephemeral'
+        && (typeof Database.isReady !== 'function' || Database.isReady());
+    if (canPersist && typeof CharacterWriteQueue?.flushCharacter === 'function') {
+        await CharacterWriteQueue.flushCharacter(actor.fetchId())
+            .catch((error) => utils.infoWarn('Henna', 'failed to flush writes before adena restore: %s', error.message));
+    }
+    for (const snap of snapshots) {
+        const list = backpackItems(backpack);
+        const existing = list.find((entry) => itemObjectId(entry) === snap.id);
+        if (existing) {
+            if (canPersist) {
+                await Database.updateItemAmount(actor.fetchId(), snap.id, snap.previousAmount)
+                    .catch((error) => utils.infoWarn('Henna', 'failed to restore adena stack %s: %s', snap.id, error.message));
+            }
+            if (typeof backpack.updateAmount === 'function') backpack.updateAmount(snap.id, snap.previousAmount);
+            else if (typeof existing.setAmount === 'function') existing.setAmount(snap.previousAmount);
+            else existing.amount = snap.previousAmount;
+        } else {
+            let restored = false;
+            if (canPersist && typeof Database.setItemInstances === 'function') {
+                try {
+                    const rows = await Database.setItemInstances(actor.fetchId(), {
+                        selfId: 57, name: 'Adena', amount: snap.amount, enchant: 0, equipped: false, slot: 0
+                    });
+                    for (const row of rows || []) {
+                        if (typeof backpack.insertItem === 'function') {
+                            backpack.insertItem(Number(row.insertId), 57, { amount: row.amount, enchant: 0 });
+                        } else if (Array.isArray(backpack.items)) {
+                            backpack.items.push({ selfId: 57, amount: row.amount, objectId: Number(row.insertId) });
+                        }
+                    }
+                    restored = true;
+                } catch (error) {
+                    utils.infoWarn('Henna', 'failed to reinsert adena %s: %s', snap.amount, error.message);
+                }
+            }
+            if (!restored && Array.isArray(backpack.items)) {
+                backpack.items.push({ selfId: 57, amount: snap.amount, objectId: snap.id });
+            }
+        }
+    }
+    if (session.actor === actor && !session.characterLeaving && !session.socket?.destroyed) {
+        session.dataSendToMe?.(ServerResponse.userInfo(actor));
+        const liveItems = backpackItems(backpack);
+        if (typeof backpack.updateAmount === 'function' && liveItems.every((entry) => typeof entry?.fetchId === 'function')) {
+            session.dataSendToMe?.(ServerResponse.itemsList(liveItems));
+        }
+    }
+}
+
 function removeSymbol(session, slot, options = {}) {
     const actor = session?.actor;
     const backpack = actor?.backpack;
@@ -345,7 +411,9 @@ function removeSymbol(session, slot, options = {}) {
     if (!symbol) return false;
 
     const refund = Math.floor(symbol.dyeAmount / 2);
-    if (!hasRefundCapacity(actor, backpack, symbol.dyeSelfId, refund)) {
+    const cancelFee = cancelFeeFor(symbol);
+    if (!hasRefundCapacity(actor, backpack, symbol.dyeSelfId, refund)
+        || (cancelFee > 0 && (backpack.fetchTotalAdena() < cancelFee || !stackPlan(backpack, 57, cancelFee)))) {
         session.dataSendToMe?.(ServerResponse.actionFailed());
         return false;
     }
@@ -364,22 +432,39 @@ function removeSymbol(session, slot, options = {}) {
         const current = symbolOf(session, slotNumber);
         if (!current) return;
         const currentRefund = Math.floor(current.dyeAmount / 2);
-        if (!hasRefundCapacity(actor, backpack, current.dyeSelfId, currentRefund)) {
+        const currentCancelFee = cancelFeeFor(current);
+        const adenaPlan = currentCancelFee > 0
+            ? (backpack.fetchTotalAdena() >= currentCancelFee ? stackPlan(backpack, 57, currentCancelFee) : null)
+            : [];
+        if (!hasRefundCapacity(actor, backpack, current.dyeSelfId, currentRefund)
+            || !adenaPlan
+            || (adenaPlan.length > 0 && !canConsumeAllSteps(backpack, adenaPlan))) {
             sendFailed();
             return;
+        }
+        const adenaSnapshots = adenaPlan.length > 0 ? snapshotSteps(backpack, adenaPlan) : [];
+        if (adenaPlan.length > 0) {
+            const consumed = consumeSteps(backpack, session, adenaPlan, () => {});
+            if (!consumed) {
+                sendFailed();
+                return;
+            }
         }
         accepted = true;
 
         let refundResult;
         try {
             refundResult = currentRefund > 0
-                ? await World.purchaseItem(session, current.dyeSelfId, currentRefund)
+                ? await World.purchaseItem(session, current.dyeSelfId, currentRefund, {}, undefined, actor)
                 : true;
         } catch (error) {
             utils.infoWarn('Henna', 'failed to refund dye %s: %s', current.dyeSelfId, error.message);
             refundResult = false;
         }
         if (refundResult === false) {
+            if (adenaSnapshots.length > 0) {
+                await restoreAdena(session, actor, backpack, adenaSnapshots);
+            }
             sendFailed();
             return;
         }

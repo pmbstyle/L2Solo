@@ -22,6 +22,7 @@ const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const SummonPvp = require('./SummonPvp');
 const CombatStance = require('./CombatStance');
 const ActorSpatialQueries = require('../World/ActorSpatialQueries');
+const C4RulesNative = require('../C4RulesNative');
 
 const { weaponMaskFor } = invoke('GameServer/Skills/WeaponMask');
 
@@ -191,9 +192,10 @@ class Attack {
         if (rangedAttack) this.bowReloading = true;
         const attackWeapon = WeaponSA.equipped(actor);
         let secondaryDamageMultiplier = 0.85;
+        const swungWithSoulshot = !!actor.soulshotLoaded;
         const hits = this.resolveMeleeTargets(actor, creature).map((target, index) => {
             const hitLanded = Formulas.calcHitChance(actor, target, Math.random, this.positionContext(actor, target));
-            const usedSoulshot = hitLanded && !!actor.soulshotLoaded;
+            const usedSoulshot = hitLanded && swungWithSoulshot;
             const hit = this.prepareMeleeHit(actor, target, hitLanded, usedSoulshot);
 
             if (index > 0) {
@@ -204,7 +206,7 @@ class Attack {
             return { target, hitLanded, usedSoulshot, hit, siegeContext: siege.pvpContext(actor, target) };
         });
         const primary = hits[0];
-        const usedSoulshot = hits.some((entry) => entry.usedSoulshot);
+        const dischargeSoulshot = swungWithSoulshot || hits.some((entry) => entry.usedSoulshot);
         hits.forEach(({ target }) => invoke('GameServer/Bot/AI/BotMobCompetition').record(actor, target));
 
         if (rangedAttack && !session.botSession) {
@@ -246,14 +248,14 @@ class Attack {
             }
 
             if (RaidCurse.normalAttackBlocked(session, actor, creature)) {
-                if (usedSoulshot) {
+                if (dischargeSoulshot) {
                     actor.soulshotLoaded = false;
                 }
                 releaseBowMovement();
                 return;
             }
 
-            if (usedSoulshot) actor.soulshotLoaded = false;
+            if (dischargeSoulshot) actor.soulshotLoaded = false;
 
             hits.forEach((entry, index) => {
                 const target = entry.target;
@@ -1372,6 +1374,7 @@ class Attack {
 
     prepareNpcMeleeHit(src, dst, hitLanded, rng = Math.random) {
         if (!hitLanded) {
+            if (src.fetchIsPet?.() === true && src.soulshotLoaded) src.soulshotLoaded = false;
             return {
                 damage: 0,
                 flags: ServerResponse.attack.HITFLAG_MISS
@@ -1380,15 +1383,23 @@ class Attack {
 
         const attacker = CombatantView.view({
             pAtk: src.fetchCollectivePAtk(),
+            pAtkRnd: Number(src.fetchPAtkRnd?.() ?? src.model?.pAtkRnd ?? 0) || 0,
             critRate: this.fetchSituationalCriticalRate(src, dst),
             critDamageMul: EffectStats.multiplier(src, 'pCritDamageMul'),
             critDamageAdd: EffectStats.add(src, 'pCritDamageAdd')
         });
+        const spreadRng = rng !== Math.random
+            ? () => {
+                const sample = rng();
+                return Number.isFinite(sample) ? sample : 0.5;
+            }
+            : undefined;
         const hit = HitRules.melee(attacker, this.defenderView(dst), {
             soulshot: src.fetchIsPet?.() === true && !!src.soulshotLoaded,
             facing: this.isShieldFacing(dst, src),
             bow: this.isBowAttack(src),
-            modifier: hitModifier(src, dst)
+            modifier: hitModifier(src, dst),
+            spreadRng
         }, rng);
         let flags = 0;
         if (src.fetchIsPet?.() === true && src.soulshotLoaded) {
@@ -1432,10 +1443,11 @@ class Attack {
         const stats = C4EquipmentItemSkills.situationalStats(attacker, {
             behindTarget: position.behind
         });
-        return (base
+        const raw = (base
             * EffectStats.situationalMultiplier(attacker, 'pCritRateMul', position)
             * (Number(stats.pCritRateMul) || 1))
             + (Number(stats.pCritRateAdd) || 0);
+        return C4RulesNative.clampCritRate(raw);
     }
 
     targetPosition(attacker, target) {
@@ -1508,7 +1520,8 @@ class Attack {
     positionContext(attacker, target) {
         return {
             behind: this.isBehindTarget(attacker, target),
-            front: this.isFacing(target, attacker, 120)
+            front: this.isFacing(target, attacker, 120),
+            night: invoke('GameServer/World/GameTime').isNight()
         };
     }
 

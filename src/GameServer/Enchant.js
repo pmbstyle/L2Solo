@@ -151,7 +151,7 @@ async function runEnchant(session, expectedActor, objectId, options = {}) {
 
     const chance = EnchantRules.isSafe(target, oldLevel, config)
         ? 100
-        : EnchantRules.chanceFor(category, scrollRule.scrollType, config);
+        : EnchantRules.chanceFor(category, scrollRule.scrollType, config, target);
     const random = typeof options.rng === 'function' ? options.rng : Math.random;
     const success = (Number(random()) * 100) < chance;
     const result = success ? 'success' : (scrollRule.scrollType === 'blessed' ? 'blessed-fail' : 'break');

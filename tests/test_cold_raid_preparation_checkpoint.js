@@ -189,7 +189,7 @@ async function main() {
     await check('native cast duration and physical MP remain exact', () => {
         assert.equal(produced.buffCasts, 1);
         assert.equal(produced.ready, true);
-        assert.equal(produced.durationMs, expectedDuration);
+        assert(Math.abs(produced.durationMs - expectedDuration) < 1e-9);
         assert.equal(produced.memberResults[1].result.patch.vitals.mp, buffer.vitals.mp - 77);
         assert.deepEqual(members, inputs, 'projection never mutates canonical source');
         for (const { result } of produced.memberResults) assert.deepEqual(result.materialize,

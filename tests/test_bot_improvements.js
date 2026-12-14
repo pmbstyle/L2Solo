@@ -47,16 +47,18 @@ async function main() {
             && Number(row.etc.cristals)>0 && row.template.price>0);
         assert(weapon);
         const normal = Rules.resolveScroll(951), blessed = Rules.resolveScroll(6573);
+        const weaponRate = Rules.isMagicWeapon(weapon) ? 0.40 : 0.66;
         const cost = Policy.enchantCost({selfId:weapon.selfId,amount:1,slot:weapon.etc.slot},4,6,normal,Rules.DEFAULTS);
-        assert.equal(cost.count,1+.68); assert.equal(cost.reach,.68*.68);
+        assert.equal(cost.count,1+weaponRate); assert.equal(cost.reach,weaponRate*weaponRate);
         const renewal = Policy.enchantCost({selfId:weapon.selfId,amount:1,slot:weapon.etc.slot},4,6,blessed,Rules.DEFAULTS);
         assert(renewal.count>2); assert.equal(renewal.reach,1);
         for (const grade of ['D','C','B','A','S']) {
             const own = Data.items.find(row=>row.template.kind.startsWith('Weapon.') && String(row.etc.rank).toUpperCase()===grade);
             const scroll = Object.values(invoke('GameServer/Items/C4EnchantScrolls').ENCHANT_SCROLLS)
                 .find(row=>row.grade===grade && row.target==='weapon' && row.scrollType==='crystal');
+            const ownRate = Rules.isMagicWeapon(own) ? 0.40 : 0.66;
             const chain = Policy.enchantCost({selfId:own.selfId,amount:1,slot:own.etc.slot},4,6,scroll,Rules.DEFAULTS);
-            assert.equal(chain.reach,.68*.68,'crystal scrolls retain the same authored normal break rule in every grade');
+            assert.equal(chain.reach,ownRate*ownRate,'crystal scrolls retain the same authored normal break rule in every grade');
         }
         console.log('PASS complete enchant chain and blessed renewal');
 
@@ -85,6 +87,27 @@ async function main() {
         const coldImage=await snapshot(state.characterId);
         await assert.rejects(DB.applyBotImprovement(state.characterId,{kind:'crystal_quest',starterId:4629}),/improvement_hot_source_changed/);
         assert.deepEqual(await snapshot(state.characterId),coldImage,'hot writer cannot bypass a current cold owner');
+
+        // C4 weapon enchant execution in Database.applyBotImprovement: mage weapon (40%) fails at 0.45 while fighter weapon (66%) succeeds at 0.45.
+        const mageWeapon = Data.items.find(row => row.template.kind.startsWith('Weapon.') && String(row.etc.rank).toUpperCase() === 'C'
+            && Number(row.etc.cristals) > 0 && Rules.isMagicWeapon(row));
+        const fighterWeapon = Data.items.find(row => row.template.kind.startsWith('Weapon.') && String(row.etc.rank).toUpperCase() === 'C'
+            && Number(row.etc.cristals) > 0 && !Rules.isMagicWeapon(row));
+        assert(mageWeapon && fighterWeapon, 'C-grade mage and fighter weapons must exist in DataCache');
+        const mageState = await seed([
+            { selfId: mageWeapon.selfId, name: mageWeapon.template.name, amount: 1, equipped: true, slot: mageWeapon.etc.slot, enchant: 4 },
+            { selfId: 951, name: 'Scroll', amount: 1 }
+        ]);
+        const mageRow = (await DB.fetchItems(mageState.characterId)).find(row => row.selfId === mageWeapon.selfId);
+        const mageRes = await apply(mageState, { kind: 'enchant', objectId: mageRow.id, itemId: mageRow.selfId, from: 4, scrollId: 951 }, () => 0.45);
+        assert.equal(mageRes.result.result, 'break', 'mage weapon must use 40% enchant rate and fail at roll 0.45');
+        const fighterState = await seed([
+            { selfId: fighterWeapon.selfId, name: fighterWeapon.template.name, amount: 1, equipped: true, slot: fighterWeapon.etc.slot, enchant: 4 },
+            { selfId: 951, name: 'Scroll', amount: 1 }
+        ]);
+        const fighterRow = (await DB.fetchItems(fighterState.characterId)).find(row => row.selfId === fighterWeapon.selfId);
+        const fighterRes = await apply(fighterState, { kind: 'enchant', objectId: fighterRow.id, itemId: fighterRow.selfId, from: 4, scrollId: 951 }, () => 0.45);
+        assert.equal(fighterRes.result.result, 'success', 'positive control: fighter weapon uses 66% enchant rate and succeeds at roll 0.45');
 
         const ceilingState = await seed([{selfId:weapon.selfId,name:weapon.template.name,amount:1,equipped:true,slot:weapon.etc.slot,enchant:32767},
             {selfId:951,name:'Scroll',amount:2}]);
@@ -360,7 +383,7 @@ async function main() {
         assert.equal(Crystals.tryCast(blockedFighter, mobForGoal, 50, 1000), false, 'a weapon upgrade takes priority over its SA');
         assert.equal(blockedFighter.vitals.mp, 3000);
 
-        async function drain(roll) {
+        const drain = async (roll) => {
             const hunting = { state: { ...state }, vitals: { hp: 3000, mp: 3000, maxMp: 3000 },
                 cooldowns: {}, readyAt: 0, skillUses: 0 };
             assert(Crystals.tryCast(hunting, mobForGoal, 50, 1000));

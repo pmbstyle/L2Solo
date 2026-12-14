@@ -16,6 +16,7 @@
 // to Math.random). Returns { damage, critical, shield }.
 const Formulas = invoke('GameServer/Formulas');
 const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
+const C4RulesNative = require('../C4RulesNative');
 
 function shieldRoll(defender, { facing = true, bow = false } = {}, rng) {
     return Formulas.rollShieldUse({ shieldRate: defender.shieldRate, dex: defender.dex, facing, bow }, rng);
@@ -127,16 +128,29 @@ function traitResistModifier(resist, vulnerability) {
     const vuln = Number(vulnerability);
     return Math.max(0, 1 - ((Number(resist) || 0) / 100)) * Math.max(0, Number.isFinite(vuln) ? vuln : 1);
 }
+function debuffResistStat(semantic) {
+    return C4RulesNative.debuffResistStatName(semantic?.effectTrait || semantic?.trait, semantic?.effect);
+}
+
 function effectLandChance(semantic, magic, attacker, target, resistModifier = 1) {
     const effectTrait = semantic.effectTrait || semantic.trait;
     // Lisvus calcSkillSuccess defaults unset lvlDepend to 1 for PARALYZE
     // and FEAR, and to 2 for every other effect type.
     const levelDepend = semantic.levelDepend || (
         semantic.effect === 'paralyze' || semantic.effect === 'fear' || effectTrait === 'paralyze' || effectTrait === 'fear' ? 1 : 2);
+    const resistStat = debuffResistStat(semantic);
+    const statKey = resistStat ? resistStat.toLowerCase() : null;
+    const rawTargetStat = statKey && target ? target[statKey] : undefined;
+    const targetBaseStat = rawTargetStat != null && rawTargetStat !== ''
+        && Number.isFinite(Number(rawTargetStat)) && Number(rawTargetStat) > 0
+        ? Number(rawTargetStat)
+        : undefined;
     return Formulas.calcSkillEffectSuccessRate({
         baseChance: semantic.baseLandRate, magic, mAtk: attacker.mAtk, mDef: target.mDef,
         soulshot: !!attacker.soulshot, spiritshot: !!attacker.spiritshot, blessedSpiritshot: !!attacker.blessedSpiritshot,
-        attackerLevel: attacker.level, targetLevel: target.level, magicLevel: semantic.magicLevel, levelDepend, resistModifier
+        attackerLevel: attacker.level, targetLevel: target.level, magicLevel: semantic.magicLevel, levelDepend, resistModifier,
+        resistStat: targetBaseStat !== undefined ? resistStat : null,
+        targetBaseStat: targetBaseStat ?? 20
     });
 }
 
@@ -234,6 +248,14 @@ function magicLevelChance(semantic, attackerLevel, targetLevel) {
 function magicLevelLands(semantic, attackerLevel, targetLevel, rng = Math.random) {
     return magicLevelChance(semantic, attackerLevel, targetLevel) >= rng() * 100;
 }
+function magicLevelOutcome(semantic, attackerLevel, targetLevel, rng = Math.random) {
+    return Formulas.resolveMagicLevelOutcome({
+        attackerLevel,
+        targetLevel,
+        magicLevel: semantic.magicLevel,
+        levelDepend: semantic.levelDepend
+    }, rng);
+}
 
 // A lethal strike after a skill's hit (Lisvus, C4SkillEffects.applyLethal):
 // semantic.lethal { sourceFormula } leaves the target at 1 HP by
@@ -300,5 +322,5 @@ function dotTickDamage(hp, damage, kills = false) {
 }
 
 module.exports = { melee, physicalSkill, magicSkill, expectedMelee, expectedPhysicalSkill, expectedMagicSkill, physicalSkillCritRate, blowLandChance, blowLands, resistStats, traitResistModifier,
-    effectLandChance, ELEMENTAL_DAMAGE_TRAITS, DAMAGE_VULN_STATS, elementVulnStat, weaponVulnStat, raceStat, targetModifier, skillPower,
-    rollsMagicLevel, magicLevelChance, magicLevelLands, lethalStrike, absorbedHp, meleeReflection, dotOf, dotTickDamage };
+    debuffResistStat, effectLandChance, ELEMENTAL_DAMAGE_TRAITS, DAMAGE_VULN_STATS, elementVulnStat, weaponVulnStat, raceStat, targetModifier, skillPower,
+    rollsMagicLevel, magicLevelChance, magicLevelLands, magicLevelOutcome, lethalStrike, absorbedHp, meleeReflection, dotOf, dotTickDamage };

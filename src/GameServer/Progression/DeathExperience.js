@@ -1,6 +1,7 @@
 const DataCache = invoke('GameServer/DataCache');
 const ProgressionCap = invoke('GameServer/Progression/ProgressionCap');
 const Karma = invoke('GameServer/Karma');
+const C4RulesNative = require('../C4RulesNative');
 // ARCH-NOTE: pure loss/restoration valuation is also read by the clan
 // worker. Resolve the database only for the existing queued persistence path
 // so those reads preserve the worker's forbidden-dependency guard.
@@ -45,8 +46,7 @@ function calculateLoss(actor, context = {}, table = DataCache.experience) {
     const reason = noPenaltyReason(actor, context, level);
     if (reason) return { eligible: false, reason, level, percent: 0, expBeforeDeath, expLost: 0, expAfterDeath: expBeforeDeath };
 
-    let percent = Math.max(0, 6.5 - (0.07 * level));
-    if (context.clanWar || context.festival) percent /= 4;
+    const percent = C4RulesNative.deathExpLossBps(level, !!(context.clanWar || context.festival)) / 100;
     const calculatedLoss = Math.round(levelInterval(level, table) * percent / 100);
     const expAfterDeath = Math.max(0, expBeforeDeath - calculatedLoss);
     const expLost = expBeforeDeath - expAfterDeath;

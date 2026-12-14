@@ -2,6 +2,7 @@
 // bonus (L2J Mobius C4 lvlUpgainData, data/Templates/class-vitals.json).
 // Levels past the table read its last row; an unknown class reads the Human Fighter's.
 const CLASS_VITALS = require('../../data/Templates/class-vitals.json').classes;
+const C4RulesNative = require('./C4RulesNative');
 
 function classVital(kind, level, classId) {
     const rows = (CLASS_VITALS[Number(classId)] || CLASS_VITALS[0])[kind];
@@ -20,7 +21,7 @@ const Formulas = {
     SHIELD_DEFENSE_PERFECT_BLOCK: 2,
     DEFAULT_SHIELD_RATE: 20,
     DEFAULT_SHIELD_DEFENCE_ANGLE: 120,
-    DEFAULT_PERFECT_SHIELD_BLOCK_RATE: 0,
+    DEFAULT_PERFECT_SHIELD_BLOCK_RATE: 5,
     // A player's HP and MP regain one tick every 3 s (Automation.replenishVitals).
     REGEN_TICK_MS: 3000,
     // Lisvus L2Character.doRevive (RespawnRestoreHPMultiplier 0.7): every
@@ -28,21 +29,14 @@ const Formulas = {
     // stay as death left them. Hot Revive and cold resolveDeathRecovery.
     respawnHp: (maxHp) => Math.max(1, Math.round((Number(maxHp) || 0) * 0.7)),
 
-    calcBaseMod: (() => {
-        function func(start, end, base, multiplier) {
-            for (let i = start; i < end; i++, base += (base * multiplier));
-            return base;
-        }
-
-        return {
-            STR: (data) => { return func( 1, data, 0.30, 0.036219821012); },
-            DEX: (data) => { return func(21, data, 1.01, 0.009553766764); },
-            CON: (data) => { return func( 1, data, 0.46, 0.029863478935); },
-            INT: (data) => { return func( 6, data, 0.61, 0.019828637467); },
-            WIT: (data) => { return func( 0, data, 0.40, 0.049719998399); },
-            MEN: (data) => { return func(25, data, 1.28, 0.010330633552); },
-        };
-    })(),
+    calcBaseMod: Object.freeze({
+        STR: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_STR, data),
+        DEX: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_DEX, data),
+        CON: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_CON, data),
+        INT: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_INT, data),
+        WIT: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_WIT, data),
+        MEN: (data) => C4RulesNative.baseStatMod(C4RulesNative.STAT_MEN, data),
+    }),
 
     getParentClassId(classId) {
         const thirdClass = invoke('GameServer/ClassProgression').getThirdClass(classId);
@@ -416,9 +410,25 @@ const Formulas = {
         return Math.max(0, Math.min(1, (9999 - threshold) / 10000));
     },
 
-    // Lisvus C4 Formulas.calcSkillSuccess. C4SkillEffects supplies the
-    // sourced trait-resist modifier because the local effect model keeps it
-    // separately from an L2Character stat calculator.
+    // Chronicle 4 skill resurrection EXP recovery with caster WIT scaling (1016/1254).
+    calcResurrectRestorePercent(basePower, casterWit = 20) {
+        return C4RulesNative.calcResurrectRestorePct(basePower, casterWit);
+    },
+
+    // Chronicle 4 magic level resist outcome ('full' | 'half' | 'resisted').
+    resolveMagicLevelOutcome({ attackerLevel = 1, targetLevel = 1, magicLevel = 0, levelDepend = 0 } = {}, rng = Math.random) {
+        const roll1 = Number(rng());
+        const rate = C4RulesNative.calcMagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend);
+        const r1 = Number.isFinite(roll1) ? roll1 : 0.5;
+        if (rate >= r1 * 100) return 'full';
+        const atk = Number.isFinite(Number(attackerLevel)) && Number(attackerLevel) !== 0 ? Number(attackerLevel) : 1;
+        const tgt = Number.isFinite(Number(targetLevel)) && Number(targetLevel) !== 0 ? Number(targetLevel) : 1;
+        if ((tgt - atk) > 9) return 'resisted';
+        const roll2 = Number(rng());
+        return C4RulesNative.magicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepend, roll1, roll2);
+    },
+
+    // Canonical C4 calcSkillSuccess with target CON/MEN/WIT base-stat resistance and [1, 99] post-resist clamp.
     calcSkillEffectSuccessRate({
         baseChance = 80,
         magic = false,
@@ -431,47 +441,26 @@ const Formulas = {
         targetLevel = 1,
         magicLevel = 0,
         levelDepend = 0,
-        resistModifier = 1
+        resistModifier = 1,
+        resistStat = null,
+        targetBaseStat = 20
     } = {}) {
-        let rate = Number(baseChance) || 0;
-        const resolvedLevelDepend = Number(levelDepend) || 2;
-
-        if (magic) {
-            rate *= Math.pow(
-                Math.max(0, Number(mAtk) || 0) / Math.max(1, Number(mDef) || 1),
-                0.2
-            );
-        }
-
-        const shotModifier = blessedSpiritshot ? 200 : (spiritshot || soulshot ? 150 : 100);
-        if (shotModifier !== 100) {
-            rate = rate > (10000 / (100 + shotModifier))
-                ? 100 - (((100 - rate) * 100) / shotModifier)
-                : (rate * shotModifier) / 100;
-        }
-
-        if (resolvedLevelDepend > 0) {
-            let attackerLevelModifier = Number(attackerLevel) || 1;
-            let targetLevelModifier = Number(targetLevel) || 1;
-            if (attackerLevelModifier >= 70) attackerLevelModifier = ((attackerLevelModifier - 69) * 2) + 70;
-            if (targetLevelModifier >= 70) targetLevelModifier = ((targetLevelModifier - 69) * 2) + 70;
-
-            const resolvedMagicLevel = Number(magicLevel) || 0;
-            const delta = resolvedMagicLevel === 0
-                ? attackerLevelModifier - targetLevelModifier
-                : ((resolvedMagicLevel + attackerLevelModifier) / 2) - targetLevelModifier;
-            let levelModifier;
-            if ((delta + 3) < 0) {
-                levelModifier = delta <= -20 ? 0.05 : 1 - ((-1) * (delta / 20));
-                if (levelModifier >= 1) levelModifier = 0.05;
-            } else {
-                levelModifier = 1 + ((delta + 3) / 75);
-            }
-            rate *= Math.abs(levelModifier);
-        }
-
-        rate = Math.max(1, Math.min(rate, 99));
-        return rate * Math.max(0, Number(resistModifier) || 0);
+        return C4RulesNative.calcSkillEffectSuccessRate({
+            baseChance,
+            magic,
+            mAtk,
+            mDef,
+            soulshot,
+            spiritshot,
+            blessedSpiritshot,
+            attackerLevel,
+            targetLevel,
+            magicLevel,
+            levelDepend,
+            resistModifier,
+            resistStat,
+            targetBaseStat
+        });
     }
 };
 
