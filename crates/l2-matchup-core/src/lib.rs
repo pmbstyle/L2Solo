@@ -191,7 +191,7 @@ fn calc_magic_mean(
 }
 
 #[inline]
-fn expected_melee(
+pub fn expected_melee(
     attacker: &CombatView,
     defender: &CombatView,
     soulshot: bool,
@@ -303,7 +303,7 @@ fn expected_melee_fixed_crit(
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
-fn expected_physical_skill(
+pub fn expected_physical_skill(
     attacker: &CombatView,
     defender: &CombatView,
     power: f64,
@@ -352,7 +352,7 @@ fn expected_physical_skill(
 }
 
 #[inline]
-fn expected_magic_skill(
+pub fn expected_magic_skill(
     attacker: &CombatView,
     defender: &CombatView,
     power: f64,
@@ -382,7 +382,7 @@ fn expected_magic_skill(
 
 /// Exact `HitRules.meleeReflection(damage, percent, maxHp, bow).damage` (`HitRules.js:271-275`).
 #[inline]
-fn melee_reflection_damage(damage: f64, percent: f64, bow: bool) -> f64 {
+pub fn melee_reflection_damage(damage: f64, percent: f64, bow: bool) -> f64 {
     if bow || !(percent > 0.0) || !(damage > 0.0) {
         return damage;
     }

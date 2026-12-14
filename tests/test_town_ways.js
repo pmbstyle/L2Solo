@@ -94,6 +94,41 @@ try {
     TownWays.useFile(path.join(dir, 'missing.json'));
     assert.equal(TownWays.way('a'), null);
     assert.equal(counted(), before + 1, 'a missing table is counted');
+
+    // Malformed row resilience & strict npcId/back-stride parity.
+    const malformedFile = path.join(dir, 'malformed.json');
+    fs.writeFileSync(malformedFile, JSON.stringify({
+        header: { generator: 'scripts/generate-town-ways.js' },
+        ways: {
+            a: { town: 'hunters_village', out: flat(out) },
+            // Length-7 back array (2 full points + 1 trailing scalar): must truncate to 2 points like decode().
+            f: { town: 'hunters_village', out: flat(out), back: [0, 1400, 0, 0, 0, 0, 999] }
+        },
+        towns: {
+            hunters_village: {
+                spurs: [
+                    { npc: 7301, points: flat(npcSpur) },
+                    { npc: '7302', points: flat(npcSpur) },
+                    { points: flat(npcSpur) },
+                    { npc: 7303, at: ['bad', 0, 0], points: flat(npcSpur) }
+                ]
+            }
+        }
+    }));
+    TownWays.useFile(malformedFile);
+    const wayA = TownWays.way('a');
+    assert.ok(wayA, 'valid way loads cleanly alongside malformed spur rows');
+    assert.ok(TownWays.serviceRoute("Hunter's Village", p(0, 0), { npcSelfId: 7301, locX: 0, locY: 6400, locZ: 0 }),
+        'positive control: exact integer npcId matches serviceRoute');
+    assert.equal(TownWays.serviceRoute("Hunter's Village", p(0, 0), { npcSelfId: 7302, locX: 0, locY: 6400, locZ: 0 }), null,
+        'string npc id must not coerce-match integer npcSelfId');
+    assert.equal(TownWays.serviceRoute("Hunter's Village", p(0, 0), { npcSelfId: 0, locX: 0, locY: 6400, locZ: 0 }), null,
+        'missing npc id must not coerce to 0');
+    assert.equal(TownWays.serviceRoute("Hunter's Village", p(Number.NaN, 0), { npcSelfId: 7301, locX: 0, locY: 6400, locZ: 0 }), null,
+        'NaN from coordinates must return null instead of a bogus route');
+    const wayF = TownWays.way('f');
+    assert.deepStrictEqual(TownWays.wayPoint(wayF, p(0, 1400), false, true), p(0, 0),
+        'non-multiple-of-3 back array must match decode() stride-3 truncation');
 } finally {
     TownWays.useFile();
     fs.rmSync(dir, { recursive: true, force: true });

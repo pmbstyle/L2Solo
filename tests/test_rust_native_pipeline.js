@@ -27,7 +27,10 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Geodata', 'GeodataEngineNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'C4RulesNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'EconomyNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'SpotEvalNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -53,7 +56,10 @@ async function runWorkerPurityCheck() {
         'GeodataEngineNative.js',
         'C4RulesNative.js',
         'EconomyNative.js',
-        'SpatialNative.js'
+        'SpatialNative.js',
+        'SpotEvalNative.js',
+        'TownWaysNative.js',
+        'TownWays.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -707,6 +713,114 @@ function testLiveAdapters() {
     assert.equal(ff.setBlocked(-1, 0, 0, true), false);
     assert.throws(() => ff.recompute(0, Number.NaN, 0), /non-negative 32-bit integers/);
     assert.throws(() => ff.recompute(5, 0, 0), /out of bounds/);
+
+    // Wave 7B SpotEvalNative + TownWaysNative (l2-spot-eval-core) contracts + negative controls.
+    const SpotEvalNative = require('../src/GameServer/Bot/AI/SpotEvalNative');
+    assert.throws(() => SpotEvalNative.createSpotEvalEngine(0), /positive 32-bit integer/);
+    assert.throws(() => SpotEvalNative.createSpotEvalEngine(Number.NaN), /positive 32-bit integer/);
+    const spotEval = SpotEvalNative.createSpotEvalEngine(4);
+    const botBare = SpotEvalNative.packBotSpec({
+        level: 40, maxHp: 1600, maxMp: 450,
+        pAtk: 240, pAtkRnd: 10, mAtk: 60, critRate: 44, pDef: 260, mDef: 210, dex: 30,
+        accuracy: 95, evasion: 88, normalSwingMs: 850,
+        hpRegenStandPerS: 4, mpRegenStandPerS: 1.8, hpRegenSitPerS: 28, mpRegenSitPerS: 6.5,
+        shotMode: SpotEvalNative.SHOT_NONE, shotsPerHit: 2, potionHeal: 250
+    });
+    const botShots = SpotEvalNative.packBotSpec({
+        level: 40, maxHp: 1600, maxMp: 450,
+        pAtk: 240, pAtkRnd: 10, mAtk: 60, critRate: 44, pDef: 260, mDef: 210, dex: 30,
+        accuracy: 95, evasion: 88, normalSwingMs: 850,
+        hpRegenStandPerS: 4, mpRegenStandPerS: 1.8, hpRegenSitPerS: 28, mpRegenSitPerS: 6.5,
+        shotMode: SpotEvalNative.SHOT_PLAIN, shotsPerHit: 2, potionHeal: 250
+    });
+    const mob = SpotEvalNative.packMobSpec({
+        npcId: 20100, level: 40, maxHp: 1500,
+        pAtk: 180, pAtkRnd: 10, mAtk: 80, critRate: 44, pDef: 210, mDef: 170, dex: 30,
+        accuracy: 90, evasion: 84, meleeMs: 1400,
+        exp: 2400, sp: 180, adenaAvg: 380, lootAvg: 120, spawnCapKph: 600, pullSize: 1
+    });
+    const emptyF64 = new Float64Array(0);
+    const bareRaw = spotEval.simulateExpectedFight(botBare, emptyF64, emptyF64, mob);
+    const shotsRaw = spotEval.getOrEvalFight(2, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob);
+    const shotsHit = spotEval.getOrEvalFight(2, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob);
+    const bareRes = SpotEvalNative.decodeFightResult(bareRaw);
+    const shotsRes = SpotEvalNative.decodeFightResult(shotsRaw);
+    assert.equal(bareRes.survived, true);
+    assert.equal(shotsRes.survived, true);
+    assert.ok(shotsRes.kph > bareRes.kph * 1.4, 'soulshots must boost KPH');
+    assert.deepEqual(Array.from(shotsHit), Array.from(shotsRaw));
+    assert.deepEqual(spotEval.cacheStats(), [1, 1, 0]);
+    assert.throws(() => spotEval.getOrEvalFight(Number.NaN, 40, 1, 20100, 1, botShots, emptyF64, emptyF64, mob), /EvalCacheKey/);
+
+    const dropStreams = SpotEvalNative.packDropStreams([
+        { chancePerKill: 0.05, stackable: true, isSpoil: false },
+        { chancePerKill: 0.01, stackable: false, isSpoil: false }
+    ]);
+    const stacksX1 = spotEval.expectedStacksPerHour(100, dropStreams, 1, 1, 1, 1);
+    const stacksX10 = spotEval.expectedStacksPerHour(100, dropStreams, 10, 10, 1, 1);
+    assert.ok(stacksX1 > 1.9 && stacksX10 > stacksX1);
+    assert.equal(spotEval.expectedStacksPerHour(0, dropStreams, 1, 1, 1, 1), 0);
+
+    const spotRow = SpotEvalNative.decodeSpotRow(
+        spotEval.evaluateSpot(new Float64Array([1, 1]), shotsRaw, 500, dropStreams, 1, 1, 1)
+    );
+    assert.ok(spotRow.kph > 0 && spotRow.kph <= 500 && spotRow.stacksPerHour > 0);
+
+    // Negative controls on SpotEval FFI flags, NaN booleans, non-finite inputs, and evaluateSpot overflow.
+    const badFlagsBot = Float64Array.from(botShots);
+    badFlagsBot[35] = Infinity;
+    assert.throws(() => spotEval.simulateExpectedFight(badFlagsBot, emptyF64, emptyF64, mob), /exact u32/);
+    const badShotModeBot = Float64Array.from(botShots);
+    badShotModeBot[35] = 3 << 3;
+    assert.throws(() => spotEval.simulateExpectedFight(badShotModeBot, emptyF64, emptyF64, mob), /shot_mode/);
+    const nanPet = SpotEvalNative.packPetSpec({ maxHp: 2500, pAtk: 100, pDef: 200, mDef: 200, accuracy: 90, evasion: 80, tanksPull: false });
+    nanPet[32] = Number.NaN;
+    const nanPetRes = SpotEvalNative.decodeFightResult(spotEval.simulateExpectedFight(botBare, emptyF64, nanPet, mob));
+    assert.ok(nanPetRes.takenPerKill > 0, 'NaN tanksPull must evaluate to false, not shield owner');
+    const nanSpellMob = Float64Array.from(mob);
+    nanSpellMob[40] = Number.NaN;
+    const nanSpellRes = SpotEvalNative.decodeFightResult(spotEval.simulateExpectedFight(botBare, emptyF64, emptyF64, nanSpellMob));
+    assert.ok(nanSpellRes.takenPerKill > 0, 'NaN spellShare must not wipe out mob physical DPS');
+    const nanPotBot = SpotEvalNative.packBotSpec({
+        level: 40, maxHp: 1600, maxMp: 450,
+        pAtk: 240, pAtkRnd: 10, mAtk: 60, critRate: 44, pDef: 260, mDef: 210, dex: 30,
+        accuracy: 95, evasion: 88, normalSwingMs: 850, potionHeal: 250, potionThresholdRatio: Number.NaN
+    });
+    assert.equal(nanPotBot[41], 0.55, 'packBotSpec must replace NaN potionThresholdRatio with default');
+    const infFight = Float64Array.from(shotsRaw);
+    infFight[0] = Infinity;
+    infFight[11] = Infinity;
+    const nanAdmittedRow = SpotEvalNative.decodeSpotRow(
+        spotEval.evaluateSpot(new Float64Array([1, Number.NaN]), shotsRaw, 500, dropStreams, 1, 1, 1)
+    );
+    assert.equal(nanAdmittedRow.kph, 0, 'NaN admitted flag must be false');
+    const mixedInfRow = SpotEvalNative.decodeSpotRow(
+        spotEval.evaluateSpot(new Float64Array([1, 1, 1, 1]), new Float64Array([...shotsRaw, ...infFight]), 500, dropStreams, 1, 1, 1)
+    );
+    assert.ok(Number.isFinite(mixedInfRow.kph) && Number.isFinite(mixedInfRow.expPerHour), 'non-finite species must not leak NaN');
+    const hugeWeightRow = SpotEvalNative.decodeSpotRow(
+        spotEval.evaluateSpot(new Float64Array([1e308, 1, 1e308, 1]), new Float64Array([...shotsRaw, ...shotsRaw]), 500, dropStreams, 1, 1, 1)
+    );
+    assert.equal(hugeWeightRow.kph, 0, 'overflowing weight_sum must return empty zero row');
+    assert.throws(() => spotEval.evaluateSpot(new Float64Array([1]), shotsRaw, 500, dropStreams, 1, 1, 1), /stride/);
+
+    const TownWaysNative = require('../src/GameServer/Bot/Travel/TownWaysNative');
+    const tw = TownWaysNative.createTownWayEngine();
+    const twOut = new Float64Array([0, 0, 0, 500, 0, 0, 1000, 0, 0]);
+    const twIdx = tw.addWay('s1', 'gludio', twOut, false, emptyF64, emptyF64, new Uint32Array(0));
+    assert.equal(tw.wayCount(), 1);
+    assert.equal(tw.lookupWayIdx('s1'), twIdx);
+    assert.deepEqual(tw.wayPointByIdx(twIdx, 0, 0, 0, true, false, false, 0, 0, 0), [500, 0, 0]);
+    assert.equal(tw.wayPointByIdx(Number.NaN, 0, 0, 0, true, false, false, 0, 0, 0), null);
+    assert.equal(TownWaysNative.reachedOn([{ locX: 0, locY: 0, locZ: 0 }, { locX: 500, locY: 0, locZ: 0 }], { locX: 480, locY: 0, locZ: 0 }), 1);
+    assert.deepEqual(TownWaysNative.nextPoint([{ locX: 0, locY: 0, locZ: 0 }, { locX: 500, locY: 0, locZ: 0 }], { locX: 10, locY: 0, locZ: 0 }), { locX: 500, locY: 0, locZ: 0 });
+    assert.throws(() => tw.addWay('bad', 'gludio', new Float64Array([0, 0]), false, emptyF64, emptyF64, new Uint32Array(0)), /multiple of 3/);
+    assert.throws(() => tw.addWay('trail', 'gludio', twOut, false, emptyF64, new Float64Array([1, 2, 3, 4, 5, 6]), new Uint32Array([3])), /spur_lengths sum/);
+    assert.throws(() => tw.addTownSpur('gludio', true, Number.NaN, false, 0, 0, 0, twOut, 0, emptyF64), /npc_id/);
+    assert.throws(() => tw.addTownSpur('gludio', true, 7301, false, 0, 0, 0, twOut, 9, emptyF64), /into_mode/);
+    tw.addTownSpur('gludio', true, 7301, false, 0, 0, 0, new Float64Array([1000, 500, 0, 1000, 0, 0]), 0, emptyF64);
+    assert.equal(tw.serviceRoute('gludio', Number.NaN, 0, 0, 7301, 1000, 500, 0), null, 'NaN from coordinates must return null serviceRoute');
+    assert.ok(tw.serviceRoute('gludio', 0, 0, 0, 7301, 1000, 500, 0), 'positive control: valid from coordinates return serviceRoute');
 }
 
 async function main() {

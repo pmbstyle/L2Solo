@@ -22,6 +22,7 @@ l2-geodata-core = { path = "../l2-geodata-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
 l2-sim-clock = { path = "../l2-sim-clock" }
 l2-spatial-core = { path = "../l2-spatial-core" }
+l2-spot-eval-core = { path = "../l2-spot-eval-core" }
 
 [build-dependencies]
 napi-build = "2"

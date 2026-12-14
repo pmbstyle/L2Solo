@@ -1,0 +1,1166 @@
+use l2_matchup_core::{
+    calc_magic_success_rate, expected_hit_chance, expected_magic_skill, expected_melee,
+    expected_physical_skill, melee_reflection_damage, CombatView, NUM_VULNS,
+};
+use std::collections::HashMap;
+
+pub const MAX_PULL_SIZE: usize = 32;
+pub const MAX_SIM_SKILLS: usize = 32;
+pub const MAX_FIGHT_STEPS: usize = 256;
+pub const MAX_CACHE_ENTRIES: usize = 65_536;
+pub const MAX_DROP_STREAMS: usize = 512;
+
+pub const SHOT_NONE: u8 = 0;
+pub const SHOT_PLAIN: u8 = 1;
+pub const SHOT_BLESSED: u8 = 2;
+
+#[derive(Debug, Clone, Copy)]
+pub struct SimSkill {
+    pub magic: bool,
+    pub blow: bool,
+    pub area: bool,
+    pub undead_only: bool,
+    pub rolls_magic_level: bool,
+    pub vuln_idx: u8, // 0 = none, 1..=NUM_VULNS
+    pub power: f64,
+    pub mp_cost: f64,
+    pub cast_ms: f64,
+    pub reuse_ms: f64,
+    pub skill_crit_rate: f64,
+    pub blow_land_chance: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+    pub drain_ratio: f64,
+    pub shots_per_cast: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PetSpec {
+    pub max_hp: f64,
+    pub attacker: CombatView,
+    pub defender: CombatView,
+    pub accuracy: f64,
+    pub evasion: f64,
+    pub swing_ms: f64,
+    pub heal_amount: f64,
+    pub heal_mp: f64,
+    pub heal_cast_ms: f64,
+    pub heal_reuse_ms: f64,
+    pub tanks_pull: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct BotCombatSpec {
+    pub level: f64,
+    pub max_hp: f64,
+    pub max_mp: f64,
+    pub attacker: CombatView,
+    pub defender: CombatView,
+    pub accuracy: f64,
+    pub evasion: f64,
+    pub normal_swing_ms: f64,
+    pub normal_mp_per_swing: f64,
+    pub hp_regen_stand_per_s: f64,
+    pub mp_regen_stand_per_s: f64,
+    pub hp_regen_sit_per_s: f64,
+    pub mp_regen_sit_per_s: f64,
+    pub sits_for_mana: bool,
+    pub is_bow: bool,
+    pub is_mage: bool,
+    pub shot_mode: u8,
+    pub shots_per_hit: f64,
+    pub weapon_vuln_idx: u8,
+    pub reflect_dam: f64,
+    pub potion_heal: f64,
+    pub potion_threshold_ratio: f64,
+    pub potion_cooldown_s: f64,
+    pub buff_mp_per_hour: f64,
+    pub buff_time_s_per_hour: f64,
+    pub undead_damage_mul: f64,
+    pub skills: Vec<SimSkill>,
+    pub pet: Option<PetSpec>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct MobSpec {
+    pub npc_id: u32,
+    pub level: f64,
+    pub max_hp: f64,
+    pub attacker: CombatView,
+    pub defender: CombatView,
+    pub accuracy: f64,
+    pub evasion: f64,
+    pub melee_ms: f64,
+    pub is_bow: bool,
+    pub undead: bool,
+    pub vuln: [f64; NUM_VULNS],
+    pub spell_share: f64,
+    pub spell_power: f64,
+    pub spell_cast_ms: f64,
+    pub spell_magic_level: f64,
+    pub spell_level_depend: f64,
+    pub exp: f64,
+    pub sp: f64,
+    pub adena_avg: f64,
+    pub loot_avg: f64,
+    pub spawn_cap_kph: f64,
+    pub pull_size: u16,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FightEvalResult {
+    pub kph: f64,
+    pub busy_share: f64,
+    pub deaths_per_hour: f64,
+    pub fight_s: f64,
+    pub rest_s: f64,
+    pub taken_per_kill: f64,
+    pub spell_taken_per_kill: f64,
+    pub hp_lost_per_kill: f64,
+    pub mp_lost_per_kill: f64,
+    pub shots_per_kill: f64,
+    pub potions_per_kill: f64,
+    pub exp_per_hour: f64,
+    pub sp_per_hour: f64,
+    pub adena_per_hour: f64,
+    pub loot_per_hour: f64,
+    pub survived: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DropStream {
+    pub chance_per_kill: f64,
+    pub stackable: bool,
+    pub is_spoil: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SpotSpeciesEntry {
+    pub weight: f64,
+    pub admitted: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SpotEvalRow {
+    pub kph: f64,
+    pub deaths_per_hour: f64,
+    pub exp_per_hour: f64,
+    pub sp_per_hour: f64,
+    pub adena_per_hour: f64,
+    pub loot_per_hour: f64,
+    pub shots_per_hour: f64,
+    pub potions_per_hour: f64,
+    pub stacks_per_hour: f64,
+    pub busy_share: f64,
+    pub fight_s_per_kill: f64,
+    pub rest_s_per_kill: f64,
+    pub taken_per_kill: f64,
+    pub spell_taken_per_kill: f64,
+}
+
+#[inline]
+fn finite_nonneg(v: f64) -> f64 {
+    if v.is_finite() && v > 0.0 {
+        v
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+fn finite_pos(v: f64, min_val: f64) -> f64 {
+    if v.is_finite() && v > min_val {
+        v
+    } else {
+        min_val
+    }
+}
+
+#[inline]
+fn finite_clamp(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}
+
+#[inline]
+fn vuln_mod(vuln: &[f64; NUM_VULNS], idx: u8) -> f64 {
+    if idx == 0 || (idx as usize) > NUM_VULNS {
+        return 1.0;
+    }
+    let v = vuln[(idx - 1) as usize];
+    if v.is_finite() && v > 0.0 {
+        v
+    } else {
+        1.0
+    }
+}
+
+#[inline]
+fn sanitize_view(view: CombatView) -> CombatView {
+    CombatView {
+        p_atk: finite_nonneg(view.p_atk),
+        p_atk_rnd: finite_nonneg(view.p_atk_rnd),
+        m_atk: finite_nonneg(view.m_atk),
+        crit_rate: finite_nonneg(view.crit_rate),
+        crit_damage_mul: if view.crit_damage_mul.is_finite() && view.crit_damage_mul > 0.0 {
+            view.crit_damage_mul
+        } else {
+            1.0
+        },
+        crit_damage_add: finite_nonneg(view.crit_damage_add),
+        m_crit_rate: finite_nonneg(view.m_crit_rate),
+        p_def: finite_pos(view.p_def, 1.0),
+        m_def: finite_pos(view.m_def, 1.0),
+        shield_p_def: finite_nonneg(view.shield_p_def),
+        shield_rate: finite_nonneg(view.shield_rate),
+        dex: finite_nonneg(view.dex),
+    }
+}
+
+/// Exact analytical expected distinct inventory stacks occupied per hour.
+///
+/// Uses exact Poisson occupancy `1 - exp(-lambda * H)` for stackable items and
+/// linear `lambda * H` for non-stackable equipment drops, remaining exact at any
+/// progression rate `x1..x100`.
+pub fn expected_stacks_per_hour(
+    kph: f64,
+    streams: &[DropStream],
+    rate_drop: f64,
+    rate_spoil: f64,
+    deep_blue_factor: f64,
+    hours: f64,
+) -> f64 {
+    if !kph.is_finite()
+        || kph <= 0.0
+        || !hours.is_finite()
+        || hours <= 0.0
+        || !rate_drop.is_finite()
+        || rate_drop < 0.0
+        || !rate_spoil.is_finite()
+        || rate_spoil < 0.0
+        || !deep_blue_factor.is_finite()
+        || deep_blue_factor <= 0.0
+    {
+        return 0.0;
+    }
+    let db = finite_clamp(deep_blue_factor, 0.0, 1.0, 0.0);
+    let mut total = 0.0;
+    for stream in streams.iter().take(MAX_DROP_STREAMS) {
+        let p_base = finite_nonneg(stream.chance_per_kill);
+        if p_base <= 0.0 {
+            continue;
+        }
+        let rate = if stream.is_spoil {
+            rate_spoil
+        } else {
+            rate_drop
+        };
+        let eff_chance = finite_clamp(p_base * rate * db, 0.0, 1.0, 0.0);
+        let lambda_h = kph * eff_chance * hours;
+        if lambda_h.is_nan() || lambda_h <= 0.0 {
+            continue;
+        }
+        if stream.stackable {
+            total += 1.0 - (-lambda_h).exp();
+        } else if lambda_h.is_finite() && (total + lambda_h).is_finite() {
+            total += lambda_h;
+        } else {
+            return f64::MAX;
+        }
+    }
+    total
+}
+
+/// Deterministic expected-value single-fight simulator (zero RNG).
+///
+/// Evaluates a solo bot fighting a pull of `mob.pull_size` identical monsters using
+/// `l2-matchup-core` expected hit/skill/magic formulas in-process (zero FFI hops),
+/// discrete cooldown & MP-aware skill rotations, optional pet tanking & pet heals,
+/// mob physical/spell counter-attacks, healing potions, and exact post-fight HP/MP
+/// recovery cycles.
+pub fn simulate_expected_fight(bot: &BotCombatSpec, mob: &MobSpec) -> FightEvalResult {
+    let max_hp = finite_pos(bot.max_hp, 1.0);
+    let max_mp = finite_nonneg(bot.max_mp);
+    let mob_max_hp = finite_nonneg(mob.max_hp);
+    if mob_max_hp <= 0.0 || mob.pull_size == 0 || !bot.level.is_finite() || !mob.level.is_finite() {
+        return FightEvalResult::default();
+    }
+    let pull = (mob.pull_size as usize).min(MAX_PULL_SIZE);
+    let bot_atk = sanitize_view(bot.attacker);
+    let bot_def = sanitize_view(bot.defender);
+    let mob_atk = sanitize_view(mob.attacker);
+    let mob_def = sanitize_view(mob.defender);
+
+    let undead_mul = if mob.undead && bot.undead_damage_mul.is_finite() && bot.undead_damage_mul > 0.0 {
+        bot.undead_damage_mul
+    } else {
+        1.0
+    };
+    let use_soulshot = !bot.is_mage && bot.shot_mode >= SHOT_PLAIN;
+    let use_spiritshot = bot.shot_mode == SHOT_PLAIN;
+    let use_blessed = bot.shot_mode == SHOT_BLESSED;
+
+    // Precompute normal weapon hit expected damage.
+    let normal_hit_chance = expected_hit_chance(bot.accuracy, mob.evasion);
+    let normal_mod = vuln_mod(&mob.vuln, bot.weapon_vuln_idx) * undead_mul;
+    let normal_dmg = finite_nonneg(expected_melee(
+        &bot_atk,
+        &mob_def,
+        use_soulshot,
+        bot.is_bow,
+        normal_mod,
+        normal_hit_chance,
+    ));
+    let normal_swing_s = finite_pos(bot.normal_swing_ms, 100.0) / 1000.0;
+    let normal_mp = finite_nonneg(bot.normal_mp_per_swing);
+    let normal_shots = if use_soulshot {
+        finite_nonneg(bot.shots_per_hit)
+    } else {
+        0.0
+    };
+
+    // Precompute active skill expected damages (capped at MAX_SIM_SKILLS).
+    let skill_count = bot.skills.len().min(MAX_SIM_SKILLS);
+    let mut skill_dmg = [0.0f64; MAX_SIM_SKILLS];
+    let mut skill_cast_s = [1.0f64; MAX_SIM_SKILLS];
+    let mut skill_reuse_s = [0.0f64; MAX_SIM_SKILLS];
+    let mut skill_cd_ready = [0.0f64; MAX_SIM_SKILLS];
+    for (i, sk) in bot.skills.iter().take(skill_count).enumerate() {
+        if sk.undead_only && !mob.undead {
+            continue;
+        }
+        let s_mod = vuln_mod(&mob.vuln, sk.vuln_idx) * undead_mul;
+        let cast_s = finite_pos(sk.cast_ms, 100.0) / 1000.0;
+        skill_cast_s[i] = cast_s;
+        skill_reuse_s[i] = finite_nonneg(sk.reuse_ms) / 1000.0;
+        let dmg = if sk.magic {
+            let land = if sk.rolls_magic_level {
+                calc_magic_success_rate(bot.level, mob.level, sk.magic_level, sk.level_depend) / 100.0
+            } else {
+                1.0
+            };
+            expected_magic_skill(
+                &bot_atk,
+                &mob_def,
+                finite_nonneg(sk.power),
+                use_spiritshot,
+                use_blessed,
+                s_mod,
+            ) * land
+        } else {
+            let land = if sk.blow {
+                finite_clamp(sk.blow_land_chance, 0.0, 1.0, 0.0)
+            } else {
+                1.0
+            };
+            expected_physical_skill(
+                &bot_atk,
+                &mob_def,
+                finite_nonneg(sk.power),
+                sk.blow,
+                bot.is_bow,
+                use_soulshot,
+                finite_nonneg(sk.skill_crit_rate),
+                land,
+                s_mod,
+            )
+        };
+        skill_dmg[i] = finite_nonneg(dmg);
+    }
+
+    // Precompute mob expected physical + spell DPS against a given defender view.
+    let spell_share = finite_clamp(mob.spell_share, 0.0, 1.0, 0.0);
+    let mob_melee_s = finite_pos(mob.melee_ms, 100.0) / 1000.0;
+    let mob_spell_s = finite_pos(mob.spell_cast_ms, 100.0) / 1000.0;
+    let mob_spell_land = calc_magic_success_rate(
+        mob.level,
+        bot.level,
+        mob.spell_magic_level,
+        mob.spell_level_depend,
+    ) / 100.0;
+    let compute_mob_dps = |target_def: &CombatView, target_evasion: f64, reflect_pct: f64| -> (f64, f64) {
+        let m_hit = expected_hit_chance(mob.accuracy, target_evasion);
+        let raw_phys = expected_melee(&mob_atk, target_def, false, mob.is_bow, 1.0, m_hit);
+        let net_phys = melee_reflection_damage(raw_phys, reflect_pct, mob.is_bow);
+        let phys_dps = (1.0 - spell_share) * (net_phys / mob_melee_s);
+        let spell_dps = if spell_share > 0.0 && mob.spell_power > 0.0 {
+            let raw_spell = expected_magic_skill(
+                &mob_atk,
+                target_def,
+                finite_nonneg(mob.spell_power),
+                false,
+                false,
+                1.0,
+            ) * mob_spell_land;
+            spell_share * (raw_spell / mob_spell_s)
+        } else {
+            0.0
+        };
+        (finite_nonneg(phys_dps), finite_nonneg(spell_dps))
+    };
+
+    let (mob_phys_dps_bot, mob_spell_dps_bot) =
+        compute_mob_dps(&bot_def, bot.evasion, finite_nonneg(bot.reflect_dam));
+
+    // Optional pet setup.
+    let mut pet_hp = 0.0f64;
+    let mut pet_max_hp = 0.0f64;
+    let mut pet_dps = 0.0f64;
+    let mut mob_phys_dps_pet = 0.0f64;
+    let mut mob_spell_dps_pet = 0.0f64;
+    let mut pet_heal_ready = 0.0f64;
+    let pet_tanks = bot.pet.as_ref().is_some_and(|p| p.tanks_pull && p.max_hp > 0.0);
+    if let Some(pet) = &bot.pet {
+        pet_max_hp = finite_nonneg(pet.max_hp);
+        pet_hp = pet_max_hp;
+        if pet_max_hp > 0.0 {
+            let p_atk = sanitize_view(pet.attacker);
+            let p_def = sanitize_view(pet.defender);
+            let p_hit = expected_hit_chance(pet.accuracy, mob.evasion);
+            let p_swing = finite_pos(pet.swing_ms, 100.0) / 1000.0;
+            pet_dps = finite_nonneg(
+                expected_melee(&p_atk, &mob_def, false, false, undead_mul, p_hit) / p_swing,
+            );
+            let (pp, ps) = compute_mob_dps(&p_def, pet.evasion, 0.0);
+            mob_phys_dps_pet = pp;
+            mob_spell_dps_pet = ps;
+        }
+    }
+
+    // Fight state.
+    let mut mob_hps = [0.0f64; MAX_PULL_SIZE];
+    for hp in mob_hps.iter_mut().take(pull) {
+        *hp = mob_max_hp;
+    }
+    let mut bot_hp = max_hp;
+    let mut bot_mp = max_mp;
+    let mut elapsed_s = 0.0f64;
+    let mut total_taken = 0.0f64;
+    let mut total_spell_taken = 0.0f64;
+    let mut total_shots = 0.0f64;
+    let mut total_potions = 0.0f64;
+    let mut next_potion_s = 0.0f64;
+
+    let stand_hp_regen = finite_nonneg(bot.hp_regen_stand_per_s);
+    let stand_mp_regen = finite_nonneg(bot.mp_regen_stand_per_s);
+    let sit_hp_regen = finite_nonneg(bot.hp_regen_sit_per_s);
+    let sit_mp_regen = finite_nonneg(bot.mp_regen_sit_per_s);
+    let pot_heal = finite_nonneg(bot.potion_heal);
+    let pot_ratio = finite_clamp(bot.potion_threshold_ratio, 0.0, 0.99, 0.0);
+    let pot_cd = finite_pos(bot.potion_cooldown_s, 0.5);
+
+    for _ in 0..MAX_FIGHT_STEPS {
+        let mut living = 0usize;
+        let mut primary_idx = 0usize;
+        let mut found_primary = false;
+        for (idx, &hp) in mob_hps.iter().take(pull).enumerate() {
+            if hp > 0.0 {
+                living += 1;
+                if !found_primary {
+                    primary_idx = idx;
+                    found_primary = true;
+                }
+            }
+        }
+        if living == 0 {
+            break;
+        }
+
+        // 1. Check pet heal priority when pet is tanking and injured.
+        let mut did_pet_heal = false;
+        let mut step_dt = normal_swing_s;
+        if let Some(pet) = &bot.pet {
+            if pet_tanks
+                && pet_hp > 0.0
+                && pet_hp <= pet_max_hp * 0.65
+                && pet.heal_amount > 0.0
+                && elapsed_s >= pet_heal_ready
+                && bot_mp >= finite_nonneg(pet.heal_mp)
+            {
+                let h_cast = finite_pos(pet.heal_cast_ms, 100.0) / 1000.0;
+                step_dt = h_cast;
+                bot_mp -= finite_nonneg(pet.heal_mp);
+                pet_hp = (pet_hp + finite_nonneg(pet.heal_amount)).min(pet_max_hp);
+                pet_heal_ready = elapsed_s + h_cast + finite_nonneg(pet.heal_reuse_ms) / 1000.0;
+                did_pet_heal = true;
+            }
+        }
+
+        if !did_pet_heal {
+            // 2. Pick highest effective-DPS available action (active skill vs normal attack).
+            let normal_eff_dps = if bot_mp >= normal_mp {
+                normal_dmg / normal_swing_s
+            } else {
+                0.0
+            };
+            let mut best_skill: Option<usize> = None;
+            let mut best_dps = normal_eff_dps;
+            let mut best_magic_skill: Option<usize> = None;
+            let mut best_magic_dps = 0.0f64;
+            let mut soonest_magic_wait = f64::INFINITY;
+            for i in 0..skill_count {
+                let sk = &bot.skills[i];
+                let cost = finite_nonneg(sk.mp_cost);
+                if skill_dmg[i] <= 0.0 || bot_mp < cost {
+                    continue;
+                }
+                if elapsed_s < skill_cd_ready[i] {
+                    if bot.is_mage && sk.magic {
+                        let wait = skill_cd_ready[i] - elapsed_s;
+                        if wait < soonest_magic_wait {
+                            soonest_magic_wait = wait;
+                        }
+                    }
+                    continue;
+                }
+                let mult = if sk.area { living as f64 } else { 1.0 };
+                let dps = (skill_dmg[i] * mult) / skill_cast_s[i];
+                if bot.is_mage && sk.magic && dps > best_magic_dps {
+                    best_magic_dps = dps;
+                    best_magic_skill = Some(i);
+                }
+                if dps > best_dps {
+                    best_dps = dps;
+                    best_skill = Some(i);
+                }
+            }
+            // Mages prefer their highest-DPS ready nuke over swinging a staff when MP allows,
+            // without letting a weak nuke lower the threshold for unrelated physical skills.
+            let chosen_skill = if bot.is_mage && best_magic_skill.is_some() {
+                best_magic_skill
+            } else {
+                best_skill
+            };
+
+            if let Some(si) = chosen_skill {
+                let sk = &bot.skills[si];
+                step_dt = skill_cast_s[si];
+                bot_mp = (bot_mp - finite_nonneg(sk.mp_cost)).max(0.0);
+                skill_cd_ready[si] = elapsed_s + step_dt + skill_reuse_s[si];
+                let shots = if sk.magic {
+                    if use_spiritshot || use_blessed {
+                        finite_nonneg(sk.shots_per_cast).max(1.0)
+                    } else {
+                        0.0
+                    }
+                } else if use_soulshot {
+                    finite_nonneg(sk.shots_per_cast).max(normal_shots)
+                } else {
+                    0.0
+                };
+                total_shots += shots;
+                let dmg = skill_dmg[si];
+                let dealt = if sk.area {
+                    let mut sum = 0.0;
+                    for hp in mob_hps.iter_mut().take(pull) {
+                        if *hp > 0.0 {
+                            let hit = dmg.min(*hp);
+                            *hp -= hit;
+                            sum += hit;
+                        }
+                    }
+                    sum
+                } else {
+                    let hit = dmg.min(mob_hps[primary_idx]);
+                    mob_hps[primary_idx] -= hit;
+                    hit
+                };
+                let drain = finite_clamp(sk.drain_ratio, 0.0, 1.0, 0.0);
+                if drain > 0.0 && dealt > 0.0 {
+                    bot_hp = (bot_hp + dealt * drain).min(max_hp);
+                }
+            } else if bot.is_mage && soonest_magic_wait.is_finite() && soonest_magic_wait > 0.0 {
+                // Nuker waits for its next affordable spell reuse instead of walking in to staff-melee.
+                step_dt = soonest_magic_wait.min(10.0);
+            } else if bot_mp >= normal_mp && normal_dmg > 0.0 {
+                step_dt = normal_swing_s;
+                bot_mp = (bot_mp - normal_mp).max(0.0);
+                total_shots += normal_shots;
+                mob_hps[primary_idx] = (mob_hps[primary_idx] - normal_dmg).max(0.0);
+            } else if normal_dmg > 0.0
+                && normal_mp > 0.0
+                && bot_mp < normal_mp
+                && normal_mp <= max_mp
+                && stand_mp_regen > 0.0
+            {
+                // Bow user waiting for standing MP regen to pay next shot.
+                step_dt = ((normal_mp - bot_mp) / stand_mp_regen).clamp(0.1, 10.0);
+            } else if pet_hp <= 0.0 || pet_dps <= 0.0 {
+                // Zero damage possible from both bot and pet -> cannot kill mob.
+                return FightEvalResult {
+                    survived: false,
+                    fight_s: elapsed_s.max(normal_swing_s),
+                    ..FightEvalResult::default()
+                };
+            }
+        }
+
+        // Pet melee contribution over step_dt.
+        if pet_hp > 0.0 && pet_dps > 0.0 {
+            let mut rem = pet_dps * step_dt;
+            for hp in mob_hps.iter_mut().take(pull) {
+                if *hp > 0.0 && rem > 0.0 {
+                    let hit = rem.min(*hp);
+                    *hp -= hit;
+                    rem -= hit;
+                }
+            }
+        }
+
+        // Count mobs still alive after the strike (approximate average living count over step).
+        let living_after = mob_hps.iter().take(pull).filter(|&&hp| hp > 0.0).count();
+        let active_mobs = 0.5 * (living as f64 + living_after as f64);
+
+        // Mob retaliation over step_dt.
+        if active_mobs > 0.0 {
+            if pet_tanks && pet_hp > 0.0 {
+                let inc_pet = (mob_phys_dps_pet + mob_spell_dps_pet) * active_mobs * step_dt;
+                if inc_pet <= pet_hp {
+                    pet_hp -= inc_pet;
+                } else {
+                    let overflow_ratio = if !inc_pet.is_finite() {
+                        1.0
+                    } else {
+                        ((inc_pet - pet_hp) / inc_pet.max(1e-9)).clamp(0.0, 1.0)
+                    };
+                    pet_hp = 0.0;
+                    let phys_spill = finite_nonneg(mob_phys_dps_bot * active_mobs * step_dt * overflow_ratio);
+                    let spell_spill = finite_nonneg(mob_spell_dps_bot * active_mobs * step_dt * overflow_ratio);
+                    total_taken += phys_spill + spell_spill;
+                    total_spell_taken += spell_spill;
+                    bot_hp -= phys_spill + spell_spill;
+                }
+            } else {
+                let phys_in = finite_nonneg(mob_phys_dps_bot * active_mobs * step_dt);
+                let spell_in = finite_nonneg(mob_spell_dps_bot * active_mobs * step_dt);
+                total_taken += phys_in + spell_in;
+                total_spell_taken += spell_in;
+                bot_hp -= phys_in + spell_in;
+            }
+        }
+
+        elapsed_s += step_dt;
+
+        if bot_hp <= 0.0 {
+            let fight_s = elapsed_s.max(0.1);
+            return FightEvalResult {
+                kph: 0.0,
+                busy_share: 1.0,
+                deaths_per_hour: 3600.0 / fight_s,
+                fight_s,
+                rest_s: 0.0,
+                taken_per_kill: total_taken,
+                spell_taken_per_kill: total_spell_taken,
+                hp_lost_per_kill: max_hp,
+                mp_lost_per_kill: (max_mp - bot_mp).max(0.0),
+                shots_per_kill: total_shots,
+                potions_per_kill: total_potions,
+                survived: false,
+                ..FightEvalResult::default()
+            };
+        }
+
+        // Healing potion check.
+        if pot_heal > 0.0 && bot_hp <= max_hp * pot_ratio && elapsed_s >= next_potion_s {
+            bot_hp = (bot_hp + pot_heal).min(max_hp);
+            total_potions += 1.0;
+            next_potion_s = elapsed_s + pot_cd;
+        }
+
+        // Natural standing regen during combat.
+        bot_hp = (bot_hp + stand_hp_regen * step_dt).min(max_hp);
+        bot_mp = (bot_mp + stand_mp_regen * step_dt).min(max_mp);
+    }
+
+    // Did any mob survive past MAX_FIGHT_STEPS?
+    if mob_hps.iter().take(pull).any(|&hp| hp > 0.0) {
+        let fight_s = elapsed_s.max(0.1);
+        return FightEvalResult {
+            kph: 0.0,
+            busy_share: 1.0,
+            deaths_per_hour: 0.0,
+            fight_s,
+            survived: false,
+            ..FightEvalResult::default()
+        };
+    }
+
+    let pull_f = pull as f64;
+    let fight_s = elapsed_s.max(0.1);
+    let hp_lost = (max_hp - bot_hp).max(0.0);
+    let mp_lost = (max_mp - bot_mp).max(0.0);
+    let hp_rest_s = if hp_lost > 0.0 && sit_hp_regen > 0.0 {
+        hp_lost / sit_hp_regen
+    } else {
+        0.0
+    };
+    let mp_rest_s = if bot.sits_for_mana && mp_lost > 0.0 && sit_mp_regen > 0.0 {
+        mp_lost / sit_mp_regen
+    } else {
+        0.0
+    };
+    let rest_s = hp_rest_s.max(mp_rest_s);
+
+    // Solo self-buff uptime amortization.
+    let buff_mp_rest_s = if bot.sits_for_mana && sit_mp_regen > 0.0 {
+        finite_nonneg(bot.buff_mp_per_hour) / sit_mp_regen
+    } else {
+        0.0
+    };
+    let buff_overhead_s = finite_nonneg(bot.buff_time_s_per_hour) + buff_mp_rest_s;
+    let uptime_share = ((3600.0 - buff_overhead_s) / 3600.0).clamp(0.0, 1.0);
+
+    let cycle_s = (fight_s + rest_s).max(0.1);
+    let raw_kph = (3600.0 * pull_f / cycle_s) * uptime_share;
+    let cap = finite_nonneg(mob.spawn_cap_kph);
+    let kph = if cap > 0.0 { raw_kph.min(cap) } else { raw_kph };
+    let busy_share = if raw_kph > 0.0 {
+        (kph / raw_kph).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    FightEvalResult {
+        kph,
+        busy_share,
+        deaths_per_hour: 0.0,
+        fight_s: fight_s / pull_f,
+        rest_s: rest_s / pull_f,
+        taken_per_kill: total_taken / pull_f,
+        spell_taken_per_kill: total_spell_taken / pull_f,
+        hp_lost_per_kill: hp_lost / pull_f,
+        mp_lost_per_kill: mp_lost / pull_f,
+        shots_per_kill: total_shots / pull_f,
+        potions_per_kill: total_potions / pull_f,
+        exp_per_hour: kph * finite_nonneg(mob.exp),
+        sp_per_hour: kph * finite_nonneg(mob.sp),
+        adena_per_hour: kph * finite_nonneg(mob.adena_avg),
+        loot_per_hour: kph * finite_nonneg(mob.loot_avg),
+        survived: true,
+    }
+}
+
+/// Aggregate admitted species fight evaluations into a single dense spot row.
+pub fn evaluate_spot(
+    species: &[(SpotSpeciesEntry, FightEvalResult)],
+    spot_cap_kph: f64,
+    streams: &[DropStream],
+    rate_drop: f64,
+    rate_spoil: f64,
+    deep_blue_factor: f64,
+) -> SpotEvalRow {
+    let mut weight_sum = 0.0f64;
+    for (entry, res) in species {
+        if entry.admitted
+            && res.survived
+            && res.kph.is_finite()
+            && res.kph > 0.0
+            && entry.weight.is_finite()
+            && entry.weight > 0.0
+        {
+            weight_sum += entry.weight;
+        }
+    }
+    if !weight_sum.is_finite() || weight_sum <= 0.0 {
+        return SpotEvalRow::default();
+    }
+
+    let mut inv_kph = 0.0f64;
+    let mut exp_per_kill = 0.0f64;
+    let mut sp_per_kill = 0.0f64;
+    let mut adena_per_kill = 0.0f64;
+    let mut loot_per_kill = 0.0f64;
+    let mut shots_per_kill = 0.0f64;
+    let mut potions_per_kill = 0.0f64;
+    let mut fight_s = 0.0f64;
+    let mut rest_s = 0.0f64;
+    let mut taken = 0.0f64;
+    let mut spell_taken = 0.0f64;
+    let mut deaths = 0.0f64;
+
+    for (entry, res) in species {
+        if !entry.admitted
+            || !res.survived
+            || !res.kph.is_finite()
+            || res.kph <= 0.0
+            || !entry.weight.is_finite()
+            || entry.weight <= 0.0
+        {
+            continue;
+        }
+        let share = entry.weight / weight_sum;
+        // Harmonic mean of KPH equals exact total time per weighted kill.
+        inv_kph += share / res.kph;
+        exp_per_kill += share * (finite_nonneg(res.exp_per_hour) / res.kph);
+        sp_per_kill += share * (finite_nonneg(res.sp_per_hour) / res.kph);
+        adena_per_kill += share * (finite_nonneg(res.adena_per_hour) / res.kph);
+        loot_per_kill += share * (finite_nonneg(res.loot_per_hour) / res.kph);
+        shots_per_kill += share * finite_nonneg(res.shots_per_kill);
+        potions_per_kill += share * finite_nonneg(res.potions_per_kill);
+        fight_s += share * finite_nonneg(res.fight_s);
+        rest_s += share * finite_nonneg(res.rest_s);
+        taken += share * finite_nonneg(res.taken_per_kill);
+        spell_taken += share * finite_nonneg(res.spell_taken_per_kill);
+        deaths += share * finite_nonneg(res.deaths_per_hour);
+    }
+
+    let raw_kph = if inv_kph > 0.0 { 1.0 / inv_kph } else { 0.0 };
+    let cap = finite_nonneg(spot_cap_kph);
+    let kph = if cap > 0.0 { raw_kph.min(cap) } else { raw_kph };
+    let busy_share = if raw_kph > 0.0 {
+        (kph / raw_kph).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let stacks_per_hour =
+        expected_stacks_per_hour(kph, streams, rate_drop, rate_spoil, deep_blue_factor, 1.0);
+
+    SpotEvalRow {
+        kph,
+        deaths_per_hour: deaths,
+        exp_per_hour: kph * exp_per_kill,
+        sp_per_hour: kph * sp_per_kill,
+        adena_per_hour: kph * adena_per_kill,
+        loot_per_hour: kph * loot_per_kill,
+        shots_per_hour: kph * shots_per_kill,
+        potions_per_hour: kph * potions_per_kill,
+        stacks_per_hour,
+        busy_share,
+        fight_s_per_kill: fight_s,
+        rest_s_per_kill: rest_s,
+        taken_per_kill: taken,
+        spell_taken_per_kill: spell_taken,
+    }
+}
+
+/// Dense cache key for memoizing evaluated `(class_line, level, shot_mode, npc_id, pull_size)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct EvalCacheKey {
+    pub class_line: u32,
+    pub level: u16,
+    pub shot_mode: u8,
+    pub npc_id: u32,
+    pub pull_size: u16,
+}
+
+/// Bounded O(1) FIFO-ring cache storing evaluated fight metrics in a flat `Vec`.
+#[derive(Debug, Clone)]
+pub struct SpotEvalCache {
+    max_entries: usize,
+    index: HashMap<EvalCacheKey, usize>,
+    ring_keys: Vec<EvalCacheKey>,
+    values: Vec<FightEvalResult>,
+    tail: usize,
+    hits: u64,
+    misses: u64,
+    evictions: u64,
+}
+
+impl SpotEvalCache {
+    pub fn new(max_entries: usize) -> Self {
+        let cap = max_entries.clamp(1, MAX_CACHE_ENTRIES);
+        Self {
+            max_entries: cap,
+            index: HashMap::new(),
+            ring_keys: Vec::new(),
+            values: Vec::new(),
+            tail: 0,
+            hits: 0,
+            misses: 0,
+            evictions: 0,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
+    pub fn stats(&self) -> (u64, u64, u64) {
+        (self.hits, self.misses, self.evictions)
+    }
+
+    pub fn clear(&mut self) {
+        self.index.clear();
+        self.ring_keys.clear();
+        self.values.clear();
+        self.tail = 0;
+    }
+
+    pub fn get(&mut self, key: EvalCacheKey) -> Option<FightEvalResult> {
+        if let Some(&slot) = self.index.get(&key) {
+            self.hits += 1;
+            Some(self.values[slot])
+        } else {
+            self.misses += 1;
+            None
+        }
+    }
+
+    pub fn insert(&mut self, key: EvalCacheKey, value: FightEvalResult) {
+        if let Some(&slot) = self.index.get(&key) {
+            self.values[slot] = value;
+            return;
+        }
+        if self.values.len() < self.max_entries {
+            let slot = self.values.len();
+            self.values.push(value);
+            self.ring_keys.push(key);
+            self.index.insert(key, slot);
+        } else {
+            let slot = self.tail;
+            let evicted = self.ring_keys[slot];
+            self.index.remove(&evicted);
+            self.ring_keys[slot] = key;
+            self.values[slot] = value;
+            self.index.insert(key, slot);
+            self.tail = (self.tail + 1) % self.max_entries;
+            self.evictions += 1;
+        }
+    }
+
+    pub fn get_or_eval(
+        &mut self,
+        key: EvalCacheKey,
+        bot: &BotCombatSpec,
+        mob: &MobSpec,
+    ) -> FightEvalResult {
+        if let Some(cached) = self.get(key) {
+            return cached;
+        }
+        let result = simulate_expected_fight(bot, mob);
+        self.insert(key, result);
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn basic_view(p_atk: f64, m_atk: f64, p_def: f64, m_def: f64) -> CombatView {
+        CombatView {
+            p_atk,
+            p_atk_rnd: 10.0,
+            m_atk,
+            crit_rate: 44.0,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            m_crit_rate: 40.0,
+            p_def,
+            m_def,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            dex: 30.0,
+        }
+    }
+
+    fn fighter_bot(shot_mode: u8) -> BotCombatSpec {
+        BotCombatSpec {
+            level: 40.0,
+            max_hp: 1600.0,
+            max_mp: 450.0,
+            attacker: basic_view(240.0, 60.0, 260.0, 210.0),
+            defender: basic_view(240.0, 60.0, 260.0, 210.0),
+            accuracy: 95.0,
+            evasion: 88.0,
+            normal_swing_ms: 850.0,
+            normal_mp_per_swing: 0.0,
+            hp_regen_stand_per_s: 4.0,
+            mp_regen_stand_per_s: 1.8,
+            hp_regen_sit_per_s: 28.0,
+            mp_regen_sit_per_s: 6.5,
+            sits_for_mana: false,
+            is_bow: false,
+            is_mage: false,
+            shot_mode,
+            shots_per_hit: 2.0,
+            weapon_vuln_idx: 0,
+            reflect_dam: 0.0,
+            potion_heal: 250.0,
+            potion_threshold_ratio: 0.55,
+            potion_cooldown_s: 15.0,
+            buff_mp_per_hour: 0.0,
+            buff_time_s_per_hour: 0.0,
+            undead_damage_mul: 1.0,
+            skills: Vec::new(),
+            pet: None,
+        }
+    }
+
+    fn level40_mob(pull_size: u16) -> MobSpec {
+        MobSpec {
+            npc_id: 20100,
+            level: 40.0,
+            max_hp: 1500.0,
+            attacker: basic_view(180.0, 80.0, 210.0, 170.0),
+            defender: basic_view(180.0, 80.0, 210.0, 170.0),
+            accuracy: 90.0,
+            evasion: 84.0,
+            melee_ms: 1400.0,
+            is_bow: false,
+            undead: false,
+            vuln: [1.0; NUM_VULNS],
+            spell_share: 0.0,
+            spell_power: 0.0,
+            spell_cast_ms: 2000.0,
+            spell_magic_level: 40.0,
+            spell_level_depend: 0.0,
+            exp: 2400.0,
+            sp: 180.0,
+            adena_avg: 380.0,
+            loot_avg: 120.0,
+            spawn_cap_kph: 600.0,
+            pull_size,
+        }
+    }
+
+    #[test]
+    fn melee_soulshots_increase_kph_and_reduce_damage_taken() {
+        let mob = level40_mob(1);
+        let bare = simulate_expected_fight(&fighter_bot(SHOT_NONE), &mob);
+        let ss = simulate_expected_fight(&fighter_bot(SHOT_PLAIN), &mob);
+        assert!(bare.survived && ss.survived);
+        assert!(ss.kph > bare.kph * 1.4, "soulshots must strongly increase KPH");
+        assert!(ss.taken_per_kill < bare.taken_per_kill, "faster kills take less mob damage");
+        assert_eq!(bare.shots_per_kill, 0.0);
+        assert!(ss.shots_per_kill > 0.0);
+        assert!(ss.exp_per_hour > bare.exp_per_hour);
+    }
+
+    #[test]
+    fn mage_nuker_and_blessed_spiritshots_beat_plain_and_sit_for_mana() {
+        let mut mage = fighter_bot(SHOT_PLAIN);
+        mage.is_mage = true;
+        mage.sits_for_mana = true;
+        mage.max_hp = 950.0;
+        mage.max_mp = 1100.0;
+        mage.attacker = basic_view(80.0, 320.0, 160.0, 240.0);
+        mage.defender = mage.attacker;
+        mage.skills.push(SimSkill {
+            magic: true,
+            blow: false,
+            area: false,
+            undead_only: false,
+            rolls_magic_level: true,
+            vuln_idx: 0,
+            power: 62.0,
+            mp_cost: 38.0,
+            cast_ms: 1400.0,
+            reuse_ms: 600.0,
+            skill_crit_rate: 0.0,
+            blow_land_chance: 1.0,
+            magic_level: 40.0,
+            level_depend: 0.0,
+            drain_ratio: 0.0,
+            shots_per_cast: 2.0,
+        });
+        let mut mob = level40_mob(1);
+        mob.max_hp = 2200.0;
+        let plain = simulate_expected_fight(&mage, &mob);
+        let mut blessed_mage = mage.clone();
+        blessed_mage.shot_mode = SHOT_BLESSED;
+        let blessed = simulate_expected_fight(&blessed_mage, &mob);
+
+        assert!(plain.survived && blessed.survived);
+        assert!(blessed.fight_s < plain.fight_s, "blessed spiritshots reduce casts per kill");
+        assert!(blessed.rest_s > 0.0, "mana-resting mage accounts for MP recovery");
+        assert!(blessed.kph > plain.kph, "blessed spiritshots improve mage KPH");
+    }
+
+    #[test]
+    fn pet_tanking_shields_owner_hp_and_lethal_mob_reports_death() {
+        let mut summoner = fighter_bot(SHOT_NONE);
+        summoner.max_hp = 700.0;
+        summoner.pet = Some(PetSpec {
+            max_hp: 2500.0,
+            attacker: basic_view(260.0, 50.0, 320.0, 260.0),
+            defender: basic_view(260.0, 50.0, 320.0, 260.0),
+            accuracy: 96.0,
+            evasion: 90.0,
+            swing_ms: 850.0,
+            heal_amount: 400.0,
+            heal_mp: 40.0,
+            heal_cast_ms: 1500.0,
+            heal_reuse_ms: 3000.0,
+            tanks_pull: true,
+        });
+        let mob = level40_mob(2);
+        let with_pet = simulate_expected_fight(&summoner, &mob);
+        assert!(with_pet.survived);
+        assert_eq!(with_pet.taken_per_kill, 0.0, "pet absorbs entire pull while alive");
+
+        // Boss with extreme attack must report death cleanly instead of surviving.
+        let mut raid = level40_mob(1);
+        raid.max_hp = 500_000.0;
+        raid.attacker.p_atk = 15_000.0;
+        let dead = simulate_expected_fight(&fighter_bot(SHOT_PLAIN), &raid);
+        assert!(!dead.survived);
+        assert_eq!(dead.kph, 0.0);
+        assert!(dead.deaths_per_hour > 0.0);
+    }
+
+    #[test]
+    fn analytical_stacks_per_hour_scales_across_rates_and_non_stackables() {
+        let streams = [
+            DropStream { chance_per_kill: 0.05, stackable: true, is_spoil: false },
+            DropStream { chance_per_kill: 0.02, stackable: true, is_spoil: true },
+            DropStream { chance_per_kill: 0.005, stackable: false, is_spoil: false },
+        ];
+        let x1 = expected_stacks_per_hour(100.0, &streams, 1.0, 1.0, 1.0, 1.0);
+        let x10 = expected_stacks_per_hour(100.0, &streams, 10.0, 10.0, 1.0, 1.0);
+        // Exact analytical check at x1:
+        // stack 1: 1 - exp(-5) = 0.993262...
+        // stack 2: 1 - exp(-2) = 0.864664...
+        // non-stack 3: 0.5
+        let expected_x1 = (1.0 - (-5.0f64).exp()) + (1.0 - (-2.0f64).exp()) + 0.5;
+        assert!((x1 - expected_x1).abs() < 1e-12);
+        assert!(x10 > x1 && x10 < 2.0 + 5.0 + 0.01);
+        assert_eq!(expected_stacks_per_hour(0.0, &streams, 1.0, 1.0, 1.0, 1.0), 0.0);
+        assert_eq!(expected_stacks_per_hour(f64::NAN, &streams, 1.0, 1.0, 1.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn spot_eval_cache_evicts_fifo_and_aggregates_species() {
+        let mut cache = SpotEvalCache::new(2);
+        let bot = fighter_bot(SHOT_PLAIN);
+        let mob_a = level40_mob(1);
+        let mut mob_b = level40_mob(1);
+        mob_b.npc_id = 20101;
+        mob_b.max_hp = 2200.0;
+        let mut mob_c = level40_mob(1);
+        mob_c.npc_id = 20102;
+
+        let ka = EvalCacheKey { class_line: 2, level: 40, shot_mode: 1, npc_id: 20100, pull_size: 1 };
+        let kb = EvalCacheKey { class_line: 2, level: 40, shot_mode: 1, npc_id: 20101, pull_size: 1 };
+        let kc = EvalCacheKey { class_line: 2, level: 40, shot_mode: 1, npc_id: 20102, pull_size: 1 };
+
+        let ra = cache.get_or_eval(ka, &bot, &mob_a);
+        let rb = cache.get_or_eval(kb, &bot, &mob_b);
+        let _ra_hit = cache.get_or_eval(ka, &bot, &mob_a);
+        assert_eq!(cache.stats(), (1, 2, 0));
+
+        let _rc = cache.get_or_eval(kc, &bot, &mob_c);
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.stats().2, 1, "FIFO eviction at capacity");
+
+        let spot = evaluate_spot(
+            &[
+                (SpotSpeciesEntry { weight: 0.6, admitted: true }, ra),
+                (SpotSpeciesEntry { weight: 0.4, admitted: true }, rb),
+            ],
+            500.0,
+            &[],
+            1.0,
+            1.0,
+            1.0,
+        );
+        assert!(spot.kph > rb.kph && spot.kph < ra.kph);
+    }
+}
