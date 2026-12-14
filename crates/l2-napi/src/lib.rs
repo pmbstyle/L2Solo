@@ -2545,7 +2545,257 @@ pub fn c4_npc_buy_price(base_price: f64) -> f64 {
     l2_c4_rules_core::npc_buy_price(bp) as f64
 }
 
+#[inline]
+fn exact_u64(val: f64) -> Option<u64> {
+    const MAX_SAFE: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
+    if !val.is_finite() || val < 0.0 || val > MAX_SAFE || val.fract() != 0.0 {
+        return None;
+    }
+    Some(val as u64)
+}
+
+#[inline]
+fn exact_u16(val: f64) -> Option<u16> {
+    let v = exact_u64(val)?;
+    u16::try_from(v).ok()
+}
+
+#[napi]
+pub fn eco_transfer_adena(from_adena: f64, to_adena: f64, amount: f64) -> Option<Vec<f64>> {
+    let from = exact_u64(from_adena)?;
+    let to = exact_u64(to_adena)?;
+    let amt = exact_u64(amount)?;
+    let pair = l2_economy_verified::transfer_adena(from, to, amt)?;
+    Some(vec![pair.from_adena as f64, pair.to_adena as f64])
+}
+
+#[napi]
+pub fn eco_split_stack(current: f64, take: f64) -> Option<Vec<f64>> {
+    let cur = exact_u64(current)?;
+    let t = exact_u64(take)?;
+    let pair = l2_economy_verified::split_stack(cur, t)?;
+    Some(vec![pair.first as f64, pair.second as f64])
+}
+
+#[napi]
+pub fn eco_merge_stacks(dst: f64, src: f64, max_stack: f64) -> Option<Vec<f64>> {
+    let d = exact_u64(dst)?;
+    let s = exact_u64(src)?;
+    let m = exact_u64(max_stack)?;
+    let pair = l2_economy_verified::merge_stacks(d, s, m)?;
+    Some(vec![pair.first as f64, pair.second as f64])
+}
+
+#[napi]
+pub fn eco_warehouse_deposit_fee(slot_count: f64) -> Option<f64> {
+    let slots = exact_u64(slot_count)?;
+    l2_economy_verified::warehouse_deposit_fee(slots).map(|fee| fee as f64)
+}
+
+#[napi]
+pub fn eco_warehouse_deposit(
+    inv_adena: f64,
+    wh_adena: f64,
+    inv_item: f64,
+    wh_item: f64,
+    item_count: f64,
+    fee: f64,
+) -> Option<Vec<f64>> {
+    let st = l2_economy_verified::WarehouseState {
+        inv_adena: exact_u64(inv_adena)?,
+        wh_adena: exact_u64(wh_adena)?,
+        inv_item: exact_u64(inv_item)?,
+        wh_item: exact_u64(wh_item)?,
+    };
+    let count = exact_u64(item_count)?;
+    let fee_u64 = exact_u64(fee)?;
+    let out = l2_economy_verified::warehouse_deposit(st, count, fee_u64)?;
+    Some(vec![
+        out.inv_adena as f64,
+        out.wh_adena as f64,
+        out.inv_item as f64,
+        out.wh_item as f64,
+    ])
+}
+
+#[napi]
+pub fn eco_warehouse_withdraw(
+    inv_adena: f64,
+    wh_adena: f64,
+    inv_item: f64,
+    wh_item: f64,
+    item_count: f64,
+) -> Option<Vec<f64>> {
+    let st = l2_economy_verified::WarehouseState {
+        inv_adena: exact_u64(inv_adena)?,
+        wh_adena: exact_u64(wh_adena)?,
+        inv_item: exact_u64(inv_item)?,
+        wh_item: exact_u64(wh_item)?,
+    };
+    let count = exact_u64(item_count)?;
+    let out = l2_economy_verified::warehouse_withdraw(st, count)?;
+    Some(vec![
+        out.inv_adena as f64,
+        out.wh_adena as f64,
+        out.inv_item as f64,
+        out.wh_item as f64,
+    ])
+}
+
+#[napi]
+pub fn eco_apply_enchant(
+    level: f64,
+    safe_level: f64,
+    max_level: f64,
+    success: bool,
+    blessed: bool,
+) -> Option<Vec<u32>> {
+    let lv = exact_u16(level)?;
+    let safe = exact_u16(safe_level)?;
+    let max_lv = exact_u16(max_level)?;
+    let out = l2_economy_verified::apply_enchant(lv, safe, max_lv, success, blessed)?;
+    Some(vec![out.level as u32, if out.broken { 1 } else { 0 }])
+}
+
+#[napi]
+pub fn eco_siege_mass_teleporter_delay_ms(all_life_towers_dead: bool) -> f64 {
+    l2_economy_verified::siege_mass_teleporter_delay_ms(all_life_towers_dead) as f64
+}
+
+#[napi]
+pub struct NativeSimClock {
+    inner: l2_sim_clock::VirtualClock,
+}
+
+#[napi]
+impl NativeSimClock {
+    #[napi(constructor)]
+    pub fn new(start_ms: f64) -> Result<Self> {
+        let start = exact_u64(start_ms)
+            .ok_or_else(|| Error::from_reason("start_ms must be a safe non-negative integer"))?;
+        Ok(Self {
+            inner: l2_sim_clock::VirtualClock::new(start),
+        })
+    }
+
+    #[napi]
+    pub fn now_ms(&self) -> f64 {
+        use l2_sim_clock::SimClock;
+        self.inner.now_ms() as f64
+    }
+
+    #[napi]
+    pub fn current_tick(&self) -> f64 {
+        use l2_sim_clock::SimClock;
+        self.inner.current_tick() as f64
+    }
+
+    #[napi]
+    pub fn advance_tick(&mut self, dt_ms: f64) -> Result<f64> {
+        use l2_sim_clock::SimClock;
+        let dt = exact_u64(dt_ms)
+            .ok_or_else(|| Error::from_reason("dt_ms must be a safe non-negative integer"))?;
+        self.inner.advance_tick(dt);
+        Ok(self.inner.now_ms() as f64)
+    }
+
+    #[napi]
+    pub fn set_now_ms(&mut self, now_ms: f64) -> Result<()> {
+        let now = exact_u64(now_ms)
+            .ok_or_else(|| Error::from_reason("now_ms must be a safe non-negative integer"))?;
+        self.inner.set_now_ms(now);
+        Ok(())
+    }
+}
+
+#[napi]
+pub struct NativeSimRng {
+    inner: l2_sim_clock::SimRng,
+}
+
+#[napi]
+impl NativeSimRng {
+    #[napi(constructor)]
+    pub fn new(seed_lo: u32, seed_hi: u32) -> Self {
+        let seed = ((seed_hi as u64) << 32) | (seed_lo as u64);
+        Self {
+            inner: l2_sim_clock::SimRng::from_seed(seed),
+        }
+    }
+
+    #[napi]
+    pub fn next_float(&mut self) -> f64 {
+        self.inner.next_f64()
+    }
+
+    #[napi]
+    pub fn range_u32(&mut self, low: u32, high_exclusive: u32) -> u32 {
+        self.inner.range_u64(low as u64, high_exclusive as u64) as u32
+    }
+}
+
+#[napi]
+pub struct NativeTimingWheel {
+    inner: l2_sim_clock::TimingWheel,
+}
+
+#[napi]
+impl NativeTimingWheel {
+    #[napi(constructor)]
+    pub fn new(start_ms: f64) -> Result<Self> {
+        let start = exact_u64(start_ms)
+            .ok_or_else(|| Error::from_reason("start_ms must be a safe non-negative integer"))?;
+        Ok(Self {
+            inner: l2_sim_clock::TimingWheel::new(start),
+        })
+    }
+
+    #[napi]
+    pub fn now_ms(&self) -> f64 {
+        self.inner.now_ms() as f64
+    }
+
+    #[napi]
+    pub fn pending_count(&self) -> u32 {
+        self.inner.pending_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn next_deadline_ms(&self) -> Option<f64> {
+        self.inner.next_deadline_ms().map(|d| d as f64)
+    }
+
+    #[napi]
+    pub fn schedule(&mut self, delay_ms: f64, token: f64) -> Result<f64> {
+        let delay = exact_u64(delay_ms)
+            .ok_or_else(|| Error::from_reason("delay_ms must be a safe non-negative integer"))?;
+        let tok = exact_u64(token)
+            .ok_or_else(|| Error::from_reason("token must be a safe non-negative integer"))?;
+        Ok(self.inner.schedule(delay, tok) as f64)
+    }
+
+    #[napi]
+    pub fn cancel(&mut self, timer_id: f64) -> bool {
+        match exact_u64(timer_id) {
+            Some(id) => self.inner.cancel(id),
+            None => false,
+        }
+    }
+
+    #[napi]
+    pub fn advance_to(&mut self, target_ms: f64) -> Result<Vec<f64>> {
+        let target = exact_u64(target_ms)
+            .ok_or_else(|| Error::from_reason("target_ms must be a safe non-negative integer"))?;
+        Ok(self
+            .inner
+            .advance_to(target)
+            .into_iter()
+            .map(|t| t as f64)
+            .collect())
+    }
+}
+
 #[napi]
 pub fn native_abi_version() -> u32 {
-    9
+    10
 }

@@ -19,6 +19,8 @@ l2-matchup-core = { path = "../l2-matchup-core" }
 l2-stat-core = { path = "../l2-stat-core" }
 l2-planner-core = { path = "../l2-planner-core" }
 l2-geodata-core = { path = "../l2-geodata-core" }
+l2-economy-verified = { path = "../l2-economy-verified" }
+l2-sim-clock = { path = "../l2-sim-clock" }
 
 [build-dependencies]
 napi-build = "2"
