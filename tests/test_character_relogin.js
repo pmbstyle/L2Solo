@@ -28,7 +28,7 @@ function selectedPacket() {
         const actor = new Proxy({}, { get: (_target, name) => () => ({
             fetchName: 'Relog', fetchTitle: 'Title', fetchClassId: 88
         }[name] ?? 1) });
-        const packet = invoke('GameServer/Network/Response/CharSelected')(actor);
+        const packet = invoke('GameServer/Network/Response').charSelected(actor);
         const reader = new (invoke('Packet/Receive'))(packet);
         reader.readS().readD().readS();
         assert.equal(reader.data[0], 'Relog');

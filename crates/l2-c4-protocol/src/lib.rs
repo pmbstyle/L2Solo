@@ -9,13 +9,17 @@
 //! - `crypto`: pure-safe Blowfish-ECB (L2 LoginServer word-swapped layout, zero
 //!   OpenSSL legacy-provider dependency) and C4 8-byte rolling XOR stream cipher.
 //! - `auth`: all 7 AuthenticationServer response encoders and 4 request decoders.
-//! - `game_responses`: typed C4 GameServer response encoders.
+//! - `game_responses`, `entity_responses`, `economy_responses`, `social_responses`:
+//!   typed C4 GameServer response encoders.
 
 pub mod auth;
 mod blowfish_tables;
 pub mod crypto;
+pub mod economy_responses;
+pub mod entity_responses;
 pub mod framing;
 pub mod game_responses;
+pub mod social_responses;
 pub mod wire;
 
 pub use auth::*;

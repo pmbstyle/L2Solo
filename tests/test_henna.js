@@ -12,9 +12,7 @@ const HennaEquip = invoke('GameServer/Network/Request/HennaEquip');
 const HennaList = invoke('GameServer/Network/Request/HennaList');
 const HennaItemInfo = invoke('GameServer/Network/Request/HennaItemInfo');
 const HennaRemove = invoke('GameServer/World/Generics/NpcBypasses/HennaRemove');
-const hennaEquipList = invoke('GameServer/Network/Response/HennaEquipList');
-const hennaItemInfo = invoke('GameServer/Network/Response/HennaItemInfo');
-const hennaInfo = invoke('GameServer/Network/Response/HennaInfo');
+const { hennaEquipList, hennaItemInfo, hennaInfo } = invoke('GameServer/Network/Response');
 
 const SYMBOL_MAKER = {
     fetchId: () => 8046001,

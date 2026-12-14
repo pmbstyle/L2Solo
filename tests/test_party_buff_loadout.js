@@ -243,8 +243,8 @@ try {
         for(const actor of musicActors) {
             assert(Effects.packetEffects(actor).some(e=>e.id===267 && e.duration===119));
             assert(Effects.packetEffects(actor).some(e=>e.id===274 && e.duration===119));
-            const packets=[{buffer:invoke('GameServer/Network/Response/PartySpelled').fromActor(actor),offset:13,countOffset:9}];
-            if(!summons.includes(actor))packets.push({buffer:invoke('GameServer/Network/Response/AbnormalStatusUpdate').fromActor(actor),offset:3,countOffset:1});
+            const packets=[{buffer:invoke('GameServer/Network/Response').partySpelled.fromActor(actor),offset:13,countOffset:9}];
+            if(!summons.includes(actor))packets.push({buffer:invoke('GameServer/Network/Response').abnormalStatusUpdate.fromActor(actor),offset:3,countOffset:1});
             for(const {buffer,offset,countOffset} of packets) {
                 const count=countOffset===1?buffer.readUInt16LE(countOffset):buffer.readInt32LE(countOffset);
                 const entries=Array.from({length:count},(_,i)=>({id:buffer.readInt32LE(offset+i*10),duration:buffer.readInt32LE(offset+i*10+6)}));

@@ -2486,7 +2486,7 @@ async function verifyBotAttack(store, clans) {
         assert.equal(Siege.restartOptions(leader).headquarters.locX, leader.fetchLocX());
         assert.equal(Siege.restartOptions(leader).headquarters.locZ, gludio.camp.locZ);
         assert.equal(flag.fetchLocZ(), gludio.camp.locZ + 50, 'C4 headquarters uses the visual spawn offset');
-        const flagInfo = invoke('GameServer/Network/Response/NpcInfo')(flag);
+        const flagInfo = invoke('GameServer/Network/Response').npcInfo(flag);
         const collisionOffset = 1 + 18 * 4 + 2 * 8;
         assert.equal(flagInfo.readInt32LE(21), gludio.camp.locZ + 50);
         assert.equal(flagInfo.readDoubleLE(collisionOffset), 15);

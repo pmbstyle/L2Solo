@@ -1944,6 +1944,27 @@ async function runCrossThreadWorldDataShareTest() {
     assert.throws(() => C4ProtocolNative.encodeStatusUpdate(1, new Int32Array([9]), new Float64Array(0)), /equal length/);
     assert.throws(() => C4ProtocolNative.encodeSsqStatus(new Float64Array(4)), /16 numeric fields/);
     assert.throws(() => C4ProtocolNative.encodeCipherInit(Buffer.alloc(3)), /8 bytes/);
+
+    // Entity, economy, and social packet encoder FFI boundary negative controls.
+    assert.throws(() => C4ProtocolNative.encodeUserInfo(new Int32Array(10), new Float64Array(6), 'A', '', new Int32Array(0)), /92 elements/);
+    assert.throws(() => C4ProtocolNative.encodeCharInfo(new Int32Array(10), new Float64Array(4), 'A', '', new Int32Array(0)), /42 elements/);
+    assert.throws(() => C4ProtocolNative.encodeNpcInfo(new Int32Array(5), new Float64Array(3), 'N', ''), /19 elements/);
+    assert.throws(() => C4ProtocolNative.encodePetInfo(new Int32Array(5), 8, 24, 'P', ''), /39 elements/);
+    assert.throws(() => C4ProtocolNative.encodePetStatusUpdate(new Int32Array(4)), /15 elements/);
+    assert.throws(() => C4ProtocolNative.encodeCharSelectInfo(['A'], [], new Int32Array(47), new Float64Array(4)), /1 elements/);
+    assert.throws(() => C4ProtocolNative.encodeCharSelected(new Int32Array(5), 100, 50, 'A', ''), /21 elements/);
+    assert.throws(() => C4ProtocolNative.encodeItemsList(false, new Float64Array(3)), /multiple of 8/);
+    assert.throws(() => C4ProtocolNative.encodeTradeOwnAdd(new Float64Array(3)), /7 elements/);
+    assert.throws(() => C4ProtocolNative.encodeMultiSellList(1, 1, true, 40, new Int32Array([100000, 1, 0, 0, 1, 2]), new Int32Array([1, 0, 1])), /ingredients count mismatch/);
+    assert.throws(() => C4ProtocolNative.encodeMultiSellList(1, 1, true, 40, new Int32Array([100000, 1, 0, 0, 1, -1]), new Int32Array(0)), /non-negative/);
+    assert.throws(() => C4ProtocolNative.encodeAbnormalStatusUpdate(new Int32Array([1, 2])), /multiple of 3/);
+    assert.throws(() => C4ProtocolNative.encodeHennaInfo(new Int32Array(4), new Int32Array(0)), /6 elements/);
+    assert.throws(() => C4ProtocolNative.encodeMacroListPacket(1, 1, true, 1, 'm', '', '', 0, new Int32Array([1, 2, 3]), []), /1 elements/);
+    assert.throws(() => C4ProtocolNative.encodePartySmallWindowAll(1, 0, ['A'], new Int32Array(4)), /9 elements/);
+    assert.throws(() => C4ProtocolNative.encodePledgeShowMemberListAll(new Int32Array(4), 'C', 'L', '', [], new Int32Array(0)), /9 elements/);
+    assert.throws(() => C4ProtocolNative.encodeQuestList(new Int32Array([1])), /multiple of 2/);
+    assert.throws(() => C4ProtocolNative.encodeShortcutInit(new Int32Array([1, 2])), /multiple of 5/);
+    assert.throws(() => C4ProtocolNative.encodeSkillsList(new Int32Array([1, 2])), /multiple of 3/);
 }
 
 async function main() {

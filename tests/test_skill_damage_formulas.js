@@ -303,7 +303,7 @@ assert.strictEqual(spiritshotConsumed, true,
     const C4SkillRules = invoke('GameServer/Skills/C4SkillRules');
     const C4SkillEffects = invoke('GameServer/Skills/C4SkillEffects');
     const NpcSellRules = invoke('GameServer/Items/NpcSellRules');
-    const EtcStatusUpdate = invoke('GameServer/Network/Response/EtcStatusUpdate');
+    const EtcStatusUpdate = invoke('GameServer/Network/Response').etcStatusUpdate;
 
     // 1. Hard stat caps (500 crit, 1500 atkSpd, 1999 castSpd, 250 runSpd) + below-cap positive control.
     const makeActor = (loadVal = 0, isBot = false) => {
