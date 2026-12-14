@@ -409,7 +409,7 @@ function candidateEffort(candidate, state, options = {}) {
     // diagnostics and a pre-route preview). Do not scan every NPC reward and
     // every component tree when no spot atlas is available.
     if (!spots.length) return marketEffortValue;
-    const direct = bestSourceForState(sourceForItem(item.selfId, spots, state, options), state, options);
+    const direct = bestDirectSource(item.selfId, spots, state, options);
     const directEffort = direct ? sourceEffort(direct, state, options) : Infinity;
     if (!candidate.recipe) return Math.min(directEffort, marketEffortValue);
 
@@ -1953,11 +1953,17 @@ function partyNeedReasonForSource(state = {}, source = {}) {
 function targetHasAvailableRoute(target, state = {}, options = {}) {
     if (!target) return false;
     if (marketOfferForTarget(target, state, options)) return true;
-    return !!bestSourceForState(
-        sourceForItem(target.selfId, options.spots || [], state, options),
-        state,
-        options
-    );
+    return !!bestDirectSource(target.selfId, options.spots || [], state, options);
+}
+
+function bestDirectSource(itemId, spots = [], state = {}, options = {}) {
+    if (Array.isArray(spots) && spots.length) {
+        const nativeResult = GearAcquisitionPlannerNative.bestDirectSourceForItem(
+            module.exports, itemId, spots, state, options
+        );
+        if (nativeResult !== undefined) return nativeResult;
+    }
+    return bestSourceForState(sourceForItem(itemId, spots, state, options), state, options);
 }
 
 // An item's source for the bot: the one spot search's source goal (SpotSearch.rank) over the item's sources,
@@ -2025,7 +2031,7 @@ function bestSourceForPlan(state = {}, plan = {}, spots = [], options = {}) {
     // A caller's own verdict (a solo bot's route, BotRoute.huntSpot: the same source route reader; a party's
     // ground) stands in for the solo plan's.
     const reader = options.sourceAllowed ? null : soloPlanSourceReader(state, plan, spots, options);
-    if (!reader && options.unlisted !== true && !options.sourceCache && Array.isArray(spots) && spots.length) {
+    if (!reader && options.unlisted !== true && Array.isArray(spots) && spots.length) {
         const nativeResult = GearAcquisitionPlannerNative.bestDirectSourceForItem(module.exports, itemId, spots, state, options);
         if (nativeResult !== undefined) return nativeResult;
     }
@@ -2713,7 +2719,7 @@ function farmSourceForMaterial(itemId, state, spots, allowedRecipeIds, requiredA
         effort: Number(purchase.price) * requiredAmount <= PurchaseFunding.spendable(state, options.buyOrderEscrow, { upperBound: true })
             ? 4 : marketEffort({ ...purchase, price: Number(purchase.price) * requiredAmount }, state)
     };
-    const direct = bestSourceForState(sourceForItem(itemId, spots, state, options), state, options);
+    const direct = bestDirectSource(itemId, spots, state, options);
     const directRoute = direct ? { ...direct, itemId: Number(itemId), requiredAmount,
         requiredTotal: requiredAmount + Number(state.inventory?.[itemId]?.amount || 0),
         effort: requiredAmount * sourceEffort(direct, state, options) } : null;
@@ -2857,7 +2863,7 @@ function combinationBladeMarketPlan(target, materials, state, planningOptions) {
     };
 }
 
-function rawPlanFor(state = {}, options = {}) {
+function rawPlanFor(state = {}, options = {}, planMemo = null) {
     if (options.wishTargetId && !Sources.hasSource(options.wishTargetId)
         || options.recipeId && !allowedCraftRecipe(options.recipeId, options.craftProviders?.[options.recipeId])) return {
         status: 'blocked', reason: 'unsupported_item_source', strategy: 'none', target: null,
@@ -2887,6 +2893,7 @@ function rawPlanFor(state = {}, options = {}) {
             [Number(recipe.productId), require('../../Clan/ClanCraftingPolicy').recipeForProvider(recipe, options.craftProviders?.[recipe.recipeId])])) : null,
         sourceCache: options.sourceCache || new Map()
     };
+    GearAcquisitionPlannerNative.attachPlanMemo(planningOptions, state, planMemo);
     const preparedTarget = !options.recipeId && (options.wishTargetId || rankIndex(gradeForLevel(state.level)) > rankIndex('d'))
         ? preferredTarget(state, planningOptions)
         : null;
@@ -2908,7 +2915,7 @@ function rawPlanFor(state = {}, options = {}) {
     if (!GearLifecycle.allowsCrafting(state) || gradeForLevel(state.level) === 'none') {
         const target = preparedTarget?.item || preferredNoGradeTarget(state, planningOptions) || preferredDropTarget(state, planningOptions);
         const source = target
-            ? bestSourceForState(sourceForItem(target.selfId, planningOptions.spots || [], state, planningOptions), state, planningOptions)
+            ? bestDirectSource(target.selfId, planningOptions.spots || [], state, planningOptions)
             : null;
         const offer = marketOfferForTarget(target, state, planningOptions);
         const directEffort = source ? sourceEffort(source, state, planningOptions) : Infinity;
@@ -2940,8 +2947,7 @@ function rawPlanFor(state = {}, options = {}) {
     const materials = target.recipe ? missingMaterials(target.recipe, state.inventory) : [];
     const bladeMarketPlan = combinationBladeMarketPlan(target, materials, state, planningOptions);
     if (bladeMarketPlan) return bladeMarketPlan;
-    const directSources = sourceForItem(target.item.selfId, spots, state, planningOptions);
-    const direct = bestSourceForState(directSources, state, planningOptions);
+    const direct = bestDirectSource(target.item.selfId, spots, state, planningOptions);
     const allowedRecipeIds = planningOptions.allowedRecipeIds;
     const materialPlans = materials.map((material) => ({
         ...material,
@@ -3036,9 +3042,10 @@ function planFor(state = {}, options = {}) {
     if (recovery) return levelingRecoveryPlan(state, recovery);
     const excluded = new Set((options.excludedTargetIds || []).map(Number).filter(Boolean));
     const maxExpectedKills = Number(options.maxExpectedKills);
+    const planMemo = GearAcquisitionPlannerNative.createPlanMemo(options, state);
     let plan;
     for (let attempt = 0; attempt < 8; attempt++) {
-        plan = rawPlanFor(state, { ...options, excludedTargetIds: [...excluded] });
+        plan = rawPlanFor(state, { ...options, excludedTargetIds: [...excluded] }, planMemo);
         if (withinExpectedKillLimit(plan, maxExpectedKills)) break;
         const targetId = Number(plan?.target?.selfId || 0);
         if (!targetId || excluded.has(targetId)) break;

@@ -96,6 +96,116 @@ try {
     const costlyRaid = { ...raid, raidEstimate: { ...raid.raidEstimate, fightSeconds: 3600, successChance: 0.1 } };
     const economical = Gear.planFor(supplied, { ...routeOptions, spots: [...normalSpots, costlyRaid] });
     assert.equal(economical.strategy, 'craft', 'an expensive raid must lose the same cost comparison');
+
+    // Wave 12A: native bestDirectSourceForItem handles empty sourceCache, honors pre-populated
+    // sourceCache entries, runs natively for spoilProviders + allowRaidSources on non-raid-spoil
+    // items, delegates synthetic raid-spoil entries to JS, and leaves frozen caller options untouched.
+    const PlannerNative = require('../src/GameServer/Bot/AI/GearAcquisitionPlannerNative');
+    const providers43 = PartyPolicy.spoilProvidersFor([{ classId: 55, level: 43, stats: { classId: 55 } }]);
+    const spoilAllowed43 = Object.assign(
+        src => PartyPolicy.spoilSourceAllowed(providers43, src),
+        { __spoilProviders: providers43 }
+    );
+    const mixedSpots = [butcherSpot, raid];
+    const nativeWithEmptyCache = PlannerNative.bestDirectSourceForItem(Gear, 440, mixedSpots, mage, {
+        clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+        spoilProviders: providers43, sourceAllowed: spoilAllowed43, sourceCache: new Map()
+    });
+    assert.equal(nativeWithEmptyCache?.kind, 'spoil',
+        'native path runs with empty sourceCache + spoilProviders + allowRaidSources when item has no raid spoil');
+    const prePopulatedCache = new Map([['440:45:1:1', []]]);
+    assert.strictEqual(
+        PlannerNative.bestDirectSourceForItem(Gear, 440, mixedSpots, mage, {
+            clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+            spoilProviders: providers43, sourceAllowed: spoilAllowed43, sourceCache: prePopulatedCache
+        }),
+        undefined,
+        'pre-populated sourceCache key delegates cleanly to JS sourceForItem'
+    );
+    const syntheticRaidSpoilSpot = { ...butcherSpot, id: 'raid-spoil-synthetic', raidBoss: true };
+    const butcherReward = Data.npcRewards.find(r => Number(r.selfId) === 1175);
+    const raidSpoilEntries = new Map([[440, [{ reward: butcherReward, spot: syntheticRaidSpoilSpot, kind: 'spoil', npcLevel: 48 }]]]);
+    const syntheticPlanner = { ...Gear, sourceIndexFor: () => raidSpoilEntries };
+    assert.strictEqual(
+        PlannerNative.bestDirectSourceForItem(syntheticPlanner, 440, [syntheticRaidSpoilSpot], mage, {
+            clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+            spoilProviders: providers43, sourceAllowed: spoilAllowed43
+        }),
+        undefined,
+        'synthetic spoilable raid boss delegates to JS so raidLevelAllowed stays authoritative'
+    );
+    const frozenOpts = Object.freeze({ ...routeOptions, spots: [...normalSpots, raid] });
+    const frozenPlan = Gear.planFor(supplied, frozenOpts);
+    assert.equal(frozenPlan.strategy, 'direct_drop', 'planFor with PLAN_MEMO never mutates frozen caller options');
+    assert.strictEqual(PlannerNative.attachPlanMemo(frozenOpts, supplied), null,
+        'attachPlanMemo returns null cleanly on non-extensible objects');
+
+    // Raid minimum roster labor parity: undecorated & raidRosterSize: 6 raids use floor 7 (matching JS).
+    const raidFloor6 = { ...Catalog.findById('raid:10050'), raidRosterSize: 6, raidEstimate: raid.raidEstimate };
+    const undecoratedRaid = { ...Catalog.findById('raid:10050'), raidEstimate: raid.raidEstimate };
+    delete undecoratedRaid.raidRosterSize;
+    const nativeRaid6 = PlannerNative.bestDirectSourceForItem(Gear, 2390, [raidFloor6], member, {
+        clanCrafting: true, allowRaidSources: true
+    });
+    const jsRaid6 = Gear.bestSourceForState(Gear.sourceForItem(2390, [raidFloor6], member, {
+        clanCrafting: true, allowRaidSources: true
+    }), member, { clanCrafting: true, allowRaidSources: true });
+    assert.equal(nativeRaid6?.raidRosterSize, 7, 'native raidRosterSize enforces RAID_MIN_ROSTER_LABOR = 7');
+    assert.equal(nativeRaid6?.raidRosterSize, jsRaid6?.raidRosterSize);
+    const nativeUndecorated = PlannerNative.bestDirectSourceForItem(Gear, 2390, [undecoratedRaid], member, {
+        clanCrafting: true, allowRaidSources: true
+    });
+    assert.equal(nativeUndecorated?.raidRosterSize, 7, 'undecorated raid spot enforces RAID_MIN_ROSTER_LABOR = 7');
+
+    // PLAN_MEMO invalidates on ProgressionRates change and bypasses memoization on countHabit: true.
+    const ProgressionRates = invoke('GameServer/ProgressionRates');
+    const memoOpts = {
+        spots: [butcherSpot], clanCrafting: true, spoilCapable: true, allowRaidSources: false,
+        spoilProviders: providers43, sourceAllowed: spoilAllowed43
+    };
+    PlannerNative.attachPlanMemo(memoOpts, mage);
+    const atX50 = PlannerNative.bestDirectSourceForItem(Gear, 440, [butcherSpot], mage, memoOpts);
+    const prevRateEnv = process.env.L2NODE_PROGRESSION_RATE;
+    try {
+        process.env.L2NODE_PROGRESSION_RATE = 'x1';
+        ProgressionRates.reset();
+        const atX1 = PlannerNative.bestDirectSourceForItem(Gear, 440, [butcherSpot], mage, memoOpts);
+        assert(atX1 && atX50 && atX1.expectedYield < atX50.expectedYield,
+            'PLAN_MEMO invalidates cached direct pick when ProgressionRates profile changes');
+    } finally {
+        process.env.L2NODE_PROGRESSION_RATE = prevRateEnv;
+        ProgressionRates.reset();
+    }
+
+    const Situations = invoke('GameServer/Bot/Situations');
+    const habitSpotA = { ...butcherSpot, id: 'habit-spot-a' };
+    const habitSpotB = { ...butcherSpot, id: 'habit-spot-b' };
+    const habitSpots = [habitSpotA, habitSpotB];
+    const soloSpoiler = { ...mage, classId: 55, stats: { classId: 55 } };
+    let chosenCharId = null;
+    for (let cid = 9001; cid < 9100; cid++) {
+        if (PlannerNative.spotHabitRoll(cid, 'habit-spot-b') > PlannerNative.spotHabitRoll(cid, 'habit-spot-a')) {
+            chosenCharId = cid;
+            break;
+        }
+    }
+    assert(chosenCharId !== null, 'found deterministic characterId preferring habit-spot-b');
+    const habitState = { ...soloSpoiler, characterId: chosenCharId };
+    const habitOpts = { spots: habitSpots, clanCrafting: false, spoilCapable: true, countHabit: true };
+    PlannerNative.attachPlanMemo(habitOpts, habitState);
+    const origNote = Situations.note;
+    let habitNotes = 0;
+    Situations.note = (tag) => { if (tag === 'spot:habit:other') habitNotes++; };
+    try {
+        const h1 = PlannerNative.bestDirectSourceForItem(Gear, 440, habitSpots, habitState, habitOpts);
+        const h2 = PlannerNative.bestDirectSourceForItem(Gear, 440, habitSpots, habitState, habitOpts);
+        assert.equal(h1?.spotId, 'habit-spot-b');
+        assert.equal(h2?.spotId, 'habit-spot-b');
+        assert.equal(habitNotes, 2, 'countHabit: true bypasses PLAN_MEMO so Situations.note fires on every call');
+    } finally {
+        Situations.note = origNote;
+    }
+
     console.log('Clan equipment route checks passed');
 } finally {
     fs.rmSync(isolated.directory, { recursive: true, force: true });

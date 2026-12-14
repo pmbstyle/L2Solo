@@ -26,7 +26,7 @@ use std::collections::HashMap;
 pub const HABIT_BAND: f64 = 0.12;
 pub const MIN_DEEP_BLUE_CHANCE: f64 = 0.0001;
 pub const DEEP_BLUE_CHANCE_DIVISOR: f64 = 3.0;
-pub const RAID_MIN_ROSTER_LABOR: f64 = 6.0;
+pub const RAID_MIN_ROSTER_LABOR: f64 = 7.0;
 pub const FNV_OFFSET: u32 = 2166136261;
 
 pub const KIND_DROP: u8 = 0;
@@ -794,11 +794,35 @@ fn compute_source_effort(
     attempts * if solo_safe { 1.0 } else { 1.35 }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct WishCandidate {
+    ordinal: u32,
+    spot_idx: u32,
+    npc_id: u32,
+    npc_level: f64,
+    target_level: f64,
+    base_expected_yield: f64,
+    kind: u8,
+}
+
+struct ItemSourcesEntry {
+    records: Vec<SourceRecord>,
+    base_rates: Option<RatesConfig>,
+    base_reward_epoch: u64,
+    /// Precomputed base yields (`killer_level = 0.0`, no deep-blue penalty) parallel to `records`.
+    base_yields: Vec<YieldPair>,
+    /// Number of records with `base_y.chance > 0.0` (matches JS `sourceFacts` `processed` yield counter).
+    positive_chance_count: usize,
+    /// Packed candidates where `base_y.chance > 0.0 && !rec.raid_boss && rec.huntable && rec.kind != KIND_RAID`.
+    wish_eligible: Vec<WishCandidate>,
+}
+
 /// Data-owning planner catalog (spots + NPC rewards + per-item source index + bounded yield cache).
 pub struct PlannerCatalog {
     spots: Vec<SpotMeta>,
     rewards: HashMap<u32, NpcRewardRecord>,
-    sources_by_item: HashMap<u32, Vec<SourceRecord>>,
+    reward_epoch: u64,
+    sources_by_item: HashMap<u32, ItemSourcesEntry>,
     yield_cache_rates: Option<RatesConfig>,
     yield_cache: HashMap<YieldCacheKey, YieldPair>,
 }
@@ -809,11 +833,62 @@ impl Default for PlannerCatalog {
     }
 }
 
+#[inline]
+fn eval_or_cache_yield(
+    rewards: &HashMap<u32, NpcRewardRecord>,
+    yield_cache: &mut HashMap<YieldCacheKey, YieldPair>,
+    npc_id: u32,
+    item_id: u32,
+    kind: u8,
+    npc_level: f64,
+    killer_level: f64,
+    rates: RatesConfig,
+    pen_key: u32,
+) -> YieldPair {
+    if pen_key != u32::MAX {
+        let key = YieldCacheKey {
+            npc_id,
+            item_id,
+            kind: if kind == KIND_SPOIL {
+                KIND_SPOIL
+            } else {
+                KIND_DROP
+            },
+            penalty_pct: pen_key,
+        };
+        if let Some(&cached) = yield_cache.get(&key) {
+            return cached;
+        }
+        let val = if let Some(reward) = rewards.get(&npc_id) {
+            eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
+        } else {
+            YieldPair {
+                chance: 0.0,
+                expected_yield: 0.0,
+            }
+        };
+        if yield_cache.len() >= MAX_YIELD_CACHE_ENTRIES {
+            yield_cache.clear();
+        }
+        yield_cache.insert(key, val);
+        return val;
+    }
+    if let Some(reward) = rewards.get(&npc_id) {
+        eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
+    } else {
+        YieldPair {
+            chance: 0.0,
+            expected_yield: 0.0,
+        }
+    }
+}
+
 impl PlannerCatalog {
     pub fn new() -> Self {
         Self {
             spots: Vec::new(),
             rewards: HashMap::new(),
+            reward_epoch: 1,
             sources_by_item: HashMap::new(),
             yield_cache_rates: None,
             yield_cache: HashMap::new(),
@@ -823,6 +898,7 @@ impl PlannerCatalog {
     pub fn clear(&mut self) {
         self.spots.clear();
         self.rewards.clear();
+        self.reward_epoch = self.reward_epoch.wrapping_add(1);
         self.sources_by_item.clear();
         self.yield_cache_rates = None;
         self.yield_cache.clear();
@@ -856,6 +932,7 @@ impl PlannerCatalog {
             }
         }
         self.rewards.insert(npc_id, record);
+        self.reward_epoch = self.reward_epoch.wrapping_add(1);
         self.yield_cache.clear();
         Ok(())
     }
@@ -889,7 +966,17 @@ impl PlannerCatalog {
                 return Err("source_spot_idx_out_of_bounds");
             }
         }
-        self.sources_by_item.insert(item_id, records);
+        self.sources_by_item.insert(
+            item_id,
+            ItemSourcesEntry {
+                records,
+                base_rates: None,
+                base_reward_epoch: 0,
+                base_yields: Vec::new(),
+                positive_chance_count: 0,
+                wish_eligible: Vec::new(),
+            },
+        );
         Ok(())
     }
 
@@ -897,57 +984,54 @@ impl PlannerCatalog {
         self.sources_by_item.contains_key(&item_id)
     }
 
-    #[inline]
-    fn get_or_eval_yield(
-        &mut self,
-        npc_id: u32,
-        item_id: u32,
-        kind: u8,
-        npc_level: f64,
-        killer_level: f64,
-        rates: RatesConfig,
-    ) -> YieldPair {
+    fn ensure_rates_and_base_yields(&mut self, item_id: u32, rates: RatesConfig) -> bool {
         if self.yield_cache_rates != Some(rates) {
             self.yield_cache.clear();
             self.yield_cache_rates = Some(rates);
         }
-        let (_, _, _, pen_key) = deep_blue_rule(npc_level, killer_level);
-        if pen_key != u32::MAX {
-            let key = YieldCacheKey {
-                npc_id,
+        let reward_epoch = self.reward_epoch;
+        let Some(entry) = self.sources_by_item.get_mut(&item_id) else {
+            return false;
+        };
+        if entry.base_rates == Some(rates) && entry.base_reward_epoch == reward_epoch {
+            return true;
+        }
+        let n = entry.records.len();
+        entry.base_yields.clear();
+        entry.base_yields.reserve(n);
+        entry.positive_chance_count = 0;
+        entry.wish_eligible.clear();
+        for rec in &entry.records {
+            let base_y = eval_or_cache_yield(
+                &self.rewards,
+                &mut self.yield_cache,
+                rec.npc_id,
                 item_id,
-                kind: if kind == KIND_SPOIL {
-                    KIND_SPOIL
-                } else {
-                    KIND_DROP
-                },
-                penalty_pct: pen_key,
-            };
-            if let Some(&cached) = self.yield_cache.get(&key) {
-                return cached;
-            }
-            let val = if let Some(reward) = self.rewards.get(&npc_id) {
-                eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
-            } else {
-                YieldPair {
-                    chance: 0.0,
-                    expected_yield: 0.0,
+                rec.kind,
+                rec.npc_level,
+                0.0,
+                rates,
+                0,
+            );
+            entry.base_yields.push(base_y);
+            if base_y.chance > 0.0 {
+                entry.positive_chance_count += 1;
+                if !rec.raid_boss && rec.huntable && rec.kind != KIND_RAID {
+                    entry.wish_eligible.push(WishCandidate {
+                        ordinal: rec.ordinal,
+                        spot_idx: rec.spot_idx,
+                        npc_id: rec.npc_id,
+                        npc_level: rec.npc_level,
+                        target_level: target_level_of(rec.npc_level, rec.spot_level),
+                        base_expected_yield: base_y.expected_yield,
+                        kind: rec.kind,
+                    });
                 }
-            };
-            if self.yield_cache.len() >= MAX_YIELD_CACHE_ENTRIES {
-                self.yield_cache.clear();
-            }
-            self.yield_cache.insert(key, val);
-            return val;
-        }
-        if let Some(reward) = self.rewards.get(&npc_id) {
-            eval_drop_yield(reward, item_id, kind, npc_level, killer_level, rates)
-        } else {
-            YieldPair {
-                chance: 0.0,
-                expected_yield: 0.0,
             }
         }
+        entry.base_rates = Some(rates);
+        entry.base_reward_epoch = reward_epoch;
+        true
     }
 
     /// Coarse-grained Kernel 4A: executes the entire `GearAcquisitionPlanner.sourceFacts`
@@ -968,52 +1052,34 @@ impl PlannerCatalog {
         out_ordinals: &mut [i32],
         out_yields: &mut [f64],
     ) -> WishFilterStats {
-        let Some(entries_len) = self.sources_by_item.get(&query.item_id).map(|v| v.len()) else {
+        if !self.ensure_rates_and_base_yields(query.item_id, query.rates) {
             return WishFilterStats {
                 survivors: 0,
                 total_entries: 0,
                 eligible_entries: 0,
                 overflow: false,
             };
-        };
+        }
+        let entry = &self.sources_by_item[&query.item_id];
+        let wish_eligible = &entry.wish_eligible;
+        let total_entries = entry.records.len();
+        let eligible_entries = entry.positive_chance_count;
 
         let mut survivors = 0usize;
-        let mut eligible_entries = 0usize;
         let mut overflow = false;
         let cap = out_ordinals.len().min(out_yields.len());
 
-        for idx in 0..entries_len {
-            let rec = self.sources_by_item[&query.item_id][idx];
-            // Check base chance at killer_level = 0 (FACT_RULE_NO_CHANCE parity).
-            let base_y = self.get_or_eval_yield(
-                rec.npc_id,
-                query.item_id,
-                rec.kind,
-                rec.npc_level,
-                0.0,
-                query.rates,
-            );
-            if !(base_y.chance > 0.0) {
-                continue;
-            }
-            if rec.raid_boss || !rec.huntable {
-                continue;
-            }
-            eligible_entries += 1;
-
+        for &cand in wish_eligible {
             // Spoil admission (`spoil_skill`). Note: `bestForWish.spoilOnly` is applied
             // ONLY after `routeAllowed`, `spotValue`, and `trips` in `GearAcquisitionPlanner.sourceFacts`,
             // so `KeptSourceFacts` crowd reads and `ground` cell caching observe every walked spot.
-            if rec.kind == KIND_SPOIL && !query.spoiler {
-                continue;
-            }
-            if rec.kind == KIND_RAID {
+            if cand.kind == KIND_SPOIL && !query.spoiler {
                 continue;
             }
 
             // Voluntary hunt band (`level_band`).
             if !check_voluntary_band(
-                rec.npc_level,
+                cand.npc_level,
                 0.0,
                 query.killer_level,
                 query.economic_lower,
@@ -1023,13 +1089,12 @@ impl PlannerCatalog {
             }
 
             // Solo safety (`party_needed`).
-            let tgt_lv = target_level_of(rec.npc_level, rec.spot_level);
-            if !check_solo_safe(tgt_lv, query.solo_bound, query.hard_party, false) {
+            if !check_solo_safe(cand.target_level, query.solo_bound, query.hard_party, false) {
                 continue;
             }
 
             // Exact `sourceRouteReader(spot, npcId)` inside Rust.
-            let spot_idx = rec.spot_idx as usize;
+            let spot_idx = cand.spot_idx as usize;
             let mut cell = get_2bit(ground_cells, spot_idx);
             if cell == GROUND_REFUSED {
                 continue;
@@ -1084,9 +1149,9 @@ impl PlannerCatalog {
             }
 
             // Species-level pull check (`sourceRouteReader:2438-2464`).
-            if rec.npc_id != 0 {
+            if cand.npc_id != 0 {
                 let spot = &self.spots[spot_idx];
-                let link = spot.species.iter().find(|s| s.npc_id == rec.npc_id).copied();
+                let link = spot.species.iter().find(|s| s.npc_id == cand.npc_id).copied();
                 let Some(link) = link else {
                     continue;
                 };
@@ -1104,7 +1169,7 @@ impl PlannerCatalog {
                             // Synthetic `{ selfId: npcId, count: 1 }` pull [1, 1.0].
                             let v = profiles.npc_verdict(
                                 npc_catalog,
-                                rec.npc_id,
+                                cand.npc_id,
                                 1,
                                 true,
                                 query.max_target_level,
@@ -1136,23 +1201,26 @@ impl PlannerCatalog {
             }
 
             // Deep-blue yield evaluation for surviving candidate.
-            let (_, _, _, pen_key) = deep_blue_rule(rec.npc_level, query.killer_level);
+            let (_, _, _, pen_key) = deep_blue_rule(cand.npc_level, query.killer_level);
             let expected_yield = if pen_key != 0 {
-                self.get_or_eval_yield(
-                    rec.npc_id,
+                eval_or_cache_yield(
+                    &self.rewards,
+                    &mut self.yield_cache,
+                    cand.npc_id,
                     query.item_id,
-                    rec.kind,
-                    rec.npc_level,
+                    cand.kind,
+                    cand.npc_level,
                     query.killer_level,
                     query.rates,
+                    pen_key,
                 )
                 .expected_yield
             } else {
-                base_y.expected_yield
+                cand.base_expected_yield
             };
 
             if survivors < cap {
-                out_ordinals[survivors] = rec.ordinal as i32;
+                out_ordinals[survivors] = cand.ordinal as i32;
                 out_yields[survivors] = expected_yield;
                 survivors += 1;
             } else {
@@ -1163,7 +1231,7 @@ impl PlannerCatalog {
 
         WishFilterStats {
             survivors,
-            total_entries: entries_len,
+            total_entries,
             eligible_entries,
             overflow,
         }
@@ -1181,25 +1249,25 @@ impl PlannerCatalog {
             effort: f64::INFINITY,
             habit_picked: false,
         };
-        let Some(entries_len) = self.sources_by_item.get(&query.item_id).map(|v| v.len()) else {
+        if !self.ensure_rates_and_base_yields(query.item_id, query.rates) {
             return none;
-        };
+        }
 
         // Pass structure mirrors `bestSourceForState`:
         // - `clan_crafting == true`: single pass with `safe_only = false`, `habit = false`.
         // - `clan_crafting == false`: try `safe_only = true` first; if none found, fallback to `safe_only = false`.
         if query.clan_crafting {
-            return self.best_source_pass(query, entries_len, false);
+            return self.best_source_pass(query, false);
         }
-        let safe_res = self.best_source_pass(query, entries_len, true);
+        let safe_res = self.best_source_pass(query, true);
         if safe_res.found {
             safe_res
         } else {
-            self.best_source_pass(query, entries_len, false)
+            self.best_source_pass(query, false)
         }
     }
 
-    fn spoil_provider_allows(&self, query: &BestSourceQuery<'_>, rec: &SourceRecord) -> bool {
+    fn spoil_provider_allows(query: &BestSourceQuery<'_>, rec: &SourceRecord) -> bool {
         if !query.spoil_filter_active || rec.kind != KIND_SPOIL {
             return true;
         }
@@ -1227,16 +1295,18 @@ impl PlannerCatalog {
     fn best_source_pass(
         &mut self,
         query: &BestSourceQuery<'_>,
-        entries_len: usize,
         safe_only: bool,
     ) -> BestSourceResult {
+        let entry = &self.sources_by_item[&query.item_id];
+        let records = &entry.records;
+        let base_yields = &entry.base_yields;
+
         let mut best: Option<(usize, SourceRecord, YieldPair, f64, f64)> = None;
         // Candidates collected only when habit is enabled (`!clan_crafting && habit_enabled`).
         let mut habit_pool: Vec<(usize, SourceRecord, YieldPair, f64, f64)> = Vec::new();
         let collect_habit = !query.clan_crafting && query.habit_enabled;
 
-        for idx in 0..entries_len {
-            let rec = self.sources_by_item[&query.item_id][idx];
+        for (idx, &rec) in records.iter().enumerate() {
             if (rec.kind == KIND_SPOIL && !query.spoil_capable)
                 || (rec.raid_boss && !query.allow_raid)
             {
@@ -1268,17 +1338,25 @@ impl PlannerCatalog {
             if safe_only && !solo_safe {
                 continue;
             }
-            if !self.spoil_provider_allows(query, &rec) {
+            if !Self::spoil_provider_allows(query, &rec) {
                 continue;
             }
-            let y = self.get_or_eval_yield(
-                rec.npc_id,
-                query.item_id,
-                rec.kind,
-                rec.npc_level,
-                query.killer_level,
-                query.rates,
-            );
+            let (_, _, _, pen_key) = deep_blue_rule(rec.npc_level, query.killer_level);
+            let y = if pen_key == 0 {
+                base_yields[idx]
+            } else {
+                eval_or_cache_yield(
+                    &self.rewards,
+                    &mut self.yield_cache,
+                    rec.npc_id,
+                    query.item_id,
+                    rec.kind,
+                    rec.npc_level,
+                    query.killer_level,
+                    query.rates,
+                    pen_key,
+                )
+            };
             if !(y.chance > 0.0) {
                 continue;
             }
@@ -1592,5 +1670,356 @@ mod tests {
         };
         assert!(ground_allowed(&spot, &allowed_bot));
         assert!(!ground_allowed(&spot, &denied_bot));
+    }
+
+    #[test]
+    fn preindexed_wish_eligible_and_cache_invalidation() {
+        let mut cat = PlannerCatalog::new();
+        // NPC 20010 drops item 1870; NPC 20011 has zero chance; NPC 25001 is a raid boss dropping 1870;
+        // NPC 20012 is non-huntable dropping 1870.
+        let drop_reward = |overall: f64, chance: f64| NpcRewardRecord {
+            drops: vec![RewardGroup {
+                overall,
+                epic: false,
+                has_adena: false,
+                items: vec![RewardItem {
+                    self_id: 1870,
+                    chance,
+                    min: 1.0,
+                    max: 1.0,
+                }],
+            }],
+            spoils: vec![],
+        };
+        cat.register_npc_reward(20010, drop_reward(50.0, 50.0)).unwrap();
+        cat.register_npc_reward(20011, drop_reward(50.0, 0.0)).unwrap();
+        cat.register_npc_reward(25001, drop_reward(50.0, 80.0)).unwrap();
+        cat.register_npc_reward(20012, drop_reward(50.0, 60.0)).unwrap();
+
+        let make_spot = |id: &str, raid_boss: bool, npc_id: u32| SpotMeta {
+            spot_id: id.into(),
+            avg_level: 35.0,
+            min_level: 34.0,
+            max_level: 36.0,
+            density: 12.0,
+            raid_boss,
+            has_level_counts: true,
+            level_counts: vec![(35, 12.0)],
+            requires_party: false,
+            deep_party: false,
+            has_configured_grade: false,
+            configured_grade_rank: 0,
+            seven_signs_seal: 0,
+            ground_min_level: 34.0,
+            ground_max_level: 36.0,
+            matchup_handle: u32::MAX,
+            species: vec![SpeciesLink {
+                npc_id,
+                species_pair_idx: u32::MAX,
+                spot_entry_idx: u32::MAX,
+            }],
+        };
+        let s0 = cat.push_spot(make_spot("s0", false, 20010)).unwrap();
+        let s1 = cat.push_spot(make_spot("s1", false, 20011)).unwrap();
+        let s2 = cat.push_spot(make_spot("s2", true, 25001)).unwrap();
+        let s3 = cat.push_spot(make_spot("s3", false, 20012)).unwrap();
+
+        let make_rec = |ordinal: u32, spot_idx: u32, npc_id: u32, raid_boss: bool, huntable: bool| {
+            SourceRecord {
+                ordinal,
+                spot_idx,
+                npc_id,
+                npc_level: 35.0,
+                raw_npc_level: 35.0,
+                spot_level: 35.0,
+                kind: KIND_DROP,
+                raid_boss,
+                huntable,
+                raid_roster_size: if raid_boss { 9.0 } else { 0.0 },
+                has_raid_estimate: false,
+                raid_est_chance: 0.0,
+                raid_est_prep: 0.0,
+                raid_est_fight: 0.0,
+                raid_est_rec: 0.0,
+            }
+        };
+        cat.set_item_sources(
+            1870,
+            vec![
+                make_rec(0, s0, 20010, false, true),
+                make_rec(1, s1, 20011, false, true),
+                make_rec(2, s2, 25001, true, true),
+                make_rec(3, s3, 20012, false, false),
+            ],
+        )
+        .unwrap();
+
+        let rates1 = RatesConfig {
+            drop: 1.0,
+            spoil: 1.0,
+            adena: 1.0,
+            epic_drop: 1.0,
+        };
+        let mut profiles = CompiledProfileSet::new(Vec::new(), None).unwrap();
+        let spot_cat = SpotCatalog::new();
+        let npc_cat = NpcCatalog::new();
+        let mut ground_cells = [0u8; 4];
+        let mut species_cells = [0u8; 4];
+        let mut out_ord = [0i32; 8];
+        let mut out_yld = [0.0f64; 8];
+
+        let query = WishFilterQuery {
+            item_id: 1870,
+            killer_level: 36.0,
+            economic_lower: false,
+            solo_bound: 40.0,
+            hard_party: false,
+            spoiler: false,
+            spoil_only: false,
+            economic_hunt: false,
+            max_target_level: 80,
+            ground_bot: GroundBotState {
+                grouped: false,
+                level: 36.0,
+                weapon_rank: 2,
+                armor_at_least: [4; 6],
+                seven_signs_denied_mask: 0,
+            },
+            excluded_spot_bits: &[],
+            rates: rates1,
+        };
+
+        let stats = cat.filter_wish_source_candidates(
+            &query,
+            &mut ground_cells,
+            &mut species_cells,
+            false,
+            &mut profiles,
+            &spot_cat,
+            &npc_cat,
+            &mut out_ord,
+            &mut out_yld,
+        );
+        // Positive-chance count includes s0 (20010), s2 (raid 25001), s3 (!huntable 20012) = 3,
+        // matching JS `sourceFacts` `processed` yield cadence, while only s0 survives filtering.
+        assert_eq!(stats.total_entries, 4);
+        assert_eq!(stats.eligible_entries, 3);
+        assert_eq!(stats.survivors, 1);
+        assert_eq!(out_ord[0], 0);
+        // overall=50%, drop=1.0 -> group_chance=0.5, selection_chance=1.0, expected_yield=0.5.
+        assert!((out_yld[0] - 0.5).abs() < 1e-12);
+
+        // Rate change invalidates precomputed base yields immediately (0.5 -> 1.0).
+        let rates2 = RatesConfig {
+            drop: 2.0,
+            spoil: 1.0,
+            adena: 1.0,
+            epic_drop: 1.0,
+        };
+        let mut q2 = query;
+        q2.rates = rates2;
+        ground_cells.fill(0);
+        let stats2 = cat.filter_wish_source_candidates(
+            &q2,
+            &mut ground_cells,
+            &mut species_cells,
+            false,
+            &mut profiles,
+            &spot_cat,
+            &npc_cat,
+            &mut out_ord,
+            &mut out_yld,
+        );
+        assert_eq!(stats2.survivors, 1);
+        assert!((out_yld[0] - 1.0).abs() < 1e-12);
+
+        // Zero drop rate rebuilds precomputed base yields and clears eligible_entries/survivors.
+        let mut q0 = query;
+        q0.rates = RatesConfig {
+            drop: 0.0,
+            spoil: 1.0,
+            adena: 1.0,
+            epic_drop: 1.0,
+        };
+        ground_cells.fill(0);
+        let stats0 = cat.filter_wish_source_candidates(
+            &q0,
+            &mut ground_cells,
+            &mut species_cells,
+            false,
+            &mut profiles,
+            &spot_cat,
+            &npc_cat,
+            &mut out_ord,
+            &mut out_yld,
+        );
+        assert_eq!(stats0.eligible_entries, 0);
+        assert_eq!(stats0.survivors, 0);
+
+        // Mutating an NPC reward bumps reward_epoch and rebuilds base yields + wish_eligible.
+        cat.register_npc_reward(20010, drop_reward(50.0, 0.0)).unwrap();
+        ground_cells.fill(0);
+        let stats3 = cat.filter_wish_source_candidates(
+            &q2,
+            &mut ground_cells,
+            &mut species_cells,
+            false,
+            &mut profiles,
+            &spot_cat,
+            &npc_cat,
+            &mut out_ord,
+            &mut out_yld,
+        );
+        assert_eq!(stats3.eligible_entries, 2);
+        assert_eq!(stats3.survivors, 0);
+    }
+
+    #[test]
+    fn best_source_deep_blue_and_spoil_provider_with_raid() {
+        let mut cat = PlannerCatalog::new();
+        cat.register_npc_reward(
+            20100,
+            NpcRewardRecord {
+                drops: vec![],
+                spoils: vec![RewardGroup {
+                    overall: 100.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![RewardItem {
+                        self_id: 1880,
+                        chance: 80.0,
+                        min: 1.0,
+                        max: 1.0,
+                    }],
+                }],
+            },
+        )
+        .unwrap();
+        cat.register_npc_reward(
+            25100,
+            NpcRewardRecord {
+                drops: vec![RewardGroup {
+                    overall: 100.0,
+                    epic: false,
+                    has_adena: false,
+                    items: vec![RewardItem {
+                        self_id: 1880,
+                        chance: 100.0,
+                        min: 10.0,
+                        max: 10.0,
+                    }],
+                }],
+                spoils: vec![],
+            },
+        )
+        .unwrap();
+
+        let mk_spot = |id: &str, avg: f64, raid_boss: bool| SpotMeta {
+            spot_id: id.into(),
+            avg_level: avg,
+            min_level: avg,
+            max_level: avg,
+            density: 10.0,
+            raid_boss,
+            has_level_counts: true,
+            level_counts: vec![(avg as i32, 10.0)],
+            requires_party: false,
+            deep_party: false,
+            has_configured_grade: false,
+            configured_grade_rank: 0,
+            seven_signs_seal: 0,
+            ground_min_level: avg,
+            ground_max_level: avg,
+            matchup_handle: u32::MAX,
+            species: vec![],
+        };
+        let s_spoil = cat.push_spot(mk_spot("spoil_spot", 40.0, false)).unwrap();
+        let s_raid = cat.push_spot(mk_spot("raid_spot", 45.0, true)).unwrap();
+
+        cat.set_item_sources(
+            1880,
+            vec![
+                SourceRecord {
+                    ordinal: 0,
+                    spot_idx: s_spoil,
+                    npc_id: 20100,
+                    npc_level: 40.0,
+                    raw_npc_level: 40.0,
+                    spot_level: 40.0,
+                    kind: KIND_SPOIL,
+                    raid_boss: false,
+                    huntable: true,
+                    raid_roster_size: 0.0,
+                    has_raid_estimate: false,
+                    raid_est_chance: 0.0,
+                    raid_est_prep: 0.0,
+                    raid_est_fight: 0.0,
+                    raid_est_rec: 0.0,
+                },
+                SourceRecord {
+                    ordinal: 1,
+                    spot_idx: s_raid,
+                    npc_id: 25100,
+                    npc_level: 45.0,
+                    raw_npc_level: 45.0,
+                    spot_level: 45.0,
+                    kind: KIND_DROP,
+                    raid_boss: true,
+                    huntable: true,
+                    raid_roster_size: 9.0,
+                    has_raid_estimate: false,
+                    raid_est_chance: 0.0,
+                    raid_est_prep: 0.0,
+                    raid_est_fight: 0.0,
+                    raid_est_rec: 0.0,
+                },
+            ],
+        )
+        .unwrap();
+
+        let rates = RatesConfig {
+            drop: 1.0,
+            spoil: 1.0,
+            adena: 1.0,
+            epic_drop: 1.0,
+        };
+        // Provider level 30 cannot spoil level 40 (gap 10 > 6), so spoil is rejected while non-spoil raid drop stays eligible!
+        let q = BestSourceQuery {
+            item_id: 1880,
+            killer_level: 50.0, // deep-blue on lv 40 (gap 10 >= 9), not deep-blue on lv 45
+            spoil_capable: true,
+            allow_raid: true,
+            solo_bound: 50.0,
+            hard_party: false,
+            economic_lower: true,
+            has_max_source_level: true,
+            max_source_level: 56.0,
+            clan_crafting: true,
+            habit_enabled: false,
+            char_id_str: "100",
+            excluded_spot_bits: &[],
+            opt_raid_roster_size: 0.0,
+            opt_raid_estimate: None,
+            spoil_filter_active: true,
+            spoil_provider_max_gap: 6,
+            spoil_provider_levels: &[30.0],
+            spoil_denied_pairs: &[],
+            rates,
+        };
+        let res = cat.best_source_for_item(&q);
+        assert!(res.found);
+        assert_eq!(res.ordinal, 1);
+
+        // With an eligible spoil provider and no raid allowed, deep-blue penalty applies on lv 40 vs killer lv 50.
+        let q_db = BestSourceQuery {
+            allow_raid: false,
+            spoil_provider_levels: &[40.0],
+            ..q
+        };
+        let res_db = cat.best_source_for_item(&q_db);
+        assert!(res_db.found);
+        assert_eq!(res_db.ordinal, 0);
+        // Base spoil yield is 0.8; deep-blue gap=10 -> pen=18% -> mult=0.82/3 -> yield ~0.2187 < 0.8
+        assert!(res_db.expected_yield < 0.3 && res_db.expected_yield > 0.15);
     }
 }

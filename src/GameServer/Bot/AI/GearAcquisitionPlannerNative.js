@@ -10,10 +10,11 @@ const NativeAddon = require('../../../NativeAddon');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 
 const ROUTE_META = Symbol('gear_planner_route_meta');
+const PLAN_MEMO = Symbol('gear_planner_plan_memo');
 const SOURCE_FACT_STEP = 64;
-const RAID_MIN_ROSTER_LABOR = 6;
+const RAID_MIN_ROSTER_LABOR = 7;
 const SPECIES_SPOT_SHIFT = 2 ** 20;
-const SUPPORT_ROLES = new Set(['healer', 'buffer', 'support']);
+const SUPPORT_ROLES = new Set(['healer', 'buffer']);
 const ARMOR_SLOTS = new Set([6, 8, 9, 10, 11, 12, 15]);
 const DANGEROUS_SOLO_TAGS = new Set(['catacomb', 'party_required']);
 const DANGEROUS_NAME_RE = /\b(catacomb|necropolis|cruma(?: tower)?|tower of insolence|antharas(?:'s|')? lair|lair of antharas)\b/i;
@@ -347,25 +348,27 @@ function ensureCatalog(Planner, spots, m, requireMatchupHandles) {
 
 function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
     const id = Number(itemId);
-    if (!Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF) return false;
+    if (!Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF) return null;
     const prev = state.registeredItems.get(id);
-    if (prev && prev.entriesRef === entries && prev.entriesLen === entries.length) return true;
-    if (entries.length > 16384) return false;
+    if (prev && prev.entriesRef === entries && prev.entriesLen === entries.length) return prev;
+    if (entries.length > 16384) return null;
 
     const n = entries.length;
     const recU32 = new Uint32Array(n * 4);
     const recF64 = new Float64Array(n * 8);
+    let hasRaidSpoil = false;
 
     for (let i = 0; i < n; i++) {
         const entry = entries[i];
         const spot = entry?.spot;
         const spotIdx = spot ? state.spotIndexBySpot.get(spot) : undefined;
-        if (spotIdx === undefined) return false;
+        if (spotIdx === undefined) return null;
         const npcId = Number(entry.reward?.selfId);
-        if (!Number.isInteger(npcId) || npcId < 0 || npcId > 0xFFFFFFFF) return false;
-        if (!registerRewardIfNeeded(state, npcId, entry.reward)) return false;
+        if (!Number.isInteger(npcId) || npcId < 0 || npcId > 0xFFFFFFFF) return null;
+        if (!registerRewardIfNeeded(state, npcId, entry.reward)) return null;
 
         const raidBoss = spot.raidBoss === true;
+        if (entry.kind === 'spoil' && raidBoss) hasRaidSpoil = true;
         const kindCode = entry.kind === 'spoil' ? 1 : entry.kind === 'raid' ? 2 : 0;
         const huntable = Planner.isBotEligibleSourceNpcId(npcId);
         const est = spot.raidEstimate || null;
@@ -394,8 +397,9 @@ function ensureItemSourcesRegistered(Planner, state, itemId, entries) {
     }
 
     state.cat.setItemSources(id, n, recU32, recF64);
-    state.registeredItems.set(id, { entriesRef: entries, entriesLen: n });
-    return true;
+    const meta = { entriesRef: entries, entriesLen: n, hasRaidSpoil };
+    state.registeredItems.set(id, meta);
+    return meta;
 }
 
 function computeGroundBotSummary(state, grouped, m) {
@@ -510,32 +514,71 @@ function materializeFromEntry(entry, chance, expectedYield, m) {
     };
 }
 
-function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {}) {
-    if (options.sourceCache || !Array.isArray(spots) || !spots.length) return undefined;
-    const m = mods();
-    const item = m.ItemTemplateIndex.find(m.DataCache.items, Number(itemId));
-    if (m.PersonalGearProgression.marketOnly(state, item)) return null;
-    if (m.PersonalGearProgression.isCGradeHelmet(item)) return null;
+function createPlanMemo(options, state) {
+    if (!options || typeof options !== 'object') return null;
+    const spots = options.spots;
+    if (!Array.isArray(spots) || !spots.length) return null;
+    const excl = options.excludedSpotIds || null;
+    const exclLen = excl instanceof Set ? excl.size : Array.isArray(excl) ? excl.length : 0;
+    return {
+        state,
+        spots,
+        level: Number(state?.level || 0),
+        sourceAllowed: options.sourceAllowed || null,
+        spoilProviders: options.spoilProviders || null,
+        excludedSpotIds: excl,
+        excludedLen: exclLen,
+        spoilCapableOpt: options.spoilCapable === true,
+        allowRaidOpt: options.allowRaidSources === true,
+        maxSourceLevel: options.maxSourceLevel,
+        clanCrafting: !!options.clanCrafting,
+        mode: options.mode,
+        raidRosterSize: options.raidRosterSize,
+        raidEstimate: options.raidEstimate || null,
+        catState: null,
+        prepared: null,
+        ratesDrop: NaN,
+        ratesSpoil: NaN,
+        ratesAdena: NaN,
+        ratesEpic: NaN,
+        directByItemId: new Map()
+    };
+}
 
-    // If a custom `sourceAllowed` function was supplied (not the exact
-    // `ClanEquipmentPlanner` `spoilSourceAllowed` wrapper), fall back to JS.
-    const isTaggedSpoilAllowed = typeof options.sourceAllowed === 'function'
-        && Array.isArray(options.spoilProviders)
-        && options.sourceAllowed.__spoilProviders === options.spoilProviders;
-    if (typeof options.sourceAllowed === 'function' && !isTaggedSpoilAllowed) return undefined;
-    const allowRaid = options.allowRaidSources === true;
-    // When raid sources are allowed with spoilProviders, delegate to JS so
-    // `ClanEquipmentPartyPolicy.raidLevelAllowed` / `GrandBossRules.maxLevel` stays authoritative.
-    if (isTaggedSpoilAllowed && allowRaid) return undefined;
+function attachPlanMemo(targetOptions, state, existingMemo = null) {
+    if (!targetOptions || typeof targetOptions !== 'object' || !Object.isExtensible(targetOptions)) return null;
+    const spots = targetOptions.spots;
+    if (!Array.isArray(spots) || !spots.length) return null;
+    const level = Number(state?.level || 0);
+    const excl = targetOptions.excludedSpotIds || null;
+    const exclLen = excl instanceof Set ? excl.size : Array.isArray(excl) ? excl.length : 0;
+    const memo = (existingMemo
+        && existingMemo.state === state
+        && existingMemo.spots === spots
+        && existingMemo.level === level
+        && existingMemo.sourceAllowed === (targetOptions.sourceAllowed || null)
+        && existingMemo.spoilProviders === (targetOptions.spoilProviders || null)
+        && existingMemo.excludedSpotIds === excl
+        && existingMemo.excludedLen === exclLen
+        && existingMemo.spoilCapableOpt === (targetOptions.spoilCapable === true)
+        && existingMemo.allowRaidOpt === (targetOptions.allowRaidSources === true)
+        && existingMemo.maxSourceLevel === targetOptions.maxSourceLevel
+        && existingMemo.clanCrafting === !!targetOptions.clanCrafting
+        && existingMemo.mode === targetOptions.mode
+        && existingMemo.raidRosterSize === targetOptions.raidRosterSize
+        && existingMemo.raidEstimate === (targetOptions.raidEstimate || null))
+        ? existingMemo
+        : createPlanMemo(targetOptions, state);
+    if (!memo) return null;
+    Object.defineProperty(targetOptions, PLAN_MEMO, {
+        enumerable: false,
+        configurable: true,
+        value: memo
+    });
+    return memo;
+}
 
-    const ctx = ensureCatalog(Planner, spots, m, false);
-    if (!ctx) return undefined;
-    const { state: catState, sourceIndex } = ctx;
-    const entries = sourceIndex.get(Number(itemId)) || [];
-    if (!entries.length) return null;
-    if (!ensureItemSourcesRegistered(Planner, catState, itemId, entries)) return undefined;
-
-    const spoilCapable = options.spoilCapable === true || Planner.roleFor(state) === 'spoiler';
+function buildDirectQueryContext(Planner, catState, state, options, m, spoilCapable, allowRaid, isTaggedSpoilAllowed, persistentExcl) {
     const readiness = Planner.combatReadiness(state);
     const { hardParty, soloBound } = readinessSoloParams(readiness);
     const economicLower = Boolean(state.economicLower || m.EquipmentIncomeRoute.economicHunt(state));
@@ -554,7 +597,7 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
     const maxGap = Number(m.ClanConfig.operationMaxTargetLevelGap || 6);
     if (spoilFilterActive) {
         const providers = options.spoilProviders;
-        if (providers.length > 256) return undefined;
+        if (providers.length > 256) return null;
         spoilLevels = new Float64Array(providers.length);
         const deniedList = [];
         for (let p = 0; p < providers.length; p++) {
@@ -571,7 +614,7 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
                         } else {
                             deniedList.push(p, sEntry);
                         }
-                        if (deniedList.length > 32768) return undefined;
+                        if (deniedList.length > 32768) return null;
                     }
                 }
             }
@@ -579,21 +622,138 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
         if (deniedList.length) spoilDenied = Uint32Array.from(deniedList);
     }
 
+    const optEst = options.raidEstimate || null;
+    const flags = (spoilCapable ? 1 : 0)
+        | (allowRaid ? 2 : 0)
+        | (hardParty ? 4 : 0)
+        | (economicLower ? 8 : 0)
+        | (hasMaxSource ? 16 : 0)
+        | (clanCrafting ? 32 : 0)
+        | (habitEnabled ? 64 : 0)
+        | (optEst ? 128 : 0)
+        | (spoilFilterActive ? 256 : 0);
+
+    return {
+        soloBound,
+        hasMaxSource,
+        maxSourceLevel: hasMaxSource ? Number(options.maxSourceLevel) : 0,
+        raidRosterSize: Number(options.raidRosterSize || 0),
+        optEst,
+        flags,
+        maxGap,
+        charIdStr: state.characterId === undefined || state.characterId === null ? '' : String(state.characterId),
+        exclBits: persistentExcl ? packExcludedSpotBits(catState, excluded, true) : null,
+        excluded,
+        spoilLevels,
+        spoilDenied
+    };
+}
+
+function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {}) {
+    if (!Array.isArray(spots) || !spots.length) return undefined;
+    const m = mods();
+    const numItemId = Number(itemId);
+    const item = m.ItemTemplateIndex.findLast(m.DataCache.items, numItemId, bestDirectSourceForItem);
+    if (m.PersonalGearProgression.marketOnly(state, item)) return null;
+    if (m.PersonalGearProgression.isCGradeHelmet(item)) return null;
+
+    // If a custom `sourceAllowed` function was supplied (not the exact
+    // `ClanEquipmentPlanner` `spoilSourceAllowed` wrapper), fall back to JS.
+    const isTaggedSpoilAllowed = typeof options.sourceAllowed === 'function'
+        && Array.isArray(options.spoilProviders)
+        && options.sourceAllowed.__spoilProviders === options.spoilProviders;
+    if (typeof options.sourceAllowed === 'function' && !isTaggedSpoilAllowed) return undefined;
+
+    const spoilCapable = options.spoilCapable === true || Planner.roleFor(state) === 'spoiler';
+    const allowRaid = options.allowRaidSources === true;
+    const stateLevel = Number(state.level || 0);
+    if (options.sourceCache) {
+        const cacheKey = `${numItemId}:${stateLevel}:${spoilCapable ? 1 : 0}:${allowRaid ? 1 : 0}`;
+        if (options.sourceCache.has(cacheKey)) return undefined;
+    }
+
+    const ctx = ensureCatalog(Planner, spots, m, false);
+    if (!ctx) return undefined;
+    const { state: catState, sourceIndex } = ctx;
+    const entries = sourceIndex.get(numItemId) || [];
+    if (!entries.length) return null;
+    const itemMeta = ensureItemSourcesRegistered(Planner, catState, numItemId, entries);
+    if (!itemMeta) return undefined;
+    // Only delegate to JS when this item actually has a spoilable raid boss, so
+    // `ClanEquipmentPartyPolicy.raidLevelAllowed` / `GrandBossRules.maxLevel` stays authoritative.
+    if (isTaggedSpoilAllowed && allowRaid && itemMeta.hasRaidSpoil) return undefined;
+
     const rates = m.ProgressionRates.profile();
+    const rawMemo = options[PLAN_MEMO];
+    const excl = options.excludedSpotIds || null;
+    const exclLen = excl instanceof Set ? excl.size : Array.isArray(excl) ? excl.length : 0;
+    const useMemo = Boolean(rawMemo
+        && options.countHabit !== true
+        && rawMemo.state === state
+        && rawMemo.spots === spots
+        && rawMemo.level === stateLevel
+        && rawMemo.sourceAllowed === (options.sourceAllowed || null)
+        && rawMemo.spoilProviders === (options.spoilProviders || null)
+        && rawMemo.excludedSpotIds === excl
+        && rawMemo.excludedLen === exclLen
+        && rawMemo.spoilCapableOpt === (options.spoilCapable === true)
+        && rawMemo.allowRaidOpt === allowRaid
+        && rawMemo.maxSourceLevel === options.maxSourceLevel
+        && rawMemo.clanCrafting === !!options.clanCrafting
+        && rawMemo.mode === options.mode
+        && rawMemo.raidRosterSize === options.raidRosterSize
+        && rawMemo.raidEstimate === (options.raidEstimate || null));
+
+    if (useMemo) {
+        if (rawMemo.catState === catState
+            && rawMemo.ratesDrop === rates.drop
+            && rawMemo.ratesSpoil === rates.spoil
+            && rawMemo.ratesAdena === rates.adena
+            && rawMemo.ratesEpic === rates.epicDrop) {
+            if (rawMemo.directByItemId.has(numItemId)) {
+                return rawMemo.directByItemId.get(numItemId);
+            }
+        } else {
+            rawMemo.catState = catState;
+            rawMemo.prepared = null;
+            rawMemo.ratesDrop = rates.drop;
+            rawMemo.ratesSpoil = rates.spoil;
+            rawMemo.ratesAdena = rates.adena;
+            rawMemo.ratesEpic = rates.epicDrop;
+            rawMemo.directByItemId.clear();
+        }
+    }
+
+    let qCtx;
+    if (useMemo) {
+        if (!rawMemo.prepared) {
+            rawMemo.prepared = buildDirectQueryContext(
+                Planner, catState, state, options, m, spoilCapable, allowRaid, isTaggedSpoilAllowed, true
+            );
+            if (!rawMemo.prepared) return undefined;
+        }
+        qCtx = rawMemo.prepared;
+    } else {
+        qCtx = buildDirectQueryContext(
+            Planner, catState, state, options, m, spoilCapable, allowRaid, isTaggedSpoilAllowed, false
+        );
+        if (!qCtx) return undefined;
+    }
+
     const useLocal = evalBusy;
     if (!useLocal) evalBusy = true;
     try {
-        const exclBits = packExcludedSpotBits(catState, excluded, useLocal);
+        const exclBits = qCtx.exclBits || packExcludedSpotBits(catState, qCtx.excluded, useLocal);
         const pF = useLocal ? new Float64Array(12) : bestParamsF64;
         const pI = useLocal ? new Int32Array(3) : bestParamsI32;
         const oI = useLocal ? new Int32Array(2) : bestOutI32;
         const oF = useLocal ? new Float64Array(3) : bestOutF64;
 
-        const optEst = options.raidEstimate || null;
-        pF[0] = Number(state.level || 0);
-        pF[1] = soloBound;
-        pF[2] = hasMaxSource ? Number(options.maxSourceLevel) : 0;
-        pF[3] = Number(options.raidRosterSize || 0);
+        const optEst = qCtx.optEst;
+        pF[0] = stateLevel;
+        pF[1] = qCtx.soloBound;
+        pF[2] = qCtx.maxSourceLevel;
+        pF[3] = qCtx.raidRosterSize;
         pF[4] = optEst ? Number(optEst.successChance) : 0;
         pF[5] = optEst ? Number(optEst.preparationSeconds) : 0;
         pF[6] = optEst ? Number(optEst.fightSeconds) : 0;
@@ -603,37 +763,31 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
         pF[10] = rates.adena;
         pF[11] = rates.epicDrop;
 
-        pI[0] = (spoilCapable ? 1 : 0)
-            | (allowRaid ? 2 : 0)
-            | (hardParty ? 4 : 0)
-            | (economicLower ? 8 : 0)
-            | (hasMaxSource ? 16 : 0)
-            | (clanCrafting ? 32 : 0)
-            | (habitEnabled ? 64 : 0)
-            | (optEst ? 128 : 0)
-            | (spoilFilterActive ? 256 : 0);
-        pI[1] = maxGap;
+        pI[0] = qCtx.flags;
+        pI[1] = qCtx.maxGap;
         pI[2] = 0;
 
-        const charIdStr = state.characterId === undefined || state.characterId === null
-            ? '' : String(state.characterId);
-
         const found = catState.cat.bestSourceForItem(
-            Number(itemId),
-            charIdStr,
+            numItemId,
+            qCtx.charIdStr,
             pF,
             pI,
             exclBits,
-            spoilLevels,
-            spoilDenied,
+            qCtx.spoilLevels,
+            qCtx.spoilDenied,
             oI,
             oF
         );
-        if (!found) return null;
+        if (!found) {
+            if (useMemo) rawMemo.directByItemId.set(numItemId, null);
+            return null;
+        }
         if (options.countHabit === true && oI[1] === 1) {
             invoke('GameServer/Bot/Situations').note('spot:habit:other');
         }
-        return materializeFromEntry(entries[oI[0]], oF[0], oF[1], m);
+        const materialized = materializeFromEntry(entries[oI[0]], oF[0], oF[1], m);
+        if (useMemo) rawMemo.directByItemId.set(numItemId, materialized);
+        return materialized;
     } finally {
         if (!useLocal) evalBusy = false;
     }
@@ -665,7 +819,11 @@ function attachRouteMeta(reader, state, resolved) {
             excluded,
             getProfiles,
             getGroundBot: () => (groundBot ||= computeGroundBotSummary(state, grouped, m)),
-            getLocalCells: () => (localCells ||= new Uint8Array((spots.length + 3) >> 2))
+            getLocalCells: () => (localCells ||= new Uint8Array((spots.length + 3) >> 2)),
+            exclBitsCat: null,
+            exclBitsCached: EMPTY_U8,
+            nativeProfilesEpoch: -1,
+            nativeProfilesCached: null
         }
     });
     return reader;
@@ -685,8 +843,15 @@ function* bestWishSourceFact(Planner, state, itemId, units, options, routeAllowe
     if (!ctx) return undefined;
     const { state: catState, sourceIndex, matchupBridge } = ctx;
 
-    const nativeProfiles = matchupBridge.compileProfiles(profiles);
-    if (!nativeProfiles) return undefined;
+    let nativeProfiles;
+    if (routeMeta.nativeProfilesEpoch === matchupBridge.epoch && routeMeta.nativeProfilesCached) {
+        nativeProfiles = routeMeta.nativeProfilesCached;
+    } else {
+        nativeProfiles = matchupBridge.compileProfiles(profiles);
+        if (!nativeProfiles) return undefined;
+        routeMeta.nativeProfilesEpoch = matchupBridge.epoch;
+        routeMeta.nativeProfilesCached = nativeProfiles;
+    }
 
     const entries = sourceIndex.get(Number(itemId)) || [];
     if (!entries.length) return [];
@@ -726,10 +891,15 @@ function* bestWishSourceFact(Planner, state, itemId, units, options, routeAllowe
     let outOrds;
     let outYlds;
 
+    if (routeMeta.exclBitsCat !== catState) {
+        routeMeta.exclBitsCached = packExcludedSpotBits(catState, routeMeta.excluded, true);
+        routeMeta.exclBitsCat = catState;
+    }
+
     const useLocal = evalBusy;
     if (!useLocal) evalBusy = true;
     try {
-        const exclBits = packExcludedSpotBits(catState, routeMeta.excluded, useLocal);
+        const exclBits = routeMeta.exclBitsCached;
         const pF = useLocal ? new Float64Array(7) : wishParamsF64;
         const pI = useLocal ? new Int32Array(4) : wishParamsI32;
         const arm = useLocal ? new Uint8Array(6) : wishArmorU8;
@@ -882,6 +1052,8 @@ function* bestWishSourceFact(Planner, state, itemId, units, options, routeAllowe
 
 module.exports = {
     loadNativeAddon,
+    createPlanMemo,
+    attachPlanMemo,
     attachRouteMeta,
     bestWishSourceFact,
     resetCatalogState,
