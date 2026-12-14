@@ -13,6 +13,7 @@ path = "src/lib.rs"
 napi = { version = "2", default-features = false, features = ["napi8"] }
 napi-derive = "2"
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
+l2-clan-core = { path = "../l2-clan-core" }
 l2-wish-core = { path = "../l2-wish-core" }
 l2-wish-verified = { path = "../l2-wish-verified" }
 l2-matchup-core = { path = "../l2-matchup-core" }

@@ -52,6 +52,7 @@ pub use world_data::{
 };
 pub mod cold_world;
 pub mod cold_fight;
+pub mod clan;
 pub mod persist_wal;
 pub mod c4_protocol;
 pub mod c4_protocol_ext;

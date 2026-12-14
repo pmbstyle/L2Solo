@@ -1,0 +1,7 @@
+[package]
+name = "l2-clan-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe Rust domain logic for L2Solo clan rules, social reputation, wars, simulation, goals, equipment, raid failure, and contributions"
+
+[dependencies]

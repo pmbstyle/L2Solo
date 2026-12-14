@@ -466,6 +466,133 @@ async function run() {
         assert.strictEqual(helps.length, 1);
         assert.strictEqual(helps[0].clan.responsibility, 'cooperation');
     } finally { Memory.events.enqueue = oldEnqueue; }
+    const { Worker } = require('node:worker_threads');
+    const workerRes = await new Promise((resolve, reject) => {
+        const w = new Worker(`
+            const assert = require('node:assert/strict');
+            const path = require('node:path');
+            const { parentPort, workerData } = require('node:worker_threads');
+            const root = workerData.root;
+            const NativeAddon = require(path.join(root, 'src', 'NativeAddon'));
+            const addon = NativeAddon.requireAddon(['clanSocialApply', 'clanWarGrievance', 'clanSimSuitability', 'clanGoalBuildShape', 'clanEquipSelectTargetMember', 'clanRaidFailureDecision', 'clanContribMemberRate']);
+            const ClanRules = require(path.join(root, 'src', 'GameServer', 'Clan', 'ClanRules'));
+            const ClanSocial = require(path.join(root, 'src', 'GameServer', 'Clan', 'ClanSocialPolicy'));
+            const ClanWar = require(path.join(root, 'src', 'GameServer', 'Clan', 'ClanWarPolicy'));
+            const ClanRaidFailure = require(path.join(root, 'src', 'GameServer', 'Clan', 'ClanRaidFailurePolicy'));
+
+            // Rules positive & negative controls (strict numeric memberLimit + BOM trim).
+            assert.equal(ClanRules.memberLimit(0), 10);
+            assert.equal(ClanRules.memberLimit(1), 15);
+            assert.equal(ClanRules.memberLimit('1'), 40);
+            assert.equal(ClanRules.memberLimit(3), 30);
+            assert.equal(ClanRules.memberLimit(Number.NaN), 40);
+            assert.deepEqual(ClanRules.validateClanName('  Alpha01  '), { ok: true, name: 'Alpha01' });
+            assert.deepEqual(ClanRules.validateClanName('\\uFEFFAlpha01\\uFEFF'), { ok: true, name: 'Alpha01' });
+            assert.deepEqual(ClanRules.validateClanName('x'), { ok: false, code: 'name_too_short' });
+            assert.deepEqual(ClanRules.validateClanName('Bad_Name'), { ok: false, code: 'name_invalid' });
+
+            // Social evidence validation + mutable vs immutable apply + extra property preservation.
+            assert.throws(() => ClanSocial.evidence({ episode: '', sourceClanId: 1, targetClanId: 2, responsibility: 'aggression' }), /clan social: invalid evidence/);
+            assert.throws(() => ClanSocial.evidence({ episode: 'ep:1', sourceClanId: '1', targetClanId: 2, responsibility: 'aggression' }), /clan social: invalid evidence/);
+            const ev = ClanSocial.evidence({ episode: 'ep:1', sourceClanId: 10, targetClanId: 20, responsibility: 'aggression', significant: true });
+            assert.deepEqual(ev, { episode: 'ep:1', sourceClanId: 10, targetClanId: 20, responsibility: 'aggression', significant: true });
+            const snap = { ...ClanSocial.empty(10), customMeta: 'keep' };
+            const now = 1_750_000_000_000;
+            const immut = ClanSocial.apply(snap, { key: 'k1', kind: 'character', type: 'attacked', sourceId: 1, targetId: 2, at: now, clan: ev }, now);
+            assert.notEqual(immut, snap);
+            assert.equal(immut.customMeta, 'keep');
+            assert.equal(snap.revision, 0);
+            assert.equal(immut.revision, 1);
+            const mutSnap = ClanSocial.empty(10);
+            assert.equal(ClanSocial.apply(mutSnap, { key: 'k1', kind: 'character', type: 'attacked', sourceId: 1, targetId: 2, at: now, clan: ev }, now, { mutable: true }), mutSnap);
+            assert.equal(mutSnap.revision, 1);
+            assert.equal(ClanSocial.apply(mutSnap, { key: 'k1', kind: 'character', type: 'attacked', sourceId: 1, targetId: 2, at: now, clan: ev }, now), mutSnap);
+
+            // Ex-member discipline check: null currentTargetClanId must not apply discipline.
+            const internalEv = { key: 'int1', kind: 'character', type: 'attacked', sourceId: 1, targetId: 2, at: now,
+                clan: ClanSocial.evidence({ episode: 'ep:int1', sourceClanId: 10, targetClanId: 10, responsibility: 'aggression', significant: true }) };
+            assert.equal(ClanSocial.apply(ClanSocial.empty(10), internalEv, now, { currentTargetClanId: null }).relations[0].discipline, undefined);
+            assert.equal(ClanSocial.apply(ClanSocial.empty(10), internalEv, now, { currentTargetClanId: 10 }).relations[0].discipline.stage, 'concern');
+
+            // NaN values in recent/relations sorting must never abort Rust sort_by.
+            const nanSnap = ClanSocial.empty(10);
+            nanSnap.recent = [{ key: 'old:10', at: Number.NaN }, { key: 'old2:10', at: now - 1000 }];
+            for (let i = 0; i < 130; i++) {
+                nanSnap.relations.push({ kind: 'character', targetId: i + 100, at: i === 5 ? Number.NaN : now - i * 1000,
+                    trust: 0, hostility: 5, fear: 0, familiarity: 1, halfLife: 7 * ClanSocial.DAY });
+            }
+            const afterNanApply = ClanSocial.apply(nanSnap, { key: 'k-nan', kind: 'character', type: 'attacked', sourceId: 1, targetId: 2, at: now, clan: ev }, now);
+            assert.equal(afterNanApply.revision, 1);
+            assert.equal(afterNanApply.relations.length, 128);
+
+            // Signed-zero SameValueZero parity: -0 and +0 count as 1 subject, not 2.
+            let zSnap = ClanSocial.empty(10);
+            zSnap = ClanSocial.apply(zSnap, { key: 'z1', kind: 'character', type: 'attacked', sourceId: 1, targetId: 0, at: now,
+                clan: ClanSocial.evidence({ episode: 'ep:z1', sourceClanId: 10, targetClanId: 20, responsibility: 'aggression', significant: true }) }, now);
+            zSnap = ClanSocial.apply(zSnap, { key: 'z2', kind: 'character', type: 'attacked', sourceId: 1, targetId: -0, at: now + 10,
+                clan: ClanSocial.evidence({ episode: 'ep:z2', sourceClanId: 10, targetClanId: 20, responsibility: 'aggression', significant: true }) }, now + 10);
+            assert.equal(zSnap.relations.some((r) => r.kind === 'clan'), false);
+
+            // Hot-path relation/stance ignore non-array evidence & bad discipline; assess sanitizes NaN; castleAssault keeps partial snapshot + extra fields.
+            const messyRow = { at: now, halfLife: 7 * ClanSocial.DAY, trust: 15, hostility: 0, fear: 0, familiarity: 1, evidence: 'not-an-array', discipline: 'bad' };
+            assert.equal(ClanSocial.relation(messyRow, now).trust, 15);
+            assert.equal(ClanSocial.stance(messyRow, now), 'friendly');
+            const assessed = ClanSocial.assess(null, { id: 1, clanId: 0 }, { affinity: 0, trust: 0, hostility: 0, fear: 0 }, now, { trust: Number.NaN, hostility: 10, fear: 0 });
+            assert.equal(assessed.effective.trust, 0);
+            assert.equal(assessed.effective.hostility, 5);
+            const partialAssault = ClanSocial.castleAssault({ clanId: 20, revision: 0, tag: 'siege', relations: [{ kind: 'clan', targetId: 10, at: now, trust: 0, hostility: 0, fear: 0, familiarity: 0, halfLife: 7 * ClanSocial.DAY, note: 'keep' }] },
+                { attacker: 10, owner: 20, castleId: 1, startsAt: now, at: now });
+            assert.equal(partialAssault.revision, 1);
+            assert.equal(partialAssault.tag, 'siege');
+            assert.equal(partialAssault.relations[0].note, 'keep');
+
+            // War policy minimal evidence, NaN roster, !war.mutual short-circuit, null withdrawnAt, and array mismatch errors.
+            const griev = ClanWar.grievance({ at: now, halfLife: 7 * ClanSocial.DAY, trust: 0, hostility: 40, fear: 0, familiarity: 1,
+                evidence: [{ category: 'harm', episode: 'e1', weight: 6, at: now }] }, { caution: '0.2', assertiveness: '0.8' }, now,
+                { hostilityThreshold: '25', minHarmEpisodes: '1' });
+            assert.equal(griev.ready, true);
+            assert.equal(griev.episodes, 1);
+            const sparseGriev = ClanWar.grievance({ evidence: [{ category: 'harm', episode: 'e1', weight: 6, at: now }] }, {}, now,
+                { hostilityThreshold: 25, minHarmEpisodes: 1 });
+            assert.equal(sparseGriev.hostility, 0);
+            assert.equal(sparseGriev.trust, 0);
+            assert.equal(sparseGriev.ready, false);
+            assert.equal(ClanWar.threshold({ caution: Infinity, assertiveness: 0.5 }, 25), 27.5);
+            assert.equal(ClanWar.operationOutcome({ clanId: 1 }, null, { mutual: false }, now), 'war_ended');
+            assert.equal(ClanWar.canDeclare({ ceasefires: { 20: { until: now + 5000, withdrawnAt: null } } }, 20, now, { declaredAt: 2000 }), true);
+            const nanRoster = ClanWar.roster([
+                { id: 1, role: 'healer' },
+                { id: 2, role: 'healer', level: 40 },
+                { id: 3, role: 'dps', level: 41 },
+                { id: 4, role: 'dps', level: 42 }
+            ], (c) => c.role, 3, 9);
+            assert.deepEqual(nanRoster.map((c) => c.id), [2, 4, 3]);
+            assert.throws(() => addon.clanWarOperationOutcome(true, 1, [true, true], new Float64Array([1]), new Float64Array([100, 100]), now, now), /length mismatch/);
+            assert.throws(() => addon.clanWarSelectRoster(new Uint8Array([0, 3]), new Float64Array([40]), 2, 9), /length mismatch/);
+            assert.throws(() => addon.clanSimSocialAffinity(undefined, new Float64Array([1, 2])), /divisible by 3/);
+            assert.throws(() => addon.clanSimFounderThresholds(['a'], new Float64Array([0.5, 0.6]), new Float64Array([0.5]), 0.1), /length mismatch/);
+            assert.throws(() => addon.clanRaidFailureLatestIndices(new Float64Array([1]), new Float64Array([1, 2])), /length mismatch/);
+            assert.throws(() => addon.clanRaidFailureBlockedSpots(new Float64Array([1]), new Float64Array([1]), []), /length mismatch/);
+
+            // Raid failure positive & negative controls (explicit null remainingHpRatio coerces to 0).
+            assert.equal(ClanRaidFailure.remainingHpRatio({ remainingHpRatio: null, hp: 800, maxHp: 1000 }), 0);
+            assert.equal(ClanRaidFailure.remainingHpRatio({ hp: 800, maxHp: 1000 }), 0.8);
+            const rf1 = ClanRaidFailure.decision(null, { bossTemplateId: 10050, hp: 200, maxHp: 1000 });
+            assert.equal(rf1.retryAllowed, true);
+            const rf2 = ClanRaidFailure.decision(rf1, { bossTemplateId: 10050, hp: 200, maxHp: 1000 });
+            assert.equal(rf2.retryAllowed, false);
+            assert.deepEqual([...ClanRaidFailure.blockedSpotIds({ raidFailure: rf2 })], ['raid:10050']);
+
+            // Worker purity check: zero forbidden server modules loaded.
+            const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|Global\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
+            assert.deepEqual(forbidden, [], 'worker-safe clan policies must load zero forbidden modules');
+            parentPort.postMessage({ ok: true });
+        `, { eval: true, workerData: { root: path.resolve(__dirname, '..') } });
+        w.on('message', resolve);
+        w.on('error', reject);
+        w.on('exit', (code) => { if (code !== 0) reject(new Error(`ClanCore worker exited ${code}`)); });
+    });
+    assert.strictEqual(workerRes.ok, true);
     console.log('Clan social: attribution, bounded episodes, independence, decay, cooperation, hot/cold parity, SQLite atomicity, staged discipline, expulsion and rejoin protection passed');
 }
 run().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => {

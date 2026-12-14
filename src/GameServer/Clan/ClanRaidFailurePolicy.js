@@ -1,81 +1,48 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanRaidFailureHpRatio', 'clanRaidFailureDecision', 'clanRaidFailureLatestIndices', 'clanRaidFailureBlockedSpots'
+]);
 const MAX_REMAINING_HP_RATIO = 0.30;
 const MAX_CONSECUTIVE_FAILURES = 2;
 
-function number(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
+const num = (v, fallback = 0) => { const p = Number(v); return Number.isFinite(p) ? p : fallback; };
+const bossTemplateId = (v = {}) => num(v.bossTemplateId || v.raidBossTemplateId || v.npcId);
+const encHp = (e = {}) => {
+    const exp = e.remainingHpRatio === undefined ? undefined : Number(e.remainingHpRatio);
+    const hp = Math.max(0, num(e.hp));
+    return [exp, hp, num(e.maxHp || e.encounter?.mob?.maxHp, hp || 1)];
+};
 
-function bossTemplateId(value = {}) {
-    return number(value.bossTemplateId || value.raidBossTemplateId || value.npcId);
-}
+const remainingHpRatio = (encounter = {}) => loadNative().clanRaidFailureHpRatio(...encHp(encounter));
+const decision = (previous = null, encounter = {}) => loadNative().clanRaidFailureDecision(
+    bossTemplateId(previous || {}), num(previous?.consecutiveFailures), bossTemplateId(encounter), ...encHp(encounter)
+);
 
-function remainingHpRatio(encounter = {}) {
-    const explicit = Number(encounter.remainingHpRatio);
-    if (Number.isFinite(explicit)) return Math.max(0, Math.min(1, explicit));
-    const hp = Math.max(0, number(encounter.hp));
-    const maxHp = Math.max(1, number(encounter.maxHp || encounter.encounter?.mob?.maxHp, hp || 1));
-    return Math.max(0, Math.min(1, hp / maxHp));
-}
-
-function decision(previous = null, encounter = {}) {
-    const bossId = bossTemplateId(encounter);
-    const sameBoss = bossId > 0 && bossId === bossTemplateId(previous || {});
-    const consecutiveFailures = sameBoss
-        ? number(previous?.consecutiveFailures) + 1
-        : 1;
-    const hpRatio = remainingHpRatio(encounter);
-    const retryAllowed = hpRatio <= MAX_REMAINING_HP_RATIO
-        && consecutiveFailures < MAX_CONSECUTIVE_FAILURES;
-    return {
-        bossTemplateId: bossId,
-        consecutiveFailures,
-        remainingHpRatio: hpRatio,
-        retryAllowed,
-        reasonCode: hpRatio > MAX_REMAINING_HP_RATIO
-            ? 'raid_failure_high_hp'
-            : consecutiveFailures >= MAX_CONSECUTIVE_FAILURES
-                ? 'raid_failure_limit'
-                : 'raid_failure_retry'
-    };
+function collect(state, goals) {
+    const rows = [];
+    for (const goal of [state?.goal, state?.productionGoal, ...goals]) if (goal?.raidFailure) rows.push(goal.raidFailure);
+    for (const failure of Object.values(state?.raidFailures || {})) if (failure) rows.push(failure);
+    return rows;
 }
 
 function memory(state = {}, ...goals) {
-    const failures = {};
-    const remember = failure => {
-        const id = bossTemplateId(failure || {});
-        if (!(id > 0)) return;
-        if (!failures[id] || number(failure.failedAt) >= number(failures[id].failedAt)) {
-            failures[id] = { ...failure };
-        }
-    };
-    [state?.goal, state?.productionGoal, ...goals].forEach(goal => remember(goal?.raidFailure));
-    // Clan memory is authoritative when a stale goal still carries the same attempt.
-    Object.values(state?.raidFailures || {}).forEach(remember);
-    return failures;
+    const rows = collect(state, goals);
+    const out = {};
+    for (const { bossId, index } of loadNative().clanRaidFailureLatestIndices(
+        Float64Array.from(rows, (f) => bossTemplateId(f)), Float64Array.from(rows, (f) => num(f.failedAt))
+    )) out[bossId] = { ...rows[index] };
+    return out;
 }
 
 function blockedSpotIds(goal = {}, state = {}) {
-    return new Set(Object.values(memory(state, goal))
-        .filter(failure => failure.retryAllowed === false)
-        .map(failure => `raid:${bossTemplateId(failure)}`));
+    const rows = collect(state, [goal]);
+    return new Set(loadNative().clanRaidFailureBlockedSpots(
+        Float64Array.from(rows, (f) => bossTemplateId(f)),
+        Float64Array.from(rows, (f) => num(f.failedAt)),
+        rows.map((f) => f.retryAllowed !== false)
+    ));
 }
 
-function carriedFailure(previousGoal = null, _plan = null, sameTarget = false) {
-    const failure = previousGoal?.raidFailure;
-    // Keep the result with the equipment debt even when its next route changes.
-    // Otherwise a high-HP failure is forgotten as soon as the planner chooses
-    // an ordinary farm spot and the same boss can be selected again next tick.
-    return sameTarget && failure ? { ...failure } : null;
-}
+const carriedFailure = (previousGoal = null, ...rest) =>
+    rest[1] && previousGoal?.raidFailure ? { ...previousGoal.raidFailure } : null;
 
-module.exports = {
-    MAX_REMAINING_HP_RATIO,
-    MAX_CONSECUTIVE_FAILURES,
-    bossTemplateId,
-    remainingHpRatio,
-    decision,
-    memory,
-    blockedSpotIds,
-    carriedFailure
-};
+module.exports = { MAX_REMAINING_HP_RATIO, MAX_CONSECUTIVE_FAILURES, bossTemplateId, remainingHpRatio, decision, memory, blockedSpotIds, carriedFailure };
