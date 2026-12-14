@@ -53,6 +53,7 @@ pub use world_data::{
 pub mod bot_ai;
 pub mod bot_economy;
 pub mod bot_policy;
+pub mod bot_population;
 pub mod cold_world;
 pub mod cold_fight;
 pub mod bot_travel;

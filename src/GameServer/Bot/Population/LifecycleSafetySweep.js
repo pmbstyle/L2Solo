@@ -3,10 +3,9 @@ const { performance } = require('perf_hooks');
 const { randomUUID } = require('crypto');
 const Protocol = require('./ColdSimulationProtocol');
 const { PAGE_BYTES } = require('./ColdMessagePages');
+const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopAoSafetySweep'])();
 const INTERVAL_MS = 30 * 60000;
 
-// One fixed native PK page and one request in flight. The existing Registry
-// pulse services continuations and the transport's watchdog; no clock lives here.
 class LifecycleSafetySweep {
     constructor(options = {}) {
         for (const key of ['readPage', 'readCurrent', 'cachedState', 'active', 'admit', 'complete', 'onError', 'now']) {
@@ -18,46 +17,45 @@ class LifecycleSafetySweep {
         Object.assign(this, options);
         this.retryMs = Math.max(50, Number(options.retryMs) || 1000);
         this.budgetMs = Math.max(1, Number(options.budgetMs) || 12);
-        this.running = false;
-        this.generation = 0;
+        this._native = new addon.BotPopAoSafetySweep(this.retryMs, this.budgetMs, PAGE_BYTES, randomUUID());
         this.inFlight = null;
-        this.cycle = null;
-        this.metrics = { completedCycles: 0, pages: 0, inspected: 0, deferred: 0,
-            stateRepairAttempts: 0, errors: 0 };
+        this._running = false; this._hasCycle = false; this._waiting = false; this._nextAt = 0; this._retryAt = 0;
+        this._page = null; this._coldRows = null; this._edges = null; this._repairIndex = 0; this._worker = null;
     }
 
+    get running() { return this._running; }
+    get nextAt() { return this._nextAt; }
+    get cycle() {
+        if (!this._hasCycle) return null;
+        const s = this._native.snapshot();
+        return s.phase == null ? null : { cursor: s.cursor ?? null, phase: s.phase, waiting: s.waiting };
+    }
+    get metrics() { return this._native.metrics(); }
+    _active() { return Boolean(this.active()); }
+    _reg() { return Boolean(this.registry?.started); }
+
     start(registry) {
-        if (this.running) return false;
+        if (this._running) return false;
         if (!registry?.started || typeof registry.subscribeTicks !== 'function' || !this.active()) return false;
         this.registry = registry;
-        this.running = true;
-        this.generation++;
-        this.nextAt = this.now() + INTERVAL_MS;
-        try {
-            this.unsubscribe = registry.subscribeTicks(timestamp => this.pulse(timestamp));
-        } catch (error) {
-            this.running = false;
-            this.generation++;
-            throw error;
-        }
+        const now = Number(this.now());
+        this._native.start(now);
+        this._running = true; this._nextAt = now + INTERVAL_MS;
+        try { this.unsubscribe = registry.subscribeTicks(timestamp => this.pulse(timestamp)); }
+        catch (error) { this._native.rollbackStart(); this._running = false; throw error; }
         return true;
     }
 
     stop() {
-        if (!this.running) return false;
-        this.running = false;
-        this.generation++;
-        this.unsubscribe?.();
-        this.unsubscribe = null;
+        if (!this._running || !this._native.stop()) return false;
+        this._running = false; this._hasCycle = false; this._waiting = false; this._retryAt = 0;
+        this.unsubscribe?.(); this.unsubscribe = null;
         this.cold.cancel();
-        this.cycle = null;
+        this._page = null; this._coldRows = null; this._edges = null; this._worker = null;
         return true;
     }
 
-    current(cycle) {
-        return this.running && this.active() && this.registry?.started
-            && this.cycle === cycle && cycle.generation === this.generation;
-    }
+    current(cycleGen) { return this._native.isCurrent(cycleGen, this._active(), this._reg()); }
 
     workerCurrent(expected) {
         const actual = this.cold.current();
@@ -74,27 +72,26 @@ class LifecycleSafetySweep {
     }
 
     pulse(timestamp = this.now()) {
-        if (!this.running) return;
-        if (!this.active() || !this.registry?.started) { this.stop(); return; }
+        if (!this._running) return;
+        const active = this._active(), reg = this._reg();
+        if (!active || !reg) { this.stop(); return; }
         this.cold.poll(timestamp);
-        // A stopped generation may still be releasing an awaited SQL lease.
-        // Its token also prevents a restarted generation overlapping that read.
-        if (this.inFlight || this.cycle?.waiting || timestamp < (this.cycle?.retryAt || 0)) return;
-        if (!this.cycle) {
-            if (timestamp < this.nextAt) return;
-            this.cycle = { generation: this.generation, startedAt: timestamp,
-                cursor: { afterId: 0 }, phase: 'read', page: null, waiting: false, retryAt: 0, edgeIdentities: new Map(), totalsAtStart: this.repairTotals?.() || [0, 0, 0] };
+        if (this.inFlight || this._waiting || timestamp < this._retryAt) return;
+        if (!this._hasCycle && timestamp < this._nextAt) return;
+        const gate = this._native.pulseBegin(Number(timestamp), active, reg, false, this.repairTotals?.() || [0, 0, 0]);
+        if (gate.action !== 'admit') {
+            if (gate.action === 'stop') { this._running = false; this._hasCycle = false; this._waiting = false; this._retryAt = 0; }
+            return;
         }
+        this._hasCycle = true;
         const lease = this.admit();
         if (!lease) return;
-        const cycle = this.cycle;
-        const started = performance.now();
-        const token = {};
+        const cycleGen = gate.generation, started = performance.now(), token = {};
         this.inFlight = token;
-        Promise.resolve().then(() => this.step(cycle, started + this.budgetMs)).catch(error => {
-            if (this.current(cycle)) {
-                DiagnosticConfig.developerDiagnostics && (this.metrics.errors++);
-                cycle.retryAt = this.now() + this.retryMs;
+        Promise.resolve().then(() => this.step(cycleGen, started + gate.budgetMs)).catch(error => {
+            const now = Number(this.now());
+            if (this._native.onStepError(cycleGen, this._active(), this._reg(), now, Boolean(DiagnosticConfig.developerDiagnostics))) {
+                this._retryAt = now + this.retryMs;
                 this.onError(error);
             }
         }).finally(() => {
@@ -103,173 +100,147 @@ class LifecycleSafetySweep {
         });
     }
 
-    async step(cycle, deadline) {
-        if (!this.current(cycle)) return;
-        if (cycle.phase === 'read') {
-            const page = await this.readPage({ ...cycle.cursor, limit: 64 });
-            if (!this.current(cycle)) return;
-            if (!Array.isArray(page?.rows) || page.rows.length > 64 || !page.cursor
-                || typeof page.done !== 'boolean') throw new Error('invalid lifecycle safety page');
-            cycle.page = page;
-            cycle.phase = 'probe';
-            DiagnosticConfig.developerDiagnostics && (this.metrics.pages++);
-            DiagnosticConfig.developerDiagnostics && (this.metrics.inspected += page.rows.length);
-            return;
-        }
-        if (cycle.phase === 'probe') {
-            const rows = [];
-            for (const native of cycle.page.rows) {
-                const checkpoint = this.eligible(native);
-                if (!checkpoint) { DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++); continue; }
-                if (checkpoint.phase === 'cold') rows.push(checkpoint);
+    async step(cycleGen, deadline) {
+        const active = this._active(), reg = this._reg(), diag = Boolean(DiagnosticConfig.developerDiagnostics);
+        const phase = this._native.stepPhase(cycleGen, active, reg);
+        if (phase == null) return;
+        if (phase === 'read') {
+            const cursor = this._native.readCursor(cycleGen, active, reg);
+            const page = await this.readPage({ ...cursor, limit: 64 });
+            if (!this.current(cycleGen)) return;
+            if (!Array.isArray(page?.rows) || page.rows.length > 64 || !page.cursor || typeof page.done !== 'boolean') {
+                throw new Error('invalid lifecycle safety page');
             }
-            cycle.coldRows = rows;
-            cycle.phase = 'presence';
+            this._page = page;
+            this._native.onPageRead(cycleGen, this._active(), this._reg(), page.rows.length, Number(page.cursor.afterId),
+                page.cursor.highWaterId != null ? Number(page.cursor.highWaterId) : undefined, page.done, diag);
             return;
         }
-        if (cycle.phase === 'presence') {
-            const rows = cycle.coldRows;
+        if (phase === 'probe') {
+            const rows = []; let deferred = 0;
+            for (const native of this._page.rows) {
+                const cp = this.eligible(native);
+                if (!cp) deferred++;
+                else if (cp.phase === 'cold') rows.push(cp);
+            }
+            this._coldRows = rows;
+            this._native.onProbe(cycleGen, active, reg, deferred, diag);
+            return;
+        }
+        if (phase === 'presence') {
             const worker = this.cold.current();
-            if (!rows.length || worker?.ready !== true) { this.finishPage(cycle); return; }
-            this.request(cycle, 'presence', rows, worker, reply => {
-                cycle.results = new Map(reply.results.map(row => [row.characterId, row]));
-                cycle.reviewIndex = 0;
-                cycle.edges = [];
-                cycle.repairIndex = 0;
-                cycle.baseBytes = Protocol.byteLength(Protocol.envelope('worker_repair_request', worker.epoch, { rows: [] })) + 256;
-                cycle.phase = 'review';
+            if (!this._coldRows.length || worker?.ready !== true) { this.finishPage(cycleGen); return; }
+            this.request(cycleGen, 'presence', this._coldRows, worker, reply => {
+                const baseBytes = Protocol.byteLength(Protocol.envelope('worker_repair_request', worker.epoch, { rows: [] })) + 256;
+                const receipts = [];
+                for (const r of reply.results || []) {
+                    const cp = Protocol.safetyCheckpoint(r?.checkpoint);
+                    if (!cp || !Number.isSafeInteger(r.workerVersion) || r.workerVersion < 0) continue;
+                    receipts.push({
+                        characterId: Number(r.characterId), checkpoint: cp, workerVersion: r.workerVersion,
+                        uncoveredReason: r.normal?.status === 'uncovered' && typeof r.normal.reason === 'string' ? r.normal.reason : undefined
+                    });
+                }
+                this._edges = []; this._repairIndex = 0;
+                this._native.onPresenceReply(cycleGen, this._active(), this._reg(), String(worker.epoch), baseBytes, receipts);
             });
             return;
         }
-        if (cycle.phase === 'review') {
-            if (!this.workerCurrent(cycle.worker)) { cycle.phase = 'probe'; return; }
-            while (cycle.reviewIndex < cycle.page.rows.length && performance.now() < deadline) {
-                const native = cycle.page.rows[cycle.reviewIndex++];
-                const checkpoint = this.eligible(native);
-                const receipt = checkpoint && cycle.results.get(checkpoint.characterId);
-                if (!receipt || checkpoint.phase !== 'cold'
-                    || !Protocol.sameSafetyCheckpoint(checkpoint, receipt.checkpoint)
-                    || !Number.isSafeInteger(receipt.workerVersion) || receipt.workerVersion < 0) continue;
-                // ARCH-NOTE: the existing main presence page identifies local
-                // orphans. Send only those addressed edges, retaining the same
-                // native checkpoint/CAS fences and the fixed64-row page budget.
-                if (receipt.normal?.status === 'uncovered' && receipt.normal.reason === 'local_coverage_missing') {
-                    this.appendEdge(cycle, { edgeId: this.edgeIdentity(cycle, 'orphan', checkpoint, receipt),
-                        kind: 'orphan', checkpoint, expectedWorkerVersion: receipt.workerVersion });
-                }
-                if (receipt.normal?.status === 'uncovered' && receipt.normal.reason === 'missing_state') {
-                    if (!this.cold.canRepair(checkpoint)) { DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++); continue; }
-                    const projected = this.cold.projection(checkpoint.characterId, checkpoint);
-                    if (!projected?.entry) { DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++); continue; }
-                    this.appendEdge(cycle, { edgeId: this.edgeIdentity(cycle, 'state', checkpoint, receipt), kind: 'state', checkpoint,
-                        expectedWorkerVersion: receipt.workerVersion, entry: projected.entry });
-                }
+        if (phase === 'review') {
+            if (!this.workerCurrent(this._worker)) { this._native.resetToProbe(cycleGen, active, reg); return; }
+            if (performance.now() >= deadline) return;
+            const startIdx = this._native.reviewIndex(cycleGen, active, reg), candidates = [];
+            let scanEnd = startIdx;
+            for (; scanEnd < this._page.rows.length && performance.now() < deadline; scanEnd++) {
+                const cp = this.eligible(this._page.rows[scanEnd]);
+                if (cp && cp.phase === 'cold') candidates.push({ rowIndex: scanEnd, checkpoint: cp });
             }
-            if (cycle.reviewIndex === cycle.page.rows.length) cycle.phase = 'repair';
+            const actions = candidates.length ? (this._native.reviewBatch(cycleGen, active, reg, candidates) || []) : [];
+            let nextIdx = scanEnd;
+            for (let i = 0; i < actions.length; i++) {
+                const act = actions[i];
+                if (performance.now() >= deadline) { nextIdx = act.rowIndex; break; }
+                let edge = { kind: act.kind, checkpoint: act.checkpoint, expectedWorkerVersion: act.expectedWorkerVersion };
+                if (act.kind === 'state') {
+                    if (!this.cold.canRepair(act.checkpoint)) { this._native.recordDeferred(cycleGen, this._active(), this._reg(), diag); continue; }
+                    const projected = this.cold.projection(act.checkpoint.characterId, act.checkpoint);
+                    if (!projected?.entry) { this._native.recordDeferred(cycleGen, this._active(), this._reg(), diag); continue; }
+                    edge = { ...edge, entry: projected.entry };
+                }
+                const edgeId = this._native.commitReviewEdge(
+                    cycleGen, this._active(), this._reg(), act.kind, act.checkpoint,
+                    act.expectedWorkerVersion, Number(Protocol.byteLength([edge]) - 2), diag
+                );
+                if (edgeId != null) this._edges.push({ edgeId, ...edge });
+            }
+            this._native.endReviewSlice(cycleGen, this._active(), this._reg(), nextIdx);
             return;
         }
-        if (cycle.phase === 'repair') {
-            if (!this.workerCurrent(cycle.worker)) { cycle.phase = 'probe'; return; }
-            // Inputs may have changed between the presence response, sparse
-            // projection and the next pulse. Recheck before actual dispatch.
-            const edge = cycle.edges[cycle.repairIndex];
-            if (!edge) { this.finishPage(cycle); return; }
-            if (!this.edgeCurrent(edge)) { cycle.repairIndex++; return; }
-            // Only an uncovered edge pays for this indexed scalar native read.
-            // Repair one edge per request, so no earlier row waits while later
-            // native reads let its durable-before-cache authority drift.
+        if (phase === 'repair') {
+            if (!this.workerCurrent(this._worker)) { this._native.resetToProbe(cycleGen, active, reg); return; }
+            const edge = this._edges[this._repairIndex];
+            if (!edge) { this.finishPage(cycleGen); return; }
+            if (!this.edgeCurrent(edge)) { this._repairIndex++; return; }
             const native = await this.readCurrent(edge.checkpoint);
-            if (!this.current(cycle) || !this.workerCurrent(cycle.worker)) return;
+            if (!this.current(cycleGen) || !this.workerCurrent(this._worker)) return;
             if (!Protocol.sameSafetyCheckpoint(edge.checkpoint, Protocol.safetyCheckpoint(native)) || !this.edgeCurrent(edge)) {
-                DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++);
-                cycle.repairIndex++;
+                this._native.recordDeferred(cycleGen, this._active(), this._reg(), diag);
+                this._repairIndex++;
                 return;
             }
-            if (edge.kind === 'state') DiagnosticConfig.developerDiagnostics && (this.metrics.stateRepairAttempts++);
-            this.request(cycle, 'repair', [edge], cycle.worker, () => { cycle.repairIndex++; });
+            if (edge.kind === 'state') this._native.recordStateRepairAttempt(cycleGen, this._active(), this._reg(), diag);
+            this.request(cycleGen, 'repair', [edge], this._worker, () => { this._repairIndex++; });
         }
     }
 
-    // A state edge still holds while main's cached state is the same object
-    // (the cache sets a new one per accepted row).
     edgeCurrent(edge) {
         return !!this.eligible(edge.checkpoint) && this.cold.canRepair(edge.checkpoint)
             && (edge.kind !== 'state'
                 || this.cold.projection(edge.checkpoint.characterId, edge.checkpoint)?.entry?.state === edge.entry.state);
     }
 
-    edgeIdentity(cycle, kind, checkpoint, receipt) {
-        const previous = cycle.edgeIdentities.get(checkpoint.characterId);
-        if (previous?.kind === kind && previous.epoch === cycle.worker.epoch
-            && previous.workerVersion === receipt.workerVersion
-            && Protocol.sameSafetyCheckpoint(previous.checkpoint, checkpoint)) return previous.id;
-        const identity = { id: randomUUID(), kind, checkpoint, epoch: cycle.worker.epoch,
-            workerVersion: receipt.workerVersion };
-        cycle.edgeIdentities.set(checkpoint.characterId, identity);
-        return identity.id;
-    }
-
-    appendEdge(cycle, edge) {
-        // Count each own full projection once while the review loop can yield.
-        // An oversized entry is deferred intact, never cut down to fit.
-        const size = Protocol.byteLength([edge]) - 2;
-        if (!Number.isFinite(size) || cycle.baseBytes + size > PAGE_BYTES) { DiagnosticConfig.developerDiagnostics && (this.metrics.deferred++); return; }
-        cycle.edges.push(edge);
-    }
-
-    request(cycle, kind, rows, worker, accepted) {
-        cycle.worker = worker;
-        cycle.waiting = true;
-        // Governor admission covers the bounded local work and send, not time
-        // waiting for another thread. The next pulse handles the response.
+    request(cycleGen, kind, rows, worker, accepted) {
+        this._worker = worker;
+        if (this._native.beginRequest(cycleGen, this._active(), this._reg(), String(worker.epoch))) this._waiting = true;
         let requested;
         try {
-            // Posting is synchronous within this admitted slice, immediately
-            // after the final native read. Only the receipt wait is asynchronous.
-            requested = this.current(cycle) && this.workerCurrent(worker)
+            requested = this.current(cycleGen) && this.workerCurrent(worker)
                 ? this.cold.request(kind, rows, worker) : { ok: false, results: [] };
         } catch (error) { requested = Promise.reject(error); }
         Promise.resolve(requested).then(reply => {
-            if (!this.current(cycle)) return;
-            if (!this.workerCurrent(worker) || !reply?.ok) {
-                cycle.phase = 'probe';
-                cycle.retryAt = this.now() + this.retryMs;
-                return;
-            }
-            accepted(reply);
+            const workerMatches = this.workerCurrent(worker), replyOk = Boolean(reply?.ok);
+            const retryNow = (!workerMatches || !replyOk) ? Number(this.now()) : 0;
+            const out = this._native.onRequestOk(cycleGen, this._active(), this._reg(), workerMatches, replyOk, retryNow);
+            if (out === 'accepted') accepted(reply);
+            else if (out === 'retry') this._retryAt = retryNow + this.retryMs;
         }).catch(error => {
-            if (!this.current(cycle)) return;
-            cycle.phase = 'probe';
-            cycle.retryAt = this.now() + this.retryMs;
-            DiagnosticConfig.developerDiagnostics && (this.metrics.errors++);
-            this.onError(error);
-        }).finally(() => {
-            if (this.current(cycle)) cycle.waiting = false;
-        });
+            const retryNow = Number(this.now());
+            if (this._native.onRequestError(cycleGen, this._active(), this._reg(), retryNow, Boolean(DiagnosticConfig.developerDiagnostics))) {
+                this._retryAt = retryNow + this.retryMs;
+                this.onError(error);
+            }
+        }).finally(() => { if (this._native.endRequest(cycleGen, this._active(), this._reg())) this._waiting = false; });
     }
 
-    finishPage(cycle) {
-        if (!this.current(cycle)) return;
-        cycle.cursor = { ...cycle.page.cursor };
-        if (cycle.page.done) {
-            DiagnosticConfig.developerDiagnostics && (this.metrics.completedCycles++);
-            const totals = this.repairTotals?.() || [0, 0, 0];
-            this.onFinished?.(totals.map((value, i) => Math.max(0, value - cycle.totalsAtStart[i])));
-            this.nextAt = cycle.startedAt + INTERVAL_MS;
-            this.cycle = null;
+    finishPage(cycleGen) {
+        const res = this._native.finishPage(cycleGen, this._active(), this._reg(), this.repairTotals?.() || [0, 0, 0], Boolean(DiagnosticConfig.developerDiagnostics));
+        if (res == null) return;
+        if (res.done) {
+            this._hasCycle = false; this._waiting = false; this._retryAt = 0;
+            if (res.nextAt != null) this._nextAt = res.nextAt;
+            this.onFinished?.(res.deltas);
+            this._page = null; this._coldRows = null; this._edges = null;
         } else {
-            cycle.phase = 'read';
-            cycle.page = null;
-            cycle.results = null;
-            cycle.edges = null;
-            cycle.edgeIdentities.clear();
+            this._page = null; this._edges = null;
         }
     }
 
     snapshot() {
-        return { running: this.running, nextAt: this.nextAt,
-            cursor: this.cycle ? { ...this.cycle.cursor } : null,
-            phase: this.cycle?.phase || null, waiting: this.cycle?.waiting || false, ...(DiagnosticConfig.developerDiagnostics ? this.metrics : { diagnosticsEnabled: false }) };
+        const s = this._native.snapshot();
+        return {
+            running: s.running, nextAt: s.nextAt, cursor: s.cursor ?? null, phase: s.phase ?? null, waiting: s.waiting,
+            ...(DiagnosticConfig.developerDiagnostics ? s.metrics : { diagnosticsEnabled: false })
+        };
     }
 }
 

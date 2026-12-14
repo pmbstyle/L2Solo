@@ -3,15 +3,11 @@ const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
 const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
 const ColdCombatProfileNative = require('./ColdCombatProfileNative');
 const WorldDataNative = require('../../WorldDataNative');
+const addon = require('../../../NativeAddon').createRequiredLoader([
+    'botPopRestMidpointBand', 'botPopRestSeconds', 'botPopRestEstimate'
+])();
 
-const REGEN_TICK_SECONDS = 3;
-
-function midpointBand(levelBand) {
-    if (!levelBand) return 1;
-    const parts = String(levelBand).split('-').map((value) => Number(value));
-    if (parts.length < 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) return Number(parts[0]) || 1;
-    return Math.round((parts[0] + parts[1]) / 2);
-}
+const midpointBand = (levelBand) => addon.botPopRestMidpointBand(levelBand ? String(levelBand) : '');
 
 function treeProfile(classId, level) {
     const pairs = WorldDataNative.current().treePassives(classId, level);
@@ -71,11 +67,9 @@ function restMpPerTick(state, options = {}) {
 }
 
 function restSeconds(state, missingHp, missingMp, options = {}) {
-    const requireMana = requiresManaRecovery(state, options);
+    const requireMana = Boolean(requiresManaRecovery(state, options));
     if (options.regen) {
-        const hpSec = Math.max(0, missingHp) / Math.max(0.01, options.regen.hp / REGEN_TICK_SECONDS);
-        const mpSec = requireMana ? Math.max(0, missingMp) / Math.max(0.01, options.regen.mp / REGEN_TICK_SECONDS) : 0;
-        return Math.max(hpSec, mpSec);
+        return addon.botPopRestSeconds(Number(missingHp), Number(missingMp), Number(options.regen.hp), Number(options.regen.mp), requireMana);
     }
     const a = resolveRestArgs(state, options);
     return ColdCombatProfileNative.evalRestDecision(
@@ -85,16 +79,16 @@ function restSeconds(state, missingHp, missingMp, options = {}) {
 }
 
 function estimateRestMs(state, vitals, options = {}) {
-    const maxHp = Number(vitals.maxHp || vitals.hp || 1);
-    const maxMp = Number(vitals.maxMp || vitals.mp || 1);
-    const line = options.line || { hp: 1, mp: 1 };
-    const missingHp = line.hp * maxHp - Number(vitals.hp || 0);
-    const missingMp = line.mp * maxMp - Number(vitals.mp || 0);
-    if (options.regen) return Math.ceil(Math.max(restSeconds(state, missingHp, missingMp, options), 8) * 1000);
+    const maxHp = Number(vitals.maxHp || vitals.hp || 1), maxMp = Number(vitals.maxMp || vitals.mp || 1);
+    const line = options.line || { hp: 1, mp: 1 }, regen = options.regen, requireMana = Boolean(requiresManaRecovery(state, options));
+    if (regen) return addon.botPopRestEstimate(
+        Number(vitals.hp || 0), maxHp, Number(vitals.mp || 0), maxMp,
+        Number(line.hp), Number(line.mp), true, Number(regen.hp), Number(regen.mp), requireMana
+    ).estimateMs;
     const a = resolveRestArgs(state, options);
     return ColdCombatProfileNative.evalRestDecision(
         a.classId, a.level, a.conOpt, a.menOpt, a.hpMul, a.mpMul,
-        missingHp, missingMp, requiresManaRecovery(state, options), a.profile, a.timestamp
+        line.hp * maxHp - Number(vitals.hp || 0), line.mp * maxMp - Number(vitals.mp || 0), requireMana, a.profile, a.timestamp
     ).estimateRestMs;
 }
 

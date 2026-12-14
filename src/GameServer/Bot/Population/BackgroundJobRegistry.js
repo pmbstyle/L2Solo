@@ -1,65 +1,50 @@
 const DiagnosticConfig = require('./PopulationConfig');
+const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopPsJobRegistry'])();
 let activeRegistry = null;
 const STOPPED_BEFORE_START = Symbol('stopped_before_start');
-
-function finiteNumber(value, fallback = 0) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : fallback;
-}
+const finiteNumber = (v, fb = 0) => { const n = Number(v); return Number.isFinite(n) ? n : fb; };
 
 class Registry {
     constructor(options = {}) {
-        this.tickMs = Math.max(50, Math.floor(finiteNumber(options.tickMs, 250)));
+        this._core = new addon.BotPopPsJobRegistry(finiteNumber(options.tickMs, 250));
+        this.tickMs = this._core.tickMs();
         this.now = typeof options.now === 'function' ? options.now : Date.now;
         this.setInterval = typeof options.setInterval === 'function' ? options.setInterval : global.setInterval;
         this.clearInterval = typeof options.clearInterval === 'function' ? options.clearInterval : global.clearInterval;
         this.onError = typeof options.onError === 'function' ? options.onError : () => {};
         this.jobs = new Map();
         this.tickSubscribers = new Set();
+        this.deadlineTokens = new Map();
+        this.deadlineById = new Map();
         this.timer = null;
         this.started = false;
         this.startedAt = 0;
-        this.deadlines = null;
-        this.deadlineTokens = new Map();
-        this.metrics = { ticks: 0, due: 0, started: 0, completed: 0, skipped: 0, deferred: 0, coalesced: 0, errors: 0 };
+    }
+
+    get metrics() {
+        const s = this._core.snapshot();
+        return { ticks: s.ticks, due: s.due, started: s.started, completed: s.completed, skipped: s.skipped, deferred: s.deferred, coalesced: s.coalesced, errors: s.errors };
     }
 
     register(options = {}) {
-        if (this.started) throw new Error('background job registry is already started');
         const name = String(options.name || '').trim();
-        if (!name) throw new Error('background job name is required');
-        if (this.jobs.has(name)) throw new Error(`background job already registered: ${name}`);
-        if (typeof options.run !== 'function') throw new Error(`background job run callback is required: ${name}`);
+        if (typeof options.run !== 'function') {
+            if (this.started) throw new Error('background job registry is already started');
+            if (!name) throw new Error('background job name is required');
+            if (this.jobs.has(name)) throw new Error(`background job already registered: ${name}`);
+            throw new Error(`background job run callback is required: ${name}`);
+        }
         const intervalMs = Math.max(this.tickMs, Math.floor(finiteNumber(options.intervalMs, this.tickMs)));
-        // The initial phase may be longer than the recurring interval. This is
-        // useful for fast continuation polling without moving startup work
-        // back into the bootstrap burst.
         const offsetMs = Math.max(0, Math.floor(finiteNumber(options.offsetMs, 0)));
-        this.jobs.set(name, {
-            name,
-            intervalMs,
-            offsetMs,
-            run: options.run,
-            nextDueAt: 0,
-            inFlight: false,
-            promise: null,
-            due: 0,
-            started: 0,
-            completed: 0,
-            skipped: 0,
-            deferred: 0,
-            coalesced: 0,
-            errors: 0,
-            lastStartedAt: 0,
-            lastCompletedAt: 0
-        });
+        this._core.register(name, intervalMs, offsetMs);
+        this.jobs.set(name, { name, intervalMs, offsetMs, nextDueAt: 0, run: options.run, inFlight: false, completed: 0, promise: null });
         return this;
     }
 
     start(startedAt = this.now()) {
-        if (this.started) return this;
+        if (!this._core.start(finiteNumber(startedAt, this.now()))) return this;
         this.started = true;
-        this.startedAt = Math.floor(finiteNumber(startedAt, this.now()));
+        this.startedAt = this._core.startedAt();
         for (const job of this.jobs.values()) job.nextDueAt = this.startedAt + job.offsetMs;
         this.tick(this.startedAt);
         if (!this.started) return this;
@@ -73,7 +58,8 @@ class Registry {
         this.timer = null;
         this.started = false;
         this.deadlineTokens.clear();
-        this.deadlines = null;
+        this.deadlineById.clear();
+        this._core.stop();
     }
 
     armDeadline(key, dueAt, callback) {
@@ -81,10 +67,10 @@ class Registry {
             throw new TypeError('invalid_background_deadline');
         }
         this.cancelDeadline(key);
-        this.deadlines ||= new (require('./ColdSimulationKernel').DueHeap)();
-        const token = { key, dueAt, callback };
+        const tokenId = this._core.armDeadline(dueAt);
+        const token = { key, dueAt, callback, tokenId };
         this.deadlineTokens.set(key, token);
-        this.deadlines.push(token);
+        this.deadlineById.set(tokenId, token);
         return token;
     }
 
@@ -92,7 +78,8 @@ class Registry {
         const token = this.deadlineTokens.get(key);
         if (!token || expected && token !== expected) return false;
         this.deadlineTokens.delete(key);
-        this.deadlines.remove(token);
+        this.deadlineById.delete(token.tokenId);
+        this._core.cancelDeadline(token.tokenId);
         return true;
     }
 
@@ -105,69 +92,49 @@ class Registry {
     tick(timestamp = this.now()) {
         if (!this.started) return;
         const now = Math.floor(finiteNumber(timestamp, this.now()));
-        DiagnosticConfig.developerDiagnostics && (this.metrics.ticks += 1);
-        // Every Main deadline consumer shares this heap and the existing clock.
-        for (let inspected = 0; inspected < 64 && this.started; inspected++) {
-            const token = this.deadlines?.peek();
-            if (!token || token.dueAt > now) break;
-            this.deadlines.pop();
-            if (this.deadlineTokens.get(token.key) !== token) continue;
-            this.deadlineTokens.delete(token.key);
-            try { token.callback(now); }
-            catch (error) { DiagnosticConfig.developerDiagnostics && (this.metrics.errors++); this.onError('deadline', error); }
+        const diag = Boolean(DiagnosticConfig.developerDiagnostics);
+        if (this._core.beginTick(now, diag)) {
+            for (let inspected = 0; inspected < 64 && this.started; inspected++) {
+                const tokenId = this._core.popDueDeadline(now);
+                if (tokenId == null) break;
+                const token = this.deadlineById.get(tokenId);
+                if (!token) continue;
+                this.deadlineTokens.delete(token.key);
+                this.deadlineById.delete(tokenId);
+                try { token.callback(now); }
+                catch (error) { this._core.recordError(diag); this.onError('deadline', error); }
+            }
         }
         for (const job of this.jobs.values()) {
-            if (now < job.nextDueAt) continue;
-            const dueCount = Math.floor((now - job.nextDueAt) / job.intervalMs) + 1;
-            job.nextDueAt += dueCount * job.intervalMs;
-            DiagnosticConfig.developerDiagnostics && (job.due += dueCount);
-            DiagnosticConfig.developerDiagnostics && (this.metrics.due += dueCount);
-            if (job.inFlight) {
-                DiagnosticConfig.developerDiagnostics && (job.deferred += dueCount);
-                DiagnosticConfig.developerDiagnostics && (this.metrics.deferred += dueCount);
-                continue;
-            }
-            if (dueCount > 1) {
-                DiagnosticConfig.developerDiagnostics && (job.coalesced += dueCount - 1);
-                DiagnosticConfig.developerDiagnostics && (this.metrics.coalesced += dueCount - 1);
-            }
+            if (now >= job.nextDueAt) job.nextDueAt += (Math.floor((now - job.nextDueAt) / job.intervalMs) + 1) * job.intervalMs;
+        }
+        for (const name of this._core.collectDueJobs(now, diag)) {
+            const job = this.jobs.get(name);
             job.inFlight = true;
-            DiagnosticConfig.developerDiagnostics && (job.started += 1);
-            if (DiagnosticConfig.developerDiagnostics) job.lastStartedAt = now;
-            DiagnosticConfig.developerDiagnostics && (this.metrics.started += 1);
             job.promise = Promise.resolve()
-                // A stop() between this tick and the microtask fences the job:
-                // shutdown flushes and closes the database after stop().
                 .then(() => (this.started ? job.run() : STOPPED_BEFORE_START))
                 .then((result) => {
-                    if (result === STOPPED_BEFORE_START) return null;
-                    DiagnosticConfig.developerDiagnostics && (job.completed += 1);
-                    DiagnosticConfig.developerDiagnostics && (this.metrics.completed += 1);
-                    if (result?.skipped === true) {
-                        DiagnosticConfig.developerDiagnostics && (job.skipped += 1);
-                        DiagnosticConfig.developerDiagnostics && (this.metrics.skipped += 1);
+                    if (result === STOPPED_BEFORE_START) {
+                        this._core.finishJob(name, 0, false, this.now(), Boolean(DiagnosticConfig.developerDiagnostics));
+                        return null;
                     }
+                    const d = Boolean(DiagnosticConfig.developerDiagnostics);
+                    if (d) job.completed += 1;
+                    this._core.finishJob(name, 1, result?.skipped === true, this.now(), d);
                     return result;
                 })
                 .catch((error) => {
-                    DiagnosticConfig.developerDiagnostics && (job.errors += 1);
-                    DiagnosticConfig.developerDiagnostics && (this.metrics.errors += 1);
-                    this.onError(job.name, error);
+                    try { this.onError(name, error); }
+                    finally { this._core.finishJob(name, 2, false, this.now(), Boolean(DiagnosticConfig.developerDiagnostics)); }
                     return null;
                 })
-                .finally(() => {
-                    job.inFlight = false;
-                    job.promise = null;
-                    if (DiagnosticConfig.developerDiagnostics) job.lastCompletedAt = this.now();
-                });
+                .finally(() => { job.inFlight = false; job.promise = null; });
         }
-        // Continuations only request cooperative work. They share this
-        // existing clock even when no ordinary job is due.
         for (const listener of [...this.tickSubscribers]) {
             if (!this.started) break;
             if (!this.tickSubscribers.has(listener)) continue;
             try { listener(now); } catch (error) {
-                DiagnosticConfig.developerDiagnostics && (this.metrics.errors += 1);
+                this._core.recordError(Boolean(DiagnosticConfig.developerDiagnostics));
                 this.onError('tick_subscriber', error);
             }
         }
@@ -175,30 +142,9 @@ class Registry {
 
     snapshot() {
         if (!DiagnosticConfig.developerDiagnostics) return { enabled: false };
-        const jobs = Object.fromEntries([...this.jobs.entries()].map(([name, job]) => [name, {
-            intervalMs: job.intervalMs,
-            offsetMs: job.offsetMs,
-            nextDueAt: job.nextDueAt,
-            inFlight: job.inFlight,
-            due: job.due,
-            started: job.started,
-            completed: job.completed,
-            skipped: job.skipped,
-            deferred: job.deferred,
-            coalesced: job.coalesced,
-            errors: job.errors,
-            lastStartedAt: job.lastStartedAt,
-            lastCompletedAt: job.lastCompletedAt
-        }]));
-        return {
-            running: this.started,
-            startedAt: this.startedAt,
-            tickMs: this.tickMs,
-            registered: this.jobs.size,
-            inFlight: Object.values(jobs).filter((job) => job.inFlight).length,
-            ...this.metrics,
-            jobs
-        };
+        const snap = this._core.snapshot();
+        const jobs = Object.fromEntries(snap.jobs.map(({ name, ...rest }) => [name, rest]));
+        return { ...snap, jobs };
     }
 }
 

@@ -6,13 +6,12 @@ const Reactions = invoke('GameServer/Bot/AI/BotChatReactions');
 const Budget = invoke('GameServer/Bot/AI/BotChatterBudget');
 const Config = invoke('GameServer/Bot/Population/PopulationConfig');
 const ServerResponse = invoke('GameServer/Network/Response');
+const addon = require('../../../NativeAddon').createRequiredLoader(['BotPopPsGlobalChatStore'])();
 
 const TOPIC_INTERVAL_MS = 15 * 60 * 1000;
 const SPEAKER_INTERVAL_MS = 10 * 60 * 1000;
-let lastGlobalAt = null;
-let nextGlobalAt = 0;
-const recent = [];
-const lastTextByTopic = new Map();
+const store = new addon.BotPopPsGlobalChatStore();
+let cooldownUntil = null;
 
 function realPlayerSessions() {
     const World = invoke('GameServer/World/World');
@@ -23,34 +22,24 @@ function realPlayerSessions() {
 }
 
 function available(id, topic, now) {
-    while (recent.length && now - recent[0].at >= TOPIC_INTERVAL_MS) recent.shift();
-    if (lastGlobalAt !== null && now < nextGlobalAt) return false;
-    if (Reactions.snapshot(now).global) return false;
-    if (!Budget.canReply(id, now)) return false;
-    const topicInterval = topic === 'death' ? TOPIC_INTERVAL_MS : Config.globalChatTopicIntervalMs;
-    return !recent.some((entry) => (entry.topic === topic && now - entry.at < topicInterval) ||
-        (entry.id === id && now - entry.at < SPEAKER_INTERVAL_MS));
+    if (cooldownUntil !== null && now < cooldownUntil) return false;
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
+    return store.available(Number(id), String(topic), Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
 }
 
-function speakerAvailable(id, now) {
-    return Budget.canReply(id, now) && !recent.some(entry => entry.id === id && now - entry.at < SPEAKER_INTERVAL_MS);
-}
+const speakerAvailable = (id, now) =>
+    Budget.canReply(id, now) && store.speakerAvailable(Number(id), Number(now), true);
 
 function deliverReaction(source, text, topic, now) {
     if (Config.globalChatEnabled === false) return false;
     const players = realPlayerSessions();
     if (!players.length) return false;
-    const actor = source.actor || {
-        fetchId: () => Number(source.characterId), fetchName: () => source.name
-    };
+    const actor = source.actor || { fetchId: () => Number(source.characterId), fetchName: () => source.name };
     const packet = ServerResponse.speak(actor, { kind: 1, text: text.slice(0, 120) });
     players.forEach(session => session.dataSendToMe(packet));
     Budget.recordSpeaker(actor.fetchId(), now);
-    // A short exchange borrows from the following quiet period. Replies do
-    // not multiply the average global traffic budget by the number of bots.
-    nextGlobalAt = Math.max(now, nextGlobalAt) + Config.globalChatMinIntervalMs;
-    recent.push({ id: actor.fetchId(), topic: `reply:${topic}`, at: now });
-    if (recent.length > 128) recent.shift();
+    const next = store.recordReply(Number(actor.fetchId()), String(topic), Number(now), Number(Config.globalChatMinIntervalMs));
+    if (cooldownUntil !== null) cooldownUntil = next;
     if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotGlobalChat :: %s replied to %s: %s', actor.fetchName(), topic, text);
     return true;
 }
@@ -60,23 +49,21 @@ function offerReply(source, now = Date.now()) {
 }
 
 function send(actor, topic, templates, now, source) {
-    const id = actor.fetchId();
-    if (!available(id, topic, now)) return false;
+    const id = Number(actor.fetchId());
+    if (cooldownUntil !== null && now < cooldownUntil) return false;
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
+    const check = store.beginSend(id, String(topic), Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
+    if (!check.ok) return false;
     const players = realPlayerSessions();
     if (!players.length) return false;
-    const fresh = templates.filter(text => text !== lastTextByTopic.get(topic));
-    const pool = fresh.length ? fresh : templates;
-    const text = Voice.line(`global.${topic}`, source, {}, [lastTextByTopic.get(topic)]) ||
-        pool[Math.floor(Math.random() * pool.length)].slice(0, 120);
-    const packet = ServerResponse.speak(actor, { kind: 1, text });
+    const voiceLine = Voice.line(`global.${topic}`, source, {}, [check.lastText ?? undefined]);
+    const out = store.commitSend(id, String(topic), templates.map(String), voiceLine || undefined,
+        Number(now), Number(Config.globalChatMinIntervalMs), voiceLine ? 0 : Math.random(), Math.random());
+    cooldownUntil = out.nextGlobalAt;
+    const packet = ServerResponse.speak(actor, { kind: 1, text: out.text });
     players.forEach((session) => session.dataSendToMe(packet));
     Budget.recordSpeaker(id, now);
-    lastTextByTopic.set(topic, text);
-    lastGlobalAt = now;
-    nextGlobalAt = now + Config.globalChatMinIntervalMs * (1 + Math.random() * 0.75);
-    recent.push({ id, topic, at: now });
-    if (recent.length > 128) recent.shift();
-    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotGlobalChat :: %s announced %s: %s', actor.fetchName(), topic, text);
+    if (invoke('GameServer/Bot/Population/PopulationConfig').developerDiagnostics === true) console.info('BotGlobalChat :: %s announced %s: %s', actor.fetchName(), topic, out.text);
     Reactions.openGlobal(source, topic, now);
     return true;
 }
@@ -87,9 +74,6 @@ function maybeAnnounce(state, events = [], now = Date.now()) {
     if (Config.globalChatEnabled === false || !state) return false;
     if (offerReply(state, now)) return true;
     if (Reactions.isBusy(state, now)) return false;
-    // Ordinary kills and party formation already have better homes: the
-    // event journal and factual recruitment ads. A death is an occasional
-    // reaction, not a population-wide status ticker.
     const event = events.find((candidate) => candidate.type === 'death');
     if (!event) return ambient(state, now);
     if (!available(Number(state.characterId || 0), 'death', now)) return false;
@@ -100,31 +84,30 @@ function maybeAnnounce(state, events = [], now = Date.now()) {
     }, 'death', Speech.lines('global.death'), now, state);
 }
 
-function maybeAmbient(session, now = Date.now()) {
-    if (offerReply(session, now)) return true;
-    return ambient(session, now);
-}
+const maybeAmbient = (session, now = Date.now()) => offerReply(session, now) || ambient(session, now);
 
 function ambient(session, now) {
     if (Config.globalChatEnabled === false || !session) return false;
     const id = Number(session.actor?.fetchId() || session.characterId || 0);
-    if (!available(id, '', now)) return false;
+    if (cooldownUntil !== null && now < cooldownUntil) return false;
+    if (Reactions.snapshot(now).global || !Budget.canReply(id, now)) return false;
     if (!session.actor) {
-        // Fresh cold simulation commits are also opportunities to begin a
-        // conversation. Most of the population never receives a hot AI tick.
         if (!Reactions.canParticipate(session) || Reactions.isBusy(session, now) ||
             Math.random() >= Config.globalChatChance * Voice.initiation(session)) return false;
     } else if (session.partyCompanion ||
         session.inConversation || session.actor.isDead?.() || session.actor.state?.fetchDead?.() ||
         !['resting', 'hunting'].includes(session.plan) || Reactions.isBusy(session, now)) return false;
     if (session.actor && Math.random() >= Math.min(1, 0.65 * Voice.initiation(session))) return false;
-    const topics = [
-        ['break', Speech.lines('global.break')],
-        ['roads', Speech.lines('global.roads')],
-        ['patience', Speech.lines('global.patience')],
-        ['company', Speech.lines('global.company')]
-    ].filter(([topic]) => available(id, topic, now));
-    if (!topics.length) return false;
+    const openNames = store.filterAmbientTopics(id, ['break', 'roads', 'patience', 'company'],
+        Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
+    if (!openNames.length) return false;
+    const byTopic = {
+        break: () => Speech.lines('global.break'),
+        roads: () => Speech.lines('global.roads'),
+        patience: () => Speech.lines('global.patience'),
+        company: () => Speech.lines('global.company')
+    };
+    const topics = openNames.map(topic => [topic, byTopic[topic]()]);
     const [topic, lines] = Voice.pick(topics, ([topic]) => Voice.topicWeight(session, topic));
     return send(session.actor || { fetchId: () => id, fetchName: () => session.name }, topic, lines, now, session);
 }
@@ -140,5 +123,5 @@ module.exports = {
         ], now, session);
     },
     maybeAnnounce, maybeAmbient, offerReply, TOPIC_INTERVAL_MS, SPEAKER_INTERVAL_MS,
-    reset() { lastGlobalAt = null; nextGlobalAt = 0; recent.length = 0; lastTextByTopic.clear(); Reactions.reset(); Voice.reset(); }
+    reset() { cooldownUntil = null; store.reset(); Reactions.reset(); Voice.reset(); }
 };

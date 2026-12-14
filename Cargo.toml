@@ -4,6 +4,7 @@ members = [
     "crates/l2-bot-ai-core",
     "crates/l2-bot-economy-core",
     "crates/l2-bot-policy-core",
+    "crates/l2-bot-population-core",
     "crates/l2-c4-rules-verified",
     "crates/l2-c4-rules-core",
     "crates/l2-clan-core",

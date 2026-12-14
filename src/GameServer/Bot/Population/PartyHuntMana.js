@@ -1,5 +1,7 @@
 'use strict';
 
+const loadNative = require('../../../NativeAddon').createRequiredLoader(['botPopHuntManaMusic']);
+const addon = loadNative();
 const Roles = require('../AI/BotRoles');
 const Rules = require('../../Skills/C4SkillRules');
 const Formulas = require('../../Formulas');
@@ -38,7 +40,7 @@ function recharge(caster, allies, at, inRange) {
 // Keep a stable pair of songs per musician. Score the full repertoire
 // before checking active effects so the next turn cannot add every runner-up.
 function music(skills, targets, mob) {
-    if (!skills.length) return skills;
+    if (!skills?.length) return skills;
     let physical = 0, casters = 0, mages = 0;
     for (const target of targets) {
         if (target.vitals.hp <= 0) continue;
@@ -46,32 +48,13 @@ function music(skills, targets, mob) {
         else physical++;
         if (Roles.isRole(target.profile, 'mage')) mages++;
     }
-    const size = physical + casters;
-    // Relative priorities per beneficiary. A general defensive song
-    // competes with one suited to the damage dealers in this roster.
-    const score = skill => {
-        switch (Rules.resolveCached(skill).effect) {
-            case 'dance_of_concentration': return 3 * casters;
-            case 'dance_of_mystic': return 3 * mages;
-            case 'dance_of_siren': return 2 * mages;
-            case 'dance_of_light': return mob.undead ? 4 * physical : 0;
-            case 'dance_of_fury': return 3 * physical;
-            case 'dance_of_warrior': return 2 * physical;
-            case 'dance_of_fire': return 1.5 * physical;
-            case 'dance_of_vampire': return physical;
-            case 'song_of_meditation': return 3 * casters;
-            case 'song_of_renewal': return 2 * casters;
-            case 'song_of_champion': return 2 * physical;
-            case 'song_of_hunter': return 3 * physical;
-            case 'song_of_earth': return size;
-            case 'song_of_vitality': return 0.9 * size;
-            case 'song_of_life': return 0.5 * size;
-            default: return 0;
-        }
-    };
-    return skills.map(skill => ({ skill, value: score(skill) })).filter(item => item.value > 0)
-        .sort((a, b) => b.value - a.value || a.skill.selfId - b.skill.selfId)
-        .slice(0, 2).map(item => item.skill);
+    if (!physical && !casters) return [];
+    const picked = addon.botPopHuntManaMusic(
+        skills.map((skill) => String(Rules.resolveCached(skill)?.effect || '')),
+        skills.map((skill) => Number(skill?.selfId)),
+        physical, casters, mages, Boolean(mob?.undead)
+    );
+    return picked.map((index) => skills[index]);
 }
 
 module.exports = { recharge, music };
