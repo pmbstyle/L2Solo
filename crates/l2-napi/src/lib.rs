@@ -3068,7 +3068,580 @@ impl NativeFlowField25D {
     }
 }
 
+fn exact_i32(val: f64) -> Option<i32> {
+    if !val.is_finite() || val < i32::MIN as f64 || val > i32::MAX as f64 || val.fract() != 0.0 {
+        return None;
+    }
+    Some(val as i32)
+}
+
+fn exact_u8(val: f64) -> Option<u8> {
+    if !val.is_finite() || val < 0.0 || val > u8::MAX as f64 || val.fract() != 0.0 {
+        return None;
+    }
+    Some(val as u8)
+}
+
+fn decode_combat_view(slice: &[f64]) -> l2_matchup_core::CombatView {
+    l2_matchup_core::CombatView {
+        p_atk: slice[0],
+        p_atk_rnd: slice[1],
+        m_atk: slice[2],
+        crit_rate: slice[3],
+        crit_damage_mul: slice[4],
+        crit_damage_add: slice[5],
+        m_crit_rate: slice[6],
+        p_def: slice[7],
+        m_def: slice[8],
+        shield_p_def: slice[9],
+        shield_rate: slice[10],
+        dex: slice[11],
+    }
+}
+
+fn decode_bot_spec(
+    bot_f64: &[f64],
+    skills_f64: &[f64],
+    pet_f64: &[f64],
+) -> Result<l2_spot_eval_core::BotCombatSpec> {
+    if bot_f64.len() < 45 {
+        return Err(Error::from_reason("bot_f64 must have length >= 45"));
+    }
+    if skills_f64.len() % 12 != 0 {
+        return Err(Error::from_reason("skills_f64 length must be a multiple of 12"));
+    }
+    let skill_count = skills_f64.len() / 12;
+    if skill_count > l2_spot_eval_core::MAX_SIM_SKILLS {
+        return Err(Error::from_reason("skills_f64 exceeds MAX_SIM_SKILLS"));
+    }
+    let flags = bot_f64[35] as u32;
+    let shot_mode = ((flags >> 3) & 0x3) as u8;
+    let mut skills = Vec::with_capacity(skill_count);
+    for chunk in skills_f64.chunks_exact(12) {
+        let sf = chunk[0] as u32;
+        skills.push(l2_spot_eval_core::SimSkill {
+            magic: (sf & 1) != 0,
+            blow: (sf & 2) != 0,
+            area: (sf & 4) != 0,
+            undead_only: (sf & 8) != 0,
+            rolls_magic_level: (sf & 16) != 0,
+            vuln_idx: chunk[1].clamp(0.0, 255.0) as u8,
+            power: chunk[2],
+            mp_cost: chunk[3],
+            cast_ms: chunk[4],
+            reuse_ms: chunk[5],
+            skill_crit_rate: chunk[6],
+            blow_land_chance: chunk[7],
+            magic_level: chunk[8],
+            level_depend: chunk[9],
+            drain_ratio: chunk[10],
+            shots_per_cast: chunk[11],
+        });
+    }
+    let pet = if pet_f64.is_empty() {
+        None
+    } else if pet_f64.len() >= 33 {
+        Some(l2_spot_eval_core::PetSpec {
+            attacker: decode_combat_view(&pet_f64[0..12]),
+            defender: decode_combat_view(&pet_f64[12..24]),
+            max_hp: pet_f64[24],
+            accuracy: pet_f64[25],
+            evasion: pet_f64[26],
+            swing_ms: pet_f64[27],
+            heal_amount: pet_f64[28],
+            heal_mp: pet_f64[29],
+            heal_cast_ms: pet_f64[30],
+            heal_reuse_ms: pet_f64[31],
+            tanks_pull: pet_f64[32] != 0.0,
+        })
+    } else {
+        return Err(Error::from_reason("pet_f64 must be empty or have length >= 33"));
+    };
+
+    Ok(l2_spot_eval_core::BotCombatSpec {
+        attacker: decode_combat_view(&bot_f64[0..12]),
+        defender: decode_combat_view(&bot_f64[12..24]),
+        level: bot_f64[24],
+        max_hp: bot_f64[25],
+        max_mp: bot_f64[26],
+        accuracy: bot_f64[27],
+        evasion: bot_f64[28],
+        normal_swing_ms: bot_f64[29],
+        normal_mp_per_swing: bot_f64[30],
+        hp_regen_stand_per_s: bot_f64[31],
+        mp_regen_stand_per_s: bot_f64[32],
+        hp_regen_sit_per_s: bot_f64[33],
+        mp_regen_sit_per_s: bot_f64[34],
+        sits_for_mana: (flags & 1) != 0,
+        is_bow: (flags & 2) != 0,
+        is_mage: (flags & 4) != 0,
+        shot_mode,
+        shots_per_hit: bot_f64[36],
+        weapon_vuln_idx: bot_f64[37].clamp(0.0, 255.0) as u8,
+        reflect_dam: bot_f64[38],
+        undead_damage_mul: bot_f64[39],
+        potion_heal: bot_f64[40],
+        potion_threshold_ratio: bot_f64[41],
+        potion_cooldown_s: bot_f64[42],
+        buff_mp_per_hour: bot_f64[43],
+        buff_time_s_per_hour: bot_f64[44],
+        skills,
+        pet,
+    })
+}
+
+fn decode_mob_spec(mob_f64: &[f64]) -> Result<l2_spot_eval_core::MobSpec> {
+    if mob_f64.len() < 51 {
+        return Err(Error::from_reason("mob_f64 must have length >= 51"));
+    }
+    let mut vuln = [1.0f64; l2_matchup_core::NUM_VULNS];
+    vuln.copy_from_slice(&mob_f64[24..33]);
+    let mf = mob_f64[39] as u32;
+    let npc_id = exact_u32(mob_f64[33]).unwrap_or(0);
+    let pull_size = exact_u16(mob_f64[50]).unwrap_or(0);
+    Ok(l2_spot_eval_core::MobSpec {
+        attacker: decode_combat_view(&mob_f64[0..12]),
+        defender: decode_combat_view(&mob_f64[12..24]),
+        vuln,
+        npc_id,
+        level: mob_f64[34],
+        max_hp: mob_f64[35],
+        accuracy: mob_f64[36],
+        evasion: mob_f64[37],
+        melee_ms: mob_f64[38],
+        is_bow: (mf & 1) != 0,
+        undead: (mf & 2) != 0,
+        spell_share: mob_f64[40],
+        spell_power: mob_f64[41],
+        spell_cast_ms: mob_f64[42],
+        spell_magic_level: mob_f64[43],
+        spell_level_depend: mob_f64[44],
+        exp: mob_f64[45],
+        sp: mob_f64[46],
+        adena_avg: mob_f64[47],
+        loot_avg: mob_f64[48],
+        spawn_cap_kph: mob_f64[49],
+        pull_size,
+    })
+}
+
+fn encode_fight_result(res: l2_spot_eval_core::FightEvalResult) -> Float64Array {
+    Float64Array::new(vec![
+        res.kph,
+        res.busy_share,
+        res.deaths_per_hour,
+        res.fight_s,
+        res.rest_s,
+        res.taken_per_kill,
+        res.spell_taken_per_kill,
+        res.hp_lost_per_kill,
+        res.mp_lost_per_kill,
+        res.shots_per_kill,
+        res.potions_per_kill,
+        res.exp_per_hour,
+        res.sp_per_hour,
+        res.adena_per_hour,
+        res.loot_per_hour,
+        if res.survived { 1.0 } else { 0.0 },
+    ])
+}
+
+fn decode_drop_streams(streams_f64: &[f64]) -> Result<Vec<l2_spot_eval_core::DropStream>> {
+    if streams_f64.len() % 3 != 0 {
+        return Err(Error::from_reason("streams_f64 length must be a multiple of 3"));
+    }
+    let count = (streams_f64.len() / 3).min(l2_spot_eval_core::MAX_DROP_STREAMS);
+    let mut out = Vec::with_capacity(count);
+    for chunk in streams_f64.chunks_exact(3).take(count) {
+        out.push(l2_spot_eval_core::DropStream {
+            chance_per_kill: chunk[0],
+            stackable: chunk[1] != 0.0,
+            is_spoil: chunk[2] != 0.0,
+        });
+    }
+    Ok(out)
+}
+
+#[napi]
+pub struct NativeSpotEvalEngine {
+    cache: l2_spot_eval_core::SpotEvalCache,
+}
+
+#[napi]
+impl NativeSpotEvalEngine {
+    #[napi(constructor)]
+    pub fn new(max_cache_entries: f64) -> Result<Self> {
+        let Some(cap) = exact_u32(max_cache_entries) else {
+            return Err(Error::from_reason(
+                "max_cache_entries must be a positive 32-bit integer",
+            ));
+        };
+        if cap == 0 {
+            return Err(Error::from_reason(
+                "max_cache_entries must be a positive 32-bit integer",
+            ));
+        }
+        Ok(Self {
+            cache: l2_spot_eval_core::SpotEvalCache::new(cap as usize),
+        })
+    }
+
+    #[napi]
+    pub fn cache_len(&self) -> u32 {
+        self.cache.len().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    pub fn cache_stats(&self) -> Vec<f64> {
+        let (h, m, e) = self.cache.stats();
+        vec![h as f64, m as f64, e as f64]
+    }
+
+    #[napi]
+    pub fn clear_cache(&mut self) {
+        self.cache.clear();
+    }
+
+    #[napi]
+    pub fn simulate_expected_fight(
+        &self,
+        bot_f64: Float64Array,
+        skills_f64: Float64Array,
+        pet_f64: Float64Array,
+        mob_f64: Float64Array,
+    ) -> Result<Float64Array> {
+        let bot = decode_bot_spec(&bot_f64, &skills_f64, &pet_f64)?;
+        let mob = decode_mob_spec(&mob_f64)?;
+        Ok(encode_fight_result(
+            l2_spot_eval_core::simulate_expected_fight(&bot, &mob),
+        ))
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn get_or_eval_fight(
+        &mut self,
+        class_line: f64,
+        level: f64,
+        shot_mode: f64,
+        npc_id: f64,
+        pull_size: f64,
+        bot_f64: Float64Array,
+        skills_f64: Float64Array,
+        pet_f64: Float64Array,
+        mob_f64: Float64Array,
+    ) -> Result<Float64Array> {
+        let (Some(class_line), Some(level), Some(shot_mode), Some(npc_id), Some(pull_size)) = (
+            exact_u32(class_line),
+            exact_u16(level),
+            exact_u8(shot_mode),
+            exact_u32(npc_id),
+            exact_u16(pull_size),
+        ) else {
+            return Err(Error::from_reason("invalid EvalCacheKey integer fields"));
+        };
+        let key = l2_spot_eval_core::EvalCacheKey {
+            class_line,
+            level,
+            shot_mode,
+            npc_id,
+            pull_size,
+        };
+        if let Some(hit) = self.cache.get(key) {
+            return Ok(encode_fight_result(hit));
+        }
+        let bot = decode_bot_spec(&bot_f64, &skills_f64, &pet_f64)?;
+        let mob = decode_mob_spec(&mob_f64)?;
+        let res = l2_spot_eval_core::simulate_expected_fight(&bot, &mob);
+        self.cache.insert(key, res);
+        Ok(encode_fight_result(res))
+    }
+
+    #[napi]
+    pub fn expected_stacks_per_hour(
+        &self,
+        kph: f64,
+        streams_f64: Float64Array,
+        rate_drop: f64,
+        rate_spoil: f64,
+        deep_blue_factor: f64,
+        hours: f64,
+    ) -> Result<f64> {
+        let streams = decode_drop_streams(&streams_f64)?;
+        Ok(l2_spot_eval_core::expected_stacks_per_hour(
+            kph,
+            &streams,
+            rate_drop,
+            rate_spoil,
+            deep_blue_factor,
+            hours,
+        ))
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn evaluate_spot(
+        &self,
+        species_weights_f64: Float64Array,
+        fights_f64: Float64Array,
+        spot_cap_kph: f64,
+        streams_f64: Float64Array,
+        rate_drop: f64,
+        rate_spoil: f64,
+        deep_blue_factor: f64,
+    ) -> Result<Float64Array> {
+        if species_weights_f64.len() % 2 != 0 || fights_f64.len() % 16 != 0 {
+            return Err(Error::from_reason("invalid species or fights buffer stride"));
+        }
+        let n = species_weights_f64.len() / 2;
+        if n != fights_f64.len() / 16 {
+            return Err(Error::from_reason(
+                "species_weights_f64 and fights_f64 counts must match",
+            ));
+        }
+        let streams = decode_drop_streams(&streams_f64)?;
+        let mut pairs = Vec::with_capacity(n);
+        for i in 0..n {
+            let w = species_weights_f64[i * 2];
+            let adm = species_weights_f64[i * 2 + 1] != 0.0;
+            let f = &fights_f64[i * 16..(i + 1) * 16];
+            pairs.push((
+                l2_spot_eval_core::SpotSpeciesEntry {
+                    weight: w,
+                    admitted: adm,
+                },
+                l2_spot_eval_core::FightEvalResult {
+                    kph: f[0],
+                    busy_share: f[1],
+                    deaths_per_hour: f[2],
+                    fight_s: f[3],
+                    rest_s: f[4],
+                    taken_per_kill: f[5],
+                    spell_taken_per_kill: f[6],
+                    hp_lost_per_kill: f[7],
+                    mp_lost_per_kill: f[8],
+                    shots_per_kill: f[9],
+                    potions_per_kill: f[10],
+                    exp_per_hour: f[11],
+                    sp_per_hour: f[12],
+                    adena_per_hour: f[13],
+                    loot_per_hour: f[14],
+                    survived: f[15] != 0.0,
+                },
+            ));
+        }
+        let row = l2_spot_eval_core::evaluate_spot(
+            &pairs,
+            spot_cap_kph,
+            &streams,
+            rate_drop,
+            rate_spoil,
+            deep_blue_factor,
+        );
+        Ok(Float64Array::new(vec![
+            row.kph,
+            row.deaths_per_hour,
+            row.exp_per_hour,
+            row.sp_per_hour,
+            row.adena_per_hour,
+            row.loot_per_hour,
+            row.shots_per_hour,
+            row.potions_per_hour,
+            row.stacks_per_hour,
+            row.busy_share,
+            row.fight_s_per_kill,
+            row.rest_s_per_kill,
+            row.taken_per_kill,
+            row.spell_taken_per_kill,
+        ]))
+    }
+}
+
+#[napi]
+pub struct NativeTownWayEngine {
+    inner: l2_spot_eval_core::TownWayEngine,
+}
+
+#[napi]
+impl NativeTownWayEngine {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self {
+            inner: l2_spot_eval_core::TownWayEngine::new(),
+        }
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn way_count(&self) -> u32 {
+        self.inner.way_count().min(u32::MAX as usize) as u32
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_town_spur(
+        &mut self,
+        town_key: String,
+        npc_id: f64,
+        has_npc_at: bool,
+        npc_x: f64,
+        npc_y: f64,
+        npc_z: f64,
+        back_flat: Float64Array,
+        into_mode: f64,
+        into_flat: Float64Array,
+    ) -> Result<()> {
+        let Some(npc_id) = exact_i32(npc_id) else {
+            return Err(Error::from_reason("npc_id must be a 32-bit integer"));
+        };
+        let Some(mode) = exact_u8(into_mode) else {
+            return Err(Error::from_reason("into_mode must be 0, 1, or 2"));
+        };
+        let npc_at = if has_npc_at {
+            Some([npc_x, npc_y, npc_z])
+        } else {
+            None
+        };
+        self.inner
+            .add_town_spur(&town_key, npc_id, npc_at, &back_flat, mode, &into_flat)
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_way(
+        &mut self,
+        spot_id: String,
+        town_key: String,
+        out_flat: Float64Array,
+        has_explicit_back: bool,
+        back_flat: Float64Array,
+        spurs_flat: Float64Array,
+        spur_lengths: Uint32Array,
+    ) -> Result<u32> {
+        let mut offset = 0usize;
+        let mut spur_slices: Vec<&[f64]> = Vec::with_capacity(spur_lengths.len());
+        let raw_spurs: &[f64] = &spurs_flat;
+        for &len in spur_lengths.as_ref() {
+            let len_usize = len as usize;
+            let end = offset
+                .checked_add(len_usize)
+                .ok_or_else(|| Error::from_reason("spur_lengths overflow"))?;
+            if end > raw_spurs.len() {
+                return Err(Error::from_reason("spur_lengths exceeds spurs_flat length"));
+            }
+            spur_slices.push(&raw_spurs[offset..end]);
+            offset = end;
+        }
+        self.inner
+            .add_way(
+                &spot_id,
+                &town_key,
+                &out_flat,
+                has_explicit_back,
+                &back_flat,
+                &spur_slices,
+            )
+            .map_err(Error::from_reason)
+    }
+
+    #[napi]
+    pub fn lookup_way_idx(&self, spot_id: String) -> Option<u32> {
+        self.inner.lookup_way_idx(&spot_id)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn way_point_by_idx(
+        &self,
+        way_idx: f64,
+        fx: f64,
+        fy: f64,
+        fz: f64,
+        outward: bool,
+        in_town: bool,
+        has_to: bool,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+    ) -> Option<Vec<f64>> {
+        let idx = exact_u32(way_idx)? as usize;
+        let to = if has_to { Some([tx, ty, tz]) } else { None };
+        self.inner
+            .way_point_by_idx(idx, fx, fy, fz, outward, in_town, to)
+            .map(|p| vec![p[0], p[1], p[2]])
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn service_route(
+        &self,
+        town_key: String,
+        fx: f64,
+        fy: f64,
+        fz: f64,
+        npc_id: f64,
+        npc_x: f64,
+        npc_y: f64,
+        npc_z: f64,
+    ) -> Option<Float64Array> {
+        let npc_id = exact_i32(npc_id)?;
+        self.inner
+            .service_route(&town_key, fx, fy, fz, npc_id, npc_x, npc_y, npc_z)
+            .map(Float64Array::new)
+    }
+}
+
+#[napi]
+pub fn town_way_reached_on_flat(
+    points_flat: Float64Array,
+    fx: f64,
+    fy: f64,
+    fz: f64,
+    first_reach: f64,
+) -> Result<i32> {
+    if points_flat.len() % 3 != 0 {
+        return Err(Error::from_reason(
+            "points_flat length must be a multiple of 3",
+        ));
+    }
+    let pts: Vec<[f64; 3]> = points_flat
+        .chunks_exact(3)
+        .map(|c| [c[0], c[1], c[2]])
+        .collect();
+    Ok(l2_spot_eval_core::reached_on_points(
+        &pts,
+        fx,
+        fy,
+        fz,
+        first_reach,
+    ))
+}
+
+#[napi]
+pub fn town_way_next_on_flat(
+    points_flat: Float64Array,
+    fx: f64,
+    fy: f64,
+    fz: f64,
+) -> Result<Option<Vec<f64>>> {
+    if points_flat.len() % 3 != 0 {
+        return Err(Error::from_reason(
+            "points_flat length must be a multiple of 3",
+        ));
+    }
+    let pts: Vec<[f64; 3]> = points_flat
+        .chunks_exact(3)
+        .map(|c| [c[0], c[1], c[2]])
+        .collect();
+    Ok(l2_spot_eval_core::next_on_points(&pts, fx, fy, fz).map(|p| vec![p[0], p[1], p[2]]))
+}
+
 #[napi]
 pub fn native_abi_version() -> u32 {
-    11
+    12
 }

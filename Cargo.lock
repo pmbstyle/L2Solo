@@ -92,6 +92,7 @@ dependencies = [
  "l2-planner-core",
  "l2-sim-clock",
  "l2-spatial-core",
+ "l2-spot-eval-core",
  "l2-stat-core",
  "l2-wish-core",
  "l2-wish-verified",
@@ -119,6 +120,14 @@ version = "0.1.0"
 [[package]]
 name = "l2-spatial-core"
 version = "0.1.0"
+
+[[package]]
+name = "l2-spot-eval-core"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-rules-core",
+ "l2-matchup-core",
+]
 
 [[package]]
 name = "l2-stat-core"
