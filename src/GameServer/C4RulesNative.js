@@ -74,6 +74,7 @@ const REQUIRED_EXPORTS = Object.freeze([
     'c4DeathExpLossBps',
     'c4CalcResurrectRestorePct',
     'c4CalcSkillEffectSuccessRate',
+    'c4CalcMagicSuccessRate',
     'c4MagicResistOutcome',
     'c4WeightPenaltyGrade',
     'c4ServitorExpPenaltyPct',
@@ -159,6 +160,21 @@ function isMagicWeapon(item) {
     );
 }
 
+const MAX_I32 = 0x7fffffff;
+const MIN_I32 = -0x80000000;
+const MAX_U32 = 0xffffffff;
+
+function clampInt(value, min, max, fallback) {
+    const num = Number(value);
+    if (Number.isNaN(num)) return fallback;
+    if (num === Infinity) return max;
+    if (num === -Infinity) return min;
+    const truncated = Math.trunc(num);
+    if (truncated < min) return min;
+    if (truncated > max) return max;
+    return truncated;
+}
+
 function enchantStatBonus(item, category, stat, level) {
     const isWeapon = category === 'weapon';
     if (!isWeapon && stat !== 'pDef' && stat !== 'mDef') return 0;
@@ -170,7 +186,7 @@ function enchantStatBonus(item, category, stat, level) {
         weaponKindId(itemKind(item)),
         itemSlot(item),
         gradeId(itemRank(item)),
-        Math.trunc(Number(level) || 0),
+        clampInt(level, 0, MAX_I32, 0),
         itemPAtk(item),
         itemMAtk(item)
     );
@@ -181,14 +197,22 @@ function defaultWeaponEnchantChance(isMagic) {
 }
 
 function deathExpLossBps(level, quarterPenalty = false) {
-    const lv = Math.max(1, Math.trunc(Number(level) || 1));
+    const lv = clampInt(level, 1, MAX_U32, 1);
     return loadAddon().c4DeathExpLossBps(lv, quarterPenalty === true);
 }
 
 function calcResurrectRestorePct(basePower, casterWit) {
+    const witRaw = Number(casterWit);
+    const wit = Number.isNaN(witRaw)
+        ? 20
+        : witRaw === Infinity
+            ? 99
+            : witRaw === -Infinity
+                ? 1
+                : clampInt(Math.round(witRaw), 1, 99, 20);
     return loadAddon().c4CalcResurrectRestorePct(
         Number(basePower) || 0,
-        Math.round(Number(casterWit) || 20)
+        wit
     );
 }
 
@@ -200,7 +224,9 @@ function debuffResistStatName(trait, effect) {
 }
 
 function resolveResistStatId(resistStat) {
-    if (typeof resistStat === 'number') return resistStat;
+    if (typeof resistStat === 'number') {
+        return Number.isInteger(resistStat) && resistStat >= 0 && resistStat <= 255 ? resistStat : STAT_NONE;
+    }
     if (!resistStat) return STAT_NONE;
     return RESIST_STAT_IDS[String(resistStat).toUpperCase()] ?? STAT_NONE;
 }
@@ -231,8 +257,24 @@ function calcSkillEffectSuccessRate({
     effectParamsBuf[7] = Number(resistModifier);
     const flags = (magic ? 1 : 0) | (soulshot ? 2 : 0) | (spiritshot ? 4 : 0) | (blessedSpiritshot ? 8 : 0);
     const statId = resolveResistStatId(resistStat);
-    const baseVal = Number.isFinite(Number(targetBaseStat)) ? Math.round(Number(targetBaseStat)) : 20;
+    const rawStat = Number(targetBaseStat);
+    const baseVal = Number.isNaN(rawStat)
+        ? 20
+        : rawStat === Infinity
+            ? 99
+            : rawStat === -Infinity
+                ? 1
+                : clampInt(Math.round(rawStat), 1, 99, 20);
     return loadAddon().c4CalcSkillEffectSuccessRate(effectParamsBuf, flags, statId, baseVal);
+}
+
+function calcMagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend) {
+    return loadAddon().c4CalcMagicSuccessRate(
+        Number(attackerLevel) || 1,
+        Number(targetLevel) || 1,
+        Number(magicLevel) || 0,
+        Number(levelDepend) || 0
+    );
 }
 
 function magicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepend, roll1, roll2) {
@@ -252,12 +294,13 @@ function weightPenaltyGrade(load, maxLoad) {
 }
 
 function servitorExpPenaltyPct(skillId) {
-    const id = Math.trunc(Number(skillId) || 0);
-    return id > 0 ? loadAddon().c4ServitorExpPenaltyPct(id) : 0;
+    const num = Number(skillId);
+    if (!Number.isFinite(num) || num <= 0 || num > MAX_U32) return 0;
+    return loadAddon().c4ServitorExpPenaltyPct(Math.trunc(num));
 }
 
 function hennaSlots(lineageLen) {
-    const len = Math.max(0, Math.trunc(Number(lineageLen) || 0));
+    const len = clampInt(lineageLen, 0, MAX_U32, 0);
     return loadAddon().c4HennaSlots(len);
 }
 
@@ -267,8 +310,8 @@ function hennaCancelFee(wearFee) {
 
 function raidCurseApplies(attackerLevel, bossLevel) {
     return loadAddon().c4RaidCurseApplies(
-        Math.trunc(Number(attackerLevel) || 0),
-        Math.trunc(Number(bossLevel) || 0)
+        clampInt(attackerLevel, MIN_I32, MAX_I32, 0),
+        clampInt(bossLevel, MIN_I32, MAX_I32, 0)
     );
 }
 
@@ -296,6 +339,7 @@ module.exports = {
     calcResurrectRestorePct,
     debuffResistStatName,
     calcSkillEffectSuccessRate,
+    calcMagicSuccessRate,
     magicResistOutcome,
     weightPenaltyGrade,
     servitorExpPenaltyPct,

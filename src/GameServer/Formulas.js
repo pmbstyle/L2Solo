@@ -418,6 +418,12 @@ const Formulas = {
     // Chronicle 4 magic level resist outcome ('full' | 'half' | 'resisted').
     resolveMagicLevelOutcome({ attackerLevel = 1, targetLevel = 1, magicLevel = 0, levelDepend = 0 } = {}, rng = Math.random) {
         const roll1 = Number(rng());
+        const rate = C4RulesNative.calcMagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend);
+        const r1 = Number.isFinite(roll1) ? roll1 : 0.5;
+        if (rate >= r1 * 100) return 'full';
+        const atk = Number.isFinite(Number(attackerLevel)) && Number(attackerLevel) !== 0 ? Number(attackerLevel) : 1;
+        const tgt = Number.isFinite(Number(targetLevel)) && Number(targetLevel) !== 0 ? Number(targetLevel) : 1;
+        if ((tgt - atk) > 9) return 'resisted';
         const roll2 = Number(rng());
         return C4RulesNative.magicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepend, roll1, roll2);
     },

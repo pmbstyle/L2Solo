@@ -141,7 +141,10 @@ function effectLandChance(semantic, magic, attacker, target, resistModifier = 1)
     const resistStat = debuffResistStat(semantic);
     const statKey = resistStat ? resistStat.toLowerCase() : null;
     const rawTargetStat = statKey && target ? target[statKey] : undefined;
-    const targetBaseStat = Number.isFinite(Number(rawTargetStat)) ? Number(rawTargetStat) : undefined;
+    const targetBaseStat = rawTargetStat != null && rawTargetStat !== ''
+        && Number.isFinite(Number(rawTargetStat)) && Number(rawTargetStat) > 0
+        ? Number(rawTargetStat)
+        : undefined;
     return Formulas.calcSkillEffectSuccessRate({
         baseChance: semantic.baseLandRate, magic, mAtk: attacker.mAtk, mDef: target.mDef,
         soulshot: !!attacker.soulshot, spiritshot: !!attacker.spiritshot, blessedSpiritshot: !!attacker.blessedSpiritshot,

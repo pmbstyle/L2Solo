@@ -22,6 +22,7 @@ const PartyBuffLoadout = invoke('GameServer/Bot/AI/PartyBuffLoadout');
 const SummonPvp = require('./SummonPvp');
 const CombatStance = require('./CombatStance');
 const ActorSpatialQueries = require('../World/ActorSpatialQueries');
+const C4RulesNative = require('../C4RulesNative');
 
 const { weaponMaskFor } = invoke('GameServer/Skills/WeaponMask');
 
@@ -1373,6 +1374,7 @@ class Attack {
 
     prepareNpcMeleeHit(src, dst, hitLanded, rng = Math.random) {
         if (!hitLanded) {
+            if (src.fetchIsPet?.() === true && src.soulshotLoaded) src.soulshotLoaded = false;
             return {
                 damage: 0,
                 flags: ServerResponse.attack.HITFLAG_MISS
@@ -1441,10 +1443,11 @@ class Attack {
         const stats = C4EquipmentItemSkills.situationalStats(attacker, {
             behindTarget: position.behind
         });
-        return (base
+        const raw = (base
             * EffectStats.situationalMultiplier(attacker, 'pCritRateMul', position)
             * (Number(stats.pCritRateMul) || 1))
             + (Number(stats.pCritRateAdd) || 0);
+        return C4RulesNative.clampCritRate(raw);
     }
 
     targetPosition(attacker, target) {

@@ -68,8 +68,14 @@ function configWith(overrides = {}) {
     return { ...DEFAULTS, ...(overrides || {}) };
 }
 
+function isWeaponItem(item) {
+    if (typeof item?.isWeapon === 'function') return Boolean(item.isWeapon());
+    const kind = String(item?.fetchKind?.() ?? item?.model?.kind ?? item?.template?.kind ?? item?.kind ?? '');
+    return kind.startsWith('Weapon.');
+}
+
 function isMagicWeapon(item) {
-    return categoryOf(item) === 'weapon' && C4RulesNative.isMagicWeapon(item);
+    return isWeaponItem(item) && C4RulesNative.isMagicWeapon(item);
 }
 
 function chanceFor(category, scrollType, config, item = null) {

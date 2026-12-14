@@ -101,7 +101,7 @@ function setCollectiveTotalCritical(actor) {
     const critical = actor.backpack.fetchTotalWeaponCritical() ?? actor.fetchCritical();
     const dex = EffectStats.baseStat(actor, 'DEX');
     const base    = (Formulas.calcCritical(dex, critical) * EffectStats.multiplier(actor, 'pCritRateMul')) + EffectStats.add(actor, 'pCritRateAdd');
-    actor.setCollectiveCritical(C4RulesNative.clampCritRate(base));
+    actor.setCollectiveCritical(Number.isFinite(base) ? C4RulesNative.clampCritRate(base) : base);
 }
 
 function setCollectiveTotalAtkSpd(actor) {
@@ -110,7 +110,7 @@ function setCollectiveTotalAtkSpd(actor) {
     let base   = Formulas.calcAtkSpd(dex, atkSpd);
     base = Math.round(base * legacyBuffMultiplier(actor, 'haste', 'pAtkSpdMul'));
     base = Math.round(base * EffectStats.multiplier(actor, 'pAtkSpdMul'));
-    actor.setCollectiveAtkSpd(C4RulesNative.clampPatkSpd(base));
+    actor.setCollectiveAtkSpd(Number.isFinite(base) ? C4RulesNative.clampPatkSpd(base) : base);
 }
 
 function setCollectiveTotalCastSpd(actor) {
@@ -119,7 +119,7 @@ function setCollectiveTotalCastSpd(actor) {
     actor.setCollectiveWit?.(wit);
     let base = Formulas.calcCastSpd(wit);
     base = Math.round(base * EffectStats.multiplier(actor, 'castSpdMul'));
-    actor.setCollectiveCastSpd(C4RulesNative.clampCastSpd(base));
+    actor.setCollectiveCastSpd(Number.isFinite(base) ? C4RulesNative.clampCastSpd(base) : base);
 }
 
 // Lisvus CharStat.getMoveSpeed applies RUN_SPEED to the active template
@@ -133,7 +133,7 @@ function movementSpeed(actor, templateSpeed) {
     if (effectMultiplier !== 1) {
         base = Math.round(base * effectMultiplier);
     }
-    return C4RulesNative.clampRunSpd(base);
+    return Number.isFinite(base) ? C4RulesNative.clampRunSpd(base) : base;
 }
 
 function setCollectiveTotalWalkSpd(actor) {
@@ -182,12 +182,12 @@ function inputKey(actor) {
 function calculateStats(session, actor) {
     C4GradePenalty.sync(actor);
     actor.backpack?.syncEquipmentItemSkills?.(actor);
+    setCollectiveTotalLoad    (actor);
+    C4WeightPenalty.sync(actor);
     const inputs = inputKey(actor);
     setCollectiveTotalHp      (actor);
     setCollectiveTotalMp      (actor);
     setCollectiveTotalCp      (actor);
-    setCollectiveTotalLoad    (actor);
-    C4WeightPenalty.sync(actor);
     setCollectiveTotalPAtk    (actor);
     setCollectiveTotalMAtk    (actor);
     setCollectiveTotalPDef    (actor);

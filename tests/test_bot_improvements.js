@@ -88,6 +88,27 @@ async function main() {
         await assert.rejects(DB.applyBotImprovement(state.characterId,{kind:'crystal_quest',starterId:4629}),/improvement_hot_source_changed/);
         assert.deepEqual(await snapshot(state.characterId),coldImage,'hot writer cannot bypass a current cold owner');
 
+        // C4 weapon enchant execution in Database.applyBotImprovement: mage weapon (40%) fails at 0.45 while fighter weapon (66%) succeeds at 0.45.
+        const mageWeapon = Data.items.find(row => row.template.kind.startsWith('Weapon.') && String(row.etc.rank).toUpperCase() === 'C'
+            && Number(row.etc.cristals) > 0 && Rules.isMagicWeapon(row));
+        const fighterWeapon = Data.items.find(row => row.template.kind.startsWith('Weapon.') && String(row.etc.rank).toUpperCase() === 'C'
+            && Number(row.etc.cristals) > 0 && !Rules.isMagicWeapon(row));
+        assert(mageWeapon && fighterWeapon, 'C-grade mage and fighter weapons must exist in DataCache');
+        const mageState = await seed([
+            { selfId: mageWeapon.selfId, name: mageWeapon.template.name, amount: 1, equipped: true, slot: mageWeapon.etc.slot, enchant: 4 },
+            { selfId: 951, name: 'Scroll', amount: 1 }
+        ]);
+        const mageRow = (await DB.fetchItems(mageState.characterId)).find(row => row.selfId === mageWeapon.selfId);
+        const mageRes = await apply(mageState, { kind: 'enchant', objectId: mageRow.id, itemId: mageRow.selfId, from: 4, scrollId: 951 }, () => 0.45);
+        assert.equal(mageRes.result.result, 'break', 'mage weapon must use 40% enchant rate and fail at roll 0.45');
+        const fighterState = await seed([
+            { selfId: fighterWeapon.selfId, name: fighterWeapon.template.name, amount: 1, equipped: true, slot: fighterWeapon.etc.slot, enchant: 4 },
+            { selfId: 951, name: 'Scroll', amount: 1 }
+        ]);
+        const fighterRow = (await DB.fetchItems(fighterState.characterId)).find(row => row.selfId === fighterWeapon.selfId);
+        const fighterRes = await apply(fighterState, { kind: 'enchant', objectId: fighterRow.id, itemId: fighterRow.selfId, from: 4, scrollId: 951 }, () => 0.45);
+        assert.equal(fighterRes.result.result, 'success', 'positive control: fighter weapon uses 66% enchant rate and succeeds at roll 0.45');
+
         const ceilingState = await seed([{selfId:weapon.selfId,name:weapon.template.name,amount:1,equipped:true,slot:weapon.etc.slot,enchant:32767},
             {selfId:951,name:'Scroll',amount:2}]);
         const ceilingItem = (await DB.fetchItems(ceilingState.characterId)).find(row=>row.selfId===weapon.selfId);

@@ -53,9 +53,18 @@ function sync(actor) {
     if (!actor || typeof actor.fetchMaxLoad !== 'function') return false;
     const next = penalty(actor);
     const previous = Number(actor.fetchWeightPenalty?.()) || 0;
+    const isBot = isBotActor(actor);
+    const existing = actor.effects?.weight_penalty;
 
-    if (next > 0) EffectStore.apply(actor, effect(next, { isBot: isBotActor(actor) }));
-    else EffectStore.remove(actor, 'weight_penalty');
+    if (next === 0) {
+        if (existing) EffectStore.remove(actor, 'weight_penalty');
+    } else {
+        const wantImmobile = next === 4 && !isBot;
+        if (!existing || Number(existing.level) !== next || Boolean(existing.stats?.immobile) !== wantImmobile) {
+            if (existing) EffectStore.remove(actor, 'weight_penalty');
+            EffectStore.apply(actor, effect(next, { isBot }));
+        }
+    }
 
     if (previous === next) return false;
     actor.setWeightPenalty?.(next);

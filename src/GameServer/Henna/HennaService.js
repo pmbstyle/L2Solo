@@ -6,6 +6,7 @@ const World = invoke('GameServer/World/World');
 const InventoryMutationQueue = require('../Inventory/InventoryMutationQueue');
 const InventoryLimits = require('../Inventory/InventoryLimits');
 const NpcObjectIndex = require('../World/NpcObjectIndex');
+const CharacterWriteQueue = invoke('GameServer/Persistence/CharacterWriteQueue');
 
 const HennaRules = require('./HennaRules');
 const Symbols = HennaRules.serviceView();
@@ -330,6 +331,71 @@ function fetchRemoveList(session) {
     return hennas;
 }
 
+function snapshotSteps(backpack, steps) {
+    const byId = new Map();
+    for (const entry of backpackItems(backpack)) {
+        const id = itemObjectId(entry);
+        if (Number.isSafeInteger(id) && id > 0 && !byId.has(id)) byId.set(id, entry);
+    }
+    return steps.map((step) => ({
+        id: step.id,
+        selfId: step.selfId,
+        amount: step.amount,
+        previousAmount: itemAmount(byId.get(step.id))
+    }));
+}
+
+async function restoreAdena(session, actor, backpack, snapshots) {
+    const canPersist = session?.persistenceMode !== 'ephemeral'
+        && (typeof Database.isReady !== 'function' || Database.isReady());
+    if (canPersist && typeof CharacterWriteQueue?.flushCharacter === 'function') {
+        await CharacterWriteQueue.flushCharacter(actor.fetchId())
+            .catch((error) => utils.infoWarn('Henna', 'failed to flush writes before adena restore: %s', error.message));
+    }
+    for (const snap of snapshots) {
+        const list = backpackItems(backpack);
+        const existing = list.find((entry) => itemObjectId(entry) === snap.id);
+        if (existing) {
+            if (canPersist) {
+                await Database.updateItemAmount(actor.fetchId(), snap.id, snap.previousAmount)
+                    .catch((error) => utils.infoWarn('Henna', 'failed to restore adena stack %s: %s', snap.id, error.message));
+            }
+            if (typeof backpack.updateAmount === 'function') backpack.updateAmount(snap.id, snap.previousAmount);
+            else if (typeof existing.setAmount === 'function') existing.setAmount(snap.previousAmount);
+            else existing.amount = snap.previousAmount;
+        } else {
+            let restored = false;
+            if (canPersist && typeof Database.setItemInstances === 'function') {
+                try {
+                    const rows = await Database.setItemInstances(actor.fetchId(), {
+                        selfId: 57, name: 'Adena', amount: snap.amount, enchant: 0, equipped: false, slot: 0
+                    });
+                    for (const row of rows || []) {
+                        if (typeof backpack.insertItem === 'function') {
+                            backpack.insertItem(Number(row.insertId), 57, { amount: row.amount, enchant: 0 });
+                        } else if (Array.isArray(backpack.items)) {
+                            backpack.items.push({ selfId: 57, amount: row.amount, objectId: Number(row.insertId) });
+                        }
+                    }
+                    restored = true;
+                } catch (error) {
+                    utils.infoWarn('Henna', 'failed to reinsert adena %s: %s', snap.amount, error.message);
+                }
+            }
+            if (!restored && Array.isArray(backpack.items)) {
+                backpack.items.push({ selfId: 57, amount: snap.amount, objectId: snap.id });
+            }
+        }
+    }
+    if (session.actor === actor && !session.characterLeaving && !session.socket?.destroyed) {
+        session.dataSendToMe?.(ServerResponse.userInfo(actor));
+        const liveItems = backpackItems(backpack);
+        if (typeof backpack.updateAmount === 'function' && liveItems.every((entry) => typeof entry?.fetchId === 'function')) {
+            session.dataSendToMe?.(ServerResponse.itemsList(liveItems));
+        }
+    }
+}
+
 function removeSymbol(session, slot, options = {}) {
     const actor = session?.actor;
     const backpack = actor?.backpack;
@@ -376,53 +442,38 @@ function removeSymbol(session, slot, options = {}) {
             sendFailed();
             return;
         }
+        const adenaSnapshots = adenaPlan.length > 0 ? snapshotSteps(backpack, adenaPlan) : [];
+        if (adenaPlan.length > 0) {
+            const consumed = consumeSteps(backpack, session, adenaPlan, () => {});
+            if (!consumed) {
+                sendFailed();
+                return;
+            }
+        }
         accepted = true;
 
         let refundResult;
         try {
             refundResult = currentRefund > 0
-                ? await World.purchaseItem(session, current.dyeSelfId, currentRefund)
+                ? await World.purchaseItem(session, current.dyeSelfId, currentRefund, {}, undefined, actor)
                 : true;
         } catch (error) {
             utils.infoWarn('Henna', 'failed to refund dye %s: %s', current.dyeSelfId, error.message);
             refundResult = false;
         }
         if (refundResult === false) {
+            if (adenaSnapshots.length > 0) {
+                await restoreAdena(session, actor, backpack, adenaSnapshots);
+            }
             sendFailed();
             return;
-        }
-
-        const rollbackRefund = () => {
-            if (currentRefund <= 0) return;
-            const rollbackPlan = stackPlan(backpack, current.dyeSelfId, currentRefund);
-            if (rollbackPlan?.length && canConsumeAllSteps(backpack, rollbackPlan)) {
-                consumeSteps(backpack, session, rollbackPlan, () => {});
-            }
-        };
-
-        if (session.actor !== actor || symbolOf(session, slotNumber)?.id !== current.id) {
-            rollbackRefund();
-            sendFailed();
-            return;
-        }
-
-        if (currentCancelFee > 0) {
-            const liveAdenaPlan = backpack.fetchTotalAdena() >= currentCancelFee
-                ? stackPlan(backpack, 57, currentCancelFee)
-                : null;
-            const consumed = liveAdenaPlan?.length && canConsumeAllSteps(backpack, liveAdenaPlan)
-                ? consumeSteps(backpack, session, liveAdenaPlan, () => {})
-                : false;
-            if (!consumed) {
-                rollbackRefund();
-                sendFailed();
-                return;
-            }
         }
 
         const characterId = actor.fetchId();
-        session.hennas[slotNumber - 1] = null;
-        refreshHennaStats(session);
+        if (session.actor === actor && symbolOf(session, slotNumber)?.id === current.id) {
+            session.hennas[slotNumber - 1] = null;
+            refreshHennaStats(session);
+        }
         await Database.deleteCharacterHenna(characterId, slotNumber)
             .catch((error) => utils.infoWarn('Henna', 'failed to remove symbol from slot %s: %s', slotNumber, error.message));
 

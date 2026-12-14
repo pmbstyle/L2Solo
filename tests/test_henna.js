@@ -496,15 +496,41 @@ async function main() {
         assert.strictEqual(remoteRemove.hennas[0], 1, 'remote henna-remove bypass without Symbol Maker must be blocked');
         assert(remoteRemove.packets.some((p) => p[0] === 0x25));
 
-        // Negative control: when refund fails, HennaRemove must NOT emit a stale 0x0f remove-list dialog.
+        // Negative control: when refund fails, HennaRemove must restore cancel_fee adena and NOT emit a stale 0x0f remove-list dialog.
+        const adenaBeforeFailedRemove = packetSession.actor.backpack.fetchTotalAdena();
         packetSession.packets.length = 0;
         World.purchaseItem = () => Promise.resolve(false);
         HennaRemove(packetSession, ['henna-remove', '1']);
         await drain();
         assert.deepStrictEqual(packetSession.hennas, [1, null, null], 'failed refund via HennaRemove must keep tattoo');
+        assert.strictEqual(packetSession.actor.backpack.fetchTotalAdena(), adenaBeforeFailedRemove,
+            'failed refund via HennaRemove must restore deducted cancel_fee adena');
         assert.strictEqual(packetSession.packets.some((p) => p[0] === 0x0f), false,
             'failed refund via HennaRemove must not send remove-list HTML dialog');
         assert(packetSession.packets.some((p) => p[0] === 0x25), 'failed refund via HennaRemove must emit ActionFailed');
+
+        // Death during async dye refund must complete removal atomically without leaking free dyes.
+        const deathSession = buildSession({ classId: 4, dyeAmount: 0, adena: 100000 });
+        deathSession.hennas = [1, null, null];
+        let isDeadDuringRefund = false;
+        deathSession.actor.isDead = () => isDeadDuringRefund;
+        deathSession.actor.state.fetchDead = () => isDeadDuringRefund;
+        const origDelete = deathSession.actor.backpack.deleteItem.bind(deathSession.actor.backpack);
+        deathSession.actor.backpack.deleteItem = (sess, id, amount, cb) => {
+            if (sess?.actor?.isDead?.()) return false;
+            return origDelete(sess, id, amount, cb);
+        };
+        World.purchaseItem = (sess, selfId, amount, meta, onAward, targetActor) => {
+            assert.strictEqual(targetActor, deathSession.actor, 'removeSymbol must target original actor');
+            isDeadDuringRefund = true;
+            return savedMockPurchase(sess, selfId, amount);
+        };
+        assert.strictEqual(HennaService.removeSymbol(deathSession, 1), true);
+        await drain();
+        assert.strictEqual(deathSession.actor.backpack.fetchTotalAdena(), 100000 - Math.floor(HennaService.symbol(1).price / 5),
+            'cancel_fee adena must already be deducted before async dye refund');
+        assert.deepStrictEqual(deathSession.hennas, [null, null, null],
+            'tattoo must be cleared after paid fee + completed dye refund even if actor died mid-await');
 
         // Positive control: successful HennaRemove emits updated 0x0f HTML after slot clears.
         World.purchaseItem = savedMockPurchase;

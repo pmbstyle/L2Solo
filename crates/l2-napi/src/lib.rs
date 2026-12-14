@@ -2345,21 +2345,33 @@ pub fn c4_base_stat_mod(stat_kind: u32, stat_val: f64) -> f64 {
 
 #[napi]
 pub fn c4_clamp_crit_rate(val: f64) -> f64 {
+    if val.is_nan() {
+        return 0.0;
+    }
     val.clamp(0.0, l2_c4_rules_core::MAX_CRIT_RATE as f64)
 }
 
 #[napi]
 pub fn c4_clamp_patk_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 1.0;
+    }
     val.clamp(1.0, l2_c4_rules_core::MAX_PATK_SPD as f64)
 }
 
 #[napi]
 pub fn c4_clamp_cast_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 1.0;
+    }
     val.clamp(1.0, l2_c4_rules_core::MAX_CAST_SPD as f64)
 }
 
 #[napi]
 pub fn c4_clamp_run_spd(val: f64) -> f64 {
+    if val.is_nan() {
+        return 0.0;
+    }
     val.clamp(0.0, l2_c4_rules_core::MAX_RUN_SPD as f64)
 }
 
@@ -2441,6 +2453,21 @@ pub fn c4_calc_skill_effect_success_rate(
 }
 
 #[napi]
+pub fn c4_calc_magic_success_rate(
+    attacker_level: f64,
+    target_level: f64,
+    magic_level: f64,
+    level_depend: f64,
+) -> f64 {
+    l2_c4_rules_core::calc_magic_success_rate(
+        attacker_level,
+        target_level,
+        magic_level,
+        level_depend,
+    )
+}
+
+#[napi]
 pub fn c4_magic_resist_outcome(
     attacker_level: f64,
     target_level: f64,
@@ -2464,9 +2491,17 @@ pub fn c4_weight_penalty_grade(load: f64, max_load: f64) -> u32 {
     if !load.is_finite() || !max_load.is_finite() || load <= 0.0 || max_load <= 0.0 {
         return 0;
     }
-    let l = load.min(u64::MAX as f64) as u64;
-    let m = max_load.min(u64::MAX as f64) as u64;
-    l2_c4_rules_core::weight_penalty_grade(l, m) as u32
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
+    if load.fract() == 0.0 && max_load.fract() == 0.0 && load <= MAX_EXACT_INT && max_load <= MAX_EXACT_INT {
+        return l2_c4_rules_core::weight_penalty_grade(load as u64, max_load as u64) as u32;
+    }
+    let ratio = load / max_load;
+    if !ratio.is_finite() || ratio >= 1.0 {
+        return 4;
+    }
+    const SCALE: u64 = 1_000_000_000_000;
+    let scaled_load = (ratio * (SCALE as f64)).floor().max(0.0) as u64;
+    l2_c4_rules_core::weight_penalty_grade(scaled_load, SCALE) as u32
 }
 
 #[napi]

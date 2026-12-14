@@ -33,7 +33,7 @@ function facts(state, role, timestamp = Date.now()) {
         if (!(row.amount > 0) || !(row.equipped || row.equippedCount > 0)) continue;
         const item = Items.find(data.items, row.selfId);
         const slots = Gear.equippedSlotsFor(row, item?.etc?.slot);
-        const adapter = { ...row, rank: item?.etc?.rank, model: { kind: item?.template?.kind },
+        const adapter = { ...row, slot: slots[0] ?? item?.etc?.slot, rank: item?.etc?.rank, model: { kind: item?.template?.kind },
             isWeapon: () => String(item?.template?.kind).startsWith('Weapon.') };
         for (const slot of slots) worn.set(slot, item?.template?.kind);
         if (slots.some(slot => [0, 6, 9, 10, 11, 12, 13, 15].includes(slot)))
