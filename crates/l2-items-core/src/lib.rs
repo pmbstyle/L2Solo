@@ -3,6 +3,12 @@
 
 pub mod armor_sets;
 pub mod dual_swords;
+pub mod enchant_rules;
 pub mod equipment_skills;
 pub mod equipment_skills_data;
+pub mod extractable_items;
 pub mod item_skills;
+pub mod npc_shop_buy_lists;
+pub mod npc_shop_buy_lists_data;
+pub mod recipe_items;
+pub mod utility_items;

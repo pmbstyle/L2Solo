@@ -2,13 +2,13 @@
 //! Zero global mutable state, `#![forbid(unsafe_code)]`, zero JSON serialization.
 
 use l2_items_core::{
-    armor_sets, dual_swords,
+    armor_sets, dual_swords, enchant_rules,
     equipment_skills::{
         condition_key_for_items, conditional_stats_for, resolve_item, situational_stats_for_items,
         stats_for, EvalContext,
     },
     equipment_skills_data::{CondEntryData, CondLevelData, CONDITIONAL_SKILL_STATS, ITEM_SKILLS, SKILLS},
-    item_skills,
+    extractable_items, item_skills, npc_shop_buy_lists, recipe_items, utility_items,
 };
 use napi_derive::napi;
 
@@ -454,4 +454,254 @@ pub fn items_dual_swords_catalog() -> DualSwordsCatalogJs {
             })
             .collect(),
     }
+}
+
+#[napi(object)]
+pub struct NpcShopEntryJs {
+    pub self_id: i32,
+    pub base_price: Option<f64>,
+}
+
+#[napi]
+pub fn items_npc_shop_ids() -> Vec<i32> {
+    npc_shop_buy_lists::npc_ids()
+}
+
+#[napi]
+pub fn items_npc_shop_for_npc(npc_id: i32) -> Vec<NpcShopEntryJs> {
+    npc_shop_buy_lists::fetch_for_npc(npc_id)
+        .into_iter()
+        .map(|e| NpcShopEntryJs {
+            self_id: e.self_id,
+            base_price: e.base_price,
+        })
+        .collect()
+}
+
+#[napi]
+pub fn items_npc_shop_fallback(key: String) -> Vec<NpcShopEntryJs> {
+    npc_shop_buy_lists::fetch_fallback(&key)
+        .into_iter()
+        .map(|e| NpcShopEntryJs {
+            self_id: e.self_id,
+            base_price: e.base_price,
+        })
+        .collect()
+}
+
+#[napi]
+pub fn items_npc_shop_all_entries() -> Vec<NpcShopEntryJs> {
+    npc_shop_buy_lists::all_entries()
+        .into_iter()
+        .map(|e| NpcShopEntryJs {
+            self_id: e.self_id,
+            base_price: e.base_price,
+        })
+        .collect()
+}
+
+#[napi(object)]
+pub struct ExtractableItemAmountJs {
+    pub self_id: i32,
+    pub amount: i32,
+}
+
+#[napi(object)]
+pub struct ExtractableProductGroupJs {
+    pub self_id: Option<i32>,
+    pub amount: Option<i32>,
+    pub items: Option<Vec<ExtractableItemAmountJs>>,
+    pub chance: f64,
+}
+
+#[napi(object)]
+pub struct ExtractableEntryJs {
+    pub self_id: i32,
+    pub products: Vec<ExtractableProductGroupJs>,
+}
+
+#[napi]
+pub fn items_parse_extractable_csv(content: String) -> Vec<ExtractableEntryJs> {
+    extractable_items::parse_extractable_csv(&content)
+        .into_iter()
+        .map(|e| ExtractableEntryJs {
+            self_id: e.self_id,
+            products: e
+                .products
+                .into_iter()
+                .map(|g| match g.single {
+                    Some(s) => ExtractableProductGroupJs {
+                        self_id: Some(s.self_id),
+                        amount: Some(s.amount),
+                        items: None,
+                        chance: g.chance,
+                    },
+                    None => ExtractableProductGroupJs {
+                        self_id: None,
+                        amount: None,
+                        items: Some(
+                            g.items
+                                .into_iter()
+                                .map(|it| ExtractableItemAmountJs {
+                                    self_id: it.self_id,
+                                    amount: it.amount,
+                                })
+                                .collect(),
+                        ),
+                        chance: g.chance,
+                    },
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[napi]
+pub fn items_roll_extractable_products(
+    products: Vec<ExtractableProductGroupJs>,
+    rng_val: f64,
+) -> Vec<ExtractableItemAmountJs> {
+    let parsed: Vec<extractable_items::ExtractableProductGroup> = products
+        .into_iter()
+        .map(|g| extractable_items::ExtractableProductGroup {
+            single: match (g.self_id, g.amount) {
+                (Some(self_id), Some(amount)) => {
+                    Some(extractable_items::ExtractableItemAmount { self_id, amount })
+                }
+                _ => None,
+            },
+            items: g
+                .items
+                .unwrap_or_default()
+                .into_iter()
+                .map(|it| extractable_items::ExtractableItemAmount {
+                    self_id: it.self_id,
+                    amount: it.amount,
+                })
+                .collect(),
+            chance: g.chance,
+        })
+        .collect();
+    extractable_items::roll_products(&parsed, rng_val)
+        .into_iter()
+        .map(|it| ExtractableItemAmountJs {
+            self_id: it.self_id,
+            amount: it.amount,
+        })
+        .collect()
+}
+
+#[napi(object)]
+pub struct RecipeItemAmountJs {
+    pub self_id: i32,
+    pub amount: i32,
+}
+
+#[napi(object)]
+pub struct RecipeEntryJs {
+    pub r#type: String,
+    pub recipe_id: i32,
+    pub recipe_item_id: i32,
+    pub level: i32,
+    pub materials: Vec<RecipeItemAmountJs>,
+    pub product_id: i32,
+    pub product_count: i32,
+    pub npc_fee: Vec<RecipeItemAmountJs>,
+    pub mp_cost: i32,
+    pub success_rate: i32,
+}
+
+#[napi]
+pub fn items_parse_recipes_csv(content: String) -> Vec<RecipeEntryJs> {
+    recipe_items::parse_recipes_csv(&content)
+        .into_iter()
+        .map(|r| RecipeEntryJs {
+            r#type: r.recipe_type.to_string(),
+            recipe_id: r.recipe_id,
+            recipe_item_id: r.recipe_item_id,
+            level: r.level,
+            materials: r
+                .materials
+                .into_iter()
+                .map(|m| RecipeItemAmountJs {
+                    self_id: m.self_id,
+                    amount: m.amount,
+                })
+                .collect(),
+            product_id: r.product_id,
+            product_count: r.product_count,
+            npc_fee: r
+                .npc_fee
+                .into_iter()
+                .map(|m| RecipeItemAmountJs {
+                    self_id: m.self_id,
+                    amount: m.amount,
+                })
+                .collect(),
+            mp_cost: r.mp_cost,
+            success_rate: r.success_rate,
+        })
+        .collect()
+}
+
+#[napi(object)]
+pub struct UtilityItemEntryJs {
+    pub self_id: i32,
+    pub handler: String,
+}
+
+#[napi]
+pub fn items_resolve_utility_item(self_id: i32) -> Option<String> {
+    utility_items::resolve_utility_item(self_id).map(str::to_string)
+}
+
+#[napi]
+pub fn items_utility_item_entries() -> Vec<UtilityItemEntryJs> {
+    utility_items::UTILITY_ITEMS
+        .iter()
+        .map(|&(self_id, handler)| UtilityItemEntryJs {
+            self_id,
+            handler: handler.to_string(),
+        })
+        .collect()
+}
+
+#[napi]
+pub fn items_enchant_crystal_count(
+    base: i32,
+    grade: String,
+    is_weapon: bool,
+    enchant_level: i32,
+) -> i32 {
+    enchant_rules::crystal_count(base, &grade, is_weapon, enchant_level)
+}
+
+#[napi]
+pub fn items_enchant_valid_target(
+    category: Option<String>,
+    scroll_target: Option<String>,
+    item_grade: String,
+    scroll_grade: String,
+    self_id: i32,
+    amount: i32,
+) -> bool {
+    enchant_rules::valid_enchant_target(
+        category.as_deref(),
+        scroll_target.as_deref(),
+        &item_grade,
+        &scroll_grade,
+        self_id,
+        amount,
+    )
+}
+
+#[napi]
+pub fn items_enchant_is_safe(
+    category: Option<String>,
+    slot: i32,
+    level: i32,
+    safe_max: i32,
+    safe_max_full: i32,
+) -> bool {
+    enchant_rules::is_safe_enchant(category.as_deref(), slot, level, safe_max, safe_max_full)
 }
