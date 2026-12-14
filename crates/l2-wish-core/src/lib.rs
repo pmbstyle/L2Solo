@@ -214,7 +214,7 @@ pub struct CompiledWishGraph {
 }
 
 #[inline]
-fn js_min(a: f64, b: f64) -> f64 {
+pub(crate) fn js_min(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else {
@@ -223,7 +223,7 @@ fn js_min(a: f64, b: f64) -> f64 {
 }
 
 #[inline]
-fn js_max(a: f64, b: f64) -> f64 {
+pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
     } else {
@@ -232,7 +232,7 @@ fn js_max(a: f64, b: f64) -> f64 {
 }
 
 #[inline]
-fn cmp_js_diff(a: f64, b: f64) -> Ordering {
+pub(crate) fn cmp_js_diff(a: f64, b: f64) -> Ordering {
     let d = a - b;
     if d < 0.0 {
         Ordering::Less
@@ -240,6 +240,46 @@ fn cmp_js_diff(a: f64, b: f64) -> Ordering {
         Ordering::Greater
     } else {
         Ordering::Equal
+    }
+}
+
+/// V8 TimSort run-detection + binary insertion sort.
+/// Matches V8's `Array.prototype.sort` pair-comparison order even when a JS-parity
+/// comparator is non-transitive (NaN/Infinity or multi-key priority cycles), and
+/// avoids Rust `slice::sort_by` total-order panic assertions.
+pub(crate) fn sort_v8_by<T, F>(items: &mut [T], mut cmp: F)
+where
+    F: FnMut(&T, &T) -> Ordering,
+{
+    let n = items.len();
+    if n <= 1 {
+        return;
+    }
+    let mut run_len = 2;
+    if cmp(&items[1], &items[0]) == Ordering::Less {
+        while run_len < n && cmp(&items[run_len], &items[run_len - 1]) == Ordering::Less {
+            run_len += 1;
+        }
+        items[..run_len].reverse();
+    } else {
+        while run_len < n && cmp(&items[run_len], &items[run_len - 1]) != Ordering::Less {
+            run_len += 1;
+        }
+    }
+    for start in run_len..n {
+        let mut lo = 0;
+        let mut hi = start;
+        while lo < hi {
+            let mid = (lo + hi) >> 1;
+            if cmp(&items[start], &items[mid]) == Ordering::Less {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        if lo < start {
+            items[lo..=start].rotate_right(1);
+        }
     }
 }
 
@@ -530,65 +570,20 @@ impl CompiledWishGraph {
         }
     }
 
-    /// V8 TimSort run-detection + binary insertion sort (`n <= 4` in WishNetwork).
-    /// Matches V8's `Array.prototype.sort` pair-comparison order even when upstream JS's
-    /// `acquisitionOrder` + `planning` comparator is non-transitive, and avoids any panic
-    /// from Rust's `slice::sort_by` total-order assertions.
+    pub fn clear_stockless_memo(&mut self) {
+        self.stockless_arena.clear();
+        self.stockless_memo.fill(MemoSlot::Empty);
+    }
+
     fn sort_choices_v8(
         &self,
         choices: &mut [PlanRecord],
         planning: bool,
         completion_first: bool,
     ) {
-        let n = choices.len();
-        if n <= 1 {
-            return;
-        }
-        // Step 1: CountAndMakeRun (exact V8 TimSort algorithm)
-        let mut run_len = 2;
-        if self.cmp_choices(&choices[1], &choices[0], planning, completion_first) == Ordering::Less
-        {
-            while run_len < n
-                && self.cmp_choices(
-                    &choices[run_len],
-                    &choices[run_len - 1],
-                    planning,
-                    completion_first,
-                ) == Ordering::Less
-            {
-                run_len += 1;
-            }
-            choices[..run_len].reverse();
-        } else {
-            while run_len < n
-                && self.cmp_choices(
-                    &choices[run_len],
-                    &choices[run_len - 1],
-                    planning,
-                    completion_first,
-                ) != Ordering::Less
-            {
-                run_len += 1;
-            }
-        }
-        // Step 2: BinaryInsertionSort for remaining elements
-        for start in run_len..n {
-            let mut lo = 0;
-            let mut hi = start;
-            while lo < hi {
-                let mid = (lo + hi) >> 1;
-                if self.cmp_choices(&choices[start], &choices[mid], planning, completion_first)
-                    == Ordering::Less
-                {
-                    hi = mid;
-                } else {
-                    lo = mid + 1;
-                }
-            }
-            if lo < start {
-                choices[lo..=start].rotate_right(1);
-            }
-        }
+        sort_v8_by(choices, |a, b| {
+            self.cmp_choices(a, b, planning, completion_first)
+        });
     }
 
     pub fn solve_stockless(

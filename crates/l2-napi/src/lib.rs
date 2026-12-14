@@ -472,7 +472,6 @@ pub fn wish_admit_gear(
     path_f64: Float64Array,
     req_i32: Int32Array,
     req_f64: Float64Array,
-    trip_f64: Float64Array,
     cand_i32: Int32Array,
     cand_f64: Float64Array,
     cand_keys_i32: Int32Array,
@@ -488,7 +487,7 @@ pub fn wish_admit_gear(
     let n_descs = validate_nonneg_i32(counts[0], "n_descs")?;
     let n_paths = validate_nonneg_i32(counts[1], "n_paths")?;
     let n_reqs = validate_nonneg_i32(counts[2], "n_reqs")?;
-    let n_trips = validate_nonneg_i32(counts[3], "n_trips")?;
+    let n_trip_keys = validate_nonneg_i32(counts[3], "n_trip_keys")?;
     let n_cands = validate_nonneg_i32(counts[4], "n_cands")?;
     let n_cand_keys = validate_nonneg_i32(counts[5], "n_cand_keys")?;
     let n_cand_stock = validate_nonneg_i32(counts[6], "n_cand_stock")?;
@@ -506,14 +505,11 @@ pub fn wish_admit_gear(
     if desc_i32.len() < n_descs.saturating_mul(3) || desc_f64.len() < n_descs {
         return Err(Error::from_reason("desc buffer too small"));
     }
-    if path_i32.len() < n_paths.saturating_mul(8) || path_f64.len() < n_paths.saturating_mul(13) {
+    if path_i32.len() < n_paths.saturating_mul(8) || path_f64.len() < n_paths.saturating_mul(15) {
         return Err(Error::from_reason("path buffer too small"));
     }
     if req_i32.len() < n_reqs.saturating_mul(3) || req_f64.len() < n_reqs.saturating_mul(2) {
         return Err(Error::from_reason("req buffer too small"));
-    }
-    if trip_f64.len() < n_trips.saturating_mul(2) {
-        return Err(Error::from_reason("trip buffer too small"));
     }
     if cand_i32.len() < n_cands.saturating_mul(9) || cand_f64.len() < n_cands.saturating_mul(7) {
         return Err(Error::from_reason("cand buffer too small"));
@@ -550,12 +546,13 @@ pub fn wish_admit_gear(
     }
 
     let mut paths = Vec::with_capacity(n_paths);
+    let mut path_trip_rows = Vec::with_capacity(n_paths);
     for i in 0..n_paths {
         let bi = i * 8;
-        let bf = i * 13;
+        let bf = i * 15;
         let flags = path_i32[bi + 1];
         let trip_index = path_i32[bi + 2];
-        if trip_index < -1 || (trip_index >= 0 && (trip_index as usize) >= n_trips) {
+        if trip_index < -1 || (trip_index >= 0 && (trip_index as usize) >= n_trip_keys) {
             return Err(Error::from_reason("trip_index out of bounds"));
         }
         let s_start = validate_nonneg_i32(path_i32[bi + 3], "stockless_req_start")?;
@@ -608,6 +605,10 @@ pub fn wish_admit_gear(
             acquisition_order: path_f64[bf + 11],
             success_probability: path_f64[bf + 12],
         });
+        path_trip_rows.push(TripRow {
+            fees: path_f64[bf + 13],
+            hours: path_f64[bf + 14],
+        });
     }
 
     let mut reqs = Vec::with_capacity(n_reqs);
@@ -631,14 +632,6 @@ pub fn wish_admit_gear(
             orig_index,
             amount: req_f64[bf],
             free_units: req_f64[bf + 1],
-        });
-    }
-
-    let mut trips = Vec::with_capacity(n_trips);
-    for i in 0..n_trips {
-        trips.push(TripRow {
-            fees: trip_f64[i * 2],
-            hours: trip_f64[i * 2 + 1],
         });
     }
 
@@ -680,6 +673,7 @@ pub fn wish_admit_gear(
             is_completion_key: (c_flags & 2) != 0,
             invalid_node: (c_flags & 4) != 0,
             has_node_price: (c_flags & 8) != 0,
+            has_null_horizon: (c_flags & 16) != 0,
             stock_start,
             stock_len,
             node_price: cand_f64[bf],
@@ -706,7 +700,8 @@ pub fn wish_admit_gear(
         &descs,
         &paths,
         &reqs,
-        &trips,
+        &path_trip_rows,
+        n_trip_keys,
         &cands,
         &cand_keys_i32[..n_cand_keys],
         &cand_stock_i32[..n_cand_stock],

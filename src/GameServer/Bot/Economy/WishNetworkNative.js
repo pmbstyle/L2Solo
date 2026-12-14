@@ -15,6 +15,8 @@ const BASE_OUT_CAP = 8192;
 const MAX_RETAINED_OUT_CAP = 65536;
 const ADMIT_BASE_OUT_I32 = 2048;
 const ADMIT_BASE_OUT_F64 = 256;
+const ADMIT_MAX_DESCS = 2048;
+const ADMIT_MAX_CANDS = 512;
 const NEEDS_SET = new Set(['power', 'status', 'care', 'scores']);
 const PENDING_REASON_BY_CODE = Object.freeze({
     1: 'node_limit',
@@ -58,10 +60,9 @@ const admitParamsF64 = new Float64Array(3);
 let admitDescI32 = new Int32Array(128 * 3);
 let admitDescF64 = new Float64Array(128);
 let admitPathI32 = new Int32Array(512 * 8);
-let admitPathF64 = new Float64Array(512 * 13);
+let admitPathF64 = new Float64Array(512 * 15);
 let admitReqI32 = new Int32Array(2048 * 3);
 let admitReqF64 = new Float64Array(2048 * 2);
-let admitTripF64 = new Float64Array(64 * 2);
 let admitCandI32 = new Int32Array(64 * 9);
 let admitCandF64 = new Float64Array(64 * 7);
 let admitCandKeysI32 = new Int32Array(1024);
@@ -647,6 +648,9 @@ function admitGearNative({
     if (nCands === 0) {
         return { evaluations: 0, rounds: 0, gearRootsDropped: 0, admitted: [], pending: [] };
     }
+    if (nCands > ADMIT_MAX_CANDS) {
+        throw new RangeError(`admitGearNative candidate count ${nCands} exceeds ${ADMIT_MAX_CANDS}`);
+    }
 
     const addon = requireWishAddon();
     const nonnegative = value => Math.max(0, Number(value) || 0);
@@ -676,7 +680,7 @@ function admitGearNative({
     const descItemIds = [];
     const descInvalid = [];
     for (let ci = 0; ci < nCands; ci += 1) {
-        const keys = gear[ci].keys;
+        const keys = Array.isArray(gear[ci]?.keys) ? gear[ci].keys : [];
         for (let ki = 0; ki < keys.length; ki += 1) {
             const k = keys[ki];
             if (descIdxByKey.has(k)) continue;
@@ -694,8 +698,13 @@ function admitGearNative({
     }
 
     const nDescs = descNodes.length;
-    const trips = new Map();
-    const tripRows = [];
+    if (nDescs > ADMIT_MAX_DESCS) {
+        throw new RangeError(`admitGearNative descriptor count ${nDescs} exceeds ${ADMIT_MAX_DESCS}`);
+    }
+
+    // Assign stable IDs to unique trip keys while keeping per-path `{ fees, hours }`
+    // so each candidate arena preserves its own first-seen trip row order.
+    const tripKeyIds = new Map();
     for (let i = 0; i < nDescs; i += 1) {
         if (descInvalid[i]) continue;
         const paths = descNodes[i].paths || [];
@@ -703,15 +712,11 @@ function admitGearNative({
             const path = paths[p];
             if (travels(path)) {
                 const tk = tripKey(path);
-                if (!trips.has(tk)) {
-                    const row = { index: tripRows.length, fees: nonnegative(path.tripFees), hours: nonnegative(path.tripHours) };
-                    trips.set(tk, row);
-                    tripRows.push(row);
-                }
+                if (!tripKeyIds.has(tk)) tripKeyIds.set(tk, tripKeyIds.size);
             }
         }
     }
-    const nTrips = tripRows.length;
+    const nTripKeys = tripKeyIds.size;
 
     const useShared = !admitBusy;
     if (useShared) admitBusy = true;
@@ -721,10 +726,9 @@ function admitGearNative({
     let descI32 = useShared ? admitDescI32 : new Int32Array(Math.max(16, nDescs) * 3);
     let descF64 = useShared ? admitDescF64 : new Float64Array(Math.max(16, nDescs));
     let pathI32 = useShared ? admitPathI32 : new Int32Array(Math.max(32, nDescs * 3) * 8);
-    let pathF64 = useShared ? admitPathF64 : new Float64Array(Math.max(32, nDescs * 3) * 13);
+    let pathF64 = useShared ? admitPathF64 : new Float64Array(Math.max(32, nDescs * 3) * 15);
     let reqI32 = useShared ? admitReqI32 : new Int32Array(Math.max(64, nDescs * 6) * 3);
     let reqF64 = useShared ? admitReqF64 : new Float64Array(Math.max(64, nDescs * 6) * 2);
-    let tripF64 = useShared ? admitTripF64 : new Float64Array(Math.max(16, nTrips) * 2);
     let candI32 = useShared ? admitCandI32 : new Int32Array(nCands * 9);
     let candF64 = useShared ? admitCandF64 : new Float64Array(nCands * 7);
     let candKeysI32 = useShared ? admitCandKeysI32 : new Int32Array(Math.max(64, nCands * 16));
@@ -739,10 +743,6 @@ function admitGearNative({
             descI32 = ensureBufCapacity(descI32, nDescs * 3, Int32Array);
             descF64 = ensureBufCapacity(descF64, nDescs, Float64Array);
             if (useShared) { admitDescI32 = descI32; admitDescF64 = descF64; }
-        }
-        if (nTrips * 2 > tripF64.length) {
-            tripF64 = ensureBufCapacity(tripF64, nTrips * 2, Float64Array);
-            if (useShared) admitTripF64 = tripF64;
         }
         if (nCands * 9 > candI32.length) {
             candI32 = ensureBufCapacity(candI32, nCands * 9, Int32Array);
@@ -774,9 +774,9 @@ function admitGearNative({
 
             const pathStart = totalPaths;
             const needPaths = totalPaths + jsPaths.length;
-            if (needPaths * 8 > pathI32.length) {
+            if (needPaths * 8 > pathI32.length || needPaths * 15 > pathF64.length) {
                 pathI32 = ensureBufCapacity(pathI32, needPaths * 8, Int32Array);
-                pathF64 = ensureBufCapacity(pathF64, needPaths * 13, Float64Array);
+                pathF64 = ensureBufCapacity(pathF64, needPaths * 15, Float64Array);
                 if (useShared) { admitPathI32 = pathI32; admitPathF64 = pathF64; }
             }
 
@@ -804,8 +804,8 @@ function admitGearNative({
                     | (hasVal ? 32 : 0)
                     | (rawAvailable ? 64 : 0);
 
-                const trip = travels(p) ? trips.get(tripKey(p)) : null;
-                const tripIndex = trip ? trip.index : -1;
+                const hasTrip = travels(p);
+                const tripIndex = hasTrip ? tripKeyIds.get(tripKey(p)) : -1;
 
                 const stocklessInputs = Array.isArray(p.requirements) ? p.requirements
                     : (Array.isArray(p.grossRequirements) ? p.grossRequirements : []);
@@ -858,7 +858,7 @@ function admitGearNative({
                     : (perCmdRaw >= 1 ? Math.min(MAX_SAFE_INT, Math.trunc(perCmdRaw)) : 1);
 
                 const pi = totalPaths * 8;
-                const pf = totalPaths * 13;
+                const pf = totalPaths * 15;
                 pathI32[pi] = KIND_CODE[p.kind] || 0;
                 pathI32[pi + 1] = flags;
                 pathI32[pi + 2] = tripIndex;
@@ -881,6 +881,8 @@ function admitGearNative({
                 pathF64[pf + 10] = Number(p.batchLimit || Infinity);
                 pathF64[pf + 11] = nonnegative(p.acquisitionOrder);
                 pathF64[pf + 12] = validProb ? prob : 1;
+                pathF64[pf + 13] = hasTrip ? nonnegative(p.tripFees) : 0;
+                pathF64[pf + 14] = hasTrip ? nonnegative(p.tripHours) : 0;
                 totalPaths += 1;
             }
 
@@ -890,23 +892,19 @@ function admitGearNative({
             descF64[i] = nonnegative(Number.isFinite(node.exitValue) ? node.exitValue : node.price);
         }
 
-        for (let i = 0; i < nTrips; i += 1) {
-            tripF64[i * 2] = tripRows[i].fees;
-            tripF64[i * 2 + 1] = tripRows[i].hours;
-        }
-
-        // Exact JS `<` and `localeCompare` ranks across candidate keys.
+        // Exact JS `<` and `localeCompare` ranks across candidate keys (guard missing/non-string keys).
+        const keyOf = i => (typeof gear[i]?.node?.key === 'string' ? gear[i].node.key : '');
         const lexIdx = new Array(nCands);
         const locIdx = new Array(nCands);
         for (let i = 0; i < nCands; i += 1) { lexIdx[i] = i; locIdx[i] = i; }
-        lexIdx.sort((a, b) => (gear[a].node.key < gear[b].node.key ? -1 : gear[a].node.key > gear[b].node.key ? 1 : 0));
-        locIdx.sort((a, b) => gear[a].node.key.localeCompare(gear[b].node.key));
+        lexIdx.sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
+        locIdx.sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
         const lexRank = new Int32Array(nCands);
         const locRank = new Int32Array(nCands);
         for (let r = 0; r < nCands; r += 1) {
-            lexRank[lexIdx[r]] = r > 0 && gear[lexIdx[r]].node.key === gear[lexIdx[r - 1]].node.key
+            lexRank[lexIdx[r]] = r > 0 && keyOf(lexIdx[r]) === keyOf(lexIdx[r - 1])
                 ? lexRank[lexIdx[r - 1]] : r;
-            locRank[locIdx[r]] = r > 0 && gear[locIdx[r]].node.key.localeCompare(gear[locIdx[r - 1]].node.key) === 0
+            locRank[locIdx[r]] = r > 0 && keyOf(locIdx[r]).localeCompare(keyOf(locIdx[r - 1])) === 0
                 ? locRank[locIdx[r - 1]] : r;
         }
 
@@ -919,8 +917,8 @@ function admitGearNative({
         const bfsStack = [];
 
         for (let ci = 0; ci < nCands; ci += 1) {
-            const row = gear[ci];
-            const node = row.node;
+            const row = gear[ci] || {};
+            const node = row.node || {};
             let famId = familyIds.get(row.family);
             if (famId === undefined) {
                 famId = familyIds.size;
@@ -930,7 +928,7 @@ function admitGearNative({
             const targetKey = req0?.key;
             const targetDescIdx = typeof targetKey === 'string' && descIdxByKey.has(targetKey)
                 ? descIdxByKey.get(targetKey) : -1;
-            const keys = row.keys;
+            const keys = Array.isArray(row.keys) ? row.keys : [];
             const keysStart = totalCandKeys;
             const needKeys = totalCandKeys + keys.length;
             if (needKeys > candKeysI32.length) {
@@ -1000,10 +998,12 @@ function admitGearNative({
             }
 
             const hasNodePrice = node.price !== undefined && node.price !== null;
+            const hasNullHorizon = node.horizonHours === null;
             const cFlags = (row.candidate?.firstWeaponGrade ? 1 : 0)
                 | (completionKey !== null && node.key === completionKey ? 2 : 0)
                 | (arenaValid ? 0 : 4)
-                | (hasNodePrice ? 8 : 0);
+                | (hasNodePrice ? 8 : 0)
+                | (hasNullHorizon ? 16 : 0);
 
             const bi = ci * 9;
             const bf = ci * 7;
@@ -1018,7 +1018,7 @@ function admitGearNative({
             candI32[bi + 8] = totalCandStock - stockStart;
 
             candF64[bf] = hasNodePrice ? nonnegative(node.price) : 0;
-            candF64[bf + 1] = nonnegative(node.valueHours);
+            candF64[bf + 1] = nonnegative(node.valueHours) * (1 - Math.min(1, nonnegative(node.progress)));
             candF64[bf + 2] = nonnegative(node.progressionPriority);
             candF64[bf + 3] = nonnegative(node.benefitPerHour);
             candF64[bf + 4] = nonnegative(node.notBeforeHours);
@@ -1030,7 +1030,7 @@ function admitGearNative({
         countsI32[0] = nDescs;
         countsI32[1] = totalPaths;
         countsI32[2] = totalReqs;
-        countsI32[3] = nTrips;
+        countsI32[3] = nTripKeys;
         countsI32[4] = nCands;
         countsI32[5] = totalCandKeys;
         countsI32[6] = totalCandStock;
@@ -1048,7 +1048,6 @@ function admitGearNative({
             descI32, descF64,
             pathI32, pathF64,
             reqI32, reqF64,
-            tripF64,
             candI32, candF64,
             candKeysI32,
             candStockI32, candOwnedF64, candIncomingF64,
@@ -1065,7 +1064,6 @@ function admitGearNative({
                 descI32, descF64,
                 pathI32, pathF64,
                 reqI32, reqF64,
-                tripF64,
                 candI32, candF64,
                 candKeysI32,
                 candStockI32, candOwnedF64, candIncomingF64,
@@ -1094,9 +1092,9 @@ function admitGearNative({
             admitted[i] = {
                 row,
                 witness: {
-                    key: row.node.key,
-                    family: row.family,
-                    scratch: row.keys.length,
+                    key: row?.node?.key,
+                    family: row?.family,
+                    scratch: Array.isArray(row?.keys) ? row.keys.length : 0,
                     evaluations: cEvals,
                     price: aOutF64[fp],
                     effort: aOutF64[fp + 1],
@@ -1114,7 +1112,7 @@ function admitGearNative({
             const reasonCode = aOutI32[ip + 1];
             ip += 2;
             pending[i] = {
-                key: gear[ci].node.key,
+                key: gear[ci]?.node?.key,
                 reason: PENDING_REASON_BY_CODE[reasonCode] || 'evaluation_limit'
             };
         }
