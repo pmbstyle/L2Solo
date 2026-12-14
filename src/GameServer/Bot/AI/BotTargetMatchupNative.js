@@ -366,11 +366,53 @@ function computePotionLine(m, owner) {
     return line;
 }
 
-function getCompiledEntry(m, profiles) {
-    const cached = compiledSets.get(profiles);
-    if (cached) return cached;
+function captureProfilesSnap(profiles) {
+    const n = profiles.length;
+    const refs = new Array(n);
+    const maxHps = new Array(n);
+    const mps = new Array(n);
+    const hps = new Array(n);
+    const pDefs = new Array(n);
+    const mDefs = new Array(n);
+    const ownerMps = new Array(n);
+    const summonCastMss = new Array(n);
+    for (let i = 0; i < n; i++) {
+        const el = profiles[i];
+        refs[i] = el;
+        maxHps[i] = el?.maxHp;
+        mps[i] = el?.mp;
+        hps[i] = el?.hp;
+        pDefs[i] = el?.pDef;
+        mDefs[i] = el?.mDef;
+        ownerMps[i] = el?.ownerMp;
+        summonCastMss[i] = el?.summonCastMs;
+    }
+    return { len: n, refs, maxHps, mps, hps, pDefs, mDefs, ownerMps, summonCastMss };
+}
 
+function matchesProfilesSnap(profiles, snap) {
+    if (!snap || profiles.length !== snap.len) return false;
+    for (let i = 0; i < snap.len; i++) {
+        const el = profiles[i];
+        if (el !== snap.refs[i]
+            || !Object.is(el?.maxHp, snap.maxHps[i])
+            || !Object.is(el?.mp, snap.mps[i])
+            || !Object.is(el?.hp, snap.hps[i])
+            || !Object.is(el?.pDef, snap.pDefs[i])
+            || !Object.is(el?.mDef, snap.mDefs[i])
+            || !Object.is(el?.ownerMp, snap.ownerMps[i])
+            || !Object.is(el?.summonCastMs, snap.summonCastMss[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function getCompiledEntry(m, profiles) {
     if (!Array.isArray(profiles) || profiles.length === 0) return null;
+    const cached = compiledSets.get(profiles);
+    if (cached && matchesProfilesSnap(profiles, cached.snap)) return cached;
+
     if (profiles.length > MAX_PROFILES_PER_SET) {
         throw new RangeError(`BotTargetMatchup profile count (${profiles.length}) exceeds native bound (${MAX_PROFILES_PER_SET})`);
     }
@@ -659,9 +701,12 @@ function getCompiledEntry(m, profiles) {
             nativeSet,
             ownersCount: owners.length,
             firstPetIdx,
-            firstPet: firstPetIdx >= 0 ? profiles[firstPetIdx] : null
+            firstPet: firstPetIdx >= 0 ? profiles[firstPetIdx] : null,
+            snap: captureProfilesSnap(profiles)
         };
-        compiledSets.set(profiles, entry);
+        if (!vitalsOverlays.has(profiles)) {
+            compiledSets.set(profiles, entry);
+        }
         return entry;
     } finally {
         if (!useLocal) profScratchBusy = false;
@@ -1023,16 +1068,6 @@ function getMatchupCatalogState() {
 
 function registerVitalsOverlay(derived, baseProfiles, hp, mp, deductPotionLine, petMode, pet = null) {
     if (!Array.isArray(derived) || !Array.isArray(baseProfiles) || !baseProfiles.length) return derived;
-    const n = derived.length;
-    const refs = new Array(n);
-    const hps = new Array(n);
-    const mps = new Array(n);
-    for (let i = 0; i < n; i++) {
-        const el = derived[i];
-        refs[i] = el;
-        hps[i] = el?.maxHp;
-        mps[i] = el?.mp;
-    }
     vitalsOverlays.set(derived, {
         baseProfiles,
         hp: Number(hp),
@@ -1040,23 +1075,14 @@ function registerVitalsOverlay(derived, baseProfiles, hp, mp, deductPotionLine, 
         deductPotionLine: !!deductPotionLine,
         petMode,
         pet: pet || null,
-        len: n,
-        refs,
-        hps,
-        mps
+        snap: captureProfilesSnap(derived)
     });
     return derived;
 }
 
 function resolveVitalsOverlay(profiles) {
     const ov = vitalsOverlays.get(profiles);
-    if (!ov || profiles.length !== ov.len) return null;
-    for (let i = 0; i < ov.len; i++) {
-        const el = profiles[i];
-        if (el !== ov.refs[i] || !Object.is(el?.maxHp, ov.hps[i]) || !Object.is(el?.mp, ov.mps[i])) {
-            return null;
-        }
-    }
+    if (!ov || !matchesProfilesSnap(profiles, ov.snap)) return null;
     return ov;
 }
 
@@ -1080,48 +1106,72 @@ function samePetSustain(a, b) {
         && Number(a.reuseMs) === Number(b.reuseMs);
 }
 
+function sameOptionalEmpty(a, b) {
+    return a === b || (!a?.length && !b?.length);
+}
+
 function petMatchesCompiled(pet, compiledPet) {
     if (!pet || !compiledPet) return false;
     if (pet === compiledPet) return true;
     return pet.servitor === true
-        && pet.level === compiledPet.level
-        && pet.maxHp === compiledPet.maxHp
-        && pet.pDef === compiledPet.pDef
-        && pet.mDef === compiledPet.mDef
-        && pet.pAtk === compiledPet.pAtk
-        && pet.mAtk === compiledPet.mAtk
-        && pet.atkSpd === compiledPet.atkSpd
-        && pet.castSpd === compiledPet.castSpd
-        && pet.accur === compiledPet.accur
-        && pet.evasion === compiledPet.evasion
-        && pet.critical === compiledPet.critical
-        && pet.mCritRate === compiledPet.mCritRate
-        && pet.dex === compiledPet.dex
+        && Object.is(pet.level, compiledPet.level)
+        && Object.is(pet.maxHp, compiledPet.maxHp)
+        && Object.is(pet.pDef, compiledPet.pDef)
+        && Object.is(pet.mDef, compiledPet.mDef)
+        && Object.is(pet.pAtk, compiledPet.pAtk)
+        && Object.is(pet.mAtk, compiledPet.mAtk)
+        && Object.is(pet.atkSpd, compiledPet.atkSpd)
+        && Object.is(pet.castSpd, compiledPet.castSpd)
+        && Object.is(pet.accur, compiledPet.accur)
+        && Object.is(pet.evasion, compiledPet.evasion)
+        && Object.is(pet.critical, compiledPet.critical)
+        && Object.is(pet.mCritRate, compiledPet.mCritRate)
+        && Object.is(pet.dex, compiledPet.dex)
+        && Object.is(pet.str, compiledPet.str)
+        && Object.is(pet.maxMp, compiledPet.maxMp)
+        && Object.is(pet.mp, compiledPet.mp)
+        && Object.is(pet.weaponMask, compiledPet.weaponMask)
+        && Object.is(pet.atkRadius, compiledPet.atkRadius)
+        && Object.is(pet.shieldPDef, compiledPet.shieldPDef)
+        && Object.is(pet.shieldRate, compiledPet.shieldRate)
+        && Object.is(pet.classId, compiledPet.classId)
+        && pet.race === compiledPet.race
+        && pet.subClass === compiledPet.subClass
         && pet.weaponKind === compiledPet.weaponKind
         && pet.equipment === compiledPet.equipment
-        && pet.skills === compiledPet.skills
         && pet.shot === compiledPet.shot
         && pet.soloDamageReceiver === compiledPet.soloDamageReceiver
         && pet.survivalKnown === compiledPet.survivalKnown
         && pet.role === compiledPet.role
+        && pet.soloAttackScores === compiledPet.soloAttackScores
+        && pet.stats === compiledPet.stats
+        && sameOptionalEmpty(pet.skills, compiledPet.skills)
+        && sameOptionalEmpty(pet.effects, compiledPet.effects)
+        && sameOptionalEmpty(pet.passives, compiledPet.passives)
+        && sameOptionalEmpty(pet.buffs, compiledPet.buffs)
         && samePetSustain(pet.petSustain, compiledPet.petSustain);
 }
 
 function isUnmodifiedCatalogTarget(m, target, catStats, explicitPull) {
     if (!catStats || !target) return false;
+    const rawPack = Number(target.pack);
     if (explicitPull !== null) {
         if (target.pAtk !== catStats.pAtk) return false;
+        if (!(explicitPull > 1) && rawPack > 0 && rawPack !== 1) return false;
     } else {
         const pull = Number(target.pull) > 1 ? Number(target.pull) : 1;
         if (pull > 1) {
-            if (!Number.isFinite(Number(target.unitPAtk))
+            if (!Number.isFinite(pull)
+                || target.unitPAtk === null
+                || !Number.isFinite(Number(target.unitPAtk))
                 || target.unitPAtk !== catStats.pAtk
                 || target.pack !== m.Pull.packFactor(pull, 0)
                 || target.pAtk !== catStats.pAtk * target.pack) {
                 return false;
             }
-        } else if (target.pAtk !== catStats.pAtk) {
-            return false;
+        } else {
+            if (target.pAtk !== catStats.pAtk) return false;
+            if (rawPack > 0 && rawPack !== 1) return false;
         }
     }
     return target.level === catStats.level
@@ -1171,6 +1221,16 @@ function decodeSurvivalResult(mask, out) {
     return { ready, reason: ready ? 'ready' : 'no_reserve', survival };
 }
 
+function isProfileActiveForEval(compiledEntry, profile, idx, vitalsFlags, petMode) {
+    if (profile.servitor !== true) return true;
+    if (petMode === PET_MODE_NONE) return false;
+    if (petMode === PET_MODE_OVERRIDE_FIRST) return idx === compiledEntry.firstPetIdx;
+    if ((vitalsFlags & VITALS_FLAG_WHOLE_BAR) !== 0 && compiledEntry.ownersCount === 1) {
+        return idx === compiledEntry.firstPetIdx;
+    }
+    return true;
+}
+
 function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
     explicitPull = null,
     minimum = 1.0,
@@ -1181,8 +1241,7 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
     petHp = NaN,
     petOwnerMp = NaN,
     petSummonCastSec = NaN,
-    attacksOf = null,
-    attackProfileMap = null
+    attacksOf = null
 }) {
     const { cat, rowsMap } = ensureCatalogCurrent(m);
     const engaged = target?.engaged === true;
@@ -1190,9 +1249,11 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
         ? (Number(explicitPull) > 1 ? Number(explicitPull) : 1)
         : (Number(target?.pull) > 1 ? Number(target.pull) : 1);
 
-    // Catalog fast path when target matches a registered C4 NPC (modulo damaged maxHp / pull / engaged)
+    // Catalog fast path when target matches a registered C4 NPC (modulo finite damaged maxHp / pull / engaged)
     // and caller uses default channels.
-    if (!attacksOf && target && typeof target === 'object') {
+    if (!attacksOf && target && typeof target === 'object'
+        && Number.isFinite(Number(target.maxHp))
+        && Number.isFinite(pullSize)) {
         const rawSid = Number(target.selfId);
         if (Number.isInteger(rawSid) && rawSid > 0 && rawSid < UNKNOWN_NPC_SENTINEL) {
             ensureNpcRegistered(m, cat, rowsMap, rawSid);
@@ -1226,7 +1287,7 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
         }
     }
 
-    // General ad-hoc path (buffed live mobs, raid bosses, synthetic targets, or custom attacksOf).
+    // General ad-hoc path (buffed live mobs, raid bosses, synthetic targets, non-finite maxHp, or custom attacksOf).
     const view = explicitPull !== null
         ? m.Pull.pullView({ ...target, pull: 1 }, pullSize)
         : (target || {});
@@ -1257,8 +1318,11 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
             const lists = new Array(nProf);
             let totalCh = 0;
             for (let i = 0; i < nProf; i++) {
-                const profArg = attackProfileMap ? attackProfileMap(sourceProfiles[i], i) : sourceProfiles[i];
-                const list = attacksOf(profArg, view) || EMPTY_ARR;
+                if (!isProfileActiveForEval(compiledEntry, sourceProfiles[i], i, vitalsFlags, petMode)) {
+                    lists[i] = EMPTY_ARR;
+                    continue;
+                }
+                const list = attacksOf(sourceProfiles[i], view) || EMPTY_ARR;
                 if (list.length > MAX_SKILLS_PER_PROFILE + 1) {
                     throw new RangeError(`custom attack channel count (${list.length}) exceeds bound`);
                 }
@@ -1293,7 +1357,7 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
                     chF64[fb + 2] = a.damageBudget === undefined || a.damageBudget === null ? Infinity : Number(a.damageBudget);
                     chF64[fb + 3] = number(a.hit, 0);
                     chF64[fb + 4] = number(a.struck, 1);
-                    chF64[fb + 5] = Number.isFinite(Number(a.soloScore)) ? Number(a.soloScore) : NaN;
+                    chF64[fb + 5] = Number.isFinite(a.soloScore) ? a.soloScore : NaN;
                     off++;
                 }
             }

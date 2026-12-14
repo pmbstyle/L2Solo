@@ -890,10 +890,6 @@ pub struct CompiledProfileSet {
     pub pair: Option<(usize, usize)>, // (owner_idx, pet_idx)
     pub first_receiver_idx: Option<usize>,
     pub first_pet_idx: Option<usize>,
-    pub cast_seconds: f64,
-    pub cast_seconds_whole_bar: f64,
-    pub receivers_survival_valid: bool,
-    pub single_owner_whole_bar_nonpos: bool,
     upper_bounds_valid: bool,
     upper_bounds: Vec<UpperBoundEnvelope>,
     // Cache key: ((solo_safety as u64) << 63) | ((max_target_level as u64 & 0xFFFF) << 47) | ((pull_size & 0x7FFF) << 32) | (self_id as u64)
@@ -917,10 +913,6 @@ impl CompiledProfileSet {
         let mut owners_count = 0usize;
         let mut first_receiver_idx = None;
         let mut first_pet_idx = None;
-        let mut cast_seconds = 0.0_f64;
-        let mut cast_seconds_whole_bar = 0.0_f64;
-        let mut receivers_survival_valid = true;
-        let mut single_owner_whole_bar_nonpos = false;
         let mut upper_bounds_valid = true;
 
         for (i, p) in profiles.iter().enumerate() {
@@ -934,9 +926,6 @@ impl CompiledProfileSet {
                     if first_receiver_idx.is_none() {
                         first_receiver_idx = Some(i);
                     }
-                    if !p.survival_known || !(p.max_hp > 0.0) || !(p.p_def > 0.0) {
-                        receivers_survival_valid = false;
-                    }
                     if !p.survival_known
                         || !p.max_hp.is_finite()
                         || !(p.max_hp > 0.0)
@@ -947,23 +936,9 @@ impl CompiledProfileSet {
                     }
                 }
             }
-            if p.summon_cast_sec > cast_seconds {
-                cast_seconds = p.summon_cast_sec;
-            }
-            if p.in_whole_bar && p.summon_cast_sec > cast_seconds_whole_bar {
-                cast_seconds_whole_bar = p.summon_cast_sec;
-            }
         }
         if first_receiver_idx.is_none() {
-            receivers_survival_valid = false;
             upper_bounds_valid = false;
-        }
-        if owners_count == 1 {
-            for p in &profiles {
-                if !p.servitor && p.solo_damage_receiver && p.whole_bar_max_hp <= 0.0 {
-                    single_owner_whole_bar_nonpos = true;
-                }
-            }
         }
 
         // Precompute `soloSpotUpperBound` neutral attack envelopes once per profile set.
@@ -1037,10 +1012,6 @@ impl CompiledProfileSet {
             pair,
             first_receiver_idx,
             first_pet_idx,
-            cast_seconds,
-            cast_seconds_whole_bar,
-            receivers_survival_valid,
-            single_owner_whole_bar_nonpos,
             upper_bounds_valid,
             upper_bounds,
             verdict_cache: HashMap::with_capacity(64),
@@ -1222,10 +1193,16 @@ impl CompiledProfileSet {
         } else {
             1.0
         };
+        let pass1_p_atk = if size_f > 1.0 {
+            npc.p_atk * init_pack
+        } else {
+            npc.p_atk
+        };
         let out = self.eval_solo_survival_npc(
             npc,
             size_f,
             init_pack,
+            pass1_p_atk,
             npc.p_atk,
             size_f > 1.0,
             target_max_hp,
@@ -1281,10 +1258,16 @@ impl CompiledProfileSet {
         } else {
             npc.max_hp
         };
+        let pass1_p_atk = if size_f > 1.0 {
+            npc.p_atk * init_pack
+        } else {
+            npc.p_atk
+        };
         Some(self.eval_solo_survival_npc(
             npc,
             size_f,
             init_pack,
+            pass1_p_atk,
             npc.p_atk,
             size_f > 1.0,
             target_max_hp,
@@ -1303,6 +1286,7 @@ impl CompiledProfileSet {
         npc: &NpcRecord,
         pull_size: f64,
         init_pack: f64,
+        pass1_p_atk: f64,
         unit_p_atk: f64,
         can_repack: bool,
         target_max_hp: f64,
@@ -1311,12 +1295,8 @@ impl CompiledProfileSet {
         vitals: &VitalsOverride,
         precomputed_channels: Option<&[Vec<AttackChannel>]>,
     ) -> SoloSurvivalOut {
-        let size_f = if pull_size.is_finite() && pull_size > 1.0 {
-            pull_size
-        } else {
-            1.0
-        };
-        let eff_init_pack = if init_pack.is_finite() && init_pack > 0.0 {
+        let size_f = if pull_size > 1.0 { pull_size } else { 1.0 };
+        let eff_init_pack = if init_pack > 0.0 {
             init_pack
         } else if size_f > 1.0 {
             pack_factor(size_f, 0.0)
@@ -1349,11 +1329,8 @@ impl CompiledProfileSet {
         }
 
         // 2. Survival preconditions (`BotTargetMatchup.js:511-514`).
-        let init_p_atk = if can_repack {
-            unit_p_atk * eff_init_pack
-        } else {
-            npc.p_atk
-        };
+        // Pass 1 always checks and evaluates `target.pAtk` (`pass1_p_atk`) directly;
+        // `unit_p_atk * new_pack` is only applied on Pass 2 repack.
         let mut active_count = 0usize;
         let mut has_receiver = false;
         let mut receivers_ok = true;
@@ -1384,7 +1361,7 @@ impl CompiledProfileSet {
                 cast_sec = c_sec;
             }
         }
-        if !has_receiver || !receivers_ok || !(target_max_hp > 0.0) || !(init_p_atk > 0.0) {
+        if !has_receiver || !receivers_ok || !(target_max_hp > 0.0) || !(pass1_p_atk > 0.0) {
             return SoloSurvivalOut {
                 potion_line_fail: false,
                 survival_ratio_null: true,
@@ -1432,12 +1409,7 @@ impl CompiledProfileSet {
             }
         }
 
-        let plan_with_pack = |pack: f64| -> (f64, f64, Vec<Vec<DamageCurve>>, f64) {
-            let view_p_atk = if can_repack {
-                unit_p_atk * pack
-            } else {
-                npc.p_atk
-            };
+        let plan_with_pack = |pack: f64, view_p_atk: f64| -> (f64, f64, Vec<Vec<DamageCurve>>, f64) {
             let (side_total, side_pet) =
                 self.side_lifetime_vitals(npc, view_p_atk, pack, opening_sec, vitals);
             let seconds = (side_total - cast_sec).max(0.0);
@@ -1511,11 +1483,12 @@ impl CompiledProfileSet {
             (damage, seconds, curves, area_share)
         };
 
-        let (mut damage, mut seconds, mut curves, mut area_share) = plan_with_pack(eff_init_pack);
+        let (mut damage, mut seconds, mut curves, mut area_share) =
+            plan_with_pack(eff_init_pack, pass1_p_atk);
         if area_share > 0.0 && size_f > 1.0 && can_repack {
             let new_pack = pack_factor(size_f, area_share);
             if new_pack != eff_init_pack {
-                let res = plan_with_pack(new_pack);
+                let res = plan_with_pack(new_pack, unit_p_atk * new_pack);
                 damage = res.0;
                 seconds = res.1;
                 curves = res.2;
@@ -1582,7 +1555,7 @@ impl CompiledProfileSet {
                             } else {
                                 p.max_hp
                             };
-                            let omp = if owner_mp.is_finite() {
+                            let omp = if !owner_mp.is_nan() {
                                 owner_mp
                             } else {
                                 p.pet_sustain.as_ref().map(|s| s.owner_mp).unwrap_or(0.0)
@@ -2741,6 +2714,7 @@ mod tests {
             &npc,
             1.0,
             1.0,
+            npc.p_atk,
             npc.p_atk,
             false,
             npc.max_hp,

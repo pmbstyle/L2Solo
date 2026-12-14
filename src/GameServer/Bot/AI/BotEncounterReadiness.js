@@ -1,4 +1,5 @@
 const TargetMatchup = invoke('GameServer/Bot/AI/BotTargetMatchup');
+const Pull = invoke('GameServer/Bot/AI/BotPullEstimate');
 const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 // lazy: HealingPotionStock reaches the economy, which loads this module's readers.
 let PotionStock;
@@ -66,8 +67,15 @@ function evaluate(remaining, target, attacksOf = undefined) {
     );
 }
 // Direct zero-copy fast path for compiled matchup profile arrays at dynamic vitals.
+// Respects runtime monkey-patches of `atVitals` / `evaluate` (e.g. offline `hunt-lift.js`).
 function evaluateAtVitals(profiles, hp, mp, pet, target, pullSize = 1) {
+    if (exportsObj.atVitals !== atVitals || exportsObj.evaluate !== evaluate) {
+        const pull = Number(pullSize) > 1 ? Number(pullSize) : 1;
+        const usual = Pull.pullView({ ...target, pull: 1 }, pull);
+        return exportsObj.evaluate(exportsObj.atVitals(profiles, hp, mp, pet), usual);
+    }
     return BotTargetMatchupNative.evaluateReadinessAtVitals(profiles, hp, mp, pet, target, pullSize);
 }
 
-module.exports = { FIGHT_MARGIN_SECONDS, atVitals, atWholeBar, evaluate, evaluateAtVitals };
+const exportsObj = { FIGHT_MARGIN_SECONDS, atVitals, atWholeBar, evaluate, evaluateAtVitals };
+module.exports = exportsObj;

@@ -1334,6 +1334,15 @@ function testLiveAdapters() {
         /out_f64/,
         'undersized out_f64 buffer must fail cleanly'
     );
+    assert.throws(
+        () => emptySet.evalSoloSurvivalAdhoc(
+            0, 0, 0, new Float64Array(23), new Float64Array(9), 0, new Int32Array(0), new Float64Array(0),
+            1, 1, 100, false, 500, false, 1.0, 0, Infinity, Infinity, 0, NaN, NaN, NaN,
+            new Int32Array([0]), new Int32Array(0), new Float64Array(0), survOut
+        ),
+        /custom_ch_counts length mismatch/,
+        'extra custom_ch_counts entries when n_prof === 0 must fail cleanly'
+    );
 }
 
 async function main() {

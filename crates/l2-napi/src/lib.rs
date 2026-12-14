@@ -1398,7 +1398,7 @@ impl NativeMatchupProfileSet {
             None
         } else {
             let n_prof = self.inner.profiles.len();
-            if custom_ch_counts.len() < n_prof {
+            if custom_ch_counts.len() != n_prof {
                 return Err(Error::from_reason("custom_ch_counts length mismatch"));
             }
             let mut total_ch = 0usize;
@@ -1446,6 +1446,7 @@ impl NativeMatchupProfileSet {
             &npc,
             pull_size,
             init_pack,
+            npc.p_atk,
             unit_p_atk,
             can_repack,
             target_max_hp,
