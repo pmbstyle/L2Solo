@@ -137,6 +137,74 @@ try {
     const frozenOpts = Object.freeze({ ...routeOptions, spots: [...normalSpots, raid] });
     const frozenPlan = Gear.planFor(supplied, frozenOpts);
     assert.equal(frozenPlan.strategy, 'direct_drop', 'planFor with PLAN_MEMO never mutates frozen caller options');
+    assert.strictEqual(PlannerNative.attachPlanMemo(frozenOpts, supplied), null,
+        'attachPlanMemo returns null cleanly on non-extensible objects');
+
+    // Raid minimum roster labor parity: undecorated & raidRosterSize: 6 raids use floor 7 (matching JS).
+    const raidFloor6 = { ...Catalog.findById('raid:10050'), raidRosterSize: 6, raidEstimate: raid.raidEstimate };
+    const undecoratedRaid = { ...Catalog.findById('raid:10050'), raidEstimate: raid.raidEstimate };
+    delete undecoratedRaid.raidRosterSize;
+    const nativeRaid6 = PlannerNative.bestDirectSourceForItem(Gear, 2390, [raidFloor6], member, {
+        clanCrafting: true, allowRaidSources: true
+    });
+    const jsRaid6 = Gear.bestSourceForState(Gear.sourceForItem(2390, [raidFloor6], member, {
+        clanCrafting: true, allowRaidSources: true
+    }), member, { clanCrafting: true, allowRaidSources: true });
+    assert.equal(nativeRaid6?.raidRosterSize, 7, 'native raidRosterSize enforces RAID_MIN_ROSTER_LABOR = 7');
+    assert.equal(nativeRaid6?.raidRosterSize, jsRaid6?.raidRosterSize);
+    const nativeUndecorated = PlannerNative.bestDirectSourceForItem(Gear, 2390, [undecoratedRaid], member, {
+        clanCrafting: true, allowRaidSources: true
+    });
+    assert.equal(nativeUndecorated?.raidRosterSize, 7, 'undecorated raid spot enforces RAID_MIN_ROSTER_LABOR = 7');
+
+    // PLAN_MEMO invalidates on ProgressionRates change and bypasses memoization on countHabit: true.
+    const ProgressionRates = invoke('GameServer/ProgressionRates');
+    const memoOpts = {
+        spots: [butcherSpot], clanCrafting: true, spoilCapable: true, allowRaidSources: false,
+        spoilProviders: providers43, sourceAllowed: spoilAllowed43
+    };
+    PlannerNative.attachPlanMemo(memoOpts, mage);
+    const atX50 = PlannerNative.bestDirectSourceForItem(Gear, 440, [butcherSpot], mage, memoOpts);
+    const prevRateEnv = process.env.L2NODE_PROGRESSION_RATE;
+    try {
+        process.env.L2NODE_PROGRESSION_RATE = 'x1';
+        ProgressionRates.reset();
+        const atX1 = PlannerNative.bestDirectSourceForItem(Gear, 440, [butcherSpot], mage, memoOpts);
+        assert(atX1 && atX50 && atX1.expectedYield < atX50.expectedYield,
+            'PLAN_MEMO invalidates cached direct pick when ProgressionRates profile changes');
+    } finally {
+        process.env.L2NODE_PROGRESSION_RATE = prevRateEnv;
+        ProgressionRates.reset();
+    }
+
+    const Situations = invoke('GameServer/Bot/Situations');
+    const habitSpotA = { ...butcherSpot, id: 'habit-spot-a' };
+    const habitSpotB = { ...butcherSpot, id: 'habit-spot-b' };
+    const habitSpots = [habitSpotA, habitSpotB];
+    const soloSpoiler = { ...mage, classId: 55, stats: { classId: 55 } };
+    let chosenCharId = null;
+    for (let cid = 9001; cid < 9100; cid++) {
+        if (PlannerNative.spotHabitRoll(cid, 'habit-spot-b') > PlannerNative.spotHabitRoll(cid, 'habit-spot-a')) {
+            chosenCharId = cid;
+            break;
+        }
+    }
+    assert(chosenCharId !== null, 'found deterministic characterId preferring habit-spot-b');
+    const habitState = { ...soloSpoiler, characterId: chosenCharId };
+    const habitOpts = { spots: habitSpots, clanCrafting: false, spoilCapable: true, countHabit: true };
+    PlannerNative.attachPlanMemo(habitOpts, habitState);
+    const origNote = Situations.note;
+    let habitNotes = 0;
+    Situations.note = (tag) => { if (tag === 'spot:habit:other') habitNotes++; };
+    try {
+        const h1 = PlannerNative.bestDirectSourceForItem(Gear, 440, habitSpots, habitState, habitOpts);
+        const h2 = PlannerNative.bestDirectSourceForItem(Gear, 440, habitSpots, habitState, habitOpts);
+        assert.equal(h1?.spotId, 'habit-spot-b');
+        assert.equal(h2?.spotId, 'habit-spot-b');
+        assert.equal(habitNotes, 2, 'countHabit: true bypasses PLAN_MEMO so Situations.note fires on every call');
+    } finally {
+        Situations.note = origNote;
+    }
 
     console.log('Clan equipment route checks passed');
 } finally {

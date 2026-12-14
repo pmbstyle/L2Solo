@@ -12,9 +12,9 @@ const BotTargetMatchupNative = require('./BotTargetMatchupNative');
 const ROUTE_META = Symbol('gear_planner_route_meta');
 const PLAN_MEMO = Symbol('gear_planner_plan_memo');
 const SOURCE_FACT_STEP = 64;
-const RAID_MIN_ROSTER_LABOR = 6;
+const RAID_MIN_ROSTER_LABOR = 7;
 const SPECIES_SPOT_SHIFT = 2 ** 20;
-const SUPPORT_ROLES = new Set(['healer', 'buffer', 'support']);
+const SUPPORT_ROLES = new Set(['healer', 'buffer']);
 const ARMOR_SLOTS = new Set([6, 8, 9, 10, 11, 12, 15]);
 const DANGEROUS_SOLO_TAGS = new Set(['catacomb', 'party_required']);
 const DANGEROUS_NAME_RE = /\b(catacomb|necropolis|cruma(?: tower)?|tower of insolence|antharas(?:'s|')? lair|lair of antharas)\b/i;
@@ -546,7 +546,7 @@ function createPlanMemo(options, state) {
 }
 
 function attachPlanMemo(targetOptions, state, existingMemo = null) {
-    if (!targetOptions || typeof targetOptions !== 'object') return null;
+    if (!targetOptions || typeof targetOptions !== 'object' || !Object.isExtensible(targetOptions)) return null;
     const spots = targetOptions.spots;
     if (!Array.isArray(spots) || !spots.length) return null;
     const level = Number(state?.level || 0);
@@ -653,7 +653,7 @@ function bestDirectSourceForItem(Planner, itemId, spots, state = {}, options = {
     if (!Array.isArray(spots) || !spots.length) return undefined;
     const m = mods();
     const numItemId = Number(itemId);
-    const item = m.ItemTemplateIndex.find(m.DataCache.items, numItemId);
+    const item = m.ItemTemplateIndex.findLast(m.DataCache.items, numItemId, bestDirectSourceForItem);
     if (m.PersonalGearProgression.marketOnly(state, item)) return null;
     if (m.PersonalGearProgression.isCGradeHelmet(item)) return null;
 

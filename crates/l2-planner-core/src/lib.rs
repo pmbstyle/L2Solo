@@ -26,7 +26,7 @@ use std::collections::HashMap;
 pub const HABIT_BAND: f64 = 0.12;
 pub const MIN_DEEP_BLUE_CHANCE: f64 = 0.0001;
 pub const DEEP_BLUE_CHANCE_DIVISOR: f64 = 3.0;
-pub const RAID_MIN_ROSTER_LABOR: f64 = 6.0;
+pub const RAID_MIN_ROSTER_LABOR: f64 = 7.0;
 pub const FNV_OFFSET: u32 = 2166136261;
 
 pub const KIND_DROP: u8 = 0;
@@ -1677,9 +1677,9 @@ mod tests {
         let mut cat = PlannerCatalog::new();
         // NPC 20010 drops item 1870; NPC 20011 has zero chance; NPC 25001 is a raid boss dropping 1870;
         // NPC 20012 is non-huntable dropping 1870.
-        let drop_reward = |chance: f64| NpcRewardRecord {
+        let drop_reward = |overall: f64, chance: f64| NpcRewardRecord {
             drops: vec![RewardGroup {
-                overall: 100.0,
+                overall,
                 epic: false,
                 has_adena: false,
                 items: vec![RewardItem {
@@ -1691,10 +1691,10 @@ mod tests {
             }],
             spoils: vec![],
         };
-        cat.register_npc_reward(20010, drop_reward(50.0)).unwrap();
-        cat.register_npc_reward(20011, drop_reward(0.0)).unwrap();
-        cat.register_npc_reward(25001, drop_reward(80.0)).unwrap();
-        cat.register_npc_reward(20012, drop_reward(60.0)).unwrap();
+        cat.register_npc_reward(20010, drop_reward(50.0, 50.0)).unwrap();
+        cat.register_npc_reward(20011, drop_reward(50.0, 0.0)).unwrap();
+        cat.register_npc_reward(25001, drop_reward(50.0, 80.0)).unwrap();
+        cat.register_npc_reward(20012, drop_reward(50.0, 60.0)).unwrap();
 
         let make_spot = |id: &str, raid_boss: bool, npc_id: u32| SpotMeta {
             spot_id: id.into(),
@@ -1806,9 +1806,10 @@ mod tests {
         assert_eq!(stats.eligible_entries, 3);
         assert_eq!(stats.survivors, 1);
         assert_eq!(out_ord[0], 0);
-        assert!((out_yld[0] - 1.0).abs() < 1e-12);
+        // overall=50%, drop=1.0 -> group_chance=0.5, selection_chance=1.0, expected_yield=0.5.
+        assert!((out_yld[0] - 0.5).abs() < 1e-12);
 
-        // Rate change invalidates precomputed base yields immediately.
+        // Rate change invalidates precomputed base yields immediately (0.5 -> 1.0).
         let rates2 = RatesConfig {
             drop: 2.0,
             spoil: 1.0,
@@ -1830,10 +1831,33 @@ mod tests {
             &mut out_yld,
         );
         assert_eq!(stats2.survivors, 1);
-        assert!((out_yld[0] - 1.0).abs() < 1e-12); // drop=2 scales 50% -> 100%
+        assert!((out_yld[0] - 1.0).abs() < 1e-12);
+
+        // Zero drop rate rebuilds precomputed base yields and clears eligible_entries/survivors.
+        let mut q0 = query;
+        q0.rates = RatesConfig {
+            drop: 0.0,
+            spoil: 1.0,
+            adena: 1.0,
+            epic_drop: 1.0,
+        };
+        ground_cells.fill(0);
+        let stats0 = cat.filter_wish_source_candidates(
+            &q0,
+            &mut ground_cells,
+            &mut species_cells,
+            false,
+            &mut profiles,
+            &spot_cat,
+            &npc_cat,
+            &mut out_ord,
+            &mut out_yld,
+        );
+        assert_eq!(stats0.eligible_entries, 0);
+        assert_eq!(stats0.survivors, 0);
 
         // Mutating an NPC reward bumps reward_epoch and rebuilds base yields + wish_eligible.
-        cat.register_npc_reward(20010, drop_reward(0.0)).unwrap();
+        cat.register_npc_reward(20010, drop_reward(50.0, 0.0)).unwrap();
         ground_cells.fill(0);
         let stats3 = cat.filter_wish_source_candidates(
             &q2,
