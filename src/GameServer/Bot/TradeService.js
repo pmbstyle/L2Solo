@@ -735,7 +735,7 @@ async function sellToStore(actor, store, selfId, qty, options = {}) {
                         if (!message.startsWith('afk_trade_') && ![
                             'trade_meeting_player_at_point', 'trade_meeting_point_changed',
                             'trade_meeting_quote_changed', 'trade_meeting_stock_changed',
-                            'trade_meeting_party_busy'
+                            'trade_meeting_party_busy', 'trade_meeting_preparation_changed'
                         ].includes(message)) throw error;
                     }
                 }
