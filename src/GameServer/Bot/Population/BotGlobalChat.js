@@ -101,7 +101,13 @@ function ambient(session, now) {
     const openNames = store.filterAmbientTopics(id, ['break', 'roads', 'patience', 'company'],
         Number(now), false, true, Number(Config.globalChatTopicIntervalMs));
     if (!openNames.length) return false;
-    const topics = openNames.map(topic => [topic, Speech.lines(`global.${topic}`)]);
+    const byTopic = {
+        break: () => Speech.lines('global.break'),
+        roads: () => Speech.lines('global.roads'),
+        patience: () => Speech.lines('global.patience'),
+        company: () => Speech.lines('global.company')
+    };
+    const topics = openNames.map(topic => [topic, byTopic[topic]()]);
     const [topic, lines] = Voice.pick(topics, ([topic]) => Voice.topicWeight(session, topic));
     return send(session.actor || { fetchId: () => id, fetchName: () => session.name }, topic, lines, now, session);
 }
