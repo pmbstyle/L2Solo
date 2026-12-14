@@ -14,25 +14,20 @@
 // Pure worker-safe module: zero Database / World / BotManager / Network imports.
 
 const NativeAddon = require('../../../NativeAddon');
-const ItemTemplateIndex = require('../../Item/ItemTemplateIndex');
+const WorldDataNative = require('../../WorldDataNative');
 const ColdCombatProfileNative = require('../Population/ColdCombatProfileNative');
 
 const MAX_SPOT_HANDLES = 65536;
 const EMPTY_ARR = Object.freeze([]);
 const MAX_PROFILES_PER_SET = 64;
 const MAX_SKILLS_PER_PROFILE = 256;
-const MAX_SKILLS_PER_NPC = 128;
 const MAX_TARGET_LEVEL_REJECT_ALL = 0xFFFFFFFF;
 const UNKNOWN_NPC_SENTINEL = 0xFFFFFFFF;
-const NPC_STATS_STRIDE = 23;
 const PROFILE_I32_STRIDE = 4;
 const PROFILE_F64_STRIDE = 62;
 const BOT_SKILL_I32_STRIDE = 2;
 const BOT_SKILL_F64_STRIDE = 9;
-const NPC_SKILL_I32_STRIDE = 2;
-const NPC_SKILL_F64_STRIDE = 6;
 const CUSTOM_CHANNEL_F64_STRIDE = 6;
-const NUM_VULNS = 9;
 const NUM_BONUSES = 8;
 
 const VITALS_FLAG_WHOLE_BAR = 1;
@@ -46,37 +41,7 @@ const PET_MODE_OVERRIDE_FIRST = 2;
 const EMPTY_I32 = new Int32Array(0);
 const EMPTY_F64 = new Float64Array(0);
 
-const VULN_STAT_LIST = Object.freeze([
-    'bowWpnVuln',
-    'bluntWpnVuln',
-    'daggerWpnVuln',
-    'fireVuln',
-    'waterVuln',
-    'windVuln',
-    'earthVuln',
-    'holyVuln',
-    'darkVuln'
-]);
-const VULN_INDEX = Object.freeze({
-    bowWpnVuln: 1,
-    bluntWpnVuln: 2,
-    daggerWpnVuln: 3,
-    fireVuln: 4,
-    waterVuln: 5,
-    windVuln: 6,
-    earthVuln: 7,
-    holyVuln: 8,
-    darkVuln: 9
-});
-const RACE_INDEX = Object.freeze({
-    animal: 1,
-    beast: 2,
-    construct: 3,
-    dragon: 4,
-    giant: 5,
-    insect: 6,
-    plant: 7
-});
+const { NUM_VULNS, VULN_STAT_LIST, VULN_INDEX } = WorldDataNative;
 
 // Lazy module accessors (never invoked at require-time so worker stubs are installed first).
 let modCache = null;
@@ -95,12 +60,8 @@ function mods() {
         Pull: invoke('GameServer/Bot/AI/BotPullEstimate'),
         HitRules: invoke('GameServer/Combat/HitRules'),
         CombatantView: invoke('GameServer/Combat/CombatantView'),
-        NpcSkills: invoke('GameServer/Npc/NpcSkills'),
-        NpcCombatChoice: invoke('GameServer/Npc/NpcCombatChoice'),
-        DataCache: invoke('GameServer/DataCache'),
         HuntingTargetPolicy: invoke('GameServer/Bot/AI/BotHuntingTargetPolicy'),
         ColdCombatProfile: invoke('GameServer/Bot/Population/ColdCombatProfile'),
-        ColdMobAction: invoke('GameServer/Bot/Population/ColdMobAction'),
         BotClassPolicy: invoke('GameServer/Bot/AI/BotClassPolicy'),
         PotionStock: invoke('GameServer/Bot/AI/HealingPotionStock')
     };
@@ -108,7 +69,6 @@ function mods() {
 }
 
 const number = (value, fallback = 1) => Number.isFinite(Number(value)) ? Number(value) : fallback;
-const positive = value => Math.max(1, number(value));
 
 const requireMatchupAddon = NativeAddon.createRequiredLoader([
     'NativeNpcCatalog',
@@ -121,12 +81,6 @@ function loadNativeAddon() {
 }
 
 // Per-thread reusable scratch buffers (guarded against synchronous re-entry inside try/finally).
-let npcScratchBusy = false;
-const npcStatsBuf = new Float64Array(NPC_STATS_STRIDE);
-const npcVulnBuf = new Float64Array(NUM_VULNS);
-const npcSkillI32Buf = new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE);
-const npcSkillF64Buf = new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE);
-
 let profScratchBusy = false;
 const profI32Buf = new Int32Array(MAX_PROFILES_PER_SET * PROFILE_I32_STRIDE);
 const profF64Buf = new Float64Array(MAX_PROFILES_PER_SET * PROFILE_F64_STRIDE);
@@ -152,181 +106,49 @@ let entryPullSizesBuf = new Uint32Array(16);
 let entryPullPartsBuf = new Float64Array(16);
 let entryOutAllowedBuf = new Uint32Array(16);
 
-// Per-thread NPC & spot catalog state, invalidated whenever ItemTemplateIndex.lastIndex
-// rebuilds its rows Map (array swap, length change, or ItemTemplateIndex.invalidate).
-const npcTemplateObserver = function npcTemplateObserver() {};
-let catalog = null;
+// Per-thread spot & profile caches synchronized against process-shared `WorldDataNative`
+// (`Arc<StaticWorldData>`). Eliminates duplicate per-worker NPC packing and `NpcCatalog` copies.
+let boundWorldState = null;
 let spotCatalog = null;
-let lastNpcRowsMap = null;
-let registeredNpcs = new Map(); // known DataCache selfId (u32) -> true
-let catalogNpcStats = new Map(); // known DataCache selfId (u32) -> ColdCombatProfile.npcCombatStats(npc) or null
 let spotHandles = new WeakMap(); // spot -> { handle, gen, entriesRef, entriesLen, selfIds, counts, pullsRefs, pullsLens, pullVals }
 let nextSpotHandle = 0;
 let compiledSets = new WeakMap(); // profiles -> { nativeSet, firstPetIdx, firstPet }
 let spotMatchupCache = new WeakMap(); // profiles -> Map<optionsKey, WeakMap<spot, { gen, result }>>
 const vitalsOverlays = new WeakMap(); // derived profiles array -> verified vitals overlay over baseProfiles
 let catalogEpoch = 0;
+let cachedCatalogState = null;
 
 function resetCatalogState() {
+    WorldDataNative.resetState();
     catalogEpoch++;
-    catalog = null;
+    boundWorldState = null;
     spotCatalog = null;
-    lastNpcRowsMap = null;
-    registeredNpcs = new Map();
-    catalogNpcStats = new Map();
+    cachedCatalogState = null;
     spotHandles = new WeakMap();
     nextSpotHandle = 0;
     compiledSets = new WeakMap();
     spotMatchupCache = new WeakMap();
 }
 
-function ensureCatalogCurrent(m) {
-    const rowsMap = ItemTemplateIndex.lastIndex(m.DataCache.npcs, npcTemplateObserver, true);
-    if (!catalog || !spotCatalog || rowsMap !== lastNpcRowsMap) {
+function ensureCatalogCurrent() {
+    const worldState = WorldDataNative.current();
+    if (!spotCatalog || boundWorldState !== worldState) {
         const mod = requireMatchupAddon();
         catalogEpoch++;
-        catalog = new mod.NativeNpcCatalog();
+        boundWorldState = worldState;
         spotCatalog = new mod.NativeSpotCatalog();
-        lastNpcRowsMap = rowsMap;
-        registeredNpcs = new Map();
-        catalogNpcStats = new Map();
+        cachedCatalogState = null;
         spotHandles = new WeakMap();
         nextSpotHandle = 0;
         compiledSets = new WeakMap();
         spotMatchupCache = new WeakMap();
     }
-    return { cat: catalog, spotCat: spotCatalog, rowsMap };
-}
-
-function packNpcStatsIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF) {
-    const { HitRules, ColdCombatProfile, ColdMobAction, NpcSkills, NpcCombatChoice } = m;
-    const rawSkills = selfId ? NpcSkills.combatSkillsFor({ fetchSelfId: () => selfId }) : [];
-    const aiType = rawSkills.length ? NpcCombatChoice.aiTypeFor(stats.aiType, rawSkills, stats.atkRadius) : 'fighter';
-    const meleeOnly = Number(stats.atkRadius) < 200 && aiType === 'fighter';
-    const isBow = stats.weaponKind === 'Weapon.Bow';
-    const meleeMs = ColdMobAction.mobAttackMs(stats);
-
-    const dmgSkills = [];
-    for (let i = 0; i < rawSkills.length; i++) {
-        const sk = rawSkills[i];
-        if (sk.fetchTargetKind?.() !== 'enemy' || NpcCombatChoice.category(sk) !== 'damage') continue;
-        dmgSkills.push(sk);
-    }
-    if (dmgSkills.length > MAX_SKILLS_PER_NPC) {
-        throw new RangeError(`NPC ${selfId} damage skill count (${dmgSkills.length}) exceeds native bound (${MAX_SKILLS_PER_NPC})`);
-    }
-
-    let maxVuln = 1;
-    for (let i = 0; i < NUM_VULNS; i++) {
-        const v = ColdCombatProfile.npcVulnerability(stats, VULN_STAT_LIST[i]);
-        vBuf[i] = v;
-        if (v > maxVuln) maxVuln = v;
-    }
-
-    const basePDef = number(stats.basePDef, 0);
-    const pDef = number(stats.pDef, 0);
-    const baseMDef = number(stats.baseMDef, 0);
-    const mDef = number(stats.mDef, 0);
-    const pDefRatio = basePDef > 0 && pDef > 0 ? basePDef / pDef : 1;
-    const mDefRatio = baseMDef > 0 && mDef > 0 ? baseMDef / mDef : 1;
-
-    sBuf[0] = Number(stats.level);
-    sBuf[1] = Number(stats.maxHp);
-    sBuf[2] = Number(stats.pAtk);
-    sBuf[3] = Number(stats.mAtk);
-    sBuf[4] = Number(stats.pDef);
-    sBuf[5] = Number(stats.basePDef);
-    sBuf[6] = Number(stats.mDef);
-    sBuf[7] = Number(stats.baseMDef);
-    sBuf[8] = positive(stats.basePDef || stats.pDef);
-    sBuf[9] = positive(stats.baseMDef || stats.mDef);
-    sBuf[10] = pDefRatio;
-    sBuf[11] = mDefRatio;
-    sBuf[12] = stats.accur !== null && stats.accur !== undefined && Number.isFinite(Number(stats.accur))
-        ? Number(stats.accur) : NaN;
-    sBuf[13] = stats.evasion !== null && stats.evasion !== undefined && Number.isFinite(Number(stats.evasion))
-        ? Number(stats.evasion) : NaN;
-    sBuf[14] = Math.max(0, Number(stats.critical) || 0);
-    sBuf[15] = Math.max(0, Number(stats.mCritRate) || 0);
-    sBuf[16] = Number(stats.dex) || 0;
-    sBuf[17] = Math.max(0, Number(stats.shieldPDef) || 0);
-    sBuf[18] = Math.max(0, Number(stats.shieldRate) || 0);
-    sBuf[19] = number(stats.atkRadius, 0);
-    sBuf[20] = number(stats.runSpd, 0);
-    sBuf[21] = meleeMs;
-    sBuf[22] = maxVuln;
-
-    const wpnKind = String(stats.weaponKind || '');
-    const mobWpnStat = HitRules.weaponVulnStat(wpnKind, '', false);
-    const mobWpnVulnIdx = mobWpnStat ? (VULN_INDEX[mobWpnStat] || 0) : 0;
-    const raceIdx = RACE_INDEX[String(stats.race || '').toLowerCase()] || 0;
-
-    for (let i = 0; i < dmgSkills.length; i++) {
-        const sk = dmgSkills[i];
-        const semantic = sk.fetchSemantic?.() || {};
-        const spell = sk.fetchSpell?.() === true;
-        const blow = !spell && semantic.skillType === m.Rules.BLOW;
-        const rollsMagic = spell && HitRules.rollsMagicLevel(semantic, true);
-        const statName = spell
-            ? HitRules.elementVulnStat(semantic.trait)
-            : HitRules.weaponVulnStat(wpnKind, semantic.trait, true);
-        const vulnIdx = statName ? (VULN_INDEX[statName] || 0) : 0;
-
-        const bi = i * NPC_SKILL_I32_STRIDE;
-        const bf = i * NPC_SKILL_F64_STRIDE;
-        skI[bi] = (spell ? 1 : 0) | (blow ? 2 : 0) | (rollsMagic ? 4 : 0);
-        skI[bi + 1] = vulnIdx;
-        skF[bf] = Number(sk.fetchPower?.()) || 0;
-        skF[bf + 1] = ColdMobAction.mobSkillCastMs(stats, sk);
-        skF[bf + 2] = NpcCombatChoice.reuseMs(sk);
-        skF[bf + 3] = NpcCombatChoice.chance(sk, 'damage', aiType);
-        skF[bf + 4] = Number.isFinite(Number(semantic.magicLevel)) ? Number(semantic.magicLevel) : 0;
-        skF[bf + 5] = Number.isFinite(Number(semantic.levelDepend)) ? Number(semantic.levelDepend) : 0;
-    }
-
-    const flags = (meleeOnly ? 1 : 0) | (isBow ? 2 : 0) | (stats.undead === true ? 4 : 0);
-    return { flags, raceIdx, mobWpnVulnIdx, nSkills: dmgSkills.length };
-}
-
-function ensureNpcRegistered(m, cat, rowsMap, selfId) {
-    if (registeredNpcs.get(selfId) === true) return true;
-
-    const npc = rowsMap.get(selfId);
-    if (!npc) {
-        // Unknown IDs do not need storage in NativeNpcCatalog (missing => known: false),
-        // keeping catalog and registeredNpcs strictly bounded by DataCache.npcs.
-        return true;
-    }
-    if (!m.HuntingTargetPolicy.canHunt(npc)) {
-        cat.registerUnhuntable(selfId);
-        registeredNpcs.set(selfId, true);
-        catalogNpcStats.set(selfId, null);
-        return true;
-    }
-
-    const stats = m.ColdCombatProfile.npcCombatStats(npc);
-    if (!stats) {
-        cat.registerUnhuntable(selfId);
-        registeredNpcs.set(selfId, true);
-        catalogNpcStats.set(selfId, null);
-        return true;
-    }
-
-    const useLocal = npcScratchBusy;
-    if (!useLocal) npcScratchBusy = true;
-    try {
-        const sBuf = useLocal ? new Float64Array(NPC_STATS_STRIDE) : npcStatsBuf;
-        const vBuf = useLocal ? new Float64Array(NUM_VULNS) : npcVulnBuf;
-        const skI = useLocal ? new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
-        const skF = useLocal ? new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
-        const packed = packNpcStatsIntoBufs(m, stats, selfId, sBuf, vBuf, skI, skF);
-        cat.registerNpc(selfId, packed.flags, packed.raceIdx, packed.mobWpnVulnIdx, sBuf, vBuf, packed.nSkills, skI, skF);
-        registeredNpcs.set(selfId, true);
-        catalogNpcStats.set(selfId, stats);
-        return true;
-    } finally {
-        if (!useLocal) npcScratchBusy = false;
-    }
+    return {
+        cat: worldState.npcCatalog,
+        spotCat: spotCatalog,
+        rowsMap: worldState.npcRowsMap,
+        worldState
+    };
 }
 
 function writeCombatView(buf, off, view) {
@@ -756,7 +578,7 @@ function ensureSpotPullBufs(nPulls) {
     }
 }
 
-function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
+function ensureSpotHandle(m, worldState, spotCat, spot) {
     const entries = spot.npcEntries || EMPTY_ARR;
     const nEntries = entries.length;
     const rec = spotHandles.get(spot);
@@ -827,7 +649,7 @@ function ensureSpotHandle(m, cat, spotCat, rowsMap, spot) {
             const rawSid = Number(entry?.selfId);
             const validSid = Number.isInteger(rawSid) && rawSid >= 0 && rawSid < UNKNOWN_NPC_SENTINEL;
             const sid = validSid ? rawSid : UNKNOWN_NPC_SENTINEL;
-            if (validSid) ensureNpcRegistered(m, cat, rowsMap, sid);
+            if (validSid) WorldDataNative.ensureNpc(worldState, sid);
 
             snapSelfIds[i] = sid;
             snapCounts[i] = entry?.count;
@@ -912,8 +734,8 @@ function spotMatchup(spot, profiles, options = {}) {
     const soloSafety = !!options.soloSafety;
     const optionsKey = `${soloSafety ? 1 : 0}:${maxLv}`;
     const m = mods();
-    const { cat, spotCat, rowsMap } = ensureCatalogCurrent(m);
-    const spotRec = ensureSpotHandle(m, cat, spotCat, rowsMap, spot);
+    const { cat, spotCat, worldState } = ensureCatalogCurrent();
+    const spotRec = ensureSpotHandle(m, worldState, spotCat, spot);
 
     const bySpot = spotCacheFor(profiles, optionsKey);
     const hit = bySpot.get(spot);
@@ -946,7 +768,7 @@ function spotMatchup(spot, profiles, options = {}) {
 function speciesPulls(profiles, entry, options = {}) {
     if (!entry) return null;
     const m = mods();
-    const { cat, rowsMap } = ensureCatalogCurrent(m);
+    const { cat, rowsMap, worldState } = ensureCatalogCurrent();
     const rawSid = Number(entry.selfId);
     if (!Number.isInteger(rawSid) || rawSid < 0 || rawSid >= UNKNOWN_NPC_SENTINEL) return null;
     const pulls = m.Pull.pullsOf(entry);
@@ -973,7 +795,7 @@ function speciesPulls(profiles, entry, options = {}) {
         return { efficiency, canHunt: share > 0, share, allowed };
     }
 
-    ensureNpcRegistered(m, cat, rowsMap, rawSid);
+    WorldDataNative.ensureNpc(worldState, rawSid);
     const nativeSet = getCompiledSet(m, profiles);
 
     const useLocal = evalScratchBusy;
@@ -1032,17 +854,17 @@ function spotShares(profiles, spot, options = {}) {
 function soloSpotUpperBound(profiles) {
     if (!profiles?.length) return () => true;
     const m = mods();
-    let boundCat = ensureCatalogCurrent(m).cat;
+    let boundCat = ensureCatalogCurrent().cat;
     let nativeSet = getCompiledSet(m, profiles);
 
     return spot => {
         if (!spot || typeof spot !== 'object') return true;
-        const { cat, spotCat, rowsMap } = ensureCatalogCurrent(m);
+        const { cat, spotCat, worldState } = ensureCatalogCurrent();
         if (cat !== boundCat) {
             boundCat = cat;
             nativeSet = getCompiledSet(m, profiles);
         }
-        const spotRec = ensureSpotHandle(m, cat, spotCat, rowsMap, spot);
+        const spotRec = ensureSpotHandle(m, worldState, spotCat, spot);
         const res = nativeSet.evalSoloSpotUpperBoundByHandle(cat, spotCat, spotRec.handle);
         if (res < 0) {
             throw new Error(`BotTargetMatchupNative: missing spot handle ${spotRec.handle}`);
@@ -1051,19 +873,30 @@ function soloSpotUpperBound(profiles) {
     };
 }
 
+function getCatalogEpoch() {
+    ensureCatalogCurrent();
+    return catalogEpoch;
+}
+
 function getMatchupCatalogState() {
     const m = mods();
-    const state = ensureCatalogCurrent(m);
-    return {
-        cat: state.cat,
-        spotCat: state.spotCat,
-        rowsMap: state.rowsMap,
-        get epoch() { return catalogEpoch; },
-        ensureSpot: spot => ensureSpotHandle(m, state.cat, state.spotCat, state.rowsMap, spot),
-        ensureNpc: sid => ensureNpcRegistered(m, state.cat, state.rowsMap, sid),
-        compileProfiles: profiles => getCompiledSet(m, profiles),
-        normalizeMaxTargetLevel
-    };
+    const state = ensureCatalogCurrent();
+    if (!cachedCatalogState || cachedCatalogState.cat !== state.cat || cachedCatalogState.worldState !== state.worldState) {
+        const { cat, spotCat, rowsMap, worldState } = state;
+        cachedCatalogState = {
+            cat,
+            spotCat,
+            rowsMap,
+            worldState,
+            get epoch() { return catalogEpoch; },
+            ensureSpot: spot => ensureSpotHandle(m, worldState, spotCat, spot),
+            ensureNpc: sid => WorldDataNative.ensureNpc(worldState, sid),
+            ensureNpcs: sids => WorldDataNative.ensureNpcs(worldState, sids),
+            compileProfiles: profiles => getCompiledSet(m, profiles),
+            normalizeMaxTargetLevel
+        };
+    }
+    return cachedCatalogState;
 }
 
 function registerVitalsOverlay(derived, baseProfiles, hp, mp, deductPotionLine, petMode, pet = null) {
@@ -1243,7 +1076,7 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
     petSummonCastSec = NaN,
     attacksOf = null
 }) {
-    const { cat, rowsMap } = ensureCatalogCurrent(m);
+    const { cat, rowsMap, worldState } = ensureCatalogCurrent();
     const engaged = target?.engaged === true;
     const pullSize = explicitPull !== null
         ? (Number(explicitPull) > 1 ? Number(explicitPull) : 1)
@@ -1256,8 +1089,11 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
         && Number.isFinite(pullSize)) {
         const rawSid = Number(target.selfId);
         if (Number.isInteger(rawSid) && rawSid > 0 && rawSid < UNKNOWN_NPC_SENTINEL) {
-            ensureNpcRegistered(m, cat, rowsMap, rawSid);
-            const catStats = catalogNpcStats.get(rawSid);
+            WorldDataNative.ensureNpc(worldState, rawSid);
+            const npcRow = rowsMap.get(rawSid);
+            const catStats = npcRow && m.HuntingTargetPolicy.canHunt(npcRow)
+                ? m.ColdCombatProfile.npcCombatStats(npcRow)
+                : null;
             if (catStats && isUnmodifiedCatalogTarget(m, target, catStats, explicitPull)) {
                 let targetMaxHpOverride = NaN;
                 if (explicitPull !== null) {
@@ -1299,16 +1135,11 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
     const rawSid = Number(view.selfId);
     const selfId = Number.isInteger(rawSid) && rawSid > 0 && rawSid < UNKNOWN_NPC_SENTINEL ? rawSid : 0;
 
-    const useLocalNpc = npcScratchBusy;
-    if (!useLocalNpc) npcScratchBusy = true;
-    const useLocalEval = evalScratchBusy;
-    if (!useLocalEval) evalScratchBusy = true;
-    try {
-        const sBuf = useLocalNpc ? new Float64Array(NPC_STATS_STRIDE) : npcStatsBuf;
-        const vBuf = useLocalNpc ? new Float64Array(NUM_VULNS) : npcVulnBuf;
-        const skI = useLocalNpc ? new Int32Array(MAX_SKILLS_PER_NPC * NPC_SKILL_I32_STRIDE) : npcSkillI32Buf;
-        const skF = useLocalNpc ? new Float64Array(MAX_SKILLS_PER_NPC * NPC_SKILL_F64_STRIDE) : npcSkillF64Buf;
-        const packed = packNpcStatsIntoBufs(m, view, selfId, sBuf, vBuf, skI, skF);
+    return WorldDataNative.withNpcScratch((sBuf, vBuf, skI, skF) => {
+        const useLocalEval = evalScratchBusy;
+        if (!useLocalEval) evalScratchBusy = true;
+        try {
+            const packed = WorldDataNative.packNpcView(view, selfId, sBuf, vBuf, skI, skF);
 
         let chCounts = EMPTY_I32;
         let chFlags = EMPTY_I32;
@@ -1372,10 +1203,10 @@ function evalSurvivalCore(m, compiledEntry, sourceProfiles, target, {
             chCounts, chFlags, chF64, out
         );
         return decodeSurvivalResult(mask, out);
-    } finally {
-        if (!useLocalEval) evalScratchBusy = false;
-        if (!useLocalNpc) npcScratchBusy = false;
-    }
+        } finally {
+            if (!useLocalEval) evalScratchBusy = false;
+        }
+    });
 }
 
 function evalWithOptionalOverlay(m, profiles, target, {
@@ -1552,5 +1383,6 @@ module.exports = {
     PET_MODE_NONE,
     PET_MODE_OVERRIDE_FIRST,
     resetCatalogState,
+    getCatalogEpoch,
     getMatchupCatalogState
 };

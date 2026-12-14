@@ -16,7 +16,12 @@ use l2_c4_rules_core::{
     DEFAULT_PERFECT_SHIELD_BLOCK_RATE_PCT, STAT_DEX,
 };
 use l2_combat_verified::{clamp_hit_chance_permille, whole_pull};
+pub use l2_world_data::{
+    NpcDamageSkill as MobDamageSkill, NpcEntry, NpcMatchupRecord as NpcRecord, NpcSpotMeta,
+    StaticWorldData,
+};
 use std::collections::HashMap;
+use std::sync::{Arc, RwLockReadGuard};
 
 pub mod skill_selector;
 
@@ -442,93 +447,6 @@ fn owner_cap(pet_damage: f64, owner_hit: f64) -> f64 {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct MobDamageSkill {
-    pub spell: bool,
-    pub blow: bool,
-    pub rolls_magic_level: bool,
-    pub vuln_idx: u8, // 0=none, 1..=9 index into defender_vuln
-    pub power: f64,
-    pub cast_ms: f64,
-    pub reuse_ms: f64,
-    pub chance_pct: f64,
-    pub magic_level: f64,
-    pub level_depend: f64,
-}
-
-#[derive(Debug, Clone)]
-pub struct NpcRecord {
-    pub huntable: bool,
-    pub level: f64,
-    pub max_hp: f64,
-    pub p_atk: f64,
-    pub m_atk: f64,
-    pub p_def: f64,
-    pub base_p_def: f64,
-    pub m_def: f64,
-    pub base_m_def: f64,
-    pub eff_base_p_def: f64,
-    pub eff_base_m_def: f64,
-    pub p_def_ratio: f64,
-    pub m_def_ratio: f64,
-    pub accur: f64,
-    pub evasion: f64,
-    pub crit_rate: f64,
-    pub m_crit_rate: f64,
-    pub dex: f64,
-    pub shield_p_def: f64,
-    pub shield_rate: f64,
-    pub atk_radius: f64,
-    pub run_spd: f64,
-    pub melee_ms: f64,
-    pub melee_only: bool,
-    pub is_bow: bool,
-    pub undead: bool,
-    pub race_idx: u8,
-    pub mob_weapon_vuln_idx: u8,
-    pub vuln: [f64; NUM_VULNS],
-    pub max_vuln: f64,
-    pub skills: Vec<MobDamageSkill>,
-}
-
-impl NpcRecord {
-    pub fn unhuntable() -> Self {
-        Self {
-            huntable: false,
-            level: 1.0,
-            max_hp: 0.0,
-            p_atk: 0.0,
-            m_atk: 0.0,
-            p_def: 1.0,
-            base_p_def: 1.0,
-            m_def: 1.0,
-            base_m_def: 1.0,
-            eff_base_p_def: 1.0,
-            eff_base_m_def: 1.0,
-            p_def_ratio: 1.0,
-            m_def_ratio: 1.0,
-            accur: f64::NAN,
-            evasion: f64::NAN,
-            crit_rate: 0.0,
-            m_crit_rate: 0.0,
-            dex: 0.0,
-            shield_p_def: 0.0,
-            shield_rate: 0.0,
-            atk_radius: 0.0,
-            run_spd: 0.0,
-            melee_ms: 1000.0,
-            melee_only: true,
-            is_bow: false,
-            undead: false,
-            race_idx: 0,
-            mob_weapon_vuln_idx: 0,
-            vuln: [1.0; NUM_VULNS],
-            max_vuln: 1.0,
-            skills: Vec::new(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
 pub struct PetSustain {
     pub amount: f64,
     pub mp: f64,
@@ -778,34 +696,91 @@ pub struct SpotMatchupOut {
     pub penalty: f64,
 }
 
-/// Static NPC registry shared per worker thread.
+/// Static NPC registry backed zero-copy by process-shared `Arc<StaticWorldData>`
+/// with optional per-instance overrides for standalone tests.
 #[derive(Default)]
 pub struct NpcCatalog {
-    npcs: HashMap<u32, NpcRecord>,
+    world: Option<Arc<StaticWorldData>>,
+    overrides: HashMap<u32, NpcRecord>,
+}
+
+/// Read-locked zero-copy view over `NpcCatalog` acquired once per FFI/batch call.
+pub struct NpcCatalogView<'a> {
+    overrides: &'a HashMap<u32, NpcRecord>,
+    world_npcs: Option<RwLockReadGuard<'a, HashMap<u32, NpcEntry>>>,
+}
+
+impl<'a> NpcCatalogView<'a> {
+    #[inline]
+    pub fn get(&self, self_id: u32) -> Option<&NpcRecord> {
+        if let Some(rec) = self.overrides.get(&self_id) {
+            return Some(rec);
+        }
+        self.world_npcs
+            .as_ref()
+            .and_then(|map| map.get(&self_id).map(|e| &e.matchup))
+    }
+
+    #[inline]
+    pub fn get_entry(&self, self_id: u32) -> Option<&NpcEntry> {
+        self.world_npcs
+            .as_ref()
+            .and_then(|map| map.get(&self_id))
+    }
 }
 
 impl NpcCatalog {
     pub fn new() -> Self {
         Self {
-            npcs: HashMap::with_capacity(2048),
+            world: None,
+            overrides: HashMap::with_capacity(64),
+        }
+    }
+
+    pub fn from_world(world: Arc<StaticWorldData>) -> Self {
+        Self {
+            world: Some(world),
+            overrides: HashMap::new(),
+        }
+    }
+
+    #[inline]
+    pub fn world(&self) -> Option<&Arc<StaticWorldData>> {
+        self.world.as_ref()
+    }
+
+    #[inline]
+    pub fn read_view(&self) -> NpcCatalogView<'_> {
+        NpcCatalogView {
+            overrides: &self.overrides,
+            world_npcs: self.world.as_ref().map(|w| w.read_npcs()),
         }
     }
 
     pub fn register(&mut self, self_id: u32, record: NpcRecord) {
-        self.npcs.insert(self_id, record);
-    }
-
-    #[inline]
-    pub fn get(&self, self_id: u32) -> Option<&NpcRecord> {
-        self.npcs.get(&self_id)
+        self.overrides.insert(self_id, record);
     }
 
     pub fn len(&self) -> usize {
-        self.npcs.len()
+        if let Some(world) = &self.world {
+            let npcs = world.read_npcs();
+            if self.overrides.is_empty() {
+                return npcs.len();
+            }
+            let mut extra = 0usize;
+            for k in self.overrides.keys() {
+                if !npcs.contains_key(k) {
+                    extra += 1;
+                }
+            }
+            npcs.len() + extra
+        } else {
+            self.overrides.len()
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.npcs.is_empty()
+        self.len() == 0
     }
 }
 
@@ -1041,6 +1016,19 @@ impl CompiledProfileSet {
         solo_safety: bool,
         max_target_level: u32,
     ) -> NpcVerdictOut {
+        let view = catalog.read_view();
+        self.npc_verdict_with_view(&view, self_id, pull, solo_safety, max_target_level)
+    }
+
+    /// Zero-lock inner `npc_verdict` reusing a caller-held `NpcCatalogView`.
+    pub fn npc_verdict_with_view(
+        &mut self,
+        view: &NpcCatalogView<'_>,
+        self_id: u32,
+        pull: u64,
+        solo_safety: bool,
+        max_target_level: u32,
+    ) -> NpcVerdictOut {
         let size = whole_pull(pull);
         let ck = Self::cache_key(solo_safety, max_target_level, self_id, size);
         if let Some(k) = ck {
@@ -1060,7 +1048,7 @@ impl CompiledProfileSet {
             }
         }
 
-        let Some(npc) = catalog.get(self_id) else {
+        let Some(npc) = view.get(self_id) else {
             return NpcVerdictOut {
                 known: false,
                 efficiency: 0.0,
@@ -1237,7 +1225,8 @@ impl CompiledProfileSet {
         minimum: f64,
         vitals: &VitalsOverride,
     ) -> Option<SoloSurvivalOut> {
-        let npc = catalog.get(self_id)?;
+        let view = catalog.read_view();
+        let npc = view.get(self_id)?;
         if !npc.huntable {
             return None;
         }
@@ -1608,13 +1597,14 @@ impl CompiledProfileSet {
         pull_parts: &[f64],
         out_allowed: &mut [u32],
     ) -> Option<(f64, f64)> {
+        let view = catalog.read_view();
         let n = pull_sizes.len().min(pull_parts.len()).min(out_allowed.len());
         let mut efficiency = 0.0_f64;
         let mut share = 0.0_f64;
         let mut known = false;
         for i in 0..n {
-            let v = self.npc_verdict(
-                catalog,
+            let v = self.npc_verdict_with_view(
+                &view,
                 self_id,
                 pull_sizes[i] as u64,
                 solo_safety,
@@ -1663,6 +1653,7 @@ impl CompiledProfileSet {
                 penalty: 0.0,
             };
         }
+        let view = catalog.read_view();
         let mut total = 0.0_f64;
         let mut effective = 0.0_f64;
         let mut eligible = false;
@@ -1679,7 +1670,7 @@ impl CompiledProfileSet {
                 let idx = p_start + p_off;
                 let size = pull_sizes[idx] as u64;
                 let part = pull_parts[idx];
-                let v = self.npc_verdict(catalog, self_id, size, solo_safety, max_target_level);
+                let v = self.npc_verdict_with_view(&view, self_id, size, solo_safety, max_target_level);
                 if !v.known {
                     continue;
                 }
@@ -1764,6 +1755,7 @@ impl CompiledProfileSet {
         if entry_idx >= rec.entry_self_ids.len() {
             return None;
         }
+        let view = catalog.read_view();
         let self_id = rec.entry_self_ids[entry_idx];
         let p_start = rec.entry_pull_starts[entry_idx] as usize;
         let p_len = rec.entry_pull_lens[entry_idx] as usize;
@@ -1773,7 +1765,7 @@ impl CompiledProfileSet {
             let idx = p_start + p_off;
             let size = rec.pull_sizes[idx] as u64;
             let part = rec.pull_parts[idx];
-            let v = self.npc_verdict(catalog, self_id, size, solo_safety, max_target_level);
+            let v = self.npc_verdict_with_view(&view, self_id, size, solo_safety, max_target_level);
             if !v.known {
                 continue;
             }
@@ -1806,11 +1798,12 @@ impl CompiledProfileSet {
         if !self.upper_bounds_valid {
             return true;
         }
+        let view = catalog.read_view();
         let mut total = 0.0_f64;
         let mut safe = 0.0_f64;
         for i in 0..entry_self_ids.len() {
             let self_id = entry_self_ids[i];
-            let allowed = self.species_upper_bound(catalog, self_id);
+            let allowed = self.species_upper_bound(&view, self_id);
             let Some(ok) = allowed else {
                 continue;
             };
@@ -1823,11 +1816,11 @@ impl CompiledProfileSet {
         total == 0.0 || safe / total >= 0.6
     }
 
-    fn species_upper_bound(&mut self, catalog: &NpcCatalog, self_id: u32) -> Option<bool> {
+    fn species_upper_bound(&mut self, view: &NpcCatalogView<'_>, self_id: u32) -> Option<bool> {
         if let Some(&cached) = self.upper_bound_cache.get(&self_id) {
             return cached;
         }
-        let Some(npc) = catalog.get(self_id) else {
+        let Some(npc) = view.get(self_id) else {
             return None;
         };
         if !npc.huntable {

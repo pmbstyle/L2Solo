@@ -87,6 +87,7 @@ version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
  "l2-combat-verified",
+ "l2-world-data",
 ]
 
 [[package]]
@@ -106,6 +107,7 @@ dependencies = [
  "l2-stat-core",
  "l2-wish-core",
  "l2-wish-verified",
+ "l2-world-data",
  "napi",
  "napi-build",
  "napi-derive",
@@ -144,6 +146,7 @@ version = "0.1.0"
 dependencies = [
  "l2-c4-rules-core",
  "l2-matchup-core",
+ "l2-world-data",
 ]
 
 [[package]]
@@ -167,6 +170,10 @@ dependencies = [
 
 [[package]]
 name = "l2-wish-verified"
+version = "0.1.0"
+
+[[package]]
+name = "l2-world-data"
 version = "0.1.0"
 
 [[package]]

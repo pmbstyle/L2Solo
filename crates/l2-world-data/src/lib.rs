@@ -1,0 +1,1132 @@
+#![forbid(unsafe_code)]
+
+//! Immutable process-shared static C4 world datapack store (`Arc<StaticWorldData>`).
+//!
+//! Pure-safe Rust crate (`#![forbid(unsafe_code)]`, zero `napi-rs` or external
+//! dependencies) serving as the single canonical owner of static C4 items, NPCs,
+//! NPC drop/spoil rewards, drop streams, and experience tables across all Rust
+//! simulation crates (`l2-matchup-core`, `l2-spot-eval-core`, `l2-planner-core`,
+//! `l2-stat-core`, and future `l2-cold-world-core`) and across Node.js worker
+//! threads in the same process.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock, RwLockReadGuard};
+
+/// Vulnerability vector length matching C4 combat stat table:
+/// [bowWpnVuln, bluntWpnVuln, daggerWpnVuln, fireVuln, waterVuln,
+///  windVuln, earthVuln, holyVuln, darkVuln].
+pub const NUM_VULNS: usize = 9;
+pub const MAX_SKILLS_PER_NPC: usize = 128;
+pub const MAX_DROP_STREAMS: usize = 512;
+pub const ADENA_ITEM_ID: u32 = 57;
+pub const UNKNOWN_NPC_SENTINEL: u32 = 0xFFFF_FFFF;
+
+// NPC flags packed into u32 across FFI.
+pub const NPC_FLAG_HUNTABLE: u32 = 1 << 0;
+pub const NPC_FLAG_MELEE_ONLY: u32 = 1 << 1;
+pub const NPC_FLAG_IS_BOW: u32 = 1 << 2;
+pub const NPC_FLAG_UNDEAD: u32 = 1 << 3;
+pub const NPC_FLAG_PROTECTED_RAID: u32 = 1 << 4;
+pub const NPC_FLAG_BOSS: u32 = 1 << 5;
+
+// AI type codes for NPC combat spell share & archetype classification.
+pub const AI_TYPE_FIGHTER: u8 = 0;
+pub const AI_TYPE_MAGE: u8 = 1;
+pub const AI_TYPE_MYSTIC: u8 = 2;
+pub const AI_TYPE_PRIEST: u8 = 3;
+pub const AI_TYPE_HEALER: u8 = 4;
+pub const AI_TYPE_OTHER: u8 = 5;
+
+// Item flags bitmask (derived from canonical `DataCache.items` rows).
+pub const ITEM_FLAG_STACKABLE: u16 = 1 << 0;
+pub const ITEM_FLAG_CONSUMABLE: u16 = 1 << 1;
+pub const ITEM_FLAG_QUEST: u16 = 1 << 2;
+
+// Item crystal/grade ranks matching `etc.rank`.
+pub const ITEM_RANK_NONE: u8 = 0;
+pub const ITEM_RANK_D: u8 = 1;
+pub const ITEM_RANK_C: u8 = 2;
+pub const ITEM_RANK_B: u8 = 3;
+pub const ITEM_RANK_A: u8 = 4;
+pub const ITEM_RANK_S: u8 = 5;
+
+/// Canonical static C4 item template owned inside `StaticWorldData`.
+/// Preserves exact `DataCache.items` nested fields (`template`, `stats`, `etc`)
+/// using first-match-wins indexing (`ItemTemplateIndex.find` semantics).
+#[derive(Debug, Clone, Copy)]
+pub struct ItemTemplate {
+    pub self_id: u32,
+    pub price: f64,
+    pub mass: f64,
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub m_atk: f64,
+    pub p_def: f64,
+    pub m_def: f64,
+    pub crit: f64,
+    pub atk_spd: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub attack_range: f64,
+    pub reuse_delay: f64,
+    pub shield_rate: f64,
+    pub max_mp: f64,
+    pub bow_mp: f64,
+    pub cristals: u32,
+    pub slot: u32,
+    pub rank_code: u8,
+    pub soulshots: u8,
+    pub spiritshots: u8,
+    pub flags: u16,
+}
+
+impl ItemTemplate {
+    #[inline]
+    pub fn is_stackable(&self) -> bool {
+        (self.flags & ITEM_FLAG_STACKABLE) != 0
+    }
+
+    #[inline]
+    pub fn is_consumable(&self) -> bool {
+        (self.flags & ITEM_FLAG_CONSUMABLE) != 0
+    }
+
+    #[inline]
+    pub fn is_quest(&self) -> bool {
+        (self.flags & ITEM_FLAG_QUEST) != 0
+    }
+}
+
+/// Canonical C4 NPC damage skill entry shared between `l2-matchup-core`,
+/// `l2-spot-eval-core`, and `l2-world-data`.
+#[derive(Debug, Clone, Copy)]
+pub struct NpcDamageSkill {
+    pub spell: bool,
+    pub blow: bool,
+    pub rolls_magic_level: bool,
+    pub vuln_idx: u8, // 0=none, 1..=9 index into defender_vuln
+    pub power: f64,
+    pub cast_ms: f64,
+    pub reuse_ms: f64,
+    pub chance_pct: f64,
+    pub magic_level: f64,
+    pub level_depend: f64,
+}
+
+/// Canonical NPC matchup record shared zero-copy with `l2-matchup-core`.
+#[derive(Debug, Clone)]
+pub struct NpcMatchupRecord {
+    pub huntable: bool,
+    pub level: f64,
+    pub max_hp: f64,
+    pub p_atk: f64,
+    pub m_atk: f64,
+    pub p_def: f64,
+    pub base_p_def: f64,
+    pub m_def: f64,
+    pub base_m_def: f64,
+    pub eff_base_p_def: f64,
+    pub eff_base_m_def: f64,
+    pub p_def_ratio: f64,
+    pub m_def_ratio: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub crit_rate: f64,
+    pub m_crit_rate: f64,
+    pub dex: f64,
+    pub shield_p_def: f64,
+    pub shield_rate: f64,
+    pub atk_radius: f64,
+    pub run_spd: f64,
+    pub melee_ms: f64,
+    pub melee_only: bool,
+    pub is_bow: bool,
+    pub undead: bool,
+    pub race_idx: u8,
+    pub mob_weapon_vuln_idx: u8,
+    pub vuln: [f64; NUM_VULNS],
+    pub max_vuln: f64,
+    pub skills: Vec<NpcDamageSkill>,
+}
+
+impl NpcMatchupRecord {
+    pub fn unhuntable() -> Self {
+        Self {
+            huntable: false,
+            level: 1.0,
+            max_hp: 0.0,
+            p_atk: 0.0,
+            m_atk: 0.0,
+            p_def: 1.0,
+            base_p_def: 1.0,
+            m_def: 1.0,
+            base_m_def: 1.0,
+            eff_base_p_def: 1.0,
+            eff_base_m_def: 1.0,
+            p_def_ratio: 1.0,
+            m_def_ratio: 1.0,
+            accur: f64::NAN,
+            evasion: f64::NAN,
+            crit_rate: 0.0,
+            m_crit_rate: 0.0,
+            dex: 0.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            atk_radius: 0.0,
+            run_spd: 0.0,
+            melee_ms: 1000.0,
+            melee_only: true,
+            is_bow: false,
+            undead: false,
+            race_idx: 0,
+            mob_weapon_vuln_idx: 0,
+            vuln: [1.0; NUM_VULNS],
+            max_vuln: 1.0,
+            skills: Vec::new(),
+        }
+    }
+}
+
+/// Companion spot-evaluation & economic reward metadata for a C4 NPC,
+/// derived once alongside `NpcMatchupRecord` so `l2-spot-eval-core` never
+/// re-packs `MobSpec` or re-scans `NpcSkills`.
+#[derive(Debug, Clone, Copy)]
+pub struct NpcSpotMeta {
+    pub protected_raid: bool,
+    pub boss: bool,
+    pub p_atk_rnd: f64,
+    pub ai_type_code: u8,
+    pub spot_exp: f64,
+    pub spot_sp: f64,
+    pub spell_share: f64,
+    pub spell_power: f64,
+    pub spell_cast_ms: f64,
+    pub spell_magic_level: f64,
+    pub spell_level_depend: f64,
+}
+
+impl NpcSpotMeta {
+    pub fn unhuntable() -> Self {
+        Self {
+            protected_raid: false,
+            boss: false,
+            p_atk_rnd: 10.0,
+            ai_type_code: AI_TYPE_FIGHTER,
+            spot_exp: 0.0,
+            spot_sp: 0.0,
+            spell_share: 0.0,
+            spell_power: 0.0,
+            spell_cast_ms: 2000.0,
+            spell_magic_level: 1.0,
+            spell_level_depend: 0.0,
+        }
+    }
+
+    /// Derive expected-value spot-eval spell summary directly from canonical
+    /// NPC damage skills and raw skill hit times (parity with `SpotValueNativeEvaluator`).
+    pub fn from_skills(
+        protected_raid: bool,
+        boss: bool,
+        p_atk_rnd: f64,
+        ai_type_code: u8,
+        mob_level: f64,
+        spot_exp: f64,
+        spot_sp: f64,
+        skills: &[NpcDamageSkill],
+        raw_hit_times: &[f64],
+    ) -> Self {
+        let mut has_best = false;
+        let mut best_power = 0.0_f64;
+        let mut best_cast_ms = 2000.0_f64;
+        let mut best_magic_level = mob_level;
+        let mut best_level_depend = 0.0_f64;
+
+        for (i, sk) in skills.iter().enumerate() {
+            if !sk.spell {
+                continue;
+            }
+            let power = if sk.power.is_finite() { sk.power } else { 0.0 };
+            if power > 0.0 && (!has_best || power > best_power) {
+                has_best = true;
+                best_power = power;
+                let raw_hit = raw_hit_times.get(i).copied().unwrap_or(0.0);
+                let hit_or_default = if raw_hit.is_finite() && raw_hit != 0.0 {
+                    raw_hit
+                } else {
+                    1500.0
+                };
+                best_cast_ms = hit_or_default.max(250.0);
+                best_magic_level = if sk.magic_level.is_finite() && sk.magic_level != 0.0 {
+                    sk.magic_level
+                } else {
+                    mob_level
+                };
+                best_level_depend = if sk.level_depend.is_finite() {
+                    sk.level_depend
+                } else {
+                    0.0
+                };
+            }
+        }
+
+        let spell_share = if has_best {
+            match ai_type_code {
+                AI_TYPE_MAGE | AI_TYPE_MYSTIC => 0.75,
+                AI_TYPE_PRIEST | AI_TYPE_HEALER => 0.35,
+                _ => 0.15,
+            }
+        } else {
+            0.0
+        };
+
+        Self {
+            protected_raid,
+            boss,
+            p_atk_rnd: if p_atk_rnd.is_finite() && p_atk_rnd != 0.0 {
+                p_atk_rnd
+            } else {
+                10.0
+            },
+            ai_type_code,
+            spot_exp: if spot_exp.is_finite() && spot_exp > 0.0 {
+                spot_exp
+            } else {
+                0.0
+            },
+            spot_sp: if spot_sp.is_finite() && spot_sp > 0.0 {
+                spot_sp
+            } else {
+                0.0
+            },
+            spell_share,
+            spell_power: best_power,
+            spell_cast_ms: best_cast_ms,
+            spell_magic_level: best_magic_level,
+            spell_level_depend: best_level_depend,
+        }
+    }
+}
+
+/// Unified canonical NPC entry stored once inside `StaticWorldData`.
+#[derive(Debug, Clone)]
+pub struct NpcEntry {
+    pub self_id: u32,
+    pub matchup: NpcMatchupRecord,
+    pub spot: NpcSpotMeta,
+}
+
+impl NpcEntry {
+    pub fn unhuntable(self_id: u32) -> Self {
+        Self {
+            self_id,
+            matchup: NpcMatchupRecord::unhuntable(),
+            spot: NpcSpotMeta::unhuntable(),
+        }
+    }
+
+    /// True iff this NPC is eligible for solo spot-value evaluation
+    /// (huntable, not a protected raid/grand boss entity, and `max_hp > 0`).
+    #[inline]
+    pub fn is_spot_huntable(&self) -> bool {
+        self.matchup.huntable
+            && !self.spot.protected_raid
+            && self.matchup.max_hp.is_finite()
+            && self.matchup.max_hp > 0.0
+    }
+}
+
+/// Single drop or spoil item row inside an NPC reward group.
+/// `chance` is a canonical C4 floating-point percentage (`0.0..=100.0`).
+#[derive(Debug, Clone, Copy)]
+pub struct DropItemEntry {
+    pub item_id: u32,
+    pub min: u32,
+    pub max: u32,
+    pub chance: f64,
+}
+
+/// Canonical C4 drop or spoil group (`overall` is kept unclamped so >100% groups remain intact).
+#[derive(Debug, Clone)]
+pub struct DropGroup {
+    pub overall: f64,
+    pub epic: bool,
+    pub items: Vec<DropItemEntry>,
+}
+
+/// Precomputed per-NPC drop/spoil stream used by `SpotValueTable` stack estimation.
+#[derive(Debug, Clone, Copy)]
+pub struct NpcDropStream {
+    pub item_id: u32,
+    pub group_chance: f64,
+    pub item_share: f64,
+    pub stackable: bool,
+    pub is_spoil: bool,
+}
+
+/// Rate-adjusted combined drop stream across a spot's kill mix.
+#[derive(Debug, Clone, Copy)]
+pub struct CombinedDropStream {
+    pub chance_per_kill: f64,
+    pub stackable: bool,
+}
+
+/// Canonical NPC reward table (`rewards` drop groups + `spoils` groups + precomputed streams).
+#[derive(Debug, Clone)]
+pub struct NpcRewardRecord {
+    pub npc_id: u32,
+    pub rewards: Vec<DropGroup>,
+    pub spoils: Vec<DropGroup>,
+    pub drop_streams: Vec<NpcDropStream>,
+}
+
+/// Canonical C4 experience threshold table (`levels[level - 1]`, `u64` for Lv 80 = 4,200,000,000).
+#[derive(Debug, Clone, Default)]
+pub struct ExperienceTable {
+    pub levels: Vec<u64>,
+}
+
+impl ExperienceTable {
+    pub fn new(levels: Vec<u64>) -> Self {
+        Self { levels }
+    }
+
+    #[inline]
+    pub fn max_level(&self) -> usize {
+        self.levels.len()
+    }
+
+    #[inline]
+    pub fn exp_for_level(&self, level: u32) -> Option<u64> {
+        if level == 0 {
+            return None;
+        }
+        self.levels.get((level - 1) as usize).copied()
+    }
+}
+
+/// Spot-level upper-bound aggregate computed directly over `StaticWorldData`.
+#[derive(Debug, Clone, Copy)]
+pub struct SpotUpperStats {
+    pub max_mob_exp: f64,
+    pub max_mob_level: f64,
+    pub min_mob_hp: f64,
+    pub min_mob_p_def: f64,
+    pub min_mob_m_def: f64,
+    pub max_pull: u32,
+    pub max_mob_vuln: f64,
+    pub has_all_production: bool,
+    pub sum_production: f64,
+    pub max_density_mul: f64,
+}
+
+/// Process-shareable immutable static C4 world data store with a thread-safe
+/// lazily-populated NPC combat table shared zero-copy across all worker threads.
+pub struct StaticWorldData {
+    id: u64,
+    fingerprint: u64,
+    items: HashMap<u32, ItemTemplate>,
+    rewards: HashMap<u32, NpcRewardRecord>,
+    experience: ExperienceTable,
+    npcs: RwLock<HashMap<u32, NpcEntry>>,
+}
+
+static NEXT_WORLD_DATA_ID: AtomicU64 = AtomicU64::new(1);
+static SHARED_WORLD_DATA: RwLock<Option<Arc<StaticWorldData>>> = RwLock::new(None);
+
+impl StaticWorldData {
+    /// Construct a fresh `StaticWorldData` instance from canonical static tables.
+    /// Precomputes per-NPC drop/spoil streams using `items` stackability (first-match-wins).
+    pub fn new(
+        fingerprint: u64,
+        items: HashMap<u32, ItemTemplate>,
+        raw_rewards: Vec<(u32, Vec<DropGroup>, Vec<DropGroup>)>,
+        experience: ExperienceTable,
+    ) -> Self {
+        let mut rewards: HashMap<u32, NpcRewardRecord> = HashMap::with_capacity(raw_rewards.len());
+        for (npc_id, drop_groups, spoil_groups) in raw_rewards {
+            // Preserve first-match-wins semantics (`ItemTemplateIndex.find`).
+            if rewards.contains_key(&npc_id) {
+                continue;
+            }
+            let drop_streams = build_drop_streams(&drop_groups, &spoil_groups, &items);
+            rewards.insert(
+                npc_id,
+                NpcRewardRecord {
+                    npc_id,
+                    rewards: drop_groups,
+                    spoils: spoil_groups,
+                    drop_streams,
+                },
+            );
+        }
+        Self {
+            id: NEXT_WORLD_DATA_ID.fetch_add(1, Ordering::Relaxed),
+            fingerprint,
+            items,
+            rewards,
+            experience,
+            npcs: RwLock::new(HashMap::with_capacity(2048)),
+        }
+    }
+
+    #[inline]
+    pub fn instance_id(&self) -> u64 {
+        self.id
+    }
+
+    #[inline]
+    pub fn fingerprint(&self) -> u64 {
+        self.fingerprint
+    }
+
+    #[inline]
+    pub fn items_len(&self) -> usize {
+        self.items.len()
+    }
+
+    #[inline]
+    pub fn rewards_len(&self) -> usize {
+        self.rewards.len()
+    }
+
+    #[inline]
+    pub fn experience(&self) -> &ExperienceTable {
+        &self.experience
+    }
+
+    #[inline]
+    pub fn get_item(&self, item_id: u32) -> Option<&ItemTemplate> {
+        self.items.get(&item_id)
+    }
+
+    /// Matches JS `tmpl?.etc?.stackable !== false`: unknown items default to stackable.
+    #[inline]
+    pub fn is_item_stackable(&self, item_id: u32) -> bool {
+        self.items
+            .get(&item_id)
+            .map(ItemTemplate::is_stackable)
+            .unwrap_or(true)
+    }
+
+    #[inline]
+    pub fn get_reward(&self, npc_id: u32) -> Option<&NpcRewardRecord> {
+        self.rewards.get(&npc_id)
+    }
+
+    #[inline]
+    pub fn read_npcs(&self) -> RwLockReadGuard<'_, HashMap<u32, NpcEntry>> {
+        self.npcs.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn npc_len(&self) -> usize {
+        self.read_npcs().len()
+    }
+
+    pub fn has_npc(&self, self_id: u32) -> bool {
+        self.read_npcs().contains_key(&self_id)
+    }
+
+    /// Filter a batch of requested NPC IDs down to those not yet populated in `npcs`,
+    /// preserving order and deduplicating. Acquires the read lock only once.
+    pub fn missing_npc_ids(&self, self_ids: &[u32]) -> Vec<u32> {
+        let guard = self.read_npcs();
+        let mut missing = Vec::new();
+        for &sid in self_ids {
+            if sid == 0 || sid == UNKNOWN_NPC_SENTINEL || guard.contains_key(&sid) {
+                continue;
+            }
+            if !missing.contains(&sid) {
+                missing.push(sid);
+            }
+        }
+        missing
+    }
+
+    pub fn register_npc(&self, entry: NpcEntry) {
+        let mut guard = self.npcs.write().unwrap_or_else(|e| e.into_inner());
+        guard.insert(entry.self_id, entry);
+    }
+
+    pub fn register_unhuntable(&self, self_id: u32) {
+        let mut guard = self.npcs.write().unwrap_or_else(|e| e.into_inner());
+        guard.insert(self_id, NpcEntry::unhuntable(self_id));
+    }
+
+    /// Combine stackable and non-stackable drop/spoil streams across a spot's kill mix.
+    /// Preserves exact insertion-order deduplication (`1 - (1 - p1)(1 - p2)`) and
+    /// `MAX_DROP_STREAMS` cap matching `SpotValueNativeEvaluator.buildCombinedDropStreams`.
+    pub fn combine_drop_streams(
+        &self,
+        kill_mix_pairs: &[f64],
+        drop_rate: f64,
+        spoil_rate: f64,
+        db_factor: f64,
+        max_streams: usize,
+    ) -> Vec<CombinedDropStream> {
+        let cap = max_streams.min(MAX_DROP_STREAMS);
+        if cap == 0 || kill_mix_pairs.len() < 2 {
+            return Vec::new();
+        }
+        let d_rate = if drop_rate.is_finite() && drop_rate > 0.0 {
+            drop_rate
+        } else {
+            0.0
+        };
+        let s_rate = if spoil_rate.is_finite() && spoil_rate > 0.0 {
+            spoil_rate
+        } else {
+            0.0
+        };
+        let db = if db_factor.is_finite() && db_factor > 0.0 {
+            db_factor
+        } else {
+            0.0
+        };
+        if !(db > 0.0) || (!(d_rate > 0.0) && !(s_rate > 0.0)) {
+            return Vec::new();
+        }
+
+        let mut stackable_idx: HashMap<u32, usize> = HashMap::new();
+        let mut stackable_probs: Vec<f64> = Vec::new();
+        let mut non_stackable: Vec<f64> = Vec::new();
+
+        for chunk in kill_mix_pairs.chunks_exact(2) {
+            let raw_id = chunk[0];
+            let share = chunk[1];
+            if !raw_id.is_finite() || raw_id < 0.0 || raw_id > (u32::MAX as f64) {
+                continue;
+            }
+            if !share.is_finite() || !(share > 0.0) {
+                continue;
+            }
+            let npc_id = raw_id as u32;
+            let Some(reward) = self.rewards.get(&npc_id) else {
+                continue;
+            };
+            for s in &reward.drop_streams {
+                let rate = if s.is_spoil { s_rate } else { d_rate };
+                if !(rate > 0.0) {
+                    continue;
+                }
+                let capped_group = (s.group_chance * rate * db).min(1.0);
+                let eff_chance = capped_group * s.item_share * share;
+                if !eff_chance.is_finite() || !(eff_chance > 0.0) {
+                    continue;
+                }
+                if s.stackable {
+                    if let Some(&idx) = stackable_idx.get(&s.item_id) {
+                        let prev = stackable_probs[idx];
+                        stackable_probs[idx] = 1.0 - (1.0 - prev) * (1.0 - eff_chance.min(1.0));
+                    } else {
+                        let idx = stackable_probs.len();
+                        stackable_idx.insert(s.item_id, idx);
+                        stackable_probs.push(eff_chance.min(1.0));
+                    }
+                } else if non_stackable.len() < cap {
+                    non_stackable.push(eff_chance);
+                }
+            }
+        }
+
+        let total = (stackable_probs.len() + non_stackable.len()).min(cap);
+        let mut combined = Vec::with_capacity(total);
+        for p in stackable_probs {
+            if combined.len() >= cap {
+                break;
+            }
+            combined.push(CombinedDropStream {
+                chance_per_kill: p,
+                stackable: true,
+            });
+        }
+        for p in non_stackable {
+            if combined.len() >= cap {
+                break;
+            }
+            combined.push(CombinedDropStream {
+                chance_per_kill: p,
+                stackable: false,
+            });
+        }
+        combined
+    }
+
+    /// Compute spot upper-bound aggregates over packed spot entries directly from `self.npcs`.
+    /// Acquires `self.npcs` read lock once for the entire spot.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_spot_upper_stats(
+        &self,
+        entry_self_ids: &[u32],
+        entry_counts: &[f64],
+        entry_productions: &[f64],
+        pull_starts: &[u32],
+        pull_lens: &[u32],
+        pull_sizes: &[u32],
+        pull_parts: &[f64],
+    ) -> SpotUpperStats {
+        let n = entry_self_ids.len();
+        let npcs = self.read_npcs();
+
+        let mut max_exp = 0.0_f64;
+        let mut max_lvl = 1.0_f64;
+        let mut min_hp = f64::INFINITY;
+        let mut min_p_def = f64::INFINITY;
+        let mut min_m_def = f64::INFINITY;
+        let mut max_pull: u32 = 1;
+        let mut max_vuln = 1.0_f64;
+        let mut has_all_production = n > 0;
+        let mut sum_production = 0.0_f64;
+        let mut total_entry_count = 0.0_f64;
+        let mut max_admitted_count = 0.0_f64;
+
+        for i in 0..n {
+            let raw_count = entry_counts.get(i).copied().unwrap_or(1.0);
+            let count = if raw_count.is_finite() && raw_count > 1.0 {
+                raw_count
+            } else {
+                1.0
+            };
+            total_entry_count += count;
+
+            let p_start = pull_starts.get(i).copied().unwrap_or(0) as usize;
+            let p_len = pull_lens.get(i).copied().unwrap_or(0) as usize;
+            let mut pull_part_sum = 0.0_f64;
+            let mut entry_max_pull: u32 = 1;
+            if p_len > 0 && p_start.saturating_add(p_len) <= pull_sizes.len() {
+                for off in 0..p_len {
+                    let idx = p_start + off;
+                    let sz = pull_sizes[idx].clamp(1, 32);
+                    if sz > entry_max_pull {
+                        entry_max_pull = sz;
+                    }
+                    let part = pull_parts.get(idx).copied().unwrap_or(0.0);
+                    if part.is_finite() && part > 0.0 {
+                        pull_part_sum += part;
+                    }
+                }
+            }
+            let max_share = pull_part_sum.max(1.0);
+            max_admitted_count += count * max_share;
+
+            let prod = entry_productions.get(i).copied().unwrap_or(f64::NAN);
+            if prod.is_finite() && prod > 0.0 {
+                sum_production += prod * max_share;
+            } else {
+                has_all_production = false;
+            }
+
+            let sid = entry_self_ids[i];
+            if sid == UNKNOWN_NPC_SENTINEL {
+                continue;
+            }
+            let Some(entry) = npcs.get(&sid) else {
+                continue;
+            };
+            if !entry.is_spot_huntable() {
+                continue;
+            }
+            if entry_max_pull > max_pull {
+                max_pull = entry_max_pull;
+            }
+            if entry.spot.spot_exp > max_exp {
+                max_exp = entry.spot.spot_exp;
+            }
+            if entry.matchup.level > max_lvl {
+                max_lvl = entry.matchup.level;
+            }
+            if entry.matchup.max_hp < min_hp {
+                min_hp = entry.matchup.max_hp;
+            }
+            let p_def = if entry.matchup.p_def.is_finite() && entry.matchup.p_def > 1.0 {
+                entry.matchup.p_def
+            } else {
+                1.0
+            };
+            let m_def = if entry.matchup.m_def.is_finite() && entry.matchup.m_def > 1.0 {
+                entry.matchup.m_def
+            } else {
+                1.0
+            };
+            if p_def < min_p_def {
+                min_p_def = p_def;
+            }
+            if m_def < min_m_def {
+                min_m_def = m_def;
+            }
+            if entry.matchup.max_vuln > max_vuln {
+                max_vuln = entry.matchup.max_vuln;
+            }
+        }
+
+        let max_density_mul = if total_entry_count > 0.0 {
+            (max_admitted_count / total_entry_count).max(1.0)
+        } else {
+            1.0
+        };
+
+        SpotUpperStats {
+            max_mob_exp: max_exp,
+            max_mob_level: max_lvl,
+            min_mob_hp: if min_hp.is_finite() && min_hp > 0.0 {
+                min_hp
+            } else {
+                1.0
+            },
+            min_mob_p_def: if min_p_def.is_finite() && min_p_def > 0.0 {
+                min_p_def
+            } else {
+                1.0
+            },
+            min_mob_m_def: if min_m_def.is_finite() && min_m_def > 0.0 {
+                min_m_def
+            } else {
+                1.0
+            },
+            max_pull,
+            max_mob_vuln: max_vuln,
+            has_all_production,
+            sum_production,
+            max_density_mul,
+        }
+    }
+}
+
+/// Build per-NPC drop/spoil streams matching `SpotValueNativeEvaluator.getNpcDropStreams`.
+pub fn build_drop_streams(
+    rewards: &[DropGroup],
+    spoils: &[DropGroup],
+    items: &HashMap<u32, ItemTemplate>,
+) -> Vec<NpcDropStream> {
+    let mut streams = Vec::new();
+    let is_stackable = |item_id: u32| -> bool {
+        items
+            .get(&item_id)
+            .map(ItemTemplate::is_stackable)
+            .unwrap_or(true)
+    };
+
+    // Drops first, then spoils (exact order of JS `for (const kind of ['drop', 'spoil'])`).
+    for group in rewards {
+        if group.items.is_empty() {
+            continue;
+        }
+        let group_chance = (group.overall / 100.0).clamp(0.0, 1.0);
+        if !(group_chance > 0.0) {
+            continue;
+        }
+        let mut total_weight = 0.0_f64;
+        for item in &group.items {
+            if item.chance.is_finite() && item.chance > 0.0 {
+                total_weight += item.chance;
+            }
+        }
+        if !(total_weight > 0.0) {
+            continue;
+        }
+        for item in &group.items {
+            if item.item_id == ADENA_ITEM_ID {
+                continue;
+            }
+            let weight = if item.chance.is_finite() && item.chance > 0.0 {
+                item.chance
+            } else {
+                0.0
+            };
+            let item_share = weight / total_weight;
+            if !(item_share > 0.0) {
+                continue;
+            }
+            streams.push(NpcDropStream {
+                item_id: item.item_id,
+                group_chance,
+                item_share,
+                stackable: is_stackable(item.item_id),
+                is_spoil: false,
+            });
+        }
+    }
+
+    for group in spoils {
+        if group.items.is_empty() {
+            continue;
+        }
+        let group_chance = (group.overall / 100.0).clamp(0.0, 1.0);
+        if !(group_chance > 0.0) {
+            continue;
+        }
+        for item in &group.items {
+            if item.item_id == ADENA_ITEM_ID {
+                continue;
+            }
+            let item_chance = if item.chance.is_finite() {
+                (item.chance / 100.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let p = group_chance * item_chance;
+            if !(p > 0.0) {
+                continue;
+            }
+            streams.push(NpcDropStream {
+                item_id: item.item_id,
+                group_chance: p,
+                item_share: 1.0,
+                stackable: is_stackable(item.item_id),
+                is_spoil: true,
+            });
+        }
+    }
+
+    streams
+}
+
+/// Attach to the process-wide shared `Arc<StaticWorldData>` if already published
+/// with the exact matching canonical datapack `fingerprint`.
+pub fn try_attach_shared(fingerprint: u64) -> Option<Arc<StaticWorldData>> {
+    let guard = SHARED_WORLD_DATA.read().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(existing) if existing.fingerprint == fingerprint => Some(Arc::clone(existing)),
+        _ => None,
+    }
+}
+
+/// Publish `world` as the process-wide shared `Arc<StaticWorldData>`.
+/// If another thread raced and already published an instance with the exact same
+/// `fingerprint`, returns the existing shared `Arc` so all worker threads converge
+/// onto one single immutable allocation.
+pub fn publish_shared(world: Arc<StaticWorldData>) -> Arc<StaticWorldData> {
+    let mut guard = SHARED_WORLD_DATA.write().unwrap_or_else(|e| e.into_inner());
+    if let Some(existing) = guard.as_ref() {
+        if existing.fingerprint == world.fingerprint {
+            return Arc::clone(existing);
+        }
+    }
+    *guard = Some(Arc::clone(&world));
+    world
+}
+
+/// Clear the process-wide shared `StaticWorldData` slot (intended for tests).
+pub fn clear_shared() {
+    let mut guard = SHARED_WORLD_DATA.write().unwrap_or_else(|e| e.into_inner());
+    *guard = None;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_item(self_id: u32, price: f64, stackable: bool) -> ItemTemplate {
+        ItemTemplate {
+            self_id,
+            price,
+            mass: 10.0,
+            p_atk: 0.0,
+            p_atk_rnd: 0.0,
+            m_atk: 0.0,
+            p_def: 0.0,
+            m_def: 0.0,
+            crit: 0.0,
+            atk_spd: 0.0,
+            accur: 0.0,
+            evasion: 0.0,
+            attack_range: 0.0,
+            reuse_delay: 0.0,
+            shield_rate: 0.0,
+            max_mp: 0.0,
+            bow_mp: 0.0,
+            cristals: 0,
+            slot: 0,
+            rank_code: ITEM_RANK_NONE,
+            soulshots: 0,
+            spiritshots: 0,
+            flags: if stackable { ITEM_FLAG_STACKABLE } else { 0 },
+        }
+    }
+
+    fn sample_npc(self_id: u32, level: f64, max_hp: f64, exp: f64, protected_raid: bool) -> NpcEntry {
+        let mut matchup = NpcMatchupRecord::unhuntable();
+        matchup.huntable = true;
+        matchup.level = level;
+        matchup.max_hp = max_hp;
+        matchup.p_def = 200.0;
+        matchup.m_def = 150.0;
+        matchup.max_vuln = 1.2;
+        let skills = vec![
+            NpcDamageSkill {
+                spell: true,
+                blow: false,
+                rolls_magic_level: true,
+                vuln_idx: 4,
+                power: 45.0,
+                cast_ms: 1400.0,
+                reuse_ms: 5000.0,
+                chance_pct: 25.0,
+                magic_level: 0.0,
+                level_depend: 1.0,
+            },
+            NpcDamageSkill {
+                spell: true,
+                blow: false,
+                rolls_magic_level: true,
+                vuln_idx: 4,
+                power: 80.0,
+                cast_ms: 1800.0,
+                reuse_ms: 6000.0,
+                chance_pct: 25.0,
+                magic_level: 42.0,
+                level_depend: 2.0,
+            },
+        ];
+        let spot = NpcSpotMeta::from_skills(
+            protected_raid,
+            protected_raid,
+            10.0,
+            AI_TYPE_MAGE,
+            level,
+            exp,
+            exp * 0.1,
+            &skills,
+            &[1200.0, 2000.0],
+        );
+        matchup.skills = skills;
+        NpcEntry {
+            self_id,
+            matchup,
+            spot,
+        }
+    }
+
+    #[test]
+    fn drop_streams_exclude_adena_keep_over_100_groups_and_deduplicate_stackables() {
+        let mut items = HashMap::new();
+        items.insert(1864, sample_item(1864, 50.0, true)); // Stem (stackable)
+        items.insert(129, sample_item(129, 50000.0, false)); // Sword (non-stackable)
+        // First-match-wins check: duplicate reward entry for npc 20100 must not overwrite first.
+        let world = StaticWorldData::new(
+            42,
+            items,
+            vec![
+                (
+                    20100,
+                    vec![
+                        DropGroup {
+                            overall: 120.0, // >100% preserved in raw group, clamped in stream
+                            epic: false,
+                            items: vec![
+                                DropItemEntry { item_id: 57, min: 100, max: 200, chance: 70.0 },
+                                DropItemEntry { item_id: 1864, min: 1, max: 1, chance: 30.0 },
+                            ],
+                        },
+                        DropGroup {
+                            overall: 10.0,
+                            epic: true,
+                            items: vec![
+                                DropItemEntry { item_id: 129, min: 1, max: 1, chance: 100.0 },
+                            ],
+                        },
+                    ],
+                    vec![DropGroup {
+                        overall: 100.0,
+                        epic: false,
+                        items: vec![
+                            DropItemEntry { item_id: 1864, min: 1, max: 2, chance: 50.0 },
+                        ],
+                    }],
+                ),
+                (
+                    20100,
+                    vec![], // duplicate row: must be ignored (first-match-wins)
+                    vec![],
+                ),
+            ],
+            ExperienceTable::new(vec![0, 68, 4_200_000_000]),
+        );
+
+        let reward = world.get_reward(20100).unwrap();
+        assert_eq!(reward.rewards.len(), 2);
+        assert_eq!(reward.rewards[0].overall, 120.0, "raw >100 overall preserved");
+        assert!(reward.rewards[1].epic, "epic flag preserved");
+        assert_eq!(reward.drop_streams.len(), 3, "Adena excluded; 1864 drop + 129 drop + 1864 spoil");
+
+        // Verify combined drop streams deduplicate stackable 1864 across drop & spoil:
+        // drop 1864: group=1.0, share=0.3 -> p_drop = 0.3
+        // spoil 1864: group=0.5, share=1.0 -> p_spoil = 0.5
+        // combined = 1 - (1 - 0.3) * (1 - 0.5) = 0.65
+        // non-stack 129: group=0.1, share=1.0 -> 0.1
+        let combined = world.combine_drop_streams(&[20100.0, 1.0], 1.0, 1.0, 1.0, MAX_DROP_STREAMS);
+        assert_eq!(combined.len(), 2);
+        assert!(combined[0].stackable);
+        assert!((combined[0].chance_per_kill - 0.65).abs() < 1e-12);
+        assert!(!combined[1].stackable);
+        assert!((combined[1].chance_per_kill - 0.10).abs() < 1e-12);
+
+        // Experience table u64 Lv 80 threshold check (no 32-bit overflow).
+        assert_eq!(world.experience().exp_for_level(3), Some(4_200_000_000));
+        assert_eq!(world.experience().exp_for_level(0), None);
+    }
+
+    #[test]
+    fn npc_spot_meta_and_spot_upper_stats_exclude_protected_raids() {
+        let world = StaticWorldData::new(99, HashMap::new(), vec![], ExperienceTable::default());
+        let mob = sample_npc(20100, 40.0, 1500.0, 3200.0, false);
+        let raid = sample_npc(25001, 45.0, 200000.0, 999999.0, true);
+        assert!(mob.is_spot_huntable());
+        assert!(!raid.is_spot_huntable(), "protected raid excluded from solo spot-eval");
+        assert!(raid.matchup.huntable, "raid remains huntable for matchup checks");
+        assert_eq!(mob.spot.spell_share, 0.75);
+        assert_eq!(mob.spot.spell_power, 80.0);
+        assert_eq!(mob.spot.spell_cast_ms, 2000.0);
+        assert_eq!(mob.spot.spell_magic_level, 42.0);
+        assert_eq!(mob.spot.spell_level_depend, 2.0);
+
+        world.register_npc(mob);
+        world.register_npc(raid);
+        assert_eq!(world.missing_npc_ids(&[20100, 25001, 20101, 20101, UNKNOWN_NPC_SENTINEL]), vec![20101]);
+
+        let upper = world.compute_spot_upper_stats(
+            &[20100, 25001],
+            &[4.0, 1.0],
+            &[120.0, 10.0],
+            &[0, 1],
+            &[1, 1],
+            &[2, 1],
+            &[1.0, 1.0],
+        );
+        assert_eq!(upper.max_mob_exp, 3200.0, "raid exp must not leak into solo upper bound");
+        assert_eq!(upper.max_mob_level, 40.0);
+        assert_eq!(upper.min_mob_hp, 1500.0);
+        assert_eq!(upper.min_mob_p_def, 200.0);
+        assert_eq!(upper.min_mob_m_def, 150.0);
+        assert_eq!(upper.max_pull, 2);
+        assert!((upper.max_mob_vuln - 1.2).abs() < 1e-12);
+        assert!(upper.has_all_production);
+        assert!((upper.sum_production - 130.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn shared_world_deduplicates_matching_fingerprint_across_threads() {
+        clear_shared();
+        let fp = 0xCAFE_BABE_1234_5678;
+        assert!(try_attach_shared(fp).is_none());
+        let w1 = Arc::new(StaticWorldData::new(fp, HashMap::new(), vec![], ExperienceTable::default()));
+        let w2 = Arc::new(StaticWorldData::new(fp, HashMap::new(), vec![], ExperienceTable::default()));
+        let pub1 = publish_shared(Arc::clone(&w1));
+        let pub2 = publish_shared(Arc::clone(&w2));
+        assert_eq!(pub1.instance_id(), pub2.instance_id(), "same fingerprint converges to one Arc");
+        let attached = try_attach_shared(fp).expect("shared world attached");
+        assert_eq!(attached.instance_id(), pub1.instance_id());
+        assert!(try_attach_shared(fp ^ 1).is_none(), "different fingerprint must not attach");
+
+        // Cross-thread visibility of lazily registered NPC inside shared Arc.
+        let handle = std::thread::spawn({
+            let shared = Arc::clone(&attached);
+            move || {
+                shared.register_npc(sample_npc(20777, 50.0, 2500.0, 4100.0, false));
+            }
+        });
+        handle.join().unwrap();
+        assert!(pub1.has_npc(20777), "NPC registered on worker thread is visible to main Arc");
+        clear_shared();
+    }
+}

@@ -3,6 +3,7 @@ use l2_matchup_core::{
     expected_physical_skill, melee_reflection_damage, CombatView, CompiledProfileSet, NpcCatalog,
     NUM_VULNS,
 };
+use l2_world_data::{NpcEntry, StaticWorldData};
 use std::collections::HashMap;
 
 pub const MAX_PULL_SIZE: usize = 32;
@@ -1038,6 +1039,103 @@ pub struct MobCatalogRecord {
     pub sp: f64,
 }
 
+/// Build a `MobCatalogRecord` directly from a canonical `l2_world_data::NpcEntry`
+/// with zero JS marshaling or duplicate HashMap storage.
+#[inline]
+pub fn mob_record_from_world_entry(entry: &NpcEntry) -> MobCatalogRecord {
+    let m = &entry.matchup;
+    let s = &entry.spot;
+    let view = CombatView {
+        p_atk: m.p_atk,
+        p_atk_rnd: s.p_atk_rnd,
+        m_atk: m.m_atk,
+        crit_rate: m.crit_rate,
+        crit_damage_mul: 1.0,
+        crit_damage_add: 0.0,
+        m_crit_rate: m.m_crit_rate,
+        p_def: m.p_def,
+        m_def: m.m_def,
+        shield_p_def: m.shield_p_def,
+        shield_rate: m.shield_rate,
+        dex: m.dex,
+    };
+    let spec = MobSpec {
+        npc_id: entry.self_id,
+        level: m.level,
+        max_hp: m.max_hp,
+        attacker: view,
+        defender: view,
+        accuracy: if m.accur.is_finite() { m.accur } else { 0.0 },
+        evasion: if m.evasion.is_finite() { m.evasion } else { 0.0 },
+        melee_ms: if m.melee_ms.is_finite() && m.melee_ms != 0.0 {
+            m.melee_ms
+        } else {
+            1400.0
+        },
+        is_bow: m.is_bow,
+        undead: m.undead,
+        melee_only: m.melee_only,
+        atk_radius: if m.atk_radius.is_finite() && m.atk_radius != 0.0 {
+            m.atk_radius
+        } else {
+            40.0
+        },
+        run_spd: if m.run_spd.is_finite() { m.run_spd } else { 0.0 },
+        vuln: m.vuln,
+        spell_share: s.spell_share,
+        spell_power: s.spell_power,
+        spell_cast_ms: s.spell_cast_ms,
+        spell_magic_level: s.spell_magic_level,
+        spell_level_depend: s.spell_level_depend,
+        exp: s.spot_exp,
+        sp: s.spot_sp,
+        adena_avg: 0.0,
+        loot_avg: 0.0,
+        spawn_cap_kph: 0.0,
+        pull_size: 1,
+    };
+    MobCatalogRecord {
+        spec,
+        exp: s.spot_exp,
+        sp: s.spot_sp,
+    }
+}
+
+/// Compute analytical stacks/hour for a spot directly from `StaticWorldData` rewards
+/// and a `kill_mix` (`[npc_id, share, ...]`), eliminating JS drop-stream allocation.
+pub fn expected_spot_stacks_per_hour_from_world(
+    world: &StaticWorldData,
+    kph: f64,
+    kill_mix_pairs: &[f64],
+    drop_rate: f64,
+    spoil_rate: f64,
+    db_factor: f64,
+    horizon_hours: f64,
+) -> f64 {
+    if !kph.is_finite() || kph <= 0.0 || !horizon_hours.is_finite() || horizon_hours <= 0.0 {
+        return 0.0;
+    }
+    let combined = world.combine_drop_streams(
+        kill_mix_pairs,
+        drop_rate,
+        spoil_rate,
+        db_factor,
+        MAX_DROP_STREAMS,
+    );
+    if combined.is_empty() {
+        return 0.0;
+    }
+    let streams: Vec<DropStream> = combined
+        .into_iter()
+        .map(|s| DropStream {
+            chance_per_kill: s.chance_per_kill,
+            stackable: s.stackable,
+            is_spoil: false,
+        })
+        .collect();
+    expected_stacks_per_hour(kph, &streams, 1.0, 1.0, 1.0, horizon_hours) / horizon_hours
+}
+
 #[derive(Debug, Clone)]
 pub struct SpotCombatOut {
     pub kills: f64,
@@ -1123,6 +1221,7 @@ pub fn eval_spot_combat_in_process(
         return None;
     }
 
+    let npc_view = npc_cat.read_view();
     let mut entry_known = vec![false; n_entries];
     let mut entry_share = vec![0.0_f64; n_entries];
     let mut allowed_ranges: Vec<(usize, usize)> = Vec::with_capacity(n_entries);
@@ -1161,7 +1260,7 @@ pub fn eval_spot_combat_in_process(
                     e_share += part;
                     allowed_pulls.push((raw_size, part));
                 } else {
-                    let v = profiles.npc_verdict(npc_cat, self_id, raw_size as u64, true, 0);
+                    let v = profiles.npc_verdict_with_view(&npc_view, self_id, raw_size as u64, true, 0);
                     if v.known {
                         e_known = true;
                         if v.can_hunt {
@@ -1216,7 +1315,14 @@ pub fn eval_spot_combat_in_process(
             continue;
         }
         let self_id = entry_self_ids[i];
-        let Some(mob_rec) = mobs.get(&self_id) else {
+        let mob_rec = if let Some(entry) = npc_view.get_entry(self_id) {
+            if !entry.is_spot_huntable() {
+                continue;
+            }
+            mob_record_from_world_entry(entry)
+        } else if let Some(rec) = mobs.get(&self_id) {
+            *rec
+        } else {
             continue;
         };
         let count = if entry_counts[i].is_finite() && entry_counts[i] > 1.0 {

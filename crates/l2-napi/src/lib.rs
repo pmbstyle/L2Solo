@@ -44,6 +44,9 @@ use l2_wish_core::{
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
+mod world_data;
+pub use world_data::{clear_shared_world_data, try_attach_shared_world_data, NativeWorldData};
+
 fn map_solve_err(err: SolveError) -> Error {
     match err {
         SolveError::Cyclic => Error::new(Status::InvalidArg, "cyclic_wish_network"),
@@ -815,7 +818,7 @@ fn pack_survival_out(out: SoloSurvivalOut, out_f64: &mut Float64Array) -> i32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_npc_record(
+pub(crate) fn build_npc_record(
     flags: u32,
     race_idx: u32,
     mob_weapon_vuln_idx: u32,
@@ -940,6 +943,14 @@ impl NativeNpcCatalog {
     pub fn new() -> Self {
         Self {
             inner: NpcCatalog::new(),
+        }
+    }
+
+    /// Zero-copy `NativeNpcCatalog` backed directly by a shared `Arc<StaticWorldData>`.
+    #[napi(factory)]
+    pub fn from_world_data(world: &NativeWorldData) -> Self {
+        Self {
+            inner: NpcCatalog::from_world(world.arc()),
         }
     }
 
@@ -4184,6 +4195,29 @@ impl NativeSpotEvalEngine {
             out_kill_mix_f64[i * 2 + 1] = share;
         }
         Ok(res.kill_mix.len() as i32)
+    }
+
+    #[napi]
+    #[allow(clippy::too_many_arguments)]
+    pub fn expected_spot_stacks_per_hour(
+        &self,
+        world: &NativeWorldData,
+        kph: f64,
+        kill_mix_f64: Float64Array,
+        drop_rate: f64,
+        spoil_rate: f64,
+        db_factor: f64,
+        horizon_hours: f64,
+    ) -> f64 {
+        l2_spot_eval_core::expected_spot_stacks_per_hour_from_world(
+            world.as_world(),
+            kph,
+            &kill_mix_f64,
+            drop_rate,
+            spoil_rate,
+            db_factor,
+            horizon_hours,
+        )
     }
 
     #[napi]
