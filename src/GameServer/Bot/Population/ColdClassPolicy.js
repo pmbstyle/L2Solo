@@ -157,4 +157,59 @@ function soloAttackScores(profile, { summon = false } = {}) {
 function actorFor(profile,{hp,mp,cooldowns,time,charges=0}){
     const cached=adapter(profile);Object.assign(cached.state,{hp,mp,cooldowns,time,charges});return cached.actor;
 }
-module.exports={select,soloAttackScores,actorFor};
+let fightMods = null;
+function coldFightProfile(profile) {
+    const cached = adapter(profile);
+    if (cached.fightBundle) return cached.fightBundle;
+    const m = fightMods ||= {
+        Rules: invoke('GameServer/Skills/C4SkillRules'), HitRules: invoke('GameServer/Combat/HitRules'),
+        NpcCombatChoice: invoke('GameServer/Npc/NpcCombatChoice'), SoloSelfHeal: invoke('GameServer/Bot/AI/SoloSelfHeal'),
+        PetHealRule: invoke('GameServer/Bot/AI/PetHealRule'), PetTankRule: invoke('GameServer/Bot/AI/PetTankRule'),
+        ShotStock: invoke('GameServer/Inventory/ShotStock'), WorldDataNative: invoke('GameServer/WorldDataNative')
+    };
+    const { Rules, HitRules, NpcCombatChoice, SoloSelfHeal, PetHealRule, PetTankRule, ShotStock, WorldDataNative } = m;
+    const { VULN_INDEX, RESIST_STAT_CODE } = WorldDataNative;
+    const skills = cached.actor.skillset.skills, n = skills.length, weaponKind = profile.equipment?.weaponKind || '';
+    const u32 = new Uint32Array(n * 9), f64 = new Float64Array(n * 20), strs = new Array(n * 2);
+    for (let i = 0; i < n; i++) {
+        const sk = skills[i], rec = cached.coldRecords[i], sem = sk.fetchSemantic?.() || {}, rsem = Rules.resolveCached(rec);
+        const spell = sk.fetchSpell?.() === true, stype = rsem.skillType, shotKind = ShotStock.actionShotKind(spell, rsem.ssBoost);
+        const dot = HitRules.dotOf(rsem, rec.level, rec.power), isDebuff = Boolean(rsem.effect && rsem.effectType === 'debuff');
+        const durMs = Number(rsem.durationMs ?? rec.buffTime) || 0;
+        const isHardCtrl = isDebuff && durMs > 0 && NpcCombatChoice.category({ fetchSemantic: () => rsem }) === 'hard_control';
+        const isSelfHeal = !sk.fetchPassive?.() && SoloSelfHeal.selfHeal(sem, sk.fetchTargetKind?.(), false);
+        const isHotHeal = isSelfHeal && Boolean(sem.hot);
+        const flags = (spell ? 1 : 0) | (stype === Rules.BLOW ? 2 : 0) | (stype === Rules.DRAIN ? 4 : 0)
+            | (stype === Rules.DEATH_LINK ? 8 : 0) | (stype === Rules.FATAL ? 16 : 0) | (rsem.overHit === true ? 32 : 0)
+            | (Rules.hitsArea(rsem) ? 64 : 0) | (HitRules.rollsMagicLevel(rsem, spell) ? 128 : 0)
+            | (rsem.lethal?.sourceFormula === true ? 256 : 0) | (rsem.lethal && rsem.lethal.sourceFormula !== true ? 512 : 0)
+            | (isHardCtrl ? 1024 : 0) | (isDebuff && dot ? 2048 : 0) | (isSelfHeal && !isHotHeal ? 4096 : 0) | (isHotHeal ? 8192 : 0)
+            | (sem.skillType === Rules.HEAL_PERCENT ? 16384 : 0) | (sem.skillType === Rules.HEAL_STATIC ? 32768 : 0)
+            | (Rules.shotBoostsHeal(sem.skillType) ? 65536 : 0) | (shotKind === 'soulshot' ? 131072 : 0) | (shotKind === 'spiritshot' ? 262144 : 0);
+        const vulnStat = spell ? HitRules.elementVulnStat(rsem.trait) : HitRules.weaponVulnStat(weaponKind, rsem.trait, true);
+        const vulnIdx = vulnStat ? (VULN_INDEX[vulnStat] || 0) : 0, resCode = RESIST_STAT_CODE[HitRules.debuffResistStat(rsem)] || 0;
+        const effTrait = rsem.effectTrait || rsem.trait || '';
+        const effLvlDep = rsem.levelDepend || (rsem.effect === 'paralyze' || rsem.effect === 'fear' || effTrait === 'paralyze' || effTrait === 'fear' ? 1 : 2);
+        u32.set([Number(rec.selfId) >>> 0, Number(rec.level || 1) >>> 0, flags >>> 0, Math.max(0, Number(rsem.requires?.charges) || 0) >>> 0,
+            Math.max(0, Number(rsem.chargeOnUse) || 0) >>> 0, Math.max(0, Number(rsem.maxCharges) || 0) >>> 0,
+            (Number(rsem.requires?.condition) || 0) >>> 0, (vulnIdx | (resCode << 8)) >>> 0, dot ? Math.max(0, Number(dot.count) || 0) >>> 0 : 0], i * 9);
+        f64.set([Number(rec.mp || 0), Number(rec.reuse || 0), Number(rec.hitTime || 0), Number(rec.power || 0), Number(rsem.baseCritRate) || 0,
+            Number(rsem.magicLevel) || 0, Number(rsem.levelDepend) || 0, effLvlDep, rsem.baseLandRate === undefined ? 80 : (Number(rsem.baseLandRate) || 0),
+            Number(rsem.magicLevel ?? rec.level) || 0, Number(rsem.lethal?.killChance) || 0, Number(rsem.lethal?.halfKillChance) || 0,
+            Number(rsem.absorbPart) || 0, Number(rsem.absorbAbs) || 0, durMs, dot ? Math.max(1, Number(dot.intervalMs) || 3000) : 0,
+            dot ? Math.max(0, Number(dot.damage) || 0) : 0, Number(sem.healPower ?? rec.power) || 0,
+            sem.condition?.actorHpPercentAtMost !== undefined ? Number(sem.condition.actorHpPercentAtMost) : NaN,
+            Math.max(1, Formulas.calcSkillHitTime(Number(sk.fetchHitTime?.()) || (spell ? 1000 : 600), spell ? cached.castSpd : cached.atkSpd, { magic: spell }))], i * 20);
+        strs[i * 2] = String(rsem.effect || ''); strs[i * 2 + 1] = String(effTrait);
+    }
+    const nativeBotSkills = new (WorldDataNative.current().NativeColdBotSkills)(cached.nativeSet, u32, f64, strs);
+    return cached.fightBundle = {
+        cached, nativeBotSkills, effectSkillTraits: nativeBotSkills.effectSkillTraits(),
+        modeData: NativeSelector.getModeData(cached, false, false),
+        hasSummonSkills: ColdCombatProfile.summonSkills(profile).length > 0,
+        hasPetHealSkills: (profile.skills || []).some(PetHealRule.isPetHeal),
+        hasMusicSkills: ColdCombatProfile.partyMusicSkills(profile).length > 0,
+        petTankBinds: PetTankRule.binds(profile)
+    };
+}
+module.exports={select,DEFAULT_SELECT:select,soloAttackScores,actorFor,coldFightProfile};

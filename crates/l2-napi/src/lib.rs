@@ -51,6 +51,7 @@ pub use world_data::{
     WorldColdTables,
 };
 pub mod cold_world;
+pub mod cold_fight;
 pub mod persist_wal;
 pub mod c4_protocol;
 pub mod c4_protocol_ext;
@@ -5795,7 +5796,14 @@ pub fn hot_world_assign_lod_tier(
 
 #[napi]
 pub struct NativeCombatSkillSet {
-    inner: CompiledCombatSkillSet,
+    inner: Arc<CompiledCombatSkillSet>,
+}
+
+impl NativeCombatSkillSet {
+    #[inline]
+    pub(crate) fn inner_arc(&self) -> Arc<CompiledCombatSkillSet> {
+        Arc::clone(&self.inner)
+    }
 }
 
 #[napi]
@@ -5809,8 +5817,10 @@ impl NativeCombatSkillSet {
                 "skill count exceeds MAX_COMBAT_SKILLS",
             ));
         }
-        let inner = CompiledCombatSkillSet::compile(&skill_i32, &skill_f64, n)
-            .map_err(|msg| Error::new(Status::InvalidArg, msg))?;
+        let inner = Arc::new(
+            CompiledCombatSkillSet::compile(&skill_i32, &skill_f64, n)
+                .map_err(|msg| Error::new(Status::InvalidArg, msg))?,
+        );
         Ok(Self { inner })
     }
 
@@ -5988,5 +5998,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    28
+    29
 }

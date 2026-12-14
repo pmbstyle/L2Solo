@@ -646,6 +646,30 @@ impl NativeWorldData {
             .unwrap_or(0)
     }
 
+    /// Return `[resistStat0, vulnStat0, resistStat1, vulnStat1, ...]` for an NPC's
+    /// cold combat skills ONLY when at least one skill carries a non-empty debuff resist/vuln
+    /// stat; returns empty `Vec` for melee and pure-nuke NPCs (zero allocation on hot fights).
+    #[napi]
+    pub fn npc_cold_resist_pairs(&self, self_id: u32) -> Vec<String> {
+        let guard = self.inner.read_npc_cold();
+        let Some(rec) = guard.get(&self_id) else {
+            return Vec::new();
+        };
+        let has_any = rec
+            .combat_skills
+            .iter()
+            .any(|s| !s.resist_stat_name.is_empty() || !s.vuln_stat_name.is_empty());
+        if !has_any {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(rec.combat_skills.len() * 2);
+        for sk in rec.combat_skills.iter() {
+            out.push(sk.resist_stat_name.clone());
+            out.push(sk.vuln_stat_name.clone());
+        }
+        out
+    }
+
     #[napi]
     pub fn npc_level(&self, npc_self_id: u32, spot_avg_level: f64) -> f64 {
         l2_cold_world_core::rewards::npc_level(&self.inner, spot_avg_level, npc_self_id)

@@ -321,6 +321,19 @@ impl NativeColdWorld {
     }
 
     #[inline]
+    pub(crate) fn world_arc(&self) -> Arc<StaticWorldData> {
+        Arc::clone(&self.world)
+    }
+
+    #[inline]
+    pub(crate) fn with_rng_pub<T, F>(&self, js_rng: Option<JsFunction>, f: F) -> Result<T>
+    where
+        F: FnOnce(&mut dyn ColdRng) -> T,
+    {
+        self.with_rng(js_rng, f)
+    }
+
+    #[inline]
     fn with_rng<T, F>(&self, js_rng: Option<JsFunction>, f: F) -> Result<T>
     where
         F: FnOnce(&mut dyn ColdRng) -> T,

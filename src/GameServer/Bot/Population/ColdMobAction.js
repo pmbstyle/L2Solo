@@ -252,5 +252,6 @@ function coldMobAction(mob, fight, target, { time, at, rng, mobHp = mob.maxHp, p
 module.exports = {
     mobHitModifier, coldMobFight, coldMobFightSave, buffColdMob, mobAttackMs,
     mobSkillCastMs, coldMobAction, actionMix, incomingPerSecond, meleeOnly, reachOf,
-    addDot, dotDamage, landOnMob, controlLandChance
+    addDot, dotDamage, landOnMob, controlLandChance,
+    KIND_NAMES, EMPTY_U32, EMPTY_F64, EMPTY_STR, customRng, knownNum
 };
