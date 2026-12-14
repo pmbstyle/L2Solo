@@ -39,7 +39,8 @@ const CombatantView = invoke('GameServer/Combat/CombatantView');
 // A monster's side of the fight, and the fighter's views, hit roll, action
 // times and shot supply: their owners' (combat core).
 const ColdMobAction = require('./ColdMobAction');
-const { mobHitModifier, coldMobFight, coldMobFightSave, coldMobAction, mobAttackMs, dotDamage, landOnMob, controlLandChance } = ColdMobAction;
+const { mobHitModifier, coldMobFight, coldMobFightSave, coldMobAction, mobAttackMs, dotDamage, landOnMob, controlLandChance,
+    KIND_NAMES: MOB_KIND_NAMES, EMPTY_U32, EMPTY_F64, EMPTY_STR, customRng: customFightRng, knownNum: knownFightNum } = ColdMobAction;
 const { hitSources, attackerView, defenderView, hitSucceeds, actionDelayMs } = ColdCombatProfile;
 const summonAttackDelay = ColdCombatProfile.summonAttackMs, coldShotSupply = ColdCombatProfile.shotSupply;
 const SurvivalFloor = require('./SurvivalFloor');
@@ -51,6 +52,17 @@ const { RUN_SPEED } = require('./ColdTrip');
 const ColdClock = require('./ColdClock');
 const Diagnostics = require('../Economy/EconomyDiagnostics');
 const GameTime = invoke('GameServer/World/GameTime');
+const WorldDataNative = invoke('GameServer/WorldDataNative');
+const { VULN_STAT_LIST, VULN_INDEX, CHOICE_AI_CODE } = WorldDataNative;
+const SOLO_POTION_IDS = Object.freeze([1060, 727, 1061, 1539, 1540]);
+const RULE_NAMES = Object.freeze(['lethal', 'reflect', 'drain', 'life_steal', 'effect_landed', 'bow_mp_wait']);
+let fightScratchBusy = false;
+const sCfgF64 = new Float64Array(66), sCfgI32 = new Int32Array(14), sVulnsF64 = new Float64Array(27);
+const sStateF64 = new Float64Array(55), sStateI32 = new Int32Array(38), sBotCds = new Float64Array(256);
+const sBotRes = new Float64Array(64), sMobBotRes = new Float64Array(64), sMobPetRes = new Float64Array(64);
+function writeMergedView(b, o, a, d) {
+    b.set([a.pAtk, a.pAtkRnd, a.mAtk, d.pDef, d.mDef, a.critRate, a.critDamageMul, a.critDamageAdd, a.mCritRate, d.dex, d.shieldPDef, d.shieldRate], o);
+}
 
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -1228,6 +1240,7 @@ function mobStandsUntil(fighter, time) {
 function dropSummon(fighter) {
     setPersistedSummon(fighter, null);
     fighter.summon = null;
+    fighter.petTarget = null;
     fighter.summonReadyAt = Number.POSITIVE_INFINITY;
     fighter.petHate = 0;
 }
@@ -1624,8 +1637,6 @@ function afterBotHit(fighter, { skill, shot, damage, struck }, mob, mobFight, mo
 
 // cold_fight:<rule>: how often the cold fight meets a hot rule it rolls
 // (lethal, drain, life_steal, reflect, effect_landed, bow_mp_wait); only while diagnostics count.
-// The bound of a pet's fight left alone (coldPetStays).
-const PET_LEFT_ACTIONS = 400;
 
 // What a fight's danger moment weighs, from the bot's packet (DangerRule); null
 // before its first decision, as a hot body's first ticks (the retreat rule then).
@@ -1674,63 +1685,162 @@ function coldDangerMoment(fighter, mob, mobHp, { profiles, time, at, rng }) {
     return 'flee';
 }
 
-// The fight a pet is left in, as hot: it stands until it or the mob is dead (or
-// its time ends, or a slice's bound of actions passes: then it counts as lost).
-// flight: coldFlee's record, its mobHp the mob's HP left.
-function coldPetStays(fighter, mob, mobFight, flight, { time, mobReadyAt, timestamp, rng }) {
-    let mobAt = Math.max(time, mobReadyAt);
-    for (let turn = 0; turn < PET_LEFT_ACTIONS && fighter.summon && flight.mobHp > 0; turn++) {
-        const petAt = Math.max(time, fighter.summonReadyAt), at = Math.min(petAt, mobAt);
-        if (Number(fighter.summon.expiresAt || 0) <= timestamp + at) { dropSummon(fighter); return; }
-        if (petAt <= mobAt) {
-            flight.mobHp -= summonDamage(fighter, mob, rng);
-            fighter.summonActions += 1;
-            fighter.summonReadyAt = at + summonAttackDelay(fighter.summon);
-        } else {
-            const { action } = strikeSide(fighter, mob, mobFight, { time: at, at: timestamp + at, rng, mobHp: flight.mobHp });
-            flight.petTaken += Math.max(0, action.damage);
-            flight.mobHp = Math.max(0, flight.mobHp - (action.reflected || 0));
-            mobAt += action.delayMs;
+function packDots(dots) {
+    if (!dots?.length) return { keys: EMPTY_STR, f64: EMPTY_F64 };
+    const n = dots.length, keys = new Array(n), f64 = new Float64Array(n * 4);
+    for (let i = 0; i < n; i++) {
+        const d = dots[i], o = i * 4;
+        keys[i] = String(d.key || ''); f64[o] = Number(d.next) || 0; f64[o + 1] = Math.max(0, Number(d.left) || 0);
+        f64[o + 2] = Math.max(0, Number(d.damage) || 0); f64[o + 3] = Math.max(1, Number(d.intervalMs) || 3000);
+    }
+    return { keys, f64 };
+}
+function unpackDots(keys, f64) {
+    const out = [];
+    for (let i = 0; i < keys.length; i++) {
+        const o = i * 4;
+        out.push({ key: keys[i], next: f64[o], left: f64[o + 1], damage: f64[o + 2], intervalMs: f64[o + 3] });
+    }
+    return out;
+}
+function nextStatBoundary(effects, at, timestamp) {
+    let earliest = at + GameTime.msUntilTransition(at);
+    for (const e of effects || []) {
+        const end = Number(e?.expiresAt);
+        if (end > at && end < earliest) earliest = end;
+    }
+    const dt = earliest - timestamp;
+    return dt > (at - timestamp) ? dt : Infinity;
+}
+function packMobResists(pairs, profile, at, sources, scratch, useLocal) {
+    const n = pairs.length;
+    if (!n) return EMPTY_F64;
+    const out = !useLocal && n <= scratch.length ? scratch.subarray(0, n) : new Float64Array(n);
+    for (let i = 0; i < n; i += 2) {
+        out[i] = ColdCombatProfile.statAdd(profile, pairs[i], at, sources);
+        out[i + 1] = ColdCombatProfile.statMultiplier(profile, pairs[i + 1], at, sources);
+    }
+    return out;
+}
+function packSoloConfig(bundle, fighter, mob, mobFight, timestamp, fightLimitMs, maxActions, at, resistPairs, cf, ci, vf, useLocal) {
+    const bot = fighter.profile, { cached, modeData } = bundle, bow = bot.equipment?.weaponKind === 'Weapon.Bow';
+    const mobBow = mob.weaponKind === 'Weapon.Bow', sources = hitSources(fighter, at);
+    const mobWpnIdx = VULN_INDEX[HitRules.weaponVulnStat(String(mob.weaponKind || ''), '', false)] || 0;
+    const raceStat = HitRules.raceStat(mob.race), bowMp = Number(bot.equipment?.bowMp) || 0;
+    const sum = fighter.summon?.active && Number(fighter.summon.hp) > 0 ? fighter.summon : null;
+    writeMergedView(cf, 0, attackerView(bot, at, fighter), defenderView(bot, at, fighter));
+    if (sum) writeMergedView(cf, 12, attackerView(sum), defenderView(sum)); else cf.fill(0, 12, 24);
+    cf.set([timestamp, fightLimitMs, nextStatBoundary(bot.effects, at, timestamp), knownFightNum(bot.accur), knownFightNum(bot.evasion),
+        Number(bot.level) || 1, Number(bot.str) || 1, Number(fighter.vitals.maxHp) || 1, Number(fighter.vitals.maxMp) || 0,
+        cached.atkSpd, cached.castSpd, cached.normalAttackMs, modeData.reserveRatio, modeData.defensiveReserveRatio,
+        modeData.sitsForMana ? cached.seatedMpPerMs() : 0, bowMp,
+        bowMp > 0 ? coldRestRegenPerTick(fighter.state, { profile: bot, standing: true, timestamp: at }).mp / Formulas.REGEN_TICK_MS : 0,
+        mob.undead === true ? ColdCombatProfile.statMultiplier(bot, 'pAtkUndeadMul', at, sources) : 1,
+        raceStat ? ColdCombatProfile.statMultiplier(bot, raceStat, at, sources) : 1,
+        ColdCombatProfile.statMultiplier(bot, 'blowRateMul', at, sources), bow ? 0 : ColdCombatProfile.hitStatAdd(fighter, 'absorbDam', at),
+        mobBow ? 0 : ColdCombatProfile.hitStatAdd(fighter, 'reflectDam', at), ColdCombatProfile.statMultiplier(bot, 'gainHpMul', at, sources),
+        HealingPotionStock.useThreshold(fighter.state), Number(mob.level) || 1, Number(mob.maxHp) || 1, Math.max(1, Number(mob.pull) || 1),
+        BotPullEstimate.packOf(mob), Number(mob.atkRadius), Number(mob.runSpd) || 0, Number(mobFight.maxMp) || 0, Number(mobFight.revMp) || 0,
+        Number(mob.basePDef) || 0, Number(mob.baseMDef) || 0, sum ? knownFightNum(sum.accur) : 0, sum ? knownFightNum(sum.evasion) : 0,
+        sum ? Number(sum.level) || 1 : 1, sum ? Number(sum.maxHp) || 0 : 0, sum ? summonAttackDelay(sum) : 1000,
+        sum ? Number(sum.expiresAt || 0) : 0, sum && !mobBow ? ColdCombatProfile.hitStatAdd({ profile: sum }, 'reflectDam', at) : 0,
+        Number(bot.runSpd) || 1], 24);
+    const crystalRule = !fighter.soulCrystalMark && fighter.state.stats?.soulCrystalQuest
+        ? require('../../Items/SoulCrystalProgression').catalog.npcs[mob.selfId] : null;
+    const aiCode = mobFight.aiCode ?? (CHOICE_AI_CODE[mobFight.aiType] || 0), expAi = CHOICE_AI_CODE[mob.aiType] ?? 255;
+    ci.set([maxActions | 0, cached.roleCode | 0, cached.weaponMask | 0, cached.weaponVulnIdx | 0, (mobFight.npcId || 0) | 0,
+        (mobWpnIdx | (aiCode << 8) | (expAi << 16)) | 0,
+        ((bow ? 1 : 0) | (cached.usesCasterWeapon ? 2 : 0) | (modeData.sitsForMana ? 4 : 0) | (modeData.isServitor ? 8 : 0)
+        | (bundle.hasSummonSkills ? 16 : 0) | (bundle.hasPetHealSkills ? 32 : 0) | (bundle.hasMusicSkills ? 64 : 0)
+        | (bundle.petTankBinds ? 128 : 0) | (crystalRule && crystalRule.maxStage <= 10 ? 256 : 0) | (mobBow ? 512 : 0)
+        | (mob.boss === true || mob.raidBossMaxHp != null ? 1024 : 0) | (mob.undead === true ? 2048 : 0)
+        | (mob.raidBossMaxHp != null ? 4096 : 0) | (mobFight.hasSkills ? 8192 : 0)) | 0, 0, 0, 0, 0, 0, 0, 0]);
+    const inv = fighter.state.inventory;
+    if (inv) {
+        let seen = 0;
+        for (const k in inv) {
+            const item = inv[k], idx = SOLO_POTION_IDS.indexOf(Number(item?.selfId));
+            if (idx >= 0 && !(seen & (1 << idx))) { seen |= 1 << idx; if (Number(item.amount) > 0) ci[7 + idx] = Number(item.amount) | 0; }
         }
     }
-    if (fighter.summon && flight.mobHp > 0) {
-        dropSummon(fighter);
-        fighter.summonDeaths = Number(fighter.summonDeaths || 0) + 1;
+    for (let i = 0; i < 9; i++) {
+        vf[i] = ColdCombatProfile.npcVulnerability(mob, VULN_STAT_LIST[i]);
+        vf[9 + i] = !mobFight.hasSkills && i !== mobWpnIdx - 1 ? 1 : ColdCombatProfile.statMultiplier(bot, VULN_STAT_LIST[i], at, sources);
+        vf[18 + i] = !sum || (!mobFight.hasSkills && i !== mobWpnIdx - 1) ? 1 : ColdCombatProfile.statMultiplier(sum, VULN_STAT_LIST[i], at);
+    }
+    const tr = bundle.effectSkillTraits, nTr = tr.length;
+    const botSkillMobRes = nTr ? (!useLocal && nTr <= sBotRes.length ? sBotRes.subarray(0, nTr) : new Float64Array(nTr)) : EMPTY_F64;
+    for (let i = 0; i < nTr; i++) botSkillMobRes[i] = ColdCombatProfile.npcTraitResist(mob, tr[i]);
+    return { botSkillMobRes, mobBotRes: packMobResists(resistPairs, bot, at, sources, sMobBotRes, useLocal),
+        mobPetRes: sum ? packMobResists(resistPairs, sum, at, undefined, sMobPetRes, useLocal) : EMPTY_F64 };
+}
+function packFightState(fighter, mob, mobFight, sf, si, id, petId, time, mobHp, mobReadyAt, mobFar) {
+    sf.fill(0); si.fill(0);
+    writeMergedView(sf, 0, attackerView(mob), defenderView(mob));
+    sf.set([time, fighter.vitals.hp, fighter.vitals.mp, fighter.readyAt, mobHp, mobReadyAt, mobFar, knownFightNum(mob.accur),
+        knownFightNum(mob.evasion), Number(mob.atkSpd) || 0, Number(mob.castSpd) || 0, Number(mob.reflectDam) || 0,
+        Number(mobFight.mp) || 0, Number(mobFight.mpAt) || 0, Number(mobFight.lastDebuffAt), Number(mobFight.heldUntil) || 0,
+        Number(mobFight.held.disabled[id]) || 0, Number(mobFight.held.rooted[id]) || 0, Number(mobFight.held.silenced[id]) || 0,
+        Number(mobFight.held.disabled[petId]) || 0, Number(mobFight.held.rooted[petId]) || 0, Number(mobFight.held.silenced[petId]) || 0,
+        fighter.summon && fighter.petTarget?.profile === fighter.summon ? Number(fighter.petTarget.readyAt) || 0 : 0, Number(fighter.chargeExpiresAt) || 0, Number(fighter.hate) || 0, Number(fighter.petHate) || 0,
+        fighter.summon?.active ? Number(fighter.summon.hp) || 0 : 0, Number(fighter.summonReadyAt)], 12);
+    if (fighter.potionHot) { sf.set([fighter.potionHot.heal, fighter.potionHot.intervalMs, fighter.potionHot.nextAt], 41); si[9] = fighter.potionHot.remaining | 0; }
+    si[13] = fighter.summon?.active && Number(fighter.summon.hp) > 0 ? 4 : 0;
+    const cdKeys = mobFight.hasSkills ? Object.keys(mobFight.cooldowns) : EMPTY_STR;
+    return {
+        mCdIds: cdKeys.length ? Uint32Array.from(cdKeys, k => Number(k) >>> 0) : EMPTY_U32,
+        mCdUntils: cdKeys.length ? Float64Array.from(cdKeys, k => Number(mobFight.cooldowns[k]) || 0) : EMPTY_F64,
+        mBuffs: mobFight.hasSkills && mobFight.buffs.size > 0 ? [...mobFight.buffs] : EMPTY_STR,
+        bDots: packDots(fighter.dots)
+    };
+}
+function flushSoloDiagnostics(si, diagRole) {
+    if (!Diagnostics.active()) return;
+    for (let i = 0; i < 6; i++) if (si[16 + i] > 0) Diagnostics.count('cold_fight', 'rule', RULE_NAMES[i], si[16 + i]);
+    if (si[22] > 0) Diagnostics.count('mana_price', 'rejected', diagRole, si[22]);
+    for (let i = 0; i < 7; i++) {
+        if (si[23 + i] > 0) Diagnostics.count('cold_mob', 'skill', MOB_KIND_NAMES[i], si[23 + i]);
+        if (si[30 + i] > 0) Diagnostics.count('cold_mob', 'landed', MOB_KIND_NAMES[i], si[30 + i]);
     }
 }
-
-// The cold run, the hot one's price (FleeingState, Npc's chase, retreatFromThreat):
-// the bot leaves when its action or a hold ends; a mob on it strikes while the
-// bot is in its reach (ColdMobAction.reachOf, DangerRule.reachMs: it chases) and
-// after that lands nothing; the bot runs until the chase breaks
-// (DangerRule.chaseMs), then rests. A mob on its pet does not chase: the bot
-// runs one leg (EMERGENCY_RETREAT_DISTANCE) and leaves the pet in the fight
-// (coldPetStays), a kill of the pet's paying as hot; a mob that then comes for
-// an owner it holds hate of chases it on.
-// Returns { runMs, taken, spellTaken, petTaken, mobHp }; the fighter's HP are lowered.
-function coldFlee(fighter, mob, mobFight, { time, mobReadyAt, mobFar, timestamp, rng, mobHp }) {
-    const id = fighter.state?.characterId, speed = fighter.profile.runSpd;
-    const leavesAt = () => Math.max(time, fighter.readyAt, Number(mobFight.held.rooted[id]) || 0);
-    const flight = { taken: 0, spellTaken: 0, petTaken: 0, mobHp };
-    const chaseMs = DangerRule.chaseMs(speed, mob.runSpd);
-    if (mobHolder(fighter) === 'pet') {
-        coldPetStays(fighter, mob, mobFight, flight, { time, mobReadyAt, timestamp, rng });
-        flight.runMs = leavesAt() - time + DangerRule.EMERGENCY_RETREAT_DISTANCE / speed * 1000
-            + (flight.mobHp > 0 && fighter.hate > 0 ? chaseMs : 0);
-        return flight;
+function syncMobFightBack(mob, mobFight, sf, si, dyn, id, petId) {
+    if (si[13] & 1) {
+        Object.assign(mob, { pAtk: sf[0], pDef: sf[3], mAtk: sf[2], mDef: sf[4], mCritRate: sf[8],
+            accur: sf[19], evasion: sf[20], atkSpd: sf[21], castSpd: sf[22], reflectDam: sf[23] });
+        ColdCombatProfile.forgetViews(mob);
     }
-    const exposedMs = DangerRule.reachMs(ColdMobAction.reachOf(mob, mobFight), speed, mob.runSpd);
-    for (let at = mobReadyAt; fighter.vitals.hp > 0 && flight.mobHp > 0 && at <= leavesAt() + exposedMs && !(mobFar > 0) && mobHolder(fighter) === 'owner';) {
-        const { action } = strikeSide(fighter, mob, mobFight, { time: at, at: timestamp + at, rng, mobHp: flight.mobHp });
-        const damage = Math.max(0, action.damage);
-        fighter.vitals.hp -= damage;
-        flight.mobHp = Math.max(0, flight.mobHp - (action.reflected || 0));
-        flight.taken += damage;
-        if (action.spell) flight.spellTaken += damage;
-        at += action.delayMs;
+    Object.assign(mobFight, { mp: sf[24], mpAt: sf[25], lastDebuffAt: sf[26], heldUntil: sf[27], cooldowns: {},
+        buffs: new Set(dyn.mobBuffs), dots: unpackDots(dyn.mobDotKeys, dyn.mobDotF64) });
+    for (let i = 0; i < dyn.mobCdIds.length; i++) mobFight.cooldowns[dyn.mobCdIds[i]] = dyn.mobCdUntils[i];
+    const h = mobFight.held;
+    if (sf[28] > 0) h.disabled[id] = sf[28]; if (sf[29] > 0) h.rooted[id] = sf[29]; if (sf[30] > 0) h.silenced[id] = sf[30];
+    if (sf[31] > 0) h.disabled[petId] = sf[31]; if (sf[32] > 0) h.rooted[petId] = sf[32]; if (sf[33] > 0) h.silenced[petId] = sf[33];
+}
+function syncSummonBack(fighter, sf, si) {
+    if (si[13] & 8) dropSummon(fighter);
+    else if (fighter.summon?.active) {
+        fighter.summon.hp = sf[38]; fighter.summonReadyAt = sf[39];
+        const pt = sf[34] > 0 ? petTarget(fighter) : fighter.petTarget;
+        if (pt && pt.profile === fighter.summon) pt.readyAt = sf[34];
     }
-    flight.runMs = leavesAt() - time + chaseMs;
-    return flight;
+}
+function runColdFleeNative(ws, bundle, fighter, mob, mobFight, resistPairs, { time, mobReadyAt, mobFar, timestamp, rng, mobHp }) {
+    const id = fighter.state?.characterId, petId = `pet:${id ?? ''}`, chaseMs = DangerRule.chaseMs(fighter.profile.runSpd, mob.runSpd);
+    const useLocal = fightScratchBusy;
+    if (!useLocal) fightScratchBusy = true;
+    try {
+        const cf = useLocal ? new Float64Array(66) : sCfgF64, ci = useLocal ? new Int32Array(14) : sCfgI32;
+        const vf = useLocal ? new Float64Array(27) : sVulnsF64, sf = useLocal ? new Float64Array(55) : sStateF64, si = useLocal ? new Int32Array(38) : sStateI32;
+        const { mobBotRes, mobPetRes } = packSoloConfig(bundle, fighter, mob, mobFight, timestamp, 0, 0, timestamp + time, resistPairs, cf, ci, vf, useLocal);
+        const { mCdIds, mCdUntils, mBuffs, bDots } = packFightState(fighter, mob, mobFight, sf, si, id, petId, time, mobHp, mobReadyAt, mobFar);
+        const dyn = ws.runColdFlee(ws.coldWorld, cf, ci, vf, mobBotRes, mobPetRes, sf, si, mCdIds, mCdUntils, mBuffs, bDots.keys, bDots.f64, chaseMs, customFightRng(rng));
+        fighter.vitals.hp = sf[13]; fighter.readyAt = sf[15]; fighter.summonActions += si[5]; fighter.summonDeaths = (fighter.summonDeaths || 0) + si[6];
+        fighter.potionHot = si[9] > 0 ? { heal: sf[41], remaining: si[9], intervalMs: sf[42], nextAt: sf[43] } : null;
+        fighter.dots = unpackDots(dyn.botDotKeys, dyn.botDotF64);
+        syncSummonBack(fighter, sf, si);
+        flushSoloDiagnostics(si, bundle.modeData.classProfile.role || 'unknown');
+        return { runMs: sf[54], taken: sf[48], spellTaken: sf[49], petTaken: sf[50], mobHp: sf[16] };
+    } finally { if (!useLocal) fightScratchBusy = false; }
 }
 
 function countHitRule(rule) {
@@ -1876,118 +1986,116 @@ function resolveFight({ state, spot, targetNpcId = 0, rng, timestamp = Date.now(
     // The mob's damage to the bot before any heal (the spot table's damage taken per kill).
     let taken = 0, spellTaken = 0, petTaken = 0;
 
-    // A resolve contains only a handful of fights, and a fight itself is
-    // bounded by time and actions. This is deliberately cheaper than a live
-    // Actor while retaining its hit, critical, damage and speed formulas.
-    while (vitals.hp > 0 && mobHp > 0 && time < fightLimitMs && actions < maxActions) {
-        const summonReadyAt = soloFighter.summon?.active
-            ? Number(soloFighter.summonReadyAt)
-            : Number.POSITIVE_INFINITY;
-        const summonActs = summonReadyAt <= soloFighter.readyAt && summonReadyAt <= mobReadyAt;
-        const botActs = !summonActs && soloFighter.readyAt <= mobReadyAt;
-        time = summonActs ? summonReadyAt : botActs ? soloFighter.readyAt : mobReadyAt;
-        if (time >= fightLimitMs) {
-            time = fightLimitMs;
+    const ws = WorldDataNative.current();
+    const resistPairs = mobFight.hasSkills && mobFight.npcId > 0 ? ws.world.npcColdResistPairs(mobFight.npcId) : EMPTY_STR;
+    const id = state.characterId, petId = `pet:${id ?? ''}`;
+    let hasUnloadedSaved = Boolean(state.stats?.coldCombat?.summon?.active);
+    let bundle = ColdClassPolicy.coldFightProfile(soloFighter.profile);
+    const useLocal = fightScratchBusy;
+    if (!useLocal) fightScratchBusy = true;
+    try {
+        const cf = useLocal ? new Float64Array(66) : sCfgF64, ci = useLocal ? new Int32Array(14) : sCfgI32;
+        const vf = useLocal ? new Float64Array(27) : sVulnsF64, sf = useLocal ? new Float64Array(55) : sStateF64, si = useLocal ? new Int32Array(38) : sStateI32;
+        for (;;) {
+            bundle = ColdClassPolicy.coldFightProfile(soloFighter.profile);
+            const { botSkillMobRes, mobBotRes, mobPetRes } = packSoloConfig(bundle, soloFighter, mob, mobFight, timestamp, fightLimitMs, maxActions, timestamp + time, resistPairs, cf, ci, vf, useLocal);
+            const selfIds = bundle.cached.skillSelfIds, nSk = selfIds.length;
+            const botCds = nSk ? (!useLocal && nSk <= sBotCds.length ? sBotCds.subarray(0, nSk) : new Float64Array(nSk)) : EMPTY_F64;
+            for (let i = 0; i < nSk; i++) botCds[i] = Number(soloFighter.cooldowns[selfIds[i]] || 0);
+            let hots = null, hotsBuf = EMPTY_F64;
+            for (const e of soloFighter.profile.effects || []) {
+                if (e?.hot && Number.isFinite(e.hot.nextAt) && e.hot.intervalMs > 0) (hots ||= []).push(e);
+            }
+            if (hots) {
+                hotsBuf = new Float64Array(hots.length * 5);
+                for (let i = 0; i < hots.length; i++) {
+                    const e = hots[i];
+                    hotsBuf.set([Number(e.hot.heal || 0), Number(e.hot.count || 0), e.hot.intervalMs, e.hot.nextAt, Number(e.expiresAt || 0)], i * 5);
+                }
+            }
+            const { mCdIds, mCdUntils, mBuffs, bDots } = packFightState(soloFighter, mob, mobFight, sf, si, id, petId, time, mobHp, mobReadyAt, mobFar);
+            const mDots = packDots(mobFight.dots), initPotUntil = coldPotionRuns(soloFighter), prevShots = soloFighter.shotActions, sh = soloFighter.shot;
+            sf[40] = initPotUntil;
+            if (soloFighter.pace) sf.set([soloFighter.pace.at, soloFighter.pace.hp, soloFighter.pace.mobHp, soloFighter.pace.healed], 44);
+            sf.set([taken, spellTaken, petTaken], 48);
+            si.set([actions | 0, soloFighter.charges | 0, sh ? sh.left | 0 : 0,
+                !sh || sh.left <= 0 ? 0 : sh.soulshot ? 1 : sh.blessedSpiritshot ? 3 : 2,
+                prevShots | 0, soloFighter.summonActions | 0, (soloFighter.summonDeaths || 0) | 0, soloFighter.potionsUsed | 0]);
+            si.set([soloFighter.skillUses | 0, soloFighter.heals | 0, areaPullHits | 0,
+                (si[13] | (hasUnloadedSaved ? 2 : 0) | (soloFighter.pace ? 16 : 0) | (sh && sh.left <= 0 ? 64 : 0)) | 0, -1], 10);
+            const dyn = ws.runSoloFight(ws.coldWorld, bundle.nativeBotSkills, cf, ci, vf, botSkillMobRes, mobBotRes, mobPetRes,
+                sf, si, botCds, mCdIds, mCdUntils, mBuffs, hotsBuf, bDots.keys, bDots.f64, mDots.keys, mDots.f64, customFightRng(rng));
+            time = sf[12]; vitals.hp = sf[13]; vitals.mp = sf[14]; soloFighter.readyAt = sf[15]; mobHp = sf[16];
+            mobReadyAt = sf[17]; mobFar = sf[18]; soloFighter.chargeExpiresAt = sf[35] > 0 ? sf[35] : null;
+            soloFighter.hate = sf[36]; soloFighter.petHate = sf[37]; taken = sf[48]; spellTaken = sf[49]; petTaken = sf[50];
+            actions = si[0]; soloFighter.charges = si[1]; soloFighter.summonActions = si[5]; soloFighter.summonDeaths = si[6];
+            soloFighter.potionsUsed = si[7]; soloFighter.skillUses = si[10]; soloFighter.heals = si[11]; areaPullHits = si[12];
+            soloFighter.potionHot = si[9] > 0 ? { heal: sf[41], remaining: si[9], intervalMs: sf[42], nextAt: sf[43] } : null;
+            if (sf[40] > initPotUntil) soloFighter.potionUntil = sf[40];
+            if (si[8] > 0) {
+                HealingPotionStock.debitColdPotion(fightState.inventory, { selfId: si[8] });
+                soloFighter.drunkPotions = { ...(soloFighter.drunkPotions || {}), [si[8]]: Number(soloFighter.drunkPotions?.[si[8]] || 0) + 1 };
+            }
+            if (sh && si[4] > prevShots) {
+                sh.left = si[2]; fightState.inventory[sh.key].amount = Number(fightState.inventory[sh.key].amount) - (si[4] - prevShots) * sh.perAction;
+                soloFighter.shotActions = si[4];
+            }
+            for (let i = 0; i < nSk; i++) if (botCds[i] > 0) soloFighter.cooldowns[selfIds[i]] = botCds[i];
+            if (hots) for (let i = 0; i < hots.length; i++) { hots[i].hot.count = hotsBuf[i * 5 + 1]; hots[i].hot.nextAt = hotsBuf[i * 5 + 3]; }
+            if (si[13] & 16) soloFighter.pace = { at: sf[44], hp: sf[45], mobHp: sf[46], healed: sf[47] };
+            syncSummonBack(soloFighter, sf, si);
+            soloFighter.dots = unpackDots(dyn.botDotKeys, dyn.botDotF64);
+            flushSoloDiagnostics(si, bundle.modeData.classProfile.role || 'unknown');
+            const stop = si[15];
+            if (stop !== 0 || (mobHp > 0 && vitals.hp > 0)) syncMobFightBack(mob, mobFight, sf, si, dyn, id, petId);
+            if (stop === 2) continue;
+            if (stop === 3) { soloFighter.shot = sh ? coldShotSupply(fightState, sh.timestamp) : null; continue; }
+            if (stop === 1) {
+                hasUnloadedSaved = false;
+                const hit = coldBotTurn(soloFighter, { allies, mob, mobFight, mobHp, at: timestamp + time, time, rng });
+                mobReadyAt = Math.max(mobReadyAt, mobFight.heldUntil);
+                if (hit === WAITED) actions -= 1;
+                if (hit && hit !== WAITED) {
+                    soloFighter.hate = addHate(soloFighter.hate, hit.damage);
+                    const targetHpBeforeHit = mobHp, struck = hit.struck;
+                    if (struck > 1) areaPullHits += 1;
+                    mobHp -= Math.max(0, hit.damage) * struck;
+                    if (mobHp <= 0) {
+                        overhitContext = invoke('GameServer/Progression/OverhitReward').contextForHit({
+                            attacker: { characterId: id }, skill: hit.skill, targetHpBeforeHit,
+                            targetMaxHp: mob.maxHp / Number(mob.pull || 1), finalDamage: hit.damage,
+                            encounterId: mob.selfId || targetNpcId, timestamp: timestamp + time
+                        });
+                        taken += settleColdTails(soloFighter);
+                        break;
+                    }
+                }
+                continue;
+            }
+            if ((si[13] & 32) && vitals.hp > 0 && BotRoles.isNecromancer(soloFighter.profile?.classId) && !soloFighter.summon) {
+                startColdCorpseSummon(soloFighter, timestamp + time, soloFighter.cooldowns);
+            }
+            if (si[14] >= 0) {
+                overhitContext = invoke('GameServer/Progression/OverhitReward').contextForHit({
+                    attacker: { characterId: id }, skill: bundle.cached.coldRecords[si[14]], targetHpBeforeHit: sf[51],
+                    targetMaxHp: mob.maxHp / Number(mob.pull || 1), finalDamage: sf[52],
+                    encounterId: mob.selfId || targetNpcId, timestamp: sf[53]
+                });
+            }
             break;
         }
-        applyColdPotionTicks(soloFighter, time);
-        applyPartyHotTicks(soloFighter, timestamp + time);
-        // Damage over time on both sides (ColdMobAction.dotDamage): a monster's
-        // poison or bleed on the bot, the bot's on the monster.
-        const dotTaken = dotDamage(soloFighter, time, vitals.hp);
-        vitals.hp -= dotTaken;
-        taken += dotTaken;
-        // The bot's own damage over time adds its hate, tick by tick (hot EffectTicker -> ReceivedHit).
-        const dotDealt = dotDamage(mobFight, time, mobHp);
-        mobHp -= dotDealt;
-        soloFighter.hate = addHate(soloFighter.hate, dotDealt);
-        actions += 1;
-
-        if (summonActs) {
-            soloFighter.now = timestamp + time;
-            if (Number(soloFighter.summon.expiresAt || 0) <= soloFighter.now) {
-                dropSummon(soloFighter);
-                continue;
-            }
-            const petHit = summonDamage(soloFighter, mob, rng);
-            mobHp -= petHit;
-            soloFighter.petHate = addHate(soloFighter.petHate, petHit);
-            soloFighter.summonActions += 1;
-            soloFighter.summonReadyAt = time + summonAttackDelay(soloFighter.summon);
-            if (mobHp <= 0) break;
-        }
-        else if (botActs) {
-            const hit = coldBotTurn(soloFighter, { allies, mob, mobFight, mobHp, at: timestamp + time, time, rng });
-            // A stun that landed holds the monster's next action.
-            mobReadyAt = Math.max(mobReadyAt, mobFight.heldUntil);
-            if (hit === WAITED) actions -= 1;
-            if (!hit || hit === WAITED) continue;
-            // One mob's hate: an area hit adds the same on each of its pull.
-            soloFighter.hate = addHate(soloFighter.hate, hit.damage);
-            const targetHpBeforeHit = mobHp;
-            // Each mob of a pull an area skill strikes takes the full hit:
-            // exact while all k stand, a little generous once some have fallen.
-            const struck = hit.struck;
-            if (struck > 1) areaPullHits += 1;
-            mobHp -= Math.max(0, hit.damage) * struck;
-            if (mobHp <= 0) {
-                overhitContext = invoke('GameServer/Progression/OverhitReward').contextForHit({
-                    attacker: { characterId: state.characterId },
-                    skill: hit.skill,
-                    targetHpBeforeHit,
-                    targetMaxHp: mob.maxHp / Number(mob.pull || 1),
-                    finalDamage: hit.damage,
-                    encounterId: mob.selfId || targetNpcId,
-                    timestamp: timestamp + time
-                });
-                break;
-            }
-        } else {
-            const holder = mobHolder(soloFighter);
-            if (!holder) {
-                actions -= 1;
-                mobReadyAt = mobStandsUntil(soloFighter, time);
-                continue;
-            }
-            // The first turn on the owner: the mob walks to it from the pet.
-            if (holder === 'owner' && mobFar > 0) {
-                actions -= 1;
-                mobReadyAt = time + mobFar;
-                mobFar = 0;
-                continue;
-            }
-            const { action, pet } = strikeSide(soloFighter, mob, mobFight, { time, at: timestamp + time, rng, mobHp });
-            mobHp = Math.max(0, mobHp - (action.reflected || 0));
-            if (pet) {
-                petTaken += Math.max(0, action.damage);
-            } else {
-                vitals.hp -= Math.max(0, action.damage);
-                taken += Math.max(0, action.damage);
-                if (action.spell) spellTaken += Math.max(0, action.damage);
-            }
-            mobReadyAt += action.delayMs;
-        }
-    }
+    } finally { if (!useLocal) fightScratchBusy = false; }
 
     let won = mobHp <= 0;
-    // Background time jumps past the quiet tail of a completed potion HoT.
-    // Apply that tail only after the damage sequence and only to survivors;
-    // a won fight's DoT tail too (an unfinished one carries its dots on).
-    if (won) taken += settleColdTails(soloFighter);
-    else if (vitals.hp > 0) applyColdPotionTicks(soloFighter, Number.MAX_SAFE_INTEGER);
-
-    // A round's fight it cut goes on, unless the danger moment ends it (resolveSolo).
     let flight = null;
     if (round && !won && vitals.hp > 0 && coldDangerMoment(soloFighter, mob, mobHp, { rng, time, at: timestamp + time,
         profiles: matchupProfiles || roundProfiles || TargetMatchup.coldProfiles(bot, fightState, timestamp, { shot }) }) === 'flee') {
-        flight = coldFlee(soloFighter, mob, mobFight, { time, mobReadyAt, mobFar, timestamp, rng, mobHp });
+        flight = runColdFleeNative(ws, bundle, soloFighter, mob, mobFight, resistPairs, { time, mobReadyAt, mobFar, timestamp, rng, mobHp });
         taken += flight.taken;
         spellTaken += flight.spellTaken;
         petTaken += flight.petTaken;
         mobHp = flight.mobHp;
         won = mobHp <= 0;
-        // A poison runs on behind the bot, as a won fight's.
-        if (vitals.hp > 0) taken += settleColdTails(soloFighter);
     }
     if (round) Object.assign(round, { inventory: fightState.inventory, shot: soloFighter.shot, statSources: soloFighter.statSources });
 

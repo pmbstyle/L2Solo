@@ -84,6 +84,9 @@ const requireWorldAddon = NativeAddon.createRequiredLoader([
     'NativeWorldData',
     'NativeNpcCatalog',
     'NativeColdWorld',
+    'NativeColdBotSkills',
+    'runSoloFight',
+    'runColdFlee',
     'tryAttachSharedWorldData'
 ]);
 
@@ -956,6 +959,9 @@ function current() {
         world,
         npcCatalog,
         coldWorld,
+        NativeColdBotSkills: mod.NativeColdBotSkills,
+        runSoloFight: mod.runSoloFight,
+        runColdFlee: mod.runColdFlee,
         npcRowsMap: npcsMap,
         epoch: worldEpoch,
         instanceId: world.instanceId(),

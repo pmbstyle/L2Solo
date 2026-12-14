@@ -2362,6 +2362,130 @@ async function runColdWorldCoreTest() {
             /mob_action_rng_boom/,
             'custom JS rng error must propagate from coldMobAction'
         );
+
+        // Cold solo fight & flee: NativeColdBotSkills + runSoloFight + runColdFlee FFI contracts, error propagation, and stat-boundary yield.
+        const BackgroundResolver = invoke('GameServer/Bot/Population/BackgroundResolver');
+        const ColdClassPolicy = invoke('GameServer/Bot/Population/ColdClassPolicy');
+        const wsFight = WorldDataNative.current();
+        const emptySet = invoke('GameServer/Bot/AI/BotCombatUtilityNative').compileSkillSet([]);
+        const emptyBotSkills = new wsFight.NativeColdBotSkills(emptySet, new Uint32Array(0), new Float64Array(0), []);
+        assert.deepEqual(emptyBotSkills.effectSkillTraits(), [], 'empty NativeColdBotSkills has no effect traits');
+        assert.throws(
+            () => new wsFight.NativeColdBotSkills(emptySet, new Uint32Array(9), new Float64Array(0), []),
+            /mismatch|length/i,
+            'NativeColdBotSkills rejects mismatched u32/f64/strs lengths'
+        );
+        const zeroF64 = new Float64Array(0), zeroU32 = new Uint32Array(0);
+        assert.throws(
+            () => wsFight.runSoloFight(wsFight.coldWorld, emptyBotSkills, new Float64Array(10), new Int32Array(14),
+                new Float64Array(27), zeroF64, zeroF64, zeroF64, new Float64Array(55), new Int32Array(38),
+                zeroF64, zeroU32, zeroF64, [], zeroF64, [], zeroF64, [], zeroF64, null),
+            /cfg_f64 too small/,
+            'runSoloFight rejects undersized cfg_f64'
+        );
+        assert.throws(
+            () => wsFight.runColdFlee(wsFight.coldWorld, new Float64Array(66), new Int32Array(14),
+                new Float64Array(27), zeroF64, zeroF64, new Float64Array(10), new Int32Array(38),
+                zeroU32, zeroF64, [], [], zeroF64, 1000, null),
+            /state_f64 too small/,
+            'runColdFlee rejects undersized state_f64'
+        );
+
+        // Positive + negative control: resolveFight with expiring mid-fight buff & custom rng throw propagation.
+        const tsFight = 1_791_060_000_000;
+        const synthState = {
+            characterId: 777001, classId: 0, level: 20,
+            vitals: { hp: 800, maxHp: 800, mp: 300, maxMp: 300 },
+            inventory: { 2: { selfId: 2, amount: 1, equipped: true, slot: 14 } },
+            stats: {
+                coldCombat: {
+                    classId: 0, skills: [], cooldowns: {},
+                    effects: [{ id: 1068, key: 'might', type: 'buff', level: 1, expiresAt: tsFight + 500, stats: { pAtkMul: 1.5 } }]
+                }
+            }
+        };
+        const synthSpot = { id: 'cold_fight_synth', avgLevel: 10, mob: { hp: 30000, damage: 12 } };
+        const profSynth = invoke('GameServer/Bot/Population/ColdCombatProfile').fightProfile(synthState, tsFight);
+        assert.ok(ColdClassPolicy.coldFightProfile(profSynth).nativeBotSkills, 'coldFightProfile compiles NativeColdBotSkills');
+        const buffExpiryFight = BackgroundResolver.resolveFight({
+            state: synthState, spot: synthSpot, rng: () => 0.5, timestamp: tsFight, fightLimitMs: 30000, maxActions: 100
+        });
+        assert.equal(buffExpiryFight.won, true, 'positive control: resolveFight completes cleanly across mid-fight buff expiry');
+        assert.ok(buffExpiryFight.debug.durationMs >= 500 && buffExpiryFight.debug.actions >= 3, 'fight spanned past the 500ms buff expiry boundary');
+        assert.throws(
+            () => BackgroundResolver.resolveFight({
+                state: synthState, spot: synthSpot, rng: () => { throw new Error('solo_fight_rng_boom'); },
+                timestamp: tsFight, fightLimitMs: 30000, maxActions: 100
+            }),
+            /solo_fight_rng_boom/,
+            'custom JS rng throw must propagate out of runSoloFight'
+        );
+
+        // Expired saved summon on a bot without regular summon skills (Necromancer) must be cleared on first bot turn.
+        const PveEncounter = invoke('GameServer/Bot/Population/ColdPveEncounter');
+        const necroSpot = { id: 'necro_exp_spot', avgLevel: 50, mob: { hp: 50000, damage: 10 } };
+        const necroMob = { level: 50, maxHp: 50000, pAtk: 10, pAtkRnd: 0, pDef: 200, mDef: 200, accur: 50, evasion: 50, critical: 0, atkSpd: 253, mAtk: 1, castSpd: 333 };
+        const necroBase = {
+            characterId: 777002, classId: 13, level: 55,
+            vitals: { hp: 2000, maxHp: 2000, mp: 1800, maxMp: 1800 },
+            inventory: { 2: { selfId: 2, amount: 1, equipped: true, slot: 14 } },
+            stats: {
+                coldCombat: {
+                    classId: 13, skills: [], cooldowns: {}, effects: [],
+                    summon: { active: true, skillId: 1129, hp: 500, maxHp: 500, expiresAt: tsFight - 1000 }
+                }
+            }
+        };
+        const necroEnc = PveEncounter.save(null, PveEncounter.key([necroBase], necroSpot), necroMob, 50000, tsFight, { botReadyAt: 0, mobReadyAt: 500 });
+        const necroRes = BackgroundResolver.resolveFight({
+            state: { ...necroBase, stats: { ...necroBase.stats, pveEncounter: necroEnc } },
+            spot: necroSpot, rng: () => 0.5, timestamp: tsFight, fightLimitMs: 5000, maxActions: 20
+        });
+        assert.ok(!necroRes.avoided && necroRes.debug.actions > 0, 'positive control: necro engaged combat');
+        assert.equal(necroRes.summon, null, 'expired saved summon must be cleared on bot turn');
+
+        // Stunned pet before JS petTarget is initialized must sync petTarget.readyAt so owner attacks instead of waiting.
+        const stunNpc = DataCache.npcs.find((n) => {
+            if (Number(n.template?.level) < 50) return false;
+            const sks = invoke('GameServer/Npc/NpcSkills').combatSkillsFor({ fetchSelfId: () => Number(n.selfId) });
+            return sks.length === 1 && sks[0].fetchTargetKind?.() === 'enemy'
+                && invoke('GameServer/Npc/NpcCombatChoice').category(sks[0]) === 'hard_control'
+                && Number(sks[0].fetchSemantic?.()?.durationMs) > 0;
+        });
+        assert.ok(stunNpc, 'datapack contains a hard_control stun mob');
+        const stunSpot = { id: 'stun_pet_spot', avgLevel: Number(stunNpc.level || 50), npcEntries: [{ selfId: Number(stunNpc.selfId), count: 1 }] };
+        const stunMob = { ...invoke('GameServer/Bot/Population/ColdCombatProfile').npcCombatStats(stunNpc), maxHp: 40000 };
+        const wlSkills = invoke('GameServer/Bot/Population/ColdCombatProfile').skillsFor({ classId: 14, level: 60 });
+        const wlBase = {
+            characterId: 777003, classId: 14, level: 60,
+            vitals: { hp: 300, maxHp: 2000, mp: 2000, maxMp: 2000 },
+            inventory: { 2: { selfId: 2, amount: 1, equipped: true, slot: 14 }, 1061: { selfId: 1061, amount: 5 } },
+            stats: {
+                coldCombat: {
+                    classId: 14, skills: wlSkills, cooldowns: {}, effects: [],
+                    summon: { active: true, skillId: 1276, hp: 5000, maxHp: 5000, expiresAt: tsFight + 1e7 }
+                }
+            }
+        };
+        const stunEnc = PveEncounter.save(null, PveEncounter.key([wlBase], stunSpot), stunMob, 40000, tsFight,
+            { botReadyAt: 0, mobReadyAt: 100, ownerHate: 950, petHate: 1000 });
+        const wlStunRes = BackgroundResolver.resolveFight({
+            state: { ...wlBase, stats: { ...wlBase.stats, pveEncounter: stunEnc } },
+            spot: stunSpot, targetNpcId: Number(stunNpc.selfId),
+            rng: () => 0.001, timestamp: tsFight, fightLimitMs: 12000, maxActions: 48
+        });
+        assert.equal(wlStunRes.debug.petWaits, 0, 'owner must not wait for a stunned pet when petTarget was initially unset');
+        assert.ok(wlStunRes.debug.skillUses > 0, 'positive control: owner attacks while pet is stunned');
+
+        // Subnormal speed_gap in runColdFlee must not overflow exposed_ms into an infinite chase loop.
+        const fleeCfgF64 = new Float64Array(66), fleeCfgI32 = new Int32Array(14), fleeVulns = new Float64Array(27);
+        const fleeStF64 = new Float64Array(55), fleeStI32 = new Int32Array(38);
+        fleeCfgF64[31] = 1000; fleeCfgF64[49] = 1000; fleeCfgF64[52] = 40; fleeCfgF64[53] = 100; fleeCfgF64[65] = 100 + Number.MIN_VALUE;
+        fleeStF64[12] = 0; fleeStF64[13] = 1000; fleeStF64[16] = 1000; fleeStF64[21] = 300;
+        wsFight.runColdFlee(wsFight.coldWorld, fleeCfgF64, fleeCfgI32, fleeVulns, zeroF64, zeroF64,
+            fleeStF64, fleeStI32, zeroU32, zeroF64, [], [], zeroF64, 1000, null);
+        assert.equal(fleeStF64[54], 1000, 'subnormal speed_gap chase terminates cleanly');
+
         const forbidden = Object.keys(require.cache).filter((f) => /[\\\\/]src[\\\\/](Database\\.js$|GameServer[\\\\/](World[\\\\/]World\\.js$|Bot[\\\\/]BotManager\\.js$|Network[\\\\/]))/.test(f));
         assert.deepEqual(forbidden, [], 'cold-world modules must remain worker-pure');
         parentPort.postMessage({ ok: true });

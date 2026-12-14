@@ -118,17 +118,7 @@ const REJECT_REASONS = Object.freeze([
 ]);
 
 const AREA_SOURCE_TARGETS = new Set(['area', 'front_area', 'aura']);
-const VULN_STAT_LIST = Object.freeze([
-    'bowWpnVuln',
-    'bluntWpnVuln',
-    'daggerWpnVuln',
-    'fireVuln',
-    'waterVuln',
-    'windVuln',
-    'earthVuln',
-    'holyVuln',
-    'darkVuln'
-]);
+const { VULN_STAT_LIST } = require('../../WorldDataNative');
 const ELEM_VULN_INDEX = Object.freeze({
     fire: 4,
     water: 5,
@@ -191,7 +181,9 @@ const sPriorityAdj = new Float64Array(MAX_COMBAT_SKILLS);
 const sOutI32 = new Int32Array(OUT_I32_LEN);
 const sOutF64 = new Float64Array(OUT_F64_LEN);
 const sSoloScores = new Float64Array(MAX_COMBAT_SKILLS);
+const sDefRatios = [1, 1];
 const EMPTY_PRIO = new Float64Array(0);
+const NO_PRICE_TAIL = Object.freeze([0, 0, 0, 0, 0, 0, 300, 333, 0, 0]);
 
 // WeakMap cache for real SkillModel arrays (validated by exact element identity).
 const compiledArrayCache = new WeakMap();
@@ -567,7 +559,7 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
             }
         }
 
-        const defRatios = [1, 1];
+        const defRatios = useLocal ? [1, 1] : sDefRatios;
         const explicitView = (isSingle || !options.wantReady) ? (policy.matchupTarget || null) : null;
         fillTargetView(target, explicitView, neededVulnsMask, targetVulns, defRatios);
 
@@ -590,49 +582,15 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
         if (hasPriorities) turnFlags |= TFLAG_HAS_PRIORITIES;
         if (isSingle) turnFlags |= TFLAG_IS_SINGLE_EVAL;
 
-        ctxI32[0] = roleCodeOf(role);
-        ctxI32[1] = modeFlagsOf(classProfile.mode);
-        ctxI32[2] = stanceCodeOf(stance);
-        ctxI32[3] = weaponMask | 0;
-        ctxI32[4] = weaponVulnIdx;
-        ctxI32[5] = turnFlags;
-        ctxI32[6] = isSingle ? 0 : -1;
-        ctxI32[7] = collectRejected ? policy.rejectedAlternatives.length : 0;
-
-        ctxF64[0] = Number(bot?.fetchHp?.());
-        ctxF64[1] = Number(bot?.fetchMaxHp?.());
-        ctxF64[2] = Number(bot?.fetchMp?.() || 0);
-        ctxF64[3] = Number(bot?.fetchMaxMp?.() || 0);
-        ctxF64[4] = Math.max(0, Number(bot?.fetchCharges?.() ?? bot?.charges ?? 0) || 0);
-        ctxF64[5] = hasLoc ? distance2d(bot, target) : 0;
-        ctxF64[6] = m.ClassPolicy.offensiveMpReserve(classProfile, role, !!policy.pvp);
-        ctxF64[7] = m.ClassPolicy.reserveRatio(role);
-        ctxF64[8] = defRatios[0];
-        ctxF64[9] = defRatios[1];
-
-        if (priceCtx) {
-            ctxF64[10] = priceCtx.pAtk;
-            ctxF64[11] = priceCtx.pDef;
-            ctxF64[12] = priceCtx.mAtk;
-            ctxF64[13] = priceCtx.mDef;
-            ctxF64[14] = priceCtx.targetHp;
-            ctxF64[15] = priceCtx.attackRate;
-            ctxF64[16] = priceCtx.atkSpd;
-            ctxF64[17] = priceCtx.castSpd;
-            ctxF64[18] = Number(priceCtx.huntTargets) || 0;
-            ctxF64[19] = priceCtx.restMsPerMp;
-        } else {
-            ctxF64[10] = 0;
-            ctxF64[11] = 0;
-            ctxF64[12] = 0;
-            ctxF64[13] = 0;
-            ctxF64[14] = 0;
-            ctxF64[15] = 0;
-            ctxF64[16] = 300;
-            ctxF64[17] = 333;
-            ctxF64[18] = 0;
-            ctxF64[19] = 0;
-        }
+        ctxI32.set([roleCodeOf(role), modeFlagsOf(classProfile.mode), stanceCodeOf(stance), weaponMask | 0,
+            weaponVulnIdx, turnFlags, isSingle ? 0 : -1, collectRejected ? policy.rejectedAlternatives.length : 0]);
+        ctxF64.set([Number(bot?.fetchHp?.()), Number(bot?.fetchMaxHp?.()), Number(bot?.fetchMp?.() || 0),
+            Number(bot?.fetchMaxMp?.() || 0), Math.max(0, Number(bot?.fetchCharges?.() ?? bot?.charges ?? 0) || 0),
+            hasLoc ? distance2d(bot, target) : 0, m.ClassPolicy.offensiveMpReserve(classProfile, role, !!policy.pvp),
+            m.ClassPolicy.reserveRatio(role), defRatios[0], defRatios[1]]);
+        ctxF64.set(priceCtx ? [priceCtx.pAtk, priceCtx.pDef, priceCtx.mAtk, priceCtx.mDef, priceCtx.targetHp,
+            priceCtx.attackRate, priceCtx.atkSpd, priceCtx.castSpd, Number(priceCtx.huntTargets) || 0, priceCtx.restMsPerMp]
+            : NO_PRICE_TAIL, 10);
 
         if (cachedSet) {
             cachedSet.nativeSet.selectTurn(ctxI32, ctxF64, targetVulns, dynFlags, prioBuf, outI32, outF64);
@@ -702,13 +660,8 @@ function selectTurn(bot, target, role, policy, options, priceHelpers) {
     }
 }
 
-// Fast zero-closure cold combat selector for ColdClassPolicy.select.
-function selectCold(cached, opts) {
-    const n = cached.skillSelfIds.length;
-    if (n === 0) return null;
-    if (opts.prepare && !cached.hasChargePrep) return null;
-
-    const modeKey = `${opts.party ? 'party' : 'solo'}_${opts.pvp ? 'pvp' : 'pve'}`;
+function getModeData(cached, party = false, pvp = false) {
+    const modeKey = `${party ? 'party' : 'solo'}_${pvp ? 'pvp' : 'pve'}`;
     let mp = cached.modeData.get(modeKey);
     if (!mp) {
         const m = mods();
@@ -718,99 +671,56 @@ function selectCold(cached, opts) {
             modeKey,
             modeFlags: modeFlagsOf(modeKey),
             classProfile,
-            reserveRatio: m.ClassPolicy.offensiveMpReserve(classProfile, cached.role, opts.pvp === true),
+            reserveRatio: m.ClassPolicy.offensiveMpReserve(classProfile, cached.role, pvp === true),
             defensiveReserveRatio: m.ClassPolicy.reserveRatio(cached.role),
-            sitsForMana: RestPolicy.sitsForMana(cached.actor, opts.party === true),
+            sitsForMana: RestPolicy.sitsForMana(cached.actor, party === true),
             isServitor: classProfile.purpose === 'servitor'
         };
         cached.modeData.set(modeKey, mp);
     }
+    return mp;
+}
 
-    const mob = opts.mob;
-    const isRaid = mob?.raidBossMaxHp != null;
-    const shouldPrice = opts.pvp !== true && !isRaid;
-    const targetHp = mob ? Number(opts.mobHp ?? mob.maxHp) : NaN;
-    const pDef = mob ? Number(mob.pDef) : NaN;
-    const mDef = mob ? Number(mob.mDef) : NaN;
-    const pAtk = cached.pAtk;
-    const hasPrice = shouldPrice && pAtk > 0 && pDef > 0 && mDef > 0 && targetHp > 0;
+function fillColdCtx(ctxI32, ctxF64, cached, mp, modeFlags, turnFlags, hp, mpVal, charges, physDefRatio, magDefRatio, price) {
+    ctxI32.set([cached.roleCode, modeFlags, 0, cached.weaponMask, cached.weaponVulnIdx, turnFlags, -1, 0]);
+    ctxF64.set([hp, cached.maxHp, mpVal, cached.maxMp, charges, 0, mp.reserveRatio, mp.defensiveReserveRatio, physDefRatio, magDefRatio]);
+    if (price) {
+        const basicHit = Math.max(0, Math.round(70 * cached.pAtk / price.pDef));
+        const attackRate = cached.usesCasterWeapon ? 0 : Math.min(price.targetHp, basicHit) / cached.normalAttackMs;
+        ctxF64.set([cached.pAtk, price.pDef, cached.mAtk, price.mDef, price.targetHp, attackRate,
+            cached.atkSpd, cached.castSpd, price.huntTargets, price.restMsPerMp], 10);
+    } else {
+        ctxF64.set(NO_PRICE_TAIL, 10);
+    }
+}
 
+// Fast zero-closure cold combat selector for ColdClassPolicy.select.
+function selectCold(cached, opts) {
+    const n = cached.skillSelfIds.length;
+    if (n === 0 || (opts.prepare && !cached.hasChargePrep)) return null;
+    const mp = getModeData(cached, opts.party === true, opts.pvp === true);
+    const mob = opts.mob, isRaid = mob?.raidBossMaxHp != null;
+    const targetHp = mob ? Number(opts.mobHp ?? mob.maxHp) : NaN, pDef = mob ? Number(mob.pDef) : NaN, mDef = mob ? Number(mob.mDef) : NaN;
+    const hasPrice = opts.pvp !== true && !isRaid && cached.pAtk > 0 && pDef > 0 && mDef > 0 && targetHp > 0;
     const useLocal = scratchBusy;
     if (!useLocal) scratchBusy = true;
     try {
-        const ctxI32 = useLocal ? new Int32Array(CTX_I32_LEN) : sCtxI32;
-        const ctxF64 = useLocal ? new Float64Array(CTX_F64_LEN) : sCtxF64;
-        const targetVulns = useLocal ? new Float64Array(NUM_VULNS) : sTargetVulns;
-        const dynFlags = useLocal ? new Uint8Array(n) : sDynFlags;
-        const outI32 = useLocal ? new Int32Array(OUT_I32_LEN) : sOutI32;
-        const outF64 = useLocal ? new Float64Array(OUT_F64_LEN) : sOutF64;
-
-        const cooldowns = opts.cooldowns;
-        const time = opts.time;
-        const selfIds = cached.skillSelfIds;
+        const ctxI32 = useLocal ? new Int32Array(CTX_I32_LEN) : sCtxI32, ctxF64 = useLocal ? new Float64Array(CTX_F64_LEN) : sCtxF64;
+        const targetVulns = useLocal ? new Float64Array(NUM_VULNS) : sTargetVulns, dynFlags = useLocal ? new Uint8Array(n) : sDynFlags;
+        const outI32 = useLocal ? new Int32Array(OUT_I32_LEN) : sOutI32, outF64 = useLocal ? new Float64Array(OUT_F64_LEN) : sOutF64;
+        const cooldowns = opts.cooldowns, time = opts.time, selfIds = cached.skillSelfIds;
         if (cooldowns) {
-            for (let i = 0; i < n; i++) {
-                const readyAt = Number(cooldowns[selfIds[i]] || 0);
-                dynFlags[i] = !(readyAt <= time) ? DFLAG_REUSE_BLOCKED : 0;
-            }
-        } else {
-            dynFlags.fill(0, 0, n);
-        }
-
-        const vulnsMask = cached.neededVulnsMask;
-        for (let i = 0; i < NUM_VULNS; i++) targetVulns[i] = 1;
-        let physDefRatio = 1;
-        let magDefRatio = 1;
-        if (mob) {
-            const mv = mob.vulnerabilities;
-            if (mv && vulnsMask) {
-                for (let i = 0; i < NUM_VULNS; i++) {
-                    if ((vulnsMask & (1 << i)) === 0) continue;
-                    const raw = Number(mv[VULN_STAT_LIST[i]]);
-                    targetVulns[i] = Number.isFinite(raw) ? Math.max(0, raw) : 1;
-                }
-            }
-            const baseP = Number(mob.basePDef);
-            if (Number.isFinite(baseP) && baseP > 0 && pDef > 0) physDefRatio = baseP / pDef;
-            const baseM = Number(mob.baseMDef);
-            if (Number.isFinite(baseM) && baseM > 0 && mDef > 0) magDefRatio = baseM / mDef;
-        }
-
-        const targetDead = Boolean(mob && targetHp <= 0);
-        const servitorActive = mp.isServitor && Boolean(opts.summon?.active && !(Number(opts.summon.hp) <= 0));
-        let turnFlags = opts.prepare ? TFLAG_WANT_CHARGE : TFLAG_WANT_READY;
-        if (targetDead) turnFlags |= TFLAG_TARGET_DEAD;
-        if (mob?.undead === true) turnFlags |= TFLAG_TARGET_UNDEAD;
-        if (servitorActive) turnFlags |= TFLAG_SERVITOR_ACTIVE;
-        if (hasPrice) turnFlags |= TFLAG_PRICE_ENABLED;
-
-        ctxI32[0] = cached.roleCode;
-        ctxI32[1] = mp.modeFlags;
-        ctxI32[2] = 0; // balanced
-        ctxI32[3] = cached.weaponMask;
-        ctxI32[4] = cached.weaponVulnIdx;
-        ctxI32[5] = turnFlags;
-        ctxI32[6] = -1;
-        ctxI32[7] = 0;
-
-        ctxF64[0] = Number(opts.hp);
-        ctxF64[1] = cached.maxHp;
-        ctxF64[2] = Number(opts.mp || 0);
-        ctxF64[3] = cached.maxMp;
-        ctxF64[4] = Math.max(0, Number(opts.charges || 0) || 0);
-        ctxF64[5] = 0;
-        ctxF64[6] = mp.reserveRatio;
-        ctxF64[7] = mp.defensiveReserveRatio;
-        ctxF64[8] = physDefRatio;
-        ctxF64[9] = magDefRatio;
-
+            for (let i = 0; i < n; i++) dynFlags[i] = !(Number(cooldowns[selfIds[i]] || 0) <= time) ? DFLAG_REUSE_BLOCKED : 0;
+        } else dynFlags.fill(0, 0, n);
+        const defRatios = useLocal ? [1, 1] : sDefRatios;
+        fillTargetView(mob, mob, cached.neededVulnsMask, targetVulns, defRatios);
+        const physDefRatio = defRatios[0], magDefRatio = defRatios[1];
+        let turnFlags = (opts.prepare ? TFLAG_WANT_CHARGE : TFLAG_WANT_READY) | (mob && targetHp <= 0 ? TFLAG_TARGET_DEAD : 0)
+            | (mob?.undead === true ? TFLAG_TARGET_UNDEAD : 0) | (hasPrice ? TFLAG_PRICE_ENABLED : 0)
+            | (mp.isServitor && opts.summon?.active && !(Number(opts.summon.hp) <= 0) ? TFLAG_SERVITOR_ACTIVE : 0);
+        let price = null;
         if (hasPrice) {
-            const huntTargets = opts.hunt && opts.party && !opts.pvp && !isRaid && cached.roleCode === 1
-                ? Math.max(1, Number(mob?.pull) || 1)
-                : 0;
-            const basicHit = Math.max(0, Math.round(70 * pAtk / pDef));
-            const attackRate = cached.usesCasterWeapon ? 0
-                : Math.min(targetHp, basicHit) / cached.normalAttackMs;
+            const huntTargets = opts.hunt && opts.party && !opts.pvp && !isRaid && cached.roleCode === 1 ? Math.max(1, Number(mob?.pull) || 1) : 0;
             let restMsPerMp = 0;
             if (mp.sitsForMana) {
                 const seated = cached.seatedMpPerMs();
@@ -819,137 +729,39 @@ function selectCold(cached, opts) {
                     restMsPerMp = (huntTargets ? (1 + spent) / 2 : spent) / seated;
                 }
             }
-            ctxF64[10] = pAtk;
-            ctxF64[11] = pDef;
-            ctxF64[12] = cached.mAtk;
-            ctxF64[13] = mDef;
-            ctxF64[14] = targetHp;
-            ctxF64[15] = attackRate;
-            ctxF64[16] = cached.atkSpd;
-            ctxF64[17] = cached.castSpd;
-            ctxF64[18] = huntTargets;
-            ctxF64[19] = restMsPerMp;
-        } else {
-            ctxF64[10] = 0;
-            ctxF64[11] = 0;
-            ctxF64[12] = 0;
-            ctxF64[13] = 0;
-            ctxF64[14] = 0;
-            ctxF64[15] = 0;
-            ctxF64[16] = 300;
-            ctxF64[17] = 333;
-            ctxF64[18] = 0;
-            ctxF64[19] = 0;
+            price = { pDef, mDef, targetHp, huntTargets, restMsPerMp };
         }
-
+        fillColdCtx(ctxI32, ctxF64, cached, mp, mp.modeFlags, turnFlags, Number(opts.hp), Number(opts.mp || 0),
+            Math.max(0, Number(opts.charges || 0) || 0), physDefRatio, magDefRatio, price);
         cached.nativeSet.selectTurn(ctxI32, ctxF64, targetVulns, dynFlags, EMPTY_PRIO, outI32, outF64);
-
         const mpRejCount = outI32[10];
         if (mpRejCount > 0 && Diagnostics.active()) {
             const diagRole = mp.classProfile.role || 'unknown';
             for (let k = 0; k < mpRejCount; k++) Diagnostics.count('mana_price', 'rejected', diagRole);
         }
-
-        if (opts.prepare) {
-            const prepIdx = outI32[5];
-            return prepIdx >= 0 ? cached.coldRecords[prepIdx] : null;
-        }
+        if (opts.prepare) return outI32[5] >= 0 ? cached.coldRecords[outI32[5]] : null;
         const readyIdx = outI32[0];
-        if (readyIdx < 0) return null;
-        return {
-            skill: cached.coldRecords[readyIdx],
-            magic: cached.skillIsSpell[readyIdx] === 1,
-            reasons: buildReasons(outI32[3] >>> 0, outI32[1], mp.classProfile, outF64[5]),
-            score: outF64[0]
-        };
-    } finally {
-        if (!useLocal) scratchBusy = false;
-    }
+        return readyIdx < 0 ? null : { skill: cached.coldRecords[readyIdx], magic: cached.skillIsSpell[readyIdx] === 1,
+            reasons: buildReasons(outI32[3] >>> 0, outI32[1], mp.classProfile, outF64[5]), score: outF64[0] };
+    } finally { if (!useLocal) scratchBusy = false; }
 }
 
 function soloAttackScoresCold(cached, summonActive) {
     const n = cached.skillSelfIds.length;
-    if (n === 0) return {};
-    const pAtk = cached.pAtk;
-    if (!(pAtk > 0)) return {};
-
-    let mp = cached.modeData.get('solo_pve');
-    if (!mp) {
-        const m = mods();
-        const classProfile = m.ClassPolicy.profileFor(cached.actor, { mode: 'solo_pve' });
-        const RestPolicy = invoke('GameServer/Bot/AI/RestPolicy');
-        mp = {
-            modeKey: 'solo_pve',
-            modeFlags: MODE_PVE,
-            classProfile,
-            reserveRatio: m.ClassPolicy.offensiveMpReserve(classProfile, cached.role, false),
-            defensiveReserveRatio: m.ClassPolicy.reserveRatio(cached.role),
-            sitsForMana: RestPolicy.sitsForMana(cached.actor, false),
-            isServitor: classProfile.purpose === 'servitor'
-        };
-        cached.modeData.set('solo_pve', mp);
-    }
-
-    const useLocal = scratchBusy;
+    if (n === 0 || !(cached.pAtk > 0)) return {};
+    const mp = getModeData(cached, false, false), useLocal = scratchBusy;
     if (!useLocal) scratchBusy = true;
     try {
-        const ctxI32 = useLocal ? new Int32Array(CTX_I32_LEN) : sCtxI32;
-        const ctxF64 = useLocal ? new Float64Array(CTX_F64_LEN) : sCtxF64;
+        const ctxI32 = useLocal ? new Int32Array(CTX_I32_LEN) : sCtxI32, ctxF64 = useLocal ? new Float64Array(CTX_F64_LEN) : sCtxF64;
         const outScores = useLocal ? new Float64Array(n) : sSoloScores;
-
-        let turnFlags = TFLAG_TARGET_UNDEAD | TFLAG_PRICE_ENABLED;
-        if (mp.isServitor && summonActive) turnFlags |= TFLAG_SERVITOR_ACTIVE;
-
-        ctxI32[0] = cached.roleCode;
-        ctxI32[1] = MODE_PVE;
-        ctxI32[2] = 0;
-        ctxI32[3] = cached.weaponMask;
-        ctxI32[4] = cached.weaponVulnIdx;
-        ctxI32[5] = turnFlags;
-        ctxI32[6] = -1;
-        ctxI32[7] = 0;
-
-        ctxF64[0] = cached.maxHp;
-        ctxF64[1] = cached.maxHp;
-        ctxF64[2] = cached.maxMp;
-        ctxF64[3] = cached.maxMp;
-        ctxF64[4] = 0;
-        ctxF64[5] = 0;
-        ctxF64[6] = mp.reserveRatio;
-        ctxF64[7] = mp.defensiveReserveRatio;
-        ctxF64[8] = 1;
-        ctxF64[9] = 1;
-
-        const targetHp = 1e12;
-        const pDef = 1000;
-        const mDef = 1000;
-        const basicHit = Math.max(0, Math.round(70 * pAtk / pDef));
-        const attackRate = cached.usesCasterWeapon ? 0
-            : Math.min(targetHp, basicHit) / cached.normalAttackMs;
-
-        ctxF64[10] = pAtk;
-        ctxF64[11] = pDef;
-        ctxF64[12] = cached.mAtk;
-        ctxF64[13] = mDef;
-        ctxF64[14] = targetHp;
-        ctxF64[15] = attackRate;
-        ctxF64[16] = cached.atkSpd;
-        ctxF64[17] = cached.castSpd;
-        ctxF64[18] = 0;
-        ctxF64[19] = 0; // full MP -> restShare(maxMp, maxMp) === 0
-
+        const turnFlags = TFLAG_TARGET_UNDEAD | TFLAG_PRICE_ENABLED | (mp.isServitor && summonActive ? TFLAG_SERVITOR_ACTIVE : 0);
+        fillColdCtx(ctxI32, ctxF64, cached, mp, MODE_PVE, turnFlags, cached.maxHp, cached.maxMp, 0, 1, 1,
+            { pDef: 1000, mDef: 1000, targetHp: 1e12, huntTargets: 0, restMsPerMp: 0 });
         cached.nativeSet.soloAttackScores(ctxI32, ctxF64, outScores);
-
-        const out = {};
-        const selfIds = cached.skillSelfIds;
-        for (let i = 0; i < n; i++) {
-            const v = outScores[i];
-            if (Number.isFinite(v)) out[selfIds[i]] = v;
-        }
+        const out = {}, selfIds = cached.skillSelfIds;
+        for (let i = 0; i < n; i++) if (Number.isFinite(outScores[i])) out[selfIds[i]] = outScores[i];
         return out;
-    } finally {
-        if (!useLocal) scratchBusy = false;
-    }
+    } finally { if (!useLocal) scratchBusy = false; }
 }
 
 function policyAdjustment(skill, role, range, cost, maxMp, policy = {}) {
@@ -1007,6 +819,7 @@ module.exports = {
     compileSkillSet,
     selectTurn,
     selectCold,
+    getModeData,
     soloAttackScoresCold,
     policyAdjustment,
     manaPrice,
