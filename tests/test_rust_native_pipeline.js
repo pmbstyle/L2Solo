@@ -30,7 +30,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'World', 'SpatialNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'AI', 'SpotEvalNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js')
+        path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
+        path.join(ROOT, 'src', 'PersistNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -59,7 +60,8 @@ async function runWorkerPurityCheck() {
         'SpatialNative.js',
         'SpotEvalNative.js',
         'TownWaysNative.js',
-        'TownWays.js'
+        'TownWays.js',
+        'PersistNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -821,6 +823,160 @@ function testLiveAdapters() {
     tw.addTownSpur('gludio', true, 7301, false, 0, 0, 0, new Float64Array([1000, 500, 0, 1000, 0, 0]), 0, emptyF64);
     assert.equal(tw.serviceRoute('gludio', Number.NaN, 0, 0, 7301, 1000, 500, 0), null, 'NaN from coordinates must return null serviceRoute');
     assert.ok(tw.serviceRoute('gludio', 0, 0, 0, 7301, 1000, 500, 0), 'positive control: valid from coordinates return serviceRoute');
+
+    // Wave 8 PersistNative (l2-persist-core WAL + Chunked CoW snapshots + crash recovery).
+    const PersistNative = require('../src/PersistNative');
+    assert.equal(PersistNative.crc32(Buffer.from('123456789')), 0xCBF43926, 'IEEE CRC32 check vector');
+    assert.throws(() => PersistNative.openPersistWorld('', 10, 0), TypeError);
+    assert.throws(() => new loaded1.NativePersistWorld('', 10, 0), /non-empty path/);
+    assert.throws(() => loaded1.persistRecoverSummary(''), /non-empty path/);
+    assert.throws(() => PersistNative.openPersistWorld(path.join(os.tmpdir(), 'unused-persist'), 0, 0), /bot_count/);
+    const persistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-persist-napi-'));
+    try {
+        const pw = PersistNative.openPersistWorld(persistDir, 300, 10000);
+        try {
+            assert.equal(pw.botCount(), 300);
+            assert.equal(pw.totalAdenaStr(), '3000000');
+            assert.throws(() => pw.triggerDeltaSnapshot(true), /no dirty chunks|no full base snapshot/);
+            assert.equal(pw.transferAdena(0, 260, 2500), true);
+            assert.equal(pw.transferAdena(0, 1, 999999), false, 'overdraft must reject without mutating');
+            assert.equal(pw.transferAdena(Number.NaN, 1, 100), false, 'NaN bot id must reject');
+            assert.equal(pw.setItem(0, 57, 2_147_483_648), false, 'adena item 57 above MAX_ADENA must reject');
+            assert.equal(pw.updateVitals(1, 850.5, 220, 1000, -2000, -3100, 2, 42), true);
+            assert.equal(pw.updateVitals(1, Number.NaN, 220, 1000, -2000, -3100, 2, 42), false, 'NaN hp must reject');
+            assert.equal(pw.updateVitals(1, -1, 220, 1000, -2000, -3100, 2, 42), false, 'negative hp must reject');
+            assert.throws(() => pw.triggerFullSnapshot(true), /commit pending ops/);
+            const seq1 = pw.commitBatch(1, true);
+            assert.equal(seq1, 1);
+            assert.throws(() => pw.triggerDeltaSnapshot(true), /no full base snapshot/);
+            const [snapSeq, snapBytes] = pw.triggerFullSnapshot(true);
+            assert.equal(snapSeq, 1);
+            assert.ok(snapBytes > 44);
+            assert.equal(pw.dirtyChunkCount(), 0);
+            assert.throws(() => pw.triggerDeltaSnapshot(true), /no dirty chunks/);
+            assert.equal(pw.setProgress(5, 12, 55, 987654321, 123456), true);
+            const seq2 = pw.commitBatch(2, true);
+            assert.equal(seq2, 2);
+            const [deltaSeq, deltaBytes] = pw.triggerDeltaSnapshot(true);
+            assert.equal(deltaSeq, 2);
+            assert.ok(deltaBytes > 44);
+            assert.equal(pw.transferAdena(260, 10, 1000), true);
+            assert.equal(pw.commitBatch(3, true), 3);
+            assert.equal(pw.totalAdenaStr(), '3000000', 'exact adena conservation');
+            assert.equal(pw.flush(), true);
+        } finally {
+            pw.close();
+        }
+        // Closed store must reject all mutating, snapshot, and flush calls cleanly.
+        assert.throws(() => pw.transferAdena(0, 1, 10), /closed or faulted/);
+        assert.throws(() => pw.updateVitals(0, 10, 10, 0, 0, 0, 0, 0), /closed or faulted/);
+        assert.throws(() => pw.setProgress(0, 1, 1, 0, 0), /closed or faulted/);
+        assert.throws(() => pw.setItem(0, 100, 1), /closed or faulted/);
+        assert.throws(() => pw.commitBatch(4, true), /closed/);
+        assert.throws(() => pw.triggerFullSnapshot(true), /closed/);
+        assert.throws(() => pw.triggerDeltaSnapshot(true), /closed/);
+        assert.throws(() => pw.flush(), /closed/);
+
+        // Append a simulated torn SIGKILL tail to the active WAL segment.
+        const walFile = fs.readdirSync(persistDir).filter((f) => /^wal_\d+\.log$/.test(f)).sort().at(-1);
+        assert.ok(walFile, 'active WAL segment must exist');
+        const walFullPath = path.join(persistDir, walFile);
+        fs.appendFileSync(walFullPath, Buffer.from('L2WL\x01\x02\x03GARBAGE'));
+        const sizeWithTornTail = fs.statSync(walFullPath).size;
+
+        // recoverSummary must be strictly read-only (detects torn tail without mutating file).
+        const summary = PersistNative.recoverSummary(persistDir);
+        assert.deepEqual(summary, {
+            hasBaseSnap: true,
+            snapshotSeq: 1,
+            lastSeq: 3,
+            deltaApplied: true,
+            replayedBatches: 1,
+            tornTailsDetected: 1,
+            botCount: 300
+        });
+        assert.equal(fs.statSync(walFullPath).size, sizeWithTornTail, 'recoverSummary must not mutate WAL file');
+
+        // Reopening with wrong bot_count against existing snapshot must throw.
+        assert.throws(() => PersistNative.openPersistWorld(persistDir, 50, 0), /bot_count mismatch/);
+
+        // Reopening with matching bot_count trims the torn tail and recovers exact state.
+        const reopened = PersistNative.openPersistWorld(persistDir, 300, 0);
+        try {
+            assert.ok(fs.statSync(walFullPath).size < sizeWithTornTail, 'openPersistWorld must trim torn WAL tail');
+            assert.equal(PersistNative.recoverSummary(persistDir).tornTailsDetected, 0);
+            assert.equal(reopened.totalAdenaStr(), '3000000');
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(0)).adena, 7500);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(260)).adena, 11500);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(10)).adena, 11000);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(5)).level, 55);
+            assert.equal(PersistNative.decodeBotRecord(reopened.getBot(1)).spotId, 42);
+            assert.equal(reopened.getBot(Number.NaN), null);
+        } finally {
+            reopened.close();
+        }
+
+        // Corrupted world_v2.delta must fall back cleanly to world_v2.snap + WAL replay.
+        const deltaPath = path.join(persistDir, 'world_v2.delta');
+        const deltaBytesBuf = fs.readFileSync(deltaPath);
+        deltaBytesBuf[Math.floor(deltaBytesBuf.length / 2)] ^= 0xFF;
+        fs.writeFileSync(deltaPath, deltaBytesBuf);
+        const fallbackSummary = PersistNative.recoverSummary(persistDir);
+        assert.equal(fallbackSummary.hasBaseSnap, true);
+        assert.equal(fallbackSummary.deltaApplied, false);
+        assert.equal(fallbackSummary.lastSeq, 3);
+        assert.equal(fallbackSummary.replayedBatches, 2);
+
+        // Corrupted world_v2.snap must be rejected by both recoverSummary and openPersistWorld.
+        const snapPath = path.join(persistDir, 'world_v2.snap');
+        const snapBytesBuf = fs.readFileSync(snapPath);
+        snapBytesBuf[Math.floor(snapBytesBuf.length / 2)] ^= 0xFF;
+        fs.writeFileSync(snapPath, snapBytesBuf);
+        assert.throws(() => PersistNative.recoverSummary(persistDir), /stream_snap_crc_mismatch/);
+        assert.throws(() => PersistNative.openPersistWorld(persistDir, 300, 0), /stream_snap_crc_mismatch/);
+    } finally {
+        fs.rmSync(persistDir, { recursive: true, force: true });
+    }
+
+    // Pipelined async commits (>128 group-commit boundary), 256-slot recipient cap, and async snapshot fault propagation.
+    const pipeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-persist-pipe-'));
+    try {
+        const pipe = PersistNative.openPersistWorld(pipeDir, 10, 10000);
+        try {
+            // Fill bot 2 with 256 non-adena items after zeroing its adena; transfer to bot 2 must reject cleanly.
+            assert.equal(pipe.setItem(2, 57, 0), true);
+            for (let slot = 0; slot < 256; slot++) {
+                assert.equal(pipe.setItem(2, 1000 + slot, 1), true);
+            }
+            assert.equal(pipe.transferAdena(0, 2, 100), false, '256-slot full recipient must reject adena transfer');
+            assert.equal(PersistNative.decodeBotRecord(pipe.getBot(0)).adena, 10000, 'sender untouched on recipient cap reject');
+            pipe.commitBatch(1, true);
+            pipe.triggerFullSnapshot(true);
+
+            // Pipeline 150 async commits (>128 group-commit drain size) + async delta snapshot + flush.
+            for (let i = 0; i < 150; i++) {
+                assert.equal(pipe.transferAdena(0, 1, 10), true);
+                pipe.commitBatch(2 + i, false);
+            }
+            pipe.triggerDeltaSnapshot(false);
+            assert.equal(pipe.flush(), true);
+            assert.equal(PersistNative.decodeBotRecord(pipe.getBot(0)).adena, 8500);
+            assert.equal(PersistNative.decodeBotRecord(pipe.getBot(1)).adena, 11500);
+
+            // Force async full snapshot write failure and confirm sticky fault + empty commitBatch throws.
+            assert.equal(pipe.transferAdena(0, 1, 10), true);
+            pipe.commitBatch(200, true);
+            fs.mkdirSync(path.join(pipeDir, 'world_v2.snap.tmp'));
+            pipe.triggerFullSnapshot(false);
+            assert.equal(pipe.flush(), false, 'flush must report false after async full snapshot failure');
+            assert.equal(pipe.isFaulted(), true, 'isFaulted must be true after async full snapshot failure');
+            assert.throws(() => pipe.commitBatch(201, true), /wal persistence faulted/);
+        } finally {
+            pipe.close();
+        }
+    } finally {
+        fs.rmSync(pipeDir, { recursive: true, force: true });
+    }
 }
 
 async function main() {
