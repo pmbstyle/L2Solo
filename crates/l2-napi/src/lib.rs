@@ -60,6 +60,7 @@ pub mod c4_protocol_ext;
 pub mod game_requests;
 pub mod net_tokio;
 pub mod quest;
+pub mod items;
 pub mod trade;
 
 fn map_solve_err(err: SolveError) -> Error {
