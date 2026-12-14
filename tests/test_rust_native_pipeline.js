@@ -36,7 +36,8 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'C4ProtocolNative.js'),
         path.join(ROOT, 'src', 'NetTokioNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js'),
-        path.join(ROOT, 'src', 'GameServer', 'WorldDataNative.js')
+        path.join(ROOT, 'src', 'GameServer', 'WorldDataNative.js'),
+        path.join(ROOT, 'src', 'QuestNative.js')
     ];
     const loadedModules = await new Promise((resolve, reject) => {
         const worker = new Worker(
@@ -71,7 +72,8 @@ async function runWorkerPurityCheck() {
         'C4ProtocolNative.js',
         'NetTokioNative.js',
         'HotWorldNative.js',
-        'WorldDataNative.js'
+        'WorldDataNative.js',
+        'QuestNative.js'
     ]) {
         assert.ok(
             loadedModules.some((entry) => entry.endsWith(path.sep + basename) || entry.endsWith('/' + basename)),
@@ -2499,6 +2501,136 @@ async function runColdWorldCoreTest() {
     assert.equal(res.ok, true);
 }
 
+function testQuestNative() {
+    const QuestNative = require('../src/QuestNative');
+
+    // Positive + negative controls for BeginnerReward (including fractional boundaries).
+    assert.equal(QuestNative.beginnerIsEligible('strict', 1), true);
+    assert.equal(QuestNative.beginnerIsEligible('strict', -1), false);
+    assert.equal(QuestNative.beginnerIsEligible('strict', 1.5), false, 'fractional flag must not truncate to ELIGIBLE');
+    assert.equal(QuestNative.beginnerIsEligible('grant', -1), true);
+    assert.equal(QuestNative.beginnerIsEligible('grant', 1.5), true, 'fractional flag falls through to UNKNOWN under grant');
+    assert.equal(QuestNative.beginnerIsEligible('always', 0), true);
+    assert.equal(QuestNative.beginnerIsMage(10, 0, true), true);
+    assert.equal(QuestNative.beginnerIsMage(10.5, 0, true), false, 'fractional classId must not truncate to mage class');
+    assert.equal(QuestNative.beginnerIsMage(4294967296 + 10, 0, true), false, 'out-of-i32 classId must not wrap modulo 2^32 to mage class');
+    assert.equal(QuestNative.toFiniteIntOr(1e12, 0), 2147483647, 'toFiniteIntOr must clamp to i32 max');
+    assert.equal(QuestNative.toFiniteIntOr(-1e12, 0), -2147483648, 'toFiniteIntOr must clamp to i32 min');
+    assert.equal(QuestNative.beginnerIsMage(49, 3, true), false, 'Orc mystic must use soulshots when orcUsesSoulshots=true');
+    assert.equal(QuestNative.beginnerIsMage(49, 3, false), true);
+    assert.equal(QuestNative.beginnerFlagForNewChar('strict', 0), 1);
+    assert.equal(QuestNative.beginnerFlagForNewChar('strict', 0.5), 0, 'fractional existing-char count must not truncate to 0');
+    assert.equal(QuestNative.beginnerFlagForNewChar('strict', 2), 0);
+    assert.equal(QuestNative.normalizeQuestAdenaRate(0), 0, 'explicit 0 questAdenaRate must not coerce to 1');
+    assert.equal(QuestNative.normalizeQuestAdenaRate(2.5), 2.5);
+    assert.equal(QuestNative.normalizeQuestAdenaRate(Number.NaN), 1);
+    assert.equal(QuestNative.clampU32(5_000_000_000), 0xFFFFFFFF);
+    assert.equal(QuestNative.clampU32(-4), 0);
+    assert.deepEqual(
+        QuestNative.beginnerPlan('strict', 1, 0, 10, 0, 1, 6000, 3000, true),
+        { itemId: 5790, amount: 3000, received: 1, voice: 'tutorial_voice_027' },
+    );
+    assert.equal(QuestNative.beginnerPlan('strict', 1, 0, 10, 1, 1, 6000, 3000, true), null);
+
+    // Registry metadata + declarative definitions.
+    assert.deepEqual(QuestNative.equipmentTools([104, 999, 403]), [748, 1181, 1182]);
+    assert.ok(QuestNative.disabledReason(11));
+    assert.equal(QuestNative.disabledReason(34), null);
+    assert.equal(QuestNative.exportLowLevelDefs().length, 36);
+    assert.equal(QuestNative.exportBeginnerDefs().length, 5);
+
+    // Builtin & custom JSON declarative quest positive + negative controls.
+    const q325 = QuestNative.createBuiltinDeclarative(325);
+    assert.equal(q325.id, 325);
+    assert.equal(q325.eventNpc('sell_parts'), 7434);
+    assert.equal(q325.eventNpc('quit'), 7434);
+    assert.throws(() => QuestNative.createBuiltinDeclarative(999999), /unknown builtin declarative quest/);
+    assert.throws(() => QuestNative.validateDeclarativeJson('{"id":1}'), /Invalid quest definition/);
+    assert.throws(
+        () => QuestNative.createJsonDeclarative('{"id":1,"name":"Bad","startNpc":1,"stages":[{"type":"NOPE"}]}'),
+        /Unsupported quest stage NOPE/,
+    );
+
+    // JS RNG error & NaN propagation from Rust quest engine.
+    const rngCtx = {
+        status: 'started',
+        variables: [{ key: 'cond', value: '2' }],
+        level: 20,
+        race: 0,
+        classId: 0,
+        newbieFlag: 0,
+        newbieShotsReceived: 0,
+        newbiePolicy: 'strict',
+        questAdenaRate: 1,
+        itemCounts: [],
+        unequippedItemCounts: [],
+    };
+    assert.throws(
+        () => q325.onKill(rngCtx, 26, () => { throw new Error('QUEST_RNG_BOOM'); }),
+        /QUEST_RNG_BOOM/,
+        'thrown error inside JS rng callback must propagate across N-API',
+    );
+    assert.throws(
+        () => q325.onKill(rngCtx, 26, () => Number.NaN),
+        /non-finite/,
+        'NaN from JS rng callback must reject instead of silently turning into 0',
+    );
+
+    // ForestWatch, RecipeFieldContract, and ThirdProfessionTrial FFI checks.
+    const f1002 = QuestNative.forestMeta(1002);
+    assert.equal(f1002.id, 1002);
+    assert.equal(f1002.nextId, 1003);
+    assert.throws(() => QuestNative.forestMeta(9999), /unknown forest watch quest/);
+    assert.ok(QuestNative.recipeCapacityMessage('quest_reward_slots'));
+    assert.equal(QuestNative.recipeCapacityMessage('unknown_code'), null);
+    assert.equal(QuestNative.thirdProfAssignments().length, 5);
+    assert.equal(QuestNative.thirdProfForClass(2).classId, 88);
+    assert.equal(QuestNative.thirdProfForClass(2.5), null, 'fractional classId must not match a route');
+    assert.equal(QuestNative.thirdProfForClass(999), null);
+    assert.equal(QuestNative.thirdProfReadyToFinish(2, 88, 2, 6), true);
+    assert.equal(QuestNative.thirdProfReadyToFinish(2, 88, 1, 6), false);
+    assert.equal(QuestNative.thirdProfReadyToFinishForTarget(88, 88, 2, 6), true);
+    assert.equal(QuestNative.thirdProfReadyToFinishForTarget(88, 88, 1, 6), false);
+
+    // ThirdProfessionTrial wrapper parity (cloned routes, synthetic routes, fractional rejection).
+    const Trial = require('../src/GameServer/Quest/ThirdProfessionTrial');
+    const duelistRoute = Trial.forClass(2);
+    assert.equal(duelistRoute.classId, 88);
+    assert.equal(Trial.forClass(2.5), undefined);
+    assert.equal(Trial.readyToFinish(duelistRoute, { targetClassId: '88', cond: '2', kills: '6' }), true);
+    assert.equal(Trial.readyToFinish({ ...duelistRoute }, { targetClassId: '88', cond: '2', kills: '6' }), true, 'shallow-cloned route must work without WeakMap');
+    assert.equal(Trial.readyToFinish(duelistRoute, { targetClassId: '88', cond: '2.5', kills: '6' }), false, 'fractional cond must be rejected');
+    assert.equal(Trial.readyToFinish({ classId: 999, assignment: { stages: [{ count: 3 }] } }, { targetClassId: 999, cond: 1, kills: 3 }), true);
+    assert.equal(Trial.readyToFinish({ classId: 999, assignment: { stages: [{ count: 3 }] } }, { targetClassId: 999, cond: 1, kills: 2 }), false);
+
+    // DeclarativeQuest explicit zero questAdenaRate vs positive control rate=1.
+    const adenaDef = QuestNative.createJsonDeclarative(JSON.stringify({
+        id: 9100,
+        name: 'Zero Rate Check',
+        minLevel: 1,
+        startNpc: 100,
+        beginnerReward: null,
+        stages: [{ type: 'COMPLETE', npc: 100, takes: [[500, 1]] }],
+        reward: { adena: 1000 },
+    }));
+    const adenaCtxBase = {
+        status: 'started',
+        variables: [{ key: 'cond', value: '1' }],
+        level: 10,
+        race: 0,
+        classId: 0,
+        newbieFlag: 0,
+        newbieShotsReceived: 0,
+        newbiePolicy: 'strict',
+        itemCounts: [{ id: 500, amount: 1 }],
+        unequippedItemCounts: [{ id: 500, amount: 1 }],
+    };
+    const paidOut = adenaDef.onTalk({ ...adenaCtxBase, questAdenaRate: 1 }, 100, [], [], () => 0);
+    assert.deepEqual(paidOut.step.gives, [{ id: 57, amount: 1000 }], 'positive control: rate=1 pays adena');
+    const zeroOut = adenaDef.onTalk({ ...adenaCtxBase, questAdenaRate: 0 }, 100, [], [], () => 0);
+    assert.deepEqual(zeroOut.step.gives, [], 'rate=0 must pay 0 adena without coercing to 1');
+}
+
 async function main() {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-native-pipeline-'));
     try {
@@ -2507,6 +2639,7 @@ async function main() {
         testBuildHelpers(tmpRoot);
         testEnsureNativeMatrix(tmpRoot);
         testLiveAdapters();
+        testQuestNative();
         await runColdWorldCoreTest();
         await runCrossThreadWorldDataShareTest();
         console.log('test_rust_native_pipeline: PASS');

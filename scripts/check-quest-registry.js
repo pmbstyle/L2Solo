@@ -15,6 +15,22 @@ function auditQuestRegistry({ root = path.resolve(__dirname, "..") } = {}) {
   const paths = new Set();
   const ids = new Set();
 
+  function auditActiveQuestObject(label, expectedId, quest) {
+    if (!quest || quest.id !== expectedId) {
+      errors.push(`exported id mismatch: ${label} exports ${quest?.id}`);
+      return;
+    }
+    if (!String(quest.name || "").trim()) errors.push(`active quest missing name: ${label}`);
+    if (!Array.isArray(quest.npcs) || quest.npcs.length === 0) errors.push(`active quest missing NPCs: ${label}`);
+    if (!Array.isArray(quest.startNpcs) || quest.startNpcs.length === 0) errors.push(`active quest missing start NPCs: ${label}`);
+    if (typeof quest.onTalk !== "function" || typeof quest.onEvent !== "function") {
+      errors.push(`active quest missing talk/event handler: ${label}`);
+    }
+    if (quest.killNpcs?.length && typeof quest.onKill !== "function") {
+      errors.push(`active kill quest missing kill handler: ${label}`);
+    }
+  }
+
   for (const entry of registry.entries) {
     if (!entry || !["active", "disabled", "helper"].includes(entry.status)) {
       errors.push(`invalid registry status for ${entry?.modulePath || "<missing path>"}`);
@@ -28,6 +44,22 @@ function auditQuestRegistry({ root = path.resolve(__dirname, "..") } = {}) {
         catch (error) { errors.push(`Q${entry.id}: ${error.message}`); }
       }
       ids.add(entry.id);
+      continue;
+    }
+    if (entry.nativeKind) {
+      if (!Number.isInteger(entry.id) || entry.id <= 0 || ids.has(entry.id)) {
+        errors.push(`duplicate or invalid native quest id ${entry.id} (${entry.nativeKind})`);
+        continue;
+      }
+      ids.add(entry.id);
+      if (entry.status === "active") {
+        try {
+          const quest = registry.createQuestForEntry(entry);
+          auditActiveQuestObject(`native:${entry.nativeKind}:Q${entry.id}`, entry.id, quest);
+        } catch (error) {
+          errors.push(`Q${entry.id} (${entry.nativeKind}): ${error.message}`);
+        }
+      }
       continue;
     }
     if (!entry.modulePath || paths.has(entry.modulePath)) {
@@ -50,15 +82,7 @@ function auditQuestRegistry({ root = path.resolve(__dirname, "..") } = {}) {
     const quest = require(path.join(root, "src/GameServer/Quest", entry.modulePath.slice(2)));
     if (quest.id !== entry.id) errors.push(`exported id mismatch: ${entry.modulePath} exports ${quest.id}`);
     if (entry.status !== "active") continue;
-    if (!String(quest.name || "").trim()) errors.push(`active quest missing name: ${entry.modulePath}`);
-    if (!Array.isArray(quest.npcs) || quest.npcs.length === 0) errors.push(`active quest missing NPCs: ${entry.modulePath}`);
-    if (!Array.isArray(quest.startNpcs) || quest.startNpcs.length === 0) errors.push(`active quest missing start NPCs: ${entry.modulePath}`);
-    if (typeof quest.onTalk !== "function" || typeof quest.onEvent !== "function") {
-      errors.push(`active quest missing talk/event handler: ${entry.modulePath}`);
-    }
-    if (quest.killNpcs?.length && typeof quest.onKill !== "function") {
-      errors.push(`active kill quest missing kill handler: ${entry.modulePath}`);
-    }
+    auditActiveQuestObject(entry.modulePath, entry.id, quest);
   }
 
   for (const modulePath of diskPaths) {

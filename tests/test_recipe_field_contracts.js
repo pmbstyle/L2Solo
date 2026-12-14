@@ -237,6 +237,7 @@ async function run() {
         await withRandom([0.999], () => click(gateway.id, 'reward_0'));
         const pending = state(gateway).getInt('rewardId');
         assert.equal(pending, 5366);
+        assert.deepEqual(state(gateway).get('kills'), [150], 'selecting reward must preserve kills array');
         assert.equal(await action(gateway.id, 'reward_0'), false);
 
         // Change the persisted inventory before its live snapshot sees it.
@@ -256,6 +257,11 @@ async function run() {
         await visit(gateway);
         assert.deepEqual(await Promise.all([action(gateway.id, 'claim'), action(gateway.id, 'claim')]), [true, false]);
         assert.equal(await world.amount(id, pending), 1);
+        // Stale rewardId on a non-started ('created') contract must never be claimable.
+        state(gateway).variables = { ...state(gateway).variables, rewardId: String(pending) };
+        assert.equal(await action(gateway.id, 'claim'), false, 'claim must reject non-started contract even with stale rewardId');
+        assert.equal(await world.amount(id, pending), 1, 'rejected non-started claim must not grant extra recipe');
+        delete state(gateway).variables.rewardId;
         await click(gateway.id, 'start');
         assert.equal(state(gateway).get('kills'), null);
 

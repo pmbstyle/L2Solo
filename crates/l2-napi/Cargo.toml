@@ -29,6 +29,7 @@ l2-net-tokio = { path = "../l2-net-tokio" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-world-data = { path = "../l2-world-data" }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
+l2-quest-core = { path = "../l2-quest-core" }
 
 [build-dependencies]
 napi-build = "2"

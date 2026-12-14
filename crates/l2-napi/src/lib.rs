@@ -57,6 +57,7 @@ pub mod c4_protocol;
 pub mod c4_protocol_ext;
 pub mod game_requests;
 pub mod net_tokio;
+pub mod quest;
 
 fn map_solve_err(err: SolveError) -> Error {
     match err {
@@ -5998,5 +5999,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    29
+    30
 }

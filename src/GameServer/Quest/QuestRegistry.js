@@ -1,21 +1,4 @@
-const disabledReasons = new Map([
-  [11, "Required NPC templates are absent: 8296, 8256, 8371"],
-  [12, "Required NPC templates are absent: 8296, 8258, 8378"],
-  [13, "Required NPC templates are absent: 8274, 8539"],
-  [14, "Required NPC templates are absent: 8263, 8538"],
-  [15, "Required NPC templates are absent: 8302, 8517, 8518"],
-  [16, "Required NPC templates are absent: 8517, 8512-8516"],
-  [17, "Required NPC templates are absent: 8517, 8508-8511"],
-  [18, "Required NPC templates are absent: 8314, 8315, 8555"],
-  [19, "Required NPC templates are absent: 8302, 8537"],
-  [31, "Required NPC templates are absent: 8555, 8661-8665"],
-  [32, "Required NPC template 8706 is absent and kill target 135 has no world spawn"],
-  [33, "Required NPC template 8520 is absent"],
-  [35, "Required kill target 135 has no world spawn"],
-  [37, "Required NPC templates are absent: 8520, 8521, 8627"],
-  [38, "Required NPC templates are absent: 1100, 1101"],
-  [39, "Required NPC template 925 is absent"],
-]);
+const QuestNative = require("../../QuestNative");
 
 const entries = [
   ...[
@@ -107,14 +90,9 @@ const entries = [
     [421, "Q421_LittleWingsBigAdventure"],
     [501, "Q501_ProofOfClanAlliance"],
     [503, "Q503_PursuitOfClanAmbition"],
-    [257, "Q257_TheGuardIsBusy"],
-    [260, "Q260_OrcHunting"],
-    [265, "Q265_BondsOfSlavery"],
     [267, "Q267_WrathOfVerdure"],
-    [273, "Q273_InvadersOfTheHolyLand"],
     [275, "Q275_DarkWingedSpies"],
     [276, "Q276_TotemOfTheHestui"],
-    [293, "Q293_TheHiddenVeins"],
     [340, "Q340_SubjugationOfLizardmen"],
     [363, "Q363_SorrowfulSoundOfFlute"],
     [364, "Q364_JovialAccordion"],
@@ -128,12 +106,6 @@ const entries = [
     [634, "Q634_InSearchOfFragmentsOfDimension"],
     [635, "Q635_IntoTheDimensionalRift"],
     [1001, "Q1001_ThirdProfessionTrial"],
-    [1002, "Q1002_ALampGoneDark"],
-    [1003, "Q1003_TheMissingDispatch"],
-    [1004, "Q1004_IronForTheLanterns"],
-    [1005, "Q1005_TwoSidesOfTheRoad"],
-    [1006, "Q1006_TheFirstConvoy"],
-    ...require("../Items/RecipeFieldContracts").contracts.map(({ id, moduleName }) => [id, moduleName]),
     [211, "Q211_TrialOfChallenger"],
     [212, "Q212_TrialOfDuty"],
     [213, "Q213_TrialOfSeeker"],
@@ -157,13 +129,35 @@ const entries = [
     [221, "Q221_TestimonyOfProsperity"],
     [225, "Q225_TestOfSearcher"],
     [231, "Q231_TestOfMaestro"],
-  ].map(([id, name]) => ({
-    id,
-    modulePath: `./quests/${name}`,
-    status: disabledReasons.has(id) ? "disabled" : "active",
-    ...(disabledReasons.has(id) ? { reason: disabledReasons.get(id) } : {}),
+  ].map(([id, name]) => {
+    const reason = QuestNative.disabledReason(id);
+    return {
+      id,
+      modulePath: `./quests/${name}`,
+      status: reason ? "disabled" : "active",
+      ...(reason ? { reason } : {}),
+    };
+  }),
+  ...QuestNative.exportBeginnerDefs().map((d) => ({
+    id: d.id,
+    nativeKind: "beginner",
+    status: "active",
   })),
-  ...require("./LowLevelDefinitions").map(d => ({ id: d.id, definitionId: d.id, status: "active" })),
+  ...[1002, 1003, 1004, 1005, 1006].map((id) => ({
+    id,
+    nativeKind: "forestWatch",
+    status: "active",
+  })),
+  ...require("../Items/RecipeFieldContracts").contracts.map(({ id }) => ({
+    id,
+    nativeKind: "recipeContract",
+    status: "active",
+  })),
+  ...QuestNative.exportLowLevelDefs().map((d) => ({
+    id: d.id,
+    definitionId: d.id,
+    status: "active",
+  })),
   { modulePath: "./quests/FormalWear", status: "helper" },
   { modulePath: "./quests/PetTicketQuest", status: "helper" },
   { modulePath: "./quests/TravelerRoute", status: "helper" },
@@ -172,21 +166,30 @@ const entries = [
 // Temporary equipment supplied and later taken by these native quests. Keep
 // this passive metadata apart from handlers: the bot worker never loads quest
 // execution or the world database just to decide whether an item is tradable.
-const equipmentToolsByQuest = new Map([
-  [104, [748]], [401, [1142]], [403, [1181, 1182]], [407, [1213]],
-  [212, [3027]], [224, [3028]], [229, [3029]], [218, [3026]],
-]);
 function equipmentTools() {
-  return entries.filter(entry => entry.status === "active")
-    .flatMap(entry => equipmentToolsByQuest.get(entry.id) || []);
+  const activeIds = entries
+    .filter((entry) => entry.status === "active" && Number.isInteger(entry.id))
+    .map((entry) => entry.id);
+  return QuestNative.equipmentTools(activeIds);
+}
+
+function createQuestForEntry(entry) {
+  if (entry.definitionId || entry.nativeKind === "beginner") {
+    return require("./DeclarativeQuest").createBuiltin(entry.id);
+  }
+  if (entry.nativeKind === "forestWatch") {
+    return require("./ForestWatchQuests").create(entry.id);
+  }
+  if (entry.nativeKind === "recipeContract") {
+    return require("./RecipeFieldContract").create(entry.id);
+  }
+  return require(entry.modulePath);
 }
 
 function activeQuests() {
   return entries
     .filter((entry) => entry.status === "active")
-    .map((entry) => entry.definitionId
-      ? require("./DeclarativeQuest").create(require("./LowLevelDefinitions").find(d => d.id === entry.definitionId))
-      : require(entry.modulePath));
+    .map(createQuestForEntry);
 }
 
-module.exports = { entries, activeQuests, equipmentTools };
+module.exports = { entries, activeQuests, createQuestForEntry, equipmentTools };
