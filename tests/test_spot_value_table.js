@@ -882,5 +882,237 @@ useRate('x1');
     } finally {
         Table.setTestOverrides(null);
     }
+
+    // Boot-thrash, upper-bound soundness & tie-breaking regression (TON14/L2Solo#244):
+    // 1. FirstPrice.firstPrice(3948) across the full spot catalog (with real tuple pulls)
+    //    does not thrash botBundles (ColdCombatProfile.profileFor stays <= 2500).
+    // 2. referenceLevel fast path matches brute-force gap scan (including near MAX_LEVEL),
+    //    hits refLevelCache on repeat calls (0 extra NativeEval calls), and invalidates
+    //    cleanly on NativeEval.clearCaches().
+    // 3. Strict expUpperBoundFromBundle (no caller tolerance) holds for both raw and held
+    //    exp including multi-pull entries whose rounded pull parts sum > 1.0.
+    // 4. SpotValueTable.best(exp) and best(income) preserve exact winner & tie-breaking
+    //    under descending-density buckets, sum(pull_parts) > 1.0, and ULP-close production caps.
+    {
+        const NativeEval = require('../src/GameServer/Bot/AI/SpotValueNativeEvaluator');
+        const ProgressionRates = invoke('GameServer/ProgressionRates');
+        const ColdCombatProfile = invoke('GameServer/Bot/Population/ColdCombatProfile');
+        const FirstPrice = invoke('GameServer/Bot/Economy/FirstPrice');
+        const LevelingRoutes = invoke('GameServer/Bot/AI/LevelingRoutes');
+        const cat = NativeEval.loadCatalog();
+        let tupleMultiPullCount = 0;
+        let pullSumOverOneCount = 0;
+        const liveSpots = cat.spots.map((s) => ({
+            id: s.id,
+            avgLevel: s.avgLevel,
+            density: s.density,
+            spawnArea: s.spawnArea,
+            raidBoss: false,
+            npcEntries: s.npcEntries.map((e) => {
+                const pulls = e.pulls ? e.pulls.map((p) => [p[0], p[1]]) : undefined;
+                if (pulls) {
+                    let partSum = 0;
+                    for (const p of pulls) {
+                        if (p[0] > 1) tupleMultiPullCount++;
+                        if (Number.isFinite(p[1]) && p[1] > 0) partSum += p[1];
+                    }
+                    if (partSum > 1.0) pullSumOverOneCount++;
+                }
+                return {
+                    selfId: e.selfId,
+                    count: e.count,
+                    production: e.count * 30,
+                    pulls
+                };
+            }),
+            rewards: s.rewards
+        }));
+        assert(tupleMultiPullCount > 100 && pullSumOverOneCount > 10,
+            `fixture must exercise real tuple multi-pulls (${tupleMultiPullCount}) and sum(part) > 1 (${pullSumOverOneCount})`);
+        Table.useSpots(() => liveSpots);
+        const origProfileFor = ColdCombatProfile.profileFor;
+        const origRefLevel = NativeEval.referenceLevel;
+        let profileBuilds = 0;
+        let refEvalCalls = 0;
+        ColdCombatProfile.profileFor = function (...args) {
+            profileBuilds++;
+            return origProfileFor.apply(this, args);
+        };
+        NativeEval.referenceLevel = function (...args) {
+            refEvalCalls++;
+            return origRefLevel.apply(this, args);
+        };
+        try {
+            NativeEval.clearCaches();
+            const priced = FirstPrice.firstPrice(3948, { spots: liveSpots, timestamp: 1_750_000_000_000 });
+            assert(priced && priced.price > 0, 'Blessed Spiritshot: D-Grade produces a positive first price');
+            assert(profileBuilds > 0 && profileBuilds <= 2500,
+                `FirstPrice(3948) must not thrash bot bundles (expected <= 2500 profileFor builds, got ${profileBuilds})`);
+
+            // Brute-force parity check for referenceLevel fast path (including high-level spots
+            // near MAX_LEVEL where avgLevel + REF_GAP > MAX_LEVEL), plus non-vacuous cache hit
+            // and NativeEval.clearCaches() invalidation checks.
+            const maxGap = ProgressionRates.DEEP_BLUE_LEVEL_GAP;
+            const paritySpots = [
+                ...liveSpots.slice(0, 12),
+                ...liveSpots.filter((s) => s.avgLevel >= NativeEval.MAX_LEVEL - NativeEval.REF_GAP).slice(0, 8)
+            ];
+            assert(paritySpots.some((s) => s.avgLevel >= NativeEval.MAX_LEVEL - NativeEval.REF_GAP),
+                'referenceLevel parity sample must include spots near MAX_LEVEL');
+            for (const sp of paritySpots) {
+                const spotRec = cat.byId.get(sp.id);
+                const fastRl = Table.referenceLevel(sp.id, '2', true);
+                let minGap = null;
+                for (let gap = -4; gap <= maxGap; gap += 2) {
+                    const lvl = spotRec.avgLevel + gap;
+                    if (lvl < 1) continue;
+                    if (lvl > NativeEval.MAX_LEVEL) break;
+                    if (NativeEval.combatForSpot(spotRec, sp, '2', lvl, true, 1)) {
+                        minGap = gap;
+                        break;
+                    }
+                }
+                const bruteRl = minGap === null
+                    ? null
+                    : Math.min(NativeEval.MAX_LEVEL, spotRec.avgLevel + Math.max(NativeEval.REF_GAP, minGap));
+                assert.strictEqual(fastRl, bruteRl,
+                    `referenceLevel fast path must match brute-force scan on ${sp.id} (avgLevel=${spotRec.avgLevel})`);
+            }
+            const probeSpot = paritySpots[0];
+            refEvalCalls = 0;
+            const cachedHit = Table.referenceLevel(probeSpot.id, '2', true);
+            assert.strictEqual(refEvalCalls, 0,
+                'repeated referenceLevel lookup must hit SpotValueTable refLevelCache with 0 NativeEval calls');
+            NativeEval.clearCaches();
+            const afterClear = Table.referenceLevel(probeSpot.id, '2', true);
+            assert.strictEqual(refEvalCalls, 1,
+                'NativeEval.clearCaches() must invalidate SpotValueTable refLevelCache');
+            assert.strictEqual(afterClear, cachedHit, 'recomputed referenceLevel after cache clear matches');
+
+            // Strict non-vacuous upper-bound check across diverse roles, levels and real-pull live spots.
+            const rates = ProgressionRates.profile();
+            let rawChecked = 0, heldChecked = 0, maxRawR = 0, maxHeldR = 0;
+            const out3 = new Float64Array(3);
+            for (const role of ['2', '8', '12', '14', '16', '24', '52', '55']) {
+                for (const lvl of [20, 40, 55, 70]) {
+                    const scan = NativeEval.prepareBestScan(role, lvl, true, 1);
+                    assert(scan, `prepareBestScan succeeds for role ${role} level ${lvl}`);
+                    for (let i = 0; i < cat.spots.length; i += 5) {
+                        const spotRec = cat.spots[i];
+                        const gap = lvl - spotRec.avgLevel;
+                        if (gap > maxGap || gap < -4) continue;
+                        const liveSpot = liveSpots[i];
+                        const room = LevelingRoutes.roomForSpot(liveSpot);
+                        const rawUb = NativeEval.expUpperBoundFromBundle(spotRec, liveSpot, scan.bundle, lvl, rates.exp, 0);
+                        const heldUb = NativeEval.expUpperBoundFromBundle(spotRec, liveSpot, scan.bundle, lvl, rates.exp, room);
+                        if (!NativeEval.evalSpotExpFast(scan, spotRec, liveSpot, out3)) continue;
+                        const kills = out3[0];
+                        const rawExp = kills * out3[1] * rates.exp;
+                        const heldExp = rawExp * Table.huntShare(out3[2], room, kills);
+                        if (rawExp > 0) {
+                            rawChecked++;
+                            assert(Number.isFinite(rawUb) && rawUb > 0 && rawExp <= rawUb,
+                                `strict raw expUpperBound violation on ${spotRec.id} role=${role} lvl=${lvl}: ${rawExp} > ${rawUb}`);
+                            maxRawR = Math.max(maxRawR, rawExp / rawUb);
+                        }
+                        if (heldExp > 0) {
+                            heldChecked++;
+                            assert(Number.isFinite(heldUb) && heldUb > 0 && heldExp <= heldUb,
+                                `strict held expUpperBound violation on ${spotRec.id} role=${role} lvl=${lvl}: ${heldExp} > ${heldUb}`);
+                            maxHeldR = Math.max(maxHeldR, heldExp / heldUb);
+                        }
+                    }
+                }
+            }
+            assert(rawChecked > 200 && maxRawR > 0.1, `non-vacuous raw expUpperBound check (${rawChecked}, maxR=${maxRawR})`);
+            assert(heldChecked > 200 && maxHeldR > 0.1, `non-vacuous held expUpperBound check (${heldChecked}, maxR=${maxHeldR})`);
+
+            // Exact tie-breaking and sum(pull_parts) > 1.0 winner preservation in SpotValueTable.best().
+            // Pick two same-avgLevel spots where lower catalog index has lower density (bucket sort puts
+            // higher density first, so both pruning and tie-breaking are directly stressed).
+            const pairByLvl = new Map();
+            let lowIdxSpot = null, highIdxSpot = null;
+            for (const s of cat.spots) {
+                if (s.soloExcluded || s.avgLevel < 18 || s.avgLevel > 35 || !s.npcEntries.length) continue;
+                const prev = pairByLvl.get(s.avgLevel);
+                if (!prev) {
+                    pairByLvl.set(s.avgLevel, s);
+                } else if (prev.density < s.density) {
+                    lowIdxSpot = prev;
+                    highIdxSpot = s;
+                    break;
+                }
+            }
+            assert(lowIdxSpot && highIdxSpot && lowIdxSpot.index < highIdxSpot.index && lowIdxSpot.density < highIdxSpot.density,
+                'catalog must provide a same-level (lowIdx/lowDensity, highIdx/highDensity) spot pair');
+            const sharedMobId = lowIdxSpot.npcEntries[0].selfId;
+            const probeLvl = lowIdxSpot.avgLevel + 8;
+
+            // Case A: lower-index/lower-density spot has sum(pull_parts) = 1.003 giving strictly higher held EXP.
+            const overOneSpots = [
+                {
+                    id: lowIdxSpot.id,
+                    avgLevel: lowIdxSpot.avgLevel,
+                    density: lowIdxSpot.density,
+                    spawnArea: lowIdxSpot.spawnArea,
+                    capacity: 9,
+                    raidBoss: false,
+                    npcEntries: [{ selfId: sharedMobId, count: 6, production: 90, pulls: [[1, 0.502], [2, 0.501]] }],
+                    rewards: lowIdxSpot.rewards
+                },
+                {
+                    id: highIdxSpot.id,
+                    avgLevel: highIdxSpot.avgLevel,
+                    density: highIdxSpot.density,
+                    spawnArea: highIdxSpot.spawnArea,
+                    capacity: 9,
+                    raidBoss: false,
+                    npcEntries: [{ selfId: sharedMobId, count: 6, production: 90.05, pulls: [[1, 1]] }],
+                    rewards: lowIdxSpot.rewards
+                }
+            ];
+            const overOneAll = cat.spots.map((s) => {
+                if (s.id === lowIdxSpot.id) return overOneSpots[0];
+                if (s.id === highIdxSpot.id) return overOneSpots[1];
+                return { id: s.id, avgLevel: s.avgLevel, density: s.density, spawnArea: s.spawnArea, raidBoss: true, npcEntries: [], rewards: [] };
+            });
+            Table.useSpots(() => overOneAll);
+            const cLowOverOne = NativeEval.combatForSpot(lowIdxSpot, overOneSpots[0], '2', probeLvl, 1, 99);
+            assert(cLowOverOne && cLowOverOne.production > 90.05,
+                `positive control: sum(pull_parts)=1.003 must produce > 90.05 (got ${cLowOverOne?.production})`);
+            const bestOverOne = Table.best('2', probeLvl, 1, 'exp');
+            assert(bestOverOne && bestOverOne.spotId === lowIdxSpot.id,
+                `sum(pull_parts) > 1.0 winner (${lowIdxSpot.id}) must not be falsely pruned (got ${bestOverOne?.spotId})`);
+
+            // Case B: exact equal held EXP and held income tie must pick lower catalog index (lowIdxSpot),
+            // even though highIdxSpot has higher density and is scanned earlier in the sorted bucket.
+            const tieAll = cat.spots.map((s) => {
+                if (s.id === lowIdxSpot.id || s.id === highIdxSpot.id) {
+                    return {
+                        id: s.id,
+                        avgLevel: s.avgLevel,
+                        density: s.density,
+                        spawnArea: s.spawnArea,
+                        capacity: 9,
+                        raidBoss: false,
+                        npcEntries: [{ selfId: sharedMobId, count: 6, production: 90, pulls: [[1, 1]] }],
+                        rewards: lowIdxSpot.rewards
+                    };
+                }
+                return { id: s.id, avgLevel: s.avgLevel, density: s.density, spawnArea: s.spawnArea, raidBoss: true, npcEntries: [], rewards: [] };
+            });
+            Table.useSpots(() => tieAll);
+            const bestTieExp = Table.best('2', probeLvl, 1, 'exp');
+            assert(bestTieExp && bestTieExp.spotId === lowIdxSpot.id,
+                `best(exp) tie must pick lowest catalog index ${lowIdxSpot.id}, got ${bestTieExp?.spotId}`);
+            const bestTieInc = Table.best('2', probeLvl, 1, 'income');
+            assert(bestTieInc && bestTieInc.spotId === lowIdxSpot.id,
+                `best(income) tie must pick lowest catalog index ${lowIdxSpot.id}, got ${bestTieInc?.spotId}`);
+        } finally {
+            ColdCombatProfile.profileFor = origProfileFor;
+            NativeEval.referenceLevel = origRefLevel;
+            Table.useSpots([]);
+        }
+    }
 })().then(() => console.log('Spot value table lookups, curves, caps, rates and live native evaluation passed'),
     (error) => { console.error(error); process.exit(1); });

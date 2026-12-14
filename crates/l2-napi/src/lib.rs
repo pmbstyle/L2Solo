@@ -3612,7 +3612,7 @@ fn decode_drop_streams(streams_f64: &[f64]) -> Result<Vec<l2_spot_eval_core::Dro
     Ok(out)
 }
 
-const MAX_SPOT_EVAL_KITS: usize = 256;
+const MAX_SPOT_EVAL_KITS: usize = 4096;
 
 #[napi]
 pub struct NativeSpotEvalEngine {
