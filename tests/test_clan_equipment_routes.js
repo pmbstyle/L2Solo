@@ -96,6 +96,48 @@ try {
     const costlyRaid = { ...raid, raidEstimate: { ...raid.raidEstimate, fightSeconds: 3600, successChance: 0.1 } };
     const economical = Gear.planFor(supplied, { ...routeOptions, spots: [...normalSpots, costlyRaid] });
     assert.equal(economical.strategy, 'craft', 'an expensive raid must lose the same cost comparison');
+
+    // Wave 12A: native bestDirectSourceForItem handles empty sourceCache, honors pre-populated
+    // sourceCache entries, runs natively for spoilProviders + allowRaidSources on non-raid-spoil
+    // items, delegates synthetic raid-spoil entries to JS, and leaves frozen caller options untouched.
+    const PlannerNative = require('../src/GameServer/Bot/AI/GearAcquisitionPlannerNative');
+    const providers43 = PartyPolicy.spoilProvidersFor([{ classId: 55, level: 43, stats: { classId: 55 } }]);
+    const spoilAllowed43 = Object.assign(
+        src => PartyPolicy.spoilSourceAllowed(providers43, src),
+        { __spoilProviders: providers43 }
+    );
+    const mixedSpots = [butcherSpot, raid];
+    const nativeWithEmptyCache = PlannerNative.bestDirectSourceForItem(Gear, 440, mixedSpots, mage, {
+        clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+        spoilProviders: providers43, sourceAllowed: spoilAllowed43, sourceCache: new Map()
+    });
+    assert.equal(nativeWithEmptyCache?.kind, 'spoil',
+        'native path runs with empty sourceCache + spoilProviders + allowRaidSources when item has no raid spoil');
+    const prePopulatedCache = new Map([['440:45:1:1', []]]);
+    assert.strictEqual(
+        PlannerNative.bestDirectSourceForItem(Gear, 440, mixedSpots, mage, {
+            clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+            spoilProviders: providers43, sourceAllowed: spoilAllowed43, sourceCache: prePopulatedCache
+        }),
+        undefined,
+        'pre-populated sourceCache key delegates cleanly to JS sourceForItem'
+    );
+    const syntheticRaidSpoilSpot = { ...butcherSpot, id: 'raid-spoil-synthetic', raidBoss: true };
+    const butcherReward = Data.npcRewards.find(r => Number(r.selfId) === 1175);
+    const raidSpoilEntries = new Map([[440, [{ reward: butcherReward, spot: syntheticRaidSpoilSpot, kind: 'spoil', npcLevel: 48 }]]]);
+    const syntheticPlanner = { ...Gear, sourceIndexFor: () => raidSpoilEntries };
+    assert.strictEqual(
+        PlannerNative.bestDirectSourceForItem(syntheticPlanner, 440, [syntheticRaidSpoilSpot], mage, {
+            clanCrafting: true, spoilCapable: true, allowRaidSources: true,
+            spoilProviders: providers43, sourceAllowed: spoilAllowed43
+        }),
+        undefined,
+        'synthetic spoilable raid boss delegates to JS so raidLevelAllowed stays authoritative'
+    );
+    const frozenOpts = Object.freeze({ ...routeOptions, spots: [...normalSpots, raid] });
+    const frozenPlan = Gear.planFor(supplied, frozenOpts);
+    assert.equal(frozenPlan.strategy, 'direct_drop', 'planFor with PLAN_MEMO never mutates frozen caller options');
+
     console.log('Clan equipment route checks passed');
 } finally {
     fs.rmSync(isolated.directory, { recursive: true, force: true });
