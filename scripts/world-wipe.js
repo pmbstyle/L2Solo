@@ -104,7 +104,8 @@ function wipeWithConnection(db, scope, onWiped = null) {
             // history-file identity and completed schema/data migrations.
             if (hasTable(db, 'world_meta')) db.exec(`DELETE FROM world_meta
                 WHERE key GLOB 'boardDealCount:*' OR key GLOB 'boardCounterDealCount:*'
-                    OR key IN ('boardDealCountsReady','boardCounterCountsReady')`);
+                    OR key GLOB 'persistCharSeq:*'
+                    OR key IN ('boardDealCountsReady','boardCounterCountsReady','persistWorldToken','persistWalSeq')`);
         }
         if (ids.length) {
             const placeholders = ids.map(() => '?').join(', ');
@@ -168,7 +169,15 @@ function wipeHistory(db, wiped) {
         }
     } finally { history.close(); }
 }
-async function wipe(scope) { return withConnection((db) => wipeWithConnection(db, scope, (wiped) => wipeHistory(db, wiped))); }
+async function wipe(scope) {
+    const normalizedScope = validateScope(scope);
+    const result = withConnection((db) => wipeWithConnection(db, normalizedScope, (wiped) => wipeHistory(db, wiped)));
+    if (normalizedScope === 'all') {
+        const { databasePath } = readDatabaseConfig();
+        fs.rmSync(`${databasePath}.persist`, { recursive: true, force: true });
+    }
+    return result;
+}
 
 module.exports = { validateScope, targetClause, previewWithConnection, wipeWithConnection,
     wipeHistoryWithConnection: HistoryStore.wipeWorldHistory, preview, wipe };

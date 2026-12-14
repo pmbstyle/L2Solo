@@ -11,7 +11,7 @@ const { DiagnosticMetricMap } = require('./GameServer/Bot/Population/DiagnosticM
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
 const { AsyncLocalStorage } = require('node:async_hooks');
-const { randomInt } = require('node:crypto');
+const { randomInt, randomUUID } = require('node:crypto');
 const MIN_RANDOM_CREST_ID = 0x10000000;
 const mutationAdmission = new AsyncLocalStorage();
 const weaponSAValidator = new AsyncLocalStorage();
@@ -44,6 +44,7 @@ const PvpJournal = require('./PvpJournal');
 const BotPvpMemory = require('./GameServer/Bot/AI/BotPvpMemory');
 const BotRaidMemory = require('./GameServer/Bot/AI/BotRaidMemory');
 const CheckpointCoordinator = require('./DatabaseCheckpointCoordinator');
+const PersistNative = require('./PersistNative');
 const HistoryStore = require('./HistoryStore');
 const History = require('./HistoryDatabase');
 const Karma = require('./GameServer/Karma');
@@ -148,7 +149,13 @@ let flushPendingCharacterWrites = null;
 // character's buffered snapshot. jobCharacterIds: the characters whose snapshot
 // the job enqueued now writes first (set while a withCharacterFlush work runs).
 let applyPendingCharacterWrite = null;
+let characterWalLifecycle = null;
+let activeHotWalConfig = null;
 let jobCharacterIds = null;
+const PERSIST_WORLD_TOKEN_KEY = 'persistWorldToken';
+const PERSIST_WAL_SEQ_KEY = 'persistWalSeq';
+const PERSIST_CHAR_SEQ_PREFIX = 'persistCharSeq:';
+const PERSIST_CHAR_SEQ_UPPER = 'persistCharSeq;';
 const MARKET_TRADE_RETENTION_MS = HistoryStore.MARKET_TRADE_RETENTION_MS;
 const cooperative = {
     depth: 0,
@@ -794,10 +801,10 @@ async function inPreparedTransactionBatch(items, prepare, hooks, operation) {
 // transaction it stays buffered (a rollback there would lose it).
 function applyJobCharacterWrites(characterIds) {
     if (!applyPendingCharacterWrite || !connection || connection.isTransaction) return;
-    for (const id of characterIds) applyPendingCharacterWrite(id, state => mutationAdmission.run(undefined, () => {
+    for (const id of characterIds) applyPendingCharacterWrite(id, (state, walSeq = 0) => mutationAdmission.run(undefined, () => {
         connection.exec('BEGIN IMMEDIATE');
         try {
-            applyBufferedCharacterStateUnsafe(id, state);
+            applyBufferedCharacterStateUnsafe(id, state, walSeq);
             connection.exec('COMMIT');
         } catch (error) {
             if (connection.isTransaction) connection.exec('ROLLBACK');
@@ -3215,21 +3222,109 @@ function updateColdInventorySnapshotUnsafe(characterId, selfId, event = null, ex
     return { ok: true, simulationRevision: nextRevision, amount: physical };
 }
 
-function applyBufferedCharacterStateUnsafe(characterId, state = {}) {
+function recordPersistCharWatermarkUnsafe(characterId, walSeq) {
+    const seq = Number(walSeq || 0);
+    if (!Number.isSafeInteger(seq) || seq <= 0) return;
+    write(`INSERT INTO world_meta (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = CAST(MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)`,
+    [`${PERSIST_CHAR_SEQ_PREFIX}${characterId}`, String(seq)]);
+}
+
+function advancePersistGlobalWatermarkUnsafe(walSeq) {
+    const seq = Number(walSeq || 0);
+    if (!Number.isSafeInteger(seq) || seq <= 0) return;
+    write(`INSERT INTO world_meta (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = CAST(MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER)) AS TEXT)`,
+    [PERSIST_WAL_SEQ_KEY, String(seq)]);
+    write('DELETE FROM world_meta WHERE key >= ? AND key < ? AND CAST(value AS INTEGER) <= ?',
+        [PERSIST_CHAR_SEQ_PREFIX, PERSIST_CHAR_SEQ_UPPER, seq]);
+}
+
+function readPersistWalSeqUnsafe(db) {
+    if (!db) return 0;
+    try {
+        const row = db.prepare('SELECT value FROM world_meta WHERE key = ?').get(PERSIST_WAL_SEQ_KEY);
+        const seq = Number(row?.value || 0);
+        return Number.isSafeInteger(seq) && seq > 0 ? seq : 0;
+    } catch (_) {
+        return 0;
+    }
+}
+
+function recoverAndAttachHotWal(dbPath) {
+    // Always reset any prior DB session's singleton WAL/buffer state before switching worlds.
+    characterWalLifecycle?.detachWal(null, true);
+    if (isMemoryDatabase(dbPath)) {
+        activeHotWalConfig = null;
+        return;
+    }
+    let tokenRow = one('SELECT value FROM world_meta WHERE key = ?', [PERSIST_WORLD_TOKEN_KEY]);
+    if (!tokenRow?.value) {
+        const freshToken = randomUUID();
+        write('INSERT OR IGNORE INTO world_meta (key, value) VALUES (?, ?)', [PERSIST_WORLD_TOKEN_KEY, freshToken]);
+        tokenRow = one('SELECT value FROM world_meta WHERE key = ?', [PERSIST_WORLD_TOKEN_KEY]);
+    }
+    const worldToken = String(tokenRow.value);
+    const projectedSeq = readPersistWalSeqUnsafe(connection);
+    const wmRows = all('SELECT key, value FROM world_meta WHERE key >= ? AND key < ?',
+        [PERSIST_CHAR_SEQ_PREFIX, PERSIST_CHAR_SEQ_UPPER]);
+    const flatWatermarks = [];
+    for (const row of wmRows) {
+        const cid = Number(String(row.key).slice(PERSIST_CHAR_SEQ_PREFIX.length));
+        const seq = Number(row.value || 0);
+        if (Number.isSafeInteger(cid) && cid > 0 && Number.isSafeInteger(seq) && seq > 0) {
+            flatWatermarks.push(cid, seq);
+        }
+    }
+    const persistDir = `${dbPath}.persist`;
+    const report = PersistNative.recoverHotWal(persistDir, worldToken, projectedSeq, flatWatermarks, false);
+    if (report.tokenMismatch) {
+        utils.infoWarn('DB', 'Hot WAL world token mismatch — purged stale WAL segments');
+    }
+    if (report.deltas.length > 0) {
+        connection.exec('BEGIN IMMEDIATE');
+        try {
+            for (const entry of report.deltas) {
+                applyBufferedCharacterStateUnsafe(entry.characterId, entry.state, 0);
+            }
+            advancePersistGlobalWatermarkUnsafe(report.maxSeq);
+            connection.exec('COMMIT');
+        } catch (error) {
+            if (connection.isTransaction) connection.exec('ROLLBACK');
+            throw error;
+        }
+        utils.infoSuccess('DB', 'Recovered %d hot characters (%d WAL frames, %d torn tails) through seq %d',
+            report.deltas.length, report.replayedFrames, report.tornTailsTrimmed, report.maxSeq);
+    } else if (report.tornTailsTrimmed > 0) {
+        utils.infoWarn('DB', 'Trimmed %d torn hot WAL tail(s) on startup', report.tornTailsTrimmed);
+    }
+    const startSeq = Math.max(projectedSeq, report.maxSeq);
+    activeHotWalConfig = { dir: persistDir, worldToken, startSeq };
+    characterWalLifecycle?.attachWal(persistDir, worldToken, startSeq);
+}
+
+function applyBufferedCharacterStateUnsafe(characterId, state = {}, walSeq = 0) {
     const character = state.character || {};
     const fields = Object.entries(character).filter(([, value]) => value !== undefined);
     if (fields.length) {
         const sql = `UPDATE characters SET ${fields.map(([key]) => `${escapeIdentifier(key)} = ?`).join(', ')} WHERE id = ?`;
         write(sql, [...fields.map(([, value]) => value), characterId]);
     }
-    Object.values(state.items || {}).forEach((item) => {
-        if (item.delete || Number(item.amount) <= 0) {
+    const items = Object.values(state.items || {});
+    items.forEach((item) => {
+        const rawAmount = item.amount;
+        const isDelete = item.delete === true
+            || (rawAmount !== null && rawAmount !== undefined && Number.isFinite(Number(rawAmount)) && Number(rawAmount) <= 0);
+        if (isDelete) {
             write('DELETE FROM items WHERE id = ? AND characterId = ?', [item.id, characterId]);
         } else {
-            write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [item.amount, item.id, characterId]);
+            write('UPDATE items SET amount = ? WHERE id = ? AND characterId = ?', [rawAmount, item.id, characterId]);
         }
     });
-    return { characterId, fields: fields.length, items: Object.keys(state.items || {}).length };
+    if (walSeq > 0 && (fields.length > 0 || items.length > 0)) {
+        recordPersistCharWatermarkUnsafe(characterId, walSeq);
+    }
+    return { characterId, fields: fields.length, items: items.length };
 }
 
 const UPSERT_CHARACTER_QUEST = `INSERT INTO character_quests (characterId, questId, state, variables)
@@ -5382,6 +5477,7 @@ const Database = {
             enableMmap(connection, databasePath);
             connection.exec(fs.readFileSync(path.join(process.cwd(), 'database', 'sql', 'sqlite.sql'), 'utf8'));
             applySchemaMigrations();
+            recoverAndAttachHotWal(databasePath);
             pendingSettlementOwners.clear();
             connection.prepare('SELECT DISTINCT ownerId FROM board_settlements').all()
                 .forEach((row) => pendingSettlementOwners.add(Number(row.ownerId)));
@@ -5403,6 +5499,8 @@ const Database = {
             utils.infoSuccess('DB', 'SQLite connected %s (history %s)', databasePath, historyPath);
             callback();
         } catch (error) {
+            activeHotWalConfig = null;
+            try { characterWalLifecycle?.detachWal(null, true); } catch (_) { /* keep init error */ }
             if (connection) {
                 try {
                     ClanReviewInputs.clearReservations();
@@ -7886,13 +7984,30 @@ const Database = {
         if (closePromise) return closePromise;
         clearInterval(economyJournalTimer);
         economyJournalTimer = null;
+        activeHotWalConfig = null;
         if (connection) {
+            if (characterWalLifecycle?.drainSyncInTransaction && characterWalLifecycle.hasUnsavedWork?.()) {
+                enqueue(() => characterWalLifecycle.drainSyncInTransaction(
+                    (envelopes, safeGlobalWalSeq) => performTransaction(() => {
+                        for (const env of envelopes) {
+                            const itemSeq = Number(env.lastWalSeq || 0);
+                            applyBufferedCharacterStateUnsafe(env.characterId, env.state, itemSeq > safeGlobalWalSeq ? itemSeq : 0);
+                        }
+                        if (safeGlobalWalSeq > 0) advancePersistGlobalWatermarkUnsafe(safeGlobalWalSeq);
+                    }, 'buffered-character:close-drain'),
+                    (env) => performTransaction(() => {
+                        applyBufferedCharacterStateUnsafe(env.characterId, env.state, Number(env.lastWalSeq || 0));
+                    }, 'buffered-character:close-drain-single')
+                ), { operation: 'buffered-character:close-drain' })
+                    .catch((error) => utils.infoWarn('DB', 'hot character drain failed: %s', error.message));
+            }
             flushJournals().catch((error) => utils.infoWarn('DB', 'journal flush failed: %s', error.message));
         }
         shuttingDown = true;
         const pending = queryTail;
         closePromise = pending.then(async () => {
             if (!connection) {
+                try { characterWalLifecycle?.detachWal(null, true); } catch (_) { /* best effort */ }
                 await History.stop();
                 await CheckpointCoordinator.stop({ final: true });
                 return false;
@@ -7909,11 +8024,13 @@ const Database = {
                     utils.infoWarn('DB', 'history outbox cleanup failed: %s', error.message);
                 }
             }
+            const finalWalSeq = readPersistWalSeqUnsafe(openConnection);
             EconomyCommit.clear();
             ClanReviewInputs.clearReservations();
             BotLifeJsonCache.clear(openConnection);
             disableMmap(openConnection);
             openConnection.close();
+            try { characterWalLifecycle?.detachWal(finalWalSeq > 0 ? finalWalSeq : null, true); } catch (_) { /* best effort */ }
             queryTail = Promise.resolve();
             await CheckpointCoordinator.stop({ final: true });
             return true;
@@ -7926,9 +8043,15 @@ const Database = {
     },
 
     // applyInJob is kept when only flush is replaced (fixtures stub the flush).
-    registerCharacterWriteFlush(flush, applyInJob) {
+    registerCharacterWriteFlush(flush, applyInJob, walLifecycle) {
         flushPendingCharacterWrites = typeof flush === 'function' ? flush : null;
         if (applyInJob !== undefined) applyPendingCharacterWrite = typeof applyInJob === 'function' ? applyInJob : null;
+        if (walLifecycle !== undefined) {
+            characterWalLifecycle = walLifecycle && typeof walLifecycle === 'object' ? walLifecycle : null;
+            if (characterWalLifecycle?.attachWal && activeHotWalConfig && connection && !shuttingDown) {
+                characterWalLifecycle.attachWal(activeHotWalConfig.dir, activeHotWalConfig.worldToken, activeHotWalConfig.startSeq);
+            }
+        }
     },
 
     admitEconomyCommand(characterId, kind, { authority, original = null, acknowledged = null } = {}) {
@@ -8072,12 +8195,28 @@ const Database = {
         return result;
     },
 
-    applyBufferedCharacterState(characterId, state = {}) {
-        return inTransaction(() => applyBufferedCharacterStateUnsafe(characterId, state), 'buffered-character:flush');
+    applyBufferedCharacterState(characterId, state = {}, meta = null) {
+        const walSeq = Number(meta?.walSeq || 0);
+        return inTransaction(() => applyBufferedCharacterStateUnsafe(characterId, state, walSeq), 'buffered-character:flush');
     },
 
-    applyBufferedCharacterStates(entries = []) {
-        return inTransaction(() => entries.map(([characterId, state]) => applyBufferedCharacterStateUnsafe(Number(characterId), state)), 'buffered-character:flush-batch');
+    applyBufferedCharacterStates(entries = [], meta = null) {
+        const walSeqs = Array.isArray(meta?.walSeqs) ? meta.walSeqs : null;
+        return inTransaction(() => {
+            const safeGlobal = typeof meta?.getSafeGlobalWalSeq === 'function'
+                ? Number(meta.getSafeGlobalWalSeq() || 0)
+                : Number(meta?.safeGlobalWalSeq || 0);
+            const results = entries.map(([characterId, state], index) => {
+                const itemSeq = Number(walSeqs?.[index] || 0);
+                return applyBufferedCharacterStateUnsafe(
+                    Number(characterId),
+                    state,
+                    itemSeq > safeGlobal ? itemSeq : 0
+                );
+            });
+            if (safeGlobal > 0) advancePersistGlobalWatermarkUnsafe(safeGlobal);
+            return results;
+        }, 'buffered-character:flush-batch');
     },
 
     // reason names the bot action for the economy journal (e.g. 'npc_liquidation').
