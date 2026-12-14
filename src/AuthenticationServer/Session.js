@@ -1,6 +1,7 @@
-const ServerResponse = invoke('AuthenticationServer/Network/Response');
-const Opcodes        = invoke('AuthenticationServer/Network/Opcodes');
-const Frame          = invoke('Packet/Frame');
+const ServerResponse   = invoke('AuthenticationServer/Network/Response');
+const Opcodes          = invoke('AuthenticationServer/Network/Opcodes');
+const Frame            = invoke('Packet/Frame');
+const C4ProtocolNative = require('../C4ProtocolNative');
 
 class Session {
     constructor(socket) {
@@ -25,12 +26,12 @@ class Session {
 
     dataReceive(data) {
         const packet = Frame.body(data);
-        const decipheredPacket = require('blowfish-ecb').decipher(this.blowfish, packet);
+        const decipheredPacket = C4ProtocolNative.blowfishDecipher(this.blowfish, packet);
         return Opcodes.table[decipheredPacket[0]](this, decipheredPacket);
     }
 
     dataSend(data, encipher = true) {
-        const encipheredPacket = encipher ? require('blowfish-ecb').encipher(this.blowfish, data) : data;
+        const encipheredPacket = encipher ? C4ProtocolNative.blowfishEncipher(this.blowfish, data) : data;
         const frame = Frame.pack(encipheredPacket);
         if (frame) this.socket.write(frame); // null: longer than a frame, not sent (counted)
     }

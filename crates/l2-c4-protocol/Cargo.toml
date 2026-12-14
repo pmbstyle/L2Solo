@@ -1,0 +1,7 @@
+[package]
+name = "l2-c4-protocol"
+version = "0.1.0"
+edition = "2021"
+description = "Pure-safe Lineage 2 Chronicle 4 wire codecs, framing, Blowfish-ECB, and C4 XOR cipher"
+
+[dependencies]

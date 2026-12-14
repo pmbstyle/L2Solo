@@ -43,6 +43,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-c4-protocol"
+version = "0.1.0"
+
+[[package]]
 name = "l2-c4-rules-core"
 version = "0.1.0"
 dependencies = [
@@ -94,6 +98,7 @@ dependencies = [
 name = "l2-napi"
 version = "0.1.0"
 dependencies = [
+ "l2-c4-protocol",
  "l2-c4-rules-core",
  "l2-economy-verified",
  "l2-geodata-core",

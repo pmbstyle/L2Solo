@@ -1,0 +1,163 @@
+//! 2-byte little-endian L2 C4 TCP packet framing and incremental stream splitter.
+
+use std::fmt;
+
+pub const HEADER_SIZE: usize = 2;
+pub const MAX_FRAME: usize = 0xFFFF;
+pub const MAX_PAYLOAD: usize = MAX_FRAME - HEADER_SIZE;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FrameError {
+    InvalidSize { declared: usize, actual: usize },
+    PayloadTooLarge { payload_len: usize },
+}
+
+impl fmt::Display for FrameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            FrameError::InvalidSize { declared, actual } => {
+                write!(f, "packet frame of {declared} B in {actual} B")
+            }
+            FrameError::PayloadTooLarge { payload_len } => {
+                write!(
+                    f,
+                    "packet payload of {payload_len} B exceeds max frame {MAX_FRAME} B"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for FrameError {}
+
+/// Checks if `payload` fits inside a single 2-byte-length L2 frame (`len + 2 <= 65535`).
+#[inline]
+pub fn fits_frame(payload: &[u8]) -> bool {
+    payload.len() <= MAX_PAYLOAD
+}
+
+/// Frames `payload` with its 2-byte LE total length (`payload.len() + 2`).
+/// Returns `None` if `payload.len() + 2 > 65535` (matching `Frame.pack`).
+pub fn frame_packet(payload: &[u8]) -> Option<Vec<u8>> {
+    let total = payload.len().checked_add(HEADER_SIZE)?;
+    if total > MAX_FRAME {
+        return None;
+    }
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&(total as u16).to_le_bytes());
+    out.extend_from_slice(payload);
+    Some(out)
+}
+
+/// Extracts the packet body from a framed buffer (matching `Frame.body`).
+pub fn unframe_body(frame: &[u8]) -> Result<&[u8], FrameError> {
+    if frame.len() < HEADER_SIZE {
+        return Err(FrameError::InvalidSize {
+            declared: 0,
+            actual: frame.len(),
+        });
+    }
+    let size = u16::from_le_bytes([frame[0], frame[1]]) as usize;
+    if size < HEADER_SIZE || size > frame.len() {
+        return Err(FrameError::InvalidSize {
+            declared: size,
+            actual: frame.len(),
+        });
+    }
+    Ok(&frame[HEADER_SIZE..size])
+}
+
+/// Incremental TCP chunk splitter matching `src/Server.js::packetReceiver`.
+#[derive(Clone, Debug, Default)]
+pub struct TcpStreamFramer {
+    pending: Vec<u8>,
+    read_pos: usize,
+}
+
+impl TcpStreamFramer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn pending_bytes(&self) -> usize {
+        self.pending.len().saturating_sub(self.read_pos)
+    }
+
+    pub fn clear(&mut self) {
+        self.pending.clear();
+        self.read_pos = 0;
+    }
+
+    /// Appends an incoming TCP `chunk` and drains all complete frames (including their 2-byte
+    /// length headers) into `out`. Returns `Err(invalid_size)` if a frame declares `size < 2`,
+    /// clearing the buffer just like `Server.packetReceiver`.
+    pub fn push_chunk(&mut self, chunk: &[u8], out: &mut Vec<Vec<u8>>) -> Result<(), u16> {
+        if self.read_pos > 0 && self.read_pos >= self.pending.len() {
+            self.pending.clear();
+            self.read_pos = 0;
+        }
+        self.pending.extend_from_slice(chunk);
+
+        while self.pending.len().saturating_sub(self.read_pos) >= HEADER_SIZE {
+            let lo = self.pending[self.read_pos];
+            let hi = self.pending[self.read_pos + 1];
+            let packet_size = u16::from_le_bytes([lo, hi]);
+            if (packet_size as usize) < HEADER_SIZE {
+                self.clear();
+                return Err(packet_size);
+            }
+            if self.pending.len().saturating_sub(self.read_pos) < packet_size as usize {
+                break;
+            }
+            let end = self.read_pos + packet_size as usize;
+            out.push(self.pending[self.read_pos..end].to_vec());
+            self.read_pos = end;
+        }
+
+        if self.read_pos >= self.pending.len() {
+            self.pending.clear();
+            self.read_pos = 0;
+        } else if self.read_pos >= 4096 {
+            self.pending.drain(..self.read_pos);
+            self.read_pos = 0;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_unframe_and_oversize_guard() {
+        let framed = frame_packet(&[0x25, 0, 0, 0]).unwrap();
+        assert_eq!(framed, vec![6, 0, 0x25, 0, 0, 0]);
+        assert_eq!(unframe_body(&framed).unwrap(), &[0x25, 0, 0, 0]);
+        assert!(frame_packet(&vec![0u8; MAX_PAYLOAD + 1]).is_none());
+        assert!(unframe_body(&[1, 0, 0x25]).is_err());
+        assert!(unframe_body(&[10, 0, 0x25]).is_err());
+    }
+
+    #[test]
+    fn tcp_stream_framer_handles_split_coalesced_and_invalid_frames() {
+        let f1 = frame_packet(&[0x01, 10, 20, 30]).unwrap();
+        let f2 = frame_packet(&[0x02, 40]).unwrap();
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&f1);
+        combined.extend_from_slice(&f2);
+
+        let mut framer = TcpStreamFramer::new();
+        let mut frames = Vec::new();
+        // Feed 1 byte at a time.
+        for &b in &combined {
+            framer.push_chunk(&[b], &mut frames).unwrap();
+        }
+        assert_eq!(frames, vec![f1, f2]);
+        assert_eq!(framer.pending_bytes(), 0);
+
+        // Invalid size < 2 must fail and clear state.
+        assert_eq!(framer.push_chunk(&[1, 0, 0xFF], &mut frames), Err(1));
+        assert_eq!(framer.pending_bytes(), 0);
+    }
+}

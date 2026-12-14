@@ -1,18 +1,11 @@
 const ServerResponse = invoke('AuthenticationServer/Network/Response');
-const ReceivePacket  = invoke('Packet/Receive');
+const C4             = require('../../../C4ProtocolNative');
 
 function authGG(session, buffer) {
-    const packet = new ReceivePacket(buffer);
-
-    packet
-        .readD()  // Session Id
-        .readD()  // Data 1
-        .readD()  // Data 2
-        .readD()  // Data 3
-        .readD(); // Data 4
+    const sessionId = C4.authDecodeGg(buffer);
 
     session.dataSend(
-        ServerResponse.authGG(packet.data[0])
+        ServerResponse.authGG(sessionId)
     );
 }
 

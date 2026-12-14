@@ -1202,4 +1202,98 @@ const charSelectInfo = ServerResponse.charSelectInfo([{
 assert.strictEqual(charSelectInfo[0], 0x13);
 assert.strictEqual(charSelectInfo[charSelectInfo.length - 11], 9, 'C4 CharSelectInfo should expose the active weapon enchant effect');
 
+// M2B-1 Rust l2-c4-protocol wire parity & metadata checks against SendPacket reference.
+{
+    const SendPacket = invoke('Packet/Send');
+    const PopulationConfig = invoke('GameServer/Bot/Population/PopulationConfig');
+
+    // AuthServer responses: unsigned 0x80000000 session IDs + string IP octets.
+    const refLoginSuccess = new SendPacket(0x03)
+        .writeD(0x80000001).writeD(0x12345678).writeD(0).writeD(0)
+        .writeD(0x03ea).writeD(0).writeD(0).writeD(0x02).fetchBuffer();
+    assert.deepStrictEqual(AuthResponse.loginSuccess({ key1: 0x80000001, key2: 0x12345678 }), refLoginSuccess);
+
+    const refServerList = new SendPacket(0x04)
+        .writeC(1).writeC(0).writeC(1)
+        .writeC('127').writeC('0').writeC('0').writeC('1')
+        .writeD(7777).writeC(0).writeC(1).writeH(0).writeH(200)
+        .writeC(1).writeD(0).writeC(0).fetchBuffer();
+    assert.deepStrictEqual(
+        AuthResponse.serverList({ id: 1, port: 7777, pvp: 1, maxOnline: 200 }, ['127', '0', '0', '1']),
+        refServerList
+    );
+
+    const refGameSuccess = new SendPacket(0x07).writeD(0x80000005).writeD(99).fetchBuffer();
+    assert.deepStrictEqual(AuthResponse.gameSuccess({ key1: 0x80000005, key2: 99 }), refGameSuccess);
+    assert.deepStrictEqual(AuthResponse.loginFail(3), new SendPacket(0x01).writeD(3).fetchBuffer());
+    assert.deepStrictEqual(AuthResponse.gameFail(1), new SendPacket(0x06).writeD(1).fetchBuffer());
+
+    // ConsoleText with text, int, and skill params.
+    const refConsole = new SendPacket(0x64)
+        .writeD(1983).writeD(3)
+        .writeD(0).writeS('Hero')
+        .writeD(1).writeD(500)
+        .writeD(4).writeD(1204).writeD(2).fetchBuffer();
+    assert.deepStrictEqual(
+        ServerResponse.consoleText(1983, [
+            { kind: 0, value: 'Hero' },
+            { kind: 1, value: 500 },
+            { kind: 4, value: 1204, level: 2 }
+        ]),
+        refConsole
+    );
+
+    // StatusUpdate BigInt & negative clamping via wire_d_bounded.
+    const refStatus = new SendPacket(0x0e)
+        .writeD(2000001).writeD(3)
+        .writeD(9).writeD(0xffffffff)
+        .writeD(10).writeD(0)
+        .writeD(11).writeD(250).fetchBuffer();
+    assert.deepStrictEqual(
+        ServerResponse.statusUpdate(2000001, [
+            { id: 9, value: 5000000000n },
+            { id: 10, value: -10 },
+            { id: 11, value: 250.9 }
+        ]),
+        refStatus
+    );
+
+    // SignsSky strict equality on winner === 1 || winner === 2.
+    assert.deepStrictEqual(ServerResponse.signsSky(1), new SendPacket(0xf8).writeH(257).fetchBuffer());
+    assert.deepStrictEqual(ServerResponse.signsSky(2), new SendPacket(0xf8).writeH(258).fetchBuffer());
+    assert.deepStrictEqual(ServerResponse.signsSky(1.5), new SendPacket(0xf8).fetchBuffer());
+
+    // AddShortcut kind === 2 (skill with level) vs kind === 1 (item without level).
+    assert.deepStrictEqual(
+        ServerResponse.addShortcut({ kind: 2, slot: 3, id: 1204, level: 2, unknown: 1 }),
+        new SendPacket(0x44).writeD(2).writeD(3).writeD(1204).writeD(2).writeD(1).fetchBuffer()
+    );
+    assert.deepStrictEqual(
+        ServerResponse.addShortcut({ kind: 1, slot: 4, id: 5001, unknown: 1 }),
+        new SendPacket(0x44).writeD(1).writeD(4).writeD(5001).writeD(1).fetchBuffer()
+    );
+
+    // Metadata preservation: __movingActor & __packetTrace.
+    const origDiag = PopulationConfig.developerDiagnostics;
+    PopulationConfig.developerDiagnostics = true;
+    try {
+        const actor = fakeActor();
+        const movePkt = ServerResponse.moveToLocation(
+            actor.fetchId(),
+            { from: { locX: 1, locY: 2, locZ: 3 }, to: { locX: 10, locY: 20, locZ: 30 } },
+            actor
+        );
+        assert.strictEqual(movePkt.__movingActor, actor);
+        assert.strictEqual(movePkt.__packetTrace, 'actor=2000001:from=1,2,3:to=10,20,30');
+
+        const stopPkt = ServerResponse.stopMove(actor.fetchId(), { locX: 10, locY: 20, locZ: 30, head: 500 });
+        assert.strictEqual(stopPkt.__packetTrace, 'actor=2000001:at=10,20,30:head=500');
+
+        const pawnPkt = ServerResponse.moveToPawn(actor, fakeNpc(), 40);
+        assert.strictEqual(pawnPkt.__movingActor, actor);
+    } finally {
+        PopulationConfig.developerDiagnostics = origDiag;
+    }
+}
+
 console.log('C4 protocol packet checks passed');

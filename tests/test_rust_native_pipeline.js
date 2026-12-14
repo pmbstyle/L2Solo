@@ -33,6 +33,7 @@ async function runWorkerPurityCheck() {
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWaysNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'Bot', 'Travel', 'TownWays.js'),
         path.join(ROOT, 'src', 'PersistNative.js'),
+        path.join(ROOT, 'src', 'C4ProtocolNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'World', 'HotWorldNative.js'),
         path.join(ROOT, 'src', 'GameServer', 'WorldDataNative.js')
     ];
@@ -66,6 +67,7 @@ async function runWorkerPurityCheck() {
         'TownWaysNative.js',
         'TownWays.js',
         'PersistNative.js',
+        'C4ProtocolNative.js',
         'HotWorldNative.js',
         'WorldDataNative.js'
     ]) {
@@ -1848,6 +1850,100 @@ async function runCrossThreadWorldDataShareTest() {
     assert.notEqual(w2.mutatedInstanceId, w1.instanceId, 'mutated fixture must isolate into a local Arc<StaticWorldData>');
     assert.notEqual(wRewardMut.instanceId, w1.instanceId, 'mutating reward overall before boot must produce distinct fingerprint');
     assert.notEqual(wRevMut.instanceId, w1.instanceId, 'mutating revitalize.mp before boot must produce distinct fingerprint');
+
+    // M2B-1: C4ProtocolNative Blowfish-ECB, XOR cipher, Auth codecs, and FFI boundary guards.
+    const C4ProtocolNative = require('../src/C4ProtocolNative');
+    const c4Addon = NativeAddon.requireAddon(C4ProtocolNative.REQUIRED_EXPORTS);
+    assert.ok(c4Addon && typeof c4Addon.c4BlowfishEncipher === 'function');
+
+    // Canonical OpenSSL bf-ecb + swap32 vector (positive control + roundtrip + Uint8Array key).
+    const l2Key = '[;\']94-31==-%&@!^+]\u0000';
+    const authPlain = Buffer.from('0b010203040000000000000000000000', 'hex');
+    const authEnc = C4ProtocolNative.blowfishEncipher(l2Key, authPlain);
+    assert.deepEqual(authEnc, Buffer.from('99a55f0dd86cea71183028f621087eaf', 'hex'));
+    assert.deepEqual(C4ProtocolNative.blowfishDecipher(l2Key, authEnc), authPlain);
+    const rawKeyBuf = Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]);
+    const rawKeyU8 = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(
+        C4ProtocolNative.blowfishEncipher(rawKeyU8, authPlain),
+        C4ProtocolNative.blowfishEncipher(rawKeyBuf, authPlain),
+        'Uint8Array Blowfish key must be treated as raw bytes matching Buffer'
+    );
+    // Negative controls: invalid key types, bad key length & unaligned data must throw cleanly.
+    assert.throws(() => C4ProtocolNative.blowfishEncipher(null, authPlain), TypeError);
+    assert.throws(() => C4ProtocolNative.blowfishEncipher(undefined, authPlain), TypeError);
+    assert.throws(() => C4ProtocolNative.blowfishEncipher(Buffer.alloc(0), authPlain), /key length/);
+    assert.throws(() => C4ProtocolNative.blowfishEncipher(Buffer.alloc(57, 1), authPlain), /key length/);
+    assert.throws(() => C4ProtocolNative.blowfishDecipher(l2Key, Buffer.alloc(7)), /multiple of 8/);
+
+    // NativeC4XorCipher disabled no-op + independent 2-packet C4 rolling vector + bad key guard.
+    const xorKey = Buffer.from([0x94, 0x35, 0x00, 0x00, 0xa1, 0x6c, 0x54, 0x87]);
+    const srvXor = C4ProtocolNative.createXorCipher(xorKey);
+    const cliXor = C4ProtocolNative.createXorCipher(xorKey);
+    assert.equal(srvXor.isEnabled(), false);
+    const pkt1Plain = Buffer.from([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
+    const noOpCopy = Buffer.from(pkt1Plain);
+    srvXor.encryptInPlace(noOpCopy);
+    assert.deepEqual(noOpCopy, pkt1Plain, 'disabled XOR cipher must be a no-op');
+    srvXor.enable();
+    cliXor.enable();
+    assert.equal(srvXor.isEnabled(), true);
+    const pkt1 = Buffer.from(pkt1Plain);
+    srvXor.encryptInPlace(pkt1);
+    assert.deepEqual(pkt1, Buffer.from([0x95, 0xa2, 0xa1, 0xa5, 0x01, 0x6b, 0x38, 0xb7]));
+    cliXor.decryptInPlace(pkt1);
+    assert.deepEqual(pkt1, pkt1Plain, 'enabled XOR cipher packet 1 must roundtrip');
+    const pkt2 = Buffer.alloc(8, 0);
+    srvXor.encryptInPlace(pkt2);
+    assert.deepEqual(
+        pkt2,
+        Buffer.from([0x9c, 0xa9, 0xa9, 0xa9, 0x08, 0x64, 0x30, 0xb7]),
+        'C4 XOR rolling key must advance key[0..4] by packet length and keep key[4..8] fixed'
+    );
+    cliXor.decryptInPlace(pkt2);
+    assert.deepEqual(pkt2, Buffer.alloc(8, 0), 'enabled XOR cipher packet 2 must roundtrip');
+    assert.throws(() => C4ProtocolNative.createXorCipher(Buffer.alloc(4)), /8 bytes/);
+
+    // Auth decoders positive + negative (truncated) controls.
+    const ggReqBuf = Buffer.alloc(21);
+    ggReqBuf[0] = 0x07;
+    ggReqBuf.writeInt32LE(0x12345678, 1);
+    assert.equal(C4ProtocolNative.authDecodeGg(ggReqBuf), 0x12345678);
+    assert.throws(() => C4ProtocolNative.authDecodeGg(Buffer.from([0x07, 1, 2])), /unexpected EOF/);
+
+    const loginReqBuf = Buffer.alloc(133);
+    loginReqBuf[0] = 0x00;
+    loginReqBuf.fill(0xab, 1, 129);
+    loginReqBuf.writeInt32LE(-42, 129);
+    const decodedLogin = C4ProtocolNative.authDecodeLogin(loginReqBuf);
+    assert.equal(decodedLogin.sessionId, -42);
+    assert.equal(decodedLogin.rsaBlock.length, 128);
+    assert.equal(decodedLogin.rsaBlock[0], 0xab);
+    assert.throws(() => C4ProtocolNative.authDecodeLogin(Buffer.alloc(64)), /unexpected EOF/);
+
+    const slReqBuf = Buffer.alloc(9);
+    slReqBuf[0] = 0x05;
+    slReqBuf.writeInt32LE(111, 1);
+    slReqBuf.writeInt32LE(222, 5);
+    assert.deepEqual(C4ProtocolNative.authDecodeServerList(slReqBuf), { key1: 111, key2: 222 });
+    assert.throws(() => C4ProtocolNative.authDecodeServerList(Buffer.alloc(5)), /unexpected EOF/);
+
+    const glReqBuf = Buffer.alloc(10);
+    glReqBuf[0] = 0x02;
+    glReqBuf.writeInt32LE(333, 1);
+    glReqBuf.writeInt32LE(444, 5);
+    glReqBuf[9] = 7;
+    assert.deepEqual(C4ProtocolNative.authDecodeGameLogin(glReqBuf), { key1: 333, key2: 444, serverId: 7 });
+    assert.throws(() => C4ProtocolNative.authDecodeGameLogin(Buffer.alloc(9)), /unexpected EOF/);
+
+    // GameServer encoder FFI boundary negative controls (zero panics across FFI).
+    assert.throws(() => C4ProtocolNative.encodeEmpty(256), /u8 range/);
+    assert.throws(() => C4ProtocolNative.encodeAttack(1, 2, 10, 0, 0, 0, 0, new Int32Array([1, 2])), /multiple of 3/);
+    assert.throws(() => C4ProtocolNative.encodePartyMemberPosition(new Int32Array([1, 2, 3])), /multiple of 4/);
+    assert.throws(() => C4ProtocolNative.encodeSkillCoolTime(new Int32Array([1, 2])), /multiple of 4/);
+    assert.throws(() => C4ProtocolNative.encodeStatusUpdate(1, new Int32Array([9]), new Float64Array(0)), /equal length/);
+    assert.throws(() => C4ProtocolNative.encodeSsqStatus(new Float64Array(4)), /16 numeric fields/);
+    assert.throws(() => C4ProtocolNative.encodeCipherInit(Buffer.alloc(3)), /8 bytes/);
 }
 
 async function main() {

@@ -50,6 +50,7 @@ pub use world_data::{
     clear_shared_world_data, try_attach_shared_world_data, NativeWorldData, WorldCharacterTables,
 };
 pub mod persist_wal;
+pub mod c4_protocol;
 
 fn map_solve_err(err: SolveError) -> Error {
     match err {
@@ -5982,5 +5983,5 @@ pub fn combat_mana_price_rate(
 
 #[napi]
 pub fn native_abi_version() -> u32 {
-    23
+    24
 }
