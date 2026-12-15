@@ -146,6 +146,7 @@ pub(super) fn refresh_all_aoi(
             }
         }
 
+        let now_ms = state.wall_clock.now_ms();
         for i in 0..state.aoi_arrived_npcs.len() {
             let npc_id = state.aoi_arrived_npcs[i];
             let pkt = state
@@ -154,7 +155,19 @@ pub(super) fn refresh_all_aoi(
                 .get(&npc_id)
                 .and_then(|npc| {
                     let snap = state.hot_world.get_entity(npc_id)?;
-                    Some(build_npc_info_packet(npc, &snap, show_monster_level))
+                    let effs = state
+                        .npc_world
+                        .npc_effects
+                        .get(&npc_id)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+                    Some(build_npc_info_packet_with_effects(
+                        npc,
+                        &snap,
+                        show_monster_level,
+                        effs,
+                        now_ms,
+                    ))
                 });
             if let Some(npc_pkt) = pkt {
                 queue_send(&mut state.sessions, conn_id, &npc_pkt, outbound);
@@ -211,9 +224,22 @@ pub(super) fn notify_npc_spawned_to_nearby(
     show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    let now_ms = state.wall_clock.now_ms();
     let Some(pkt) = state.npc_world.npcs.get(&npc_id).and_then(|npc| {
         let snap = state.hot_world.get_entity(npc_id)?;
-        Some(build_npc_info_packet(npc, &snap, show_monster_level))
+        let effs = state
+            .npc_world
+            .npc_effects
+            .get(&npc_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        Some(build_npc_info_packet_with_effects(
+            npc,
+            &snap,
+            show_monster_level,
+            effs,
+            now_ms,
+        ))
     }) else {
         return;
     };

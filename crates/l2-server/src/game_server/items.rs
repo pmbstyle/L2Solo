@@ -57,13 +57,16 @@ pub(super) fn refresh_actor_equipment_and_stats(
     send_items_list: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<(CharacterRecord, PlayerActorView)> {
-    let (char_id, prev_head, prev_store_type, prev_seated, expand_inv_level, neighbors) = {
+    let now_ms = state.wall_clock.now_ms();
+    let (char_id, prev_head, prev_store_type, prev_seated, expand_inv_level, neighbors, mods, abnormal_mask) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
         let expand_inv = session
             .known_skills
             .get(&EXPAND_INVENTORY_SKILL_ID)
             .map_or(0, |&(lv, _)| lv);
+        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         (
             actor.char_id,
             actor.head,
@@ -71,6 +74,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
             actor.seated,
             expand_inv,
             session.known_actors.iter().copied().collect::<Vec<_>>(),
+            mods,
+            mask,
         )
     };
 
@@ -93,13 +98,15 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
-    let (user_info_pkt, view) = build_user_info_and_view_with_posture(
+    let (user_info_pkt, view, _, _, _) = build_user_info_and_view_with_effects(
         &ch,
         world_data,
         expand_inv_level,
         true,
         prev_store_type,
         prev_seated,
+        &mods,
+        abnormal_mask,
     );
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))

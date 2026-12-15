@@ -59,6 +59,9 @@ pub(super) fn despawn_session_actor(
         session.skill_approach = None;
         session.pickup_approach = None;
         session.active_enchant_item = None;
+        session.effects.clear();
+        session.next_effect_expiry_ms = None;
+        session.pending_death_effect_recompute = false;
         session.combat.reset();
         return;
     }
@@ -71,6 +74,11 @@ pub(super) fn despawn_session_actor(
     let char_id = actor.char_id;
     let entity_id = char_id as u32;
     let neighbors: Vec<i64> = session.known_actors.drain().collect();
+    let now_ms = state.wall_clock.now_ms();
+    let effects_json = super::effects::serialize_effects_json(&session.effects, now_ms);
+    session.effects.clear();
+    session.next_effect_expiry_ms = None;
+    session.pending_death_effect_recompute = false;
     session.known_npcs.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
@@ -117,7 +125,10 @@ pub(super) fn despawn_session_actor(
         if let Ok(mut st) = store.lock() {
             let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
             let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, true);
+            let _ = st.save_character_effects(char_id, &effects_json);
         }
+    } else if let Ok(mut st) = store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
     }
 
     let del_pkt = encode_delete_ob(char_id as i32);

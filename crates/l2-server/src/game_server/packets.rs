@@ -217,6 +217,31 @@ pub(super) fn build_user_info_and_view_with_posture(
     private_store_type: u8,
     seated: bool,
 ) -> (Vec<u8>, PlayerActorView) {
+    let default_mods = l2_hot_combat_core::EffectStatModifiers::default();
+    let (pkt, view, _, _, _) = build_user_info_and_view_with_effects(
+        ch,
+        world_data,
+        expand_inventory_level,
+        use_computed_stats,
+        private_store_type,
+        seated,
+        &default_mods,
+        0,
+    );
+    (pkt, view)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_user_info_and_view_with_effects(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    expand_inventory_level: i32,
+    use_computed_stats: bool,
+    private_store_type: u8,
+    seated: bool,
+    mods: &l2_hot_combat_core::EffectStatModifiers,
+    abnormal_mask: u32,
+) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -381,11 +406,18 @@ pub(super) fn build_user_info_and_view_with_posture(
         }
     }
 
+    let eff_str = l2_hot_combat_core::apply_base_stat_mod(base_str, mods.str_add, mods.str_mul);
+    let eff_dex = l2_hot_combat_core::apply_base_stat_mod(base_dex, mods.dex_add, mods.dex_mul);
+    let eff_con = l2_hot_combat_core::apply_base_stat_mod(base_con, mods.con_add, mods.con_mul);
+    let eff_int = l2_hot_combat_core::apply_base_stat_mod(base_int, mods.int_add, mods.int_mul);
+    let eff_wit = l2_hot_combat_core::apply_base_stat_mod(base_wit, mods.wit_add, mods.wit_mul);
+    let eff_men = l2_hot_combat_core::apply_base_stat_mod(base_men, mods.men_add, mods.men_mul);
+
     let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
     let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
     let tmpl_swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
     let max_load = if use_computed_stats {
-        world_data.max_load_for(class_u32)
+        (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add
     } else {
         motion.map(|m| m.max_load).unwrap_or(69000.0)
     };
@@ -394,7 +426,7 @@ pub(super) fn build_user_info_and_view_with_posture(
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
     let is_spellcaster = matches!(ch.class_id, 10..=17 | 25..=30 | 38..=43 | 49..=52);
 
-    let combat = l2_hot_combat_core::compute_player_combat_stats(
+    let combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
         &l2_hot_combat_core::PlayerGearInputs {
             level: ch.level,
             is_spellcaster,
@@ -440,6 +472,7 @@ pub(super) fn build_user_info_and_view_with_posture(
             ring_l_m_def,
             armor_evasion,
         },
+        mods,
     );
 
     let run_speed = combat.run_speed;
@@ -448,7 +481,23 @@ pub(super) fn build_user_info_and_view_with_posture(
     let cast_spd_i32 = combat.cast_spd;
     let atk_spd_i32 = combat.atk_spd;
 
+    let (base_calc_max_hp, base_calc_max_mp, base_calc_max_cp) = world_data.vitals_for_stats(
+        class_u32,
+        ch.level.max(1) as u32,
+        eff_con,
+        eff_men,
+    );
+    let calc_max_hp = (base_calc_max_hp * mods.max_hp_mul + mods.max_hp_add).max(1.0);
+    let calc_max_mp = (base_calc_max_mp * mods.max_mp_mul + mods.max_mp_add).max(1.0);
+    let eff_max_cp = (ch.max_cp.max(base_calc_max_cp) * mods.max_cp_mul + mods.max_cp_add).max(0.0);
+
     let (
+        ui_str,
+        ui_dex,
+        ui_con,
+        ui_int,
+        ui_wit,
+        ui_men,
         ui_max_hp,
         ui_hp,
         ui_max_mp,
@@ -468,9 +517,6 @@ pub(super) fn build_user_info_and_view_with_posture(
         move_mult,
         atk_spd_mult,
     ) = if use_computed_stats {
-        let (calc_max_hp, calc_max_mp, calc_max_cp) =
-            world_data.vitals_for(class_u32, ch.level.max(1) as u32);
-        let eff_max_cp = ch.max_cp.max(calc_max_cp);
         let mult = if tmpl_run_speed > 0 {
             f64::from(combat.run_speed) / f64::from(tmpl_run_speed)
         } else {
@@ -482,6 +528,12 @@ pub(super) fn build_user_info_and_view_with_posture(
             tmpl_swim_speed
         };
         (
+            eff_str,
+            eff_dex,
+            eff_con,
+            eff_int,
+            eff_wit,
+            eff_men,
             f64_to_i32(calc_max_hp),
             f64_to_i32(ch.hp.min(calc_max_hp)),
             f64_to_i32(calc_max_mp),
@@ -508,6 +560,12 @@ pub(super) fn build_user_info_and_view_with_posture(
             1.1
         };
         (
+            base_str,
+            base_dex,
+            base_con,
+            base_int,
+            base_wit,
+            base_men,
             f64_to_i32(ch.max_hp),
             f64_to_i32(ch.hp),
             f64_to_i32(ch.max_mp),
@@ -540,12 +598,12 @@ pub(super) fn build_user_info_and_view_with_posture(
     ints[7] = ch.class_id;
     ints[8] = ch.level;
     ints[9] = bounded_i64_to_i32(ch.exp);
-    ints[10] = base_str;
-    ints[11] = base_dex;
-    ints[12] = base_con;
-    ints[13] = base_int;
-    ints[14] = base_wit;
-    ints[15] = base_men;
+    ints[10] = ui_str;
+    ints[11] = ui_dex;
+    ints[12] = ui_con;
+    ints[13] = ui_int;
+    ints[14] = ui_wit;
+    ints[15] = ui_men;
     ints[16] = ui_max_hp;
     ints[17] = ui_hp;
     ints[18] = ui_max_mp;
@@ -590,7 +648,12 @@ pub(super) fn build_user_info_and_view_with_posture(
     ints[79] = is_crafter;
     ints[80] = ch.pk;
     ints[81] = ch.pvp;
-    ints[82..87].fill(0);
+    ints[82] = if use_computed_stats {
+        abnormal_mask as i32
+    } else {
+        0
+    };
+    ints[83..87].fill(0);
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
@@ -625,11 +688,12 @@ pub(super) fn build_user_info_and_view_with_posture(
         expand_inventory_level,
         private_store_type,
         seated,
+        abnormal_mask,
         paperdoll,
         combat,
     };
 
-    (packet, view)
+    (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
 }
 
 pub(super) fn build_char_info_packet(
@@ -679,7 +743,8 @@ pub(super) fn build_char_info_packet(
     ints[33] = i32::from(is_dead);
     ints[34] = 0; // mount_type
     ints[35] = i32::from(view.private_store_type); // private_store_type
-    ints[36..40].fill(0);
+    ints[36] = view.abnormal_mask as i32; // abnormal_mask
+    ints[37..40].fill(0);
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = 0;
 
@@ -723,10 +788,22 @@ pub(super) fn build_items_list_sorted_packet(
 }
 
 /// Builds an `NpcInfo` (0x16) packet matching `Response/index.js::npcInfo`.
+#[cfg(test)]
 pub(super) fn build_npc_info_packet(
     npc: &super::npc_world::NpcInstance,
     snap: &l2_hot_world_core::EntitySnapshot,
     show_monster_level: bool,
+) -> Vec<u8> {
+    build_npc_info_packet_with_effects(npc, snap, show_monster_level, &[], 0)
+}
+
+/// Builds an `NpcInfo` (0x16) packet with active abnormal effects & speed modifiers applied.
+pub(super) fn build_npc_info_packet_with_effects(
+    npc: &super::npc_world::NpcInstance,
+    snap: &l2_hot_world_core::EntitySnapshot,
+    show_monster_level: bool,
+    effects: &[super::effects::ActiveEffect],
+    now_ms: u64,
 ) -> Vec<u8> {
     let tmpl = &npc.template;
     let attackable = tmpl.is_attackable();
@@ -742,6 +819,54 @@ pub(super) fn build_npc_info_packet(
         &tmpl.title
     };
 
+    let (eff_cast_spd, eff_atk_spd, eff_run_spd, eff_walk_spd, abnormal_mask) = if effects.is_empty()
+    {
+        (
+            tmpl.cast_spd,
+            tmpl.atk_spd,
+            tmpl.run_spd,
+            tmpl.walk_spd,
+            0u32,
+        )
+    } else {
+        let mods = super::effects::compute_modifiers(effects, now_ms);
+        let cast = l2_hot_combat_core::npc_effect_adjusted(
+            f64::from(tmpl.cast_spd),
+            0.0,
+            mods.cast_spd_mul,
+            false,
+        ) as i32;
+        let atk = l2_hot_combat_core::npc_effect_adjusted(
+            f64::from(tmpl.atk_spd),
+            0.0,
+            mods.p_atk_spd_mul,
+            false,
+        ) as i32;
+        let run = l2_hot_combat_core::npc_effect_adjusted(
+            f64::from(tmpl.run_spd),
+            mods.run_spd_add,
+            mods.run_spd_mul,
+            true,
+        ) as i32;
+        let walk = l2_hot_combat_core::npc_effect_adjusted(
+            f64::from(tmpl.walk_spd),
+            mods.run_spd_add,
+            mods.run_spd_mul,
+            true,
+        ) as i32;
+        (
+            cast,
+            atk,
+            run,
+            walk,
+            super::effects::compute_abnormal_mask(effects, now_ms),
+        )
+    };
+    let atk_spd_mult = l2_hot_combat_core::calc_atk_spd_multiplier(
+        f64::from(tmpl.atk_spd),
+        f64::from(eff_atk_spd),
+    );
+
     let mut ints = [0i32; NPC_INFO_INTS_LEN];
     ints[0] = npc.id as i32;
     ints[1] = tmpl.disp_self_id();
@@ -750,10 +875,10 @@ pub(super) fn build_npc_info_packet(
     ints[4] = f64_to_i32(f64::from(snap.y));
     ints[5] = f64_to_i32(f64::from(snap.z));
     ints[6] = npc.head;
-    ints[7] = tmpl.cast_spd;
-    ints[8] = tmpl.atk_spd;
-    ints[9] = tmpl.run_spd;
-    ints[10] = tmpl.walk_spd;
+    ints[7] = eff_cast_spd;
+    ints[8] = eff_atk_spd;
+    ints[9] = eff_run_spd;
+    ints[10] = eff_walk_spd;
     ints[11] = tmpl.weapon;
     ints[12] = tmpl.armor;
     ints[13] = tmpl.shield;
@@ -761,9 +886,9 @@ pub(super) fn build_npc_info_packet(
     ints[15] = i32::from(npc.state_attack);
     ints[16] = i32::from(npc.dead);
     ints[17] = 0; // state_invisible
-    ints[18] = 0; // abnormal_mask
+    ints[18] = abnormal_mask as i32;
 
-    let f64s: [f64; NPC_INFO_F64S_LEN] = [1.1, tmpl.radius, tmpl.size];
+    let f64s: [f64; NPC_INFO_F64S_LEN] = [atk_spd_mult, tmpl.radius, tmpl.size];
     encode_npc_info(&ints, &f64s, &tmpl.name, title)
 }
 

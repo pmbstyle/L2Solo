@@ -988,6 +988,11 @@ impl LoadedWorldData {
         self.npc_spawns.push(area);
     }
 
+    /// Registers a skill definition on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_skill(&mut self, def: SkillDef) {
+        self.skill_defs.insert(def.self_id, def);
+    }
+
     /// Return the default starter spawn point for `class_id` (falling back to
     /// Human Fighter's Talking Island spawn if the class has no explicit spawns).
     pub fn default_spawn_for_class(&self, class_id: u32) -> SpawnPoint {
@@ -1056,6 +1061,39 @@ impl LoadedWorldData {
             .map(|t| t.base_con)
             .unwrap_or(43.0);
         base_stat_mod(&CON_BONUS_PCT, base_con) * 69000.0
+    }
+
+    /// Compute Chronicle 4 carrying capacity for an effective `CON` value.
+    pub fn max_load_for_con(&self, eff_con: i32) -> f64 {
+        base_stat_mod(&CON_BONUS_PCT, f64::from(eff_con)) * 69000.0
+    }
+
+    /// Compute Chronicle 4 CON/MEN-scaled `(max_hp, max_mp, max_cp)` with effective CON/MEN.
+    pub fn vitals_for_stats(
+        &self,
+        class_id: u32,
+        level: u32,
+        eff_con: i32,
+        eff_men: i32,
+    ) -> (f64, f64, f64) {
+        let vitals = self
+            .static_world
+            .get_class_vitals(class_id)
+            .or_else(|| self.static_world.get_class_vitals(0));
+        let con_mod = base_stat_mod(&CON_BONUS_PCT, f64::from(eff_con));
+        let men_mod = base_stat_mod(&MEN_BONUS_PCT, f64::from(eff_men));
+        let Some(v) = vitals else {
+            return (80.0 * con_mod, 30.0 * men_mod, 32.0 * con_mod);
+        };
+        let idx = level.saturating_sub(1) as usize;
+        let base_hp = sample_vital(&v.hp, idx, 80.0);
+        let base_mp = sample_vital(&v.mp, idx, 30.0);
+        let base_cp = sample_vital(&v.cp, idx, 32.0);
+        (
+            (base_hp * con_mod).max(1.0),
+            (base_mp * men_mod).max(1.0),
+            (base_cp * con_mod).max(0.0),
+        )
     }
 
     /// Return `true` iff `(class_id, race)` is a valid Chronicle 4 starting class.

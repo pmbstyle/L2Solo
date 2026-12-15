@@ -118,11 +118,15 @@ impl Ord for ScheduledRespawn {
 pub(super) struct NpcWorld {
     pub next_npc_id: u32,
     pub npcs: HashMap<u32, NpcInstance>,
+    pub npc_effects: HashMap<u32, Vec<super::effects::ActiveEffect>>,
     pub active_combat_npcs: Vec<u32>,
     pub active_combat_set: HashSet<u32>,
     pub pending_decays: BinaryHeap<Reverse<ScheduledDecay>>,
+    pub pending_effect_expiries: BinaryHeap<Reverse<ScheduledDecay>>,
     pub pending_respawns: BinaryHeap<Reverse<ScheduledRespawn>>,
     pub respawn_seq: u64,
+    pub next_effect_seq: u64,
+    pub show_monster_level: bool,
     pub rng: CombatRng,
 }
 
@@ -131,21 +135,34 @@ impl NpcWorld {
         Self {
             next_npc_id: INITIAL_NPC_OBJECT_ID,
             npcs: HashMap::new(),
+            npc_effects: HashMap::new(),
             active_combat_npcs: Vec::new(),
             active_combat_set: HashSet::new(),
             pending_decays: BinaryHeap::new(),
+            pending_effect_expiries: BinaryHeap::new(),
             pending_respawns: BinaryHeap::new(),
             respawn_seq: 0,
+            next_effect_seq: 0,
+            show_monster_level: true,
             rng: CombatRng::new(seed),
         }
     }
 
     pub(super) fn clear(&mut self) {
         self.npcs.clear();
+        self.npc_effects.clear();
         self.active_combat_npcs.clear();
         self.active_combat_set.clear();
         self.pending_decays.clear();
+        self.pending_effect_expiries.clear();
         self.pending_respawns.clear();
+    }
+
+    pub(super) fn schedule_effect_expiry(&mut self, npc_id: u32, next_ms: Option<u64>) {
+        if let Some(at_ms) = next_ms {
+            self.pending_effect_expiries
+                .push(Reverse(ScheduledDecay { at_ms, npc_id }));
+        }
     }
 
     pub(super) fn allocate_id(&mut self) -> u32 {
@@ -462,6 +479,7 @@ pub(super) fn tick_npc_lifecycle(
             continue;
         }
         state.npc_world.npcs.remove(&npc_id);
+        state.npc_world.npc_effects.remove(&npc_id);
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
 

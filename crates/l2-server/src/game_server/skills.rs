@@ -52,6 +52,7 @@ pub(super) struct PlayerActiveCast {
     pub rolls_magic_level: bool,
     pub is_enemy_target: bool,
     pub is_damage_skill: bool,
+    pub is_effect_skill: bool,
     pub is_corpse_target: bool,
     pub launch_at_ms: Option<u64>,
     pub launched: bool,
@@ -79,6 +80,10 @@ fn is_damage_skill_type(skill_type: &str) -> bool {
         skill_type,
         "damage" | "damageEffect" | "deathLink" | "fatal"
     )
+}
+
+fn is_effect_skill_type(skill_type: &str) -> bool {
+    matches!(skill_type, "effect" | "damageEffect")
 }
 
 fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
@@ -178,6 +183,9 @@ fn target_is_valid(
         }
         if semantic.target == "enemy" && !npc.template.is_attackable() && !ctrl {
             return Err(None);
+        }
+        if semantic.target == "friendly" && npc.template.is_attackable() {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         if semantic.undead_only && !npc.template.undead {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
@@ -318,23 +326,28 @@ fn begin_skill_cast(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
-    let Some((cast_spd, atk_spd)) = state
-        .sessions
-        .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.cast_spd, a.combat.atk_spd)))
-    else {
+    let Some((cast_spd, atk_spd, mods)) = state.sessions.get(&conn_id).and_then(|s| {
+        let a = s.actor.as_ref()?;
+        let mods = super::effects::compute_modifiers(&s.effects, now_ms);
+        Some((a.cast_spd, a.combat.atk_spd, mods))
+    }) else {
         return;
     };
 
     let base_mp = semantic.mp_consume.unwrap_or(level_def.mp);
-    let mp_cost = calc_skill_mp_cost(base_mp, 1.0, 1.0);
+    let magic_skill = semantic.is_magic.unwrap_or(def.spell);
+    let mp_mul = if magic_skill {
+        mods.magic_mp_consume_mul
+    } else {
+        mods.physical_mp_consume_mul
+    };
+    let mp_cost = calc_skill_mp_cost(base_mp, mp_mul, 1.0);
     if f64::from(psnap.mp) < mp_cost {
         let msg = encode_console_text(CONSOLE_DEPLETED_MP, &[]);
         queue_send(&mut state.sessions, conn_id, &msg, outbound);
         return;
     }
 
-    let magic_skill = semantic.is_magic.unwrap_or(def.spell);
     let speed = if magic_skill {
         f64::from(cast_spd)
     } else {
@@ -347,7 +360,12 @@ fn begin_skill_cast(
     let hit_time_ms = hit_time_f64.round().max(0.0) as u64;
 
     let base_reuse = semantic.reuse_time.unwrap_or(f64::from(def.reuse));
-    let reuse_ms = calc_skill_reuse_ms(base_reuse, speed, semantic.static_reuse, 1.0, 1.0);
+    let (reuse_mul, reuse_div) = if magic_skill {
+        (mods.m_reuse_mul, mods.m_reuse_div)
+    } else {
+        (mods.p_reuse_mul, mods.p_reuse_div)
+    };
+    let reuse_ms = calc_skill_reuse_ms(base_reuse, speed, semantic.static_reuse, reuse_mul, reuse_div);
     let reuse_wire = reuse_ms.min(i64::from(i32::MAX) as u64) as i32;
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -412,6 +430,7 @@ fn begin_skill_cast(
     let hp_cost = semantic.hp_consume.unwrap_or(level_def.hp).max(0.0);
     let is_enemy_target = semantic.target == "enemy";
     let is_damage_skill = is_damage_skill_type(&semantic.skill_type);
+    let is_effect_skill = is_effect_skill_type(&semantic.skill_type);
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
     let level_depend = semantic.level_depend;
@@ -431,6 +450,7 @@ fn begin_skill_cast(
             rolls_magic_level: rolls_magic,
             is_enemy_target,
             is_damage_skill,
+            is_effect_skill,
             is_corpse_target,
             launch_at_ms,
             launched: false,
@@ -694,6 +714,7 @@ pub(super) fn tick_player_skill_approach(
 
 pub(super) fn tick_player_skill_cast(
     world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -809,6 +830,20 @@ pub(super) fn tick_player_skill_cast(
 
             if cast.is_damage_skill {
                 apply_skill_damage(state, conn_id, player_id, &cast, now_ms, outbound);
+            }
+            if cast.is_effect_skill {
+                super::effects::apply_skill_effect_to_target(
+                    world_data,
+                    store,
+                    state,
+                    player_id,
+                    cast.target_id,
+                    cast.skill_id,
+                    cast.skill_level,
+                    now_ms,
+                    state.npc_world.show_monster_level,
+                    outbound,
+                );
             }
 
             if cast.cool_end_ms > now_ms {

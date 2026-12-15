@@ -14,6 +14,16 @@ use l2_c4_rules_core::{
 };
 use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
 
+pub mod effects;
+pub use effects::{
+    abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, included_in_buff_count,
+    limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
+    select_slot_evictions, EffectKind, EffectStackMeta, EffectStatModifiers,
+    ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE, ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON,
+    ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE, ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN,
+    BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT, SELF_PACKET_LIMIT,
+};
+
 pub const BOW_ATTACK_RANGE: f64 = 700.0;
 pub const MELEE_ATTACK_RANGE: f64 = 40.0;
 pub const POLEARM_ATTACK_RANGE: f64 = 66.0;
@@ -426,9 +436,25 @@ pub struct PlayerCombatStats {
     pub wit: i32,
 }
 
-/// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`.
+/// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
+/// with zero active effect modifiers.
 pub fn compute_player_combat_stats(input: &PlayerGearInputs) -> PlayerCombatStats {
+    compute_player_combat_stats_with_effects(input, &EffectStatModifiers::default())
+}
+
+/// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
+/// with active [`EffectStatModifiers`] applied.
+pub fn compute_player_combat_stats_with_effects(
+    input: &PlayerGearInputs,
+    mods: &EffectStatModifiers,
+) -> PlayerCombatStats {
     let lv = f64::from(input.level.max(1));
+    let eff_str = apply_base_stat_mod(input.base_str, mods.str_add, mods.str_mul);
+    let eff_dex = apply_base_stat_mod(input.base_dex, mods.dex_add, mods.dex_mul);
+    let eff_int = apply_base_stat_mod(input.base_int, mods.int_add, mods.int_mul);
+    let eff_wit = apply_base_stat_mod(input.base_wit, mods.wit_add, mods.wit_mul);
+    let eff_men = apply_base_stat_mod(input.base_men, mods.men_add, mods.men_mul);
+
     let wpn_patk = if input.weapon_equipped {
         input.weapon_p_atk
     } else {
@@ -475,28 +501,37 @@ pub fn compute_player_combat_stats(input: &PlayerGearInputs) -> PlayerCombatStat
         + input.ring_r_m_def.unwrap_or(5.0)
         + input.ring_l_m_def.unwrap_or(5.0);
 
-    let p_atk = js_round(calc_p_atk(lv, input.base_str, wpn_patk));
-    let int_mod = base_stat_mod(l2_c4_rules_core::STAT_INT, input.base_int);
+    let p_atk = js_round(js_round(calc_p_atk(lv, eff_str, wpn_patk)) * mods.p_atk_mul)
+        + mods.p_atk_add;
+    let int_mod = base_stat_mod(l2_c4_rules_core::STAT_INT, eff_int);
     let lv_mod = calc_level_mod(lv);
-    let m_atk = js_round(lv_mod * lv_mod * int_mod * int_mod * wpn_matk);
-    let p_def = js_round(calc_p_def(lv, armor_p_def));
-    let m_def = js_round(calc_m_def(lv, input.base_men, armor_m_def));
-    let accur = calc_accur(lv, input.base_dex, wpn_accur);
-    let evasion = js_round(calc_evasion(lv, input.base_dex, input.armor_evasion));
-    let crit_raw = calc_critical(input.base_dex, wpn_crit);
+    let m_atk = js_round(js_round(lv_mod * lv_mod * int_mod * int_mod * wpn_matk) * mods.m_atk_mul)
+        + mods.m_atk_add;
+    let p_def = js_round(js_round(calc_p_def(lv, armor_p_def)) * mods.p_def_mul) + mods.p_def_add;
+    let m_def =
+        js_round(js_round(calc_m_def(lv, eff_men, armor_m_def)) * mods.m_def_mul) + mods.m_def_add;
+    let accur = calc_accur(lv, eff_dex, wpn_accur) + mods.p_accuracy_combat_add;
+    let evasion = js_round(
+        (calc_evasion(lv, eff_dex, input.armor_evasion) + mods.p_evasion_rate_add)
+            * mods.p_evasion_mul,
+    );
+    let crit_raw = calc_critical(eff_dex, wpn_crit) * mods.p_crit_rate_mul + mods.p_crit_rate_add;
     let crit_rate = f64::from(clamp_crit_rate(js_round_i32(crit_raw)));
-    let atk_spd_raw = js_round_i32(calc_atk_spd(input.base_dex, wpn_atk_spd));
+    let atk_spd_raw = js_round_i32(calc_atk_spd(eff_dex, wpn_atk_spd) * mods.p_atk_spd_mul);
     let atk_spd = clamp_patk_spd(atk_spd_raw);
-    let cast_spd_raw = js_round_i32(calc_cast_spd(input.base_wit));
+    let cast_spd_raw = js_round_i32(calc_cast_spd(eff_wit) * mods.cast_spd_mul);
     let cast_spd = clamp_cast_spd(cast_spd_raw);
-    let walk_speed = clamp_run_spd(js_round_i32(calc_speed(
-        input.base_dex,
-        f64::from(input.tmpl_walk_spd.max(1)),
-    )));
-    let run_speed = clamp_run_spd(js_round_i32(calc_speed(
-        input.base_dex,
-        f64::from(input.tmpl_run_spd.max(1)),
-    )));
+    let mut walk_raw =
+        calc_speed(eff_dex, f64::from(input.tmpl_walk_spd.max(1))) + mods.run_spd_add;
+    if mods.run_spd_mul != 1.0 {
+        walk_raw = js_round(walk_raw * mods.run_spd_mul);
+    }
+    let walk_speed = clamp_run_spd(js_round_i32(walk_raw));
+    let mut run_raw = calc_speed(eff_dex, f64::from(input.tmpl_run_spd.max(1))) + mods.run_spd_add;
+    if mods.run_spd_mul != 1.0 {
+        run_raw = js_round(run_raw * mods.run_spd_mul);
+    }
+    let run_speed = clamp_run_spd(js_round_i32(run_raw));
     let swim_speed = input.tmpl_swim_spd.max(1);
     let atk_spd_mult = calc_atk_spd_multiplier(input.tmpl_atk_spd, f64::from(atk_spd));
     let attack_range = normal_attack_range(
@@ -535,10 +570,18 @@ pub fn compute_player_combat_stats(input: &PlayerGearInputs) -> PlayerCombatStat
         } else {
             1500.0
         },
-        shield_p_def: input.shield_p_def,
-        shield_rate: input.shield_rate,
-        dex: input.base_dex,
-        wit: input.base_wit,
+        shield_p_def: if input.shield_p_def > 0.0 {
+            (input.shield_p_def * mods.s_def_mul + mods.s_def_add).max(0.0)
+        } else {
+            0.0
+        },
+        shield_rate: if input.shield_rate > 0.0 {
+            (input.shield_rate * mods.r_shld_mul).max(0.0)
+        } else {
+            0.0
+        },
+        dex: eff_dex,
+        wit: eff_wit,
     }
 }
 

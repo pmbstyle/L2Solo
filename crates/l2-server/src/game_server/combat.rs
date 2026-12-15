@@ -159,6 +159,7 @@ fn apply_damage_to_npc(
             npc.state_run = false;
             npc.combat = None;
         }
+        state.npc_world.npc_effects.remove(&npc_id);
         let _ = state
             .hot_world
             .set_flags(npc_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
@@ -264,9 +265,22 @@ fn apply_damage_to_player(
             .hot_world
             .set_flags(player_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
         let _ = state.hot_world.stop_movement(player_id);
+        let mut had_effects = false;
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
             session.combat.reset();
+            if !session.effects.is_empty() {
+                session.effects.clear();
+                session.next_effect_expiry_ms = None;
+                session.pending_death_effect_recompute = true;
+                had_effects = true;
+            }
+        }
+        if had_effects {
+            let empty_abn = super::effects::build_abnormal_status_update_packet(&[], now_ms);
+            let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
+            queue_send(&mut state.sessions, target_conn, &empty_abn, outbound);
+            queue_send(&mut state.sessions, target_conn, &empty_sb, outbound);
         }
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
@@ -808,6 +822,7 @@ fn tick_player_combat(
     );
     tick_player_skill_cast(
         world_data,
+        store,
         state,
         conn_id,
         player_id,

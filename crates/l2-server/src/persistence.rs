@@ -599,6 +599,33 @@ impl WorldStore {
         Ok(())
     }
 
+    /// Reads the serialized `characters.effects` JSON column for `character_id` (empty string if NULL).
+    pub fn fetch_character_effects(&self, character_id: i64) -> String {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(effects, '') FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap_or_default()
+    }
+
+    /// Persists the serialized `characters.effects` JSON column for `character_id`.
+    pub fn save_character_effects(&mut self, character_id: i64, effects_json: &str) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        tx.execute(
+            "UPDATE characters SET effects = ?1 WHERE id = ?2",
+            params![effects_json, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     pub fn account_exists(&self, username: &str) -> bool {
         self.conn
             .query_row(

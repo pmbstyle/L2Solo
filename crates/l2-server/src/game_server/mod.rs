@@ -46,6 +46,7 @@ use crate::rsa_raw::is_valid_account_name;
 mod aoi;
 mod combat;
 mod craft;
+mod effects;
 mod enchant;
 mod enter_world;
 mod ground_items;
@@ -65,6 +66,7 @@ mod warehouse;
 
 use aoi::*;
 use combat::*;
+use effects::*;
 use ground_items::*;
 use npc_dialog::*;
 use npc_world::*;
@@ -193,6 +195,7 @@ struct PlayerActorView {
     expand_inventory_level: i32,
     private_store_type: u8,
     seated: bool,
+    abnormal_mask: u32,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
     combat: l2_hot_combat_core::PlayerCombatStats,
 }
@@ -225,6 +228,9 @@ struct ConnSession {
     pickup_approach: Option<u32>,
     active_enchant_item: Option<enchant::ActiveEnchantItem>,
     skill_reuse_until: HashMap<u32, u64>,
+    effects: Vec<ActiveEffect>,
+    next_effect_expiry_ms: Option<u64>,
+    pending_death_effect_recompute: bool,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
 }
@@ -259,6 +265,9 @@ impl ConnSession {
             pickup_approach: None,
             active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
+            effects: Vec::new(),
+            next_effect_expiry_ms: None,
+            pending_death_effect_recompute: false,
             combat: PlayerCombatState::default(),
             actor: None,
         }
@@ -718,6 +727,14 @@ impl GameRuntime {
         let now_ms = state.wall_clock.now_ms();
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        tick_effects(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
         tick_npc_lifecycle(
             &mut state,
             now_ms,
@@ -784,6 +801,7 @@ impl GameServer {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
+        npc_world.show_monster_level = normalized_opts.show_monster_level;
         let npc_count = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
         if npc_count > 0 || !world_data.npc_templates.is_empty() {
             eprintln!(

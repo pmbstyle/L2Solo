@@ -96,13 +96,14 @@ impl GameRuntime {
             }
         }
 
-        let (skills, recipes, skills_pkt, shortcut_pkt, expand_inv_level) = {
+        let (skills, recipes, skills_pkt, shortcut_pkt, expand_inv_level, effects_json) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
             let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
             let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
+            let effects_json = st.fetch_character_effects(ch.id);
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
@@ -112,13 +113,54 @@ impl GameRuntime {
                 flat.extend_from_slice(&[i32::from(passive), level, self_id]);
             }
             let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
-            (skills, recipes, encode_skills_list(&flat), sc_pkt, expand_inv)
+            (
+                skills,
+                recipes,
+                encode_skills_list(&flat),
+                sc_pkt,
+                expand_inv,
+                effects_json,
+            )
+        };
+
+        let now_ms = state.wall_clock.now_ms();
+        let mut next_seq = state.npc_world.next_effect_seq;
+        let restored_effects =
+            super::effects::restore_effects_from_json(&effects_json, now_ms, &mut next_seq);
+        state.npc_world.next_effect_seq = next_seq;
+        let mods = super::effects::compute_modifiers(&restored_effects, now_ms);
+        let abnormal_mask = super::effects::compute_abnormal_mask(&restored_effects, now_ms);
+        let has_restored_effects = !restored_effects.is_empty();
+        let abn_pkt = if has_restored_effects {
+            Some(super::effects::build_abnormal_status_update_packet(
+                &restored_effects,
+                now_ms,
+            ))
+        } else {
+            None
+        };
+        let short_buff_pkt = if has_restored_effects {
+            Some(super::effects::build_short_buff_status_update_packet(
+                &restored_effects,
+                now_ms,
+            ))
+        } else {
+            None
         };
 
         let (user_info_pre_pkt, _) =
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
-        let (user_info_post_pkt, view) =
-            build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, true);
+        let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
+            build_user_info_and_view_with_effects(
+                &ch,
+                &self.world_data,
+                expand_inv_level,
+                true,
+                0,
+                false,
+                &mods,
+                abnormal_mask,
+            );
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
         let skill_cool_time_pkt = encode_skill_cool_time(&[]);
@@ -130,10 +172,6 @@ impl GameRuntime {
         } else {
             FLAG_ALIVE | FLAG_REAL_PLAYER
         };
-        let (calc_max_hp, calc_max_mp, sim_max_cp) = self
-            .world_data
-            .vitals_for(ch.class_id.max(0) as u32, ch.level.max(1) as u32);
-        let eff_max_cp = ch.max_cp.max(sim_max_cp);
         let clamped_hp = if is_dead { 0.0 } else { ch.hp.min(calc_max_hp) };
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
@@ -195,6 +233,9 @@ impl GameRuntime {
             session.player_approach = None;
             session.skill_approach = None;
             session.pickup_approach = None;
+            session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
+            session.effects = restored_effects;
+            session.pending_death_effect_recompute = false;
             session.combat.reset();
             session.actor = Some(view);
         }
@@ -205,6 +246,12 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &shortcut_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
+        if let Some(pkt) = abn_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if let Some(pkt) = short_buff_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
 
         refresh_all_aoi(
             state,
