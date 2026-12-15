@@ -1335,7 +1335,7 @@ impl LivingWorld {
                 .sum();
             let members = clan.members.len().max(1) as i64;
             let avg_level = sum / members;
-            let level = (avg_level / 8).clamp(0, 8) as i32;
+            let level = (avg_level / 6).clamp(0, 8) as i32;
             if level != clan.level {
                 clan.level = level;
                 if let Ok(mut st) = store.lock() {
