@@ -7,7 +7,7 @@
 //! (`l2-bot-economy-core` + `l2-trade-core`), and persist life state into the
 //! shared SQLite WAL (`bot_life_state`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use l2_bot_ai_core::combat_policy::rest_limits;
@@ -208,6 +208,8 @@ struct BotDelta {
     adena: i64,
     kills: u64,
     level: i32,
+    /// Resolved C4 profession after the level gain (base/first/second/third).
+    class_id: u32,
     max_hp: f64,
     max_mp: f64,
     hp: f64,
@@ -359,6 +361,88 @@ fn base_dps(level: i32, role: &str) -> f64 {
 
 fn class_is_mage(class_id: u32) -> bool {
     matches!(class_id, 10 | 25 | 38 | 49)
+}
+
+/// Chronicle 4 first-profession branches (ClassProgression.firstProfMap).
+const FIRST_PROFESSION_OPTIONS: &[(u32, &[u32])] = &[
+    (0, &[1, 4, 7]),
+    (10, &[11, 15]),
+    (18, &[19, 22]),
+    (25, &[26, 29]),
+    (31, &[32, 35]),
+    (38, &[39, 42]),
+    (44, &[45, 47]),
+    (49, &[50]),
+    (53, &[54, 56]),
+];
+
+fn first_profession_options(class_id: u32) -> &'static [u32] {
+    FIRST_PROFESSION_OPTIONS
+        .iter()
+        .find(|(id, _)| *id == class_id)
+        .map_or(&[], |(_, options)| *options)
+}
+
+/// JS BotClassProgression.stableNumber: FNV-1a 32-bit over the seed string
+/// followed by the same avalanche finalizer.
+fn stable_branch_hash(value: &str) -> u32 {
+    let mut hash: u32 = 2_166_136_261;
+    for byte in value.as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(16_777_619);
+    }
+    hash = (hash ^ (hash >> 16)).wrapping_mul(2_246_822_507);
+    hash = (hash ^ (hash >> 13)).wrapping_mul(3_266_489_909);
+    hash ^ (hash >> 16)
+}
+
+/// Deterministic branch index matching BotClassProgression.pick(options, seed, stage, classId).
+fn profession_pick_index(seed: i64, stage: &str, class_id: u32, len: usize) -> usize {
+    let branch_seed = format!("{seed}:{stage}:{class_id}");
+    (stable_branch_hash(&branch_seed) as usize) % len
+}
+
+/// Next C4 profession for class_id at level, mirroring
+/// BotClassProgression.nextClass: first profession at Lv20, second at Lv40,
+/// and the class's third-profession route at Lv76.
+fn next_profession_class(class_id: u32, level: i32, seed: i64) -> Option<u32> {
+    let level = level.max(1);
+    if level >= 20 {
+        let options = first_profession_options(class_id);
+        if !options.is_empty() {
+            return Some(options[profession_pick_index(seed, "first", class_id, options.len())]);
+        }
+    }
+    if level >= 40 {
+        let options = l2_bot_ops_core::bot_roles::second_prof_options(i64::from(class_id));
+        if !options.is_empty() {
+            return Some(options[profession_pick_index(seed, "second", class_id, options.len())] as u32);
+        }
+    }
+    if level >= 76 {
+        // thirdClasses insertion order is ascending class id; ROUTES is in the
+        // same order and each second class has exactly one third-class child.
+        if let Some(route) = l2_quest_core::third_profession::ROUTES
+            .iter()
+            .find(|route| route.parent_class_id == class_id as i32)
+        {
+            return Some(route.class_id as u32);
+        }
+    }
+    None
+}
+
+/// Walk every profession threshold already passed (Lv20/Lv40/Lv76), returning
+/// the resolved final C4 class id. Matches BotClassProgression.plan.
+fn resolve_profession_class(class_id: u32, level: i32, seed: i64) -> u32 {
+    let mut current = class_id;
+    for _ in 0..3 {
+        match next_profession_class(current, level, seed) {
+            Some(next) if next != current => current = next,
+            _ => break,
+        }
+    }
+    current
 }
 
 fn region_town_for_race(race: i32) -> &'static str {
@@ -788,6 +872,7 @@ fn bot_life_row(bot: &BotState, now_ms: i64) -> BotLifeRow {
         account_name: bot.account.clone(),
         character_name: bot.name.clone(),
         level: bot.level,
+        class_id: bot.class_id as i32,
         exp: bot.exp,
         sp: bot.sp,
         adena: bot.adena,
@@ -909,16 +994,25 @@ impl LivingWorld {
             .map(|st| st.bot_clan_ids())
             .unwrap_or_default();
         let spots = &self.spots;
+        let mut reconciled_ids: HashSet<i64> = HashSet::new();
         for row in rows {
             let Some((name, class_id, race, sex)) = basics.get(&row.character_id).cloned() else {
                 continue;
             };
-            let class_id_u = class_id.max(0) as u32;
-            let (max_hp, max_mp, _) = world.vitals_for(class_id_u, row.level.max(1) as u32);
+            let level = row.level.max(1);
+            let stored_class = class_id.max(0) as u32;
+            // Reconcile bots that gained levels while the server was down (or
+            // were seeded at a high level) with their deterministic C4 branch.
+            let resolved_class = resolve_profession_class(stored_class, level, row.character_id);
+            let promoted = resolved_class != stored_class;
+            let (max_hp, max_mp, _) = world.vitals_for(resolved_class, level as u32);
+            // Match JS BotRoles.inferRole({ classId, characterId }): the character
+            // id selects split-kit futures and no level is passed (a level would
+            // turn Dwarf Artisan/Warsmith into spoilers).
             let role = infer_role(&ActorRoleInput {
-                class_id: Some(i64::from(class_id)),
-                level: Some(f64::from(row.level)),
-                bot_character_id: None,
+                class_id: Some(i64::from(resolved_class)),
+                level: None,
+                bot_character_id: Some(row.character_id),
             })
             .to_string();
             let restored_town = row
@@ -931,28 +1025,33 @@ impl LivingWorld {
             } else {
                 row.activity.clone()
             };
+            let restored_dead = restored_activity == "dead";
             let mut bot = BotState {
                 id: row.character_id,
                 account: row.account_name.clone(),
                 name,
-                class_id: class_id_u,
+                class_id: resolved_class,
                 race,
                 sex,
-                level: row.level.max(1),
+                level,
                 exp: row.exp,
                 sp: row.sp,
                 adena: row.adena,
-                // A bot that died just before shutdown has hp 0 persisted; revive it
-                // at full health on load instead of restoring an alive 0-HP corpse.
-                hp: if row.hp <= 0.0 {
+                hp: if promoted && !restored_dead {
                     max_hp
-                } else if row.max_hp > 0.0 {
+                } else if restored_dead {
                     row.hp.min(max_hp)
-                } else {
+                } else if row.hp <= 0.0 || row.max_hp <= 0.0 {
                     max_hp
+                } else {
+                    row.hp.min(max_hp)
                 },
                 max_hp,
-                mp: if row.max_mp > 0.0 { row.mp.min(max_mp) } else { max_mp },
+                mp: if (promoted && !restored_dead) || row.max_mp <= 0.0 {
+                    max_mp
+                } else {
+                    row.mp.min(max_mp)
+                },
                 max_mp,
                 home_region: row.home_region.unwrap_or_else(|| "human".to_string()),
                 current_region: restored_town.clone(),
@@ -1002,8 +1101,32 @@ impl LivingWorld {
                 apply_spot(&mut bot, spots, row.character_id as u64);
             }
             let id = bot.id;
+            if promoted {
+                reconciled_ids.insert(id);
+            }
             self.by_id.insert(id, self.bots.len());
             self.bots.push(bot);
+        }
+        if !reconciled_ids.is_empty() {
+            // Persist reconciled classId immediately through the same batched
+            // bot-life upsert (characters.classId + bot_life_state) so a restart
+            // cannot lose a restored promotion.
+            let rows: Vec<BotLifeRow> = self
+                .bots
+                .iter()
+                .filter(|bot| reconciled_ids.contains(&bot.id))
+                .map(|bot| bot_life_row(bot, now_ms))
+                .collect();
+            let promoted_count = rows.len();
+            if let Ok(mut st) = store.lock() {
+                let _ = st.upsert_bot_life_states(&rows);
+            }
+            self.push_event(
+                "profession",
+                format!("Promoted {promoted_count} restored bot(s)"),
+                now_ms,
+                2,
+            );
         }
 
         if self.bots.is_empty() {
@@ -1245,12 +1368,24 @@ impl LivingWorld {
             for (slot, delta) in due_indices.into_iter().zip(deltas) {
                 let bot = &mut self.bots[slot];
                 let level_changed = delta.level != bot.level;
+                let class_changed = delta.class_id != bot.class_id;
                 let kills_this_round = delta.kills;
                 bot.exp = delta.exp;
                 bot.sp = delta.sp;
                 bot.adena = delta.adena;
                 bot.kills = bot.kills.saturating_add(kills_this_round);
                 bot.level = delta.level;
+                bot.class_id = delta.class_id;
+                if class_changed {
+                    // JS BotRoles.inferRole({ classId, characterId }): pass the
+                    // bot id for split-kit futures and omit level.
+                    bot.role = infer_role(&ActorRoleInput {
+                        class_id: Some(i64::from(bot.class_id)),
+                        level: None,
+                        bot_character_id: Some(bot.id),
+                    })
+                    .to_string();
+                }
                 bot.max_hp = delta.max_hp;
                 bot.max_mp = delta.max_mp;
                 bot.hp = delta.hp;
@@ -2237,17 +2372,22 @@ fn simulate_cold_bot(
             let _ = rest;
         }
     }
-    if level != bot.level {
-        let (hp, mp, _) = world.vitals_for(bot.class_id, level as u32);
+    // Deterministic C4 promotion at Lv20/40/76 (seed = character id, like the
+    // JS BotClassProgression.reconcile path). A large virtual dt can cross
+    // several thresholds in one resolve; resolve_profession_class walks them all.
+    let class_id = resolve_profession_class(bot.class_id, level, bot.id);
+    let class_changed = class_id != bot.class_id;
+    if level != bot.level || class_changed {
+        let (hp, mp, _) = world.vitals_for(class_id, level as u32);
         max_hp = hp;
         max_mp = mp;
     }
-    let hp = if level != bot.level {
+    let hp = if level != bot.level || class_changed {
         max_hp
     } else {
         (bot.hp + (dt as f64 / 1000.0) * 2.0).min(max_hp)
     };
-    let mp = if level != bot.level {
+    let mp = if level != bot.level || class_changed {
         max_mp
     } else {
         (bot.mp + (dt as f64 / 1000.0) * 1.0).min(max_mp)
@@ -2259,6 +2399,7 @@ fn simulate_cold_bot(
         adena,
         kills,
         level,
+        class_id,
         max_hp,
         max_mp,
         hp,
@@ -2424,4 +2565,374 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn profession_plan_matches_js_class_progression() {
+        // Expected values generated from the reference JS ClassProgression maps +
+        // BotClassProgression.plan (ref 559c85a0b and pre-cutover b7df731ac are identical).
+        let cases: &[(u32, i32, i64, u32)] = &[
+            (0, 1, 2_000_000, 0),
+            (0, 19, 2_000_000, 0),
+            (0, 20, 2_000_000, 7),
+            (0, 40, 2_000_000, 9),
+            (0, 76, 2_000_000, 92),
+            (10, 20, 2_000_005, 11),
+            (10, 40, 2_000_005, 14),
+            (10, 76, 2_000_005, 96),
+            (18, 20, 2_000_001, 22),
+            (25, 20, 2_000_006, 26),
+            (31, 20, 2_000_002, 35),
+            (38, 20, 2_000_007, 42),
+            (44, 20, 2_000_003, 47),
+            (49, 20, 2_000_008, 50),
+            (53, 20, 2_000_004, 56),
+            (1, 39, 2_000_000, 1),
+            (1, 40, 2_000_000, 3),
+            (2, 75, 2_000_000, 2),
+            (2, 76, 2_000_000, 88),
+            (88, 80, 2_000_000, 88),
+        ];
+        for &(class_id, level, seed, expected) in cases {
+            assert_eq!(
+                resolve_profession_class(class_id, level, seed),
+                expected,
+                "class={class_id} level={level} seed={seed}"
+            );
+            // Deterministic: a repeated call picks the same branch.
+            assert_eq!(resolve_profession_class(class_id, level, seed), expected);
+        }
+
+        // Every C4 branch resolves to the right tier at Lv20/40/76.
+        let base_ids: Vec<u32> = FIRST_PROFESSION_OPTIONS.iter().map(|(id, _)| *id).collect();
+        let first_ids: HashSet<u32> = FIRST_PROFESSION_OPTIONS
+            .iter()
+            .flat_map(|(_, options)| options.iter().copied())
+            .collect();
+        let second_ids: HashSet<u32> = l2_quest_core::third_profession::ROUTES
+            .iter()
+            .map(|route| route.parent_class_id as u32)
+            .collect();
+        let third_ids: HashSet<u32> = l2_quest_core::third_profession::ROUTES
+            .iter()
+            .map(|route| route.class_id as u32)
+            .collect();
+        assert_eq!(base_ids.len(), 9);
+        assert_eq!(first_ids.len(), 18);
+        assert_eq!(second_ids.len(), 31);
+        assert_eq!(third_ids.len(), 31);
+        for base in base_ids {
+            let at_20 = resolve_profession_class(base, 20, 2_000_000);
+            assert!(first_ids.contains(&at_20) && at_20 != base);
+            let at_40 = resolve_profession_class(base, 40, 2_000_000);
+            assert!(second_ids.contains(&at_40), "base {base} at 40 -> {at_40}");
+            let at_76 = resolve_profession_class(base, 76, 2_000_000);
+            assert!(third_ids.contains(&at_76), "base {base} at 76 -> {at_76}");
+        }
+        for first in &first_ids {
+            assert!(second_ids.contains(&resolve_profession_class(*first, 40, 7)));
+            assert!(third_ids.contains(&resolve_profession_class(*first, 76, 7)));
+        }
+        for second in &second_ids {
+            assert!(third_ids.contains(&resolve_profession_class(*second, 76, 7)));
+        }
+    }
+
+    #[test]
+    fn profession_roles_match_js_bot_roles() {
+        // Expected roles from reference JS BotRoles.inferRole({ classId, characterId })
+        // (no level argument; characterId drives split-kit future classes).
+        let cases: &[(u32, i64, &str)] = &[
+            // Split-kit first classes: the seed picks the future second-class kit.
+            (7, 2_000_000, "archer"),
+            (7, 2_000_003, "archer"),
+            (22, 2_000_001, "dagger"),
+            (22, 2_000_011, "archer"),
+            (35, 2_000_002, "archer"),
+            (35, 2_000_006, "dagger"),
+            (11, 2_000_005, "mage"),
+            // Dwarves: JS omits level, so Artisan/Warsmith/Maestro stay crafters
+            // and Spoilers stay spoilers at every level.
+            (56, 2_000_000, "crafter"),
+            (56, 2_000_005, "crafter"),
+            (57, 2_000_000, "crafter"),
+            (118, 2_000_005, "crafter"),
+            (53, 2_000_000, "spoiler"),
+            (54, 2_000_000, "spoiler"),
+            // Non-split and third classes.
+            (0, 2_000_000, "dps"),
+            (10, 2_000_000, "mage"),
+            (8, 2_000_000, "dagger"),
+            (9, 2_000_000, "archer"),
+            (28, 2_000_006, "mage"),
+            (92, 2_000_000, "archer"),
+            (94, 2_000_002, "mage"),
+        ];
+        for &(class_id, character_id, expected) in cases {
+            let actual = infer_role(&ActorRoleInput {
+                class_id: Some(i64::from(class_id)),
+                level: None,
+                bot_character_id: Some(character_id),
+            });
+            assert_eq!(
+                actual, expected,
+                "class={class_id} character={character_id}"
+            );
+        }
+    }
+
+    #[allow(clippy::field_reassign_with_default)]
+    fn profession_config() -> SimulationConfig {
+        let mut config = SimulationConfig::default();
+        config.general = GeneralConfig::default();
+        config.seven_signs = SevenSignsConfig {
+            enabled: false,
+            ..SevenSignsConfig::default()
+        };
+        config.bot_population = BotPopulationConfig {
+            enabled: true,
+            starter_bots_per_race: 1,
+            max_playing_population: 32,
+            max_bots: 32,
+            generated_cold_batch_size: 2,
+            generated_cold_seed_delay_ms: 600_000,
+            ..BotPopulationConfig::default()
+        };
+        config.clan_simulation = ClanSimulationConfig {
+            enabled: false,
+            ..ClanSimulationConfig::default()
+        };
+        config.sieges = SiegesConfig {
+            enabled: false,
+            ..SiegesConfig::default()
+        };
+        config.clan_wars = ClanWarsConfig { enabled: false };
+        config
+    }
+
+    fn seed_bot_life(
+        store: &Arc<Mutex<WorldStore>>,
+        seq: u64,
+        class_id: i32,
+        level: i32,
+        exp: i64,
+        loc_x: i32,
+    ) -> i64 {
+        let account = format!("bot_pop_{seq}");
+        let name = format!("ProfBot{seq}");
+        let id = store
+            .lock()
+            .unwrap()
+            .create_bot_character(
+                &account,
+                &name,
+                0,
+                0,
+                class_id,
+                level,
+                (loc_x, 251_000, -3_100),
+                80.0,
+                80.0,
+                30.0,
+                30.0,
+            )
+            .unwrap();
+        let row = BotLifeRow {
+            character_id: id,
+            account_name: account,
+            character_name: name,
+            level,
+            class_id,
+            exp,
+            sp: 0,
+            adena: 0,
+            home_region: Some("human".to_string()),
+            current_region: Some("Talking Island".to_string()),
+            spot_id: Some("native_spot_test".to_string()),
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            loc_x,
+            loc_y: 251_000,
+            loc_z: -3_100,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            party_id: None,
+            stats_json: "{}".to_string(),
+            updated_at: 1,
+        };
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(std::slice::from_ref(&row))
+            .unwrap();
+        id
+    }
+
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn profession_promotion_reconciles_restores_and_persists_across_restart() {
+        let (dir, store, world) = temp_dir("profession");
+        let db_path = dir.join("world.sqlite");
+        let config = profession_config();
+        let now = 5_000_000i64;
+
+        // Fresh-DB character ids start at 2_000_000 (sqlite.sql seeds the characters
+        // sequence at 1_999_999), so the profession branch seeds are deterministic.
+        // Expected classes/roles are golden values from reference JS ClassProgression +
+        // BotClassProgression + BotRoles.inferRole({classId, characterId}) (no level):
+        //   base 0 @ Lv20, seed 2_000_000 -> 7 archer; seed 2_000_004 -> 4/6/91 tank
+        //   base 0 @ Lv40, seed 2_000_001 -> 5 tank
+        //   base 10 @ Lv76, seed 2_000_002 -> 94 mage
+        //   Artisan 56 @ Lv29, seed 2_000_005 -> 56 crafter (not spoiler)
+        let id_20 = seed_bot_life(&store, 0, 0, 20, 0, -80_000);
+        let id_40 = seed_bot_life(&store, 1, 0, 40, 0, -80_010);
+        let id_76 = seed_bot_life(&store, 2, 10, 76, 0, -80_020);
+        let id_19 = seed_bot_life(&store, 3, 0, 19, 0, -80_030);
+        let id_tick = seed_bot_life(&store, 4, 0, 19, 0, -80_040);
+        let id_artisan = seed_bot_life(&store, 5, 56, 29, 0, -80_050);
+        assert_eq!(
+            (id_20, id_40, id_76, id_19, id_tick, id_artisan),
+            (2_000_000, 2_000_001, 2_000_002, 2_000_003, 2_000_004, 2_000_005),
+            "fresh DB bot ids seed golden profession branches"
+        );
+
+        let mut living = LivingWorld::default();
+        living.tick(&world, &config, &store, now, &[]);
+        assert_eq!(living.bots.len(), 6, "all persisted bots restored");
+        let bot_of = |living: &LivingWorld, id: i64| -> BotState {
+            living.bots[*living.by_id.get(&id).unwrap()].clone()
+        };
+
+        // (id, expected class, level, JS-expected role)
+        for (id, expected_class, level, expected_role) in [
+            (id_20, 7u32, 20, "archer"),
+            (id_40, 5u32, 40, "tank"),
+            (id_76, 94u32, 76, "mage"),
+        ] {
+            let bot = bot_of(&living, id);
+            assert_eq!(bot.class_id, expected_class, "restored bot {id}");
+            assert_eq!(bot.role, expected_role, "restored bot {id} role");
+            let (max_hp, max_mp, _) = world.vitals_for(expected_class, level as u32);
+            assert_eq!(bot.max_hp, max_hp);
+            assert_eq!(bot.max_mp, max_mp);
+            assert_eq!(bot.hp, max_hp);
+            assert_eq!(bot.mp, max_mp);
+            assert_eq!(
+                store.lock().unwrap().character_by_id(id).unwrap().class_id,
+                expected_class as i32,
+                "restored promotion persisted immediately"
+            );
+        }
+        // Artisan 56 is below its Lv40 second profession; JS inferRole without a
+        // level keeps it a crafter (passing level=29 made native report spoiler).
+        let artisan = bot_of(&living, id_artisan);
+        assert_eq!(artisan.class_id, 56);
+        assert_eq!(artisan.role, "crafter");
+        assert_eq!(
+            store.lock().unwrap().character_by_id(id_artisan).unwrap().class_id,
+            56
+        );
+        assert_eq!(bot_of(&living, id_19).class_id, 0, "Lv19 must stay base");
+        assert_eq!(bot_of(&living, id_19).role, "dps");
+        assert_eq!(bot_of(&living, id_tick).class_id, 0);
+        assert_eq!(bot_of(&living, id_tick).role, "dps");
+        assert_eq!(
+            store.lock().unwrap().character_by_id(id_19).unwrap().class_id,
+            0
+        );
+
+        // Force the second Lv19 bot across Lv20 in one tick resolve.
+        {
+            let idx = *living.by_id.get(&id_tick).unwrap();
+            let bot = &mut living.bots[idx];
+            bot.mob_level = 19.0;
+            bot.mob_exp = 1_000_000.0;
+            bot.mob_sp = 500.0;
+            bot.mob_max_hp = 1.0;
+            bot.next_resolve_ms = now + 5_000;
+            bot.last_resolved_ms = now;
+        }
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        let levelled = bot_of(&living, id_tick);
+        assert!(
+            levelled.level >= 20,
+            "tick resolve must cross Lv20, got {}",
+            levelled.level
+        );
+        // JS golden for base 0 / seed 2_000_004: 4 at Lv20-39, 6 at Lv40-75, 91 at
+        // Lv76+; all three are tank roles.
+        let expected_tick_class = if levelled.level >= 76 {
+            91u32
+        } else if levelled.level >= 40 {
+            6
+        } else if levelled.level >= 20 {
+            4
+        } else {
+            0
+        };
+        assert_eq!(levelled.class_id, expected_tick_class);
+        assert_ne!(levelled.class_id, 0, "Lv20+ bot must promote");
+        let expected_tick_role = "tank";
+        assert_eq!(levelled.role, expected_tick_role);
+
+        // The regular batched persistence flush (now + 15s) commits the new
+        // classId to characters.classId via the async bot-persist worker.
+        let mut persisted_class = 0;
+        for _ in 0..100 {
+            living.tick(&world, &config, &store, now + 16_000, &[]);
+            let current = bot_of(&living, id_tick);
+            persisted_class = store
+                .lock()
+                .unwrap()
+                .character_by_id(id_tick)
+                .unwrap()
+                .class_id;
+            if persisted_class == current.class_id as i32 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let final_class = bot_of(&living, id_tick).class_id;
+        assert_ne!(final_class, 0);
+        assert_eq!(
+            persisted_class, final_class as i32,
+            "tick promotion persisted to characters.classId"
+        );
+
+        // Restart: reopen the DB and restore. Promoted classes must survive,
+        // including the bot promoted during a tick.
+        drop(living);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let (mut store2, _) = WorldStore::open(&db_path).unwrap();
+        store2.set_world_data(Arc::clone(&world));
+        let store2 = Arc::new(Mutex::new(store2));
+        drop(store);
+        let mut living2 = LivingWorld::default();
+        living2.tick(&world, &config, &store2, now + 40_000, &[]);
+        let restored = |id: i64| -> BotState {
+            living2.bots[*living2.by_id.get(&id).unwrap()].clone()
+        };
+        assert_eq!(restored(id_20).class_id, 7);
+        assert_eq!(restored(id_20).role, "archer");
+        assert_eq!(restored(id_40).class_id, 5);
+        assert_eq!(restored(id_40).role, "tank");
+        assert_eq!(restored(id_76).class_id, 94);
+        assert_eq!(restored(id_76).role, "mage");
+        assert_eq!(restored(id_artisan).class_id, 56);
+        assert_eq!(restored(id_artisan).role, "crafter");
+        assert_eq!(restored(id_19).class_id, 0);
+        assert_eq!(restored(id_tick).class_id, final_class);
+        assert_eq!(restored(id_tick).role, expected_tick_role);
+        assert_eq!(
+            store2.lock().unwrap().character_by_id(id_tick).unwrap().class_id,
+            final_class as i32
+        );
+        let life = store2.lock().unwrap().load_bot_life_states();
+        let tick_row = life.iter().find(|row| row.character_id == id_tick).unwrap();
+        assert_eq!(tick_row.class_id, final_class as i32);
+
+        drop(living2);
+        drop(store2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
