@@ -472,6 +472,7 @@ pub(super) fn refresh_player_after_effect_change(
         prev_head,
         prev_store_type,
         prev_seated,
+        prev_walking,
         expand_inv_level,
         neighbors,
         mods,
@@ -493,6 +494,7 @@ pub(super) fn refresh_player_after_effect_change(
             a.head,
             a.private_store_type,
             a.seated,
+            s.walking,
             expand_inv,
             s.known_actors.iter().copied().collect::<Vec<_>>(),
             mods,
@@ -534,6 +536,7 @@ pub(super) fn refresh_player_after_effect_change(
                     prev_seated,
                     &mods,
                     abnormal_mask,
+                    prev_walking,
                 );
             if let Some(snap) = state.hot_world.get_entity(entity_id) {
                 let is_alive = (snap.flags & FLAG_ALIVE) != 0;
@@ -559,7 +562,11 @@ pub(super) fn refresh_player_after_effect_change(
                         snap.dest_x,
                         snap.dest_y,
                         snap.dest_z,
-                        view.run_speed as f32,
+                        if prev_walking {
+                            view.walk_speed
+                        } else {
+                            view.run_speed
+                        } as f32,
                     );
                 }
                 status_vitals_pkt = Some(build_vitals_status_update(
@@ -933,6 +940,7 @@ mod tests {
             false,
             &EffectStatModifiers::default(),
             0,
+            false,
         );
 
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
@@ -1100,4 +1108,3 @@ mod tests {
         assert_eq!(PacketReader::new(&death_abn).read_h().unwrap(), 0);
     }
 }
-

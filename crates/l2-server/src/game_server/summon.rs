@@ -822,7 +822,7 @@ pub(super) fn on_action_use(
             };
             unsummon_by_id(state, npc_id, outbound);
         }
-        0x35 => {
+        0x35 | 0x36 => {
             let Some(npc_id) = summon_id_opt else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1275,6 +1275,7 @@ mod tests {
             false,
             &l2_hot_combat_core::EffectStatModifiers::default(),
             0,
+            false,
         );
 
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
@@ -1852,4 +1853,3 @@ mod tests {
         server.close();
     }
 }
-

@@ -24,7 +24,7 @@ use l2_c4_protocol::game_responses::{
     encode_teleport_to_location, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
-    encode_relation_changed, encode_shortcut_init, encode_skills_list,
+    encode_relation_changed, encode_shortcut_init,
 };
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
@@ -45,6 +45,7 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod admin;
 mod aoi;
+mod client_requests;
 mod clan;
 mod combat;
 mod craft;
@@ -57,6 +58,7 @@ mod interaction;
 mod items;
 mod living_world;
 mod lobby;
+mod macros;
 mod movement;
 mod npc_dialog;
 mod npc_world;
@@ -69,12 +71,15 @@ mod seven_signs;
 mod siege;
 mod trade;
 mod shop;
+mod shortcuts;
 mod simulation;
 mod skills;
+mod skills_list;
 mod summon;
 mod teleport;
 mod timefmt;
 mod warehouse;
+mod world_time;
 
 use aoi::*;
 use combat::*;
@@ -89,6 +94,7 @@ use shop::*;
 pub use simulation::SimulationConfig;
 use simulation::*;
 use skills::*;
+use skills_list::*;
 use summon::*;
 use warehouse::*;
 
@@ -199,8 +205,18 @@ struct PlayerActorView {
     hair_color: i32,
     face: i32,
     head: i32,
+    /// Computed collective run/walk speeds (used for movement and server state).
     run_speed: i32,
     walk_speed: i32,
+    /// Base template run/walk speeds carried in C4 UserInfo/CharInfo packets.
+    base_run_speed: i32,
+    base_walk_speed: i32,
+    /// Movement multiplier for the active gait (collective/base) and shared
+    /// attack-speed multiplier, mirroring C4 CharacterMovementInfo.
+    move_mult: f64,
+    atk_spd_mult: f64,
+    /// C4 walk/run mode toggled through ActionUse / WalkAndRun.
+    walking: bool,
     swim_speed: i32,
     cast_spd: i32,
     atk_spd: i32,
@@ -249,6 +265,12 @@ struct ConnSession {
     known_npcs: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
+    /// Last `MacroList` revision sent on this connection (increments per send).
+    macro_revision: i32,
+    /// C4 auto-shot item ids toggled on by the client for the current actor.
+    auto_soulshots: HashSet<i32>,
+    /// C4 walk/run movement mode toggled through `ActionUse` / `WalkAndRun`.
+    walking: bool,
     dwarven_recipes: Vec<i32>,
     common_recipes: Vec<i32>,
     player_approach: Option<PlayerApproachState>,
@@ -256,6 +278,8 @@ struct ConnSession {
     pickup_approach: Option<u32>,
     active_enchant_item: Option<enchant::ActiveEnchantItem>,
     skill_reuse_until: HashMap<u32, u64>,
+    /// Original reuse duration (ms) per skill id, for `SkillCoolTime` UI duration.
+    skill_reuse_duration_ms: HashMap<u32, u64>,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -288,6 +312,9 @@ impl ConnSession {
             known_npcs: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
+            macro_revision: 0,
+            auto_soulshots: HashSet::new(),
+            walking: false,
             dwarven_recipes: Vec::new(),
             common_recipes: Vec::new(),
             player_approach: None,
@@ -295,6 +322,7 @@ impl ConnSession {
             pickup_approach: None,
             active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
+            skill_reuse_duration_ms: HashMap::new(),
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -670,7 +698,7 @@ impl GameRuntime {
                 );
             }
             GameRequest::ActionUse { action_id, .. } => {
-                on_action_use(state, conn_id, action_id, outbound);
+                self.on_action_use_request(state, conn_id, action_id, outbound);
             }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);
@@ -753,7 +781,177 @@ impl GameRuntime {
             GameRequest::RequestSsqStatus { page } => {
                 self.on_request_ssq_status(state, conn_id, page, outbound);
             }
-            _ => {}
+            GameRequest::AddTradeItem {
+                trade_id,
+                object_id,
+                count,
+            } => {
+                self.on_add_trade_item(
+                    state, conn_id, trade_id, object_id, count, outbound,
+                );
+            }
+            GameRequest::SocialAction { action_id } => {
+                self.on_social_action(state, conn_id, action_id, outbound);
+            }
+            GameRequest::ChangeWaitType { wait_type } => {
+                self.on_change_wait_type(state, conn_id, wait_type, outbound);
+            }
+            GameRequest::RequestOustPledgeMember { name } => {
+                self.on_request_oust_pledge_member(state, conn_id, name, outbound);
+            }
+            GameRequest::DismissParty => {
+                self.on_dismiss_party(state, conn_id, outbound);
+            }
+            GameRequest::OustPartyMember { name } => {
+                self.on_oust_party_member(state, conn_id, &name, outbound);
+            }
+            GameRequest::Appeared => {
+                self.on_appeared(state, conn_id, outbound);
+            }
+            GameRequest::AddShortcut {
+                kind,
+                slot,
+                id,
+                unknown,
+            } => {
+                self.on_add_shortcut(state, conn_id, kind, slot, id, unknown, outbound);
+            }
+            GameRequest::RemoveShortcut { slot } => {
+                self.on_remove_shortcut(state, conn_id, slot, outbound);
+            }
+            GameRequest::SkillsList => {
+                self.on_skills_list(state, conn_id, outbound);
+            }
+            GameRequest::StartRotating => {
+                self.on_start_rotating();
+            }
+            GameRequest::FinishRotating => {
+                self.on_finish_rotating();
+            }
+            GameRequest::ClanWarDeclare { name } => {
+                self.on_clan_war_request(state, conn_id, name.as_deref(), outbound);
+            }
+            GameRequest::ClanWarWithdraw { name } => {
+                self.on_clan_war_request(state, conn_id, name.as_deref(), outbound);
+            }
+            GameRequest::RequestSetPledgeCrest(outcome) => {
+                self.on_request_set_pledge_crest(state, conn_id, outcome, outbound);
+            }
+            GameRequest::RequestGiveNickName { name, title } => {
+                self.on_request_give_nick_name(state, conn_id, name, title, outbound);
+            }
+            GameRequest::ShowBoard => {
+                self.on_show_board(state, conn_id, outbound);
+            }
+            GameRequest::TrashItem { id, count } => {
+                self.on_trash_item(state, conn_id, id, count, outbound);
+            }
+            GameRequest::RequestPledgeInfo { clan_id } => {
+                self.on_request_pledge_info(state, conn_id, clan_id, outbound);
+            }
+            GameRequest::RequestPledgeCrest { crest_id, clan_id } => {
+                self.on_request_pledge_crest(state, conn_id, crest_id, clan_id, outbound);
+            }
+            GameRequest::CrystallizeItem { object_id, count } => {
+                self.on_crystallize_item(state, conn_id, object_id, count, outbound);
+            }
+            GameRequest::PetRename { name } => {
+                self.on_pet_rename(state, conn_id, &name, outbound);
+            }
+            GameRequest::PetUseItem { object_id } => {
+                self.on_pet_use_item(state, conn_id, object_id, outbound);
+            }
+            GameRequest::PetDepositItem { object_id, amount } => {
+                self.on_pet_deposit_item(state, conn_id, object_id, amount, outbound);
+            }
+            GameRequest::PetWithdrawItem { object_id, amount } => {
+                self.on_pet_withdraw_item(state, conn_id, object_id, amount, outbound);
+            }
+            GameRequest::PrivateStoreManageBuy => {
+                self.on_private_store_manage_buy(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreListBuy { rows_flat } => {
+                self.on_private_store_list_buy(state, conn_id, rows_flat, outbound);
+            }
+            GameRequest::PrivateStoreQuitBuy => {
+                self.on_private_store_quit_buy(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreSell { parsed } => {
+                self.on_private_store_sell(state, conn_id, parsed, outbound);
+            }
+            GameRequest::RequestSkillCoolTime => {
+                self.on_request_skill_cool_time(state, conn_id, outbound);
+            }
+            GameRequest::UserCommand { command } => {
+                self.on_user_command(state, conn_id, command, outbound);
+            }
+            GameRequest::MultiSellChoose {
+                list_id,
+                entry_id,
+                amount,
+            } => {
+                self.on_multi_sell_choose(state, conn_id, list_id, entry_id, amount, outbound);
+            }
+            GameRequest::RecipeShopManageList => {
+                self.on_recipe_shop_manage_list(state, conn_id, outbound);
+            }
+            GameRequest::RecipeShopMessageSet { title } => {
+                self.on_recipe_shop_message_set(state, conn_id, &title, outbound);
+            }
+            GameRequest::RecipeShopListSet { pairs_flat } => {
+                self.on_recipe_shop_list_set(state, conn_id, pairs_flat, outbound);
+            }
+            GameRequest::RecipeShopManageQuit => {
+                self.on_recipe_shop_manage_quit();
+            }
+            GameRequest::RecipeShopMakeInfo {
+                crafter_id,
+                recipe_id,
+            } => {
+                self.on_recipe_shop_make_info(state, conn_id, crafter_id, recipe_id, outbound);
+            }
+            GameRequest::RecipeShopMakeItem {
+                crafter_id,
+                recipe_id,
+                unknown,
+            } => {
+                self.on_recipe_shop_make_item(
+                    state, conn_id, crafter_id, recipe_id, unknown, outbound,
+                );
+            }
+            GameRequest::RecipeShopManagePrev => {
+                self.on_recipe_shop_manage_prev(state, conn_id, outbound);
+            }
+            GameRequest::Recommend { target_id } => {
+                self.on_recommend(state, conn_id, target_id, outbound);
+            }
+            GameRequest::HennaList => {
+                self.on_henna_list(state, conn_id, outbound);
+            }
+            GameRequest::HennaItemInfo { symbol_id } => {
+                self.on_henna_item_info(state, conn_id, symbol_id, outbound);
+            }
+            GameRequest::HennaEquip { symbol_id } => {
+                self.on_henna_equip(state, conn_id, symbol_id, outbound);
+            }
+            GameRequest::RequestPledgePower { parsed } => {
+                self.on_request_pledge_power(state, conn_id, parsed, outbound);
+            }
+            GameRequest::MacroMake(parsed) => {
+                self.on_macro_make(state, conn_id, parsed, outbound);
+            }
+            GameRequest::MacroDelete { macro_id } => {
+                self.on_macro_delete(state, conn_id, macro_id, outbound);
+            }
+            GameRequest::ShowMap => {
+                self.on_show_map(state, conn_id, outbound);
+            }
+            GameRequest::ExtendedAutoSoulShot { item_id, enabled } => {
+                self.on_auto_soul_shot(state, conn_id, item_id, enabled, outbound);
+            }
+            GameRequest::ExtendedOther { sub_opcode: _ } => {
+                self.on_extended_other();
+            }
         }
     }
 
@@ -1187,6 +1385,9 @@ impl Drop for GameServer {
 }
 
 #[cfg(test)]
+mod request_wiring_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Read, Write};
@@ -1195,6 +1396,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use l2_c4_protocol::wire::{PacketReader, PacketWriter};
+    use l2_c4_protocol::social_responses::encode_skills_list;
 
     use crate::persistence::ItemRecord;
 
@@ -1263,6 +1465,30 @@ mod tests {
             body
         }
 
+        /// Reads one packet if one arrives within `timeout`; returns `None` when the
+        /// connection stays quiet (used for negative controls that assert silence).
+        pub(super) fn try_recv_packet(&mut self, timeout: Duration) -> Option<Vec<u8>> {
+            self.stream.set_read_timeout(Some(timeout)).unwrap();
+            let mut len_buf = [0u8; 2];
+            if self.stream.read_exact(&mut len_buf).is_err() {
+                self.stream
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                return None;
+            }
+            let total = u16::from_le_bytes(len_buf) as usize;
+            assert!(total >= 2);
+            let mut body = vec![0u8; total - 2];
+            self.stream.read_exact(&mut body).unwrap();
+            if self.cipher.is_enabled() {
+                self.cipher.decrypt_in_place(&mut body);
+            }
+            self.stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            Some(body)
+        }
+
         pub(super) fn set_read_timeout(&self, timeout: Duration) {
             self.stream.set_read_timeout(Some(timeout)).unwrap();
         }
@@ -1272,7 +1498,7 @@ mod tests {
         }
 
         pub(super) fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
-            for _ in 0..32 {
+            for _ in 0..256 {
                 let pkt = self.recv_packet();
                 if pkt.first().copied() == Some(target_opcode) {
                     return pkt;
@@ -2570,17 +2796,42 @@ mod tests {
         let ui1 = c1.recv_packet();
         assert_matches_golden("human.UserInfo", "UserInfo", &ui1);
         assert_matches_golden("human.ItemsList", "ItemsList", &c1.recv_packet());
-        assert_matches_golden("human.SkillsList", "SkillsList", &c1.recv_packet());
+        let henna = c1.recv_packet();
+        assert_eq!(henna[0], 0xe4, "expected HennaInfo (0xe4) at EnterWorld");
+        let mut hr = PacketReader::new(&henna);
+        for _ in 0..6 {
+            assert_eq!(hr.read_c().unwrap(), 0);
+        }
+        assert_eq!(hr.read_d().unwrap(), 3);
+        assert_eq!(hr.read_d().unwrap(), 0);
+        let macro_pkt = c1.recv_packet();
+        assert_eq!(macro_pkt[0], 0xe7, "expected MacroList (0xe7) at EnterWorld");
+        let mut macro_r = PacketReader::new(&macro_pkt);
+        assert_eq!(macro_r.read_d().unwrap(), 1, "first MacroList revision is 1");
+        assert_eq!(macro_r.read_c().unwrap(), 0);
+        assert_eq!(macro_r.read_c().unwrap(), 0, "empty macro count");
+        assert_eq!(macro_r.read_c().unwrap(), 0, "empty macro present flag");
+        let etc = c1.recv_packet();
+        assert_eq!(etc[0], 0xf3, "expected EtcStatusUpdate (0xf3) at EnterWorld");
+        let mut etr = PacketReader::new(&etc);
+        for _ in 0..5 {
+            assert_eq!(etr.read_d().unwrap(), 0);
+        }
+        // Visible environment (NpcInfo / CharInfo) arrives before SkillsList; skip it.
+        let skills_pkt = c1.recv_until_opcode(0x58);
+        assert_matches_golden("human.SkillsList", "SkillsList", &skills_pkt);
 
-        let sc_pkt = c1.recv_packet();
-        assert_eq!(sc_pkt[0], 0x45, "expected ShortCutInit (0x45) at EnterWorld");
-        let mut scr = PacketReader::new(&sc_pkt);
-        assert_eq!(scr.read_d().unwrap(), 3, "expected 3 starter shortcuts for Human Fighter");
-
-        let cool_pkt = c1.recv_packet();
-        assert_eq!(cool_pkt[0], 0xc1, "expected SkillCoolTime (0xc1) at EnterWorld");
-        let mut cool_r = PacketReader::new(&cool_pkt);
-        assert_eq!(cool_r.read_d().unwrap(), 0);
+        let ex_pkt = c1.recv_packet();
+        assert_eq!(ex_pkt[0], 0xfe, "expected ExStorageMaxCount (0xfe) at EnterWorld");
+        let mut ex_r = PacketReader::new(&ex_pkt);
+        assert_eq!(ex_r.read_h().unwrap(), 0x2e);
+        assert_eq!(ex_r.read_d().unwrap(), 80, "human inventory limit");
+        assert_eq!(ex_r.read_d().unwrap(), 300, "player warehouse limit");
+        assert_eq!(ex_r.read_d().unwrap(), 20, "clan warehouse limit");
+        assert_eq!(ex_r.read_d().unwrap(), 3, "private sell limit");
+        assert_eq!(ex_r.read_d().unwrap(), 4, "private buy limit");
+        assert_eq!(ex_r.read_d().unwrap(), 50, "dwarven recipe limit");
+        assert_eq!(ex_r.read_d().unwrap(), 50, "common recipe limit");
 
         let ui1_computed = c1.recv_packet();
         assert_eq!(ui1_computed[0], 0x04, "expected second computed UserInfo (0x04) at EnterWorld");
@@ -2634,6 +2885,28 @@ mod tests {
         assert_eq!(computed_max_cp, hf_max_cp.round() as i32);
         assert_eq!(computed_cp, computed_max_cp);
 
+        // Remaining EnterWorld tail: party reset, day/night, final refresh,
+        // shortcut bar, cooldowns, quest list, welcome text.
+        assert_eq!(c1.recv_packet()[0], 0x50, "PartySmallWindowDeleteAll");
+        let day_night = c1.recv_packet();
+        assert!(
+            matches!(day_night[0], 0x1c | 0x1d),
+            "expected Sunrise/Sunset, got 0x{:02x}",
+            day_night[0]
+        );
+        assert_eq!(c1.recv_packet()[0], 0x04, "final refresh UserInfo");
+        assert_eq!(c1.recv_packet()[0], 0xfe, "final refresh ExStorageMaxCount");
+        let sc_pkt = c1.recv_until_opcode(0x45);
+        assert_eq!(sc_pkt[0], 0x45, "ShortCutInit");
+        let mut scr = PacketReader::new(&sc_pkt);
+        assert_eq!(scr.read_d().unwrap(), 3, "expected 3 starter shortcuts for Human Fighter");
+        let cool_pkt = c1.recv_until_opcode(0xc1);
+        assert_eq!(PacketReader::new(&cool_pkt).read_d().unwrap(), 0);
+        assert_eq!(c1.recv_until_opcode(0x80)[0], 0x80, "QuestList");
+        let welcome = c1.recv_until_opcode(0x64);
+        let mut wr = PacketReader::new(&welcome);
+        assert_eq!(wr.read_d().unwrap(), 34, "ConsoleText welcome caption");
+
         let mut uir = PacketReader::new(&ui1);
         let sx = uir.read_d().unwrap();
         let sy = uir.read_d().unwrap();
@@ -2665,7 +2938,10 @@ mod tests {
         send_enter_world(&mut c2);
         assert_matches_golden("dwarf.UserInfo", "UserInfo", &c2.recv_packet());
         assert_eq!(c2.recv_packet()[0], 0x1b);
-        assert_eq!(c2.recv_packet()[0], 0x58);
+        assert_eq!(c2.recv_packet()[0], 0xe4, "empty HennaInfo");
+        assert_eq!(c2.recv_packet()[0], 0xe7, "empty MacroList before SkillsList");
+        assert_eq!(c2.recv_packet()[0], 0xf3, "EtcStatusUpdate");
+        assert_eq!(c2.recv_until_opcode(0x58)[0], 0x58);
         send_logout(&mut c2);
         assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
 
@@ -2683,7 +2959,10 @@ mod tests {
         send_enter_world(&mut c3);
         assert_eq!(c3.recv_packet()[0], 0x04);
         assert_eq!(c3.recv_packet()[0], 0x1b);
-        assert_matches_golden("mystic.SkillsList", "SkillsList", &c3.recv_packet());
+        assert_eq!(c3.recv_packet()[0], 0xe4);
+        assert_eq!(c3.recv_packet()[0], 0xe7);
+        assert_eq!(c3.recv_packet()[0], 0xf3);
+        assert_matches_golden("mystic.SkillsList", "SkillsList", &c3.recv_until_opcode(0x58));
         send_logout(&mut c3);
         assert_eq!(c3.recv_until_opcode(0x7e)[0], 0x7e);
 
@@ -2729,7 +3008,10 @@ mod tests {
         send_enter_world(&mut c4);
         assert_eq!(c4.recv_packet()[0], 0x04);
         assert_eq!(c4.recv_packet()[0], 0x1b);
-        let sl4 = c4.recv_packet();
+        assert_eq!(c4.recv_packet()[0], 0xe4, "empty HennaInfo");
+        assert_eq!(c4.recv_packet()[0], 0xe7, "empty MacroList before SkillsList");
+        assert_eq!(c4.recv_packet()[0], 0xf3, "EtcStatusUpdate");
+        let sl4 = c4.recv_until_opcode(0x58);
         assert_eq!(sl4[0], 0x58);
         let mut slr = PacketReader::new(&sl4);
         assert_eq!(slr.read_d().unwrap(), 2);

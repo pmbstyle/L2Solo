@@ -221,6 +221,7 @@ impl GameRuntime {
                     target_actor.level,
                     target_actor.karma,
                     target_actor.private_store_type,
+                    target_actor.clan_id,
                     f64::from(snap.hp),
                     f64::from(snap.max_hp),
                 ))
@@ -229,8 +230,14 @@ impl GameRuntime {
             None
         };
 
-        let Some((target_level, target_karma, target_store_type, target_hp, target_max_hp)) =
-            target_info
+        let Some((
+            target_level,
+            target_karma,
+            target_store_type,
+            target_clan_id,
+            target_hp,
+            target_max_hp,
+        )) = target_info
         else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -259,7 +266,26 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
         if target_i64 != self_char_id {
-            let rel_pkt = encode_relation_changed(target_id, 0, 0, target_karma, 0);
+            let relation = if target_clan_id != 0 {
+                let Ok(store) = self.store.lock() else {
+                    return;
+                };
+                store
+                    .clan_by_id(target_clan_id)
+                    .map(|clan| {
+                        super::clan::relation_mask_for_target(
+                            target_clan_id,
+                            target_i64,
+                            clan.leader_id,
+                        )
+                    })
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            let auto_attackable = i32::from(target_karma > 0);
+            let rel_pkt =
+                encode_relation_changed(target_id, relation, auto_attackable, target_karma, 0);
             queue_send(&mut state.sessions, conn_id, &rel_pkt, outbound);
         }
     }

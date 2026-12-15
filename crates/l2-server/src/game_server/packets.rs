@@ -206,6 +206,7 @@ pub(super) fn build_user_info_and_view_with_stats(
         use_computed_stats,
         0,
         false,
+        false,
     )
 }
 
@@ -216,6 +217,7 @@ pub(super) fn build_user_info_and_view_with_posture(
     use_computed_stats: bool,
     private_store_type: u8,
     seated: bool,
+    walking: bool,
 ) -> (Vec<u8>, PlayerActorView) {
     let default_mods = l2_hot_combat_core::EffectStatModifiers::default();
     let (pkt, view, _, _, _) = build_user_info_and_view_with_effects(
@@ -227,6 +229,7 @@ pub(super) fn build_user_info_and_view_with_posture(
         seated,
         &default_mods,
         0,
+        walking,
     );
     (pkt, view)
 }
@@ -241,6 +244,7 @@ pub(super) fn build_user_info_and_view_with_effects(
     seated: bool,
     mods: &l2_hot_combat_core::EffectStatModifiers,
     abnormal_mask: u32,
+    walking: bool,
 ) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
@@ -517,8 +521,20 @@ pub(super) fn build_user_info_and_view_with_effects(
         move_mult,
         atk_spd_mult,
     ) = if use_computed_stats {
-        let mult = if tmpl_run_speed > 0 {
-            f64::from(combat.run_speed) / f64::from(tmpl_run_speed)
+        // C4 CharacterMovementInfo: the active gait's collective speed divided by
+        // its base template speed; both UserInfo and CharInfo carry this multiplier.
+        let (active_collective, active_base) = if walking {
+            (f64::from(combat.walk_speed), f64::from(tmpl_walk_speed))
+        } else {
+            (f64::from(combat.run_speed), f64::from(tmpl_run_speed))
+        };
+        let raw_mult = if active_base > 0.0 {
+            active_collective / active_base
+        } else {
+            1.0
+        };
+        let mult = if raw_mult.is_finite() && raw_mult > 0.0 {
+            raw_mult
         } else {
             1.0
         };
@@ -679,6 +695,19 @@ pub(super) fn build_user_info_and_view_with_effects(
         head: ch.head,
         run_speed,
         walk_speed,
+        base_run_speed: tmpl_run_speed,
+        base_walk_speed: tmpl_walk_speed,
+        move_mult: if move_mult.is_finite() && move_mult > 0.0 {
+            move_mult
+        } else {
+            1.0
+        },
+        atk_spd_mult: if atk_spd_mult.is_finite() && atk_spd_mult > 0.0 {
+            atk_spd_mult
+        } else {
+            1.0
+        },
+        walking,
         swim_speed,
         cast_spd: cast_spd_i32,
         atk_spd: atk_spd_i32,
@@ -733,8 +762,8 @@ pub(super) fn build_char_info_packet(
     ints[17] = view.karma;
     ints[18] = view.cast_spd;
     ints[19] = view.atk_spd;
-    ints[20] = view.run_speed;
-    ints[21] = view.walk_speed;
+    ints[20] = view.base_run_speed;
+    ints[21] = view.base_walk_speed;
     ints[22] = view.swim_speed;
     ints[23] = view.swim_speed;
     ints[24] = view.hair;
@@ -743,7 +772,7 @@ pub(super) fn build_char_info_packet(
     ints[27] = bounded_i64_to_i32(view.clan_id); // clan_id
     ints[28..31].fill(0); // crest/ally/ally crest
     ints[31] = i32::from(!view.seated); // standing
-    ints[32] = 1; // running gait
+    ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
     ints[34] = 0; // mount_type
     ints[35] = i32::from(view.private_store_type); // private_store_type
@@ -752,7 +781,12 @@ pub(super) fn build_char_info_packet(
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = 0;
 
-    let f64s: [f64; CHAR_INFO_F64S_LEN] = [1.0, 1.0, view.radius, view.size];
+    let f64s: [f64; CHAR_INFO_F64S_LEN] = [
+        view.move_mult,
+        view.atk_spd_mult,
+        view.radius,
+        view.size,
+    ];
     encode_char_info(&ints, &f64s, &view.name, &view.title, &[])
 }
 
@@ -958,7 +992,75 @@ pub(super) fn build_shortcut_init_packet(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use l2_c4_protocol::wire::PacketReader;
     use crate::persistence::{CharacterRecord, ItemRecord};
+
+    /// Extracts `(base_run, base_walk, move_mult, atk_spd_mult)` from a C4 UserInfo.
+    fn read_user_info_movement(pkt: &[u8]) -> (i32, i32, f64, f64) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x04));
+        for _ in 0..5 {
+            r.read_d().unwrap();
+        }
+        let _ = r.read_s().unwrap();
+        for _ in 0..11 {
+            r.read_d().unwrap(); // race..MEN
+        }
+        for _ in 0..5 {
+            r.read_d().unwrap(); // max_hp, hp, max_mp, mp, sp
+        }
+        let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // total/max load (C4 dwords)
+        let _ = r.read_d().unwrap(); // 0x28
+        for _ in 0..32 {
+            r.read_d().unwrap(); // paperdoll ids + self ids
+        }
+        for _ in 0..10 {
+            r.read_d().unwrap(); // p_atk, atk_spd, p_def, evasion, acc, crit, m_atk, cast_spd, atk_spd, m_def
+        }
+        let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // pvp_flag, karma
+        let run = r.read_d().unwrap();
+        let walk = r.read_d().unwrap();
+        for _ in 0..6 {
+            r.read_d().unwrap(); // swim run/walk + floating/flying run/walk
+        }
+        let move_mult = r.read_f().unwrap();
+        let atk_spd_mult = r.read_f().unwrap();
+        (run, walk, move_mult, atk_spd_mult)
+    }
+
+    /// Extracts `(base_run, base_walk, move_mult, atk_spd_mult, running)` from a C4 CharInfo.
+    fn read_char_info_movement(pkt: &[u8]) -> (i32, i32, f64, f64, u8) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x03));
+        for _ in 0..5 {
+            r.read_d().unwrap();
+        }
+        let _ = r.read_s().unwrap();
+        for _ in 0..14 {
+            r.read_d().unwrap(); // race..hair slot
+        }
+        for _ in 0..6 {
+            r.read_d().unwrap(); // pvp, karma, cast_spd, atk_spd, pvp, karma
+        }
+        let run = r.read_d().unwrap();
+        let walk = r.read_d().unwrap();
+        for _ in 0..6 {
+            r.read_d().unwrap(); // swim run/walk + floating/flying run/walk
+        }
+        let move_mult = r.read_f().unwrap();
+        let atk_spd_mult = r.read_f().unwrap();
+        let _ = (r.read_f().unwrap(), r.read_f().unwrap()); // radius, size
+        for _ in 0..3 {
+            r.read_d().unwrap(); // hair, hair_color, face
+        }
+        let _ = r.read_s().unwrap(); // title
+        for _ in 0..5 {
+            r.read_d().unwrap(); // clan, crest, ally, ally_crest, 0
+        }
+        let _standing = r.read_c().unwrap();
+        let running = r.read_c().unwrap();
+        (run, walk, move_mult, atk_spd_mult, running)
+    }
 
     fn fighter_with(items: Vec<ItemRecord>) -> CharacterRecord {
         CharacterRecord {
@@ -1054,5 +1156,61 @@ mod tests {
         assert!(enchanted.combat.m_atk > plain.combat.m_atk);
         assert!(enchanted.combat.p_def > plain.combat.p_def);
         assert_eq!(weapon_enchant_effect(&enchanted.paperdoll), 4);
+    }
+
+    #[test]
+    fn walking_and_running_movement_multipliers_match_between_user_info_and_char_info() {
+        let world = LoadedWorldData::minimal_builtin();
+        let ch = fighter_with(vec![equipped(1, 2369, 7)]);
+        // Additive run-speed buff makes the walking and running ratios differ.
+        let mods = l2_hot_combat_core::EffectStatModifiers {
+            run_spd_add: 20.0,
+            ..Default::default()
+        };
+        let (run_ui, running_view, ..) =
+            build_user_info_and_view_with_effects(&ch, &world, 0, true, 0, false, &mods, 0, false);
+        let (walk_ui, walking_view, ..) =
+            build_user_info_and_view_with_effects(&ch, &world, 0, true, 0, false, &mods, 0, true);
+        assert!(!running_view.walking);
+        assert!(walking_view.walking);
+
+        let run_ci = build_char_info_packet(&running_view, 0, 0, 0, false);
+        let walk_ci = build_char_info_packet(&walking_view, 0, 0, 0, false);
+        let (run_ui_run, run_ui_walk, run_ui_mult, run_ui_atk) = read_user_info_movement(&run_ui);
+        let (walk_ui_run, walk_ui_walk, walk_ui_mult, walk_ui_atk) =
+            read_user_info_movement(&walk_ui);
+        let (run_ci_run, run_ci_walk, run_ci_mult, run_ci_atk, run_flag) =
+            read_char_info_movement(&run_ci);
+        let (walk_ci_run, walk_ci_walk, walk_ci_mult, walk_ci_atk, walk_flag) =
+            read_char_info_movement(&walk_ci);
+
+        // Both modes carry the same base template speeds in UserInfo and CharInfo.
+        assert!(run_ui_run > 0 && run_ui_walk > 0);
+        assert_eq!(
+            (walk_ui_run, walk_ui_walk),
+            (run_ui_run, run_ui_walk),
+            "base speeds are gait-independent"
+        );
+        assert_eq!((run_ci_run, run_ci_walk), (run_ui_run, run_ui_walk));
+        assert_eq!((walk_ci_run, walk_ci_walk), (run_ui_run, run_ui_walk));
+
+        // Own UserInfo and public CharInfo carry the same movement/attack multipliers.
+        let expected_run = f64::from(running_view.run_speed) / f64::from(running_view.base_run_speed);
+        let expected_walk =
+            f64::from(walking_view.walk_speed) / f64::from(walking_view.base_walk_speed);
+        assert!((run_ui_mult - expected_run).abs() < 1e-9);
+        assert!((walk_ui_mult - expected_walk).abs() < 1e-9);
+        assert!((run_ci_mult - run_ui_mult).abs() < 1e-9);
+        assert!((walk_ci_mult - walk_ui_mult).abs() < 1e-9);
+        assert!((run_ci_atk - run_ui_atk).abs() < 1e-9);
+        assert!((walk_ci_atk - walk_ui_atk).abs() < 1e-9);
+        assert_eq!(run_flag, 1, "running gait flag");
+        assert_eq!(walk_flag, 0, "walking gait flag");
+
+        // Negative controls: the walk ratio is not the run ratio under a speed buff,
+        // and neither equals the old hardcoded 1.0 multiplier.
+        assert!((walk_ui_mult - run_ui_mult).abs() > 1e-6);
+        assert!((walk_ui_mult - 1.0).abs() > 1e-6);
+        assert!((run_ui_mult - 1.0).abs() > 1e-6);
     }
 }

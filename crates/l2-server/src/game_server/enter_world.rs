@@ -1,11 +1,20 @@
 //! EnterWorld handler.
 
+use l2_c4_protocol::game_responses::{
+    encode_console_text, encode_party_small_window_delete_all, encode_sunrise, encode_sunset,
+};
+use l2_c4_protocol::social_responses::{encode_etc_status_update, encode_henna_info};
+
+use super::clan::{broadcast_relation_changed_for, build_clan_login_packets};
 use super::*;
 
 const COMMON_CRAFT_SKILL_ID: u32 = 1322;
 const CREATE_COMMON_ITEM_SKILL_ID: u32 = 1320;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const CREATE_COMMON_REQUIRED_LEVELS: [i32; 9] = [5, 20, 28, 36, 43, 49, 55, 62, 70];
+
+/// `PledgeShowInfoUpdate` + `PledgeShowMemberListAll` pair sent on login.
+type ClanLoginPackets = Option<(Vec<u8>, Vec<u8>)>;
 
 pub(super) fn common_craft_level(character_level: i32) -> i32 {
     CREATE_COMMON_REQUIRED_LEVELS
@@ -96,30 +105,38 @@ impl GameRuntime {
             }
         }
 
-        let (skills, recipes, skills_pkt, shortcut_pkt, expand_inv_level, effects_json) = {
+        let (
+            skills,
+            recipes,
+            skills_pkt,
+            shortcut_pkt,
+            expand_inv_level,
+            effects_json,
+            macros,
+        ) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
             let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
             let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
+            let macros = st.fetch_macros(ch.id);
             let effects_json = st.fetch_character_effects(ch.id);
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
                 .map_or(0, |&(_, lv, _)| lv);
-            let mut flat = Vec::with_capacity(skills.len() * 3);
-            for &(self_id, level, passive) in &skills {
-                flat.extend_from_slice(&[i32::from(passive), level, self_id]);
-            }
+            let armor_set_ids = armor_set_skill_ids_for_items(&ch.items);
+            let skills_pkt = build_skills_list_packet(&skills, &armor_set_ids);
             let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
             (
                 skills,
                 recipes,
-                encode_skills_list(&flat),
+                skills_pkt,
                 sc_pkt,
                 expand_inv,
                 effects_json,
+                macros,
             )
         };
 
@@ -160,6 +177,7 @@ impl GameRuntime {
                 false,
                 &mods,
                 abnormal_mask,
+                false,
             );
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
@@ -218,6 +236,10 @@ impl GameRuntime {
             session.known_npcs.clear();
             session.known_ground_items.clear();
             session.known_skills.clear();
+            session.skill_reuse_until.clear();
+            session.skill_reuse_duration_ms.clear();
+            session.auto_soulshots.clear();
+            session.walking = false;
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));
             }
@@ -241,32 +263,112 @@ impl GameRuntime {
             session.actor = Some(view);
         }
 
+        // Clan login window and relation mask for the final self broadcast.
+        let (clan_window, entering_clan_leader): (ClanLoginPackets, Option<i64>) =
+            if ch.clan_id == 0 {
+                (None, None)
+            } else {
+                let Ok(store) = self.store.lock() else {
+                    return;
+                };
+                let leader = store.clan_by_id(ch.clan_id).map(|clan| clan.leader_id);
+                let window = build_clan_login_packets(
+                    &store,
+                    state,
+                    ch.clan_id,
+                    ch.id,
+                    ch.level,
+                    state.epoch_now_ms().max(0) as u64,
+                );
+                (window, leader)
+            };
+
+        let game_now_ms = state.epoch_now_ms();
+        let day_night_pkt = if super::world_time::is_game_night(game_now_ms) {
+            encode_sunset()
+        } else {
+            encode_sunrise()
+        };
+        let henna_pkt = encode_henna_info([0; 6], &[]);
+        // EtcStatusUpdate is conditional in JS (expertise penalty / charges); the
+        // native server has neither state yet, so emit the all-zero state at the
+        // observed login position until Wave 2 tracks those debuffs.
+        let etc_status_pkt = encode_etc_status_update(0, 0, 0, 0, 0);
+        let welcome_pkt = encode_console_text(34, &[]);
+        let party_delete_pkt = encode_party_small_window_delete_all();
+
+        // C4 login order (reference EnterWorld): UserInfo, ItemsList, HennaInfo,
+        // MacroList, EtcStatusUpdate, visible environment, skills + storage limits,
+        // computed UserInfo, abnormal/short-buff state, party reset, sunrise/sunset,
+        // clan window, final refresh block, shortcut bar, cooldowns, quest list,
+        // final CharInfo/RelationChanged to others, welcome text.
         queue_send(&mut state.sessions, conn_id, &user_info_pre_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
-        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
-        queue_send(&mut state.sessions, conn_id, &shortcut_pkt, outbound);
-        queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
-        queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
-        if let Some(pkt) = abn_pkt {
-            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-        }
-        if let Some(pkt) = short_buff_pkt {
-            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-        }
-        if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {
-            queue_send(&mut state.sessions, conn_id, &sky_pkt, outbound);
-        }
-
+        queue_send(&mut state.sessions, conn_id, &henna_pkt, outbound);
+        self.send_macro_list(state, conn_id, &macros, outbound);
+        queue_send(&mut state.sessions, conn_id, &etc_status_pkt, outbound);
         refresh_all_aoi(
             state,
             self.opts.aoi_radius,
             self.opts.show_monster_level,
             outbound,
         );
+        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
+        send_ex_storage_max_count(state, conn_id, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
+        if let Some(pkt) = abn_pkt.as_deref() {
+            queue_send(&mut state.sessions, conn_id, pkt, outbound);
+        }
+        if let Some(pkt) = short_buff_pkt.as_deref() {
+            queue_send(&mut state.sessions, conn_id, pkt, outbound);
+        }
+        queue_send(&mut state.sessions, conn_id, &party_delete_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &day_night_pkt, outbound);
+        if let Some((info_pkt, member_list_pkt)) = clan_window {
+            queue_send(&mut state.sessions, conn_id, &info_pkt, outbound);
+            queue_send(&mut state.sessions, conn_id, &member_list_pkt, outbound);
+        }
+        // Final refresh block after AoI/clan updates (EnterWorld.js:62-65).
+        queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
+        send_ex_storage_max_count(state, conn_id, outbound);
+        if let Some(pkt) = abn_pkt.as_deref() {
+            queue_send(&mut state.sessions, conn_id, pkt, outbound);
+        }
+        if let Some(pkt) = short_buff_pkt.as_deref() {
+            queue_send(&mut state.sessions, conn_id, pkt, outbound);
+        }
+        queue_send(&mut state.sessions, conn_id, &shortcut_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
+        self.on_quest_list(state, conn_id, outbound);
+
+        // Final self CharInfo + RelationChanged to other real players (EnterWorld.js:66-67).
+        if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
+            let neighbors: Vec<i64> = state
+                .sessions
+                .get(&conn_id)
+                .map(|s| s.known_actors.iter().copied().collect())
+                .unwrap_or_default();
+            for other_id in neighbors {
+                if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                    queue_send(&mut state.sessions, other_conn, &char_info_pkt, outbound);
+                }
+            }
+        }
+        broadcast_relation_changed_for(
+            state,
+            conn_id,
+            ch.clan_id,
+            entering_clan_leader,
+            outbound,
+        );
 
         if is_dead {
             let die_pkt = encode_die(entity_id as i32, false, false, false, false);
             broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
+        }
+        queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
+        if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {
+            queue_send(&mut state.sessions, conn_id, &sky_pkt, outbound);
         }
     }
 }

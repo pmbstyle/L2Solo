@@ -1620,6 +1620,7 @@ pub(super) fn handle_bypass_change_class(
         true,
         view.private_store_type,
         view.seated,
+        view.walking,
     );
     queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 

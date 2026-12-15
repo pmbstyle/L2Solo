@@ -1,0 +1,192 @@
+//! Local wall-clock day/night helpers mirroring C4 `GameTime.isNight()`.
+//!
+//! The game clock runs a 4-hour real day with 10-second game minutes; night is
+//! the first 60 game minutes (local 00:00-01:00 of each 4-hour cycle). The
+//! local UTC offset is read from `/etc/localtime` (TZif) with UTC as fallback,
+//! so no unsafe libc calls or external time crates are needed.
+
+use std::sync::OnceLock;
+
+const GAME_DAY_MS: i64 = 86_400_000;
+const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
+const GAME_MINUTE_MS: i64 = 10_000;
+const SUNRISE_GAME_MINUTE: i64 = 6 * 60;
+
+/// JS `GameTime.isNight(Date.now())` at the given epoch milliseconds.
+pub(super) fn is_game_night(unix_ms: i64) -> bool {
+    game_is_night(unix_ms, local_utc_offset_seconds(unix_ms / 1000))
+}
+
+/// `GameTime.isNight` for an explicit UTC offset in seconds.
+pub(super) fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
+    let local_ms = unix_ms.saturating_add(i64::from(offset_secs) * 1000);
+    let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
+    let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
+    let game_minute = (in_cycle / GAME_MINUTE_MS) % 1440;
+    game_minute < SUNRISE_GAME_MINUTE
+}
+
+#[derive(Clone, Debug, Default)]
+struct LocalTimezone {
+    transitions: Vec<i64>,
+    offsets: Vec<i32>,
+    default_offset: i32,
+}
+
+static LOCAL_TIMEZONE: OnceLock<LocalTimezone> = OnceLock::new();
+
+fn local_utc_offset_seconds(epoch_secs: i64) -> i32 {
+    let tz = LOCAL_TIMEZONE.get_or_init(load_local_timezone);
+    let index = tz.transitions.partition_point(|&at| at <= epoch_secs);
+    if index == 0 {
+        tz.default_offset
+    } else {
+        tz.offsets
+            .get(index - 1)
+            .copied()
+            .unwrap_or(tz.default_offset)
+    }
+}
+
+fn load_local_timezone() -> LocalTimezone {
+    let bytes = std::fs::read("/etc/localtime").ok().or_else(|| {
+        let tz = std::env::var("TZ").ok()?;
+        let raw = tz.trim().trim_start_matches(':');
+        if raw.is_empty() {
+            return None;
+        }
+        if raw.starts_with('/') {
+            std::fs::read(raw).ok()
+        } else {
+            std::fs::read(format!("/usr/share/zoneinfo/{raw}")).ok()
+        }
+    });
+    bytes
+        .as_deref()
+        .and_then(parse_tzif)
+        .unwrap_or_default()
+}
+
+/// Pure-safe TZif (v1/v2/v3/v4) parser returning transitions and offsets.
+fn parse_tzif(bytes: &[u8]) -> Option<LocalTimezone> {
+    if bytes.len() < 44 || &bytes[0..4] != b"TZif" {
+        return None;
+    }
+    let read_u32 = |at: usize| -> Option<usize> {
+        let raw = bytes.get(at..at + 4)?;
+        Some(u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]) as usize)
+    };
+    let (header_at, time_size) = if matches!(bytes[4], b'2' | b'3' | b'4') {
+        let isutcnt = read_u32(20)?;
+        let isstdcnt = read_u32(24)?;
+        let leapcnt = read_u32(28)?;
+        let timecnt = read_u32(32)?;
+        let typecnt = read_u32(36)?;
+        let charcnt = read_u32(40)?;
+        let v1_size = timecnt
+            .checked_mul(5)?
+            .checked_add(typecnt.checked_mul(6)?)?
+            .checked_add(charcnt)?
+            .checked_add(leapcnt.checked_mul(8)?)?
+            .checked_add(isstdcnt)?
+            .checked_add(isutcnt)?;
+        let second = 44usize.checked_add(v1_size)?;
+        if bytes.get(second..second + 4) != Some(b"TZif") {
+            return None;
+        }
+        (second, 8usize)
+    } else {
+        (0usize, 4usize)
+    };
+
+    let isutcnt = read_u32(header_at + 20)?;
+    let isstdcnt = read_u32(header_at + 24)?;
+    let leapcnt = read_u32(header_at + 28)?;
+    let timecnt = read_u32(header_at + 32)?;
+    let typecnt = read_u32(header_at + 36)?;
+    let charcnt = read_u32(header_at + 40)?;
+    let transitions_at = header_at.checked_add(44)?;
+    let indices_at = transitions_at.checked_add(timecnt.checked_mul(time_size)?)?;
+    let types_at = indices_at.checked_add(timecnt)?;
+    let block_end = types_at
+        .checked_add(typecnt.checked_mul(6)?)?
+        .checked_add(charcnt)?
+        .checked_add(leapcnt.checked_mul(12)?)?
+        .checked_add(isstdcnt)?
+        .checked_add(isutcnt)?;
+    if block_end > bytes.len() || typecnt == 0 {
+        return None;
+    }
+
+    let mut type_offsets = Vec::with_capacity(typecnt);
+    let mut type_is_dst = Vec::with_capacity(typecnt);
+    for i in 0..typecnt {
+        let at = types_at + i * 6;
+        let raw = bytes.get(at..at + 4)?;
+        type_offsets.push(i32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]));
+        type_is_dst.push(*bytes.get(at + 4)? != 0);
+    }
+    let mut transitions = Vec::with_capacity(timecnt);
+    let mut offsets = Vec::with_capacity(timecnt);
+    for i in 0..timecnt {
+        let at = transitions_at + i * time_size;
+        let when = if time_size == 8 {
+            let raw = bytes.get(at..at + 8)?;
+            i64::from_be_bytes([
+                raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+            ])
+        } else {
+            let raw = bytes.get(at..at + 4)?;
+            i64::from(i32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]))
+        };
+        let type_index = usize::from(*bytes.get(indices_at + i)?);
+        transitions.push(when);
+        offsets.push(type_offsets.get(type_index).copied().unwrap_or(0));
+    }
+    let default_offset = type_offsets
+        .iter()
+        .enumerate()
+        .find_map(|(idx, offset)| (!type_is_dst[idx]).then_some(*offset))
+        .or_else(|| type_offsets.first().copied())
+        .unwrap_or(0);
+    Some(LocalTimezone {
+        transitions,
+        offsets,
+        default_offset,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_clock_night_windows_match_js_game_time() {
+        // 2026-12-15 00:00 local at UTC+2 (2026-12-14 22:00 UTC).
+        let local_midnight = 1_797_285_600_000i64;
+        let offset = 2 * 3600;
+        // 00:10 local => game minute 60 => night.
+        assert!(game_is_night(local_midnight + 10 * 60_000, offset));
+        // 01:00 local => game minute 360 => day.
+        assert!(!game_is_night(local_midnight + 60 * 60_000, offset));
+        // 04:30 local => second 4-hour cycle, game minute 30 => night again.
+        assert!(game_is_night(
+            local_midnight + 4 * 3_600_000 + 30 * 60_000,
+            offset
+        ));
+        // 05:00 local => day.
+        assert!(!game_is_night(local_midnight + 5 * 3_600_000, offset));
+        // 16:40 local => cycle minute 40 => night; 18:00 local => day.
+        assert!(game_is_night(
+            local_midnight + 16 * 3_600_000 + 40 * 60_000,
+            offset
+        ));
+        assert!(!game_is_night(local_midnight + 18 * 3_600_000, offset));
+        // Negative control: UTC offset changes the local clock window.
+        assert!(!game_is_night(local_midnight, 0)); // 22:00 UTC => cycle minute 120 => day
+        assert!(game_is_night(local_midnight + 2 * 3_600_000, 0)); // 00:00 UTC => night
+        // Real local offset parsing never panics and yields a plausible range.
+        let parsed = local_utc_offset_seconds(local_midnight / 1000);
+        assert!((-14 * 3600..=14 * 3600).contains(&parsed));
+    }
+}

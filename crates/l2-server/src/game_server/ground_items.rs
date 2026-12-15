@@ -460,6 +460,8 @@ impl GameRuntime {
             char_id,
             player_radius,
             run_speed,
+            walk_speed,
+            walking,
             prev_head,
             is_alive,
             is_blocked,
@@ -476,6 +478,8 @@ impl GameRuntime {
                     actor.char_id,
                     actor.radius,
                     actor.run_speed,
+                    actor.walk_speed,
+                    s.walking,
                     actor.head,
                     (snap.flags & FLAG_ALIVE) != 0,
                     blocked,
@@ -542,7 +546,7 @@ impl GameRuntime {
             stop_x as f32,
             stop_y as f32,
             iz as f32,
-            run_speed as f32,
+            if walking { walk_speed } else { run_speed } as f32,
         );
         let move_pkt = encode_move_to_location(
             char_id as i32,

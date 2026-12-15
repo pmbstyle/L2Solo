@@ -586,10 +586,14 @@ fn begin_player_approach(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
-    let Some((player_radius, run_speed, prev_head)) = state
+    let Some((player_radius, run_speed, walk_speed, walking, prev_head)) = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.radius, a.run_speed, a.head)))
+        .and_then(|s| {
+            s.actor
+                .as_ref()
+                .map(|a| (a.radius, a.run_speed, a.walk_speed, s.walking, a.head))
+        })
     else {
         return;
     };
@@ -632,7 +636,7 @@ fn begin_player_approach(
         stop_x as f32,
         stop_y as f32,
         stop_z as f32,
-        run_speed as f32,
+        if walking { walk_speed } else { run_speed } as f32,
     );
 
     let move_pkt = encode_move_to_pawn(
@@ -1642,4 +1646,3 @@ mod tests {
         assert_eq!(snap.hp, 91.0);
     }
 }
-

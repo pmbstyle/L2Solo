@@ -148,7 +148,7 @@ pub(super) fn send_ex_storage_max_count(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
-fn set_posture(
+pub(super) fn set_posture(
     state: &mut WorldState,
     conn_id: u64,
     seated: bool,
