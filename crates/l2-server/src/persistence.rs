@@ -1107,6 +1107,11 @@ mod tests {
             Err(CreateCharError::TooManyCharacters)
         );
         // Non-contiguous ids: delete slot 2, then slot 0, and check what remains.
+        let items_before: i64 = Connection::open(dir.db())
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM items WHERE characterId = ?1", params![created.id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(items_before, 2);
         let before: Vec<i64> = s.characters_for_account("alice").iter().map(|c| c.id).collect();
         assert!(s.delete_character("alice", 2).unwrap());
         let after: Vec<i64> = s.characters_for_account("alice").iter().map(|c| c.id).collect();
