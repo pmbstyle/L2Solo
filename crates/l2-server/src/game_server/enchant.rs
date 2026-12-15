@@ -773,4 +773,261 @@ mod tests {
             0
         );
     }
+
+    const GOLDEN_ENCHANT_JSON: &str =
+        include_str!("../../tests/fixtures/enchant_golden.json");
+
+    fn enchant_golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_ENCHANT_JSON).expect("parse enchant golden");
+        let arr = root.as_array().expect("enchant golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_enchant_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = enchant_golden_entry(label);
+        assert_eq!(raw.len(), exp_len, "{label}: byte length mismatch");
+        assert_eq!(
+            super::super::tests::canonicalize_packet_hex(name, raw),
+            exp_hex,
+            "{label}: canonicalHex mismatch"
+        );
+    }
+
+    #[test]
+    fn enchant_packets_match_golden_byte_for_byte() {
+        let choose = encode_choose_inventory_item(955);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose);
+
+        let success = encode_enchant_result(0);
+        assert_matches_enchant_golden("enchant.EnchantResult.success", "EnchantResult", &success);
+
+        // Negative controls: different scroll selfId or result code must NOT match golden.
+        let (_, exp_choose_hex) = enchant_golden_entry("enchant.ChooseInventoryItem");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "ChooseInventoryItem",
+                &encode_choose_inventory_item(956),
+            ),
+            exp_choose_hex
+        );
+        let (_, exp_res_hex) = enchant_golden_entry("enchant.EnchantResult.success");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex("EnchantResult", &encode_enchant_result(2)),
+            exp_res_hex
+        );
+    }
+
+    #[test]
+    fn live_enchant_flow_matches_golden_over_tcp() {
+        use super::super::tests::{
+            send_auth_login, send_char_selected, send_create_char, send_enter_world, send_logout,
+            send_protocol_version, RawClient, TempDirGuard,
+        };
+        use l2_c4_protocol::wire::{PacketReader, PacketWriter};
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("enchant_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        // Create base human fighter (`headless_1`).
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireEnch1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed Sword of Revolution (129) + Scroll: Enchant Weapon Grade D (955 x 2).
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireEnch1").unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 129,
+                    name: "Sword of Revolution".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            h.id
+        };
+
+        let parse_items = |pkt: &[u8]| -> Vec<(i32, i32, i32, i16)> {
+            let mut ir = PacketReader::new(pkt);
+            let _popup = ir.read_h().unwrap();
+            let count = ir.read_h().unwrap() as usize;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = ir.read_h().unwrap();
+                let obj_id = ir.read_d().unwrap();
+                let self_id = ir.read_d().unwrap();
+                let amount = ir.read_d().unwrap();
+                let _c2 = ir.read_h().unwrap();
+                let _unk1 = ir.read_h().unwrap();
+                let _equipped = ir.read_h().unwrap();
+                let _body_part = ir.read_d().unwrap();
+                let enchant = ir.read_h().unwrap();
+                let _unk2 = ir.read_h().unwrap();
+                out.push((obj_id, self_id, amount, enchant));
+            }
+            out
+        };
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        assert_eq!(c1.recv_packet()[0], 0x04);
+        let il_pkt = c1.recv_packet();
+        assert_eq!(il_pkt[0], 0x1b);
+        let items0 = parse_items(&il_pkt);
+        let sword = items0
+            .iter()
+            .find(|it| it.1 == 129 && it.3 == 0)
+            .copied()
+            .expect("Sword of Revolution");
+        let scroll = items0
+            .iter()
+            .find(|it| it.1 == 955 && it.2 >= 2)
+            .copied()
+            .expect("D-grade weapon scroll");
+        let ng_item = items0
+            .iter()
+            .find(|it| it.1 != 129 && it.1 != 955 && it.1 != 57 && it.1 != 1060)
+            .copied()
+            .expect("NG starter item");
+
+        let send_use_item = |client: &mut RawClient, obj_id: i32| {
+            let mut w = PacketWriter::new(0x14);
+            w.write_d(obj_id);
+            client.send_packet(w.finish(false));
+        };
+        let send_enchant_item = |client: &mut RawClient, obj_id: i32| {
+            let mut w = PacketWriter::new(0x58);
+            w.write_d(obj_id);
+            client.send_packet(w.finish(false));
+        };
+
+        // Negative grade mismatch: NG starter item with D-grade scroll -> EnchantResult(2), scroll NOT consumed.
+        send_use_item(&mut c1, scroll.0);
+        let choose_bad = c1.recv_until_opcode(0x6f);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose_bad);
+        send_enchant_item(&mut c1, ng_item.0);
+        let bad_res = c1.recv_until_opcode(0x81);
+        assert_eq!(PacketReader::new(&bad_res).read_d().unwrap(), 2);
+
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after_bad = parse_items(&c1.recv_until_opcode(0x1b));
+        assert_eq!(
+            il_after_bad
+                .iter()
+                .filter(|it| it.1 == 955)
+                .map(|it| it.2)
+                .sum::<i32>(),
+            scroll.2
+        );
+
+        // Positive safe +0 -> +1 enchant: matches golden ChooseInventoryItem + EnchantResult(0).
+        send_use_item(&mut c1, scroll.0);
+        let choose_ok = c1.recv_until_opcode(0x6f);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose_ok);
+        send_enchant_item(&mut c1, sword.0);
+        let res_ok = c1.recv_until_opcode(0x81);
+        assert_matches_enchant_golden("enchant.EnchantResult.success", "EnchantResult", &res_ok);
+
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after_ok = parse_items(&c1.recv_until_opcode(0x1b));
+        let enchanted = il_after_ok
+            .iter()
+            .find(|it| it.0 == sword.0)
+            .copied()
+            .expect("enchanted sword");
+        assert_eq!(enchanted.3, 1);
+        assert_eq!(
+            il_after_ok
+                .iter()
+                .filter(|it| it.1 == 955)
+                .map(|it| it.2)
+                .sum::<i32>(),
+            scroll.2 - 1
+        );
+
+        let db_char = store.lock().unwrap().character_by_id(human_id).unwrap();
+        assert_eq!(
+            db_char
+                .items
+                .iter()
+                .find(|i| i.id == i64::from(sword.0))
+                .unwrap()
+                .enchant,
+            1
+        );
+
+        send_logout(&mut c1);
+        let _ = c1.recv_until_opcode(0x7e);
+        server.close();
+    }
 }

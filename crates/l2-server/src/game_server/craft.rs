@@ -907,4 +907,296 @@ mod tests {
             4
         );
     }
+
+    const GOLDEN_CRAFT_JSON: &str =
+        include_str!("../../tests/fixtures/craft_manufacture_golden.json");
+
+    fn craft_golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_CRAFT_JSON).expect("parse craft golden");
+        let arr = root.as_array().expect("craft golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_craft_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = craft_golden_entry(label);
+        assert_eq!(raw.len(), exp_len, "{label}: byte length mismatch");
+        assert_eq!(
+            super::super::tests::canonicalize_packet_hex(name, raw),
+            exp_hex,
+            "{label}: canonicalHex mismatch"
+        );
+    }
+
+    #[test]
+    fn craft_packets_match_golden_byte_for_byte() {
+        let book = encode_recipe_book_item_list(true, 106, &[1]);
+        assert_matches_craft_golden("craft.RecipeBookItemList", "RecipeBookItemList", &book);
+
+        let preview = encode_recipe_item_make_info(1, true, 106, 106, -1);
+        assert_matches_craft_golden("craft.RecipeItemMakeInfo.preview", "RecipeItemMakeInfo", &preview);
+
+        let success = encode_recipe_item_make_info(1, true, 76, 106, 1);
+        assert_matches_craft_golden("craft.RecipeItemMakeInfo.success", "RecipeItemMakeInfo", &success);
+
+        // Negative controls: different recipe ID, MP, or status must NOT match golden.
+        let (_, exp_book_hex) = craft_golden_entry("craft.RecipeBookItemList");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "RecipeBookItemList",
+                &encode_recipe_book_item_list(true, 106, &[2]),
+            ),
+            exp_book_hex
+        );
+        let (_, exp_prev_hex) = craft_golden_entry("craft.RecipeItemMakeInfo.preview");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "RecipeItemMakeInfo",
+                &encode_recipe_item_make_info(1, true, 105, 106, -1),
+            ),
+            exp_prev_hex
+        );
+        let (_, exp_ok_hex) = craft_golden_entry("craft.RecipeItemMakeInfo.success");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "RecipeItemMakeInfo",
+                &encode_recipe_item_make_info(1, true, 76, 106, 0),
+            ),
+            exp_ok_hex
+        );
+    }
+
+    #[test]
+    fn live_craft_manufacture_flow_matches_golden_over_tcp() {
+        use super::super::tests::{
+            send_auth_login, send_char_selected, send_create_char, send_enter_world, send_logout,
+            send_protocol_version, RawClient, TempDirGuard,
+        };
+        use l2_c4_protocol::wire::PacketWriter;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("craft_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        // Create base dwarven fighter (`headless_2`).
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "WireDwarfC", 4, 0, 53);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_logout(&mut c2);
+        assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed level=10, mp=200, Create Item (172) lv1, Recipe: Wooden Arrow (1666), Stem (1864 x 4), Iron Ore (1869 x 2).
+        let dwarf_id = {
+            let mut st = store.lock().unwrap();
+            let d = st.character_by_name("WireDwarfC").unwrap();
+            st.record_experience(d.id, 10, 0, 0, true).unwrap();
+            st.record_vitals(d.id, 200.0, 200.0, 200.0, 200.0, true)
+                .unwrap();
+            st.upsert_skills(
+                d.id,
+                &[NewSkillSpec {
+                    self_id: 172,
+                    name: "Create Item".to_string(),
+                    passive: true,
+                    level: 1,
+                }],
+            )
+            .unwrap();
+            st.add_item(
+                d.id,
+                AddItemSpec {
+                    self_id: 1666,
+                    name: "Recipe: Wooden Arrow".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                d.id,
+                AddItemSpec {
+                    self_id: 1864,
+                    name: "Stem".to_string(),
+                    amount: 4,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                d.id,
+                AddItemSpec {
+                    self_id: 1869,
+                    name: "Iron Ore".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            d.id
+        };
+
+        let parse_items = |pkt: &[u8]| -> Vec<(i32, i32, i32)> {
+            let mut ir = PacketReader::new(pkt);
+            let _popup = ir.read_h().unwrap();
+            let count = ir.read_h().unwrap() as usize;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = ir.read_h().unwrap();
+                let obj_id = ir.read_d().unwrap();
+                let self_id = ir.read_d().unwrap();
+                let amount = ir.read_d().unwrap();
+                let _c2 = ir.read_h().unwrap();
+                let _unk1 = ir.read_h().unwrap();
+                let _equipped = ir.read_h().unwrap();
+                let _body_part = ir.read_d().unwrap();
+                let _enchant = ir.read_h().unwrap();
+                let _unk2 = ir.read_h().unwrap();
+                out.push((obj_id, self_id, amount));
+            }
+            out
+        };
+
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        assert_eq!(c2.recv_packet()[0], 0x04);
+        let il_pkt = c2.recv_packet();
+        assert_eq!(il_pkt[0], 0x1b);
+        let items0 = parse_items(&il_pkt);
+        let arrows_before: i32 = items0.iter().filter(|it| it.1 == 17).map(|it| it.2).sum();
+        let rec_item = items0
+            .iter()
+            .find(|it| it.1 == 1666)
+            .copied()
+            .expect("Recipe: Wooden Arrow (1666)");
+
+        // 1. Register recipe via UseItem (0x14) and wait for ItemsList refresh.
+        let mut use_w = PacketWriter::new(0x14);
+        use_w.write_d(rec_item.0);
+        c2.send_packet(use_w.finish(false));
+        let _ = c2.recv_until_opcode(0x1b);
+
+        // 2. Open Dwarven Recipe Book (0xac, 0) -> RecipeBookItemList (0xd6) matching golden.
+        let mut book_w = PacketWriter::new(0xac);
+        book_w.write_d(0);
+        c2.send_packet(book_w.finish(false));
+        let book_pkt = c2.recv_until_opcode(0xd6);
+        assert_matches_craft_golden("craft.RecipeBookItemList", "RecipeBookItemList", &book_pkt);
+
+        // 3. Request RecipeItemMakeInfo (0xae, 1) -> RecipeItemMakeInfo (0xd7) preview matching golden.
+        let mut info_w = PacketWriter::new(0xae);
+        info_w.write_d(1);
+        c2.send_packet(info_w.finish(false));
+        let info_pkt = c2.recv_until_opcode(0xd7);
+        assert_matches_craft_golden("craft.RecipeItemMakeInfo.preview", "RecipeItemMakeInfo", &info_pkt);
+
+        // 4. Craft Wooden Arrow (0xaf, 1) -> RecipeItemMakeInfo (0xd7) success matching golden.
+        let mut craft_w = PacketWriter::new(0xaf);
+        craft_w.write_d(1);
+        c2.send_packet(craft_w.finish(false));
+        let done_pkt = c2.recv_until_opcode(0xd7);
+        assert_matches_craft_golden("craft.RecipeItemMakeInfo.success", "RecipeItemMakeInfo", &done_pkt);
+
+        c2.send_packet(PacketWriter::new(0x0f).finish(false));
+        let items_after = parse_items(&c2.recv_until_opcode(0x1b));
+        let arrows_after: i32 = items_after
+            .iter()
+            .filter(|it| it.1 == 17)
+            .map(|it| it.2)
+            .sum();
+        assert_eq!(arrows_after, arrows_before + 500);
+        assert_eq!(
+            items_after
+                .iter()
+                .filter(|it| it.1 == 1864 || it.1 == 1869)
+                .count(),
+            0
+        );
+
+        // 5. Negative guard: 2nd craft with 0 materials must fail cleanly and produce no extra arrows.
+        let mut no_mats_w = PacketWriter::new(0xaf);
+        no_mats_w.write_d(1);
+        c2.send_packet(no_mats_w.finish(false));
+        assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+        c2.send_packet(PacketWriter::new(0x0f).finish(false));
+        let items_after2 = parse_items(&c2.recv_until_opcode(0x1b));
+        let arrows_after2: i32 = items_after2
+            .iter()
+            .filter(|it| it.1 == 17)
+            .map(|it| it.2)
+            .sum();
+        assert_eq!(arrows_after2, arrows_before + 500);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(dwarf_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 17)
+                .unwrap()
+                .amount,
+            500
+        );
+
+        send_logout(&mut c2);
+        let _ = c2.recv_until_opcode(0x7e);
+        server.close();
+    }
 }
