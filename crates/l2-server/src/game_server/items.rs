@@ -2,6 +2,7 @@
 //! and actor combat-stat / load recomputation.
 
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
+use l2_items_core::enchant_rules::resolve_enchant_scroll;
 use l2_items_core::paperdoll::{
     is_castle_regalia, is_pet_gear, is_wearable_kind, plan_equip, unequip_mask_to_slot,
     EquippedSlotItem,
@@ -149,6 +150,8 @@ impl GameRuntime {
         }
 
         let target_id = i64::from(item_id);
+        let mut enchant_scroll_use: Option<(i64, u32)> = None;
+        let mut recipe_item_use: Option<(i64, u32)> = None;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
                 return;
@@ -162,16 +165,20 @@ impl GameRuntime {
                 return;
             };
 
-            if !item_is_wearable(&self.world_data, target.self_id)
+            if self.world_data.recipe_by_item_id(target.self_id).is_some() {
+                recipe_item_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if resolve_enchant_scroll(target.self_id).is_some() {
+                enchant_scroll_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if !item_is_wearable(&self.world_data, target.self_id)
                 || is_pet_gear(target.self_id)
                 || is_castle_regalia(target.self_id)
             {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
-            }
-
-            if target.equipped {
+            } else if target.equipped {
                 if st
                     .set_item_equip_state(char_id, target.id, false, 0)
                     .is_err()
@@ -237,6 +244,15 @@ impl GameRuntime {
                 msgs
             }
         };
+
+        if let Some((rec_item_id, rec_self_id)) = recipe_item_use {
+            self.on_use_recipe_item(state, conn_id, rec_item_id, rec_self_id, outbound);
+            return;
+        }
+        if let Some((scroll_id, scroll_self_id)) = enchant_scroll_use {
+            self.on_use_enchant_scroll(state, conn_id, scroll_id, scroll_self_id, outbound);
+            return;
+        }
 
         for msg in console_msgs {
             queue_send(&mut state.sessions, conn_id, &msg, outbound);

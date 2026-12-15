@@ -1,0 +1,1033 @@
+//! Enchant scroll activation (`UseItem` -> `ChooseInventoryItem`) and
+//! `EnchantItem` (`0x58`) execution (`EnchantResult` + DB persistence + stat refresh).
+
+use l2_c4_protocol::game_responses::{
+    encode_choose_inventory_item, encode_console_text, encode_enchant_result, ConsoleParam,
+};
+use l2_c4_rules_core::is_magic_weapon;
+use l2_economy_verified::apply_enchant;
+use l2_items_core::enchant_rules::{
+    break_crystal_yield, crystal_id_for_grade, enchant_category, enchant_chance, is_safe_enchant,
+    max_enchant_for, resolve_enchant_scroll, valid_enchant_target, EnchantCategory, EnchantConfig,
+    EnchantScrollType,
+};
+
+use crate::persistence::{EnchantPersistAction, ItemRecord};
+
+use super::items::refresh_actor_equipment_and_stats;
+use super::packets::rules_weapon_kind_id;
+use super::*;
+
+const CONSOLE_ENCHANT_SUCCESS: i32 = 62;
+const CONSOLE_ENCHANT_SUCCESS_PLUS: i32 = 63;
+const CONSOLE_ENCHANT_BREAK: i32 = 64;
+const CONSOLE_ENCHANT_BREAK_PLUS: i32 = 65;
+const CONSOLE_ENCHANT_BLESSED_FAIL: i32 = 1517;
+const CONSOLE_EARNED_AMOUNT_OF: i32 = 53;
+const CONSOLE_PARAM_NUMBER: i32 = 1;
+const CONSOLE_PARAM_ITEM: i32 = 3;
+
+const ENCHANT_RESULT_SUCCESS: i32 = 0;
+const ENCHANT_RESULT_BREAK: i32 = 1;
+const ENCHANT_RESULT_CANCEL_OR_FAIL: i32 = 2;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ActiveEnchantItem {
+    pub item_id: i64,
+    pub self_id: u32,
+}
+
+#[inline]
+fn send_enchant_failure(state: &mut WorldState, conn_id: u64, outbound: &mut Vec<OutboundCmd>) {
+    let pkt = encode_enchant_result(ENCHANT_RESULT_CANCEL_OR_FAIL);
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+fn validate_enchant_plan<'a>(
+    world_data: &LoadedWorldData,
+    config: &EnchantConfig,
+    items: &'a [ItemRecord],
+    active: ActiveEnchantItem,
+    target_object_id: i64,
+) -> Option<(&'a ItemRecord, &'a ItemRecord, EnchantCategory, String, bool, f64, i32, bool)> {
+    let scroll = items
+        .iter()
+        .find(|it| it.id == active.item_id && it.self_id == active.self_id && it.amount >= 1)?;
+    let target = items
+        .iter()
+        .find(|it| it.id == target_object_id && it.amount > 0)?;
+    let scroll_rule = resolve_enchant_scroll(scroll.self_id)?;
+
+    let tmpl = world_data.static_world.get_item(target.self_id)?;
+    let meta = world_data.static_world.get_item_meta(target.self_id)?;
+    let category = enchant_category(&meta.kind)?;
+    let grade = if meta.rank.trim().is_empty() {
+        "NONE".to_string()
+    } else {
+        meta.rank.trim().to_ascii_uppercase()
+    };
+    let amount_i32 = target.amount.clamp(0, i64::from(i32::MAX)) as i32;
+    if !valid_enchant_target(
+        Some(category.as_str()),
+        Some(scroll_rule.target.as_str()),
+        &grade,
+        scroll_rule.grade,
+        target.self_id as i32,
+        amount_i32,
+    ) {
+        return None;
+    }
+
+    let old_level = i32::from(target.enchant.max(0));
+    let max_level = max_enchant_for(category, config);
+    if old_level >= max_level {
+        return None;
+    }
+
+    let is_safe = is_safe_enchant(
+        Some(category.as_str()),
+        target.slot,
+        old_level,
+        config.safe_max,
+        config.safe_max_full,
+    );
+    let is_magic = category == EnchantCategory::Weapon
+        && is_magic_weapon(
+            target.self_id,
+            rules_weapon_kind_id(&meta.kind),
+            tmpl.p_atk,
+            tmpl.m_atk,
+        );
+    let chance = if is_safe {
+        100.0
+    } else {
+        enchant_chance(category, scroll_rule.scroll_type, is_magic, config)
+    };
+    let blessed = scroll_rule.scroll_type == EnchantScrollType::Blessed;
+
+    Some((
+        scroll,
+        target,
+        category,
+        grade,
+        is_safe,
+        chance,
+        max_level,
+        blessed,
+    ))
+}
+
+impl GameRuntime {
+    pub(super) fn on_use_enchant_scroll(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        item_id: i64,
+        self_id: u32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.combat.active_cast.is_some() || session.skill_approach.is_some() {
+            return;
+        }
+        session.active_enchant_item = Some(ActiveEnchantItem { item_id, self_id });
+        let choose = encode_choose_inventory_item(self_id as i32);
+        queue_send(&mut state.sessions, conn_id, &choose, outbound);
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            true,
+            true,
+            true,
+            outbound,
+        );
+    }
+
+    pub(super) fn on_enchant_item(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        object_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        self.on_enchant_item_with_config(
+            state,
+            conn_id,
+            object_id,
+            &EnchantConfig::default(),
+            outbound,
+        );
+    }
+
+    pub(super) fn on_enchant_item_with_config(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        object_id: i32,
+        enchant_config: &EnchantConfig,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, is_alive, is_busy, active)) = state.sessions.get_mut(&conn_id).and_then(|s| {
+            let active = s.active_enchant_item.take();
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+            let alive = (snap.flags & FLAG_ALIVE) != 0;
+            let busy = s.combat.active_cast.is_some()
+                || s.combat.pending_hit.is_some()
+                || s.skill_approach.is_some();
+            Some((actor.char_id, alive, busy, active))
+        }) else {
+            return;
+        };
+
+        let Some(active) = active else {
+            send_enchant_failure(state, conn_id, outbound);
+            return;
+        };
+        if !is_alive || is_busy || object_id <= 0 {
+            send_enchant_failure(state, conn_id, outbound);
+            return;
+        }
+
+        let target_id = i64::from(object_id);
+        let rolled_unit = state.npc_world.rng.next_f64();
+
+        enum EnchantExecOutcome {
+            Success {
+                target_self_id: u32,
+                old_level: i32,
+            },
+            BlessedFail,
+            Break {
+                target_self_id: u32,
+                old_level: i32,
+                crystal_id: u32,
+                crystal_amount: i32,
+            },
+        }
+
+        let outcome = {
+            let Ok(mut st) = self.store.lock() else {
+                send_enchant_failure(state, conn_id, outbound);
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                send_enchant_failure(state, conn_id, outbound);
+                return;
+            };
+            let Some((scroll, target, category, grade, is_safe, chance, max_level, blessed)) =
+                validate_enchant_plan(
+                    &self.world_data,
+                    enchant_config,
+                    &ch.items,
+                    active,
+                    target_id,
+                )
+            else {
+                send_enchant_failure(state, conn_id, outbound);
+                return;
+            };
+
+            let old_level = i32::from(target.enchant.max(0));
+            let rolled_success = (rolled_unit * 100.0) < chance;
+            let safe_arg = if is_safe {
+                (old_level + 1) as u16
+            } else {
+                0
+            };
+            let Some(step) = apply_enchant(
+                old_level as u16,
+                safe_arg,
+                max_level as u16,
+                rolled_success,
+                blessed,
+            ) else {
+                send_enchant_failure(state, conn_id, outbound);
+                return;
+            };
+
+            let scroll_id = scroll.id;
+            let scroll_self_id = scroll.self_id;
+            let target_item_id = target.id;
+            let target_self_id = target.self_id;
+            let target_expected_enchant = target.enchant;
+
+            let (action, exec_outcome) = if step.broken {
+                let crystal_id = crystal_id_for_grade(&grade).unwrap_or(1458);
+                let base_crystals = self
+                    .world_data
+                    .static_world
+                    .get_item(target_self_id)
+                    .map(|it| it.cristals)
+                    .unwrap_or(0);
+                let crystal_amount = break_crystal_yield(
+                    base_crystals,
+                    &grade,
+                    category == EnchantCategory::Weapon,
+                    old_level,
+                );
+                let crystal_name = self
+                    .world_data
+                    .item_wire
+                    .get(&crystal_id)
+                    .map(|w| w.name.clone())
+                    .unwrap_or_default();
+                (
+                    EnchantPersistAction::BreakToCrystals {
+                        crystal_self_id: crystal_id,
+                        crystal_name,
+                        crystal_amount: i64::from(crystal_amount),
+                    },
+                    EnchantExecOutcome::Break {
+                        target_self_id,
+                        old_level,
+                        crystal_id,
+                        crystal_amount,
+                    },
+                )
+            } else if i32::from(step.level) > old_level {
+                (
+                    EnchantPersistAction::SetEnchant(step.level as i16),
+                    EnchantExecOutcome::Success {
+                        target_self_id,
+                        old_level,
+                    },
+                )
+            } else {
+                (
+                    EnchantPersistAction::SetEnchant(0),
+                    EnchantExecOutcome::BlessedFail,
+                )
+            };
+
+            if st
+                .enchant_inventory_item(
+                    char_id,
+                    scroll_id,
+                    scroll_self_id,
+                    target_item_id,
+                    target_self_id,
+                    target_expected_enchant,
+                    action,
+                )
+                .is_err()
+            {
+                send_enchant_failure(state, conn_id, outbound);
+                return;
+            }
+            exec_outcome
+        };
+
+        match outcome {
+            EnchantExecOutcome::Success {
+                target_self_id,
+                old_level,
+            } => {
+                let msg = if old_level > 0 {
+                    encode_console_text(
+                        CONSOLE_ENCHANT_SUCCESS_PLUS,
+                        &[
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_NUMBER,
+                                value: old_level,
+                            },
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_ITEM,
+                                value: target_self_id as i32,
+                            },
+                        ],
+                    )
+                } else {
+                    encode_console_text(
+                        CONSOLE_ENCHANT_SUCCESS,
+                        &[ConsoleParam::Int {
+                            kind: CONSOLE_PARAM_ITEM,
+                            value: target_self_id as i32,
+                        }],
+                    )
+                };
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                let res = encode_enchant_result(ENCHANT_RESULT_SUCCESS);
+                queue_send(&mut state.sessions, conn_id, &res, outbound);
+            }
+            EnchantExecOutcome::BlessedFail => {
+                let msg = encode_console_text(CONSOLE_ENCHANT_BLESSED_FAIL, &[]);
+                queue_send(&mut state.sessions, conn_id, &msg, outbound);
+                let res = encode_enchant_result(ENCHANT_RESULT_CANCEL_OR_FAIL);
+                queue_send(&mut state.sessions, conn_id, &res, outbound);
+            }
+            EnchantExecOutcome::Break {
+                target_self_id,
+                old_level,
+                crystal_id,
+                crystal_amount,
+            } => {
+                let break_msg = if old_level > 0 {
+                    encode_console_text(
+                        CONSOLE_ENCHANT_BREAK_PLUS,
+                        &[
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_NUMBER,
+                                value: old_level,
+                            },
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_ITEM,
+                                value: target_self_id as i32,
+                            },
+                        ],
+                    )
+                } else {
+                    encode_console_text(
+                        CONSOLE_ENCHANT_BREAK,
+                        &[ConsoleParam::Int {
+                            kind: CONSOLE_PARAM_ITEM,
+                            value: target_self_id as i32,
+                        }],
+                    )
+                };
+                queue_send(&mut state.sessions, conn_id, &break_msg, outbound);
+                let crystal_msg = encode_console_text(
+                    CONSOLE_EARNED_AMOUNT_OF,
+                    &[
+                        ConsoleParam::Int {
+                            kind: CONSOLE_PARAM_ITEM,
+                            value: crystal_id as i32,
+                        },
+                        ConsoleParam::Int {
+                            kind: CONSOLE_PARAM_NUMBER,
+                            value: crystal_amount,
+                        },
+                    ],
+                );
+                queue_send(&mut state.sessions, conn_id, &crystal_msg, outbound);
+                let res = encode_enchant_result(ENCHANT_RESULT_BREAK);
+                queue_send(&mut state.sessions, conn_id, &res, outbound);
+            }
+        }
+
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            true,
+            true,
+            true,
+            outbound,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistence::AddItemSpec;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct LocalTempDir {
+        path: PathBuf,
+    }
+
+    impl LocalTempDir {
+        fn new(tag: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "l2_server_enchant_{tag}_{}_{nanos}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+    }
+
+    impl Drop for LocalTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn empty_world_state(seed: u64) -> WorldState {
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        WorldState {
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(seed),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        }
+    }
+
+    fn setup_enchant_runtime(
+        tag: &str,
+    ) -> (
+        LocalTempDir,
+        Arc<LoadedWorldData>,
+        Arc<Mutex<WorldStore>>,
+        GameRuntime,
+        WorldState,
+        i64,
+    ) {
+        let dir = LocalTempDir::new(tag);
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        let (mut store, _) = WorldStore::open(&dir.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        let spawn = world_data.default_spawn_for_class(0);
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "EnchantHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 300.0,
+                max_hp: 300.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                loc_x: spawn.loc_x,
+                loc_y: spawn.loc_y,
+                loc_z: spawn.loc_z,
+                starter_items: vec![NewItemSpec {
+                    self_id: 2369,
+                    name: "Squire's Sword".to_string(),
+                    amount: 1,
+                    equipped: false,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        store
+            .add_item(
+                ch.id,
+                AddItemSpec {
+                    self_id: 129,
+                    name: "Sword of Revolution".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+        store
+            .add_item(
+                ch.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 3,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        store
+            .add_item(
+                ch.id,
+                AddItemSpec {
+                    self_id: 6575,
+                    name: "Blessed Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        let refreshed = store.character_by_id(ch.id).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let mut state = empty_world_state(42);
+        let mut s = ConnSession::new([0u8; 8]);
+        s.phase = ConnPhase::InWorld;
+        s.username = Some(refreshed.username.clone());
+        s.selected_char_id = Some(refreshed.id);
+        let (_, view) = build_user_info_and_view_with_stats(&refreshed, &world_data, 0, true);
+        s.actor = Some(view);
+        state.sessions.insert(1, s);
+        state.char_to_conn.insert(refreshed.id, 1);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: refreshed.id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 300.0,
+            max_hp: 300.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: refreshed.loc_x as f32,
+            y: refreshed.loc_y as f32,
+            z: refreshed.loc_z as f32,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(empty_world_state(42)),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+
+        (dir, world_data, store, rt, state, refreshed.id)
+    }
+
+    fn unframe_opcodes(cmds: &[OutboundCmd]) -> Vec<(u64, u8, Vec<u8>)> {
+        cmds.iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(conn, frame) => {
+                    let body = unframe_body(frame).unwrap().to_vec();
+                    let op = body[0];
+                    Some((*conn, op, body))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn enchant_mismatch_safe_success_equipped_stats_blessed_fail_and_break() {
+        let cfg = EnchantConfig {
+            weapon_chance: 0.0,
+            blessed_weapon_chance: 0.0,
+            ..EnchantConfig::default()
+        };
+        let (_dir, _wd, store, rt, mut state, char_id) = setup_enchant_runtime("flow");
+        let (ng_id, sword_id, scroll_id, blessed_id) = {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            (
+                ch.items.iter().find(|i| i.self_id == 2369).unwrap().id,
+                ch.items.iter().find(|i| i.self_id == 129).unwrap().id,
+                ch.items.iter().find(|i| i.self_id == 955).unwrap().id,
+                ch.items.iter().find(|i| i.self_id == 6575).unwrap().id,
+            )
+        };
+
+        // 1. Negative grade mismatch: D-grade scroll on NG sword -> EnchantResult(2), scroll NOT consumed.
+        let mut out = Vec::new();
+        rt.on_use_item(&mut state, 1, scroll_id as i32, &mut out);
+        let frames = unframe_opcodes(&out);
+        let choose = frames.iter().find(|(_, op, _)| *op == 0x6f).unwrap();
+        assert_eq!(
+            i32::from_le_bytes(choose.2[1..5].try_into().unwrap()),
+            955
+        );
+        out.clear();
+        rt.on_enchant_item_with_config(&mut state, 1, ng_id as i32, &cfg, &mut out);
+        let frames = unframe_opcodes(&out);
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].1, 0x81);
+        assert_eq!(i32::from_le_bytes(frames[0].2[1..5].try_into().unwrap()), 2);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(char_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == scroll_id)
+                .unwrap()
+                .amount,
+            3
+        );
+
+        // 2. Equip Sword of Revolution (129), then safe enchant +0 -> +1 -> +2 -> +3 -> +4 (weapon glow & stats update).
+        out.clear();
+        rt.on_use_item(&mut state, 1, sword_id as i32, &mut out);
+        let base_patk = state.sessions[&1].actor.as_ref().unwrap().combat.p_atk;
+
+        for expected_ench in 1..=3 {
+            out.clear();
+            rt.on_use_item(&mut state, 1, scroll_id as i32, &mut out);
+            assert!(unframe_opcodes(&out).iter().any(|(_, op, _)| *op == 0x6f));
+            out.clear();
+            rt.on_enchant_item_with_config(&mut state, 1, sword_id as i32, &cfg, &mut out);
+            let frames = unframe_opcodes(&out);
+            let res = frames.iter().find(|(_, op, _)| *op == 0x81).unwrap();
+            assert_eq!(i32::from_le_bytes(res.2[1..5].try_into().unwrap()), 0);
+            assert!(frames.iter().any(|(_, op, _)| *op == 0x04));
+            assert!(frames.iter().any(|(_, op, _)| *op == 0x1b));
+            let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+            assert_eq!(
+                ch.items.iter().find(|i| i.id == sword_id).unwrap().enchant,
+                expected_ench
+            );
+        }
+        let plus3_patk = state.sessions[&1].actor.as_ref().unwrap().combat.p_atk;
+        assert!(plus3_patk > base_patk, "enchanted weapon must raise live P.Atk");
+
+        // 3. Above safeMax (at +3), blessed scroll with 0% chance resets enchant to 0 without breaking.
+        out.clear();
+        rt.on_use_item(&mut state, 1, blessed_id as i32, &mut out);
+        out.clear();
+        rt.on_enchant_item_with_config(&mut state, 1, sword_id as i32, &cfg, &mut out);
+        let frames = unframe_opcodes(&out);
+        let res = frames.iter().find(|(_, op, _)| *op == 0x81).unwrap();
+        assert_eq!(i32::from_le_bytes(res.2[1..5].try_into().unwrap()), 2);
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch.items.iter().find(|i| i.id == sword_id).unwrap().enchant, 0);
+
+        // 4. Set enchant to +3 and use normal scroll with 0% chance -> breaks into D-grade crystals (1458).
+        store
+            .lock()
+            .unwrap()
+            .set_item_enchant(char_id, sword_id, 3)
+            .unwrap();
+        store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: String::new(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        let fresh_scroll_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 955)
+            .unwrap()
+            .id;
+
+        out.clear();
+        rt.on_use_item(&mut state, 1, fresh_scroll_id as i32, &mut out);
+        out.clear();
+        rt.on_enchant_item_with_config(&mut state, 1, sword_id as i32, &cfg, &mut out);
+        let frames = unframe_opcodes(&out);
+        let res = frames.iter().find(|(_, op, _)| *op == 0x81).unwrap();
+        assert_eq!(i32::from_le_bytes(res.2[1..5].try_into().unwrap()), 1);
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().all(|i| i.id != sword_id));
+        let crystals = ch.items.iter().find(|i| i.self_id == 1458).unwrap();
+        assert!(crystals.amount > 0);
+        assert_eq!(
+            state.sessions[&1]
+                .actor
+                .as_ref()
+                .unwrap()
+                .paperdoll[7]
+                .id,
+            0
+        );
+    }
+
+    const GOLDEN_ENCHANT_JSON: &str =
+        include_str!("../../tests/fixtures/enchant_golden.json");
+
+    fn enchant_golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_ENCHANT_JSON).expect("parse enchant golden");
+        let arr = root.as_array().expect("enchant golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_enchant_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = enchant_golden_entry(label);
+        assert_eq!(raw.len(), exp_len, "{label}: byte length mismatch");
+        assert_eq!(
+            super::super::tests::canonicalize_packet_hex(name, raw),
+            exp_hex,
+            "{label}: canonicalHex mismatch"
+        );
+    }
+
+    #[test]
+    fn enchant_packets_match_golden_byte_for_byte() {
+        let choose = encode_choose_inventory_item(955);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose);
+
+        let success = encode_enchant_result(0);
+        assert_matches_enchant_golden("enchant.EnchantResult.success", "EnchantResult", &success);
+
+        // Negative controls: different scroll selfId or result code must NOT match golden.
+        let (_, exp_choose_hex) = enchant_golden_entry("enchant.ChooseInventoryItem");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "ChooseInventoryItem",
+                &encode_choose_inventory_item(956),
+            ),
+            exp_choose_hex
+        );
+        let (_, exp_res_hex) = enchant_golden_entry("enchant.EnchantResult.success");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex("EnchantResult", &encode_enchant_result(2)),
+            exp_res_hex
+        );
+    }
+
+    #[test]
+    fn live_enchant_flow_matches_golden_over_tcp() {
+        use super::super::tests::{
+            send_auth_login, send_char_selected, send_create_char, send_enter_world, send_logout,
+            send_protocol_version, RawClient, TempDirGuard,
+        };
+        use l2_c4_protocol::wire::{PacketReader, PacketWriter};
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("enchant_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        // Create base human fighter (`headless_1`).
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireEnch1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed Sword of Revolution (129) + Scroll: Enchant Weapon Grade D (955 x 2).
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireEnch1").unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 129,
+                    name: "Sword of Revolution".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            h.id
+        };
+
+        let parse_items = |pkt: &[u8]| -> Vec<(i32, i32, i32, i16)> {
+            let mut ir = PacketReader::new(pkt);
+            let _popup = ir.read_h().unwrap();
+            let count = ir.read_h().unwrap() as usize;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = ir.read_h().unwrap();
+                let obj_id = ir.read_d().unwrap();
+                let self_id = ir.read_d().unwrap();
+                let amount = ir.read_d().unwrap();
+                let _c2 = ir.read_h().unwrap();
+                let _unk1 = ir.read_h().unwrap();
+                let _equipped = ir.read_h().unwrap();
+                let _body_part = ir.read_d().unwrap();
+                let enchant = ir.read_h().unwrap();
+                let _unk2 = ir.read_h().unwrap();
+                out.push((obj_id, self_id, amount, enchant));
+            }
+            out
+        };
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        assert_eq!(c1.recv_packet()[0], 0x04);
+        let il_pkt = c1.recv_packet();
+        assert_eq!(il_pkt[0], 0x1b);
+        let items0 = parse_items(&il_pkt);
+        let sword = items0
+            .iter()
+            .find(|it| it.1 == 129 && it.3 == 0)
+            .copied()
+            .expect("Sword of Revolution");
+        let scroll = items0
+            .iter()
+            .find(|it| it.1 == 955 && it.2 >= 2)
+            .copied()
+            .expect("D-grade weapon scroll");
+        let ng_item = items0
+            .iter()
+            .find(|it| it.1 != 129 && it.1 != 955 && it.1 != 57 && it.1 != 1060)
+            .copied()
+            .expect("NG starter item");
+
+        let send_use_item = |client: &mut RawClient, obj_id: i32| {
+            let mut w = PacketWriter::new(0x14);
+            w.write_d(obj_id);
+            client.send_packet(w.finish(false));
+        };
+        let send_enchant_item = |client: &mut RawClient, obj_id: i32| {
+            let mut w = PacketWriter::new(0x58);
+            w.write_d(obj_id);
+            client.send_packet(w.finish(false));
+        };
+
+        // Negative grade mismatch: NG starter item with D-grade scroll -> EnchantResult(2), scroll NOT consumed.
+        send_use_item(&mut c1, scroll.0);
+        let choose_bad = c1.recv_until_opcode(0x6f);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose_bad);
+        send_enchant_item(&mut c1, ng_item.0);
+        let bad_res = c1.recv_until_opcode(0x81);
+        assert_eq!(PacketReader::new(&bad_res).read_d().unwrap(), 2);
+
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after_bad = parse_items(&c1.recv_until_opcode(0x1b));
+        assert_eq!(
+            il_after_bad
+                .iter()
+                .filter(|it| it.1 == 955)
+                .map(|it| it.2)
+                .sum::<i32>(),
+            scroll.2
+        );
+
+        // Positive safe +0 -> +1 enchant: matches golden ChooseInventoryItem + EnchantResult(0).
+        send_use_item(&mut c1, scroll.0);
+        let choose_ok = c1.recv_until_opcode(0x6f);
+        assert_matches_enchant_golden("enchant.ChooseInventoryItem", "ChooseInventoryItem", &choose_ok);
+        send_enchant_item(&mut c1, sword.0);
+        let res_ok = c1.recv_until_opcode(0x81);
+        assert_matches_enchant_golden("enchant.EnchantResult.success", "EnchantResult", &res_ok);
+
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after_ok = parse_items(&c1.recv_until_opcode(0x1b));
+        let enchanted = il_after_ok
+            .iter()
+            .find(|it| it.0 == sword.0)
+            .copied()
+            .expect("enchanted sword");
+        assert_eq!(enchanted.3, 1);
+        assert_eq!(
+            il_after_ok
+                .iter()
+                .filter(|it| it.1 == 955)
+                .map(|it| it.2)
+                .sum::<i32>(),
+            scroll.2 - 1
+        );
+
+        let db_char = store.lock().unwrap().character_by_id(human_id).unwrap();
+        assert_eq!(
+            db_char
+                .items
+                .iter()
+                .find(|i| i.id == i64::from(sword.0))
+                .unwrap()
+                .enchant,
+            1
+        );
+
+        send_logout(&mut c1);
+        let _ = c1.recv_until_opcode(0x7e);
+        server.close();
+    }
+}

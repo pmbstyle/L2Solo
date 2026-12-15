@@ -11,6 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, ExperienceTable, ItemTemplate, ItemTextMeta, RevitalizeTable,
     StaticWorldData, ADENA_ITEM_ID, ITEM_FLAG_CONSUMABLE, ITEM_FLAG_QUEST, ITEM_FLAG_STACKABLE,
@@ -315,6 +316,8 @@ pub struct LoadedWorldData {
     pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
     pub npc_spawns: Vec<NpcSpawnArea>,
     pub html_pages: HashMap<String, String>,
+    pub recipes_by_id: HashMap<i32, RecipeEntry>,
+    pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -379,6 +382,7 @@ impl LoadedWorldData {
         let npc_templates = load_npc_templates(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
         let html_pages = load_html_pages(data_dir)?;
+        let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -414,6 +418,8 @@ impl LoadedWorldData {
             npc_templates,
             npc_spawns,
             html_pages,
+            recipes_by_id,
+            recipes_by_item_id,
         })
     }
 
@@ -913,7 +919,21 @@ impl LoadedWorldData {
             npc_templates: HashMap::new(),
             npc_spawns: Vec::new(),
             html_pages,
+            recipes_by_id: HashMap::new(),
+            recipes_by_item_id: HashMap::new(),
         }
+    }
+
+    #[inline]
+    pub fn recipe_by_id(&self, recipe_id: i32) -> Option<&RecipeEntry> {
+        self.recipes_by_id.get(&recipe_id)
+    }
+
+    #[inline]
+    pub fn recipe_by_item_id(&self, self_id: u32) -> Option<&RecipeEntry> {
+        i32::try_from(self_id)
+            .ok()
+            .and_then(|id| self.recipes_by_item_id.get(&id))
     }
 
     /// Return the template vitals `(max_hp, max_mp)` for `class_id` from `templates.json`.
@@ -1843,6 +1863,32 @@ fn load_item_directory(
     Ok(())
 }
 
+fn load_recipes(
+    data_dir: &Path,
+) -> Result<(HashMap<i32, RecipeEntry>, HashMap<i32, RecipeEntry>), DataLoadError> {
+    let mut by_id = HashMap::new();
+    let mut by_item_id = HashMap::new();
+    let csv_path = data_dir.join("Recipes").join("recipes.csv");
+    if !csv_path.exists() {
+        return Ok((by_id, by_item_id));
+    }
+    let raw = fs::read_to_string(&csv_path).map_err(|err| DataLoadError::Io {
+        path: csv_path.clone(),
+        message: err.to_string(),
+    })?;
+    for recipe in parse_recipes_csv(&raw) {
+        if recipe.recipe_item_id > 0 {
+            by_item_id
+                .entry(recipe.recipe_item_id)
+                .or_insert_with(|| recipe.clone());
+        }
+        if recipe.recipe_id > 0 {
+            by_id.entry(recipe.recipe_id).or_insert(recipe);
+        }
+    }
+    Ok((by_id, by_item_id))
+}
+
 fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
     let self_id = raw.get("selfId").and_then(JsonValue::as_u32)?;
     let tmpl = raw.get("template")?;
@@ -2400,6 +2446,13 @@ mod tests {
         let ws_lv1 = ws.resolve_level_def(1).expect("Wind Strike lv1");
         assert_eq!(ws_lv1.power, 12.0);
         assert_eq!(ws_lv1.mp, 9.0);
+
+        let arrow_rec = world.recipe_by_id(1).expect("Wooden Arrow recipe");
+        assert_eq!(arrow_rec.recipe_type, "dwarven");
+        assert_eq!(arrow_rec.recipe_item_id, 1666);
+        assert_eq!(arrow_rec.product_id, 17);
+        assert_eq!(arrow_rec.product_count, 500);
+        assert_eq!(world.recipe_by_item_id(1666).map(|r| r.recipe_id), Some(1));
     }
 
     #[test]

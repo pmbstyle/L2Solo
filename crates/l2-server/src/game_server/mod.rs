@@ -45,6 +45,8 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod aoi;
 mod combat;
+mod craft;
+mod enchant;
 mod enter_world;
 mod ground_items;
 mod interaction;
@@ -207,9 +209,12 @@ struct ConnSession {
     known_npcs: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
+    dwarven_recipes: Vec<i32>,
+    common_recipes: Vec<i32>,
     player_approach: Option<PlayerApproachState>,
     skill_approach: Option<PlayerSkillApproach>,
     pickup_approach: Option<u32>,
+    active_enchant_item: Option<enchant::ActiveEnchantItem>,
     skill_reuse_until: HashMap<u32, u64>,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
@@ -235,9 +240,12 @@ impl ConnSession {
             known_npcs: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
+            dwarven_recipes: Vec::new(),
+            common_recipes: Vec::new(),
             player_approach: None,
             skill_approach: None,
             pickup_approach: None,
+            active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
             combat: PlayerCombatState::default(),
             actor: None,
@@ -569,6 +577,18 @@ impl GameRuntime {
             }
             GameRequest::UseItem { id } => {
                 self.on_use_item(state, conn_id, id, outbound);
+            }
+            GameRequest::EnchantItem { object_id } => {
+                self.on_enchant_item(state, conn_id, object_id, outbound);
+            }
+            GameRequest::RecipeBookOpen { book_type } => {
+                self.on_recipe_book_open(state, conn_id, book_type == 0, outbound);
+            }
+            GameRequest::RecipeItemMakeInfo { recipe_id } => {
+                self.on_recipe_item_make_info(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::RecipeItemMakeSelf { recipe_id } => {
+                self.on_recipe_item_make_self(state, conn_id, recipe_id, outbound);
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);
@@ -927,12 +947,12 @@ mod tests {
 
     use crate::persistence::ItemRecord;
 
-    struct TempDirGuard {
-        path: PathBuf,
+    pub(super) struct TempDirGuard {
+        pub(super) path: PathBuf,
     }
 
     impl TempDirGuard {
-        fn new(tag: &str) -> Self {
+        pub(super) fn new(tag: &str) -> Self {
             let nanos = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -953,13 +973,13 @@ mod tests {
         }
     }
 
-    struct RawClient {
+    pub(super) struct RawClient {
         stream: TcpStream,
         cipher: C4XorCipher,
     }
 
     impl RawClient {
-        fn connect(port: u16, xor_key: [u8; 8]) -> Self {
+        pub(super) fn connect(port: u16, xor_key: [u8; 8]) -> Self {
             let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
             stream.set_nodelay(true).unwrap();
             stream
@@ -971,7 +991,7 @@ mod tests {
             }
         }
 
-        fn send_packet(&mut self, mut body: Vec<u8>) {
+        pub(super) fn send_packet(&mut self, mut body: Vec<u8>) {
             if self.cipher.is_enabled() {
                 self.cipher.encrypt_in_place(&mut body);
             }
@@ -979,7 +999,7 @@ mod tests {
             self.stream.write_all(&framed).unwrap();
         }
 
-        fn recv_packet(&mut self) -> Vec<u8> {
+        pub(super) fn recv_packet(&mut self) -> Vec<u8> {
             let mut len_buf = [0u8; 2];
             self.stream.read_exact(&mut len_buf).unwrap();
             let total = u16::from_le_bytes(len_buf) as usize;
@@ -996,7 +1016,7 @@ mod tests {
             self.cipher.enable();
         }
 
-        fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
+        pub(super) fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
             for _ in 0..32 {
                 let pkt = self.recv_packet();
                 if pkt.first().copied() == Some(target_opcode) {
@@ -1007,19 +1027,19 @@ mod tests {
         }
     }
 
-    fn send_protocol_version(client: &mut RawClient, protocol: i32) {
+    pub(super) fn send_protocol_version(client: &mut RawClient, protocol: i32) {
         let mut w = PacketWriter::new(0x00);
         w.write_d(protocol);
         client.send_packet(w.finish(false));
     }
 
-    fn send_auth_login(client: &mut RawClient, account: &str, key1: i32, key2: i32) {
+    pub(super) fn send_auth_login(client: &mut RawClient, account: &str, key1: i32, key2: i32) {
         let mut w = PacketWriter::new(0x08);
         w.write_s(account).write_d(key2).write_d(key1);
         client.send_packet(w.finish(false));
     }
 
-    fn send_create_char(client: &mut RawClient, name: &str, race: i32, sex: i32, class_id: i32) {
+    pub(super) fn send_create_char(client: &mut RawClient, name: &str, race: i32, sex: i32, class_id: i32) {
         let mut w = PacketWriter::new(0x0b);
         w.write_s(name)
             .write_d(race)
@@ -1037,13 +1057,13 @@ mod tests {
         client.send_packet(w.finish(false));
     }
 
-    fn send_char_selected(client: &mut RawClient, slot: i32) {
+    pub(super) fn send_char_selected(client: &mut RawClient, slot: i32) {
         let mut w = PacketWriter::new(0x0d);
         w.write_d(slot);
         client.send_packet(w.finish(false));
     }
 
-    fn send_enter_world(client: &mut RawClient) {
+    pub(super) fn send_enter_world(client: &mut RawClient) {
         let w = PacketWriter::new(0x03);
         client.send_packet(w.finish(false));
     }
@@ -1086,7 +1106,7 @@ mod tests {
         client.send_packet(w.finish(false));
     }
 
-    fn send_logout(client: &mut RawClient) {
+    pub(super) fn send_logout(client: &mut RawClient) {
         let w = PacketWriter::new(0x09);
         client.send_packet(w.finish(false));
     }
@@ -2003,7 +2023,7 @@ mod tests {
     }
 
     /// Mirror `scripts/wire-suite.js::canonicalizePacket`.
-    fn canonicalize_packet_hex(name: &str, raw: &[u8]) -> String {
+    pub(super) fn canonicalize_packet_hex(name: &str, raw: &[u8]) -> String {
         let mut buf = raw.to_vec();
         match name {
             "CipherInit" => mask_range(&mut buf, 2, 10),
