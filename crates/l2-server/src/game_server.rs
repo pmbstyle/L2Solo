@@ -1366,7 +1366,6 @@ impl GameRuntime {
             };
             st.character_by_id(char_id)
                 .filter(|c| c.username.eq_ignore_ascii_case(&username))
-                .cloned()
         };
         let Some(ch) = ch_opt else {
             let fail = encode_action_failed();
@@ -2521,7 +2520,7 @@ mod tests {
     #[test]
     fn full_player_lifecycle_walk_speak_action_aoi_and_logout_over_tcp() {
         let temp = TempDirGuard::new("lifecycle");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2667,7 +2666,7 @@ mod tests {
             let arrived = store
                 .lock()
                 .ok()
-                .and_then(|st| st.character_by_id(i64::from(c1_id)).cloned())
+                .and_then(|st| st.character_by_id(i64::from(c1_id)))
                 .is_some_and(|rec| rec.loc_x == dst_x && rec.loc_y == dst_y && rec.loc_z == start_z);
             if arrived {
                 break;
@@ -2707,7 +2706,7 @@ mod tests {
     #[test]
     fn non_zero_xor_cipher_and_restart_to_lobby_work_end_to_end() {
         let temp = TempDirGuard::new("xor_restart");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2758,7 +2757,7 @@ mod tests {
     #[test]
     fn covers_char_create_errors_delete_stop_validate_whisper_stale_kick_and_bad_protocol() {
         let temp = TempDirGuard::new("edge_cases");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2936,7 +2935,7 @@ mod tests {
     #[test]
     fn rejects_extreme_i32_bounds_and_clamps_stop_move_teleports_without_panic() {
         let temp = TempDirGuard::new("bounds_and_stop_clamp");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -3026,7 +3025,7 @@ mod tests {
     #[test]
     fn non_auto_create_rejects_unknown_account_and_allows_existing_account() {
         let temp = TempDirGuard::new("no_auto_create");
-        let (mut store_init, _) = WorldStore::open(&temp.path).unwrap();
+        let (mut store_init, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         store_init.ensure_account("known_user", "pw").unwrap();
         let store = Arc::new(Mutex::new(store_init));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
@@ -3068,7 +3067,7 @@ mod tests {
     #[test]
     fn speak_ignores_disallowed_channels_and_char_select_populates_hair_slot() {
         let temp = TempDirGuard::new("speak_and_slot16");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -3183,7 +3182,7 @@ mod tests {
     #[test]
     fn open_rejects_excess_connections_and_enforces_configured_protocol() {
         let temp = TempDirGuard::new("max_conn_and_proto");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();

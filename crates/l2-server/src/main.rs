@@ -94,9 +94,9 @@ where
                 let val = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.data_dir = Some(PathBuf::from(val));
             }
-            "--persist-dir" => {
+            "--db-path" | "--persist-dir" => {
                 let val = take_flag_value(flag, inline_val, &mut iter)?;
-                overrides.persist_dir = Some(PathBuf::from(val));
+                overrides.db_path = Some(PathBuf::from(val));
             }
             "--bind" => {
                 let host = take_flag_value(flag, inline_val, &mut iter)?;
@@ -150,7 +150,7 @@ fn print_usage() {
          Options:\n\
          \x20 --config <path>          Base INI file (defaults to config/default.ini if present)\n\
          \x20 --data-dir <path>        Static C4 data directory (falls back to minimal built-in)\n\
-         \x20 --persist-dir <path>     Persistence directory for snapshot and WAL files\n\
+         \x20 --db-path <path>         SQLite database file (JS-compatible schema)\n\
          \x20 --bind <host>            Bind host for both AuthServer and GameServer\n\
          \x20 --auth-host <host>       AuthServer bind host\n\
          \x20 --auth-port <u16>        AuthServer TCP port (0 for ephemeral)\n\
@@ -254,7 +254,7 @@ fn main() {
     {
         let summary = runtime.summary();
         println!(
-            "l2-server ready: auth={}:{} game={}:{} items={} classes={} recovered={}/{} hotWalOps={}",
+            "l2-server ready: auth={}:{} game={}:{} items={} classes={} recovered={}/{}",
             auth_host,
             summary.auth_port,
             game_host,
@@ -263,7 +263,6 @@ fn main() {
             summary.classes_loaded,
             summary.recovery.accounts,
             summary.recovery.characters,
-            summary.recovery.hot_wal_applied_ops,
         );
         let _ = io::stdout().flush();
     }
@@ -294,8 +293,8 @@ mod tests {
             "config/default.ini",
             "--data-dir",
             "data",
-            "--persist-dir",
-            "tmp/persist",
+            "--db-path",
+            "tmp/persist.sqlite",
             "--bind",
             "127.0.0.1",
             "--auth-port",
@@ -323,7 +322,7 @@ mod tests {
                     game_port: Some(0),
                     advertised_ip: Some([10, 0, 0, 5]),
                     data_dir: Some(PathBuf::from("data")),
-                    persist_dir: Some(PathBuf::from("tmp/persist")),
+                    db_path: Some(PathBuf::from("tmp/persist.sqlite")),
                     auto_create: Some(false),
                     allow_direct_zero_auth: None,
                     exit_on_stdin_eof: Some(true),

@@ -69,7 +69,7 @@ pub struct CliOverrides {
     pub game_port: Option<u16>,
     pub advertised_ip: Option<[u8; 4]>,
     pub data_dir: Option<PathBuf>,
-    pub persist_dir: Option<PathBuf>,
+    pub db_path: Option<PathBuf>,
     pub auto_create: Option<bool>,
     pub allow_direct_zero_auth: Option<bool>,
     pub exit_on_stdin_eof: Option<bool>,
@@ -157,14 +157,14 @@ impl Default for GeneralConfig {
 /// Persistence storage settings (`[Database]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageConfig {
-    pub persist_dir: PathBuf,
+    pub db_path: PathBuf,
     pub checkpoint_interval_ms: u64,
 }
 
 impl Default for StorageConfig {
     fn default() -> Self {
         Self {
-            persist_dir: PathBuf::from("tmp/nodel2.sqlite.persist"),
+            db_path: PathBuf::from("tmp/nodel2.sqlite"),
             checkpoint_interval_ms: 5000,
         }
     }
@@ -562,7 +562,7 @@ fn build_server_config(
 
     // [Database]
     if let Some(v) = get_opt(ini, "Database", "path") {
-        cfg.storage.persist_dir = PathBuf::from(format!("{v}.persist"));
+        cfg.storage.db_path = PathBuf::from(v);
     }
     if let Some(v) = get_opt(ini, "Database", "checkpointIntervalMs") {
         cfg.storage.checkpoint_interval_ms = parse_u64("Database", "checkpointIntervalMs", v)?;
@@ -587,8 +587,8 @@ fn build_server_config(
     if let Some(data_dir) = &overrides.data_dir {
         cfg.runtime.data_dir = data_dir.clone();
     }
-    if let Some(persist_dir) = &overrides.persist_dir {
-        cfg.storage.persist_dir = persist_dir.clone();
+    if let Some(db_path) = &overrides.db_path {
+        cfg.storage.db_path = db_path.clone();
     }
     if let Some(auto_create) = overrides.auto_create {
         cfg.auth.auto_create = auto_create;
@@ -652,8 +652,8 @@ mod tests {
         assert_eq!(cfg.general.spoil_rate, 1.0);
 
         assert_eq!(
-            cfg.storage.persist_dir,
-            PathBuf::from("tmp/nodel2.sqlite.persist")
+            cfg.storage.db_path,
+            PathBuf::from("tmp/nodel2.sqlite")
         );
         assert_eq!(cfg.storage.checkpoint_interval_ms, 5000);
         assert_eq!(cfg.runtime.tick_hz, 32);
@@ -700,8 +700,8 @@ mod tests {
         assert_eq!(cfg_local.general.exp_rate, 3.5);
         assert_eq!(cfg_local.general.sp_rate, 3.5);
         assert_eq!(
-            cfg_local.storage.persist_dir,
-            PathBuf::from("tmp/base.sqlite.persist")
+            cfg_local.storage.db_path,
+            PathBuf::from("tmp/base.sqlite")
         );
 
         // With L2NODE_CONFIG_FILE: local.ini is skipped, explicit override applied, plus CLI overrides
@@ -712,7 +712,7 @@ mod tests {
             auto_create: Some(true),
             allow_direct_zero_auth: Some(true),
             exit_on_stdin_eof: Some(true),
-            persist_dir: Some(dir.join("custom_persist")),
+            db_path: Some(dir.join("custom_persist")),
             data_dir: Some(dir.join("custom_data")),
             ready_file: Some(dir.join("ready.txt")),
             ..CliOverrides::default()
@@ -733,7 +733,7 @@ mod tests {
         assert!(cfg_override.game.allow_direct_zero_auth);
         assert_eq!(cfg_override.game.advertised_ip, [192, 168, 1, 55]);
         assert!(cfg_override.runtime.exit_on_stdin_eof);
-        assert_eq!(cfg_override.storage.persist_dir, dir.join("custom_persist"));
+        assert_eq!(cfg_override.storage.db_path, dir.join("custom_persist"));
         assert_eq!(cfg_override.runtime.data_dir, dir.join("custom_data"));
         assert_eq!(cfg_override.runtime.ready_file, Some(dir.join("ready.txt")));
 
