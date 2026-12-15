@@ -2,6 +2,24 @@
 
 use super::*;
 
+pub(super) fn rules_weapon_kind_id(kind: &str) -> u8 {
+    let lower = kind.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "weapon.sword" => l2_c4_rules_core::WEAPON_KIND_SWORD,
+        "weapon.blunt" => l2_c4_rules_core::WEAPON_KIND_BLUNT,
+        "weapon.knife" => l2_c4_rules_core::WEAPON_KIND_KNIFE,
+        "weapon.bow" => l2_c4_rules_core::WEAPON_KIND_BOW,
+        "weapon.greatsword" | "weapon.bigsword" => l2_c4_rules_core::WEAPON_KIND_GREAT_SWORD,
+        "weapon.dual" => l2_c4_rules_core::WEAPON_KIND_DUAL,
+        "weapon.fist" => l2_c4_rules_core::WEAPON_KIND_FIST,
+        "weapon.dualfist" => l2_c4_rules_core::WEAPON_KIND_DUAL_FIST,
+        "weapon.pole" => l2_c4_rules_core::WEAPON_KIND_POLE,
+        "weapon.etc" => l2_c4_rules_core::WEAPON_KIND_ETC,
+        _ if lower.contains("bow") => l2_c4_rules_core::WEAPON_KIND_BOW,
+        _ => l2_c4_rules_core::WEAPON_KIND_OTHER,
+    }
+}
+
 pub(super) fn build_paperdoll(items: &[crate::persistence::ItemRecord]) -> [PaperdollSlot; PAPERDOLL_SLOTS] {
     let mut paperdoll = [PaperdollSlot::default(); PAPERDOLL_SLOTS];
     let mut best_id = [i64::MIN; PAPERDOLL_SLOTS];
@@ -274,11 +292,35 @@ pub(super) fn build_user_info_and_view_with_stats(
                 // Mirror JS `Item.isWeapon()` (kind contains 'Weapon'); class1 == 0 also covers
                 // jewelry, so the weapon slots are the only non-kind fallback.
                 if kind_str.contains("Weapon") || item.slot == 7 || item.slot == 14 {
+                    let enchant_lv = i32::from(item.enchant.max(0));
+                    let kind_id = rules_weapon_kind_id(kind_str);
+                    let patk_bonus = l2_c4_rules_core::enchant_stat_bonus(
+                        true,
+                        true,
+                        item.self_id,
+                        kind_id,
+                        it.slot,
+                        it.rank_code,
+                        enchant_lv,
+                        it.p_atk,
+                        it.m_atk,
+                    );
+                    let matk_bonus = l2_c4_rules_core::enchant_stat_bonus(
+                        true,
+                        false,
+                        item.self_id,
+                        kind_id,
+                        it.slot,
+                        it.rank_code,
+                        enchant_lv,
+                        it.p_atk,
+                        it.m_atk,
+                    );
                     weapon_equipped = true;
                     weapon_kind = l2_hot_combat_core::WeaponKind::from_kind_str(kind_str);
-                    weapon_p_atk = it.p_atk;
+                    weapon_p_atk = it.p_atk + f64::from(patk_bonus);
                     weapon_p_atk_rnd = it.p_atk_rnd;
-                    weapon_m_atk = it.m_atk;
+                    weapon_m_atk = it.m_atk + f64::from(matk_bonus);
                     weapon_atk_spd = it.atk_spd;
                     weapon_crit = it.crit;
                     weapon_accur = it.accur;
@@ -287,29 +329,33 @@ pub(super) fn build_user_info_and_view_with_stats(
                         weapon_reuse_delay = it.reuse_delay;
                     }
                 } else {
+                    let def_bonus =
+                        f64::from(l2_c4_rules_core::armor_enchant_def_bonus(i32::from(
+                            item.enchant.max(0),
+                        )));
                     armor_evasion += it.evasion;
                     match item.slot {
-                        0 => underwear_p_def = Some(it.p_def),
-                        1 => ear_r_m_def = Some(it.m_def),
-                        2 => ear_l_m_def = Some(it.m_def),
-                        3 => neck_m_def = Some(it.m_def),
-                        4 => ring_r_m_def = Some(it.m_def),
-                        5 => ring_l_m_def = Some(it.m_def),
-                        6 => head_p_def = Some(it.p_def),
+                        0 => underwear_p_def = Some(it.p_def + def_bonus),
+                        1 => ear_r_m_def = Some(it.m_def + def_bonus),
+                        2 => ear_l_m_def = Some(it.m_def + def_bonus),
+                        3 => neck_m_def = Some(it.m_def + def_bonus),
+                        4 => ring_r_m_def = Some(it.m_def + def_bonus),
+                        5 => ring_l_m_def = Some(it.m_def + def_bonus),
+                        6 => head_p_def = Some(it.p_def + def_bonus),
                         8 => {
-                            shield_p_def = it.p_def;
+                            shield_p_def = it.p_def + def_bonus;
                             shield_rate = if it.shield_rate > 0.0 {
                                 it.shield_rate
                             } else {
                                 l2_hot_combat_core::DEFAULT_SHIELD_RATE
                             };
                         }
-                        9 => hands_p_def = Some(it.p_def),
-                        10 => chest_p_def = Some(it.p_def),
-                        11 => pants_p_def = Some(it.p_def),
-                        12 => feet_p_def = Some(it.p_def),
-                        13 => cloak_p_def = Some(it.p_def),
-                        15 => full_armor_p_def = Some(it.p_def),
+                        9 => hands_p_def = Some(it.p_def + def_bonus),
+                        10 => chest_p_def = Some(it.p_def + def_bonus),
+                        11 => pants_p_def = Some(it.p_def + def_bonus),
+                        12 => feet_p_def = Some(it.p_def + def_bonus),
+                        13 => cloak_p_def = Some(it.p_def + def_bonus),
+                        15 => full_armor_p_def = Some(it.p_def + def_bonus),
                         _ => {}
                     }
                 }
@@ -835,5 +881,27 @@ mod tests {
         let (_, ring) = build_user_info_and_view(&fighter_with(vec![equipped(2, 112, 1)]), &world, 0);
         assert!(!ring.combat.weapon_kind.is_armed());
         assert_eq!(unarmed.combat.p_atk, ring.combat.p_atk);
+    }
+
+    #[test]
+    fn enchanted_weapon_and_armor_increase_computed_stats() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut sword_plus4 = equipped(1, 2369, 7);
+        sword_plus4.enchant = 4;
+        let mut shirt_plus4 = equipped(2, 1146, 10);
+        shirt_plus4.enchant = 4;
+
+        let (_, plain) = build_user_info_and_view(
+            &fighter_with(vec![equipped(1, 2369, 7), equipped(2, 1146, 10)]),
+            &world,
+            0,
+        );
+        let (_, enchanted) =
+            build_user_info_and_view(&fighter_with(vec![sword_plus4, shirt_plus4]), &world, 0);
+
+        assert!(enchanted.combat.p_atk > plain.combat.p_atk);
+        assert!(enchanted.combat.m_atk > plain.combat.m_atk);
+        assert!(enchanted.combat.p_def > plain.combat.p_def);
+        assert_eq!(weapon_enchant_effect(&enchanted.paperdoll), 4);
     }
 }

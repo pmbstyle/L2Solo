@@ -45,6 +45,7 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod aoi;
 mod combat;
+mod enchant;
 mod enter_world;
 mod ground_items;
 mod interaction;
@@ -197,6 +198,7 @@ struct ConnSession {
     player_approach: Option<PlayerApproachState>,
     skill_approach: Option<PlayerSkillApproach>,
     pickup_approach: Option<u32>,
+    active_enchant_item: Option<enchant::ActiveEnchantItem>,
     skill_reuse_until: HashMap<u32, u64>,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
@@ -217,6 +219,7 @@ impl ConnSession {
             player_approach: None,
             skill_approach: None,
             pickup_approach: None,
+            active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
             combat: PlayerCombatState::default(),
             actor: None,
@@ -533,6 +536,9 @@ impl GameRuntime {
             }
             GameRequest::UseItem { id } => {
                 self.on_use_item(state, conn_id, id, outbound);
+            }
+            GameRequest::EnchantItem { object_id } => {
+                self.on_enchant_item(state, conn_id, object_id, outbound);
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);

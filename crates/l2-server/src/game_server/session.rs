@@ -47,6 +47,7 @@ pub(super) fn despawn_session_actor(
         session.player_approach = None;
         session.skill_approach = None;
         session.pickup_approach = None;
+        session.active_enchant_item = None;
         session.combat.reset();
         return;
     }
@@ -65,6 +66,7 @@ pub(super) fn despawn_session_actor(
     session.player_approach = None;
     session.skill_approach = None;
     session.pickup_approach = None;
+    session.active_enchant_item = None;
     session.combat.reset();
     session.target_id = None;
     session.phase = ConnPhase::Lobby;

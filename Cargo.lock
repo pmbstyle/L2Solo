@@ -370,6 +370,7 @@ version = "0.1.0"
 dependencies = [
  "l2-c4-protocol",
  "l2-c4-rules-core",
+ "l2-economy-verified",
  "l2-hot-combat-core",
  "l2-hot-world-core",
  "l2-items-core",

@@ -1160,6 +1160,221 @@ pub enum ChangeOwnerOutcome {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnchantPersistAction {
+    SetEnchant(i16),
+    BreakToCrystals {
+        crystal_self_id: u32,
+        crystal_name: String,
+        crystal_amount: i64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnchantPersistOutcome {
+    pub scroll: ConsumeItemOutcome,
+    pub target_equipped: bool,
+    pub target_enchant: Option<i16>,
+    pub crystals: Option<ItemRecord>,
+}
+
+fn tx_set_item_enchant(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    item_id: i64,
+    enchant: i16,
+) -> io::Result<ItemRecord> {
+    if enchant < 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "negative item enchant",
+        ));
+    }
+    let updated = tx
+        .execute(
+            "UPDATE items SET enchant = ?1 WHERE id = ?2 AND characterId = ?3 AND amount > 0",
+            params![i64::from(enchant), item_id, character_id],
+        )
+        .map_err(sql_err)?;
+    if updated == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "character or item not found",
+        ));
+    }
+    let (self_id_i64, name, amount, equipped_i64, slot_i64): (i64, String, i64, i64, i64) = tx
+        .query_row(
+            "SELECT selfId, name, amount, equipped, slot FROM items WHERE id = ?1 AND characterId = ?2",
+            params![item_id, character_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .map_err(sql_err)?;
+    let self_id = u32::try_from(self_id_i64).unwrap_or(0);
+    Ok(WorldStore::build_item_record_with(
+        world_data,
+        item_id,
+        self_id,
+        name,
+        amount,
+        i64::from(enchant),
+        equipped_i64 != 0,
+        slot_i64,
+    ))
+}
+
+fn tx_add_stackable_item(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    self_id: u32,
+    item_name: String,
+    amount: i64,
+    slot: i32,
+) -> io::Result<ItemRecord> {
+    let existing: Option<(i64, String, i64, i64)> = tx
+        .query_row(
+            "SELECT id, name, amount, slot FROM items \
+             WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+             ORDER BY id LIMIT 1",
+            params![character_id, i64::from(self_id)],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()
+        .map_err(sql_err)?;
+
+    if let Some((row_id, row_name, row_amount, row_slot)) = existing {
+        let total = row_amount
+            .checked_add(amount)
+            .filter(|&v| v <= i64::from(i32::MAX))
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "item stack exceeds Int32 limit",
+                )
+            })?;
+        tx.execute(
+            "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+            params![total, row_id, character_id],
+        )
+        .map_err(sql_err)?;
+        Ok(WorldStore::build_item_record_with(
+            world_data,
+            row_id,
+            self_id,
+            row_name,
+            total,
+            0,
+            false,
+            row_slot,
+        ))
+    } else {
+        tx.execute(
+            "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+             VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
+            params![i64::from(self_id), item_name, amount, slot, character_id],
+        )
+        .map_err(sql_err)?;
+        let row_id = tx.last_insert_rowid();
+        Ok(WorldStore::build_item_record_with(
+            world_data,
+            row_id,
+            self_id,
+            item_name,
+            amount,
+            0,
+            false,
+            i64::from(slot),
+        ))
+    }
+}
+
+fn tx_consume_item(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    item_id: i64,
+    amount: i64,
+    stackable: bool,
+) -> io::Result<ConsumeItemOutcome> {
+    if amount <= 0 || amount > i64::from(i32::MAX) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "consume amount must be in 1..=i32::MAX",
+        ));
+    }
+    if !stackable && amount != 1 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "non-stackable item consume amount must be 1",
+        ));
+    }
+
+    let row: Option<(i64, String, i64, i64, i64, i64)> = tx
+        .query_row(
+            "SELECT selfId, name, amount, enchant, equipped, slot FROM items \
+             WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+            params![item_id, character_id],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(sql_err)?;
+
+    let Some((self_id_i64, name, cur_amount, enchant, equipped_i64, slot_i64)) = row else {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "character or item not found",
+        ));
+    };
+    if amount > cur_amount {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "insufficient item amount",
+        ));
+    }
+
+    let self_id = u32::try_from(self_id_i64).unwrap_or(0);
+    let remaining = cur_amount - amount;
+    if remaining > 0 {
+        tx.execute(
+            "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+            params![remaining, item_id, character_id],
+        )
+        .map_err(sql_err)?;
+        Ok(ConsumeItemOutcome::Updated(WorldStore::build_item_record_with(
+            world_data,
+            item_id,
+            self_id,
+            name,
+            remaining,
+            enchant,
+            equipped_i64 != 0,
+            slot_i64,
+        )))
+    } else {
+        tx.execute(
+            "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+            params![item_id, character_id],
+        )
+        .map_err(sql_err)?;
+        Ok(ConsumeItemOutcome::Deleted {
+            id: item_id,
+            self_id,
+            was_equipped: equipped_i64 != 0,
+            slot: slot_i64.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+        })
+    }
+}
+
 fn tx_require_character(tx: &Transaction<'_>, character_id: i64) -> io::Result<()> {
     let exists = tx
         .query_row(
@@ -1246,67 +1461,15 @@ impl WorldStore {
 
         let mut created = Vec::new();
         if spec.stackable {
-            let existing: Option<(i64, String, i64, i64)> = tx
-                .query_row(
-                    "SELECT id, name, amount, slot FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
-                     ORDER BY id LIMIT 1",
-                    params![character_id, i64::from(spec.self_id)],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()
-                .map_err(sql_err)?;
-
-            if let Some((row_id, row_name, row_amount, row_slot)) = existing {
-                let total = row_amount
-                    .checked_add(spec.amount)
-                    .filter(|&v| v <= i64::from(i32::MAX))
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "item stack exceeds Int32 limit",
-                        )
-                    })?;
-                tx.execute(
-                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                    params![total, row_id, character_id],
-                )
-                .map_err(sql_err)?;
-                created.push(Self::build_item_record_with(
-                    world_data.as_deref(),
-                    row_id,
-                    spec.self_id,
-                    row_name,
-                    total,
-                    0,
-                    false,
-                    row_slot,
-                ));
-            } else {
-                tx.execute(
-                    "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
-                     VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
-                    params![
-                        i64::from(spec.self_id),
-                        item_name,
-                        spec.amount,
-                        spec.slot,
-                        character_id
-                    ],
-                )
-                .map_err(sql_err)?;
-                let row_id = tx.last_insert_rowid();
-                created.push(Self::build_item_record_with(
-                    world_data.as_deref(),
-                    row_id,
-                    spec.self_id,
-                    item_name,
-                    spec.amount,
-                    0,
-                    false,
-                    i64::from(spec.slot),
-                ));
-            }
+            created.push(tx_add_stackable_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                spec.self_id,
+                item_name,
+                spec.amount,
+                spec.slot,
+            )?);
         } else {
             created.reserve(spec.amount as usize);
             for _ in 0..spec.amount {
@@ -1350,90 +1513,20 @@ impl WorldStore {
         amount: i64,
         stackable: bool,
     ) -> io::Result<ConsumeItemOutcome> {
-        if amount <= 0 || amount > i64::from(i32::MAX) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "consume amount must be in 1..=i32::MAX",
-            ));
-        }
-        if !stackable && amount != 1 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "non-stackable item consume amount must be 1",
-            ));
-        }
-
         let world_data = self.world_data.clone();
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
-
-        let row: Option<(i64, String, i64, i64, i64, i64)> = tx
-            .query_row(
-                "SELECT selfId, name, amount, enchant, equipped, slot FROM items \
-                 WHERE id = ?1 AND characterId = ?2 AND amount > 0",
-                params![item_id, character_id],
-                |r| {
-                    Ok((
-                        r.get(0)?,
-                        r.get(1)?,
-                        r.get(2)?,
-                        r.get(3)?,
-                        r.get(4)?,
-                        r.get(5)?,
-                    ))
-                },
-            )
-            .optional()
-            .map_err(sql_err)?;
-
-        let Some((self_id_i64, name, cur_amount, enchant, equipped_i64, slot_i64)) = row else {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "character or item not found",
-            ));
-        };
-        if amount > cur_amount {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "insufficient item amount",
-            ));
-        }
-
-        let self_id = u32::try_from(self_id_i64).unwrap_or(0);
-        let remaining = cur_amount - amount;
-        let outcome = if remaining > 0 {
-            tx.execute(
-                "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                params![remaining, item_id, character_id],
-            )
-            .map_err(sql_err)?;
-            ConsumeItemOutcome::Updated(Self::build_item_record_with(
-                world_data.as_deref(),
-                item_id,
-                self_id,
-                name,
-                remaining,
-                enchant,
-                equipped_i64 != 0,
-                slot_i64,
-            ))
-        } else {
-            tx.execute(
-                "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
-                params![item_id, character_id],
-            )
-            .map_err(sql_err)?;
-            ConsumeItemOutcome::Deleted {
-                id: item_id,
-                self_id,
-                was_equipped: equipped_i64 != 0,
-                slot: slot_i64.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-            }
-        };
-
+        let outcome = tx_consume_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            item_id,
+            amount,
+            stackable,
+        )?;
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(outcome)
@@ -1515,45 +1608,148 @@ impl WorldStore {
             ));
         }
 
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let record = tx_set_item_enchant(&tx, world_data.as_deref(), character_id, item_id, enchant)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(record)
+    }
+
+    /// Atomically consumes one enchant scroll and updates `target_id` enchant level
+    /// (or destroys `target_id` into crystals on break) in a single `IMMEDIATE` transaction,
+    /// mirroring `Database.enchantInventoryItem`.
+    pub fn enchant_inventory_item(
+        &mut self,
+        character_id: i64,
+        scroll_item_id: i64,
+        scroll_self_id: u32,
+        target_item_id: i64,
+        target_self_id: u32,
+        expected_enchant: i16,
+        action: EnchantPersistAction,
+    ) -> io::Result<EnchantPersistOutcome> {
+        let world_data = self.world_data.clone();
+        let default_crystal_name = match &action {
+            EnchantPersistAction::BreakToCrystals {
+                crystal_self_id,
+                crystal_name,
+                ..
+            } if crystal_name.is_empty() => self.item_default_name(*crystal_self_id),
+            EnchantPersistAction::BreakToCrystals { crystal_name, .. } => crystal_name.clone(),
+            EnchantPersistAction::SetEnchant(_) => String::new(),
+        };
+
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
         flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
 
-        let updated = tx
-            .execute(
-                "UPDATE items SET enchant = ?1 WHERE id = ?2 AND characterId = ?3 AND amount > 0",
-                params![i64::from(enchant), item_id, character_id],
+        let target_row: Option<(i64, i64, i64, i64)> = tx
+            .query_row(
+                "SELECT selfId, amount, enchant, equipped FROM items WHERE id = ?1 AND characterId = ?2",
+                params![target_item_id, character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
+            .optional()
             .map_err(sql_err)?;
-        if updated == 0 {
+        let Some((t_self_id, t_amount, t_enchant, t_equipped)) = target_row else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                "character or item not found",
+                "enchant target not found",
+            ));
+        };
+        if u32::try_from(t_self_id).ok() != Some(target_self_id)
+            || t_amount != 1
+            || t_enchant != i64::from(expected_enchant)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "enchant target changed",
             ));
         }
 
-        let (self_id_i64, name, amount, equipped_i64, slot_i64): (i64, String, i64, i64, i64) = tx
+        let scroll_check: Option<i64> = tx
             .query_row(
-                "SELECT selfId, name, amount, equipped, slot FROM items WHERE id = ?1 AND characterId = ?2",
-                params![item_id, character_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                "SELECT selfId FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                params![scroll_item_id, character_id],
+                |r| r.get(0),
             )
+            .optional()
             .map_err(sql_err)?;
+        if scroll_check.and_then(|v| u32::try_from(v).ok()) != Some(scroll_self_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "enchant scroll changed",
+            ));
+        }
+
+        let scroll = tx_consume_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            scroll_item_id,
+            1,
+            true,
+        )?;
+
+        let (target_enchant, crystals) = match action {
+            EnchantPersistAction::SetEnchant(next_enchant) => {
+                let updated = tx_set_item_enchant(
+                    &tx,
+                    world_data.as_deref(),
+                    character_id,
+                    target_item_id,
+                    next_enchant,
+                )?;
+                (Some(updated.enchant), None)
+            }
+            EnchantPersistAction::BreakToCrystals {
+                crystal_self_id,
+                crystal_amount,
+                ..
+            } => {
+                if crystal_amount <= 0 || crystal_amount > i64::from(i32::MAX) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "invalid crystal yield",
+                    ));
+                }
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![target_item_id, character_id],
+                )
+                .map_err(sql_err)?;
+                let crystal_record = tx_add_stackable_item(
+                    &tx,
+                    world_data.as_deref(),
+                    character_id,
+                    crystal_self_id,
+                    if default_crystal_name.is_empty() {
+                        format!("Crystal {crystal_self_id}")
+                    } else {
+                        default_crystal_name
+                    },
+                    crystal_amount,
+                    0,
+                )?;
+                (None, Some(crystal_record))
+            }
+        };
 
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
-        let self_id = u32::try_from(self_id_i64).unwrap_or(0);
-        Ok(self.build_item_record(
-            item_id,
-            self_id,
-            name,
-            amount,
-            i64::from(enchant),
-            equipped_i64 != 0,
-            slot_i64,
-        ))
+        Ok(EnchantPersistOutcome {
+            scroll,
+            target_equipped: t_equipped != 0,
+            target_enchant,
+            crystals,
+        })
     }
 
     /// Transfers ownership of `amount` of `item_id` from `from_character_id` to `target` in one
@@ -2501,6 +2697,129 @@ mod tests {
                 .unwrap()
                 .amount,
             16
+        );
+    }
+
+    #[test]
+    fn enchant_inventory_item_persists_success_and_break_atomically() {
+        let dir = TempDirGuard::new("enchant_persist");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "EnchDb".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let sword = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 129,
+                    name: "Sword of Revolution".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let scroll = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+
+        let ok = s
+            .enchant_inventory_item(
+                hero.id,
+                scroll.id,
+                955,
+                sword.id,
+                129,
+                0,
+                EnchantPersistAction::SetEnchant(1),
+            )
+            .unwrap();
+        assert_eq!(ok.target_enchant, Some(1));
+        assert!(matches!(ok.scroll, ConsumeItemOutcome::Updated(ref r) if r.amount == 1));
+
+        // Mismatched expected enchant must fail without consuming the remaining scroll.
+        assert!(s
+            .enchant_inventory_item(
+                hero.id,
+                scroll.id,
+                955,
+                sword.id,
+                129,
+                0,
+                EnchantPersistAction::SetEnchant(2),
+            )
+            .is_err());
+        assert_eq!(
+            s.character_by_id(hero.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == scroll.id)
+                .unwrap()
+                .amount,
+            1
+        );
+
+        let brk = s
+            .enchant_inventory_item(
+                hero.id,
+                scroll.id,
+                955,
+                sword.id,
+                129,
+                1,
+                EnchantPersistAction::BreakToCrystals {
+                    crystal_self_id: 1458,
+                    crystal_name: "Crystal: D-Grade".to_string(),
+                    crystal_amount: 50,
+                },
+            )
+            .unwrap();
+        assert!(matches!(brk.scroll, ConsumeItemOutcome::Deleted { .. }));
+        assert_eq!(brk.crystals.as_ref().unwrap().amount, 50);
+        let after = s.character_by_id(hero.id).unwrap();
+        assert!(after.items.iter().all(|i| i.id != sword.id && i.id != scroll.id));
+        assert_eq!(
+            after.items.iter().find(|i| i.self_id == 1458).unwrap().amount,
+            50
         );
     }
 }
