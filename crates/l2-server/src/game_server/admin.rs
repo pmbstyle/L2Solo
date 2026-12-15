@@ -893,12 +893,12 @@ pub(super) fn handle_bypass_admin_saved_locations(
     parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, head)) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((char_id, actor_name, head)) = state.sessions.get(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld {
             return None;
         }
         let a = s.actor.as_ref()?;
-        Some((a.char_id, a.head))
+        Some((a.char_id, a.name.clone(), a.head))
     }) else {
         return;
     };
@@ -931,13 +931,22 @@ pub(super) fn handle_bypass_admin_saved_locations(
         } else {
             trimmed
         };
-        if let Ok(mut st) = runtime.store.lock() {
-            if st.save_location(char_id, &name, lx, ly, lz, head).is_err() {
-                drop(st);
+        let save_res = runtime
+            .store
+            .lock()
+            .ok()
+            .map(|mut st| st.save_location(char_id, &name, lx, ly, lz, head));
+        if let Some(Err(err)) = save_res {
+            if err.kind() == std::io::ErrorKind::InvalidInput {
+                let notice = "Saved location limit reached (max 100).";
+                let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, notice);
+                queue_send(&mut state.sessions, conn_id, &speak, outbound);
+                render_saved_locations(runtime, state, conn_id, char_id, 0, notice, outbound);
+            } else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                return;
             }
+            return;
         }
         render_saved_locations(runtime, state, conn_id, char_id, 0, "Location saved.", outbound);
         return;
@@ -1531,7 +1540,17 @@ pub(super) fn handle_bypass_change_class(
         let Ok(mut st) = runtime.store.lock() else {
             return;
         };
-        if st.update_class_id(char_id, target_class_id).is_err() {
+        if st
+            .update_class_and_vitals(
+                char_id,
+                target_class_id,
+                calc_max_hp,
+                calc_max_hp,
+                calc_max_mp,
+                calc_max_mp,
+            )
+            .is_err()
+        {
             drop(st);
             send_npc_html(
                 &mut state.sessions,
@@ -1542,14 +1561,6 @@ pub(super) fn handle_bypass_change_class(
             );
             return;
         }
-        let _ = st.record_vitals(
-            char_id,
-            calc_max_hp,
-            calc_max_hp,
-            calc_max_mp,
-            calc_max_mp,
-            true,
-        );
         let skills = award_skills_for_class_and_level(
             &mut st,
             &runtime.world_data,
@@ -2143,6 +2154,21 @@ mod tests {
             .fetch_saved_locations(p1)
             .unwrap()
             .is_empty());
+
+        // Cap at 100 saved locations rejects 101st via bypass with Speak + notice + ActionFailed.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for i in 0..WorldStore::MAX_SAVED_LOCATIONS_PER_CHARACTER {
+                st.save_location(p1, &format!("Cap {i}"), 100, 100, 0, 0).unwrap();
+            }
+        }
+        let mut cap_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-saved-locations save Overflow", &mut cap_out);
+        let cap_pkts = packets_for(&cap_out, 1);
+        assert!(cap_pkts.iter().any(|p| p[0] == 0x4a));
+        assert!(cap_pkts.iter().any(|p| p[0] == 0x25));
+        let (_, cap_html) = decode_npc_html(cap_pkts.iter().find(|p| p[0] == 0x0f).unwrap());
+        assert!(cap_html.contains("max 100"));
 
         // Admin shop opens PurchaseList (0x11) and allows free Purchase (0x1f).
         let mut shop_out = Vec::new();

@@ -900,6 +900,31 @@ mod tests {
             wd_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(),
             vec![0x0e, 0x1b, 0x42]
         );
+
+        // Positive controls: re-read inventory and warehouse row counts/amounts after final withdraw.
+        let st = runtime.store.lock().unwrap();
+        let ch_after = st.character_by_id(char_id).unwrap();
+        let adena_after = ch_after
+            .items
+            .iter()
+            .find(|i| i.self_id == 57)
+            .unwrap()
+            .amount;
+        let potion_after = ch_after
+            .items
+            .iter()
+            .find(|i| i.self_id == 1060)
+            .unwrap()
+            .amount;
+        assert_eq!(ch_after.items.len(), 2);
+        assert_eq!(adena_after, 4970);
+        assert_eq!(potion_after, 4);
+        let wh_after = st
+            .fetch_account_warehouse_items(char_id, "headless_1")
+            .unwrap();
+        assert_eq!(wh_after.len(), 1);
+        assert_eq!(wh_after[0].self_id, 1060);
+        assert_eq!(wh_after[0].amount, 1);
     }
 
     #[test]

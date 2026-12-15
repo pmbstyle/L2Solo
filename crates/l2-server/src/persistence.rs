@@ -1020,8 +1020,25 @@ impl WorldStore {
         }
     }
 
-    /// Updates `characters.classId` inside an `IMMEDIATE` transaction (`Database.updateCharacterClassId`).
-    pub fn update_class_id(&mut self, character_id: i64, class_id: i32) -> io::Result<()> {
+    pub const MAX_SAVED_LOCATIONS_PER_CHARACTER: i64 = 100;
+
+    /// Atomically updates `characters.classId` and vitals (`hp`, `maxHp`, `mp`, `maxMp`)
+    /// inside a single `IMMEDIATE` transaction (`Database.updateCharacterClassId` + vitals).
+    pub fn update_class_and_vitals(
+        &mut self,
+        character_id: i64,
+        class_id: i32,
+        hp: f64,
+        max_hp: f64,
+        mp: f64,
+        max_mp: f64,
+    ) -> io::Result<()> {
+        if !hp.is_finite() || !max_hp.is_finite() || !mp.is_finite() || !max_mp.is_finite() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "non-finite vitals value",
+            ));
+        }
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1029,8 +1046,9 @@ impl WorldStore {
         flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
         tx_require_character(&tx, character_id)?;
         tx.execute(
-            "UPDATE characters SET classId = ?1 WHERE id = ?2",
-            params![class_id, character_id],
+            "UPDATE characters SET classId = ?1, hp = ?2, maxHp = ?3, mp = ?4, maxMp = ?5 \
+             WHERE id = ?6",
+            params![class_id, hp, max_hp, mp, max_mp, character_id],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -1075,15 +1093,33 @@ impl WorldStore {
         loc_z: i32,
         head: i32,
     ) -> io::Result<i64> {
-        self.require_character(character_id)?;
-        self.conn
-            .execute(
-                "INSERT INTO character_saved_locations (characterId, name, locX, locY, locZ, head) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![character_id, name, loc_x, loc_y, loc_z, head],
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        let count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM character_saved_locations WHERE characterId = ?1",
+                params![character_id],
+                |r| r.get(0),
             )
             .map_err(sql_err)?;
-        Ok(self.conn.last_insert_rowid())
+        if count >= Self::MAX_SAVED_LOCATIONS_PER_CHARACTER {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "saved location limit reached (max 100)",
+            ));
+        }
+        tx.execute(
+            "INSERT INTO character_saved_locations (characterId, name, locX, locY, locZ, head) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![character_id, name, loc_x, loc_y, loc_z, head],
+        )
+        .map_err(sql_err)?;
+        let row_id = tx.last_insert_rowid();
+        tx.commit().map_err(sql_err)?;
+        Ok(row_id)
     }
 
     pub fn fetch_saved_location(
@@ -5865,5 +5901,61 @@ mod tests {
             .items
             .iter()
             .all(|i| i.self_id != 57));
+    }
+
+    #[test]
+    fn save_location_caps_at_100_and_frees_slot_on_delete() {
+        let dir = TempDirGuard::new("saved_loc_cap");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "LocCap1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+
+        let mut first_id = 0i64;
+        for i in 0..WorldStore::MAX_SAVED_LOCATIONS_PER_CHARACTER {
+            let id = s
+                .save_location(hero.id, &format!("Spot {i}"), i as i32, 0, 0, 0)
+                .expect("save within cap");
+            if i == 0 {
+                first_id = id;
+            }
+        }
+        assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
+
+        let err = s
+            .save_location(hero.id, "Spot 101", 101, 0, 0, 0)
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
+
+        assert!(s.delete_saved_location(hero.id, first_id).unwrap());
+        let after_del = s
+            .save_location(hero.id, "Spot Freed", 200, 0, 0, 0)
+            .expect("save after delete frees a slot");
+        assert!(after_del > 0);
+        assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
     }
 }
