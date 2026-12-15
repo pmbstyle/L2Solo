@@ -19,10 +19,12 @@ use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDec
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_char_create_fail, encode_char_create_success, encode_char_templates,
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
-    encode_logout_success, encode_move_to_location, encode_restart, encode_speak,
-    encode_status_update, encode_stop_move, encode_validate_location,
+    encode_logout_success, encode_move_to_location, encode_restart, encode_skill_cool_time,
+    encode_speak, encode_status_update, encode_stop_move, encode_validate_location,
 };
-use l2_c4_protocol::social_responses::{encode_relation_changed, encode_skills_list};
+use l2_c4_protocol::social_responses::{
+    encode_relation_changed, encode_shortcut_init, encode_skills_list,
+};
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
@@ -2169,6 +2171,68 @@ mod tests {
         assert_matches_golden("human.UserInfo", "UserInfo", &ui1);
         assert_matches_golden("human.ItemsList", "ItemsList", &c1.recv_packet());
         assert_matches_golden("human.SkillsList", "SkillsList", &c1.recv_packet());
+
+        let sc_pkt = c1.recv_packet();
+        assert_eq!(sc_pkt[0], 0x45, "expected ShortCutInit (0x45) at EnterWorld");
+        let mut scr = PacketReader::new(&sc_pkt);
+        assert_eq!(scr.read_d().unwrap(), 3, "expected 3 starter shortcuts for Human Fighter");
+
+        let cool_pkt = c1.recv_packet();
+        assert_eq!(cool_pkt[0], 0xc1, "expected SkillCoolTime (0xc1) at EnterWorld");
+        let mut cool_r = PacketReader::new(&cool_pkt);
+        assert_eq!(cool_r.read_d().unwrap(), 0);
+
+        let ui1_computed = c1.recv_packet();
+        assert_eq!(ui1_computed[0], 0x04, "expected second computed UserInfo (0x04) at EnterWorld");
+        assert_ne!(ui1_computed, ui1, "computed UserInfo must differ from pre-calc template UserInfo");
+        let mut cr = PacketReader::new(&ui1_computed);
+        for _ in 0..5 {
+            let _ = cr.read_d().unwrap();
+        }
+        let _ = cr.read_s().unwrap(); // name
+        for _ in 0..11 {
+            let _ = cr.read_d().unwrap(); // race..MEN
+        }
+        let computed_max_hp = cr.read_d().unwrap();
+        assert!(computed_max_hp > 80, "expected CON-scaled maxHp in second UserInfo, got {computed_max_hp}");
+        for _ in 0..(7 + 32) {
+            let _ = cr.read_d().unwrap(); // hp..0x28 + 32 paperdoll ints
+        }
+        let computed_p_atk = cr.read_d().unwrap();
+        let _computed_atk_spd = cr.read_d().unwrap();
+        let computed_p_def = cr.read_d().unwrap();
+        let computed_evasion = cr.read_d().unwrap();
+        let computed_accuracy = cr.read_d().unwrap();
+        assert!(computed_p_atk > 4, "expected computed pAtk > template 4, got {computed_p_atk}");
+        assert_ne!(computed_p_def, 80, "expected computed pDef != template 80, got {computed_p_def}");
+        assert!(computed_evasion > 0 && computed_accuracy > 0);
+        for _ in 0..15 {
+            let _ = cr.read_d().unwrap(); // crit..fly_walk
+        }
+        let computed_move_mult = cr.read_f().unwrap();
+        assert!(computed_move_mult > 1.0, "expected DEX-scaled move_mult > 1.0, got {computed_move_mult}");
+        let _ = (cr.read_f().unwrap(), cr.read_f().unwrap(), cr.read_f().unwrap());
+        for _ in 0..4 {
+            let _ = cr.read_d().unwrap(); // hair..is_gm
+        }
+        let _ = cr.read_s().unwrap(); // title
+        for _ in 0..5 {
+            let _ = cr.read_d().unwrap(); // clan..relation
+        }
+        let _ = (cr.read_c().unwrap(), cr.read_c().unwrap(), cr.read_c().unwrap());
+        let _ = (cr.read_d().unwrap(), cr.read_d().unwrap()); // pk, pvp
+        assert_eq!(cr.read_h().unwrap(), 0); // cubics
+        let _ = (cr.read_c().unwrap(), cr.read_d().unwrap(), cr.read_c().unwrap());
+        for _ in 0..8 {
+            let _ = cr.read_d().unwrap(); // clan_priv..zeros
+        }
+        let _ = (cr.read_h().unwrap(), cr.read_h().unwrap(), cr.read_d().unwrap(), cr.read_h().unwrap());
+        let _ = (cr.read_d().unwrap(), cr.read_d().unwrap()); // class_id, 0
+        let computed_max_cp = cr.read_d().unwrap();
+        let computed_cp = cr.read_d().unwrap();
+        let (_, _, hf_max_cp) = world_data.vitals_for(0, 1);
+        assert_eq!(computed_max_cp, hf_max_cp.round() as i32);
+        assert_eq!(computed_cp, computed_max_cp);
 
         let mut uir = PacketReader::new(&ui1);
         let sx = uir.read_d().unwrap();

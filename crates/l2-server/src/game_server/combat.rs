@@ -220,7 +220,20 @@ fn apply_damage_to_player(
     }
 
     let dmg = damage.max(0) as f32;
-    let new_hp = (snap.hp - dmg).max(0.0);
+    let attacker_playable = attacker_id != player_id
+        && state
+            .npc_world
+            .npcs
+            .get(&attacker_id)
+            .is_none_or(|n| n.template.kind == "Summon");
+    let cp_absorbed = if attacker_playable && snap.cp > 0.0 {
+        dmg.min(snap.cp)
+    } else {
+        0.0
+    };
+    let new_cp = (snap.cp - cp_absorbed).max(0.0);
+    let hp_dmg = (dmg - cp_absorbed).max(0.0);
+    let new_hp = (snap.hp - hp_dmg).max(0.0);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
     let _ = state.hot_world.set_vitals(
         player_id,
@@ -228,7 +241,7 @@ fn apply_damage_to_player(
         snap.max_hp,
         snap.mp,
         snap.max_mp,
-        snap.cp,
+        new_cp,
         snap.max_cp,
     );
 
@@ -238,7 +251,7 @@ fn apply_damage_to_player(
         f64::from(snap.max_hp),
         f64::from(snap.mp),
         f64::from(snap.max_mp),
-        f64::from(snap.cp),
+        f64::from(new_cp),
         f64::from(snap.max_cp),
     );
     queue_send(&mut state.sessions, target_conn, &status_pkt, outbound);
@@ -1200,7 +1213,6 @@ mod tests {
     use crate::data_loader::{NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod};
     use crate::persistence::{ItemRecord, WorldStore};
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
-    use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn test_world_state(gremlin_hp: f64) -> (WorldState, u32, u32, u32) {
@@ -1435,7 +1447,6 @@ mod tests {
             aoi_departed_npcs: Vec::new(),
         };
 
-        let _unused = PathBuf::new();
         (state, player_id, gremlin_id, helper_id)
     }
 
@@ -1503,6 +1514,37 @@ mod tests {
             .values()
             .any(|n| n.template.self_id == 5198 && n.id != gremlin_id && !n.dead));
         assert!(opcodes_of(&out).contains(&0x16));
+    }
+
+    #[test]
+    fn player_cp_absorbs_playable_damage_first_while_monster_hits_bypass_cp() {
+        let (mut state, player_id, gremlin_id, _) = test_world_state(62.0);
+        let t0 = 10_000u64;
+        let other_player_id = player_id + 1;
+
+        // Monster hit bypasses CP (50.0) and reduces HP (126.0 -> 106.0).
+        let mut out = Vec::new();
+        let mob_hp_lost = apply_damage(&mut state, gremlin_id, player_id, 20, t0, &mut out);
+        assert_eq!(mob_hp_lost, 20);
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        assert_eq!(snap.cp, 50.0);
+        assert_eq!(snap.hp, 106.0);
+
+        // Playable attacker hit drains CP first (50.0 -> 20.0), leaving HP untouched (106.0).
+        out.clear();
+        let pvp_absorbed = apply_damage(&mut state, other_player_id, player_id, 30, t0, &mut out);
+        assert_eq!(pvp_absorbed, 0);
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        assert_eq!(snap.cp, 20.0);
+        assert_eq!(snap.hp, 106.0);
+
+        // Overflow damage drains remaining CP (20.0 -> 0.0) and applies remainder to HP (106.0 -> 91.0).
+        out.clear();
+        let pvp_overflow = apply_damage(&mut state, other_player_id, player_id, 35, t0, &mut out);
+        assert_eq!(pvp_overflow, 15);
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        assert_eq!(snap.cp, 0.0);
+        assert_eq!(snap.hp, 91.0);
     }
 }
 

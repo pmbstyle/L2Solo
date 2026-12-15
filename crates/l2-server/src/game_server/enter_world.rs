@@ -96,38 +96,45 @@ impl GameRuntime {
             }
         }
 
-        let (skills_pkt, expand_inv_level) = {
+        let (skills_pkt, shortcut_pkt, expand_inv_level) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
             let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
+            let shortcuts = st.shortcuts_for_character(ch.id);
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
                 .map_or(0, |&(_, lv, _)| lv);
             let mut flat = Vec::with_capacity(skills.len() * 3);
-            for (self_id, level, passive) in skills {
+            for &(self_id, level, passive) in &skills {
                 flat.extend_from_slice(&[i32::from(passive), level, self_id]);
             }
-            (encode_skills_list(&flat), expand_inv)
+            let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
+            (encode_skills_list(&flat), sc_pkt, expand_inv)
         };
 
-        let (user_info_pkt, view) = build_user_info_and_view(&ch, &self.world_data, expand_inv_level);
+        let (user_info_pre_pkt, _) =
+            build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
+        let (user_info_post_pkt, view) =
+            build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, true);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
+        let skill_cool_time_pkt = encode_skill_cool_time(&[]);
 
         let entity_id = ch.id as u32;
-        let (_, _, sim_max_cp) = self
+        let (calc_max_hp, calc_max_mp, sim_max_cp) = self
             .world_data
             .vitals_for(ch.class_id.max(0) as u32, ch.level.max(1) as u32);
+        let eff_max_cp = ch.max_cp.max(sim_max_cp);
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
             flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
-            hp: ch.hp as f32,
-            max_hp: ch.max_hp as f32,
-            mp: ch.mp as f32,
-            max_mp: ch.max_mp as f32,
-            cp: ch.cp as f32,
-            max_cp: ch.max_cp.max(sim_max_cp) as f32,
+            hp: ch.hp.min(calc_max_hp) as f32,
+            max_hp: calc_max_hp as f32,
+            mp: ch.mp.min(calc_max_mp) as f32,
+            max_mp: calc_max_mp as f32,
+            cp: ch.cp.min(eff_max_cp) as f32,
+            max_cp: eff_max_cp as f32,
             hp_regen: 2.0,
             mp_regen: 1.0,
             cp_regen: 1.0,
@@ -158,9 +165,12 @@ impl GameRuntime {
             session.actor = Some(view);
         }
 
-        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_pre_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &shortcut_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
 
         refresh_all_aoi(
             state,

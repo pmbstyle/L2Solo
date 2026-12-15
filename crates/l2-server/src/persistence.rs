@@ -347,9 +347,19 @@ impl WorldStore {
     fn character_from_row(&self, r: &rusqlite::Row<'_>) -> rusqlite::Result<CharacterRecord> {
         let class_id: i32 = r.get(4)?;
         let level: i32 = r.get(10)?;
-        let cp: Option<f64> = r.get(15)?;
-        let cp = cp.unwrap_or(0.0);
-        let max_cp = cp;
+        let stored_cp: Option<f64> = r.get(15)?;
+        let stored_cp_val = stored_cp.unwrap_or(0.0);
+        let (cp, max_cp) = if let Some(wd) = &self.world_data {
+            let (_, _, sim_max_cp) = wd.vitals_for(class_id.max(0) as u32, level.max(1) as u32);
+            let init_cp = if stored_cp_val <= 0.0 && sim_max_cp > 0.0 {
+                sim_max_cp
+            } else {
+                stored_cp_val.min(sim_max_cp)
+            };
+            (init_cp, sim_max_cp)
+        } else {
+            (stored_cp_val, stored_cp_val)
+        };
         Ok(CharacterRecord {
             id: r.get(0)?,
             username: r.get(1)?,
@@ -1438,5 +1448,36 @@ mod tests {
             .unwrap();
         assert!(s.delete_character("alice", 0).unwrap());
         assert!(s.character_by_id(ch.id).is_none());
+    }
+
+    #[test]
+    fn world_data_computes_max_cp_and_initializes_null_or_zero_cp() {
+        let dir = TempDirGuard::new("cp-vitals");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (_, _, expected_max_cp) = world_data.vitals_for(0, 1);
+        assert!(expected_max_cp > 0.0);
+
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(world_data);
+        s.ensure_account("alice", "pw").unwrap();
+
+        let mut sp = spec("alice", "NullCpHero");
+        sp.cp = 0.0;
+        sp.max_cp = 0.0;
+        let created = s.create_character(sp).unwrap();
+
+        // NULL stored cp initializes to class max_cp on read.
+        let loaded = s.character_by_id(created.id).unwrap();
+        assert!((loaded.max_cp - expected_max_cp).abs() < 1e-6);
+        assert!((loaded.cp - expected_max_cp).abs() < 1e-6);
+
+        // Positive stored cp is preserved (clamped to max_cp).
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("UPDATE characters SET cp = 12.5 WHERE id = ?1", params![created.id])
+            .unwrap();
+        let partial = s.character_by_id(created.id).unwrap();
+        assert!((partial.max_cp - expected_max_cp).abs() < 1e-6);
+        assert!((partial.cp - 12.5).abs() < 1e-6);
     }
 }

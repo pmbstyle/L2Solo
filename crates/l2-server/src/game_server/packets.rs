@@ -171,6 +171,15 @@ pub(super) fn build_user_info_and_view(
     world_data: &LoadedWorldData,
     expand_inventory_level: i32,
 ) -> (Vec<u8>, PlayerActorView) {
+    build_user_info_and_view_with_stats(ch, world_data, expand_inventory_level, false)
+}
+
+pub(super) fn build_user_info_and_view_with_stats(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    expand_inventory_level: i32,
+    use_computed_stats: bool,
+) -> (Vec<u8>, PlayerActorView) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -369,9 +378,87 @@ pub(super) fn build_user_info_and_view(
     let swim_speed = combat.swim_speed;
     let cast_spd_i32 = combat.cast_spd;
     let atk_spd_i32 = combat.atk_spd;
-    // The initial EnterWorld UserInfo carries pre-CalculateStats template values.
-    let ui_atk_spd = f64_to_i32(atk_spd);
-    let ui_cast_spd = f64_to_i32(cast_spd);
+
+    let (
+        ui_max_hp,
+        ui_hp,
+        ui_max_mp,
+        ui_mp,
+        ui_max_cp,
+        ui_cp,
+        ui_p_atk,
+        ui_atk_spd,
+        ui_p_def,
+        ui_evasion,
+        ui_accur,
+        ui_crit,
+        ui_m_atk,
+        ui_cast_spd,
+        ui_m_def,
+        ui_swim_speed,
+        move_mult,
+        atk_spd_mult,
+    ) = if use_computed_stats {
+        let (calc_max_hp, calc_max_mp, calc_max_cp) =
+            world_data.vitals_for(class_u32, ch.level.max(1) as u32);
+        let eff_max_cp = ch.max_cp.max(calc_max_cp);
+        let mult = if tmpl_run_speed > 0 {
+            f64::from(combat.run_speed) / f64::from(tmpl_run_speed)
+        } else {
+            1.0
+        };
+        let swim_wire = if mult > 0.0 {
+            f64_to_i32(f64::from(tmpl_swim_speed) / mult)
+        } else {
+            tmpl_swim_speed
+        };
+        (
+            f64_to_i32(calc_max_hp),
+            f64_to_i32(ch.hp.min(calc_max_hp)),
+            f64_to_i32(calc_max_mp),
+            f64_to_i32(ch.mp.min(calc_max_mp)),
+            f64_to_i32(eff_max_cp),
+            f64_to_i32(ch.cp.min(eff_max_cp)),
+            f64_to_i32(combat.p_atk),
+            combat.atk_spd,
+            f64_to_i32(combat.p_def),
+            f64_to_i32(combat.evasion),
+            f64_to_i32(combat.accur),
+            f64_to_i32(combat.crit_rate),
+            f64_to_i32(combat.m_atk),
+            combat.cast_spd,
+            f64_to_i32(combat.m_def),
+            swim_wire,
+            mult,
+            combat.atk_spd_mult,
+        )
+    } else {
+        let tmpl_atk_spd_mult = if atk_spd > 0.0 {
+            (1.1 * atk_spd) / atk_spd
+        } else {
+            1.1
+        };
+        (
+            f64_to_i32(ch.max_hp),
+            f64_to_i32(ch.hp),
+            f64_to_i32(ch.max_mp),
+            f64_to_i32(ch.mp),
+            0,
+            0,
+            f64_to_i32(p_atk),
+            f64_to_i32(atk_spd),
+            f64_to_i32(p_def),
+            0,
+            0,
+            f64_to_i32(crit),
+            f64_to_i32(m_atk),
+            f64_to_i32(cast_spd),
+            f64_to_i32(m_def),
+            tmpl_swim_speed,
+            1.0,
+            tmpl_atk_spd_mult,
+        )
+    };
 
     let mut ints = [0i32; USER_INFO_INTS_LEN];
     ints[0] = ch.loc_x;
@@ -390,10 +477,10 @@ pub(super) fn build_user_info_and_view(
     ints[13] = base_int;
     ints[14] = base_wit;
     ints[15] = base_men;
-    ints[16] = f64_to_i32(ch.max_hp);
-    ints[17] = f64_to_i32(ch.hp);
-    ints[18] = f64_to_i32(ch.max_mp);
-    ints[19] = f64_to_i32(ch.mp);
+    ints[16] = ui_max_hp;
+    ints[17] = ui_hp;
+    ints[18] = ui_max_mp;
+    ints[19] = ui_mp;
     ints[20] = bounded_i64_to_i32(ch.sp);
 
     for s in 0..14 {
@@ -409,21 +496,21 @@ pub(super) fn build_user_info_and_view(
     ints[51] = weapon_self_id;
     ints[52] = paperdoll[16].self_id;
 
-    ints[53] = f64_to_i32(p_atk);
+    ints[53] = ui_p_atk;
     ints[54] = ui_atk_spd;
-    ints[55] = f64_to_i32(p_def);
-    ints[56] = 0; // evasion (CreatureModel before CalculateStats)
-    ints[57] = 0; // accuracy (CreatureModel before CalculateStats)
-    ints[58] = f64_to_i32(crit);
-    ints[59] = f64_to_i32(m_atk);
+    ints[55] = ui_p_def;
+    ints[56] = ui_evasion;
+    ints[57] = ui_accur;
+    ints[58] = ui_crit;
+    ints[59] = ui_m_atk;
     ints[60] = ui_cast_spd;
-    ints[61] = f64_to_i32(m_def);
+    ints[61] = ui_m_def;
     ints[62] = 0; // pvp_flag
     ints[63] = ch.karma;
     ints[64] = tmpl_run_speed;
     ints[65] = tmpl_walk_speed;
-    ints[66] = tmpl_swim_speed;
-    ints[67] = tmpl_swim_speed;
+    ints[66] = ui_swim_speed;
+    ints[67] = ui_swim_speed;
     ints[68] = ch.hair;
     ints[69] = ch.hair_color;
     ints[70] = ch.face;
@@ -436,17 +523,12 @@ pub(super) fn build_user_info_and_view(
     ints[81] = ch.pvp;
     ints[82..87].fill(0);
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
-    ints[88] = f64_to_i32(ch.max_cp);
-    ints[89] = f64_to_i32(ch.cp);
+    ints[88] = ui_max_cp;
+    ints[89] = ui_cp;
     ints[90] = weapon_enchant_effect(&paperdoll);
     ints[91] = 0;
 
-    let atk_spd_mult = if atk_spd > 0.0 {
-        (1.1 * atk_spd) / atk_spd
-    } else {
-        1.1
-    };
-    let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, 1.0, atk_spd_mult, radius, size];
+    let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, move_mult, atk_spd_mult, radius, size];
     let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
 
     let view = PlayerActorView {
@@ -626,6 +708,26 @@ pub(super) fn build_vitals_status_update(
         &[0x09, 0x0a, 0x0b, 0x0c, 0x21, 0x22],
         &[hp, max_hp, mp, max_mp, cp, max_cp],
     )
+}
+
+/// Builds a `ShortCutInit` (0x45) packet mirroring `Response/index.js::shortcutInit`.
+pub(super) fn build_shortcut_init_packet(
+    shortcuts: &[NewShortcutSpec],
+    skills: &[(i32, i32, bool)],
+) -> Vec<u8> {
+    let mut entries = Vec::with_capacity(shortcuts.len() * 5);
+    for sc in shortcuts {
+        let level = if sc.kind == 2 {
+            skills
+                .iter()
+                .find(|&&(id, _, _)| id == sc.id)
+                .map_or(1, |&(_, lv, _)| lv)
+        } else {
+            0
+        };
+        entries.extend_from_slice(&[sc.kind, sc.slot, sc.id, level, sc.unknown]);
+    }
+    encode_shortcut_init(&entries)
 }
 
 
