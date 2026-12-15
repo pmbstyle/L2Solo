@@ -46,6 +46,7 @@ use crate::rsa_raw::is_valid_account_name;
 mod aoi;
 mod combat;
 mod enter_world;
+mod ground_items;
 mod interaction;
 mod items;
 mod lobby;
@@ -57,6 +58,7 @@ mod skills;
 
 use aoi::*;
 use combat::*;
+use ground_items::*;
 use npc_world::*;
 use packets::*;
 use session::*;
@@ -175,6 +177,9 @@ struct PlayerActorView {
     atk_spd: i32,
     radius: f64,
     size: f64,
+    cur_load: f64,
+    max_load: f64,
+    expand_inventory_level: i32,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
     combat: l2_hot_combat_core::PlayerCombatStats,
 }
@@ -187,9 +192,11 @@ struct ConnSession {
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
+    known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
     player_approach: Option<PlayerApproachState>,
     skill_approach: Option<PlayerSkillApproach>,
+    pickup_approach: Option<u32>,
     skill_reuse_until: HashMap<u32, u64>,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
@@ -205,9 +212,11 @@ impl ConnSession {
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
+            known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
             player_approach: None,
             skill_approach: None,
+            pickup_approach: None,
             skill_reuse_until: HashMap::new(),
             combat: PlayerCombatState::default(),
             actor: None,
@@ -237,6 +246,7 @@ struct WorldState {
     hot_world: HotWorldEngine,
     aoi_grid: SpatialGrid2D,
     npc_world: NpcWorld,
+    ground_items: GroundItemWorld,
     clock: MultiRateClock,
     wall_clock: WallClock,
     tick_count: u64,
@@ -248,10 +258,13 @@ struct WorldState {
     aoi_scratch_ids: Vec<u32>,
     aoi_desired_actors: HashSet<i64>,
     aoi_desired_npcs: HashSet<u32>,
+    aoi_desired_ground_items: HashSet<u32>,
     aoi_arrived_actors: Vec<i64>,
     aoi_departed_actors: Vec<i64>,
     aoi_arrived_npcs: Vec<u32>,
     aoi_departed_npcs: Vec<u32>,
+    aoi_arrived_ground_items: Vec<u32>,
+    aoi_departed_ground_items: Vec<u32>,
 }
 
 struct GameRuntime {
@@ -509,6 +522,15 @@ impl GameRuntime {
             GameRequest::UnequipItem { slot } => {
                 self.on_unequip_item(state, conn_id, slot, outbound);
             }
+            GameRequest::DropItem {
+                id,
+                count,
+                loc_x,
+                loc_y,
+                loc_z,
+            } => {
+                self.on_drop_item(state, conn_id, id, count, loc_x, loc_y, loc_z, outbound);
+            }
             GameRequest::UseItem { id } => {
                 self.on_use_item(state, conn_id, id, outbound);
             }
@@ -605,6 +627,7 @@ impl GameRuntime {
         }
 
         let now_ms = state.wall_clock.now_ms();
+        tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &mut state, now_ms, &mut outbound);
         tick_npc_lifecycle(
             &mut state,
@@ -692,6 +715,7 @@ impl GameServer {
                 hot_world,
                 aoi_grid,
                 npc_world,
+                ground_items: GroundItemWorld::new(),
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
@@ -703,10 +727,13 @@ impl GameServer {
                 aoi_scratch_ids: Vec::new(),
                 aoi_desired_actors: HashSet::new(),
                 aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
                 aoi_arrived_actors: Vec::new(),
                 aoi_departed_actors: Vec::new(),
                 aoi_arrived_npcs: Vec::new(),
                 aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
             }),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
@@ -838,6 +865,7 @@ impl GameServer {
             state.sessions.clear();
             state.char_to_conn.clear();
             state.npc_world.clear();
+            state.ground_items.clear();
             state.hot_world.clear();
             state.aoi_grid.clear();
             state.last_committed_pos.clear();
@@ -3644,6 +3672,7 @@ mod tests {
                 hot_world,
                 aoi_grid,
                 npc_world,
+                ground_items: GroundItemWorld::new(),
                 clock: MultiRateClock::new(start_ms),
                 wall_clock: WallClock::new(),
                 tick_count: 0,
@@ -3655,10 +3684,13 @@ mod tests {
                 aoi_scratch_ids: Vec::new(),
                 aoi_desired_actors: HashSet::new(),
                 aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
                 aoi_arrived_actors: Vec::new(),
                 aoi_departed_actors: Vec::new(),
                 aoi_arrived_npcs: Vec::new(),
                 aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
             };
             let mut init_out = Vec::new();
             refresh_all_aoi(&mut state, DEFAULT_AOI_RADIUS, true, &mut init_out);

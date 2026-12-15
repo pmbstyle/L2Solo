@@ -730,6 +730,16 @@ impl LoadedWorldData {
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
             },
             BuiltinItem {
+                id: 5789, name: "Soulshot: No Grade for Beginners", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 1.0, price: 0.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 5790, name: "Spiritshot: No Grade for Beginners", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 1.0, price: 0.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
                 id: 2368, name: "Training Gloves", kind: "Weapon.DualFist",
                 class1: 0, class2: 0, slot: 14, stackable: false, mass: 1580.0, price: 138.0,
                 p_atk: 7.0, p_atk_rnd: 5.0, m_atk: 5.0, p_def: 0.0, atk_spd: 325.0, crit: 40.0, accur: 4.75, max_mp: 0.0, shots: 1,

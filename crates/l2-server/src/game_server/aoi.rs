@@ -48,12 +48,15 @@ pub(super) fn refresh_all_aoi(
 
         state.aoi_desired_actors.clear();
         state.aoi_desired_npcs.clear();
+        state.aoi_desired_ground_items.clear();
         for &eid in &state.aoi_scratch_ids {
             let id_i64 = i64::from(eid);
             if id_i64 != char_id && state.char_to_conn.contains_key(&id_i64) {
                 state.aoi_desired_actors.insert(id_i64);
             } else if state.npc_world.npcs.contains_key(&eid) {
                 state.aoi_desired_npcs.insert(eid);
+            } else if state.ground_items.contains(eid) {
+                state.aoi_desired_ground_items.insert(eid);
             }
         }
 
@@ -62,6 +65,8 @@ pub(super) fn refresh_all_aoi(
         state.aoi_departed_actors.clear();
         state.aoi_arrived_npcs.clear();
         state.aoi_departed_npcs.clear();
+        state.aoi_arrived_ground_items.clear();
+        state.aoi_departed_ground_items.clear();
         if let Some(session) = state.sessions.get(&conn_id) {
             for &other_id in &state.aoi_desired_actors {
                 if !session.known_actors.contains(&other_id) {
@@ -81,6 +86,16 @@ pub(super) fn refresh_all_aoi(
             for &npc_id in &session.known_npcs {
                 if !state.aoi_desired_npcs.contains(&npc_id) {
                     state.aoi_departed_npcs.push(npc_id);
+                }
+            }
+            for &ground_id in &state.aoi_desired_ground_items {
+                if !session.known_ground_items.contains(&ground_id) {
+                    state.aoi_arrived_ground_items.push(ground_id);
+                }
+            }
+            for &ground_id in &session.known_ground_items {
+                if !state.aoi_desired_ground_items.contains(&ground_id) {
+                    state.aoi_departed_ground_items.push(ground_id);
                 }
             }
         }
@@ -158,6 +173,29 @@ pub(super) fn refresh_all_aoi(
                 if session.target_id == Some(npc_id as i32) {
                     session.target_id = None;
                 }
+            }
+        }
+
+        for i in 0..state.aoi_arrived_ground_items.len() {
+            let ground_id = state.aoi_arrived_ground_items[i];
+            if let Some(spawn_pkt) = state
+                .ground_items
+                .get(ground_id)
+                .map(|g| g.spawn_packet())
+            {
+                queue_send(&mut state.sessions, conn_id, &spawn_pkt, outbound);
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.known_ground_items.insert(ground_id);
+                }
+            }
+        }
+
+        for i in 0..state.aoi_departed_ground_items.len() {
+            let ground_id = state.aoi_departed_ground_items[i];
+            let del_item = encode_delete_ob(ground_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_item, outbound);
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.known_ground_items.remove(&ground_id);
             }
         }
     }

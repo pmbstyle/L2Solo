@@ -390,6 +390,7 @@ mod tests {
             hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
             aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
             npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,
@@ -401,10 +402,13 @@ mod tests {
             aoi_scratch_ids: Vec::new(),
             aoi_desired_actors: HashSet::new(),
             aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
             aoi_arrived_actors: Vec::new(),
             aoi_departed_actors: Vec::new(),
             aoi_arrived_npcs: Vec::new(),
             aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
         }
     }
 

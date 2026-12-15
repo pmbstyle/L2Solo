@@ -166,12 +166,14 @@ impl GameRuntime {
             session.target_id = None;
             session.known_actors.clear();
             session.known_npcs.clear();
+            session.known_ground_items.clear();
             session.known_skills.clear();
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));
             }
             session.player_approach = None;
             session.skill_approach = None;
+            session.pickup_approach = None;
             session.combat.reset();
             session.actor = Some(view);
         }

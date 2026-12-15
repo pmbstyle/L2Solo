@@ -90,24 +90,40 @@ impl GameRuntime {
         target_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((self_char_id, self_level, prev_target, knows_actor, knows_npc)) = state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| {
-                s.actor.as_ref().map(|a| {
-                    let target_i64 = i64::from(target_id);
-                    let knows_actor =
-                        target_i64 == a.char_id || s.known_actors.contains(&target_i64);
-                    let knows_npc = u32::try_from(target_id)
-                        .ok()
-                        .is_some_and(|tid| s.known_npcs.contains(&tid));
-                    (a.char_id, a.level, s.target_id, knows_actor, knows_npc)
+        let Some((self_char_id, self_level, prev_target, knows_actor, knows_npc, knows_ground)) =
+            state
+                .sessions
+                .get(&conn_id)
+                .filter(|s| s.phase == ConnPhase::InWorld)
+                .and_then(|s| {
+                    s.actor.as_ref().map(|a| {
+                        let target_i64 = i64::from(target_id);
+                        let knows_actor =
+                            target_i64 == a.char_id || s.known_actors.contains(&target_i64);
+                        let target_u32 = u32::try_from(target_id).ok();
+                        let knows_npc = target_u32.is_some_and(|tid| s.known_npcs.contains(&tid));
+                        let knows_ground =
+                            target_u32.is_some_and(|gid| s.known_ground_items.contains(&gid));
+                        (
+                            a.char_id,
+                            a.level,
+                            s.target_id,
+                            knows_actor,
+                            knows_npc,
+                            knows_ground,
+                        )
+                    })
                 })
-            })
         else {
             return;
         };
+
+        if knows_ground {
+            if let Ok(ground_u32) = u32::try_from(target_id) {
+                self.on_pickup_request(state, conn_id, ground_u32, outbound);
+                return;
+            }
+        }
 
         let target_i64 = i64::from(target_id);
         if knows_npc {
@@ -323,6 +339,7 @@ impl GameRuntime {
             session.target_id = None;
             session.player_approach = None;
             session.skill_approach = None;
+            session.pickup_approach = None;
             session.combat.reset();
         }
 

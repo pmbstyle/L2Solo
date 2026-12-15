@@ -1139,6 +1139,7 @@ mod tests {
             hot_world,
             aoi_grid,
             npc_world,
+            ground_items: GroundItemWorld::new(),
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,
@@ -1150,10 +1151,13 @@ mod tests {
             aoi_scratch_ids: Vec::new(),
             aoi_desired_actors: HashSet::new(),
             aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
             aoi_arrived_actors: Vec::new(),
             aoi_departed_actors: Vec::new(),
             aoi_arrived_npcs: Vec::new(),
             aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
         };
 
         (world_data, Arc::new(Mutex::new(store)), state, player_id, mob_id)

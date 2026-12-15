@@ -556,6 +556,9 @@ pub(super) fn build_user_info_and_view_with_stats(
         atk_spd: atk_spd_i32,
         radius,
         size,
+        cur_load: total_load,
+        max_load,
+        expand_inventory_level,
         paperdoll,
         combat,
     };
@@ -712,6 +715,26 @@ pub(super) fn build_vitals_status_update(
         id,
         &[0x09, 0x0a, 0x0b, 0x0c, 0x21, 0x22],
         &[hp, max_hp, mp, max_mp, cp, max_cp],
+    )
+}
+
+/// Builds a `StatusUpdate` (0x0e) packet carrying self vitals plus load (`Actor.vitalsPacket(actor, actor)`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_self_vitals_and_load_status_update(
+    id: i32,
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    max_mp: f64,
+    cp: f64,
+    max_cp: f64,
+    cur_load: f64,
+    max_load: f64,
+) -> Vec<u8> {
+    encode_status_update(
+        id,
+        &[0x09, 0x0a, 0x0b, 0x0c, 0x21, 0x22, 0x0e, 0x0f],
+        &[hp, max_hp, mp, max_mp, cp, max_cp, cur_load, max_load],
     )
 }
 

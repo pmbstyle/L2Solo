@@ -399,6 +399,7 @@ pub(super) fn cancel_player_attack_and_approach(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.player_approach = None;
         session.skill_approach = None;
+        session.pickup_approach = None;
         session.combat.auto_target_id = None;
         session.combat.repeat_target_id = None;
         session.combat.queued_skill = None;
@@ -1440,6 +1441,7 @@ mod tests {
             hot_world,
             aoi_grid,
             npc_world,
+            ground_items: GroundItemWorld::new(),
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,
@@ -1451,10 +1453,13 @@ mod tests {
             aoi_scratch_ids: Vec::new(),
             aoi_desired_actors: HashSet::new(),
             aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
             aoi_arrived_actors: Vec::new(),
             aoi_departed_actors: Vec::new(),
             aoi_arrived_npcs: Vec::new(),
             aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
         };
 
         (state, player_id, gremlin_id, helper_id)

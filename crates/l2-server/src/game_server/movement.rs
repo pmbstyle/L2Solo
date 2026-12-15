@@ -172,6 +172,9 @@ impl GameRuntime {
         let cur_z = f64_to_i32(f64::from(snap.z));
 
         let _ = state.hot_world.stop_movement(entity_id);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.pickup_approach = None;
+        }
 
         let dx = f64::from(loc_x) - f64::from(cur_x);
         let dy = f64::from(loc_y) - f64::from(cur_y);
