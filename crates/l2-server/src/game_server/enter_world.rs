@@ -165,6 +165,8 @@ impl GameRuntime {
             session.phase = ConnPhase::InWorld;
             session.target_id = None;
             session.active_npc_talk = None;
+            session.active_npc_shop = None;
+            session.active_npc_sell_shop = None;
             session.known_actors.clear();
             session.known_npcs.clear();
             session.known_ground_items.clear();

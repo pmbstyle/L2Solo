@@ -1160,6 +1160,144 @@ pub enum ChangeOwnerOutcome {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SellLineSpec {
+    pub object_id: i64,
+    pub self_id: u32,
+    pub amount: i64,
+    pub expected_amount: i64,
+    pub unit_price: i64,
+}
+
+fn tx_add_item(
+    tx: &Transaction<'_>,
+    world_data: Option<&LoadedWorldData>,
+    character_id: i64,
+    spec: AddItemSpec,
+) -> io::Result<Vec<ItemRecord>> {
+    if spec.amount <= 0 || spec.amount > i64::from(i32::MAX) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "item amount must be in 1..=i32::MAX",
+        ));
+    }
+    if spec.enchant < 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "negative item enchant",
+        ));
+    }
+    if !spec.stackable && spec.amount > MAX_NON_STACKABLE_AWARD {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "non-stackable item award exceeds inventory capacity",
+        ));
+    }
+
+    let item_name = if spec.name.is_empty() {
+        world_data
+            .and_then(|wd| wd.item_wire.get(&spec.self_id))
+            .map(|w| w.name.clone())
+            .unwrap_or_default()
+    } else {
+        spec.name
+    };
+    let enchant = if spec.stackable { 0 } else { spec.enchant };
+
+    let mut created = Vec::new();
+    if spec.stackable {
+        let existing: Option<(i64, String, i64, i64)> = tx
+            .query_row(
+                "SELECT id, name, amount, slot FROM items \
+                 WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+                 ORDER BY id LIMIT 1",
+                params![character_id, i64::from(spec.self_id)],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+
+        if let Some((row_id, row_name, row_amount, row_slot)) = existing {
+            let total = row_amount
+                .checked_add(spec.amount)
+                .filter(|&v| v <= i64::from(i32::MAX))
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "item stack exceeds Int32 limit",
+                    )
+                })?;
+            tx.execute(
+                "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                params![total, row_id, character_id],
+            )
+            .map_err(sql_err)?;
+            created.push(WorldStore::build_item_record_with(
+                world_data,
+                row_id,
+                spec.self_id,
+                row_name,
+                total,
+                0,
+                false,
+                row_slot,
+            ));
+        } else {
+            tx.execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
+                params![
+                    i64::from(spec.self_id),
+                    item_name,
+                    spec.amount,
+                    spec.slot,
+                    character_id
+                ],
+            )
+            .map_err(sql_err)?;
+            let row_id = tx.last_insert_rowid();
+            created.push(WorldStore::build_item_record_with(
+                world_data,
+                row_id,
+                spec.self_id,
+                item_name,
+                spec.amount,
+                0,
+                false,
+                i64::from(spec.slot),
+            ));
+        }
+    } else {
+        created.reserve(spec.amount as usize);
+        for _ in 0..spec.amount {
+            tx.execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (?1, ?2, 1, ?3, 0, ?4, ?5)",
+                params![
+                    i64::from(spec.self_id),
+                    item_name,
+                    i64::from(enchant),
+                    spec.slot,
+                    character_id
+                ],
+            )
+            .map_err(sql_err)?;
+            let row_id = tx.last_insert_rowid();
+            created.push(WorldStore::build_item_record_with(
+                world_data,
+                row_id,
+                spec.self_id,
+                item_name.clone(),
+                1,
+                i64::from(enchant),
+                false,
+                i64::from(spec.slot),
+            ));
+        }
+    }
+    Ok(created)
+}
+
 fn tx_require_character(tx: &Transaction<'_>, character_id: i64) -> io::Result<()> {
     let exists = tx
         .query_row(
@@ -1194,14 +1332,6 @@ fn flush_pending_chars_in_tx(
 }
 
 impl WorldStore {
-    fn item_default_name(&self, self_id: u32) -> String {
-        self.world_data
-            .as_ref()
-            .and_then(|wd| wd.item_wire.get(&self_id))
-            .map(|w| w.name.clone())
-            .unwrap_or_default()
-    }
-
     /// Adds `spec.amount` of `spec.self_id` to `character_id`'s `items` rows inside a single
     /// `IMMEDIATE` transaction. Stackable items merge onto an existing `petData IS NULL` row;
     /// non-stackable items insert one row per copy (preserving `enchant`).
@@ -1210,33 +1340,7 @@ impl WorldStore {
         character_id: i64,
         spec: AddItemSpec,
     ) -> io::Result<Vec<ItemRecord>> {
-        if spec.amount <= 0 || spec.amount > i64::from(i32::MAX) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "item amount must be in 1..=i32::MAX",
-            ));
-        }
-        if spec.enchant < 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "negative item enchant",
-            ));
-        }
-        if !spec.stackable && spec.amount > MAX_NON_STACKABLE_AWARD {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "non-stackable item award exceeds inventory capacity",
-            ));
-        }
-
-        let item_name = if spec.name.is_empty() {
-            self.item_default_name(spec.self_id)
-        } else {
-            spec.name
-        };
-        let enchant = if spec.stackable { 0 } else { spec.enchant };
         let world_data = self.world_data.clone();
-
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
@@ -1244,97 +1348,7 @@ impl WorldStore {
         flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
         tx_require_character(&tx, character_id)?;
 
-        let mut created = Vec::new();
-        if spec.stackable {
-            let existing: Option<(i64, String, i64, i64)> = tx
-                .query_row(
-                    "SELECT id, name, amount, slot FROM items \
-                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
-                     ORDER BY id LIMIT 1",
-                    params![character_id, i64::from(spec.self_id)],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-                )
-                .optional()
-                .map_err(sql_err)?;
-
-            if let Some((row_id, row_name, row_amount, row_slot)) = existing {
-                let total = row_amount
-                    .checked_add(spec.amount)
-                    .filter(|&v| v <= i64::from(i32::MAX))
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            "item stack exceeds Int32 limit",
-                        )
-                    })?;
-                tx.execute(
-                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
-                    params![total, row_id, character_id],
-                )
-                .map_err(sql_err)?;
-                created.push(Self::build_item_record_with(
-                    world_data.as_deref(),
-                    row_id,
-                    spec.self_id,
-                    row_name,
-                    total,
-                    0,
-                    false,
-                    row_slot,
-                ));
-            } else {
-                tx.execute(
-                    "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
-                     VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
-                    params![
-                        i64::from(spec.self_id),
-                        item_name,
-                        spec.amount,
-                        spec.slot,
-                        character_id
-                    ],
-                )
-                .map_err(sql_err)?;
-                let row_id = tx.last_insert_rowid();
-                created.push(Self::build_item_record_with(
-                    world_data.as_deref(),
-                    row_id,
-                    spec.self_id,
-                    item_name,
-                    spec.amount,
-                    0,
-                    false,
-                    i64::from(spec.slot),
-                ));
-            }
-        } else {
-            created.reserve(spec.amount as usize);
-            for _ in 0..spec.amount {
-                tx.execute(
-                    "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
-                     VALUES (?1, ?2, 1, ?3, 0, ?4, ?5)",
-                    params![
-                        i64::from(spec.self_id),
-                        item_name,
-                        i64::from(enchant),
-                        spec.slot,
-                        character_id
-                    ],
-                )
-                .map_err(sql_err)?;
-                let row_id = tx.last_insert_rowid();
-                created.push(Self::build_item_record_with(
-                    world_data.as_deref(),
-                    row_id,
-                    spec.self_id,
-                    item_name.clone(),
-                    1,
-                    i64::from(enchant),
-                    false,
-                    i64::from(spec.slot),
-                ));
-            }
-        }
+        let created = tx_add_item(&tx, world_data.as_deref(), character_id, spec)?;
 
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
@@ -1756,6 +1770,220 @@ impl WorldStore {
         self.pending.remove(&from_character_id);
         self.pending.remove(&to_character_id);
         Ok(outcome)
+    }
+
+    /// Atomically deducts `total_cost` Adena (57) and awards `items` inside one
+    /// `IMMEDIATE` transaction (so any delivery failure rolls back the Adena charge).
+    pub fn purchase_from_npc(
+        &mut self,
+        character_id: i64,
+        total_cost: i64,
+        items: &[AddItemSpec],
+    ) -> io::Result<Vec<ItemRecord>> {
+        if total_cost < 0 || total_cost > i64::from(i32::MAX) || items.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid NPC purchase parameters",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        if total_cost > 0 {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0 \
+                     ORDER BY id",
+                )
+                .map_err(sql_err)?;
+            let adena_rows: Vec<(i64, i64)> = stmt
+                .query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(sql_err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(sql_err)?;
+            drop(stmt);
+
+            let total_adena: i64 = adena_rows
+                .iter()
+                .map(|&(_, amt)| amt)
+                .fold(0i64, i64::saturating_add);
+            if total_adena < total_cost {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "insufficient Adena for NPC purchase",
+                ));
+            }
+            let mut remaining = total_cost;
+            for (row_id, row_amount) in adena_rows {
+                if remaining <= 0 {
+                    break;
+                }
+                let take = remaining.min(row_amount);
+                remaining -= take;
+                let left = row_amount - take;
+                if left > 0 {
+                    tx.execute(
+                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                        params![left, row_id, character_id],
+                    )
+                    .map_err(sql_err)?;
+                } else {
+                    tx.execute(
+                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                        params![row_id, character_id],
+                    )
+                    .map_err(sql_err)?;
+                }
+            }
+        }
+
+        let mut created = Vec::new();
+        for spec in items {
+            created.extend(tx_add_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                spec.clone(),
+            )?);
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
+    }
+
+    /// Atomically consumes `lines` from `character_id`'s inventory and credits total
+    /// sale Adena inside one `IMMEDIATE` transaction (`Database.sellItemsToNpc`).
+    pub fn sell_to_npc(
+        &mut self,
+        character_id: i64,
+        lines: &[SellLineSpec],
+    ) -> io::Result<i64> {
+        if lines.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "sell requires at least one line",
+            ));
+        }
+        let mut seen = std::collections::HashSet::with_capacity(lines.len());
+        for line in lines {
+            if line.object_id < 1
+                || !seen.insert(line.object_id)
+                || line.amount < 1
+                || line.amount > i64::from(i32::MAX)
+                || line.unit_price < 0
+                || line.self_id == 57
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid NPC sale line",
+                ));
+            }
+        }
+
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let mut payout: i64 = 0;
+        let mut updates: Vec<(i64, i64)> = Vec::with_capacity(lines.len());
+        for line in lines {
+            let row: Option<(i64, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, amount, equipped, petData FROM items \
+                     WHERE id = ?1 AND characterId = ?2",
+                    params![line.object_id, character_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let Some((db_self_id, db_amount, db_equipped, pet_data)) = row else {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "NPC sale item missing",
+                ));
+            };
+            if db_self_id != i64::from(line.self_id)
+                || db_equipped != 0
+                || pet_data.is_some()
+                || db_self_id == 57
+                || db_amount < line.amount
+                || db_amount != line.expected_amount
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "NPC sale item changed",
+                ));
+            }
+            let line_payout = line
+                .unit_price
+                .checked_mul(line.amount)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "payout overflow"))?;
+            payout = payout
+                .checked_add(line_payout)
+                .filter(|&v| v <= i64::from(i32::MAX))
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "payout overflow"))?;
+            updates.push((line.object_id, db_amount - line.amount));
+        }
+
+        let existing_adena: i64 = tx
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        let new_adena = existing_adena
+            .checked_add(payout)
+            .filter(|&v| v <= i64::from(i32::MAX))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Adena Int32 overflow"))?;
+
+        for (object_id, remaining) in updates {
+            if remaining > 0 {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![remaining, object_id, character_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![object_id, character_id],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+
+        if payout > 0 {
+            tx_add_item(
+                &tx,
+                world_data.as_deref(),
+                character_id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: payout,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )?;
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(new_adena)
     }
 }
 

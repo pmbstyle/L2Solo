@@ -55,6 +55,7 @@ mod npc_dialog;
 mod npc_world;
 mod packets;
 mod session;
+mod shop;
 mod skills;
 
 use aoi::*;
@@ -64,6 +65,7 @@ use npc_dialog::*;
 use npc_world::*;
 use packets::*;
 use session::*;
+use shop::*;
 use skills::*;
 
 
@@ -192,6 +194,10 @@ struct ConnSession {
     selected_char_id: Option<i64>,
     target_id: Option<i32>,
     active_npc_talk: Option<ActiveNpcTalk>,
+    active_npc_shop: Option<ActiveNpcShop>,
+    active_npc_sell_shop: Option<ActiveNpcSellShop>,
+    next_purchase_list_id: u32,
+    next_shop_item_id: i32,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
@@ -213,6 +219,10 @@ impl ConnSession {
             selected_char_id: None,
             target_id: None,
             active_npc_talk: None,
+            active_npc_shop: None,
+            active_npc_sell_shop: None,
+            next_purchase_list_id: 0,
+            next_shop_item_id: 10_000_000,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
@@ -506,6 +516,12 @@ impl GameRuntime {
             }
             GameRequest::HtmlLink { link } => {
                 self.on_html_link(state, conn_id, &link, outbound);
+            }
+            GameRequest::Purchase(req) => {
+                self.on_purchase(state, conn_id, req, outbound);
+            }
+            GameRequest::Sell { items_flat } => {
+                self.on_sell(state, conn_id, items_flat, outbound);
             }
             GameRequest::Attack { id, action_id, .. } => {
                 self.on_attack_request(state, conn_id, id, action_id == 1, outbound);

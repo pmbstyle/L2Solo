@@ -73,7 +73,11 @@ pub(super) type BypassHandler = fn(
 /// Built-in routes:
 /// - `"html"` -> safe `data/Html/<target>.html` lookup and `<npcId>-quest` routing
 /// - (subsequent commits plug `"buy-shop"`, `"sell-shop"`, `"quest"`, etc. here)
-const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[("html", handle_bypass_html)];
+const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
+    ("html", handle_bypass_html),
+    ("buy-shop", super::shop::handle_bypass_buy_shop),
+    ("sell-shop", super::shop::handle_bypass_sell_shop),
+];
 
 #[inline]
 pub(super) fn lookup_bypass(command: &str) -> Option<BypassHandler> {
@@ -230,8 +234,9 @@ pub(super) fn send_npc_html(
     queue_send(sessions, conn_id, &fail_pkt, outbound);
 }
 
-fn clear_active_windows(_session: &mut ConnSession) {
-    // Subsequent commits clear active_npc_shop / active_npc_sell_shop / active_admin_shop here.
+fn clear_active_windows(session: &mut ConnSession) {
+    session.active_npc_shop = None;
+    session.active_npc_sell_shop = None;
 }
 
 /// Opens the greeting / service dialog for a non-attackable NPC (`NpcTalk.js`).
