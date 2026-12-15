@@ -1306,5 +1306,420 @@ mod tests {
             .active_summon_for_owner(i64::from(player_id))
             .is_none());
     }
+
+    const GOLDEN_SUMMON_BUFF_STANCE_JSON: &str =
+        include_str!("../../tests/fixtures/summon_buff_stance_golden.json");
+
+    fn golden_entry(label: &str) -> (usize, String) {
+        let root =
+            crate::json::parse_json(GOLDEN_SUMMON_BUFF_STANCE_JSON).expect("parse summon golden");
+        let arr = root.as_array().expect("summon golden array");
+        let entry = arr
+            .iter()
+            .find(|v| v.get("label").and_then(|s| s.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (len, hex)
+    }
+
+    fn mask_range(buf: &mut [u8], start: usize, end: usize) {
+        let s = start.min(buf.len());
+        let e = end.min(buf.len());
+        for b in &mut buf[s..e] {
+            *b = 0xee;
+        }
+    }
+
+    /// Mirrors `scripts/wire-suite.js::canonicalizePacket` for `summon-buff-stance`.
+    fn canonicalize_summon_packet(name: &str, raw: &[u8]) -> Vec<u8> {
+        let mut buf = raw.to_vec();
+        match name {
+            "SkillStarted" => {
+                mask_range(&mut buf, 5, 9);
+                mask_range(&mut buf, 25, 37);
+            }
+            "NpcInfo" if buf.len() >= 29 => {
+                mask_range(&mut buf, 1, 5);
+                mask_range(&mut buf, 13, 29);
+            }
+            "PetInfo" if buf.len() >= 33 => {
+                mask_range(&mut buf, 5, 9);
+                mask_range(&mut buf, 17, 33);
+                let mut off = 113;
+                for _ in 0..2 {
+                    while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                        off += 2;
+                    }
+                    off += 2;
+                }
+                if off + 48 <= buf.len() {
+                    mask_range(&mut buf, off + 28, off + 36);
+                }
+            }
+            "PetStatusUpdate" if buf.len() >= 37 => {
+                mask_range(&mut buf, 5, 21);
+                let mut off = 21;
+                while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                    off += 2;
+                }
+                off += 2;
+                mask_range(&mut buf, off, off + 8);
+            }
+            "MagicSkillLaunched" => {
+                let len = buf.len();
+                mask_range(&mut buf, 17, len);
+            }
+            "AbnormalStatusUpdate" if buf.len() >= 3 => {
+                let count = u16::from_le_bytes([buf[1], buf[2]]) as usize;
+                for i in 0..count {
+                    let base = 3 + i * 10;
+                    if base + 10 <= buf.len() {
+                        mask_range(&mut buf, base + 6, base + 10);
+                    }
+                }
+            }
+            _ => {}
+        }
+        buf
+    }
+
+    fn hex_encode(bytes: &[u8]) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for &b in bytes {
+            out.push(HEX[usize::from(b >> 4)] as char);
+            out.push(HEX[usize::from(b & 0x0f)] as char);
+        }
+        out
+    }
+
+    fn assert_matches_summon_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "byte length mismatch for {label} ({name})"
+        );
+        let actual_hex = hex_encode(&canonicalize_summon_packet(name, raw));
+        assert_eq!(
+            actual_hex, exp_hex,
+            "canonical hex mismatch for {label} ({name})"
+        );
+    }
+
+    #[test]
+    fn summon_buff_stance_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::game_responses::{
+            encode_magic_skill_launched, encode_pet_status_show, encode_skill_started,
+        };
+        use l2_c4_protocol::social_responses::encode_abnormal_status_update;
+
+        let (world_data, store, mut state, player_id) = summon_test_world(10);
+        assert_eq!(player_id, 2_000_002 - 2); // ensure unit world can test literal id below
+
+        // Build literal caster_id = 2_000_002 (0x1e8482) to match WireMystic3 golden.
+        let caster_id = 2_000_002i32;
+        let started_pkt =
+            encode_skill_started(caster_id, caster_id, 1111, 1, 15000, 21_600_000, -81392, 243424, -3720);
+        assert_matches_summon_golden("summon.SkillStarted.1111", "SkillStarted", &started_pkt);
+
+        // Negative control: wrong skill id fails canonical match
+        let wrong_started =
+            encode_skill_started(caster_id, caster_id, 1040, 1, 15000, 21_600_000, -81392, 243424, -3720);
+        assert_ne!(
+            hex_encode(&canonicalize_summon_packet("SkillStarted", &wrong_started)),
+            golden_entry("summon.SkillStarted.1111").1
+        );
+
+        // Spawn Kat the Cat via place_summon and verify NpcInfo, PetInfo, PetStatusUpdate, PetStatusShow
+        let def = world_data.skill_def(1111).unwrap();
+        let ldef = def.resolve_level_def(1).unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        let summon_id = place_summon(
+            &world_data,
+            &mut state,
+            1,
+            i64::from(player_id),
+            def,
+            ldef,
+            12006,
+            now_ms,
+            3200.0,
+            &mut out,
+        )
+        .expect("place_summon");
+        let spawn_pkts = packets_of(&out);
+        let npc_info = spawn_pkts
+            .iter()
+            .find(|p| p[0] == 0x16)
+            .expect("NpcInfo emitted on place_summon");
+        assert_matches_summon_golden("summon.NpcInfo.12006", "NpcInfo", npc_info);
+
+        let pet_info = build_pet_info_packet(&state, summon_id, now_ms, 1).unwrap();
+        assert_matches_summon_golden("summon.PetInfo", "PetInfo", &pet_info);
+
+        let pet_status = build_pet_status_update_packet(&state, summon_id, now_ms).unwrap();
+        assert_matches_summon_golden("summon.PetStatusUpdate", "PetStatusUpdate", &pet_status);
+
+        let pet_show = encode_pet_status_show(1);
+        assert_matches_summon_golden("summon.PetStatusShow", "PetStatusShow", &pet_show);
+
+        let launched_1068 = encode_magic_skill_launched(caster_id, 1068, 1, &[summon_id as i32]);
+        assert_matches_summon_golden(
+            "summon.buff.MagicSkillLaunched.1068",
+            "MagicSkillLaunched",
+            &launched_1068,
+        );
+
+        let abn_1040 = encode_abnormal_status_update(&[1040, 1, 1200]);
+        assert_matches_summon_golden(
+            "self.buff.AbnormalStatusUpdate.1040",
+            "AbnormalStatusUpdate",
+            &abn_1040,
+        );
+        drop(store);
+    }
+
+    #[test]
+    fn live_summon_buff_stance_matches_golden_over_tcp() {
+        use crate::game_server::tests as mod_tests;
+        use l2_c4_protocol::wire::PacketWriter;
+        use std::path::Path;
+        use std::time::Duration;
+
+        let temp = mod_tests::TempDirGuard::new("golden_summon_live");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).unwrap());
+        store.set_world_data(Arc::clone(&world_data));
+
+        // Provision 3 characters so WireMystic3 receives char_id = 2_000_002 (matching golden)
+        for (acct, name, race, class_id) in [
+            ("headless_1", "WireHuman1", 0, 0),
+            ("headless_2", "WireDwarf2", 4, 53),
+            ("headless_3", "WireMystic3", 0, 10),
+        ] {
+            store.ensure_account(acct, "").unwrap();
+            let _ = store
+                .create_character(NewCharacterSpec {
+                    username: acct.to_string(),
+                    name: name.to_string(),
+                    class_id,
+                    race,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: if class_id == 10 { 20 } else { 1 },
+                    hp: if class_id == 10 { 300.0 } else { 80.0 },
+                    max_hp: if class_id == 10 { 300.0 } else { 80.0 },
+                    mp: if class_id == 10 { 400.0 } else { 30.0 },
+                    max_mp: if class_id == 10 { 400.0 } else { 30.0 },
+                    cp: 120.0,
+                    max_cp: 120.0,
+                    loc_x: -81392,
+                    loc_y: 243424,
+                    loc_z: -3720,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+        }
+        let mystic = store.character_by_name("WireMystic3").unwrap();
+        assert_eq!(mystic.id, 2_000_002);
+        store
+            .upsert_skills(
+                mystic.id,
+                &[
+                    NewSkillSpec { self_id: 1111, name: "Summon Kat the Cat".to_string(), passive: false, level: 1 },
+                    NewSkillSpec { self_id: 1068, name: "Might".to_string(), passive: false, level: 1 },
+                    NewSkillSpec { self_id: 1040, name: "Shield".to_string(), passive: false, level: 1 },
+                ],
+            )
+            .unwrap();
+        store
+            .add_item(
+                mystic.id,
+                AddItemSpec {
+                    self_id: 1458,
+                    name: "Crystal: D-Grade".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+
+        let store = Arc::new(Mutex::new(store));
+        let admissions = crate::auth_server::SessionAdmissionBook::new();
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: false,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
+        let port = server.local_port();
+
+        let mut c3 = mod_tests::RawClient::connect(port, [0u8; 8]);
+        c3.set_read_timeout(Duration::from_secs(22));
+        mod_tests::send_protocol_version(&mut c3, 656);
+        assert_eq!(c3.recv_packet()[0], 0x00);
+        mod_tests::send_auth_login(&mut c3, "headless_3", 0, 0);
+        assert_eq!(c3.recv_packet()[0], 0x13);
+        mod_tests::send_char_selected(&mut c3, 0);
+        assert_eq!(c3.recv_packet()[0], 0x15);
+        mod_tests::send_enter_world(&mut c3);
+        let ui = c3.recv_until_opcode(0x04);
+        assert_eq!(ui[0], 0x04);
+        let _ = c3.recv_until_opcode(0x1b); // ItemsList
+        let _ = c3.recv_until_opcode(0x04); // computed UserInfo
+
+        // 1. Cast Summon Kat the Cat (1111, hitTime=15000ms) -> SkillStarted -> NpcInfo(12006)
+        let mut sk1 = PacketWriter::new(0x2f);
+        sk1.write_d(1111).write_d(0).write_c(0);
+        c3.send_packet(sk1.finish(false));
+
+        let started_1111 = c3.recv_until_opcode(0x48);
+        assert_matches_summon_golden("summon.SkillStarted.1111", "SkillStarted", &started_1111);
+
+        let npc_info_12006 = loop {
+            let p = c3.recv_packet();
+            if p.first().copied() == Some(0x16) && p.len() >= 9 {
+                let tmpl_id = i32::from_le_bytes([p[5], p[6], p[7], p[8]]) - 1_000_000;
+                if tmpl_id == 12006 {
+                    break p;
+                }
+            }
+        };
+        assert_matches_summon_golden("summon.NpcInfo.12006", "NpcInfo", &npc_info_12006);
+        let mut nr = PacketReader::new(&npc_info_12006);
+        let pet_obj_id = nr.read_d().unwrap();
+        let _ = nr.read_d().unwrap();
+        let _ = nr.read_d().unwrap();
+        let pet_x = nr.read_d().unwrap();
+        let pet_y = nr.read_d().unwrap();
+        let pet_z = nr.read_d().unwrap();
+
+        // 2. Click 1 selects summon (DestSelected); Click 2 opens status window (PetInfo + PetStatusUpdate + PetStatusShow)
+        let mut act1 = PacketWriter::new(0x04);
+        act1.write_d(pet_obj_id)
+            .write_d(pet_x)
+            .write_d(pet_y)
+            .write_d(pet_z)
+            .write_c(0);
+        c3.send_packet(act1.finish(false));
+        let dest_sel = c3.recv_until_opcode(0xa6);
+        assert_eq!(PacketReader::new(&dest_sel).read_d().unwrap(), pet_obj_id);
+
+        let mut act2 = PacketWriter::new(0x04);
+        act2.write_d(pet_obj_id)
+            .write_d(pet_x)
+            .write_d(pet_y)
+            .write_d(pet_z)
+            .write_c(0);
+        c3.send_packet(act2.finish(false));
+
+        let mut pet_info = None;
+        let mut pet_status = None;
+        let mut pet_show = None;
+        for _ in 0..16 {
+            let p = c3.recv_packet();
+            match p.first().copied() {
+                Some(0xb1) => pet_info = Some(p),
+                Some(0xb5) => pet_status = Some(p),
+                Some(0xb0) => pet_show = Some(p),
+                _ => {}
+            }
+            if pet_info.is_some() && pet_status.is_some() && pet_show.is_some() {
+                break;
+            }
+        }
+        assert_matches_summon_golden(
+            "summon.PetInfo",
+            "PetInfo",
+            pet_info.as_ref().expect("PetInfo"),
+        );
+        assert_matches_summon_golden(
+            "summon.PetStatusUpdate",
+            "PetStatusUpdate",
+            pet_status.as_ref().expect("PetStatusUpdate"),
+        );
+        assert_matches_summon_golden(
+            "summon.PetStatusShow",
+            "PetStatusShow",
+            pet_show.as_ref().expect("PetStatusShow"),
+        );
+
+        // 3. Buff Might (1068) on own summon -> MagicSkillLaunched(1068)
+        let mut sk2 = PacketWriter::new(0x2f);
+        sk2.write_d(1068).write_d(0).write_c(0);
+        c3.send_packet(sk2.finish(false));
+        let launch_1068 = c3.recv_until_opcode(0x76);
+        assert_matches_summon_golden(
+            "summon.buff.MagicSkillLaunched.1068",
+            "MagicSkillLaunched",
+            &launch_1068,
+        );
+
+        // 4. Select self + cast Shield (1040) -> AbnormalStatusUpdate(0x7f)
+        let mut act_self = PacketWriter::new(0x04);
+        act_self
+            .write_d(mystic.id as i32)
+            .write_d(-81392)
+            .write_d(243424)
+            .write_d(-3720)
+            .write_c(0);
+        c3.send_packet(act_self.finish(false));
+        let _ = c3.recv_until_opcode(0xa6);
+
+        let mut sk3 = PacketWriter::new(0x2f);
+        sk3.write_d(1040).write_d(0).write_c(0);
+        c3.send_packet(sk3.finish(false));
+        let abn_1040 = c3.recv_until_opcode(0x7f);
+        assert_matches_summon_golden(
+            "self.buff.AbnormalStatusUpdate.1040",
+            "AbnormalStatusUpdate",
+            &abn_1040,
+        );
+
+        // 5. Unsummon via ActionUse (0x45, actionId=52) -> DeleteOb(pet_obj_id)
+        let mut unsum = PacketWriter::new(0x45);
+        unsum.write_d(52).write_d(0).write_c(0);
+        c3.send_packet(unsum.finish(false));
+        let del_pkt = loop {
+            let p = c3.recv_packet();
+            if p.first().copied() == Some(0x12) && p.len() >= 5 {
+                let oid = i32::from_le_bytes([p[1], p[2], p[3], p[4]]);
+                if oid == pet_obj_id {
+                    break p;
+                }
+            }
+        };
+        assert_eq!(PacketReader::new(&del_pkt).read_d().unwrap(), pet_obj_id);
+
+        let logout = PacketWriter::new(0x09);
+        c3.send_packet(logout.finish(false));
+        assert_eq!(c3.recv_until_opcode(0x7e)[0], 0x7e);
+
+        server.close();
+    }
 }
 

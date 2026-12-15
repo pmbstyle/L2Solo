@@ -1071,6 +1071,10 @@ mod tests {
             body
         }
 
+        pub(super) fn set_read_timeout(&self, timeout: Duration) {
+            self.stream.set_read_timeout(Some(timeout)).unwrap();
+        }
+
         fn enable_cipher(&mut self) {
             self.cipher.enable();
         }
