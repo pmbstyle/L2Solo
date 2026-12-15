@@ -8,8 +8,9 @@
 //! (`clamp_hit_chance_permille`, `melee_reflection_split`) without duplication.
 
 use l2_c4_rules_core::{
-    base_stat_mod, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd, clamp_run_spd, STAT_DEX,
-    STAT_MEN, STAT_STR, STAT_WIT,
+    base_stat_mod, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd, clamp_run_spd,
+    magic_resist_outcome, MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_MAGIC_CRIT_PERMILLE,
+    STAT_DEX, STAT_MEN, STAT_STR, STAT_WIT,
 };
 use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
 
@@ -422,6 +423,7 @@ pub struct PlayerCombatStats {
     pub shield_p_def: f64,
     pub shield_rate: f64,
     pub dex: i32,
+    pub wit: i32,
 }
 
 /// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`.
@@ -536,6 +538,7 @@ pub fn compute_player_combat_stats(input: &PlayerGearInputs) -> PlayerCombatStat
         shield_p_def: input.shield_p_def,
         shield_rate: input.shield_rate,
         dex: input.base_dex,
+        wit: input.base_wit,
     }
 }
 
@@ -871,6 +874,249 @@ pub fn resolve_melee_hit(
     }
 }
 
+/// Raw skill cast time scaling (`Formulas.calcRemoteAtkTime`).
+///
+/// Preserves JS evaluation order `(time / cast_spd) * 333.0` so wire truncation
+/// matches C4 JS (`3999.9999999999995 -> 3999` for 4000 ms at 333 cast speed).
+#[inline]
+pub fn calc_remote_atk_time(time_ms: f64, cast_spd: f64) -> f64 {
+    let speed = if cast_spd.is_finite() && cast_spd > 0.0 {
+        cast_spd
+    } else {
+        333.0
+    };
+    (finite_or_zero(time_ms) / speed) * 333.0
+}
+
+/// Skill hit time in ms (`Formulas.calcSkillHitTime`).
+#[inline]
+pub fn calc_skill_hit_time(
+    base_hit_time: f64,
+    speed: f64,
+    magic: bool,
+    spiritshot: bool,
+    static_hit_time: bool,
+) -> f64 {
+    let base = finite_or_zero(base_hit_time).max(0.0);
+    if static_hit_time {
+        return base;
+    }
+    let mut hit_time = calc_remote_atk_time(base, speed);
+    if magic && spiritshot {
+        hit_time = (hit_time * 0.70).floor();
+    }
+    if base >= 500.0 {
+        hit_time.max(500.0)
+    } else {
+        hit_time
+    }
+}
+
+/// Skill reuse delay in ms (`Actor.markSkillReuse`).
+#[inline]
+pub fn calc_skill_reuse_ms(
+    base_reuse_ms: f64,
+    speed: f64,
+    static_reuse: bool,
+    reuse_mul: f64,
+    reuse_div: f64,
+) -> u64 {
+    let mut reuse = finite_or_zero(base_reuse_ms).max(0.0);
+    if !static_reuse {
+        let mul = if reuse_mul.is_finite() && reuse_mul >= 0.0 {
+            reuse_mul
+        } else {
+            1.0
+        };
+        let div = if reuse_div.is_finite() && reuse_div > 0.0 {
+            reuse_div
+        } else {
+            1.0
+        };
+        let s = if speed.is_finite() && speed > 0.0 {
+            speed
+        } else {
+            333.0
+        };
+        reuse *= mul;
+        reuse /= div;
+        reuse *= 333.0 / s;
+    }
+    js_round(reuse).max(0.0) as u64
+}
+
+/// Skill MP consumption (`Attack.skillMpCost`).
+#[inline]
+pub fn calc_skill_mp_cost(base_mp: f64, mp_consume_mul: f64, mp_consume_rate_mul: f64) -> f64 {
+    let cost = finite_or_zero(base_mp).max(0.0);
+    let mul1 = if mp_consume_mul.is_finite() && mp_consume_mul >= 0.0 {
+        mp_consume_mul
+    } else {
+        1.0
+    };
+    let mul2 = if mp_consume_rate_mul.is_finite() && mp_consume_rate_mul >= 0.0 {
+        mp_consume_rate_mul
+    } else {
+        1.0
+    };
+    (cost * mul1 * mul2 + 1e-9).floor().max(0.0)
+}
+
+/// Magic critical rate in per mille (`Formulas.magicCriticalRate`, capped at 300).
+#[inline]
+pub fn magic_critical_rate(multiplier: f64, add: f64, wit: i32, weapon: bool) -> f64 {
+    let wit_bonus = if weapon {
+        base_stat_mod(STAT_WIT, wit)
+    } else {
+        1.0
+    };
+    let mul = if multiplier.is_finite() {
+        multiplier
+    } else {
+        1.0
+    };
+    ((8.0 * wit_bonus * mul) + finite_or_zero(add)).clamp(0.0, MAX_MAGIC_CRIT_PERMILLE as f64)
+}
+
+/// Raw magic skill damage before rounding (`Formulas.calcMagicDamage`).
+#[inline]
+pub fn calc_magic_damage(
+    m_atk: f64,
+    power: f64,
+    m_def: f64,
+    spiritshot: bool,
+    blessed_spiritshot: bool,
+    magic_critical: bool,
+) -> f64 {
+    let mut boosted = finite_or_zero(m_atk).max(0.0);
+    if blessed_spiritshot {
+        boosted *= 4.0;
+    } else if spiritshot {
+        boosted *= 2.0;
+    }
+    let safe_mdef = if m_def.is_finite() && m_def > 0.0 {
+        m_def
+    } else {
+        1.0
+    };
+    let mut damage = (91.0 * boosted.sqrt() * finite_or_zero(power).max(0.0)) / safe_mdef;
+    if magic_critical {
+        damage *= 4.0;
+    }
+    damage
+}
+
+/// Death Link effective skill power (`Formulas.calcDeathLinkPower`).
+#[inline]
+pub fn calc_death_link_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let hp_ratio = if max_hp.is_finite() && max_hp > 0.0 {
+        finite_or_zero(current_hp) / max_hp
+    } else {
+        1.0
+    };
+    finite_or_zero(power) * (1.7165 - hp_ratio).powi(2) * 0.577
+}
+
+/// Fatal Strike / skill power scaling (`Formulas.calcFatalPower`).
+#[inline]
+pub fn calc_fatal_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let hp_ratio = if max_hp.is_finite() && max_hp > 0.0 {
+        (finite_or_zero(current_hp) / max_hp).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    finite_or_zero(power) * 3.5 * (1.0 - hp_ratio)
+}
+
+/// Attacker inputs for resolving a single offensive magic skill hit.
+#[derive(Debug, Clone, Copy)]
+pub struct MagicSkillAttacker {
+    pub level: i32,
+    pub m_atk: f64,
+    pub m_crit_rate: f64,
+    pub spiritshot: bool,
+    pub blessed_spiritshot: bool,
+}
+
+/// Defender inputs for resolving a single offensive magic skill hit.
+#[derive(Debug, Clone, Copy)]
+pub struct MagicSkillDefender {
+    pub level: i32,
+    pub m_def: f64,
+}
+
+/// Resolved magic skill hit outcome (`C4SkillEffects.execute` + `HitRules.magicSkill`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MagicHitOutcome {
+    pub damage: i32,
+    pub critical: bool,
+    pub resisted: bool,
+    pub half_resisted: bool,
+}
+
+/// Resolves an offensive magic skill hit (magic-level resist roll + magic crit + damage).
+pub fn resolve_magic_skill_hit(
+    attacker: &MagicSkillAttacker,
+    defender: &MagicSkillDefender,
+    power: f64,
+    magic_level: f64,
+    level_depend: f64,
+    rolls_magic_level: bool,
+    modifier: f64,
+    rng: &mut CombatRng,
+) -> MagicHitOutcome {
+    let mut half_resisted = false;
+    if rolls_magic_level {
+        let r1 = rng.next_f64();
+        let r2 = rng.next_f64();
+        let outcome = magic_resist_outcome(
+            f64::from(attacker.level.max(1)),
+            f64::from(defender.level.max(1)),
+            magic_level,
+            level_depend,
+            r1,
+            r2,
+        );
+        if outcome == MAGIC_OUTCOME_RESISTED {
+            return MagicHitOutcome {
+                damage: 0,
+                critical: false,
+                resisted: true,
+                half_resisted: false,
+            };
+        }
+        if outcome == MAGIC_OUTCOME_HALF {
+            half_resisted = true;
+        }
+    }
+
+    let critical = roll_critical(attacker.m_crit_rate, rng.next_f64());
+    let eff_mod = if modifier.is_finite() && modifier >= 0.0 {
+        modifier
+    } else {
+        1.0
+    };
+    let raw = calc_magic_damage(
+        attacker.m_atk,
+        power,
+        defender.m_def,
+        attacker.spiritshot,
+        attacker.blessed_spiritshot,
+        critical,
+    ) * eff_mod;
+    let mut damage = js_round_i32(raw).max(0);
+    if half_resisted && damage > 0 {
+        damage = js_round_i32(f64::from(damage) * 0.5).max(1);
+    }
+
+    MagicHitOutcome {
+        damage,
+        critical,
+        resisted: false,
+        half_resisted,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1108,5 +1354,71 @@ mod tests {
             assert_eq!(res.shield, SHIELD_DEFENSE_FAILED);
             assert_eq!(res.flags & HITFLAG_SHLD, 0);
         }
+    }
+
+    #[test]
+    fn magic_cast_time_reuse_mp_cost_and_damage_match_js() {
+        // Human Mystic (WIT=20 -> castSpd=333) casting Wind Strike Lv1 (hitTime=4000, reuse=6000, power=12, mp=9)
+        let cast_spd = calc_cast_spd(20);
+        assert_eq!(cast_spd, 333.0);
+        let hit_time = calc_skill_hit_time(4000.0, cast_spd, true, false, false);
+        assert_eq!(hit_time.trunc() as i32, 3999);
+        assert_eq!(calc_skill_reuse_ms(6000.0, cast_spd, false, 1.0, 1.0), 6000);
+        assert_eq!(calc_skill_mp_cost(9.0, 1.0, 1.0), 9.0);
+
+        // Positive control: Spiritshot reduces magic cast time to 70% floored; static keeps exact time
+        let ss_hit = calc_skill_hit_time(4000.0, 333.0, true, true, false);
+        assert_eq!(ss_hit, 2799.0);
+        let fast_clamp = calc_skill_hit_time(500.0, 1000.0, true, false, false);
+        assert_eq!(fast_clamp, 500.0);
+        assert_eq!(calc_skill_hit_time(1200.0, 1000.0, true, true, true), 1200.0);
+
+        // Magic damage positive & negative controls
+        let base_dmg = calc_magic_damage(16.0, 12.0, 32.0, false, false, false);
+        // 91 * sqrt(16) * 12 / 32 = 91 * 4 * 12 / 32 = 136.5
+        assert!((base_dmg - 136.5).abs() < 1e-12);
+        let bss_crit = calc_magic_damage(16.0, 12.0, 32.0, true, true, true);
+        // 91 * sqrt(64) * 12 / 32 * 4 = 91 * 8 * 12 / 32 * 4 = 1092.0
+        assert!((bss_crit - 1092.0).abs() < 1e-12);
+
+        // Magic crit rate: armed WIT 20 -> 8 * 1.0 = 8.0; unarmed -> 8.0; high WIT -> capped <= 300
+        assert!((magic_critical_rate(1.0, 0.0, 20, true) - 8.0).abs() < 1e-12);
+        assert_eq!(magic_critical_rate(100.0, 0.0, 30, true), 300.0);
+    }
+
+    #[test]
+    fn resolve_magic_skill_hit_handles_resist_and_damage_controls() {
+        let mut rng = CombatRng::new(123);
+        let caster = MagicSkillAttacker {
+            level: 1,
+            m_atk: 16.0,
+            m_crit_rate: 8.0,
+            spiritshot: false,
+            blessed_spiritshot: false,
+        };
+        let equal_mob = MagicSkillDefender {
+            level: 1,
+            m_def: 32.0,
+        };
+        // Equal level target lands cleanly
+        let hit = resolve_magic_skill_hit(&caster, &equal_mob, 12.0, 0.0, 0.0, true, 1.0, &mut rng);
+        assert!(!hit.resisted);
+        assert!(hit.damage >= 136);
+
+        // Negative control: very high-level mob resists at least once across rolls
+        let boss = MagicSkillDefender {
+            level: 50,
+            m_def: 32.0,
+        };
+        let mut resisted_count = 0;
+        for _ in 0..30 {
+            let res = resolve_magic_skill_hit(&caster, &boss, 12.0, 1.0, 0.0, true, 1.0, &mut rng);
+            if res.resisted {
+                assert_eq!(res.damage, 0);
+                assert!(!res.critical);
+                resisted_count += 1;
+            }
+        }
+        assert!(resisted_count > 10);
     }
 }
