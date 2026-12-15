@@ -19,7 +19,7 @@
 //! `views.rs`.  The exact keys the observer reads from each value are
 //! documented on the fields below.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use serde_json::Value;
@@ -214,7 +214,7 @@ pub(crate) fn now_ms() -> u64 {
 /// Locate `data/KnowledgeBase` relative to the configured static directory.
 /// The canonical layout is `server/src/WorldObserver/public` so
 /// `public/../../../data/KnowledgeBase` is `server/data/KnowledgeBase`.
-fn knowledge_dir(static_dir: &PathBuf) -> PathBuf {
+fn knowledge_dir(static_dir: &Path) -> PathBuf {
     let candidates = [
         static_dir.join("../../../data/KnowledgeBase"),
         static_dir.join("../../data/KnowledgeBase"),

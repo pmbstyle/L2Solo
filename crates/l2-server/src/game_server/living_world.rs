@@ -313,7 +313,7 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
     spots
 }
 
-fn pick_spot<'a>(spots: &'a [BotSpot], level: i32, salt: u64) -> Option<&'a BotSpot> {
+fn pick_spot(spots: &[BotSpot], level: i32, salt: u64) -> Option<&BotSpot> {
     if spots.is_empty() {
         return None;
     }
@@ -401,6 +401,7 @@ fn apply_spot(bot: &mut BotState, spots: &[BotSpot], salt: u64) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_bot(
     world: &LoadedWorldData,
     spots: &[BotSpot],
@@ -509,7 +510,7 @@ fn make_bot(
     // Merchants: every ninth bot, or dwarf crafters, run an AFK store in town.
     let merchant = matches!(role.as_str(), "crafter" | "spoiler" | "vendor")
         || is_dwarf
-        || seq % 9 == 0;
+        || seq.is_multiple_of(9);
     if merchant {
         bot.merchant_title = Some(MARKET_ITEMS[(seq % MARKET_ITEMS.len() as u64) as usize]
             .1
@@ -1046,7 +1047,7 @@ impl LivingWorld {
         }
 
         // Hot/cold "flashlight": players promote nearby bots to hot actors.
-        let activation = config.bot_population.activation_radius.max(0.0) as f64;
+        let activation = config.bot_population.activation_radius.max(0.0);
         let activation_sq = activation * activation;
         for bot in &mut self.bots {
             let mut near = false;
@@ -1081,7 +1082,7 @@ impl LivingWorld {
                 .map(|bot| simulate_cold_bot(bot, world, now_ms, exp_mult, sp_mult, adena_mult))
                 .collect();
             let mut rehunt: Vec<usize> = Vec::new();
-            for (slot, delta) in due_indices.into_iter().zip(deltas.into_iter()) {
+            for (slot, delta) in due_indices.into_iter().zip(deltas) {
                 let bot = &mut self.bots[slot];
                 let level_changed = delta.level != bot.level;
                 let kills_this_round = delta.kills;
@@ -1962,7 +1963,7 @@ fn simulate_cold_bot(
         let dps = base_dps(level, &bot.role);
         let kill_ms = (bot.mob_max_hp / dps * 1000.0).max(1_200.0);
         let total = progress + dt as f64 / kill_ms;
-        let whole = total.floor().max(0.0).min(100_000.0) as u64;
+        let whole = total.floor().clamp(0.0, 100_000.0) as u64;
         progress = total - whole as f64;
         let exp_table = world.static_world.experience();
         let rest = rest_limits(false, false);
@@ -2070,6 +2071,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::field_reassign_with_default)]
     fn living_world_seeds_promotes_hot_bots_forms_clans_and_persists() {
         let (dir, store, world) = temp_dir("smoke");
         let mut config = SimulationConfig::default();

@@ -494,8 +494,7 @@ fn serve_static(shared: &Arc<ObserverShared>, path: &str) -> Response {
     if path == "/observer/item-icons/supplemental.json" {
         return serve_item_icon(shared, "supplemental.json");
     }
-    if path.starts_with("/observer/item-icons/") {
-        let raw = &path["/observer/item-icons/".len()..];
+    if let Some(raw) = path.strip_prefix("/observer/item-icons/") {
         if raw.is_empty() || raw.contains('/') {
             return text_response(StatusCode::NOT_FOUND, "Not found");
         }

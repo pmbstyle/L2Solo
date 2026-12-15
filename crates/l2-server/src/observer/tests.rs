@@ -410,6 +410,7 @@ fn actor_and_collection_schemas_match_golden() {
 }
 
 #[test]
+#[allow(clippy::field_reassign_with_default)]
 fn live_projection_overrides_defaults() {
     let shared = new_empty_shared();
     let mut live = ObserverLive::default();

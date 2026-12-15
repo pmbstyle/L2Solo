@@ -133,7 +133,7 @@ impl NativeGeodata {
                 f64::from(to.0),
                 f64::from(to.1),
                 f64::from(to.2),
-                opts.clone(),
+                opts,
                 barriers,
             ) {
                 FindPathOutcome::Found { points, .. } => {

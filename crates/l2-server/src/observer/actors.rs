@@ -328,6 +328,7 @@ impl ObserverShared {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn actor_collection_json(
         &self,
         live: &ObserverLive,

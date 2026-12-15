@@ -798,7 +798,7 @@ fn page_result(total: usize, page: Option<usize>, limit: Option<usize>) -> (usiz
         .filter(|v| *v > 0)
         .map(|v| v.min(MAX_PAGE_SIZE))
         .unwrap_or(DEFAULT_PAGE_SIZE);
-    let pages = ((total + limit - 1) / limit).max(1);
+    let pages = total.div_ceil(limit).max(1);
     let page = page.filter(|v| *v > 0).unwrap_or(1).min(pages);
     let start = (page - 1) * limit;
     (page, pages, limit, start, total)
