@@ -1231,8 +1231,8 @@ mod tests {
         assert_eq!((walk_ci_run, walk_ci_walk), (run_ui_run, run_ui_walk));
 
         // Own UserInfo and public CharInfo carry the same movement/attack multipliers.
-        // Multipliers use the clamped raw collective speed (Wave 2 M3) while
-        // the view keeps the integer wire speed for packets.
+        // Multipliers use the clamped raw collective speed while the view keeps
+        // the integer wire speed for packets.
         let expected_run = running_view.combat.run_speed_raw / f64::from(running_view.base_run_speed);
         let expected_walk =
             walking_view.combat.walk_speed_raw / f64::from(walking_view.base_walk_speed);
@@ -1271,7 +1271,7 @@ mod tests {
         (run, walk, swim_run, f64::from_le_bytes(mult_bytes))
     }
 
-    /// M3: UserInfo move_mult and swim speed derive from the clamped (0..250)
+    /// UserInfo move_mult and swim speed derive from the clamped (0..250)
     /// collective run speed, not the unclamped raw value.
     #[test]
     fn user_info_movement_multiplier_uses_clamped_collective_speed() {

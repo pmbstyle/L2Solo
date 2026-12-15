@@ -1247,7 +1247,7 @@ mod tests {
             .combat
     }
 
-    /// M1: equipping armor that raises max HP moves the HP-percent base for
+    /// Equipping armor that raises max HP moves the HP-percent base for
     /// Rsk. Evasion (4808 SA passive 3030, <= 60%). At 1100 HP the same actor
     /// reads 69.6% without the set and 58.7% with the Avadon Heavy Set (+294).
     #[test]
@@ -1324,7 +1324,7 @@ mod tests {
         assert_eq!(broken[3] as f64, base_evasion);
     }
 
-    /// M2: HP crossing <=60% (Rsk. Evasion) and <=30% (Final Frenzy) must rebuild
+    /// HP crossing <=60% (Rsk. Evasion) and <=30% (Final Frenzy) must rebuild
     /// live combat stats from the damage path and from regen; non-crossing hits
     /// only send StatusUpdate. Uses the real damage entry point and the same
     /// regen refresh helper that tick_step calls after step_vitals.
