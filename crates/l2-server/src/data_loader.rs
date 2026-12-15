@@ -70,13 +70,30 @@ pub struct ClassMotionMeta {
     pub is_crafter: bool,
 }
 
+/// Per-level numeric attributes for a skill (`data/Skills/*/*.json`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkillLevelDef {
+    pub level: i32,
+    pub power: f64,
+    pub mp: f64,
+    pub hp: f64,
+    pub item_id: i32,
+    pub item_count: i32,
+}
+
 /// Skill definition metadata loaded from `data/Skills/{Active,Passive,Switch}`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkillDef {
     pub self_id: u32,
     pub name: String,
     pub passive: bool,
+    pub spell: bool,
+    pub distance: i32,
+    pub hit_time: i32,
+    pub reuse: i32,
+    pub buff: i32,
     pub levels: Vec<i32>,
+    pub level_defs: Vec<SkillLevelDef>,
 }
 
 impl SkillDef {
@@ -88,6 +105,15 @@ impl SkillDef {
             .copied()
             .filter(|&lv| lv <= requested)
             .max()
+    }
+
+    /// Resolve the full level definition for the exact matching level or greatest
+    /// defined level `<= requested`.
+    pub fn resolve_level_def(&self, requested: i32) -> Option<&SkillLevelDef> {
+        self.level_defs
+            .iter()
+            .filter(|lv| lv.level <= requested)
+            .max_by_key(|lv| lv.level)
     }
 }
 
@@ -1352,23 +1378,61 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                 .and_then(|t| t.get("passive"))
                 .and_then(JsonValue::as_bool)
                 .unwrap_or(false);
-            let levels = raw
+            let spell = tmpl
+                .and_then(|t| t.get("spell"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let distance = tmpl
+                .and_then(|t| t.get("distance"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(-1) as i32;
+            let time = raw.get("time");
+            let hit_time = time
+                .and_then(|t| t.get("hitTime"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let reuse = time
+                .and_then(|t| t.get("reuse"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let buff = time
+                .and_then(|t| t.get("buff"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let level_defs: Vec<SkillLevelDef> = raw
                 .get("levels")
                 .and_then(JsonValue::as_array)
                 .map(|lv_arr| {
                     lv_arr
                         .iter()
-                        .filter_map(|lv| lv.get("level").and_then(JsonValue::as_i64).map(|n| n as i32))
+                        .filter_map(|lv| {
+                            let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
+                            Some(SkillLevelDef {
+                                level,
+                                power: lv.get("power").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                mp: lv.get("mp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                hp: lv.get("hp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                item_id: lv.get("itemId").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                item_count: lv.get("itemCount").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                            })
+                        })
                         .collect()
                 })
                 .unwrap_or_default();
+            let levels = level_defs.iter().map(|d| d.level).collect();
             defs.insert(
                 self_id,
                 SkillDef {
                     self_id,
                     name,
                     passive,
+                    spell,
+                    distance,
+                    hit_time,
+                    reuse,
+                    buff,
                     levels,
+                    level_defs,
                 },
             );
         }
@@ -1382,27 +1446,45 @@ fn builtin_skills_and_shortcuts() -> (
     HashMap<u32, SkillDef>,
 ) {
     let mut skill_defs = HashMap::new();
-    let builtin_defs: &[(u32, &str, bool, &[i32])] = &[
-        (118, "Magician's Movement", true, &[1]),
-        (134, "Toughness", true, &[1]),
-        (163, "Spellcraft", true, &[1]),
-        (194, "Lucky", true, &[1]),
-        (214, "Mana Recovery", true, &[1]),
-        (1001, "Soul Cry", false, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
-        (1177, "Wind Strike", false, &[1, 2, 3, 4, 5]),
-        (1216, "Self Heal", false, &[1]),
-        (1320, "Create Common Item", true, &[1, 2, 3, 4, 5, 6, 7, 8, 9]),
-        (1321, "Dwarven Craft", false, &[1]),
-        (1322, "Common Craft", false, &[1]),
+    let builtin_defs: &[(u32, &str, bool, bool, i32, i32, i32, i32, &[i32])] = &[
+        (118, "Magician's Movement", true, false, -1, 0, 0, 0, &[1]),
+        (134, "Toughness", true, false, -1, 0, 0, 0, &[1]),
+        (163, "Spellcraft", true, false, -1, 0, 0, 0, &[1]),
+        (194, "Lucky", true, false, -1, 0, 0, 0, &[1]),
+        (214, "Mana Recovery", true, false, -1, 0, 0, 0, &[1]),
+        (1001, "Soul Cry", false, false, -1, 0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        (1177, "Wind Strike", false, true, 600, 4000, 6000, 0, &[1, 2, 3, 4, 5]),
+        (1216, "Self Heal", false, true, -1, 5000, 10000, 0, &[1]),
+        (1320, "Create Common Item", true, false, -1, 0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        (1321, "Dwarven Craft", false, false, -1, 0, 0, 0, &[1]),
+        (1322, "Common Craft", false, false, -1, 0, 0, 0, &[1]),
     ];
-    for &(self_id, name, passive, levels) in builtin_defs {
+    for &(self_id, name, passive, spell, distance, hit_time, reuse, buff, levels) in builtin_defs {
+        let level_defs = levels
+            .iter()
+            .map(|&lv| match (self_id, lv) {
+                (1177, 1) => SkillLevelDef { level: 1, power: 12.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1177, 2) => SkillLevelDef { level: 2, power: 13.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1177, 3) => SkillLevelDef { level: 3, power: 15.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1177, 4) => SkillLevelDef { level: 4, power: 18.0, mp: 14.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1177, 5) => SkillLevelDef { level: 5, power: 21.0, mp: 15.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1216, 1) => SkillLevelDef { level: 1, power: 42.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
+                _ => SkillLevelDef { level: lv, power: 1.0, mp: 0.0, hp: 0.0, item_id: 0, item_count: 0 },
+            })
+            .collect();
         skill_defs.insert(
             self_id,
             SkillDef {
                 self_id,
                 name: name.to_string(),
                 passive,
+                spell,
+                distance,
+                hit_time,
+                reuse,
+                buff,
                 levels: levels.to_vec(),
+                level_defs,
             },
         );
     }
@@ -2166,6 +2248,14 @@ mod tests {
         assert_eq!(world.starter_shortcuts_for_class(10).len(), 5);
         assert_eq!(world.skill_def(1320).and_then(|d| d.resolve_level(3)), Some(3));
         assert_eq!(world.skill_def(1322).map(|d| d.passive), Some(false));
+        let ws = world.skill_def(1177).expect("Wind Strike skill_def");
+        assert!(ws.spell);
+        assert_eq!(ws.distance, 600);
+        assert_eq!(ws.hit_time, 4000);
+        assert_eq!(ws.reuse, 6000);
+        let ws_lv1 = ws.resolve_level_def(1).expect("Wind Strike lv1");
+        assert_eq!(ws_lv1.power, 12.0);
+        assert_eq!(ws_lv1.mp, 9.0);
     }
 
     #[test]

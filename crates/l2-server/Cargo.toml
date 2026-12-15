@@ -19,6 +19,7 @@ l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-net-tokio = { path = "../l2-net-tokio" }
 l2-quest-core = { path = "../l2-quest-core" }
+l2-skills-core = { path = "../l2-skills-core" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 l2-sim-clock = { path = "../l2-sim-clock" }
 l2-spatial-core = { path = "../l2-spatial-core" }
