@@ -170,6 +170,8 @@ impl GameRuntime {
             session.active_npc_shop = None;
             session.active_npc_sell_shop = None;
             session.active_warehouse = None;
+            session.private_store = None;
+            session.active_merchant_trade = None;
             session.quest_states.clear();
             session.quest_states_loaded = false;
             session.login_max_item_id = login_max_item_id;

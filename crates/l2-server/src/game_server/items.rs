@@ -57,7 +57,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
     send_items_list: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<(CharacterRecord, PlayerActorView)> {
-    let (char_id, prev_head, expand_inv_level, neighbors) = {
+    let (char_id, prev_head, prev_store_type, prev_seated, expand_inv_level, neighbors) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
         let expand_inv = session
@@ -67,6 +67,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
         (
             actor.char_id,
             actor.head,
+            actor.private_store_type,
+            actor.seated,
             expand_inv,
             session.known_actors.iter().copied().collect::<Vec<_>>(),
         )
@@ -91,8 +93,14 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
-    let (user_info_pkt, view) =
-        build_user_info_and_view_with_stats(&ch, world_data, expand_inv_level, true);
+    let (user_info_pkt, view) = build_user_info_and_view_with_posture(
+        &ch,
+        world_data,
+        expand_inv_level,
+        true,
+        prev_store_type,
+        prev_seated,
+    );
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))
     } else {

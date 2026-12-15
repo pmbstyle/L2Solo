@@ -56,6 +56,7 @@ mod movement;
 mod npc_dialog;
 mod npc_world;
 mod packets;
+mod private_store;
 mod quests;
 mod session;
 mod shop;
@@ -68,6 +69,7 @@ use ground_items::*;
 use npc_dialog::*;
 use npc_world::*;
 use packets::*;
+use private_store::*;
 use session::*;
 use shop::*;
 use skills::*;
@@ -189,6 +191,8 @@ struct PlayerActorView {
     cur_load: f64,
     max_load: f64,
     expand_inventory_level: i32,
+    private_store_type: u8,
+    seated: bool,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
     combat: l2_hot_combat_core::PlayerCombatStats,
 }
@@ -202,6 +206,8 @@ struct ConnSession {
     active_npc_shop: Option<ActiveNpcShop>,
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
     active_warehouse: Option<ActiveWarehouse>,
+    private_store: Option<PlayerPrivateStore>,
+    active_merchant_trade: Option<ActiveMerchantTrade>,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
@@ -234,6 +240,8 @@ impl ConnSession {
             active_npc_shop: None,
             active_npc_sell_shop: None,
             active_warehouse: None,
+            private_store: None,
+            active_merchant_trade: None,
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
@@ -599,6 +607,21 @@ impl GameRuntime {
             }
             GameRequest::RecipeItemMakeSelf { recipe_id } => {
                 self.on_recipe_item_make_self(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::PrivateStoreManageSell => {
+                self.on_private_store_manage_sell(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreTitle { store_type, title } => {
+                self.on_private_store_title(state, conn_id, store_type, title, outbound);
+            }
+            GameRequest::PrivateStoreListSell { parsed } => {
+                self.on_private_store_list_sell(state, conn_id, parsed, outbound);
+            }
+            GameRequest::PrivateStoreQuitSell => {
+                self.on_private_store_quit_sell(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreBuy { parsed } => {
+                self.on_private_store_buy(state, conn_id, parsed, outbound);
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);

@@ -186,6 +186,7 @@ impl GameRuntime {
                 Some((
                     target_actor.level,
                     target_actor.karma,
+                    target_actor.private_store_type,
                     f64::from(snap.hp),
                     f64::from(snap.max_hp),
                 ))
@@ -194,11 +195,23 @@ impl GameRuntime {
             None
         };
 
-        let Some((target_level, target_karma, target_hp, target_max_hp)) = target_info else {
+        let Some((target_level, target_karma, target_store_type, target_hp, target_max_hp)) =
+            target_info
+        else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
+
+        if prev_target == Some(target_id)
+            && target_i64 != self_char_id
+            && target_store_type != 0
+        {
+            if let Some(tc) = target_conn {
+                self.on_interact_with_private_store(state, conn_id, tc, outbound);
+                return;
+            }
+        }
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.target_id = Some(target_id);

@@ -91,7 +91,10 @@ impl GameRuntime {
             .filter(|s| s.phase == ConnPhase::InWorld)
             .and_then(|s| {
                 let a = s.actor.as_ref()?;
-                let blocked = s.combat.active_cast.is_some() || s.combat.swing_end_ms > now_ms;
+                let blocked = s.combat.active_cast.is_some()
+                    || s.combat.swing_end_ms > now_ms
+                    || a.seated
+                    || a.private_store_type != 0;
                 Some((a.char_id, blocked))
             })
         else {

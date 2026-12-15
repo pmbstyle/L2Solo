@@ -44,6 +44,8 @@ pub(super) fn despawn_session_actor(
         session.active_npc_shop = None;
         session.active_npc_sell_shop = None;
         session.active_warehouse = None;
+        session.private_store = None;
+        session.active_merchant_trade = None;
         session.quest_states.clear();
         session.quest_states_loaded = false;
         session.login_max_item_id = 0;
@@ -84,6 +86,8 @@ pub(super) fn despawn_session_actor(
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
     session.active_warehouse = None;
+    session.private_store = None;
+    session.active_merchant_trade = None;
     session.quest_states.clear();
     session.quest_states_loaded = false;
     session.login_max_item_id = 0;
@@ -107,6 +111,7 @@ pub(super) fn despawn_session_actor(
         state.char_to_conn.remove(&char_id);
     }
     state.last_committed_pos.remove(&char_id);
+    super::private_store::clear_viewer_windows(state, char_id);
 
     if let Some((lx, ly, lz, hp, max_hp, mp, max_mp)) = live_state {
         if let Ok(mut st) = store.lock() {

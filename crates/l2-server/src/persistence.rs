@@ -1342,6 +1342,31 @@ pub struct SellLineSpec {
     pub unit_price: i64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PrivateStoreBuyLineSpec {
+    pub object_id: i64,
+    pub self_id: u32,
+    pub amount: i64,
+    pub price: i64,
+    pub expected_enchant: i16,
+    pub stackable: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrivateStoreSoldLine {
+    pub object_id: i64,
+    pub self_id: u32,
+    pub amount: i64,
+    pub total_adena: i64,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrivateStoreBuyOutcome {
+    pub total_adena: i64,
+    pub lines: Vec<PrivateStoreSoldLine>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnchantPersistAction {
     SetEnchant(i16),
@@ -2035,6 +2060,19 @@ fn tx_move_item_to_wh_table(
             0,
         )))
     }
+}
+
+fn tx_inventory_slot_limit(tx: &Transaction<'_>, character_id: i64, race: i32) -> io::Result<usize> {
+    let expand_inv_level: i32 = tx
+        .query_row(
+            "SELECT level FROM skills WHERE characterId = ?1 AND selfId = 1372",
+            params![character_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(sql_err)?
+        .unwrap_or(0);
+    Ok(((if race == 4 { 100 } else { 80 }) + expand_inv_level.clamp(0, 8) * 6).max(0) as usize)
 }
 
 fn tx_require_character(tx: &Transaction<'_>, character_id: i64) -> io::Result<()> {
@@ -3231,17 +3269,8 @@ impl WorldStore {
             });
         }
 
-        let expand_inv_level: i32 = tx
-            .query_row(
-                "SELECT level FROM skills WHERE characterId = ?1 AND selfId = 1372",
-                params![character_id],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| WarehouseError::Io(sql_err(e)))?
-            .unwrap_or(0);
-        let slot_limit: usize =
-            ((if race == 4 { 100 } else { 80 }) + expand_inv_level.clamp(0, 8) * 6).max(0) as usize;
+        let slot_limit =
+            tx_inventory_slot_limit(&tx, character_id, race).map_err(WarehouseError::Io)?;
 
         let mut bag_stmt = tx
             .prepare(
@@ -3388,6 +3417,383 @@ impl WorldStore {
         tx.commit().map_err(|e| WarehouseError::Io(sql_err(e)))?;
         self.pending.remove(&character_id);
         Ok(remaining_wh)
+    }
+
+    /// Atomically settles a multi-row purchase from a live player private sell store
+    /// (`Database.buyItemsFromLivePrivateStore`): debits Adena from `buyer_id`, transfers
+    /// items from `seller_id` to `buyer_id` (merging stackables on `(selfId, enchant)`),
+    /// and credits Adena to `seller_id` inside one `IMMEDIATE` transaction.
+    pub fn buy_items_from_live_private_store(
+        &mut self,
+        buyer_id: i64,
+        seller_id: i64,
+        rows: &[PrivateStoreBuyLineSpec],
+        max_load: f64,
+    ) -> io::Result<PrivateStoreBuyOutcome> {
+        if buyer_id < 1 || seller_id < 1 || buyer_id == seller_id || rows.is_empty() || rows.len() > 12 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid_private_store_purchase",
+            ));
+        }
+
+        let mut seen = HashSet::with_capacity(rows.len());
+        let mut grand_total: i64 = 0;
+        for row in rows {
+            if row.object_id < 1
+                || !seen.insert(row.object_id)
+                || row.self_id == 0
+                || row.self_id == 57
+                || row.amount < 1
+                || row.amount > i64::from(i32::MAX)
+                || row.price < 0
+                || row.price > i64::from(i32::MAX)
+                || row.expected_enchant < 0
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid_private_store_purchase",
+                ));
+            }
+            let line_total = row
+                .amount
+                .checked_mul(row.price)
+                .filter(|&v| v <= i64::from(i32::MAX))
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "invalid_private_store_purchase")
+                })?;
+            grand_total = grand_total
+                .checked_add(line_total)
+                .filter(|&v| v <= i64::from(i32::MAX))
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "invalid_private_store_purchase")
+                })?;
+        }
+
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[buyer_id, seller_id])?;
+        tx_require_character(&tx, seller_id)?;
+        let buyer_race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![buyer_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "buyer not found"))?;
+
+        struct ResolvedLine {
+            object_id: i64,
+            self_id: u32,
+            name: String,
+            source_amount: i64,
+            amount: i64,
+            line_total: i64,
+            enchant: i64,
+            stackable: bool,
+            pet_data: Option<String>,
+            mass: f64,
+        }
+
+        let mut resolved = Vec::with_capacity(rows.len());
+        for row in rows {
+            let db_row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT selfId, name, amount, enchant, equipped, petData FROM items \
+                     WHERE id = ?1 AND characterId = ?2",
+                    params![row.object_id, seller_id],
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let Some((db_self_id, db_name, db_amount, db_enchant, db_equipped, pet_data)) = db_row
+            else {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "private_store_stock_changed",
+                ));
+            };
+            if db_self_id != i64::from(row.self_id)
+                || db_amount < row.amount
+                || db_equipped != 0
+                || db_enchant.max(0) != i64::from(row.expected_enchant)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "private_store_stock_changed",
+                ));
+            }
+            let stackable = row.stackable && pet_data.is_none();
+            if !stackable && row.amount != 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid_private_store_purchase",
+                ));
+            }
+            let mass = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&row.self_id))
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            resolved.push(ResolvedLine {
+                object_id: row.object_id,
+                self_id: row.self_id,
+                name: db_name,
+                source_amount: db_amount,
+                amount: row.amount,
+                line_total: row.amount * row.price,
+                enchant: db_enchant.max(0),
+                stackable,
+                pet_data,
+                mass,
+            });
+        }
+
+        let seller_adena: i64 = tx
+            .query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM items \
+                 WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 AND amount > 0",
+                params![seller_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if grand_total > 0
+            && seller_adena
+                .checked_add(grand_total)
+                .is_none_or(|v| (v as u64) > MAX_ADENA)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "private_store_adena_overflow",
+            ));
+        }
+
+        let mut buyer_stmt = tx
+            .prepare(
+                "SELECT selfId, amount, enchant, equipped, petData FROM items \
+                 WHERE characterId = ?1 AND amount > 0 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let buyer_rows: Vec<(i64, i64, i64, i64, Option<String>)> = buyer_stmt
+            .query_map(params![buyer_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .map_err(sql_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_err)?;
+        drop(buyer_stmt);
+
+        let mut remaining_to_debit = grand_total;
+        let mut freed_slots: usize = 0;
+        let mut current_load = 0.0f64;
+        let mut buyer_stacks: HashMap<(u32, i64), i64> = HashMap::new();
+        let existing_row_count = buyer_rows.len();
+
+        for (row_self_id_i64, row_amount, row_enchant, row_equipped, row_pet) in buyer_rows {
+            if remaining_to_debit > 0 && row_self_id_i64 == 57 && row_equipped == 0 && row_amount > 0 {
+                let used = remaining_to_debit.min(row_amount);
+                if row_amount - used == 0 {
+                    freed_slots = freed_slots.saturating_add(1);
+                }
+                remaining_to_debit -= used;
+            }
+            let row_self_id = u32::try_from(row_self_id_i64).unwrap_or(0);
+            let wire = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&row_self_id));
+            let row_stackable = (wire.is_some_and(|w| w.stackable)
+                || resolved
+                    .iter()
+                    .any(|r| r.stackable && r.self_id == row_self_id))
+                && row_equipped == 0
+                && row_pet.is_none();
+            let row_mass = wire
+                .map(|w| w.mass)
+                .filter(|m| m.is_finite() && *m > 0.0)
+                .unwrap_or(0.0);
+            current_load += row_mass * (row_amount as f64);
+            if row_stackable {
+                buyer_stacks
+                    .entry((row_self_id, row_enchant.max(0)))
+                    .or_insert(row_amount);
+            }
+        }
+        if remaining_to_debit > 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "not_enough_adena",
+            ));
+        }
+
+        let buyer_capacity = tx_inventory_slot_limit(&tx, buyer_id, buyer_race)?;
+        let mut added_slots: usize = 0;
+        let mut added_mass = 0.0f64;
+        for entry in &resolved {
+            if entry.stackable {
+                let key = (entry.self_id, entry.enchant);
+                if let Some(prev) = buyer_stacks.get_mut(&key) {
+                    let next = prev
+                        .checked_add(entry.amount)
+                        .filter(|&v| v <= i64::from(i32::MAX))
+                        .ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::InvalidInput, "private_store_stack_full")
+                        })?;
+                    *prev = next;
+                } else {
+                    added_slots = added_slots.saturating_add(1);
+                    buyer_stacks.insert(key, entry.amount);
+                }
+            } else {
+                added_slots = added_slots.saturating_add(entry.amount as usize);
+            }
+            added_mass += entry.mass * (entry.amount as f64);
+        }
+
+        if existing_row_count
+            .saturating_sub(freed_slots)
+            .saturating_add(added_slots)
+            > buyer_capacity
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "private_store_inventory_full",
+            ));
+        }
+        if added_mass > 0.0 && max_load.is_finite() && max_load > 0.0 {
+            let next_load = current_load + added_mass;
+            if !next_load.is_finite() || next_load > max_load {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "private_store_overweight",
+                ));
+            }
+        }
+
+        if grand_total > 0 {
+            tx_debit_adena(&tx, buyer_id, grand_total)?;
+        }
+
+        let mut sold_lines = Vec::with_capacity(resolved.len());
+        for entry in resolved {
+            let seller_rem = entry.source_amount - entry.amount;
+            if seller_rem > 0 {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![seller_rem, entry.object_id, seller_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![entry.object_id, seller_id],
+                )
+                .map_err(sql_err)?;
+            }
+
+            let target: Option<(i64, i64)> = if entry.stackable {
+                tx.query_row(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 AND equipped = 0 \
+                       AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![buyer_id, i64::from(entry.self_id), entry.enchant],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(sql_err)?
+            } else {
+                None
+            };
+
+            if let Some((dst_id, dst_amt)) = target {
+                let total = dst_amt.checked_add(entry.amount).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "private_store_stack_full")
+                })?;
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![total, dst_id, buyer_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, 0, 0, ?6)",
+                    params![
+                        i64::from(entry.self_id),
+                        entry.name,
+                        entry.amount,
+                        entry.enchant,
+                        entry.pet_data,
+                        buyer_id
+                    ],
+                )
+                .map_err(sql_err)?;
+            }
+
+            sold_lines.push(PrivateStoreSoldLine {
+                object_id: entry.object_id,
+                self_id: entry.self_id,
+                amount: entry.amount,
+                total_adena: entry.line_total,
+                name: entry.name,
+            });
+        }
+
+        if grand_total > 0 {
+            let seller_adena_row: Option<(i64, i64)> = tx
+                .query_row(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = 57 AND equipped = 0 \
+                     ORDER BY id LIMIT 1",
+                    params![seller_id],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            if let Some((adena_id, cur_amt)) = seller_adena_row {
+                let total = cur_amt
+                    .checked_add(grand_total)
+                    .filter(|&v| v <= i64::from(i32::MAX))
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "private_store_adena_overflow")
+                    })?;
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![total, adena_id, seller_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                     VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+                    params![grand_total, seller_id],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&buyer_id);
+        self.pending.remove(&seller_id);
+        Ok(PrivateStoreBuyOutcome {
+            total_adena: grand_total,
+            lines: sold_lines,
+        })
     }
 
     /// Reads all persisted rows in `character_quests` for `character_id`.
@@ -4970,6 +5376,169 @@ mod tests {
         assert_eq!(
             after_wd.items.iter().find(|i| i.self_id == 2369).unwrap().enchant,
             5
+        );
+    }
+
+    #[test]
+    fn private_store_buy_settles_adena_and_items_atomically() {
+        let dir = TempDirGuard::new("private_store_buy");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("headless_1", "pw").unwrap();
+        s.ensure_account("headless_2", "pw").unwrap();
+
+        let seller = s.create_character(spec("headless_1", "SellerChar")).unwrap();
+        let buyer = s.create_character(spec("headless_2", "BuyerChar")).unwrap();
+        let s_adena = s
+            .add_item(
+                seller.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 5000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let s_pot = s
+            .add_item(
+                seller.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let s_sword = s
+            .add_item(
+                seller.id,
+                AddItemSpec {
+                    self_id: 2369,
+                    name: "Squire's Sword".to_string(),
+                    amount: 1,
+                    enchant: 3,
+                    slot: 7,
+                    stackable: false,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let b_adena = s
+            .add_item(
+                buyer.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 10_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+
+        // Negative control: insufficient buyer Adena rolls back completely (seller stock untouched).
+        assert!(s
+            .buy_items_from_live_private_store(
+                buyer.id,
+                seller.id,
+                &[PrivateStoreBuyLineSpec {
+                    object_id: s_pot.id,
+                    self_id: 1060,
+                    amount: 2,
+                    price: 6000,
+                    expected_enchant: 0,
+                    stackable: true,
+                }],
+                100_000.0,
+            )
+            .is_err());
+        assert_eq!(
+            s.character_by_id(seller.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == s_pot.id)
+                .unwrap()
+                .amount,
+            10
+        );
+        assert_eq!(
+            s.character_by_id(buyer.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == b_adena.id)
+                .unwrap()
+                .amount,
+            10_010
+        );
+
+        // Positive control: atomic multi-line purchase (1x potion @ 777 + 1x +3 sword @ 1223 = 2000).
+        let outcome = s
+            .buy_items_from_live_private_store(
+                buyer.id,
+                seller.id,
+                &[
+                    PrivateStoreBuyLineSpec {
+                        object_id: s_pot.id,
+                        self_id: 1060,
+                        amount: 1,
+                        price: 777,
+                        expected_enchant: 0,
+                        stackable: true,
+                    },
+                    PrivateStoreBuyLineSpec {
+                        object_id: s_sword.id,
+                        self_id: 2369,
+                        amount: 1,
+                        price: 1223,
+                        expected_enchant: 3,
+                        stackable: false,
+                    },
+                ],
+                100_000.0,
+            )
+            .unwrap();
+        assert_eq!(outcome.total_adena, 2000);
+        assert_eq!(outcome.lines.len(), 2);
+
+        let seller_after = s.character_by_id(seller.id).unwrap();
+        let buyer_after = s.character_by_id(buyer.id).unwrap();
+        assert_eq!(
+            seller_after.items.iter().find(|i| i.id == s_adena.id).unwrap().amount,
+            7010
+        );
+        assert_eq!(
+            seller_after.items.iter().find(|i| i.id == s_pot.id).unwrap().amount,
+            9
+        );
+        assert!(seller_after.items.iter().all(|i| i.id != s_sword.id));
+        assert_eq!(
+            buyer_after.items.iter().find(|i| i.id == b_adena.id).unwrap().amount,
+            8010
+        );
+        assert_eq!(
+            buyer_after.items.iter().find(|i| i.self_id == 1060).unwrap().amount,
+            1
+        );
+        assert_eq!(
+            buyer_after.items.iter().find(|i| i.self_id == 2369).unwrap().enchant,
+            3
         );
     }
 }

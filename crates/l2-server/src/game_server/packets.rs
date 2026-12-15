@@ -199,6 +199,24 @@ pub(super) fn build_user_info_and_view_with_stats(
     expand_inventory_level: i32,
     use_computed_stats: bool,
 ) -> (Vec<u8>, PlayerActorView) {
+    build_user_info_and_view_with_posture(
+        ch,
+        world_data,
+        expand_inventory_level,
+        use_computed_stats,
+        0,
+        false,
+    )
+}
+
+pub(super) fn build_user_info_and_view_with_posture(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    expand_inventory_level: i32,
+    use_computed_stats: bool,
+    private_store_type: u8,
+    seated: bool,
+) -> (Vec<u8>, PlayerActorView) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -568,7 +586,7 @@ pub(super) fn build_user_info_and_view_with_stats(
     ints[71] = 0; // is_gm
     ints[72..77].fill(0); // clan/ally/relation
     ints[77] = 0; // mount_type
-    ints[78] = 0; // private_store_type
+    ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
     ints[80] = ch.pk;
     ints[81] = ch.pvp;
@@ -605,6 +623,8 @@ pub(super) fn build_user_info_and_view_with_stats(
         cur_load: total_load,
         max_load,
         expand_inventory_level,
+        private_store_type,
+        seated,
         paperdoll,
         combat,
     };
@@ -654,11 +674,11 @@ pub(super) fn build_char_info_packet(
     ints[25] = view.hair_color;
     ints[26] = view.face;
     ints[27..31].fill(0);
-    ints[31] = 1; // standing
+    ints[31] = i32::from(!view.seated); // standing
     ints[32] = 1; // running gait
     ints[33] = i32::from(is_dead);
     ints[34] = 0; // mount_type
-    ints[35] = 0; // private_store_type
+    ints[35] = i32::from(view.private_store_type); // private_store_type
     ints[36..40].fill(0);
     ints[40] = weapon_enchant_effect(&view.paperdoll);
     ints[41] = 0;

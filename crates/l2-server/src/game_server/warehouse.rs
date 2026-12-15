@@ -176,6 +176,9 @@ fn is_warehouse_npc(state: &WorldState, conn_id: u64) -> bool {
             return None;
         }
         let actor = s.actor.as_ref()?;
+        if actor.private_store_type != 0 {
+            return None;
+        }
         Some((actor.char_id as u32, s.active_npc_talk.as_ref()?))
     }) else {
         return false;
