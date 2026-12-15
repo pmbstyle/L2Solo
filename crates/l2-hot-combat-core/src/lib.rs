@@ -538,7 +538,7 @@ pub fn compute_player_combat_stats_with_effects(
     if mods.run_spd_mul != 1.0 {
         walk_raw = js_round(walk_raw * mods.run_spd_mul);
     }
-    // JS js-last movementSpeed clamps the collective speed (0..250) before
+    // Reference JS movementSpeed clamps the collective speed (0..250) before
     // CharacterMovementInfo derives the UserInfo movement multiplier and swim speed.
     let walk_raw = walk_raw.clamp(0.0, f64::from(MAX_RUN_SPD));
     let walk_speed = clamp_run_spd(js_round_i32(walk_raw));
@@ -1531,7 +1531,7 @@ mod tests {
             armor_evasion: 0.0,
         };
         // Wind Walk + Dash + Song of Wind style additive speed: DEX 30 -> 1.10,
-        // 115 * 1.10 = 126.5 + 200 = 326.5; JS js-last movementSpeed clamps to 250.
+        // 115 * 1.10 = 126.5 + 200 = 326.5; reference JS movementSpeed clamps to 250.
         let mut mods = EffectStatModifiers::default();
         mods.apply_stat("runSpdAdd", 200.0);
         let fast = compute_player_combat_stats_with_effects(&input, &mods);

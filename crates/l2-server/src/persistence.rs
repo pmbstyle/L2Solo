@@ -5575,6 +5575,72 @@ mod tests {
     }
 
     #[test]
+    fn clan_crest_ids_use_c4_high_random_range_and_stay_unique() {
+        let dir = TempDirGuard::new("crest-ids");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let leader = s.create_character(spec("alice", "CrestLead")).unwrap();
+        let clan = s.create_clan("CrestClan", leader.id).unwrap();
+
+        // Range mapping boundaries for the reference randomInt(0x10000000, 0x80000000) span.
+        assert_eq!(clan_crest_id_from_seed(0), MIN_CLAN_CREST_ID);
+        assert_eq!(
+            clan_crest_id_from_seed(CLAN_CREST_ID_SPAN - 1),
+            MAX_CLAN_CREST_ID
+        );
+        for seed in [0u64, 1, 12_345, CLAN_CREST_ID_SPAN, u64::MAX] {
+            let id = clan_crest_id_from_seed(seed);
+            assert!(
+                (MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&id),
+                "seed {seed} mapped to {id:#x}"
+            );
+        }
+
+        // Uploads get distinct high ids instead of sequential table rowids.
+        let first = s.set_clan_crest(clan.id, b"DDS one").unwrap().unwrap();
+        let second = s.set_clan_crest(clan.id, b"DDS two").unwrap().unwrap();
+        assert!(first >= MIN_CLAN_CREST_ID, "first id {first:#x}");
+        assert!(second >= MIN_CLAN_CREST_ID, "second id {second:#x}");
+        assert_ne!(first, second);
+        assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, second);
+        assert_eq!(s.fetch_clan_crest(first).unwrap().data, b"DDS one");
+        assert_eq!(s.fetch_clan_crest(second).unwrap().data, b"DDS two");
+
+        // After 32 seeded collisions the allocator falls back past the high max.
+        let base_seed = 0x1234_5678_9abc_def0u64;
+        let tx = s
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .unwrap();
+        let mut seeded = Vec::new();
+        for attempt in 0..CLAN_CREST_RETRY_LIMIT {
+            let candidate = clan_crest_id_from_seed(
+                base_seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+            );
+            tx.execute(
+                "INSERT INTO clan_crests (id, clanId, kind, data, createdAt) VALUES (?1, ?2, 'pledge', ?3, 0)",
+                params![candidate, clan.id, b"seed".to_vec()],
+            )
+            .unwrap();
+            seeded.push(candidate);
+        }
+        let fallback = allocate_clan_crest_id(&tx, base_seed).unwrap();
+        assert!(!seeded.contains(&fallback));
+        assert!((MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&fallback));
+        let max_existing: i64 = tx
+            .query_row(
+                "SELECT MAX(id) FROM clan_crests WHERE id >= ?1",
+                params![MIN_CLAN_CREST_ID],
+                |row| row.get(0),
+            )
+            .unwrap();
+        if max_existing < i64::from(MAX_CLAN_CREST_ID) {
+            assert_eq!(i64::from(fallback), max_existing + 1);
+        }
+        tx.rollback().unwrap();
+    }
+
+    #[test]
     fn accounts_authenticate_create_and_reject() {
         let dir = TempDirGuard::new("auth");
         let (mut s, stats) = WorldStore::open(&dir.db()).unwrap();
