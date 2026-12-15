@@ -15,11 +15,14 @@ use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT};
 use super::npc_world::{
     NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_COMBAT_START_DELAY_MS,
 };
+use super::skills::{
+    handle_skill_use_request, tick_player_skill_approach, tick_player_skill_cast, PlayerActiveCast,
+};
 use super::*;
 
 const PLAYER_STANCE_IDLE_MS: u64 = 15_000;
-const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
-const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
+pub(super) const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
+pub(super) const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerApproachState {
@@ -42,6 +45,8 @@ pub(super) struct PlayerCombatState {
     pub repeat_target_id: Option<u32>,
     pub swing_end_ms: u64,
     pub pending_hit: Option<PlayerPendingHit>,
+    pub active_cast: Option<PlayerActiveCast>,
+    pub queued_skill: Option<(i32, bool)>,
     pub in_stance: bool,
     pub stance_expires_at_ms: u64,
 }
@@ -52,6 +57,8 @@ impl PlayerCombatState {
         self.repeat_target_id = None;
         self.swing_end_ms = 0;
         self.pending_hit = None;
+        self.active_cast = None;
+        self.queued_skill = None;
         self.in_stance = false;
         self.stance_expires_at_ms = 0;
     }
@@ -62,6 +69,7 @@ impl PlayerCombatState {
             || self.repeat_target_id.is_some()
             || self.swing_end_ms > 0
             || self.pending_hit.is_some()
+            || self.active_cast.is_some()
             || self.in_stance
     }
 }
@@ -160,6 +168,12 @@ fn apply_damage_to_npc(
             {
                 session.player_approach = None;
             }
+            if session
+                .skill_approach
+                .is_some_and(|a| a.target_id == npc_id)
+            {
+                session.skill_approach = None;
+            }
             if session.combat.auto_target_id == Some(npc_id) {
                 session.combat.auto_target_id = None;
             }
@@ -249,7 +263,7 @@ fn apply_damage_to_player(
     hp_lost
 }
 
-fn enter_npc_combat(
+pub(super) fn enter_npc_combat(
     state: &mut WorldState,
     npc_id: u32,
     attacker_id: u32,
@@ -337,7 +351,7 @@ fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<Outboun
     broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
 }
 
-fn enter_player_combat_stance(
+pub(super) fn enter_player_combat_stance(
     state: &mut WorldState,
     conn_id: u64,
     now_ms: u64,
@@ -369,8 +383,10 @@ pub(super) fn cancel_player_attack_and_approach(
 ) {
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.player_approach = None;
+        session.skill_approach = None;
         session.combat.auto_target_id = None;
         session.combat.repeat_target_id = None;
+        session.combat.queued_skill = None;
     }
 }
 
@@ -460,13 +476,19 @@ impl GameRuntime {
         let py = f64::from(psnap.y);
         let _pz = f64::from(psnap.z);
 
-        // If mid-swing, queue repeat target without interrupting the active swing.
+        // If mid-cast or mid-swing, reject or queue repeat target without interrupting.
         if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if session.combat.active_cast.is_some() {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
             if session.combat.swing_end_ms > now_ms {
                 session.combat.repeat_target_id = Some(target_u32);
                 return;
             }
             session.player_approach = None;
+            session.skill_approach = None;
         }
 
         if !is_within_range(px, py, player_radius, tx, ty, npc_radius, attack_range) {
@@ -664,8 +686,10 @@ fn start_player_melee_swing(
     }
 }
 
-/// Advances player melee approaches/swings/stances and NPC retaliation combat at 32 Hz.
+/// Advances player melee approaches/swings/casts/stances and NPC retaliation combat at 32 Hz.
 pub(super) fn tick_combat(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -673,7 +697,9 @@ pub(super) fn tick_combat(
     state.scratch_combat_conns.clear();
     for (&conn_id, session) in &state.sessions {
         if session.phase == ConnPhase::InWorld
-            && (session.player_approach.is_some() || session.combat.is_active())
+            && (session.player_approach.is_some()
+                || session.skill_approach.is_some()
+                || session.combat.is_active())
         {
             state.scratch_combat_conns.push(conn_id);
         }
@@ -682,13 +708,15 @@ pub(super) fn tick_combat(
     let conn_count = state.scratch_combat_conns.len();
     for idx in 0..conn_count {
         let conn_id = state.scratch_combat_conns[idx];
-        tick_player_combat(state, conn_id, now_ms, outbound);
+        tick_player_combat(world_data, store, state, conn_id, now_ms, outbound);
     }
 
     tick_npc_combat(state, now_ms, outbound);
 }
 
 fn tick_player_combat(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     now_ms: u64,
@@ -716,6 +744,28 @@ fn tick_player_combat(
         return;
     };
     let player_alive = (psnap.flags & FLAG_ALIVE) != 0;
+
+    // 0. Skill approach and active cast progression
+    tick_player_skill_approach(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        player_alive,
+        now_ms,
+        outbound,
+    );
+    tick_player_skill_cast(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        player_alive,
+        now_ms,
+        outbound,
+    );
 
     // 1. Approach movement towards target
     if let Some(mut approach) = approach_opt {
@@ -831,14 +881,36 @@ fn tick_player_combat(
         }
     }
 
-    // 3. Complete swing cycle at `cycle_ms` and chain next auto-attack swing
+    // 3. Complete swing cycle at `cycle_ms` and chain next auto-attack swing or queued skill
     if swing_end_ms > 0 && now_ms >= swing_end_ms {
-        let next_target_opt = state.sessions.get_mut(&conn_id).and_then(|s| {
-            s.combat.swing_end_ms = 0;
-            s.combat.repeat_target_id.take().or(s.combat.auto_target_id)
-        });
+        let (queued_skill, next_target_opt) = state
+            .sessions
+            .get_mut(&conn_id)
+            .map(|s| {
+                s.combat.swing_end_ms = 0;
+                let qs = s.combat.queued_skill.take();
+                let nt = if qs.is_some() {
+                    s.combat.auto_target_id = None;
+                    s.combat.repeat_target_id = None;
+                    None
+                } else {
+                    s.combat.repeat_target_id.take().or(s.combat.auto_target_id)
+                };
+                (qs, nt)
+            })
+            .unwrap_or((None, None));
         if player_alive {
-            if let Some(next_target_id) = next_target_opt {
+            if let Some((next_skill_id, next_ctrl)) = queued_skill {
+                handle_skill_use_request(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    next_skill_id,
+                    next_ctrl,
+                    outbound,
+                );
+            } else if let Some(next_target_id) = next_target_opt {
                 if let Some((tsnap, false, t_radius)) = state
                     .npc_world
                     .npcs

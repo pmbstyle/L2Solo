@@ -153,6 +153,7 @@ impl GameRuntime {
             session.known_actors.clear();
             session.known_npcs.clear();
             session.player_approach = None;
+            session.skill_approach = None;
             session.combat.reset();
             session.actor = Some(view);
         }

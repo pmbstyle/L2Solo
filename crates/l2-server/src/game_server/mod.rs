@@ -49,12 +49,14 @@ mod movement;
 mod npc_world;
 mod packets;
 mod session;
+mod skills;
 
 use aoi::*;
 use combat::*;
 use npc_world::*;
 use packets::*;
 use session::*;
+use skills::*;
 
 
 const DEFAULT_PROTOCOL: i32 = 656;
@@ -182,6 +184,8 @@ struct ConnSession {
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
     player_approach: Option<PlayerApproachState>,
+    skill_approach: Option<PlayerSkillApproach>,
+    skill_reuse_until: HashMap<u32, u64>,
     combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
 }
@@ -197,6 +201,8 @@ impl ConnSession {
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
             player_approach: None,
+            skill_approach: None,
+            skill_reuse_until: HashMap::new(),
             combat: PlayerCombatState::default(),
             actor: None,
         }
@@ -478,6 +484,17 @@ impl GameRuntime {
             GameRequest::Attack { id, action_id, .. } => {
                 self.on_attack_request(state, conn_id, id, action_id == 1, outbound);
             }
+            GameRequest::SkillUse { skill_id, ctrl, .. } => {
+                handle_skill_use_request(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    skill_id,
+                    ctrl != 0,
+                    outbound,
+                );
+            }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);
             }
@@ -574,7 +591,7 @@ impl GameRuntime {
         }
 
         let now_ms = state.wall_clock.now_ms();
-        tick_combat(&mut state, now_ms, &mut outbound);
+        tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_npc_lifecycle(
             &mut state,
             now_ms,

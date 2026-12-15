@@ -140,6 +140,7 @@ impl GameRuntime {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.target_id = Some(target_id);
                     session.player_approach = None;
+                    session.skill_approach = None;
                 }
                 let lvl_diff = (i64::from(self_level) - i64::from(npc_level))
                     .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;

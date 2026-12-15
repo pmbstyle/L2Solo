@@ -43,6 +43,7 @@ pub(super) fn despawn_session_actor(
         session.known_actors.clear();
         session.known_npcs.clear();
         session.player_approach = None;
+        session.skill_approach = None;
         session.combat.reset();
         return;
     }
@@ -57,6 +58,7 @@ pub(super) fn despawn_session_actor(
     let neighbors: Vec<i64> = session.known_actors.drain().collect();
     session.known_npcs.clear();
     session.player_approach = None;
+    session.skill_approach = None;
     session.combat.reset();
     session.target_id = None;
     session.phase = ConnPhase::Lobby;
