@@ -2,6 +2,66 @@
 
 use super::*;
 
+const COMMON_CRAFT_SKILL_ID: u32 = 1322;
+const CREATE_COMMON_ITEM_SKILL_ID: u32 = 1320;
+const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
+const CREATE_COMMON_REQUIRED_LEVELS: [i32; 9] = [5, 20, 28, 36, 43, 49, 55, 62, 70];
+
+fn common_craft_level(character_level: i32) -> i32 {
+    CREATE_COMMON_REQUIRED_LEVELS
+        .iter()
+        .filter(|&&req| character_level >= req)
+        .count() as i32
+}
+
+/// Mirror `Skillset.reconcileAutomaticSkills` / `CommonCraftSkills.automaticSkills(level)`.
+fn reconcile_automatic_skills(
+    store: &mut WorldStore,
+    world_data: &LoadedWorldData,
+    character_id: i64,
+    character_level: i32,
+) -> Vec<(i32, i32, bool)> {
+    let owned = store.skills_for_character(character_id);
+    let craft_level = common_craft_level(character_level);
+    let mut desired = Vec::with_capacity(2);
+    desired.push((COMMON_CRAFT_SKILL_ID, 1));
+    if craft_level > 0 {
+        desired.push((CREATE_COMMON_ITEM_SKILL_ID, craft_level));
+    }
+
+    let mut missing = Vec::new();
+    for (self_id, req_level) in desired {
+        let already_known = owned
+            .iter()
+            .find(|&&(id, _, _)| id == self_id as i32)
+            .is_some_and(|&(_, lv, _)| lv >= req_level);
+        if already_known {
+            continue;
+        }
+        let Some(def) = world_data.skill_def(self_id) else {
+            continue;
+        };
+        let Some(resolved_level) = def.resolve_level(req_level) else {
+            continue;
+        };
+        missing.push(NewSkillSpec {
+            self_id,
+            name: def.name.clone(),
+            passive: def.passive,
+            level: resolved_level,
+        });
+    }
+
+    if missing.is_empty() {
+        return owned;
+    }
+    if store.upsert_skills(character_id, &missing).is_ok() {
+        store.skills_for_character(character_id)
+    } else {
+        owned
+    }
+}
+
 impl GameRuntime {
     pub(super) fn on_enter_world(
         &self,
@@ -36,20 +96,29 @@ impl GameRuntime {
             }
         }
 
-        let (user_info_pkt, view) = build_user_info_and_view(&ch, &self.world_data);
-        let items_pkt = build_items_list_packet(false, &ch.items);
-        let skills_pkt = {
-            let Ok(st) = self.store.lock() else {
+        let (skills_pkt, expand_inv_level) = {
+            let Ok(mut st) = self.store.lock() else {
                 return;
             };
-            let mut flat = Vec::new();
-            for (self_id, level, passive) in st.skills_for_character(ch.id) {
+            let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
+            let expand_inv = skills
+                .iter()
+                .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
+                .map_or(0, |&(_, lv, _)| lv);
+            let mut flat = Vec::with_capacity(skills.len() * 3);
+            for (self_id, level, passive) in skills {
                 flat.extend_from_slice(&[i32::from(passive), level, self_id]);
             }
-            encode_skills_list(&flat)
+            (encode_skills_list(&flat), expand_inv)
         };
 
+        let (user_info_pkt, view) = build_user_info_and_view(&ch, &self.world_data, expand_inv_level);
+        let items_pkt = build_items_list_sorted_packet(false, &ch.items);
+
         let entity_id = ch.id as u32;
+        let (_, _, sim_max_cp) = self
+            .world_data
+            .vitals_for(ch.class_id.max(0) as u32, ch.level.max(1) as u32);
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
             flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
@@ -58,7 +127,7 @@ impl GameRuntime {
             mp: ch.mp as f32,
             max_mp: ch.max_mp as f32,
             cp: ch.cp as f32,
-            max_cp: ch.max_cp as f32,
+            max_cp: ch.max_cp.max(sim_max_cp) as f32,
             hp_regen: 2.0,
             mp_regen: 1.0,
             cp_regen: 1.0,

@@ -201,7 +201,7 @@ impl GameRuntime {
             let Some(ch) = st.character_by_id(char_id) else {
                 return;
             };
-            build_items_list_packet(true, &ch.items)
+            build_items_list_sorted_packet(true, &ch.items)
         };
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }

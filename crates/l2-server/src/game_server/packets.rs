@@ -160,9 +160,16 @@ pub(super) fn build_char_selected_packet(
     encode_char_selected(&ints, ch.hp, ch.mp, &ch.name, &ch.title)
 }
 
+/// C4 inventory capacity matching `InventoryLimits.capacity(race, expandLevel)`.
+pub(super) fn inventory_limit(race: i32, expand_inventory_level: i32) -> i32 {
+    let base = if race == 4 { 100 } else { 80 };
+    base + expand_inventory_level.clamp(0, 8) * 6
+}
+
 pub(super) fn build_user_info_and_view(
     ch: &CharacterRecord,
     world_data: &LoadedWorldData,
+    expand_inventory_level: i32,
 ) -> (Vec<u8>, PlayerActorView) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
@@ -199,12 +206,12 @@ pub(super) fn build_user_info_and_view(
         })
         .unwrap_or((40, 30, 43, 21, 11, 25));
 
-    let mut p_atk = tmpl.map(|t| t.p_atk).unwrap_or(4.0);
-    let mut m_atk = tmpl.map(|t| t.m_atk).unwrap_or(6.0);
-    let mut p_def = tmpl.map(|t| t.p_def).unwrap_or(80.0);
-    let mut m_def = tmpl.map(|t| t.m_def).unwrap_or(41.0);
-    let mut crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
-    let mut atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
+    let p_atk = tmpl.map(|t| t.p_atk).unwrap_or(4.0);
+    let m_atk = tmpl.map(|t| t.m_atk).unwrap_or(6.0);
+    let p_def = tmpl.map(|t| t.p_def).unwrap_or(80.0);
+    let m_def = tmpl.map(|t| t.m_def).unwrap_or(41.0);
+    let crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
+    let atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
     let cast_spd = tmpl.map(|t| t.cast_spd).unwrap_or(333.0);
 
     let mut total_load = 0.0f64;
@@ -212,22 +219,6 @@ pub(super) fn build_user_info_and_view(
         if let Some(wire) = world_data.item_wire.get(&item.self_id) {
             if item.amount > 0 && wire.mass.is_finite() && wire.mass > 0.0 {
                 total_load += (item.amount as f64) * wire.mass;
-            }
-        }
-        if item.equipped {
-            if let Some(it) = world_data.static_world.get_item(item.self_id) {
-                p_atk += it.p_atk;
-                m_atk += it.m_atk;
-                p_def += it.p_def;
-                m_def += it.m_def;
-                if item.slot == 7 || item.slot == 14 {
-                    if it.crit > 0.0 {
-                        crit = it.crit;
-                    }
-                    if it.atk_spd > 0.0 {
-                        atk_spd = it.atk_spd;
-                    }
-                }
             }
         }
     }
@@ -282,8 +273,8 @@ pub(super) fn build_user_info_and_view(
     ints[53] = f64_to_i32(p_atk);
     ints[54] = atk_spd_i32;
     ints[55] = f64_to_i32(p_def);
-    ints[56] = base_dex + ch.level;
-    ints[57] = base_dex + ch.level;
+    ints[56] = 0; // evasion (CreatureModel before CalculateStats)
+    ints[57] = 0; // accuracy (CreatureModel before CalculateStats)
     ints[58] = f64_to_i32(crit);
     ints[59] = f64_to_i32(m_atk);
     ints[60] = cast_spd_i32;
@@ -305,13 +296,18 @@ pub(super) fn build_user_info_and_view(
     ints[80] = ch.pk;
     ints[81] = ch.pvp;
     ints[82..87].fill(0);
-    ints[87] = INVENTORY_LIMIT_DEFAULT;
+    ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = f64_to_i32(ch.max_cp);
     ints[89] = f64_to_i32(ch.cp);
     ints[90] = weapon_enchant_effect(&paperdoll);
     ints[91] = 0;
 
-    let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, 1.0, 1.0, radius, size];
+    let atk_spd_mult = if atk_spd > 0.0 {
+        (1.1 * atk_spd) / atk_spd
+    } else {
+        1.1
+    };
+    let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, 1.0, atk_spd_mult, radius, size];
     let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
 
     let view = PlayerActorView {
@@ -416,5 +412,17 @@ pub(super) fn build_items_list_packet(popup: bool, items: &[crate::persistence::
         rows.push(f64::from(it.enchant));
     }
     encode_items_list(popup, &rows)
+}
+
+/// Mirror JS `Database.fetchItems` ordering (`items_characterId_selfId` index: `(selfId, id)`)
+/// and `amount > 0` filtering for wire `ItemsList`.
+pub(super) fn build_items_list_sorted_packet(
+    popup: bool,
+    items: &[crate::persistence::ItemRecord],
+) -> Vec<u8> {
+    let mut sorted: Vec<crate::persistence::ItemRecord> =
+        items.iter().filter(|it| it.amount > 0).cloned().collect();
+    sorted.sort_by_key(|it| (it.self_id, it.id));
+    build_items_list_packet(popup, &sorted)
 }
 

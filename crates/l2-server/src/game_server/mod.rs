@@ -60,7 +60,6 @@ const DURABLE_MOVE_STEP_SQ: f64 = 16.0 * 16.0;
 const MAX_SPEAK_CHARS: usize = 256;
 const MAX_CHAR_NAME_LEN: usize = 16;
 const PAPERDOLL_SLOTS: usize = 17;
-const INVENTORY_LIMIT_DEFAULT: i32 = 80;
 const MAX_GAME_CONNECTIONS: usize = 4096;
 
 const CHAT_ALL: i32 = 0;
@@ -1038,7 +1037,7 @@ mod tests {
             items,
         };
 
-        let (ui_pkt, view) = build_user_info_and_view(&ch, &world_data);
+        let (ui_pkt, view) = build_user_info_and_view(&ch, &world_data, 0);
         let mut ur = PacketReader::new(&ui_pkt);
         assert_eq!(ur.opcode(), Some(0x04));
         assert_eq!(ur.read_d().unwrap(), -72662);
