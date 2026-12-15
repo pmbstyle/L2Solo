@@ -53,18 +53,69 @@ impl SimClock for VirtualClock {
     }
 }
 
-#[derive(Debug)]
+/// Largest supported world time acceleration factor (mirrors the JS world clock cap).
+pub const MAX_WALL_TIME_SCALE: f64 = 100.0;
+/// Real-time factor: 1.0 keeps the wall clock in real time (default, acceleration off).
+pub const MIN_WALL_TIME_SCALE: f64 = 1.0;
+
+/// Clamp a requested wall-clock factor into the supported `[1.0, MAX_WALL_TIME_SCALE]` range.
+///
+/// Non-finite inputs (NaN/infinity) fall back to real time. Values below 1.0 disable
+/// acceleration, and values above the cap are bounded so a stray environment value can
+/// never fast-forward the simulation by an arbitrary factor.
+pub fn clamp_wall_time_scale(scale: f64) -> f64 {
+    if scale.is_finite() {
+        scale.clamp(MIN_WALL_TIME_SCALE, MAX_WALL_TIME_SCALE)
+    } else {
+        MIN_WALL_TIME_SCALE
+    }
+}
+
+/// Convert real elapsed milliseconds into bounded accelerated simulation milliseconds.
+pub fn scale_elapsed_ms(real_ms: u64, scale: f64) -> u64 {
+    let scale = clamp_wall_time_scale(scale);
+    if scale <= MIN_WALL_TIME_SCALE {
+        return real_ms;
+    }
+    let scaled = (real_ms as f64) * scale;
+    if scaled >= u64::MAX as f64 {
+        u64::MAX
+    } else {
+        scaled as u64
+    }
+}
+
+/// Monotonic wall clock, optionally accelerated by a bounded world time factor.
+///
+/// At 1.0x (the default) `now_ms` returns real elapsed milliseconds. With
+/// `with_scale(n)` the living-world timers, siege/raid schedules, and observer
+/// timestamps advance `n` times faster than real time while the hot world tick
+/// cadence stays at real time.
+#[derive(Clone, Debug)]
 pub struct WallClock {
     origin: Instant,
     tick: u64,
+    scale: f64,
 }
 
 impl WallClock {
     pub fn new() -> Self {
+        Self::with_scale(MIN_WALL_TIME_SCALE)
+    }
+
+    /// Create a wall clock accelerated by `scale` (clamped to
+    /// `[MIN_WALL_TIME_SCALE, MAX_WALL_TIME_SCALE]`).
+    pub fn with_scale(scale: f64) -> Self {
         Self {
             origin: Instant::now(),
             tick: 0,
+            scale: clamp_wall_time_scale(scale),
         }
+    }
+
+    /// Effective acceleration factor (`1.0` when running in real time).
+    pub fn scale(&self) -> f64 {
+        self.scale
     }
 }
 
@@ -77,7 +128,8 @@ impl Default for WallClock {
 impl SimClock for WallClock {
     #[inline(always)]
     fn now_ms(&self) -> u64 {
-        self.origin.elapsed().as_millis() as u64
+        let real_ms = u64::try_from(self.origin.elapsed().as_millis()).unwrap_or(u64::MAX);
+        scale_elapsed_ms(real_ms, self.scale)
     }
 
     #[inline(always)]
@@ -381,6 +433,7 @@ mod tests {
 
         let mut wc = WallClock::new();
         assert_eq!(wc.current_tick(), 0);
+        assert_eq!(wc.scale(), 1.0);
         wc.advance_tick(50);
         assert_eq!(wc.current_tick(), 1);
 
@@ -399,6 +452,45 @@ mod tests {
         }
         let unit = r1.next_f64();
         assert!((0.0..1.0).contains(&unit));
+    }
+
+    #[test]
+    fn wall_clock_scale_is_bounded_and_off_by_default() {
+        // Default (off) is real time; non-finite and <1 requests disable acceleration.
+        assert_eq!(WallClock::new().scale(), 1.0);
+        assert_eq!(WallClock::default().scale(), 1.0);
+        assert_eq!(WallClock::with_scale(0.0).scale(), 1.0);
+        assert_eq!(WallClock::with_scale(-8.0).scale(), 1.0);
+        assert_eq!(WallClock::with_scale(f64::NAN).scale(), 1.0);
+        assert_eq!(WallClock::with_scale(f64::INFINITY).scale(), 1.0);
+        // Valid factors are preserved; oversized factors are capped.
+        assert_eq!(WallClock::with_scale(8.0).scale(), 8.0);
+        assert_eq!(WallClock::with_scale(MAX_WALL_TIME_SCALE).scale(), MAX_WALL_TIME_SCALE);
+        assert_eq!(WallClock::with_scale(10_000.0).scale(), MAX_WALL_TIME_SCALE);
+
+        // Deterministic scaling semantics.
+        assert_eq!(scale_elapsed_ms(1_000, 1.0), 1_000);
+        assert_eq!(scale_elapsed_ms(1_000, 8.0), 8_000);
+        assert_eq!(scale_elapsed_ms(1_000, 0.25), 1_000);
+        assert_eq!(scale_elapsed_ms(1_000, 1_000.0), 100_000);
+        assert_eq!(scale_elapsed_ms(u64::MAX, MAX_WALL_TIME_SCALE), u64::MAX);
+    }
+
+    #[test]
+    fn scaled_wall_clock_advances_faster_than_real_time() {
+        let fast = WallClock::with_scale(10.0);
+        let t0 = fast.now_ms();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let elapsed = fast.now_ms().saturating_sub(t0);
+        // 20 ms of real sleep must translate to at least ~10x virtual time.
+        assert!(elapsed >= 150, "expected >=150 virtual ms, got {elapsed}");
+
+        let real = WallClock::new();
+        let r0 = real.now_ms();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let real_elapsed = real.now_ms().saturating_sub(r0);
+        assert!(real_elapsed >= 15, "expected >=15 real ms, got {real_elapsed}");
+        assert!(fast.now_ms() > real.now_ms());
     }
 
     #[test]

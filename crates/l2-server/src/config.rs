@@ -21,6 +21,26 @@ pub const C4_MAX_LEVEL: u32 = 78;
 /// Default simulation tick rate matching `l2_hot_world_core::BASE_HZ`.
 pub const DEFAULT_TICK_HZ: u32 = 32;
 
+/// Environment variable enabling bounded accelerated world time for QA/living-world runs.
+///
+/// Unset or `1` keeps the server in real time (the default); values are clamped to
+/// `[1.0, 100.0]` by `l2_sim_clock`.
+pub const WORLD_TIME_SCALE_ENV: &str = "L2NODE_WORLD_TIME_SCALE";
+
+/// Resolve a raw `L2NODE_WORLD_TIME_SCALE` value.
+///
+/// Unset, empty, non-numeric, or non-finite values disable acceleration (1.0);
+/// valid values are clamped to the supported `[1.0, 100.0]` range.
+pub fn parse_world_time_scale(raw: Option<&str>) -> f64 {
+    let Some(raw) = raw.map(str::trim).filter(|value| !value.is_empty()) else {
+        return l2_sim_clock::MIN_WALL_TIME_SCALE;
+    };
+    match raw.parse::<f64>() {
+        Ok(value) => l2_sim_clock::clamp_wall_time_scale(value),
+        Err(_) => l2_sim_clock::MIN_WALL_TIME_SCALE,
+    }
+}
+
 /// Error returned while reading, parsing, or validating server configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConfigError {
@@ -179,7 +199,7 @@ impl Default for StorageConfig {
 }
 
 /// Process runtime parameters.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RuntimeConfig {
     pub data_dir: PathBuf,
     pub ready_file: Option<PathBuf>,
@@ -188,6 +208,12 @@ pub struct RuntimeConfig {
     pub status_file: Option<PathBuf>,
     pub exit_on_stdin_eof: bool,
     pub tick_hz: u32,
+    /// Bounded world time acceleration factor (`1.0` = real time / off).
+    ///
+    /// Set from `L2NODE_WORLD_TIME_SCALE` (or `[General] worldTimeScale`) for
+    /// accelerated living-world QA runs; the default keeps tests and live play in
+    /// real time.
+    pub world_time_scale: f64,
 }
 
 impl Default for RuntimeConfig {
@@ -198,6 +224,7 @@ impl Default for RuntimeConfig {
             status_file: None,
             exit_on_stdin_eof: false,
             tick_hz: DEFAULT_TICK_HZ,
+            world_time_scale: l2_sim_clock::MIN_WALL_TIME_SCALE,
         }
     }
 }
@@ -449,12 +476,19 @@ pub fn load_config(
     let config_env = env::var_os("L2NODE_CONFIG_FILE")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    load_config_with_env(
+    let mut cfg = load_config_with_env(
         base_ini,
         shared_env.as_deref(),
         config_env.as_deref(),
         overrides,
-    )
+    )?;
+    // QA-only world time acceleration: environment beats INI/default. Unset keeps
+    // whatever the INI layer configured (real time unless `[General] worldTimeScale`
+    // was set); empty/invalid values explicitly turn acceleration off.
+    if let Ok(raw) = env::var(WORLD_TIME_SCALE_ENV) {
+        cfg.runtime.world_time_scale = parse_world_time_scale(Some(&raw));
+    }
+    Ok(cfg)
 }
 
 /// Load [`ServerConfig`] with explicit environment layer paths (useful for
@@ -740,6 +774,23 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "progressionPreset") {
         cfg.general.progression_preset = v.to_string();
     }
+    if let Some(v) = get_opt(ini, "General", "worldTimeScale") {
+        let parsed = v.trim().parse::<f64>().map_err(|err| ConfigError::InvalidValue {
+            section: "General".to_string(),
+            key: "worldTimeScale".to_string(),
+            value: v.to_string(),
+            reason: err.to_string(),
+        })?;
+        if !parsed.is_finite() {
+            return Err(ConfigError::InvalidValue {
+                section: "General".to_string(),
+                key: "worldTimeScale".to_string(),
+                value: v.to_string(),
+                reason: "must be a finite number in [1, 100]".to_string(),
+            });
+        }
+        cfg.runtime.world_time_scale = l2_sim_clock::clamp_wall_time_scale(parsed);
+    }
     if let Some(v) = get_opt(ini, "General", "expRate") {
         cfg.general.exp_rate = parse_nonneg_f64("General", "expRate", v)?;
         cfg.general.sp_rate = cfg.general.exp_rate;
@@ -1023,6 +1074,52 @@ mod tests {
         );
         assert_eq!(cfg.storage.checkpoint_interval_ms, 5000);
         assert_eq!(cfg.runtime.tick_hz, 32);
+        assert_eq!(cfg.runtime.world_time_scale, 1.0);
+    }
+
+    #[test]
+    fn world_time_scale_defaults_off_and_is_bounded() {
+        // Default off: real time.
+        assert_eq!(parse_world_time_scale(None), 1.0);
+        assert_eq!(parse_world_time_scale(Some("")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("  ")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("not-a-number")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("0")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("-8")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("NaN")), 1.0);
+        assert_eq!(parse_world_time_scale(Some("inf")), 1.0);
+        // Valid factors are preserved; oversized factors are capped at 100x.
+        assert_eq!(parse_world_time_scale(Some("8")), 8.0);
+        assert_eq!(parse_world_time_scale(Some("2.5")), 2.5);
+        assert_eq!(parse_world_time_scale(Some("100")), 100.0);
+        assert_eq!(parse_world_time_scale(Some("5000")), 100.0);
+    }
+
+    #[test]
+    fn world_time_scale_ini_key_is_clamped_and_validated() {
+        let dir = make_temp_dir("timescale");
+        let ini = dir.join("timescale.ini");
+        fs::write(&ini, "[General]\nworldTimeScale = 8\n").expect("write");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load 8x");
+        assert_eq!(cfg.runtime.world_time_scale, 8.0);
+
+        fs::write(&ini, "[General]\nworldTimeScale = 0.25\n").expect("write");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load <1x");
+        assert_eq!(cfg.runtime.world_time_scale, 1.0);
+
+        fs::write(&ini, "[General]\nworldTimeScale = 1000\n").expect("write");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load capped");
+        assert_eq!(cfg.runtime.world_time_scale, 100.0);
+
+        fs::write(&ini, "[General]\nworldTimeScale = fast\n").expect("write");
+        let err = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect_err("non-numeric scale must be rejected");
+        assert!(matches!(err, ConfigError::InvalidValue { .. }));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

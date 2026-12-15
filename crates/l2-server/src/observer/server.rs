@@ -13,7 +13,7 @@ use axum::Router;
 use serde_json::{json, Value};
 
 use super::kb::{ItemListParams, NpcListParams};
-use super::{now_ms, ObserverShared};
+use super::ObserverShared;
 
 /// Running observer HTTP server.
 pub struct ObserverServer {
@@ -90,7 +90,9 @@ async fn handle(State(shared): State<Arc<ObserverShared>>, req: Request) -> Resp
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let query = parse_query(req.uri().query().unwrap_or(""));
-    let now = now_ms();
+    // Follow the game runtime's (optionally accelerated) world clock so observer
+    // timestamps and living-world countdowns stay consistent.
+    let now = shared.current_epoch_ms();
 
     if method != Method::GET {
         if path.starts_with("/observer/api/") {

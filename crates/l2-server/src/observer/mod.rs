@@ -22,6 +22,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
+use l2_sim_clock::{SimClock, WallClock};
 use serde_json::Value;
 
 use crate::config::ObserverConfig;
@@ -125,6 +126,9 @@ pub struct ObserverShared {
     pub(crate) config: ObserverConfig,
     pub(crate) started_at_ms: u64,
     pub(crate) epoch: String,
+    /// Bounded world clock for observer timestamps: 1.0x = real time, scaled
+    /// under `L2NODE_WORLD_TIME_SCALE` so accelerated runs report virtual time.
+    pub(crate) world_clock: WallClock,
     pub(crate) live: RwLock<ObserverLive>,
     pub(crate) knowledge: kb::KnowledgeBase,
     pub(crate) icons: icons::IconCache,
@@ -138,6 +142,22 @@ impl ObserverShared {
         store: Arc<Mutex<WorldStore>>,
         config: ObserverConfig,
         started_at_ms: u64,
+    ) -> Arc<Self> {
+        Self::with_world_time_scale(world_data, store, config, started_at_ms, 1.0)
+    }
+
+    /// Create observer state whose timestamps follow a bounded world time scale.
+    ///
+    /// At `1.0` the observer reports real epoch time (unchanged behavior). Under
+    /// acceleration it tracks the same virtual epoch as the game runtime, so
+    /// raid/siege countdowns and `generatedAt`/`uptimeMs` remain consistent with
+    /// the accelerated living world.
+    pub fn with_world_time_scale(
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        config: ObserverConfig,
+        started_at_ms: u64,
+        world_time_scale: f64,
     ) -> Arc<Self> {
         let started = if started_at_ms == 0 {
             now_ms()
@@ -153,10 +173,16 @@ impl ObserverShared {
             config,
             started_at_ms: started,
             epoch,
+            world_clock: WallClock::with_scale(world_time_scale),
             live: RwLock::new(ObserverLive::default()),
             knowledge,
             icons,
         })
+    }
+
+    /// Current simulation epoch milliseconds (virtual when world time is scaled).
+    pub fn current_epoch_ms(&self) -> u64 {
+        self.started_at_ms.saturating_add(self.world_clock.now_ms())
     }
 
     /// Replace only the online player list (cheap update on session changes).

@@ -223,11 +223,12 @@ impl ServerRuntime {
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
         let mut observer_shared: Option<Arc<ObserverShared>> = if config.observer.enabled {
-            Some(ObserverShared::new(
+            Some(ObserverShared::with_world_time_scale(
                 Arc::clone(&world_data),
                 Arc::clone(&store),
                 config.observer.clone(),
                 observer_start_ms,
+                config.runtime.world_time_scale,
             ))
         } else {
             None
