@@ -1,3 +1,10 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanSvcEqPlanningMemberOrder',
+    'clanSvcEqEquipmentRoster',
+    'clanSvcEqPartyObjective',
+    'clanSvcEqStateHasObjective',
+    'clanSvcEqConflictingPartyIds'
+]);
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
 const RealClock = require('../../RealClock');
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
@@ -150,19 +157,9 @@ function activeRaidPartyForClan(clanId) {
 }
 
 function planningMemberOrder(members = [], previousMemberId = 0, previousFulfilled = false) {
-    const eligible = members
-        .filter((member) => member?.phase === 'cold'
-            && (!member?.partyId || memberId(member) === number(previousMemberId)))
-        .sort((left, right) => memberId(left) - memberId(right));
-    const previousIndex = eligible.findIndex((member) => memberId(member) === number(previousMemberId));
-    if (previousIndex < 0) return eligible;
-    if (!previousFulfilled) {
-        return [eligible[previousIndex], ...eligible.filter((_, index) => index !== previousIndex)];
-    }
-    return [
-        ...eligible.slice(previousIndex + 1),
-        ...eligible.slice(0, previousIndex + 1)
-    ];
+    if (!members.length) return [];
+    const packed = members.map((m, index) => ({ index, id: memberId(m), isCold: m?.phase === 'cold', hasParty: Boolean(m?.partyId) }));
+    return loadNative().clanSvcEqPlanningMemberOrder(packed, number(previousMemberId), Boolean(previousFulfilled)).map((i) => members[i]);
 }
 
 function equipmentRoster(clan, beneficiary, previousGoal = null, plan = null) {
@@ -172,113 +169,60 @@ function equipmentRoster(clan, beneficiary, previousGoal = null, plan = null) {
         const profile = invoke('GameServer/RaidBoss/RaidBossSourceCatalog').findById(plan.next.spotId);
         return profile ? ClanRaidPolicy.roster(clan, profile, beneficiary, previousGoal) : [];
     }
-    const objective = { ...plan?.next, clanOperation: 'equipment', clanId: clan.id };
-    const eligible = (clan?.members || []).filter(member => ClanEquipmentPartyPolicy.allowed(member, objective));
-    const memberIds = new Set(eligible.map(memberId).filter(Boolean));
-    const previousBeneficiaryId = number(previousGoal?.target?.memberId);
-    const retained = (previousGoal?.assignedMemberIds || []).map(number)
-        .filter((id) => memberIds.has(id));
-    const requiresSpoiler = String(plan?.next?.kind || '') === 'spoil';
-    const spoilerFor = member => !!member && ClanEquipmentPartyPolicy.canSpoil(member);
-    const retainedHasSpoiler = retained.some((id) => (
-        spoilerFor((clan?.members || []).find((member) => memberId(member) === id))
-    ));
-    if (beneficiaryId && beneficiaryId === previousBeneficiaryId
-        && retained.length >= Math.max(2, number(Config.operationMinMembers, 5))
-        && (!requiresSpoiler || retainedHasSpoiler)) return retained;
-    const maxMembers = Math.max(2, Math.min(9, number(Config.operationMaxMembers, 9)));
-    const selected = GoalPolicy.operationMembers(eligible, maxMembers);
-    if (beneficiaryId && memberIds.has(beneficiaryId) && !selected.includes(beneficiaryId)) {
-        if (selected.length >= maxMembers) selected.pop();
-        selected.unshift(beneficiaryId);
-    }
-    if (requiresSpoiler && !selected.some((id) => (
-        spoilerFor((clan?.members || []).find((member) => memberId(member) === id))
-    ))) {
-        const spoiler = eligible.find((member) => (
-            member?.phase === 'cold' && !member?.partyId && spoilerFor(member)
-        ));
-        const spoilerId = memberId(spoiler);
-        if (spoilerId) {
-            if (selected.length >= maxMembers) selected.pop();
-            selected.push(spoilerId);
-        }
-    }
-    if (requiresSpoiler && !selected.some(id => spoilerFor(eligible.find(member => memberId(member) === id)))) return [];
-    return [...new Set(selected.map(number).filter(Boolean))];
+    const members = clan?.members || [], maxMembers = Math.max(2, Math.min(9, number(Config.operationMaxMembers, 9)));
+    const eligible = members.filter((m) => ClanEquipmentPartyPolicy.allowed(m, { ...plan?.next, clanOperation: 'equipment', clanId: clan.id }));
+    const requiresSpoiler = String(plan?.next?.kind || '') === 'spoil', spoilerFor = (m) => Boolean(m) && ClanEquipmentPartyPolicy.canSpoil(m);
+    const freeSpoiler = requiresSpoiler ? eligible.find((m) => m?.phase === 'cold' && !m?.partyId && spoilerFor(m)) : null;
+    return loadNative().clanSvcEqEquipmentRoster({
+        beneficiaryId, previousBeneficiaryId: number(previousGoal?.target?.memberId),
+        minMembers: Math.max(2, number(Config.operationMinMembers, 5)) >>> 0, maxMembers: maxMembers >>> 0, requiresSpoiler,
+        eligibleIds: eligible.map(memberId), spoilerIds: members.filter(spoilerFor).map(memberId),
+        retainedIds: (previousGoal?.assignedMemberIds || []).map(number),
+        operationSelectedIds: GoalPolicy.operationMembers(eligible, maxMembers), freeSpoilerId: memberId(freeSpoiler)
+    });
 }
 
 function clanPartyObjective(plan, goal, priority = 'preferred', clanId = 0) {
-    // A craft plan with missing components still has a farming route in
-    // `next`; a ready-to-craft plan has no route and therefore needs no party.
     if (['ready_to_craft', 'component_ready'].includes(plan?.status)
         || !['farm', 'craft'].includes(String(goal?.plan?.kind || '')) || !plan?.next?.spotId) return null;
-    const strategy = String(plan.strategy || 'direct_drop');
-    const targetItemId = number(plan.next.itemId || plan.target?.selfId);
-    const npcId = number(plan.next.npcId);
-    const objectiveKey = npcId > 0
-        ? [strategy, plan.next.spotId, npcId].join(':')
-        : [strategy, plan.next.spotId, npcId, targetItemId].join(':');
-    const rosterSize = Math.max(1, (goal?.assignedMemberIds || []).length);
-    const maxPartySize = Math.max(2, Math.min(9, rosterSize));
-    const raid = plan.next?.sourceKind === 'raid' || plan.next?.raidBoss === true;
-    const minPartySize = goal.fullRoster ? goal.fullRoster.memberIds.length : raid
-        ? Math.max(2, Math.min(maxPartySize, ClanRaidPolicy.MIN_MEMBERS))
-        : Math.max(2, Math.min(maxPartySize, number(Config.operationMinMembers, 5)));
-    return {
-        status: 'open',
-        priority,
-        objectiveKey,
-        reason: 'clan_equipment',
-        partyNeedReason: 'clan_equipment',
-        strategy,
-        sourceKind: raid ? 'raid' : String(plan.next.kind || 'drop'),
-        rewardKind: String(plan.next.kind || 'drop'),
-        raidBoss: raid,
-        sharedEncounter: raid,
-        raidBossTemplateId: raid ? number(plan.next.raidBossTemplateId || plan.next.npcId) : null,
-        spotId: plan.next.spotId,
-        npcId: npcId || null,
-        itemId: targetItemId || null,
-        targetId: number(plan.target?.selfId) || null,
-        beneficiaryId: number(goal.target?.memberId),
-        targetName: plan.target?.name || null,
-        clanId: number(clanId) || null,
-        clanGoalKey: goal.goalKey || null,
-        partyPreference: 'clan_first',
-        clanOperation: 'equipment',
-        maxPartySize: goal.fullRoster ? goal.fullRoster.memberIds.length : maxPartySize,
-        minPartySize,
-        ...(goal.fullRoster ? { fullRoster: goal.fullRoster } : {}),
-        levelRange: 99,
-        requestedAt: Date.now(),
-        reviewAt: Date.now() + 300000,
-        attempts: 0,
-        lastMatchedAt: null
+    const out = loadNative().clanSvcEqPartyObjective({
+        planStatus: String(plan.status || ''), goalPlanKind: String(goal.plan.kind || ''), planStrategy: String(plan.strategy || ''),
+        nextSpotId: String(plan.next.spotId || ''), nextNpcId: number(plan.next.npcId), nextItemId: number(plan.next.itemId),
+        nextKind: String(plan.next.kind || ''), nextSourceKind: String(plan.next.sourceKind || ''),
+        nextRaidBoss: plan.next.raidBoss === true, nextRaidBossTemplateId: number(plan.next.raidBossTemplateId),
+        targetSelfId: number(plan.target?.selfId), targetName: String(plan.target?.name || ''),
+        assignedCount: (goal?.assignedMemberIds || []).length >>> 0,
+        fullRosterLen: goal.fullRoster ? goal.fullRoster.memberIds.length >>> 0 : undefined,
+        raidMinMembers: ClanRaidPolicy.MIN_MEMBERS >>> 0, configMinMembers: number(Config.operationMinMembers, 5) >>> 0,
+        beneficiaryId: number(goal.target?.memberId), clanId: number(clanId), goalKey: String(goal.goalKey || ''),
+        priority: String(priority), nowMs: Date.now()
+    });
+    return out && {
+        ...out, raidBossTemplateId: out.raidBossTemplateId ?? null, npcId: out.npcId ?? null, itemId: out.itemId ?? null,
+        targetId: out.targetId ?? null, targetName: out.targetName ?? null, clanId: out.clanId ?? null,
+        clanGoalKey: out.clanGoalKey ?? null, ...(goal.fullRoster ? { fullRoster: goal.fullRoster } : {}),
+        lastMatchedAt: out.lastMatchedAt ?? null
     };
 }
 
-function fullRosterIdentity(marker) {
-    return marker ? require('./ClanRaidRoster').identity(marker) : null;
-}
-function sameRosterRequirement(left, right) {
-    return number(left?.minPartySize) === number(right?.minPartySize)
-        && number(left?.maxPartySize) === number(right?.maxPartySize)
-        && JSON.stringify(fullRosterIdentity(left?.fullRoster)) === JSON.stringify(fullRosterIdentity(right?.fullRoster));
-}
+const rosterIdJson = (obj) => JSON.stringify(obj?.fullRoster ? require('./ClanRaidRoster').identity(obj.fullRoster) : null);
 function startedRaidParty(party) {
     if (party?.stats?.objective?.opportunisticRaid === true)
         return require('../Bot/Population/BackgroundPartyLifecycle').raidStarted(party);
     return !!party && ClanMembershipPolicy.activeRaidGoalKeys([party]).size > 0;
 }
 function stateHasSameClanObjective(state, objective) {
-    return String(state?.stats?.clanPartyObjective?.clanGoalKey || '') === String(objective?.clanGoalKey || '')
-        && String(state?.stats?.clanPartyObjective?.objectiveKey || '') === String(objective?.objectiveKey || '')
-        && sameRosterRequirement(state?.stats?.clanPartyObjective, objective)
-        && sameRosterRequirement(state?.stats?.partyRequest, objective)
-        && state?.stats?.partyRequest?.status === objective.status
-        && state?.stats?.clanPartyObjective?.status === 'open'
-        && state.stats.partyRequest.priority === objective.priority;
+    const cpo = state?.stats?.clanPartyObjective, req = state?.stats?.partyRequest;
+    if (!cpo || !req || !objective) return false;
+    return loadNative().clanSvcEqStateHasObjective({
+        stateCpoGoalKey: String(cpo.clanGoalKey || ''), stateCpoObjKey: String(cpo.objectiveKey || ''), stateCpoStatus: String(cpo.status || ''),
+        stateCpoMinPartySize: number(cpo.minPartySize), stateCpoMaxPartySize: number(cpo.maxPartySize), stateCpoRosterIdentityJson: rosterIdJson(cpo),
+        stateReqStatus: String(req.status || ''), stateReqPriority: String(req.priority || ''),
+        stateReqMinPartySize: number(req.minPartySize), stateReqMaxPartySize: number(req.maxPartySize), stateReqRosterIdentityJson: rosterIdJson(req),
+        objGoalKey: String(objective.clanGoalKey || ''), objObjKey: String(objective.objectiveKey || ''), objStatus: String(objective.status || ''),
+        objPriority: String(objective.priority || ''), objMinPartySize: number(objective.minPartySize), objMaxPartySize: number(objective.maxPartySize),
+        objRosterIdentityJson: rosterIdJson(objective)
+    });
 }
 
 // The member's own request for the clan's call: the call itself (its clanPartyObjective
@@ -328,28 +272,20 @@ async function releasePreviousBeneficiary(clan, previousGoal, nextGoal) {
 }
 
 async function releaseConflictingRosterParties(assignedMemberIds, goal, expectedObjective = null, options = {}) {
-    const roster = new Set((assignedMemberIds || []).map(number).filter(Boolean));
-    if (!roster.size) return { parties: 0, releasedMembers: 0 };
-    const goalKey = String(goal?.goalKey || '');
+    const rosterIds = Float64Array.from(assignedMemberIds || [], number);
+    if (!rosterIds.some(Boolean)) return { parties: 0, releasedMembers: 0 };
     const candidates = options.partyIds
         ? BackgroundPartyState.activeByIds(options.partyIds, 'clan_roster_reform')
         : BackgroundPartyState.active();
-    const parties = candidates.filter((party) => {
-        if (startedRaidParty(party)) return false;
-        const memberIds = (party.memberIds || []).map(number).filter(Boolean);
-        if (!memberIds.some((id) => roster.has(id))) return false;
-        const partyObjective = party?.stats?.objective || null;
-        const partyGoalKey = String(partyObjective?.clanGoalKey || '');
-        const sameRoute = !!expectedObjective && (
-            String(party.spotId || '') === String(expectedObjective.spotId || '')
-            && String(partyObjective?.objectiveKey || '') === String(expectedObjective.objectiveKey || '')
-            && number(partyObjective?.npcId) === number(expectedObjective.npcId)
-            && sameRosterRequirement(partyObjective, expectedObjective)
-        );
-        return partyGoalKey !== goalKey
-            || !sameRoute
-            || memberIds.some((id) => !roster.has(id));
+    const packObj = (spotId, obj) => ({
+        spotId: String(spotId || ''), objectiveKey: String(obj?.objectiveKey || ''), npcId: number(obj?.npcId),
+        minPartySize: number(obj?.minPartySize), maxPartySize: number(obj?.maxPartySize), rosterIdentityJson: rosterIdJson(obj)
     });
+    const expected = expectedObjective ? packObj(expectedObjective.spotId, expectedObjective) : undefined;
+    const parties = loadNative().clanSvcEqConflictingPartyIds(rosterIds, String(goal?.goalKey || ''), expected, candidates.map((p, index) => ({
+        index, startedRaid: Boolean(startedRaidParty(p)), memberIds: (p.memberIds || []).map(number),
+        goalKey: String(p?.stats?.objective?.clanGoalKey || ''), ...packObj(p.spotId, p?.stats?.objective)
+    }))).map((index) => candidates[index]);
     let releasedMembers = 0;
     for (const party of parties) {
         const dissolved = await BackgroundPartyState.setStatus(party.partyId, 'dissolved', 'clan_equipment_party_reformed');

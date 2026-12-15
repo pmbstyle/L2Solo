@@ -26,6 +26,33 @@ const NativeWriteCheckpoint = require('./NativeWriteCheckpoint');
 const Uptime = require('./Uptime');
 const EconomyCommit = require('../Economy/EconomyCommit');
 const SavedStats = require('../SavedStats');
+const loadNative = require('../../../NativeAddon').createRequiredLoader([
+    'popStBlsInventorySummary',
+    'popStBlsEquipmentAudit',
+    'popStBlsPlanMarketPurchase',
+    'popStBlsPlanNpcLiquidation',
+    'popStBlsTargetCombatTelemetry',
+    'popStBlsPrepareResolvePlan',
+    'popStBlsCanonicalizeArea'
+]);
+let cachedNative = null;
+const native = () => (cachedNative ||= loadNative());
+const optNum = (v) => (v === null || v === undefined ? undefined : Number(v));
+const serializeWrite = (characterId, work, catchPrevious = false) => {
+    const id = Number(characterId);
+    const previous = pendingWrites.get(id) || Promise.resolve();
+    const next = (catchPrevious ? previous.catch(() => {}) : previous).then(work);
+    const tracked = next.catch(() => {}).finally(() => {
+        if (pendingWrites.get(id) === tracked) pendingWrites.delete(id);
+    });
+    pendingWrites.set(id, tracked);
+    return next;
+};
+const cacheNormalizedRow = (row) => {
+    const state = normalize(row);
+    cache.set(state.characterId, state);
+    return state;
+};
 let ProductionPolicyModule = null;
 
 const TABLE = 'bot_life_state';
@@ -337,87 +364,89 @@ function normalizeInventoryStackability(inventory = {}) {
 }
 
 function inventorySummaryFromItems(items = []) {
-    return items.reduce((summary, item) => {
+    if (!items?.length) return {};
+    const raw = [];
+    for (const item of items) {
         const selfId = Number(item.fetchSelfId ? item.fetchSelfId() : item.selfId);
         const amount = Number(item.fetchAmount ? item.fetchAmount() : item.amount || 0);
-        if (!selfId || amount <= 0) return summary;
-
-        const key = String(selfId);
-        const stackable = itemStackable(selfId, item);
-        const equipped = !!(item.fetchEquipped ? item.fetchEquipped() : item.equipped);
-        const slot = Number(item.fetchSlot ? item.fetchSlot() : item.slot || 0);
-        const currentEnchant = Number(item.fetchEnchantLevel ? item.fetchEnchantLevel() : item.enchant || 0) || 0;
-        if (!stackable) {
-            const current = summary[key];
-            const instances = [
-                ...(current?.instances || []),
-                {
-                    id: Number(item.fetchId ? item.fetchId() : item.id) || null,
-                    amount,
-                    enchant: currentEnchant,
-                    equipped,
-                    slot
-                }
-            ];
-            const equippedSlots = [...new Set(instances
-                .filter((instance) => instance.equipped && Number(instance.slot) > 0)
-                .map((instance) => Number(instance.slot)))].sort((a, b) => a - b);
-            const enchantValues = [...new Set(instances.map((instance) => Number(instance.enchant) || 0))];
-            summary[key] = {
-                selfId,
-                name: item.fetchName ? item.fetchName() : item.name || itemName(selfId),
-                amount: instances.reduce((total, instance) => total + Number(instance.amount || 0), 0),
-                equipped: equippedSlots.length > 0,
-                equippedCount: equippedSlots.length,
-                equippedSlots,
-                stackable: false,
-                slot: Number(current?.slot || slot),
-                rank: item.fetchRank ? item.fetchRank() : item.rank || itemTemplate(selfId)?.etc?.rank || 'none',
-                kind: item.fetchKind ? item.fetchKind() : item.kind || itemTemplate(selfId)?.template?.kind || '',
-                enchant: enchantValues.length === 1 ? enchantValues[0] : null,
-                instances
-            };
-            return summary;
-        }
-
-        const equippedSlots = [...new Set([
-            ...(summary[key]?.equippedSlots || []),
-            ...(equipped && slot > 0 ? [slot] : [])
-        ])].sort((a, b) => a - b);
-        const previousEnchant = summary[key]?.enchant;
-        const enchant = previousEnchant === null || previousEnchant === undefined
-            ? (summary[key] ? null : currentEnchant)
-            : Number(previousEnchant) === currentEnchant ? currentEnchant : null;
-        summary[key] = {
+        if (!selfId || amount <= 0) continue;
+        const tpl = itemTemplate(selfId);
+        raw.push({
             selfId,
-            name: item.fetchName ? item.fetchName() : item.name || itemName(selfId),
-            amount: Number(summary[key]?.amount || 0) + amount,
-            equipped: equippedSlots.length > 0,
-            equippedCount: equippedSlots.length,
-            equippedSlots,
-            stackable: true,
-            slot: Number(summary[key]?.slot || slot),
-            rank: item.fetchRank ? item.fetchRank() : item.rank || itemTemplate(selfId)?.etc?.rank || 'none',
-            kind: item.fetchKind ? item.fetchKind() : item.kind || itemTemplate(selfId)?.template?.kind || '',
-            enchant
+            amount,
+            stackable: Boolean(itemStackable(selfId, item)),
+            equipped: !!(item.fetchEquipped ? item.fetchEquipped() : item.equipped),
+            slot: Number(item.fetchSlot ? item.fetchSlot() : item.slot || 0),
+            enchant: Number(item.fetchEnchantLevel ? item.fetchEnchantLevel() : item.enchant || 0) || 0,
+            instanceId: Number(item.fetchId ? item.fetchId() : item.id) || undefined,
+            name: String((item.fetchName ? item.fetchName() : item.name) || itemName(selfId)),
+            rank: String((item.fetchRank ? item.fetchRank() : item.rank) || tpl?.etc?.rank || 'none'),
+            kind: String((item.fetchKind ? item.fetchKind() : item.kind) || tpl?.template?.kind || '')
+        });
+    }
+    if (!raw.length) return {};
+    const res = native().popStBlsInventorySummary(raw);
+    const summary = {};
+    for (const entry of res.items) {
+        summary[String(entry.selfId)] = {
+            selfId: entry.selfId,
+            name: entry.name,
+            amount: entry.amount,
+            equipped: Boolean(entry.equipped),
+            equippedCount: entry.equippedCount,
+            equippedSlots: entry.equippedSlots,
+            stackable: Boolean(entry.stackable),
+            slot: entry.slot,
+            rank: entry.rank,
+            kind: entry.kind,
+            enchant: entry.enchant ?? null,
+            ...(entry.instances ? {
+                instances: entry.instances.map((inst) => ({ ...inst, id: inst.id ?? null }))
+            } : {})
         };
-        return summary;
-    }, {});
+    }
+    return summary;
+}
+
+function packAuditItems(inventory = {}) {
+    return Object.values(inventory || {}).map((item) => {
+        const template = itemTemplate(item?.selfId);
+        const templateSlot = Number(template?.etc?.slot || 0);
+        const itemSlot = Number(item?.slot || 0);
+        return {
+            selfId: Number(item?.selfId || 0),
+            name: String(item?.name || itemName(item?.selfId)),
+            rank: String(item?.rank || 'none'),
+            kind: String(item?.kind || ''),
+            templateKind: String(template?.template?.kind || ''),
+            templateSlot,
+            itemSlot,
+            enchant: Number(item?.enchant || 0),
+            equippedSlots: GearAcquisitionPlanner.equippedSlotsFor(item, item?.slot),
+            weaponEquippedSlots: GearAcquisitionPlanner.equippedSlotsFor(item, templateSlot || itemSlot),
+            instances: Array.isArray(item?.instances) ? item.instances.map((inst) => ({
+                equipped: Boolean(inst?.equipped),
+                slot: Number(inst?.slot || 0),
+                enchant: Number(inst?.enchant || 0)
+            })) : []
+        };
+    });
+}
+
+function runEquipmentAudit(state = {}) {
+    const classId = Number(state.stats?.classId || 0);
+    const role = state.stats?.role || BotRoles.inferRole({ classId, characterId: state.characterId });
+    return native().popStBlsEquipmentAudit(
+        packAuditItems(state.inventory),
+        BotEquipmentCompatibility.usesShield(role, classId),
+        Number(state.stats?.equipmentPlan?.target?.slot || 0)
+    );
 }
 
 function equipmentSummaryFromInventory(inventory = {}) {
-    return Object.values(inventory)
-        .flatMap((item) => GearAcquisitionPlanner.equippedSlotsFor(item, item.slot).map((slot) => ({
-            selfId: Number(item.selfId),
-            name: item.name || itemName(item.selfId),
-            slot,
-            rank: item.rank || 'none',
-            kind: item.kind || '',
-            enchant: Number((item.instances || []).find((instance) => (
-                instance?.equipped && Number(instance.slot) === Number(slot)
-            ))?.enchant ?? item.enchant ?? 0) || 0
-        })))
-        .sort((a, b) => a.slot - b.slot || a.selfId - b.selfId);
+    const values = Object.values(inventory || {});
+    if (!values.length) return [];
+    return native().popStBlsEquipmentAudit(packAuditItems(inventory), true, 0).equipment;
 }
 
 // The bag a bot physically holds, as its state: summary, Adena and worn gear
@@ -451,7 +480,6 @@ function settleMarketWanted(state) {
     const wanted = state.stats?.marketWanted;
     if (!wanted || wanted.clanId) return state;
     const id = Number(wanted.itemId);
-    // held: what the bag holds once the failed purchase's units arrive (a want without it keeps to its plan).
     const arrived = Number(wanted.held) > 0 && Number(state.inventory?.[id]?.amount || 0) >= Number(wanted.held);
     if (!arrived && !(wanted.plan === true && !planWants(state.stats?.equipmentPlan, id))) return state;
     return { ...state, stats: { ...state.stats, marketWanted: null } };
@@ -463,8 +491,7 @@ function reconcileFulfilledEquipmentPlan(state = {}) {
     const plan = state.stats?.equipmentPlan;
     if (plan?.clanGoal?.goalKey && progress.componentAcquired(state, plan)) {
         state = { ...state, stats: { ...state.stats, clanEquipmentAcquisition: {
-            goalKey: plan.clanGoal.goalKey, itemId: Number(plan.target.selfId),
-            ...progress.componentRequirement(plan)
+            goalKey: plan.clanGoal.goalKey, itemId: Number(plan.target.selfId), ...progress.componentRequirement(plan)
         } } };
     }
     if (!GearAcquisitionPlanner.equipmentTargetFulfilled(state, state.stats?.equipmentPlan)) return state;
@@ -477,11 +504,8 @@ function reconcileFulfilledEquipmentPlan(state = {}) {
     while (retained && (retained.reason === 'cancelled'
         || !(retained.recipeId || retained.exchange?.kind === 'luxury_exchange' || retained.combine) || !retained.target?.selfId
         || GearAcquisitionPlanner.equipmentTargetFulfilled(state, retained))) retained = retained.inputPreparation;
-    if (retained) {
-        // Completing a temporary equipment goal must not erase the separate
-        // unfinished recipe that was waiting behind it.
-        stats.equipmentPlan = retained;
-    } else delete stats.equipmentPlan;
+    if (retained) stats.equipmentPlan = retained;
+    else delete stats.equipmentPlan;
     delete stats.partyRequest;
     delete stats.clanPartyObjective;
     return { ...state, stats };
@@ -489,33 +513,18 @@ function reconcileFulfilledEquipmentPlan(state = {}) {
 
 function reconcileEquipmentInventory(state = {}) {
     const inventory = GearAcquisitionPlanner.equipInventoryUpgrades(state, state.inventory || {});
-    return reconcileFulfilledEquipmentPlan({
-        ...state,
-        inventory,
-        stats: {
-            ...(state.stats || {}),
-            equipment: equipmentSummaryFromInventory(inventory)
-        }
-    });
+    return reconcileFulfilledEquipmentPlan({ ...state, inventory,
+        stats: { ...(state.stats || {}), equipment: equipmentSummaryFromInventory(inventory) } });
 }
 
 function preserveClanOwnedEquipmentState(incoming = {}, reason = '', current = null) {
     const authoritative = current || cache.get(Number(incoming.characterId)) || null;
-    // The incoming bag decides what the save may replace (a weapon bridge while unarmed,
-    // a clan target it wears).
     if (!authoritative || !GearAcquisitionPlanner.clanPlanKeptAgainst(authoritative, incoming?.stats?.equipmentPlan, incoming)) return incoming;
-    // The clan's own goal writes pass.
     if (['clan_equipment_goal', 'clan_equipment_beneficiary_rotated'].includes(String(reason))) return incoming;
-
     const currentPlan = authoritative.stats.equipmentPlan;
-    const currentGoalKey = String(currentPlan.clanGoal.goalKey);
-    const stats = {
-        ...(incoming.stats || {}),
-        equipmentPlan: currentPlan
-    };
+    const stats = { ...(incoming.stats || {}), equipmentPlan: currentPlan };
     const currentObjective = authoritative.stats?.clanPartyObjective;
-    if (!stats.clanPartyObjective
-        && String(currentObjective?.clanGoalKey || '') === currentGoalKey) {
+    if (!stats.clanPartyObjective && String(currentObjective?.clanGoalKey || '') === String(currentPlan.clanGoal.goalKey)) {
         stats.clanPartyObjective = currentObjective;
     }
     return { ...incoming, stats };
@@ -523,18 +532,13 @@ function preserveClanOwnedEquipmentState(incoming = {}, reason = '', current = n
 
 function preserveTransactionOwnedMeetingState(incoming = {}, current = null) {
     const authoritative = current || cache.get(Number(incoming.characterId)) || null;
-    if (!authoritative) return incoming;
-    const currentRevision = Number(authoritative.simulation?.revision || 0);
-    const incomingRevision = Number(incoming.simulation?.revision || 0);
-    if (currentRevision <= incomingRevision) return incoming;
-    const incomingStats = incoming.stats || {};
-    const authStats = authoritative.stats || {};
+    if (!authoritative || Number(authoritative.simulation?.revision || 0) <= Number(incoming.simulation?.revision || 0)) return incoming;
+    const incomingStats = incoming.stats || {}, authStats = authoritative.stats || {};
     let stats = null;
     for (const key of ['tradeMeeting', 'partyMeeting']) {
         const authHas = authStats[key] !== undefined && authStats[key] !== null;
         const authVal = authHas ? authStats[key] : null;
-        const inHas = incomingStats[key] !== undefined && incomingStats[key] !== null;
-        const inVal = inHas ? incomingStats[key] : null;
+        const inVal = incomingStats[key] !== undefined && incomingStats[key] !== null ? incomingStats[key] : null;
         if (inVal === authVal) continue;
         if (!stats) stats = { ...incomingStats };
         if (authHas) stats[key] = authVal;
@@ -599,37 +603,15 @@ function enqueueEquipmentGoalAdvanceForState(state = {}) {
 }
 
 function hasEquippedTwoHandedWeapon(state = {}) {
-    return Object.values(state.inventory || {}).some((item) => {
-        const template = itemTemplate(item?.selfId);
-        return Number(template?.etc?.slot || item?.slot || 0) === 14
-            && String(template?.template?.kind || item?.kind || '').startsWith('Weapon.')
-            && GearAcquisitionPlanner.equippedSlotsFor(item, item.slot).includes(14);
-    });
+    return Object.keys(state.inventory || {}).length > 0 && runEquipmentAudit(state).hasTwoHandedWeapon;
 }
 
 function hasIncompatibleShield(state = {}) {
-    const classId = Number(state.stats?.classId || 0);
-    const role = state.stats?.role || BotRoles.inferRole({ classId, characterId: state.characterId });
-    const twoHanded = hasEquippedTwoHandedWeapon(state);
-    const incompatiblePlan = Number(state.stats?.equipmentPlan?.target?.slot || 0) === 8 && twoHanded;
-    const incompatibleEquippedShield = Object.values(state.inventory || {}).some((item) => (
-        Number(itemTemplate(item?.selfId)?.etc?.slot || item?.slot || 0) === 8
-        && GearAcquisitionPlanner.equippedSlotsFor(item, item.slot).includes(8)
-        && (!BotEquipmentCompatibility.usesShield(role, classId) || twoHanded)
-    ));
-    return incompatiblePlan || incompatibleEquippedShield;
+    return runEquipmentAudit(state).hasIncompatibleShield;
 }
 
 function hasConflictingWeapons(state = {}) {
-    let weapons = 0;
-    for (const item of Object.values(state.inventory || {})) {
-        const template = itemTemplate(item?.selfId);
-        if (!String(template?.template?.kind || item?.kind || '').startsWith('Weapon.')) continue;
-        weapons += GearAcquisitionPlanner.equippedSlotsFor(item, template?.etc?.slot || item.slot)
-            .filter((slot) => slot === 7 || slot === 14).length;
-        if (weapons > 1) return true;
-    }
-    return false;
+    return Object.keys(state.inventory || {}).length > 0 && runEquipmentAudit(state).hasConflictingWeapons;
 }
 
 function reconcileIncompatibleShieldState(state = {}) {
@@ -647,9 +629,6 @@ function inventoryAdena(inventory) {
     return Number(inventory?.[57]?.amount || inventory?.['57']?.amount || 0);
 }
 
-// The bot's purchase gate on main. A worker command (`commanded`) already passed
-// the gear rules in its plan; the arrow stock still holds, as the bag may have
-// changed since the plan.
 function marketPurchaseBlocker(state = {}, offer = {}, qty = 1, { commanded = false } = {}) {
     const selfId = Number(offer?.selfId || 0);
     const count = Number(qty);
@@ -665,13 +644,15 @@ function marketPurchaseBlocker(state = {}, offer = {}, qty = 1, { commanded = fa
         .reduce((sum, requirement) => sum + Number(requirement.amount || 0), 0);
     const crystalInput = invoke('GameServer/Bot/Economy/BotCrystallization').inputAmount(state, selfId);
     const crystalWorn = crystalInput ? GearAcquisitionPlanner.equippedSlotsFor(state.inventory?.[String(selfId)] || {}, slot).length : 0;
-    const capacity = Math.max([1, 2, 4, 5].includes(slot) ? 2 : 1, combinationAmount, crystalInput + crystalWorn);
-    const owned = Math.max(0, Number(state.inventory?.[String(selfId)]?.amount || 0));
-    if (owned + count > capacity) return 'already_owned';
     const loadout = template.etc?.rank === 'c' && Number(state.level) < 40
         ? invoke('GameServer/Bot/AI/PersonalGearProgression').preparation(state) || state : state;
-    if (!crystalInput && slot === 8 && hasEquippedTwoHandedWeapon(loadout)) return 'incompatible_loadout';
-    return null;
+    const res = native().popStBlsPlanMarketPurchase({
+        planOnly: true, commanded: false, selfId, qty: count, templateExists: true, slot,
+        crystalInput, crystalWorn, arrowAdmittedOk: true, combinationAmount,
+        hasTwoHandedOnLoadout: !crystalInput && slot === 8 && hasEquippedTwoHandedWeapon(loadout),
+        existingAmount: Number(state.inventory?.[String(selfId)]?.amount || 0)
+    });
+    return res.blocker ?? null;
 }
 
 function refreshCraftShop(state = {}) {
@@ -698,47 +679,41 @@ function syncNewTripPayment(state, previous) {
     return syncInventorySummary(state.characterId, state.inventory || {}, 'trip_payment');
 }
 
-function targetCombatTelemetry(previous = {}, debug = {}, timestamp = now()) {
-    if (debug?.targetOnSpot !== 1) return null;
-    const targetNpcId = Number(debug?.targetNpcId || 0);
-    if (targetNpcId <= 0) return null;
-    const targetKey = String(targetNpcId);
-    const defeatedNpcIds = (Array.isArray(debug.foughtNpcIds) ? debug.foughtNpcIds : debug.defeatedNpcIds || [])
-        .map(Number)
-        .filter((npcId) => npcId > 0);
-    const targetKills = defeatedNpcIds.filter((npcId) => npcId === targetNpcId).length;
-    const interruptions = defeatedNpcIds.length - targetKills;
-    // A population entry holds counters only; the last fight's NPC list is
-    // the bot's own (top level, GearThreat reads it), never one per target.
-    const add = (current = {}) => ({
-        resolves: Number(current.resolves || 0) + 1,
-        defeated: Number(current.defeated || 0) + defeatedNpcIds.length,
-        targetKills: Number(current.targetKills || 0) + targetKills,
-        interruptions: Number(current.interruptions || 0) + interruptions,
-        lastResolvedAt: timestamp
-    });
-    const limitTargets = (values) => Object.fromEntries(Object.entries(values)
-        .sort(([, left], [, right]) => Number(right.lastResolvedAt || 0) - Number(left.lastResolvedAt || 0))
-        .slice(0, 24));
-    // The bot's own counter continues itself: the population map stops growing
-    // for a party member that is not the population telemetry owner.
-    const current = add(Number(previous.targetNpcId) === targetNpcId
-        ? previous
-        : previous.populationTargets?.[targetKey] || {});
-    const populationTargets = { ...(previous.populationTargets || {}) };
-    if (!debug.aggregate || debug.populationTelemetryOwner === true) {
-        populationTargets[targetKey] = add(populationTargets[targetKey]);
-    }
-    const retained = { ...(previous || {}) };
-    delete retained.targets;
-
-    return {
-        ...retained,
-        targetNpcId,
-        ...current,
-        lastDefeatedNpcIds: defeatedNpcIds,
-        populationTargets: limitTargets(populationTargets)
+function formatTargetCombatOutput(previous = {}, res) {
+    if (!res) return null;
+    const out = {
+        ...(previous || {}),
+        targetNpcId: res.targetNpcId, resolves: res.resolves, defeated: res.defeated,
+        targetKills: res.targetKills, interruptions: res.interruptions, lastResolvedAt: res.lastResolvedAt,
+        lastDefeatedNpcIds: res.lastDefeatedNpcIds,
+        populationTargets: Object.fromEntries(res.populationTargets.map(({ key, ...rest }) => [key, rest]))
     };
+    delete out.targets;
+    return out;
+}
+
+function packTargetCombatInput(previous = {}, debug = {}, timestamp = 0) {
+    return {
+        targetOnSpot: Number(debug?.targetOnSpot), targetNpcId: Number(debug?.targetNpcId || 0),
+        foughtNpcIds: (Array.isArray(debug?.foughtNpcIds) ? debug.foughtNpcIds : debug?.defeatedNpcIds || []).map(Number),
+        aggregate: Boolean(debug?.aggregate), populationTelemetryOwner: debug?.populationTelemetryOwner === true,
+        timestamp, prevTargetNpcId: Number(previous?.targetNpcId || 0),
+        prevResolves: Number(previous?.resolves || 0), prevDefeated: Number(previous?.defeated || 0),
+        prevTargetKills: Number(previous?.targetKills || 0), prevInterruptions: Number(previous?.interruptions || 0),
+        prevLastResolvedAt: Number(previous?.lastResolvedAt || 0),
+        populationTargets: Object.entries(previous?.populationTargets || {}).map(([key, v]) => ({
+            key, resolves: Number(v?.resolves || 0), defeated: Number(v?.defeated || 0),
+            targetKills: Number(v?.targetKills || 0), interruptions: Number(v?.interruptions || 0),
+            lastResolvedAt: Number(v?.lastResolvedAt || 0)
+        }))
+    };
+}
+
+function targetCombatTelemetry(previous = {}, debug = {}, timestamp = now()) {
+    if (debug?.targetOnSpot !== 1 || !(Number(debug?.targetNpcId || 0) > 0)) return null;
+    return formatTargetCombatOutput(previous, native().popStBlsTargetCombatTelemetry(
+        packTargetCombatInput(previous, debug, timestamp)
+    ));
 }
 
 // Parses main already holds of the texts a row carries, by the object they came with:
@@ -1053,9 +1028,6 @@ function save(row, options = {}) {
         row.statsJson = safeJson(proposedStats);
         boundParse = false;
     }
-    // A hot row belongs to the actor in the world; only markCold hands it back
-    // to the cold population. A cold row proposed over it comes from a job that
-    // started while the bot was cold: reject it like the stale writers below.
     if (cache.get(Number(row.characterId))?.phase === 'hot' && row.phase !== 'hot' && options.releaseHot !== true) {
         const error = new Error(`stale cold state over the hot row of ${row.characterId}`);
         error.code = 'BOT_LIFE_STATE_OWNERSHIP_CONFLICT';
@@ -1069,8 +1041,6 @@ function save(row, options = {}) {
         row.statsJson = safeJson(reconciled.stats);
         boundParse = false;
     }
-    // An async lifecycle step may still hold the inventory from before an
-    // exchange. Reject it before its subsequent inventory sync restores gear.
     const exchangeRevision = Number(cache.get(Number(row.characterId))?.stats?.clanGearExchangeRevision || 0);
     if (exchangeRevision > Number(reconciled.stats.clanGearExchangeRevision || 0)) {
         const error = new Error(`stale inventory before clan equipment exchange for ${row.characterId}`);
@@ -1083,9 +1053,6 @@ function save(row, options = {}) {
         error.code = 'BOT_LIFE_STATE_OWNERSHIP_CONFLICT';
         return Promise.reject(error);
     }
-    // A job can retain its old snapshot across a serialized name/look
-    // migration. Keep the latest metadata on the row also used to rebuild
-    // the cache, while allowing the job's unrelated lifecycle update.
     const current = cache.get(Number(row.characterId));
     const nameVersion = Number(current?.nameGeneratorVersion || 0);
     if (nameVersion > 0 && nameVersion >= Number(row.nameGeneratorVersion || 0)) {
@@ -1814,90 +1781,69 @@ function recoverOrphanedGiranState(state = {}) {
     };
 }
 
-function sameLocation(left, right, tolerance = 8) {
-    if (!left || !right) return false;
-    return ['locX', 'locY', 'locZ'].every((key) => {
-        const a = Number(left[key]);
-        const b = Number(right[key]);
-        return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance;
-    });
-}
-
 function canonicalizeAreaState(state = {}) {
-    const previousRegion = state.currentRegion;
     const previousStats = state.stats || {};
     const currentSpot = state.spotId ? SpotService.findById(state.spotId) : null;
     const area = WorldAreaCatalog.resolve(state.loc);
-    const returnSpot = previousStats.marketReturn?.spotId
-        ? SpotService.findById(previousStats.marketReturn.spotId)
-        : null;
+    const returnSpot = previousStats.marketReturn?.spotId ? SpotService.findById(previousStats.marketReturn.spotId) : null;
     const returnArea = WorldAreaCatalog.resolve(returnSpot?.center || previousStats.marketReturn?.loc);
-    const travelSpot = previousStats.travel?.spotId
-        ? SpotService.findById(previousStats.travel.spotId)
-        : null;
+    const travelSpot = previousStats.travel?.spotId ? SpotService.findById(previousStats.travel.spotId) : null;
     const travelArea = WorldAreaCatalog.resolve(travelSpot?.center || previousStats.travel?.to);
     if (!area && !returnArea && !travelArea) return state;
 
-    const regionChanged = Boolean(area && previousRegion !== area.name);
-    const areaIdChanged = Boolean(area && previousStats.canonicalAreaId !== area.id);
-    const returnChanged = Boolean(previousStats.marketReturn && returnArea
-        && previousStats.marketReturn.regionName !== returnArea.name);
-    const travelChanged = Boolean(previousStats.travel && travelArea
-        && previousStats.travel.regionName !== travelArea.name);
-    const currentAtCenter = Boolean(area && currentSpot?.center
-        && ['hunting', 'resting'].includes(state.activity)
-        && sameLocation(state.loc, currentSpot.center));
-    const returnAtCenter = Boolean(returnArea && returnSpot?.center
-        && sameLocation(previousStats.marketReturn?.loc, returnSpot.center));
-    const travelAtCenter = Boolean(travelArea && travelSpot?.center
-        && sameLocation(previousStats.travel?.to, travelSpot.center));
-    if (!regionChanged && !areaIdChanged && !returnChanged && !travelChanged
-        && !currentAtCenter && !returnAtCenter && !travelAtCenter) return state;
+    const toVec = (v) => (v && v.locX !== undefined && v.locY !== undefined && v.locZ !== undefined
+        ? { locX: Number(v.locX), locY: Number(v.locY), locZ: Number(v.locZ) } : undefined);
+    const out = native().popStBlsCanonicalizeArea({
+        characterId: Number(state.characterId || 0),
+        activity: String(state.activity || ''),
+        hasParty: Boolean(state.party?.partyId),
+        currentRegion: String(state.currentRegion ?? ''),
+        canonicalAreaId: String(previousStats.canonicalAreaId ?? ''),
+        loc: toVec(state.loc),
+        currentSpotCenter: toVec(currentSpot?.center),
+        areaId: area?.id,
+        areaName: area?.name,
+        hasMarketReturn: Boolean(previousStats.marketReturn),
+        marketReturnRegion: String(previousStats.marketReturn?.regionName ?? ''),
+        marketReturnLoc: toVec(previousStats.marketReturn?.loc),
+        returnSpotCenter: toVec(returnSpot?.center),
+        returnAreaName: returnArea?.name,
+        hasTravel: Boolean(previousStats.travel),
+        travelRegion: String(previousStats.travel?.regionName ?? ''),
+        travelTo: toVec(previousStats.travel?.to),
+        travelFrom: toVec(previousStats.travel?.from),
+        travelSpotCenter: toVec(travelSpot?.center),
+        travelAreaName: travelArea?.name,
+        prevNextResolveAt: Number(state.timing?.nextResolveAt || 0),
+        timestamp: now()
+    });
+    if (!out.changed) return state;
 
     const stats = { ...previousStats };
-    if (area) stats.canonicalAreaId = area.id;
-    if (returnChanged || returnAtCenter) {
+    if (out.setCanonicalAreaId !== undefined) stats.canonicalAreaId = out.setCanonicalAreaId;
+    if (out.updateMarketReturn) {
         stats.marketReturn = {
             ...previousStats.marketReturn,
-            regionName: returnArea.name,
-            loc: returnAtCenter
-                ? SpotService.arrivalPointForState(state, returnSpot)
-                : previousStats.marketReturn.loc
+            regionName: out.marketReturnRegion,
+            loc: out.updateMarketReturnLoc ? SpotService.arrivalPointForState(state, returnSpot) : previousStats.marketReturn.loc
         };
     }
-    if (travelChanged || travelAtCenter) {
+    if (out.updateTravel) {
         stats.travel = {
             ...previousStats.travel,
-            regionName: travelArea.name,
-            to: travelAtCenter
-                ? SpotService.arrivalPointForState(state, travelSpot)
-                : previousStats.travel.to
+            regionName: out.travelRegion,
+            to: out.updateTravelToLoc ? SpotService.arrivalPointForState(state, travelSpot) : previousStats.travel.to
         };
     }
+    const migratedLoc = out.updateCurrentLoc ? SpotService.arrivalPointForState(state, currentSpot) : state.loc;
+    if (out.updateTravelFrom) stats.travel = { ...stats.travel, from: migratedLoc };
 
-    const migratedLoc = currentAtCenter
-        ? SpotService.arrivalPointForState(state, currentSpot)
-        : state.loc;
-    if (currentAtCenter && stats.travel?.from && sameLocation(stats.travel.from, state.loc)) {
-        stats.travel = { ...stats.travel, from: migratedLoc };
-    }
-
-    const promptSoloReplan = (regionChanged || currentAtCenter)
-        && !state.party?.partyId
-        && ['hunting', 'resting'].includes(state.activity);
-    const timestamp = now();
     return {
         ...state,
-        currentRegion: area?.name || previousRegion,
+        currentRegion: out.nextCurrentRegion ?? state.currentRegion,
         loc: migratedLoc,
         stats,
-        timing: promptSoloReplan ? {
-            ...(state.timing || {}),
-            nextResolveAt: Math.min(
-                Number(state.timing?.nextResolveAt || timestamp + 120000),
-                timestamp + 5000 + (Number(state.characterId || 0) % 115000)
-            )
-        } : state.timing
+        timing: out.promptSoloReplan ? { ...(state.timing || {}), nextResolveAt: out.nextResolveAt } : state.timing
     };
 }
 
@@ -2118,7 +2064,10 @@ function discardFulfilledEquipmentPlans() {
 function reconcilePersistedLoadouts() {
     // Startup runs before workers/actors publish: repair legacy hand conflicts
     // through the same class-aware optimizer used by normal cold equipment.
-    const affected = [...cache.values()].filter((state) => hasIncompatibleShield(state) || hasConflictingWeapons(state));
+    const affected = [...cache.values()].filter((state) => {
+        const audit = runEquipmentAudit(state);
+        return audit.hasIncompatibleShield || audit.hasConflictingWeapons;
+    });
     let reconciledCount = 0;
     return affected.reduce((chain, state) => chain.then(() => {
         const reconciled = reconcileIncompatibleShieldState(state);
@@ -2247,11 +2196,10 @@ const BotLifeState = {
             delete stats.playerPartyTakeover;
             session[key] = { ...session[key], stats };
         }
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.then(() => Database.releasePlayerPartyTakeover({
+        return serializeWrite(id, () => Database.releasePlayerPartyTakeover({
             characterId: id, playerId: takeover.playerId, partyId: takeover.partyId,
             isDetached: () => !session.partyCompanion && !session.followPlayerSession && !session.hotBackgroundPartyId
-        })).then((row) => {
+        }).then((row) => {
             if (!row) return null;
             const snapshot = this.acceptLifecycleRow(row);
             if (!session.partyCompanion && !session.followPlayerSession) session.coldLifeState = snapshot;
@@ -2259,12 +2207,7 @@ const BotLifeState = {
         }).catch((error) => {
             utils.infoWarn('BotLife', 'failed to release player party for %s: %s', id, error.message);
             return null;
-        });
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(id) === tracked) pendingWrites.delete(id);
-        });
-        pendingWrites.set(id, tracked);
-        return next;
+        }));
     },
 
     // Accept a row another transaction wrote for this bot, unless the cache already
@@ -2283,8 +2226,7 @@ const BotLifeState = {
                 const currentUpdatedAt = Number(current.updatedAt || 0);
                 const rawUpdatedAt = Number(row.updatedAt);
                 const rowUpdatedAt = Number.isFinite(rawUpdatedAt) ? rawUpdatedAt : 0;
-                if (currentRev > rowRev) return null;
-                if (currentRev === rowRev && rowUpdatedAt < currentUpdatedAt) return null;
+                if (currentRev > rowRev || (currentRev === rowRev && rowUpdatedAt < currentUpdatedAt)) return null;
                 if (currentRev === rowRev && rowUpdatedAt === currentUpdatedAt) return current;
                 const snapshot = {
                     ...current,
@@ -2358,8 +2300,6 @@ const BotLifeState = {
         return snapshot;
     },
 
-    // Warehouse transfers patch the physical projection repeatedly; their stats
-    // stay untouched until the one final metadata patch.
     acceptInventoryProjection(row) {
         const current = cache.get(Number(row?.characterId));
         if (!current || !row?.inventoryPatch || current.phase !== row.phase
@@ -2450,36 +2390,21 @@ const BotLifeState = {
                 pvpEnemies: BotEnemyMemory.snapshot(session), lastReason: reason }));
         }
         const characterId = row.characterId;
-        const previous = pendingWrites.get(characterId) || Promise.resolve();
         const ready = initialized ? Promise.resolve(true) : this.init();
-        const next = previous.then(() => ready).then((isReady) => {
-            if (!isReady) {
-                throw new Error('state table unavailable');
-            }
+        return serializeWrite(characterId, () => ready.then((isReady) => {
+            if (!isReady) throw new Error('state table unavailable');
             return save(row);
         }).then(() => {
-            const snapshot = normalize(row);
             const current = cache.get(characterId);
-            cache.set(characterId, snapshot);
+            const snapshot = cacheNormalizedRow(row);
             setSessionSnapshotsAuthority(session, snapshot);
             notifyMarketReviewState(snapshot, current);
-            // The kernel's fence removed the far record: this post gives the
-            // near bot its slot back at the next snapshot page ('activated'
-            // is not critical, so it waits for the page, not a flush).
             notifyNearFacts(session, 'activated');
             return snapshot;
         }).catch((err) => {
             FailureLog.note('population.mark_hot', err);
             return null;
-        });
-
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(characterId) === tracked) {
-                pendingWrites.delete(characterId);
-            }
-        });
-        pendingWrites.set(characterId, tracked);
-        return next;
+        }));
     },
 
     async markCold(session, reason = 'cooldown') {
@@ -2557,36 +2482,22 @@ const BotLifeState = {
             lastResolvedAt: now()
         };
         const characterId = row.characterId;
-        const previous = pendingWrites.get(characterId) || Promise.resolve();
         const ready = initialized ? Promise.resolve(true) : this.init();
-        const next = previous.then(() => ready).then((isReady) => {
-            if (!isReady) {
-                throw new Error('state table unavailable');
-            }
+        return serializeWrite(characterId, () => ready.then((isReady) => {
+            if (!isReady) throw new Error('state table unavailable');
             return save(row, { releaseHot: true });
         }).then(() => Database.updateCharacterLocation(row.characterId, {
-            locX: row.locX,
-            locY: row.locY,
-            locZ: row.locZ
+            locX: row.locX, locY: row.locY, locZ: row.locZ
         })).then(() => Database.updateCharacterProgress(row.characterId, row))
             .then(() => {
-                const snapshot = normalize(row);
                 const current = cache.get(characterId);
-                cache.set(characterId, snapshot);
+                const snapshot = cacheNormalizedRow(row);
                 notifyMarketReviewState(snapshot, current);
                 return snapshot;
             }).catch((err) => {
                 utils.infoWarn('BotLife', 'failed to mark %s cold: %s', row.characterName, err.message);
                 return null;
-            });
-
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(characterId) === tracked) {
-                pendingWrites.delete(characterId);
-            }
-        });
-        pendingWrites.set(characterId, tracked);
-        return next;
+            }));
     },
 
     snapshot(characterId) {
@@ -2611,12 +2522,7 @@ const BotLifeState = {
         return Database.execute([
             `SELECT * FROM ${TABLE} WHERE characterId = ? LIMIT 1`,
             [id]
-        ]).then((rows) => {
-            if (!rows[0]) return null;
-            const state = normalize(rows[0]);
-            cache.set(state.characterId, state);
-            return state;
-        }).catch(() => null);
+        ]).then((rows) => (rows[0] ? cacheNormalizedRow(rows[0]) : null)).catch(() => null);
     },
 
     findByName(name) {
@@ -2629,12 +2535,7 @@ const BotLifeState = {
         return Database.execute([
             `SELECT * FROM ${TABLE} WHERE LOWER(characterName) = ? LIMIT 1`,
             [lookup]
-        ]).then((rows) => {
-            if (!rows[0]) return null;
-            const state = normalize(rows[0]);
-            cache.set(state.characterId, state);
-            return state;
-        }).catch(() => null);
+        ]).then((rows) => (rows[0] ? cacheNormalizedRow(rows[0]) : null)).catch(() => null);
     },
 
     coldNear(loc, radius, limit = 10) {
@@ -2705,11 +2606,7 @@ const BotLifeState = {
             AND partyId = ?
             ORDER BY level DESC, characterId ASC`,
             [partyId]
-        ]).then((rows) => rows.map((row) => {
-            const state = normalize(row);
-            cache.set(state.characterId, state);
-            return state;
-        })).catch((err) => {
+        ]).then((rows) => rows.map(cacheNormalizedRow)).catch((err) => {
             utils.infoWarn('BotLife', 'failed to fetch party %s states: %s', partyId, err.message);
             return [];
         });
@@ -2761,11 +2658,7 @@ const BotLifeState = {
                 ranked.level ASC, ranked.updatedAt ASC`,
             [],
             { read: true }
-        ]).then((rows) => rows.map((row) => {
-            const state = normalize(row);
-            cache.set(state.characterId, state);
-            return state;
-        })).catch((err) => {
+        ]).then((rows) => rows.map(cacheNormalizedRow)).catch((err) => {
             utils.infoWarn('BotLife', 'failed to fetch party candidates: %s', err.message);
             return [];
         });
@@ -2834,11 +2727,7 @@ const BotLifeState = {
             ORDER BY selected.partyObjectiveSpot ASC, selected.candidateRank ASC`,
             uniqueSpots,
             { read: true }
-        ]).then((rows) => rows.map((row) => {
-            const state = normalize(row);
-            cache.set(state.characterId, state);
-            return state;
-        })).catch((err) => {
+        ]).then((rows) => rows.map(cacheNormalizedRow)).catch((err) => {
             utils.infoWarn('BotLife', 'failed to fetch party candidates by spot: %s', err.message);
             return [];
         });
@@ -2886,21 +2775,13 @@ const BotLifeState = {
             || (hasPartyRequest && state.activity !== 'resting');
         const timestamp = now();
         const scheduledPartyAt = Number(partyNextResolveAt || 0);
-        const nextState = {
+        const row = rowFromState({
             ...state,
             activity: wasWaitingForParty ? 'grouped' : state.activity,
-            party: {
-                ...(state.party || {}),
-                partyId,
-                role,
-                leaderId
-            },
+            party: { ...(state.party || {}), partyId, role, leaderId },
             stats: {
                 ...(state.stats || {}),
-                role,
-                leaderId,
-                backgroundPartyId: partyId,
-                partyWaitUntil: null,
+                role, leaderId, backgroundPartyId: partyId, partyWaitUntil: null,
                 restUntil: wasWaitingForParty ? null : state.stats?.restUntil || null,
                 lastReason: wasWaitingForParty ? 'party_assigned' : state.stats?.lastReason,
                 partyRequest: null
@@ -2913,8 +2794,7 @@ const BotLifeState = {
                     : state.timing?.nextResolveAt
             },
             updatedAt: timestamp
-        };
-        const row = rowFromState(nextState);
+        });
         return {
             row,
             snapshot: normalize(row),
@@ -2993,158 +2873,148 @@ const BotLifeState = {
         const workerOptions = Object.prototype.hasOwnProperty.call(options, 'workerAdmission')
             ? { workerAdmission: options.workerAdmission } : null;
 
-        const timestamp = Math.ceil(Number(options.timestamp || now()));
-        // The row's write stamp (updatedAt), a write-order key main compares:
-        // the real now. A far step resolved as of its due, ahead of now
-        // (ColdSimulationKernel stepLeadMs), names the real now here.
-        const writtenAt = Math.ceil(Number(options.writtenAt || timestamp));
         const experienceAward = ProgressionCap.applyAward(state.exp, result.materialize?.exp);
         const progressionLevel = ProgressionCap.levelForExperience(experienceAward.totalExp, Number(state.level || 1));
-        let progressionState = { ...state, exp: experienceAward.totalExp, level: progressionLevel };
-        const nextDeathsForPenalty = Number(result.patch?.deathCount ?? state.stats?.deaths ?? 0);
-        const newDeath = (result.patch?.activity === 'dead' || result.debug?.died === true)
-            && nextDeathsForPenalty > Number(state.stats?.deaths || 0);
-        if (newDeath) {
-            if (Trace.on()) {
-                const death = result.events?.find(event => event?.type === 'death')?.meta;
-                Trace.record({ kind: 'death', bot: state.characterId, spot: String(death?.spotId ?? result.patch?.spotId ?? state.spotId ?? ''),
-                    killer: death?.killer > 0 ? `npc:${death.killer}` : death?.partyId ? 'party_fight' : 'unknown', level: Number(state.level) });
-            }
-            progressionState = invoke('GameServer/Progression/DeathExperience').applyColdDeath(progressionState, {
-                timestamp,
-                cold: true
-            }).state;
-        } else if (result.patch?.restoreExpPercent !== undefined) {
-            progressionState = invoke('GameServer/Progression/DeathExperience').restoreCold(progressionState, {
-                restoreExpPercent: result.patch.restoreExpPercent,
-                timestamp
-            }).state;
-        } else if (result.patch?.clearDeathExperience) {
-            progressionState = invoke('GameServer/Progression/DeathExperience')
-                .clearCold(progressionState, result.patch.clearDeathExperience);
-        }
-        const exp = progressionState.exp;
-        const sp = Number(state.sp || 0) + Number(result.materialize?.sp || 0);
-        const level = progressionState.level;
         const materializedItems = result.materialize?.items || [];
-        const materializedAdenaItems = materializedItems
-            .filter((item) => Number(item.selfId) === 57)
-            .reduce((sum, item) => sum + Number(item.amount || 0), 0);
-        const adena = Number(state.adena || 0) + Number(result.materialize?.adena || 0) + materializedAdenaItems;
-        const targetCombat = targetCombatTelemetry(state.stats?.targetCombat, result.debug, timestamp);
-        const nextSpotId = result.patch?.spotId || state.spotId;
-        const previousDeaths = Number(state.stats?.deaths || 0);
-        const nextDeaths = Number(result.patch?.deathCount ?? previousDeaths);
-        // lazy: ColdEconomyDecision loads the economy modules that require this one.
-        const stepLeaf = options.stepPlan ? invoke('GameServer/Bot/Population/ColdEconomyDecision').stepLeaf(options.stepPlan) : null;
-        // The round's hunting record (risk window, death mark, recovery), as a near body's fight's.
-        const hunt = SpotRiskPolicy.recordHunt(state, {
-            spotId: nextSpotId || null,
-            itemHunt: !!nextSpotId && String(stepLeaf?.spotId) === String(nextSpotId)
-                && invoke('GameServer/Bot/Population/ColdEconomyDecision').materialHunt(stepLeaf),
-            timestamp,
-            deaths: Math.max(0, nextDeaths - previousDeaths),
-            fights: Number(result.debug?.fights || 0),
-            wins: Number(result.debug?.wins || 0),
-            exp, expBeforeDeath: experienceAward.totalExp
-        });
-        // Resolver patches often carry a projected copy of the previous
-        // stats so they can add lifecycle-specific fields such as cooldowns,
-        // rest deadlines, travel state, or party affinity.  Merge that copy
-        // first, then stamp the counters owned by this resolve.  Reversing
-        // this order silently restores the previous counters after every
-        // solo/party fight (including deaths).
-        const patchedStats = {
-            ...(progressionState.stats || {}),
-            ...(result.patch?.stats || {}),
-            ...(progressionState.stats?.deathExperience
-                ? { deathExperience: progressionState.stats.deathExperience }
-                : {})
-        };
-        // Every writer of stats.travel also makes the bot `traveling`, and
-        // arrival clears it. A trip on a bot that neither was nor stays
-        // traveling is a leftover; the route (BotRoute) would skip the bot forever.
-        if (patchedStats.travel && state.activity !== 'traveling'
-            && (result.patch?.activity || state.activity) !== 'traveling') patchedStats.travel = null;
-        // A hold that waits for an event names it (result.eventWait); any other
-        // round ends the wait (ColdClock.since reads it).
-        if (result.eventWait) patchedStats.eventWait = result.eventWait;
-        else delete patchedStats.eventWait;
-        const stats = {
-            ...patchedStats,
-            // From the progressed state: a new death has already washed karma there.
-            karma: Math.max(0, Number(progressionState.stats?.karma ?? state.stats?.karma ?? 0)
-                - invoke('GameServer/Karma').karmaWashForExperience(experienceAward.accepted)),
-            fightsWon: Number(state.stats?.fightsWon || 0) + Number(result.debug?.wins || 0),
-            fightsResolved: Number(state.stats?.fightsResolved || 0) + Number(result.debug?.fights || 0),
-            deaths: Number(result.patch?.deathCount ?? state.stats?.deaths ?? 0),
-            expEarned: Number(state.stats?.expEarned || 0) + experienceAward.accepted,
-            spEarned: Number(state.stats?.spEarned || 0) + Number(result.materialize?.sp || 0),
-            adenaEarned: Number(state.stats?.adenaEarned || 0) + Number(result.materialize?.adena || 0) + materializedAdenaItems,
-            route: result.debug?.route || state.stats?.route || null,
-            ...(targetCombat ? { targetCombat } : {})
-        };
-        let inventory = { ...(state.inventory || {}) };
-        if (result.soulCrystals?.length) {
-            const { applyInventoryStep } = invoke('GameServer/Bot/Population/ColdSoulCrystal');
-            for (const step of result.soulCrystals) applyInventoryStep(inventory, step);
-        }
-        // ARCH-NOTE: the resolver already consumed authored summon materials
-        // from its private combat inventory. Lifecycle normally rebuilds from
-        // the input (shots/potions have separate counters), so carry only these
-        // native cast-cost decreases before adding this round's loot.
         const summonClass = Number(state.stats?.classId || 0);
         const summonProfile = result.patch?.inventory && { ...(result.patch.stats?.coldCombat || state.stats?.coldCombat || {}),
             classId: summonClass, characterId: BotRoles.botCharacterId(state) };
+        const summonMaterials = [];
         if (summonProfile && (BotRoles.isSummoner(summonProfile) || BotRoles.isNecromancer(summonClass))) {
             const materialIds = new Set([...ColdCombatProfile.summonSkills(summonProfile),
                 ...ColdCombatProfile.corpseSummonSkills(summonProfile)]
                 .filter(skill => Number(skill.itemId) > 0 && Number(skill.itemCount) > 0)
                 .map(skill => String(skill.itemId)));
             for (const id of materialIds) {
-                const stock = inventory[id], remaining = Number(result.patch.inventory[id]?.amount);
-                if (stock && Number.isFinite(remaining) && remaining >= 0 && remaining < Number(stock.amount)) {
-                    inventory[id] = { ...stock, amount: remaining };
-                }
+                const stock = state.inventory?.[id];
+                if (stock) summonMaterials.push({ key: id, stockAmount: Number(stock.amount), patchRemaining: optNum(result.patch.inventory[id]?.amount) });
             }
         }
-        inventory = RoundLoot.addTo(inventory, materializedItems);
-        if (adena > 0) {
-            inventory['57'] = {
-                selfId: 57,
-                name: inventory['57']?.name || 'Adena',
-                amount: adena
-            };
+        const shotActionsRaw = Math.max(0, Number(result.debug?.shotActions || 0));
+        const Shots = shotActionsRaw > 0 ? invoke('GameServer/Inventory/ShotStock') : null;
+        const shotPlan = Shots ? Shots.planForState(state) : null;
+        const shotStocks = shotPlan ? Shots.combatShotIds(shotPlan)
+            .filter((selfId) => state.inventory?.[selfId])
+            .map((selfId) => ({
+                selfId,
+                stateAmount: Number(state.inventory[selfId].amount),
+                patchRemaining: optNum(result.patch?.inventory?.[selfId]?.amount)
+            })) : [];
+
+        const plan = native().popStBlsPrepareResolvePlan({
+            nowMs: now(),
+            optTimestamp: optNum(options.timestamp),
+            optWrittenAt: optNum(options.writtenAt),
+            prevLevel: Number(state.level || 1),
+            progressionLevel,
+            expAccepted: experienceAward.accepted,
+            prevSp: Number(state.sp || 0),
+            matSp: Number(result.materialize?.sp || 0),
+            prevAdena: Number(state.adena || 0),
+            matAdena: Number(result.materialize?.adena || 0),
+            matItems: materializedItems.map((i) => ({ selfId: Number(i.selfId || 0), amount: Number(i.amount || 0) })),
+            prevDeaths: Number(state.stats?.deaths || 0),
+            patchDeathCount: optNum(result.patch?.deathCount),
+            patchActivity: result.patch?.activity ? String(result.patch.activity) : undefined,
+            stateActivity: String(state.activity || 'hunting'),
+            debugDied: result.debug?.died === true,
+            hasRestoreExpPercent: result.patch?.restoreExpPercent !== undefined,
+            hasClearDeathExp: Boolean(result.patch?.clearDeathExperience),
+            prevFightsWon: Number(state.stats?.fightsWon || 0),
+            debugWins: Number(result.debug?.wins || 0),
+            prevFightsResolved: Number(state.stats?.fightsResolved || 0),
+            debugFights: Number(result.debug?.fights || 0),
+            prevExpEarned: Number(state.stats?.expEarned || 0),
+            prevSpEarned: Number(state.stats?.spEarned || 0),
+            prevAdenaEarned: Number(state.stats?.adenaEarned || 0),
+            hasPatchedTravel: Boolean(result.patch?.stats?.travel ?? state.stats?.travel),
+            targetCombat: packTargetCombatInput(state.stats?.targetCombat, result.debug, 0),
+            summonMaterials,
+            shotActions: shotActionsRaw,
+            shotPrimaryId: Number(shotPlan?.selfId || 0),
+            shotPerAction: Number(shotPlan?.perAction || 0),
+            shotStocks,
+            prevLastHotAt: optNum(state.timing?.lastHotAt),
+            prevActivityStartedAt: optNum(state.timing?.activityStartedAt),
+            doneAt: optNum(ColdClock.doneAt(result)),
+            resultNextResolveAt: optNum(result.nextResolveAt),
+            knownProfileLevel: Number((result.patch?.stats?.classProgressionLevel ?? state.stats?.classProgressionLevel) || 0),
+            knownProfileClassId: optNum((result.patch?.stats?.classProgressionClassId ?? state.stats?.classProgressionClassId)
+                ?? (result.patch?.stats?.classId ?? state.stats?.classId)),
+            currentClassId: Number((result.patch?.stats?.classId ?? state.stats?.classId) || 0),
+            eventsLen: (result.events || []).length
+        });
+
+        const timestamp = plan.timestamp;
+        const writtenAt = plan.writtenAt;
+        let progressionState = { ...state, exp: experienceAward.totalExp, level: progressionLevel };
+        if (plan.deathAction === 1) {
+            if (Trace.on()) {
+                const death = result.events?.find(event => event?.type === 'death')?.meta;
+                Trace.record({ kind: 'death', bot: state.characterId, spot: String(death?.spotId ?? result.patch?.spotId ?? state.spotId ?? ''),
+                    killer: death?.killer > 0 ? `npc:${death.killer}` : death?.partyId ? 'party_fight' : 'unknown', level: Number(state.level) });
+            }
+            progressionState = invoke('GameServer/Progression/DeathExperience').applyColdDeath(progressionState, { timestamp, cold: true }).state;
+        } else if (plan.deathAction === 2) {
+            progressionState = invoke('GameServer/Progression/DeathExperience').restoreCold(progressionState, {
+                restoreExpPercent: result.patch.restoreExpPercent, timestamp }).state;
+        } else if (plan.deathAction === 3) {
+            progressionState = invoke('GameServer/Progression/DeathExperience').clearCold(progressionState, result.patch.clearDeathExperience);
         }
 
-        // Cold combat spends the same persisted shot stock that hot combat uses.
-        // Resolve telemetry is already available here, so this adds no market
-        // lookup or extra inventory query to the simulation tick. shotActions
-        // counts the shots this bot's own casts, skills and landed normal
-        // attacks loaded from this stock (BackgroundResolver.coldShotSupply).
+        const exp = progressionState.exp;
+        const level = progressionState.level;
+        const targetCombat = formatTargetCombatOutput(state.stats?.targetCombat, plan.targetCombat);
+        const nextSpotId = result.patch?.spotId || state.spotId;
+        const stepLeaf = options.stepPlan ? invoke('GameServer/Bot/Population/ColdEconomyDecision').stepLeaf(options.stepPlan) : null;
+        const hunt = SpotRiskPolicy.recordHunt(state, {
+            spotId: nextSpotId || null,
+            itemHunt: !!nextSpotId && String(stepLeaf?.spotId) === String(nextSpotId)
+                && invoke('GameServer/Bot/Population/ColdEconomyDecision').materialHunt(stepLeaf),
+            timestamp, deaths: plan.deathDelta, fights: Number(result.debug?.fights || 0),
+            wins: Number(result.debug?.wins || 0), exp, expBeforeDeath: experienceAward.totalExp
+        });
+        const patchedStats = {
+            ...(progressionState.stats || {}),
+            ...(result.patch?.stats || {}),
+            ...(progressionState.stats?.deathExperience ? { deathExperience: progressionState.stats.deathExperience } : {})
+        };
+        if (plan.clearTravel) patchedStats.travel = null;
+        if (result.eventWait) patchedStats.eventWait = result.eventWait;
+        else delete patchedStats.eventWait;
+        const stats = {
+            ...patchedStats,
+            karma: Math.max(0, Number(progressionState.stats?.karma ?? state.stats?.karma ?? 0)
+                - invoke('GameServer/Karma').karmaWashForExperience(experienceAward.accepted)),
+            fightsWon: plan.fightsWon,
+            fightsResolved: plan.fightsResolved,
+            deaths: plan.nextDeaths,
+            expEarned: plan.expEarned,
+            spEarned: plan.spEarned,
+            adenaEarned: plan.adenaEarned,
+            route: result.debug?.route || state.stats?.route || null,
+            ...(targetCombat ? { targetCombat } : {})
+        };
+
+        let inventory = { ...(state.inventory || {}) };
+        if (result.soulCrystals?.length) {
+            const { applyInventoryStep } = invoke('GameServer/Bot/Population/ColdSoulCrystal');
+            for (const step of result.soulCrystals) applyInventoryStep(inventory, step);
+        }
+        for (const upd of plan.summonMaterialUpdates) {
+            if (inventory[upd.key]) inventory[upd.key] = { ...inventory[upd.key], amount: upd.amount };
+        }
+        inventory = RoundLoot.addTo(inventory, materializedItems);
+        if (plan.adena > 0) inventory['57'] = { selfId: 57, name: inventory['57']?.name || 'Adena', amount: plan.adena };
+
         const consumeFacts = Config.developerDiagnostics === true ? [] : null;
-        const shotActions = Math.max(0, Number(result.debug?.shotActions || 0));
-        if (shotActions > 0) {
-            const Shots = invoke('GameServer/Inventory/ShotStock');
-            const shot = Shots.planForState(state);
-            // The private combat inventory already contains exact consumption,
-            // including switches between blessed, ordinary and beginner charges.
-            // Carry only those decreases, preserving this resolve's new loot.
-            const spent = Shots.combatShotIds(shot).filter(selfId => inventory[String(selfId)] && state.inventory?.[selfId])
-                .map(selfId => {
-                    const remaining = result.patch?.inventory?.[selfId]?.amount;
-                    return { selfId, count: Number.isFinite(remaining)
-                        ? Math.max(0, Number(state.inventory[selfId].amount) - remaining)
-                        : selfId === shot.selfId ? shotActions * shot.perAction : 0 };
-                });
+        if (plan.shotSpent.length) {
+            const spent = plan.shotSpent.filter((s) => inventory[String(s.selfId)]);
             const before = inventory;
             inventory = RoundLoot.removeFrom(inventory, spent);
             if (consumeFacts) for (const { selfId, count } of spent) if (count > 0) Consumption.fact(consumeFacts, selfId,
                 Number(before[String(selfId)].amount), inventory[String(selfId)].amount, 0);
         }
-        // Cold combat drinks healing potions from the same stock. The fight
-        // debits only its own copy; drunkPotions counts the bottles by selfId
-        // (BackgroundResolver.startColdPotion).
         const drunk = Object.entries(result.debug?.drunkPotions || {}).filter(([selfId]) => Number(inventory[String(selfId)]?.amount || 0) > 0)
             .map(([selfId, count]) => ({ selfId: Number(selfId), count: Number(count || 0) }));
         if (drunk.length) {
@@ -3153,83 +3023,45 @@ const BotLifeState = {
             if (consumeFacts) for (const { selfId } of drunk) Consumption.fact(consumeFacts, selfId,
                 Number(before[String(selfId)].amount), inventory[String(selfId)].amount, 1);
         }
-
         if (consumeFacts) Consumption.attach(result, consumeFacts);
+
         const beforeChristmas = inventory;
         const christmasBots = require('../../Events/ChristmasBots');
         inventory = christmasBots.coldInventory(state, result, inventory, timestamp);
         const equippedInventory = GearAcquisitionPlanner.equipInventoryUpgrades({
-            ...state,
-            level,
-            stats: { ...(state.stats || {}), ...(result.patch?.stats || {}) }
-        }, inventory);
-        const nextActivity = result.patch?.activity || state.activity;
+            ...state, level, stats: { ...(state.stats || {}), ...(result.patch?.stats || {}) } }, inventory);
+        const nextActivity = plan.nextActivity;
         const vitals = { ...(state.vitals || {}), ...(result.patch?.vitals || {}) };
-        // C4: a level up fills HP and MP to the new level's maxima (hot LevelUp's fillupVitals);
-        // a level a far round gained is applied here, after it. A dead body stays at none.
-        if (level > Number(state.level || 1) && nextActivity !== 'dead') {
+        if (plan.needsLevelUpVitals) {
             const profile = ColdCombatProfile.fightProfile({ ...state, level, inventory: equippedInventory,
                 stats: { ...(state.stats || {}), ...(result.patch?.stats || {}) } }, timestamp);
             Object.assign(vitals, { hp: profile.maxHp, maxHp: profile.maxHp, mp: profile.maxMp, maxMp: profile.maxMp });
         }
         const nextState = {
-            ...state,
-            level,
-            exp,
-            sp,
-            adena,
-            phase: 'cold',
-            activity: nextActivity,
-            spotId: nextSpotId,
+            ...state, level, exp, sp: plan.sp, adena: plan.adena, phase: 'cold', activity: nextActivity, spotId: nextSpotId,
             currentRegion: result.patch?.currentRegion || state.currentRegion,
-            loc: {
-                ...(state.loc || {}),
-                ...(result.patch?.loc || {})
-            },
+            loc: { ...(state.loc || {}), ...(result.patch?.loc || {}) },
             vitals,
             timing: {
                 ...(state.timing || {}),
-                ...(state.timing?.lastHotAt == null ? {} : { lastHotAt: Math.ceil(state.timing.lastHotAt) }),
-                activityStartedAt: nextActivity === state.activity
-                    ? (state.timing?.activityStartedAt == null
-                        ? state.timing?.activityStartedAt : Math.ceil(state.timing.activityStartedAt))
-                    : timestamp,
-                // The bot's clock: where its round's last action ended (doneAt: before the step's
-                // timestamp when a crossing ended the round), else the step's.
-                lastResolvedAt: ColdClock.doneAt(result) ?? timestamp,
-                nextResolveAt: Math.ceil(result.nextResolveAt || timestamp + 60000)
+                ...(state.timing?.lastHotAt == null ? {} : { lastHotAt: plan.lastHotAt }),
+                activityStartedAt: nextActivity === state.activity && state.timing?.activityStartedAt == null
+                    ? state.timing?.activityStartedAt : plan.activityStartedAt,
+                lastResolvedAt: plan.lastResolvedAt,
+                nextResolveAt: plan.nextResolveAt
             },
             stats: {
-                ...stats,
-                // Resolver patches commonly start from the prior state. Keep
-                // the baseline stamped for this resolve's actual destination.
-                // Save the failed ground before revival/physical movement can
-                // change the routing origin and lose its exclusion.
-                ...hunt,
-                // The one record of a hunting round, solo or a party member's
-                // own share; the lifecycle owns actual death penalties and
-                // capped XP, so the sample takes the net exp.
+                ...stats, ...hunt,
                 ...invoke('GameServer/Bot/AI/BotHuntEfficiency').recordRound(state, result, {
                     spotId: nextSpotId, timestamp, exp: exp - Number(state.exp || 0)
                 }),
-                // Party combat carries a projected combat snapshot in patch.stats.
-                // Keep lifecycle telemetry from this resolve authoritative over
-                // that snapshot, which still contains the previous tick's data.
                 ...(targetCombat ? { targetCombat } : {}),
-                ...(nextActivity === 'dead' ? { partyRequest: null } : {}),
+                ...(plan.clearPartyRequest ? { partyRequest: null } : {}),
                 equipment: equipmentSummaryFromInventory(equippedInventory)
             },
             inventory: equippedInventory,
             updatedAt: writtenAt
         };
-        // ARCH-NOTE: lifecycle packets precede their fight; accept the
-        // worker's focus event before classifying actual changed sections.
-        // Direct projections receive an already projected packet as before.
-        // Both threads: a worker step that decided before its round merges
-        // that decision's packet here, so the event check below writes its
-        // dirty bits after it (seen by the next decision point).
-        // Its bits land as the step's change over the state the round started from, then
-        // what the round raised (Situations.landMind): a raise after the decision stands.
         const beforeResolvePacket = options.statsPacketBeforeResolve === true && options.statsPacket;
         if (beforeResolvePacket) {
             const { mind, ...keys } = beforeResolvePacket, round = mind && { woken: nextState.stats.woken, waiting: nextState.stats.waiting };
@@ -3241,36 +3073,21 @@ const BotLifeState = {
         let hard = [];
         const seen = {};
         if (Situations.readsFacts(state, nextState)) {
-            // A round records its rewards/resources/sample immediately. It
-            // renews the decision only for a meaningful dependent event; a
-            // retry derives that one event from the same accepted input.
             let escrow = typeof options.moneyEscrowFor === 'function' ? options.moneyEscrowFor(nextState)
                 : options.economyDeps?.buyOrderEscrow || 0;
             if (isMainThread && typeof options.moneyEscrowFor !== 'function') {
-                // lazy: worker the native market owner is main-thread only; workers receive their mirrored escrow.
                 escrow = invoke('GameServer/Bot/Economy/BotAfkMarketService').buyOrderEscrow(state.characterId);
             }
-            // options.stepPlan: the step's plan, whose held leaf's own trip and arrival
-            // raise nothing (ColdEconomyDecision.stepLeaf, the worker's and main's alike).
-            // The round found its spot empty of prey (BackgroundResolver, once a stay).
             hard = Situations.detect(state, nextState, { escrow, leaf: stepLeaf,
                 unhuntable: result.debug?.unhuntable === true, out: seen });
-            // A decided town trip for the bag (stats.cleanupDue) ends with the bag's need (its fact at 0).
             if (nextState.stats.cleanupDue && !seen.facts.bagNeed) nextState.stats.cleanupDue = null;
         }
-        // The buffed fact, at every step (a rest's too): its last value is on the row.
         const buffs = Situations.buffFact(nextState.stats, nextState.stats.coldCombat?.effects, timestamp,
             { field: Situations.FIELD_ACTIVITIES.has(nextActivity), dead: nextActivity === 'dead' || Number(nextState.vitals?.hp) <= 0,
                 grouped: !!(nextState.party?.partyId || nextState.partyId) });
         if (buffs) hard.push(buffs);
-        // The bot's step counter, the clock of its spot marks (SpotRiskPolicy):
-        // +1 once per resolved step, whichever thread resolves it (hot actor
-        // sessions never come here, so a near bot's marks wait until it is far).
         nextState.stats.stepCount = SpotRiskPolicy.stepCount(state) + 1;
-        // Then the step's stop: at a rest or in town what waited for it wakes.
         const where = Situations.place(nextState, state);
-        // A solo far hunter's stay weighed at its rest, once: its own income below its held
-        // answer's expectation beyond its error. Cold only (a hot stint records no income: debt).
         const Hunt = invoke('GameServer/Bot/AI/BotHuntEfficiency');
         if (where === Situations.REST && !(nextState.party?.partyId || nextState.partyId)
             && Hunt.disappoints(nextState.stats.stay, nextState.stats.earning)) {
@@ -3278,70 +3095,45 @@ const BotLifeState = {
             hard.push('spot_disappoints');
         }
         for (const name of hard) Situations.raise(nextState.stats, name, null, where, nextState.characterId);
-        // Solo bots hunting grey-con mobs rarely need to rest; promote pending
-        // STOP-plane decisions (e.g. grade_changed) once the spot is outleveled
-        // so waiting bits cannot starve indefinitely.
         const stopWhere = where === Situations.WORK && nextActivity === 'hunting'
             && !(nextState.party?.partyId || nextState.partyId) && seen.facts?.outleveled === 1
             ? Situations.REST : where;
         Situations.stop(nextState.stats, stopWhere, nextState.characterId);
-        // The worker's post-round economy ask: only a step that took no
-        // decision before its round (a party member).
         if (!isMainThread && !state.stats?.tradeMeeting && !beforeResolvePacket) {
             const economyDeps = typeof options.economyDepsFor === 'function'
                 ? await options.economyDepsFor(nextState) : options.economyDeps || {};
             const calculationDeps = { ...economyDeps, timestamp };
-            // economyFor: { economy, stats }: its economy and the mind keys of a decision it took
-            // before it on its own copy of the projection (the workshop), written under the
-            // economy's packet.
             const advised = typeof options.economyFor === 'function' ? await options.economyFor(nextState, calculationDeps) : null;
             const economy = advised?.economy || invoke('GameServer/Bot/Economy/EconomyContext').forState(nextState, calculationDeps);
             Object.assign(nextState.stats, advised?.stats, economy.statsPacket);
             if (typeof options.onEconomy === 'function') options.onEconomy(economy, nextState);
         } else if (options.statsPacket && !beforeResolvePacket) Object.assign(nextState.stats, options.statsPacket);
-        // The slots the step's build chose to destroy (stats.bagClear) leave the bag in the step
-        // that decided them, on either thread: its commit or main's write carries the bag without them.
         if (nextState.stats.bagClear) Object.assign(nextState, invoke('GameServer/Bot/Population/PartyMarketBreak').applyClear(nextState));
         const christmasTrip = christmasBots.coldTrip(nextState, result, nextState.timing.lastResolvedAt);
         if (christmasTrip) Object.assign(nextState, christmasTrip);
         const plantedTree = !christmasTrip && christmasBots.coldPlant(nextState, result, nextState.timing.lastResolvedAt);
         if (plantedTree) Object.assign(nextState, plantedTree);
-        const knownProfileLevel = Number(nextState.stats?.classProgressionLevel || 0);
-        const knownProfileClassId = Number(nextState.stats?.classProgressionClassId ?? nextState.stats?.classId);
         const currentClassId = Number(nextState.stats?.classId || 0);
-        // Training is the level fact's consumer (skills come with the
-        // level, ours, not C4): a level or class past what the profile trained, or a skill
-        // book the round brought into the bag (its bag moved); no per-step scan else.
-        const needsClassProgression = knownProfileLevel < level || knownProfileClassId !== currentClassId
-            || nextState.inventory !== state.inventory && invoke('GameServer/Skills/SkillBookCatalog').needsTraining(nextState);
+        const needsClassProgression = plan.baseNeedsClassProgression
+            || (nextState.inventory !== state.inventory && invoke('GameServer/Skills/SkillBookCatalog').needsTraining(nextState));
         const characterId = nextState.characterId;
-        // The cached input remains current until this resolve publishes its
-        // own snapshot. Recheck that capability at assigned native writers.
         const nativeWriteOptions = options.persist !== false && workerOptions ? {
             beforeWrite: NativeWriteCheckpoint.create(characterId, workerOptions)
         } : undefined;
-        // ARCH-NOTE: Automatic skill/class writes keep private ROW version floors.
-        // Training wraps the original native capability only; ROW/after-writers keep their advancing original proof.
         const trainingWriteOptions = nativeWriteOptions && needsClassProgression && options.projectClassProgression !== true
             ? { beforeWrite: Database.createColdTrainingGuard(state, () => {}, nativeWriteOptions.beforeWrite) }
             : nativeWriteOptions || (options.persist !== false && options.projectClassProgression !== true && needsClassProgression
-                && state.phase === 'cold'
-                ? { beforeWrite: Database.createColdTrainingGuard(state, () => {}) } : undefined);
+                && state.phase === 'cold' ? { beforeWrite: Database.createColdTrainingGuard(state, () => {}) } : undefined);
         const untrained = { classId: currentClassId, transitions: [] };
         const progression = needsClassProgression
             ? (options.projectClassProgression === true ? Promise.resolve(BotClassProgression.plan({
-                classId: currentClassId,
-                level,
-                seed: nextState.characterId
+                classId: currentClassId, level, seed: nextState.characterId
             })) : trainRecordedClass(nextState.characterId, level, trainingWriteOptions).then(resolved => resolved || untrained))
             : Promise.resolve(untrained);
 
         const prepared = progression.then((resolved) => {
             const classId = Number(resolved.classId || currentClassId);
             const role = BotRoles.inferRole({ classId, characterId: nextState.characterId });
-            // A projection carries the class for the bot's own fights only: the
-            // trained stamp and the transition record are main's training's, which
-            // wrote the class (its commit names that review while they lag).
             const trained = options.projectClassProgression === true ? {} : {
                 classProgressionLevel: level,
                 classProgressionClassId: classId,
@@ -3349,11 +3141,8 @@ const BotLifeState = {
                     ? [...(nextState.stats?.classTransitions || []), ...resolved.transitions]
                     : nextState.stats?.classTransitions || []
             };
-            const progressedState = {
-                ...nextState,
-                party: { ...(nextState.party || {}), role },
-                stats: { ...(nextState.stats || {}), classId, role, ...trained }
-            };
+            const progressedState = { ...nextState, party: { ...(nextState.party || {}), role },
+                stats: { ...(nextState.stats || {}), classId, role, ...trained } };
             if (resolved.transitions?.length) delete progressedState.stats.equipmentPlan;
             const equippedProgressedState = reconcileEquipmentInventory(
                 invoke('GameServer/Skills/SkillBookCatalog').applyTraining(progressedState, resolved));
@@ -3365,39 +3154,26 @@ const BotLifeState = {
 
             return profileReady.then((profiledState) => {
                 if (options.persist === false) {
-                    // reconcileEquipmentInventory already settled the plan on
-                    // this same object; only a refreshed profile needs a recheck.
                     const settled = profiledState === equippedProgressedState;
                     if (Diagnostics.active()) Diagnostics.count('resolve_plan_reconcile', settled ? 'skipped' : 'rebuilt');
-                    return {
-                        ...(settled ? profiledState : reconcileFulfilledEquipmentPlan(profiledState)),
-                        updatedAt: writtenAt
-                    };
+                    return { ...(settled ? profiledState : reconcileFulfilledEquipmentPlan(profiledState)), updatedAt: writtenAt };
                 }
                 const row = rowFromState(profiledState);
-                const characterId = row.characterId;
-                const vitals = () => Database.updateCharacterVitals(row.characterId, row.hp, row.maxHp, row.mp, row.maxMp, nativeWriteOptions);
+                const vitalsFn = () => Database.updateCharacterVitals(row.characterId, row.hp, row.maxHp, row.mp, row.maxMp, nativeWriteOptions);
                 const progress = (washKarma = false) => Database.updateCharacterProgress(row.characterId, row, washKarma, nativeWriteOptions);
                 return save(row, nativeWriteOptions)
                     .then(() => {
                         const deathRecord = profiledState.stats?.deathExperience;
-                        if (newDeath && deathRecord?.pendingRestoration) {
+                        if (plan.newDeath && deathRecord?.pendingRestoration) {
                             return Database.applyCharacterDeathExperience({
-                                characterId: row.characterId,
-                                level: row.level,
-                                expBeforeDeath: deathRecord.expBeforeDeath,
-                                expLost: deathRecord.expLost,
-                                expAfterDeath: row.exp,
-                                deathContext: deathRecord.deathContext,
-                                penaltyAppliedAt: deathRecord.penaltyAppliedAt,
-                                karma: profiledState.stats?.karma,
-                                sp: row.sp
-                            }, nativeWriteOptions).then(vitals);
+                                characterId: row.characterId, level: row.level, expBeforeDeath: deathRecord.expBeforeDeath,
+                                expLost: deathRecord.expLost, expAfterDeath: row.exp, deathContext: deathRecord.deathContext,
+                                penaltyAppliedAt: deathRecord.penaltyAppliedAt, karma: profiledState.stats?.karma, sp: row.sp
+                            }, nativeWriteOptions).then(vitalsFn);
                         }
-                        // A restore wrote the restored EXP; the row's would undo it.
                         if (result.patch?.restoreExpPercent !== undefined) {
                             return Database.restoreCharacterDeathExperience(row.characterId, result.patch.restoreExpPercent, timestamp, nativeWriteOptions)
-                                .then((restored) => (restored ? vitals() : progress()));
+                                .then((restored) => (restored ? vitalsFn() : progress()));
                         }
                         if (result.patch?.clearDeathExperience) {
                             return Database.clearCharacterDeathExperience(row.characterId, result.patch.clearDeathExperience, timestamp, nativeWriteOptions)
@@ -3407,31 +3183,22 @@ const BotLifeState = {
                     })
                     .then(() => result.soulCrystals?.length
                         ? Database.applyColdSoulCrystalResults(row.characterId, result.soulCrystals, nativeWriteOptions || {}) : null)
-                    .then(() => syncInventorySummary(row.characterId, profiledState.inventory, newDeath ? 'resolve_death' : 'resolve', nativeWriteOptions))
+                    .then(() => syncInventorySummary(row.characterId, profiledState.inventory, plan.newDeath ? 'resolve_death' : 'resolve', nativeWriteOptions))
                     .then((deathDrop) => {
-                        // What waited for the bot on the board joined its bag
-                        // with this step (Database.syncInventorySummary).
                         if (deathDrop?.settled?.inventorySummary) {
                             row.inventorySummary = deathDrop.settled.inventorySummary;
                             row.adena = deathDrop.settled.adena;
                         }
                         if (deathDrop?.inventory) {
-                            // The published state carries the row the drop read back.
                             row.simulationRevision = deathDrop.revision;
                             row.inventorySummary = InventorySummary.saved(deathDrop.inventory);
                             row.statsJson = safeJson({ ...parseJson(row.statsJson, {}), pkDropDeathSequence: deathDrop.deathSequence });
                             invoke('GameServer/Actor/Generics/PkDeathDrop').spawn(row.characterId, profiledState.loc, deathDrop.drops);
                         }
                         const publish = () => {
-                            const snapshot = normalize(row);
-                            cache.set(snapshot.characterId, snapshot);
+                            const snapshot = cacheNormalizedRow(row);
                             notifyColdSnapshot(snapshot, nextActivity === 'dead' ? 'death' : 'resolve', {
-                                critical: nextActivity === 'dead'
-                                    || inventory !== beforeChristmas
-                                    || !!plantedTree
-                                    || materializedItems.length > 0
-                                    || Number(result.materialize?.adena || 0) > 0
-                                    || (result.events || []).length > 0
+                                critical: plan.criticalBase || inventory !== beforeChristmas || !!plantedTree
                             });
                             if (consumeFacts) Consumption.publish(snapshot.characterId, consumeFacts, { source: 'cold_commit', commandId: options.workerAdmission?.commandId, revision: snapshot.simulation?.revision });
                             return snapshot;
@@ -3445,7 +3212,6 @@ const BotLifeState = {
                     });
             });
         });
-        // Projections and commands without skill grants keep their existing promise/handler path.
         if (trainingWriteOptions === nativeWriteOptions) return prepared;
         return prepared.catch(error => {
             if (Database.isColdTrainingSourceRetired(error)) return null;
@@ -3807,96 +3573,75 @@ const BotLifeState = {
         const selfId = Number(offer?.selfId || 0);
         const price = Number(offer?.price || 0);
         const count = Number(qty);
-        if (!Number.isSafeInteger(count) || count <= 0) return Promise.resolve(null);
-        const totalPrice = price * count;
-        if (!state || !selfId || price <= 0 || Number(state.adena || 0) < totalPrice) return Promise.resolve(null);
-
+        if (!Number.isSafeInteger(count) || count <= 0 || !state || !selfId || price <= 0 || Number(state.adena || 0) < price * count) {
+            return Promise.resolve(null);
+        }
         const template = itemTemplate(selfId);
         if (!template) return Promise.resolve(null);
         const slot = Number(template.etc?.slot || 0);
         const crystalInput = invoke('GameServer/Bot/Economy/BotCrystallization').inputAmount(state, selfId);
+        const crystalWorn = crystalInput ? GearAcquisitionPlanner.equippedSlotsFor(state.inventory?.[String(selfId)] || {}, slot).length : 0;
         const wearable = !crystalInput && GearAcquisitionPlanner.equipmentCandidate(template, state);
-        const pairSlots = [1, 2].includes(slot) ? [1, 2] : [4, 5].includes(slot) ? [4, 5] : [];
-        if (!crystalInput && slot > 0 && count > 1 && (!pairSlots.length || count > 2)) return Promise.resolve(null);
-        if (marketPurchaseBlocker(state, offer, count)) return Promise.resolve(null);
+        const combinationAmount = (state.stats?.equipmentPlan?.combine?.requirements || [])
+            .filter((r) => Number(r.selfId) === selfId).reduce((sum, r) => sum + Number(r.amount || 0), 0);
+        const loadout = template.etc?.rank === 'c' && Number(state.level) < 40
+            ? invoke('GameServer/Bot/AI/PersonalGearProgression').preparation(state) || state : state;
+        const existingItem = state.inventory?.[String(selfId)] || {};
+        const plan = native().popStBlsPlanMarketPurchase({
+            planOnly: false, commanded: false, hasState: true, stateAdena: Number(state.adena || 0),
+            selfId, price, qty: count, templateExists: true, slot, wearable, crystalInput, crystalWorn,
+            arrowAdmittedOk: require('../../Inventory/ArrowStock').admitted(state, selfId, count) >= count,
+            combinationAmount, hasTwoHandedOnLoadout: !crystalInput && slot === 8 && hasEquippedTwoHandedWeapon(loadout),
+            requestedEquipSlot: Number(offer?.equipSlot || 0), existingAmount: Number(existingItem.amount || 0),
+            existingStackable: Boolean(existingItem.stackable), existingSlots: GearAcquisitionPlanner.equippedSlotsFor(existingItem, slot),
+            inventoryItems: Object.entries(state.inventory || {}).map(([key, item]) => ({
+                key, selfId: Number(item?.selfId || key), equippedSlots: GearAcquisitionPlanner.equippedSlotsFor(item, item?.slot)
+            }))
+        });
+        if (!plan.valid) return Promise.resolve(null);
+
         const inventory = Object.fromEntries(Object.entries(state.inventory || {}).map(([key, item]) => [key, {
             ...item,
             ...(Array.isArray(item?.equippedSlots) ? { equippedSlots: [...item.equippedSlots] } : {})
         }]));
-        let purchaseSlots = crystalInput ? GearAcquisitionPlanner.equippedSlotsFor(inventory[String(selfId)] || {}, slot) : [];
-        if (wearable && pairSlots.length) {
-            const requestedSlot = Number(offer?.equipSlot || 0);
-            const existingSlots = GearAcquisitionPlanner.equippedSlotsFor(inventory[String(selfId)] || {}, slot);
-            const occupied = new Set(Object.values(inventory).flatMap((item) => GearAcquisitionPlanner.equippedSlotsFor(item, item.slot)));
-            for (let index = 0; index < count; index += 1) {
-                const desired = pairSlots.includes(requestedSlot) && !purchaseSlots.includes(requestedSlot)
-                    ? requestedSlot
-                    : pairSlots.find((candidate) => !occupied.has(candidate) && !purchaseSlots.includes(candidate))
-                        || pairSlots.find((candidate) => !existingSlots.includes(candidate) && !purchaseSlots.includes(candidate));
-                if (desired) purchaseSlots.push(desired);
-            }
-            purchaseSlots.forEach((desiredSlot) => Object.keys(inventory).forEach((key) => {
-                if (Number(key) === selfId) return;
-                const owned = inventory[key];
-                const remaining = GearAcquisitionPlanner.equippedSlotsFor(owned, owned.slot).filter((value) => value !== desiredSlot);
-                inventory[key] = {
-                    ...owned,
-                    equipped: remaining.length > 0,
-                    equippedCount: remaining.length,
-                    equippedSlots: remaining
-                };
-            }));
-            purchaseSlots = [...new Set([...existingSlots, ...purchaseSlots])].slice(0, pairSlots.length).sort((a, b) => a - b);
-        } else if (wearable && slot) {
-            Object.keys(inventory).forEach((key) => {
-                if (GearAcquisitionPlanner.equippedSlotsFor(inventory[key], inventory[key]?.slot).includes(slot)) {
-                    inventory[key] = { ...inventory[key], equipped: false, equippedCount: 0, equippedSlots: [] };
-                }
-            });
+        for (const cleared of plan.clearedItems) {
+            const remaining = cleared.remainingSlots;
+            inventory[cleared.key] = { ...inventory[cleared.key], equipped: remaining.length > 0, equippedCount: remaining.length, equippedSlots: remaining };
         }
-        inventory['57'] = { ...(inventory['57'] || {}), selfId: 57, name: 'Adena', amount: Number(state.adena) - totalPrice };
+        inventory['57'] = { ...(inventory['57'] || {}), selfId: 57, name: 'Adena', amount: plan.newAdena };
         inventory[String(selfId)] = {
             ...(inventory[String(selfId)] || {}),
             selfId,
             name: template.template?.name || offer.itemName || itemName(selfId),
-            amount: Number(inventory[String(selfId)]?.amount || 0) + count,
-            equipped: crystalInput ? purchaseSlots.length > 0 : wearable && (pairSlots.length ? purchaseSlots.length > 0 : slot > 0),
-            equippedCount: crystalInput ? purchaseSlots.length : wearable ? pairSlots.length ? purchaseSlots.length : slot > 0 ? 1 : 0 : 0,
-            equippedSlots: crystalInput ? purchaseSlots : wearable ? pairSlots.length ? purchaseSlots : slot > 0 ? [slot] : [] : [],
-            stackable: slot === 0 || !!inventory[String(selfId)]?.stackable,
+            amount: plan.newAmount,
+            equipped: Boolean(plan.equipped),
+            equippedCount: plan.equippedCount,
+            equippedSlots: plan.equippedSlots,
+            stackable: Boolean(plan.stackable),
             slot,
             rank: template.etc?.rank || 'none',
             kind: template.template?.kind || ''
         };
-        const equipment = equipmentSummaryFromInventory(inventory);
-        const purchaseStats = { ...(state.stats || {}) };
         const purchasedState = {
             ...state,
-            adena: Number(state.adena) - totalPrice,
-            // A bot in town is shopping; a purchase made for it where it hunts
-            // (the clan's goal purchase) leaves its activity alone.
+            adena: plan.newAdena,
             activity: options.keepActivity ? state.activity : 'shopping',
             inventory,
             stats: {
-                ...purchaseStats,
-                equipment,
+                ...(state.stats || {}),
+                equipment: equipmentSummaryFromInventory(inventory),
                 marketWanted: null,
                 marketLead: null,
-                lastMarketPurchase: { selfId, qty: count, price, totalPrice, sourceType: offer.sourceType, sourceId: offer.sourceId, at: now() }
+                lastMarketPurchase: { selfId, qty: count, price, totalPrice: plan.totalPrice, sourceType: offer.sourceType, sourceId: offer.sourceId, at: now() }
             },
             updatedAt: now()
         };
-        // The purchased row is only an input to the shared equipment
-        // optimizer.  Persisting the optimistic slot assignment directly can
-        // leave mutually-exclusive items (most visibly a polearm and shield)
-        // equipped at once and can finish a plan that was never fulfilled.
         const nextState = slot > 0 ? reconcileEquipmentInventory(purchasedState) : purchasedState;
         const row = rowFromState(nextState);
         return save(row)
             .then(() => syncInventorySummary(row.characterId, nextState.inventory, 'market_purchase'))
             .then(() => {
-                const snapshot = normalize(row);
-                cache.set(snapshot.characterId, snapshot);
+                const snapshot = cacheNormalizedRow(row);
                 notifyColdSnapshot(snapshot, 'market_purchase', { critical: true });
                 return snapshot;
             }).catch(async (err) => {
@@ -3912,61 +3657,67 @@ const BotLifeState = {
         if (require('./RaidSupplyPolicy').siege(this.cachedState(state.characterId) || state)) return Promise.resolve(state);
         const Disposition = invoke('GameServer/Bot/Economy/ItemDisposition');
         const Arrows = require('../../Inventory/ArrowStock');
+        const BeginnerShots = invoke('GameServer/Items/C4BeginnerShots');
         const reserved = Disposition.reservedEquipmentAmounts(state);
-        let inventory = { ...(state.inventory || {}) };
-        let payout = 0;
-        const sold = [];
-        candidates.forEach((candidate) => {
+        let arrowSaleAmounts = null;
+        const seenInvIds = new Set();
+        const invItems = [];
+        const packedCands = candidates.map((candidate) => {
             const selfId = Number(candidate.selfId || 0);
-            const existing = inventory[String(selfId)];
-            if (!existing || selfId === 57 || Disposition.isGradeCrystal(candidate)
-                || invoke('GameServer/Items/C4BeginnerShots').isRestricted(selfId)) return;
-            const free = Math.min(Disposition.saleFreeAmount(state, existing, reserved), Arrows.isArrow(candidate)
-                ? Number(Arrows.saleAmounts({ ...state, inventory }).get(selfId) || 0) : Infinity);
-            const equippedCount = Math.max(0, Number(existing?.equippedCount ?? (existing?.equipped ? 1 : 0)));
-            const selectedIds = Array.isArray(candidate.objectIds) ? new Set(candidate.objectIds.map(Number)) : null;
-            const instances = Array.isArray(existing.instances) && existing.instances.length
-                ? existing.instances.filter(instance => !instance.equipped
-                    && Number(instance.enchant || 0) === Number(candidate.enchant || 0)
-                    && (!selectedIds || selectedIds.has(Number(instance.id)))) : null;
-            const amount = Math.min(
-                Math.max(0, Number(existing?.amount || 0) - equippedCount),
-                Math.max(0, Number(candidate.count || 0)), free,
-                instances ? instances.length : Number(existing.amount || 0)
-            );
-            const price = Math.max(0, Number(candidate.npcPrice || 0));
-            if (!selfId || !Number.isFinite(amount) || !Number.isFinite(price) || amount <= 0 || price <= 0) return;
-            inventory = RoundLoot.removeFrom(inventory, [{ selfId, enchant: candidate.enchant, count: amount,
-                objectIds: selectedIds && [...selectedIds] }]);
-            payout += amount * price;
-            sold.push([selfId, amount, price]);
+            const existing = state.inventory?.[String(selfId)];
+            const blocked = !existing || selfId === 57 || Disposition.isGradeCrystal(candidate) || BeginnerShots.isRestricted(selfId);
+            if (!blocked && !seenInvIds.has(selfId)) {
+                seenInvIds.add(selfId);
+                const isArrow = Arrows.isArrow(candidate);
+                if (isArrow && !arrowSaleAmounts) arrowSaleAmounts = Arrows.saleAmounts(state);
+                invItems.push({
+                    selfId,
+                    amount: Number(existing?.amount || 0),
+                    equippedCount: Math.max(0, Number(existing?.equippedCount ?? (existing?.equipped ? 1 : 0))),
+                    saleFreeAmount: Disposition.saleFreeAmount(state, existing, reserved),
+                    isArrow,
+                    arrowSaleAmount: isArrow ? Number(arrowSaleAmounts.get(selfId) || 0) : 0,
+                    instances: Array.isArray(existing.instances) ? existing.instances.map((i) => ({
+                        id: Number(i.id || 0), equipped: Boolean(i.equipped), enchant: Number(i.enchant || 0)
+                    })) : []
+                });
+            }
+            return {
+                selfId,
+                count: Number(candidate.count || 0),
+                npcPrice: Number(candidate.npcPrice || 0),
+                enchant: Number(candidate.enchant || 0),
+                hasObjectIds: Array.isArray(candidate.objectIds),
+                objectIds: Array.isArray(candidate.objectIds) ? candidate.objectIds.map(Number) : [],
+                blocked
+            };
         });
-        if (!sold.length) return Promise.resolve(state);
+        const plan = native().popStBlsPlanNpcLiquidation(Number(state.adena || 0), invItems, packedCands);
+        if (!plan.sold.length) return Promise.resolve(state);
 
-        inventory['57'] = {
-            ...(inventory['57'] || {}),
-            selfId: 57,
-            name: 'Adena',
-            amount: Number(state.adena || 0) + payout
-        };
+        let inventory = RoundLoot.removeFrom(state.inventory || {}, plan.removals.map((r) => ({
+            selfId: r.selfId, enchant: r.enchant, count: r.count, ...(r.hasObjectIds ? { objectIds: r.objectIds } : {})
+        })));
+        inventory['57'] = { ...(inventory['57'] || {}), selfId: 57, name: 'Adena', amount: plan.newAdena };
         const nextState = {
             ...state,
-            adena: Number(state.adena || 0) + payout,
+            adena: plan.newAdena,
             inventory,
             stats: {
                 ...(state.stats || {}),
-                lastNpcLiquidation: invoke('GameServer/Bot/LastOperations').compact({ at: now(), payout: Math.round(payout) }, sold, { field: 'sold' })
+                lastNpcLiquidation: invoke('GameServer/Bot/LastOperations').compact(
+                    { at: now(), payout: plan.roundedPayout },
+                    plan.sold.map((s) => [s.selfId, s.amount, s.price]),
+                    { field: 'sold' }
+                )
             },
             updatedAt: now()
         };
         const row = rowFromState(nextState);
         return save(row)
             .then(() => syncInventorySummary(row.characterId, inventory, 'npc_liquidation'))
-            .then(() => {
-                const snapshot = normalize(row);
-                cache.set(snapshot.characterId, snapshot);
-                return snapshot;
-            }).catch((err) => {
+            .then(() => cacheNormalizedRow(row))
+            .catch((err) => {
                 utils.infoWarn('BotLife', 'failed NPC liquidation for %s: %s', state.name, err.message);
                 return null;
             });
@@ -4000,12 +3751,9 @@ const BotLifeState = {
 
     applyClanWarehouseExchange(request, publish = null) {
         const id = Number(request.characterId);
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.then(() => Database.exchangeClanWarehouseEquipment(request)).then((result) => {
+        return serializeWrite(id, () => Database.exchangeClanWarehouseEquipment(request).then((result) => {
             if (!result?.ok) return result;
-            const snapshot = normalize(result.state);
-            cache.set(id, snapshot);
-            // Publish the committed paperdoll before yielding back to hot AI.
+            const snapshot = cacheNormalizedRow(result.state);
             if (publish) publish({ ...result, state: snapshot });
             notifyColdSnapshot(snapshot, 'clan_warehouse_equipment', { critical: true });
             invoke('GameServer/Bot/AI/BotClanChat').onWarehouse(snapshot, result, request.clanId);
@@ -4013,23 +3761,11 @@ const BotLifeState = {
         }).catch((error) => {
             utils.infoWarn('BotLife', 'failed clan warehouse exchange for %d: %s', id, error.message || error);
             return { ok: false, reason: 'exchange_error', characterId: id, error };
-        });
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(id) === tracked) pendingWrites.delete(id);
-        });
-        pendingWrites.set(id, tracked);
-        return tracked;
+        }));
     },
 
     serializeClanLevelUp(characterId, work) {
-        const id = Number(characterId);
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.then(work);
-        const tracked = next.catch(() => {}).finally(() => {
-            if (pendingWrites.get(id) === tracked) pendingWrites.delete(id);
-        });
-        pendingWrites.set(id, tracked);
-        return next;
+        return serializeWrite(characterId, work);
     },
 
     // writeHeldOnRevision for a caller outside this module; `inventory` is
@@ -4052,45 +3788,35 @@ const BotLifeState = {
     },
 
     acceptClanLevelSpState(row) {
-        const snapshot = normalize(row);
-        cache.set(snapshot.characterId, snapshot);
+        const snapshot = cacheNormalizedRow(row);
         notifyColdSnapshot(snapshot, 'clan_level_sp', { critical: true });
         return snapshot;
     },
 
     acceptClanMembershipState(row) {
-        const snapshot = normalize(row);
-        cache.set(snapshot.characterId, snapshot);
+        const snapshot = cacheNormalizedRow(row);
         notifyColdSnapshot(snapshot, 'clan_membership', { critical: true });
         return snapshot;
     },
 
     acceptClanCraftState(row) {
-        const snapshot = normalize(row);
-        cache.set(snapshot.characterId, snapshot);
+        const snapshot = cacheNormalizedRow(row);
         notifyColdSnapshot(snapshot, 'clan_craft', { critical: true });
         return snapshot;
     },
 
     applyClanMaterialTransfer(request, withdraw = false, publish = null) {
         const id = Number(request.characterId);
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.then(() => withdraw
+        return serializeWrite(id, () => (withdraw
             ? Database.transferClanWarehouseToMember({ ...request, allowParty: true })
             : Database.transferInventoryToClanWarehouse({ ...request, allowParty: true }))
             .then(result => {
                 if (!result?.ok || !result.state) return result;
-                const snapshot = normalize(result.state);
-                cache.set(id, snapshot);
+                const snapshot = cacheNormalizedRow(result.state);
                 if (publish) publish({ ...result, state: snapshot });
                 notifyColdSnapshot(snapshot, 'clan_material_transfer', { critical: true });
                 return { ...result, state: snapshot };
-            });
-        const tracked = next.catch(() => {}).finally(() => {
-            if (pendingWrites.get(id) === tracked) pendingWrites.delete(id);
-        });
-        pendingWrites.set(id, tracked);
-        return next;
+            }));
     },
 
     learnCraftableRecipes(state, { recipeIds = null } = {}) {
@@ -4190,13 +3916,10 @@ const BotLifeState = {
             updatedAt: timestamp
         };
         const characterId = Number(nextState.characterId);
-        const previous = pendingWrites.get(characterId) || Promise.resolve();
         const ready = initialized ? Promise.resolve(true) : this.init();
         let paidTrip = null;
-        const next = previous.then(() => ready).then((isReady) => {
-            if (!isReady) {
-                throw new Error('state table unavailable');
-            }
+        return serializeWrite(characterId, () => ready.then((isReady) => {
+            if (!isReady) throw new Error('state table unavailable');
             const cached = cache.get(characterId);
             const protectedState = preserveTransactionOwnedMeetingState(
                 preserveClanOwnedEquipmentState(nextState, reason, cached),
@@ -4206,17 +3929,13 @@ const BotLifeState = {
             const row = rowFromState(protectedState);
             return save(row, { releaseHot: options.releaseHot === true }).then(() => row);
         }).then((row) => Database.updateCharacterLocation(row.characterId, {
-            locX: row.locX,
-            locY: row.locY,
-            locZ: row.locZ
+            locX: row.locX, locY: row.locY, locZ: row.locZ
         }).then(() => row)).then((row) => Database.updateCharacterProgress(row.characterId, row).then(() => row))
             .then((row) => paidTrip().then(() => row))
             .then((row) => {
                 const snapshot = normalize(row);
                 const current = cache.get(characterId);
-                if (Number(current?.simulation?.revision || 0) > Number(snapshot.simulation?.revision || 0)) {
-                    return current;
-                }
+                if (Number(current?.simulation?.revision || 0) > Number(snapshot.simulation?.revision || 0)) return current;
                 cache.set(characterId, snapshot);
                 notifyMarketReviewState(snapshot, current);
                 notifyColdSnapshot(snapshot, reason);
@@ -4227,15 +3946,7 @@ const BotLifeState = {
                     utils.infoWarn('BotLife', 'failed to upsert %s: %s', nextState.name || characterId, err.message);
                 }
                 return null;
-            });
-
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(characterId) === tracked) {
-                pendingWrites.delete(characterId);
-            }
-        });
-        pendingWrites.set(characterId, tracked);
-        return next;
+            }));
     },
 
     counts() {
@@ -4348,8 +4059,7 @@ const BotLifeState = {
     rememberEnemies(session) {
         const id = Number(session?.actor?.fetchId?.());
         if (!initialized || !cache.has(id)) return Promise.resolve(false);
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.catch(() => {}).then(async () => {
+        return serializeWrite(id, async () => {
             const enemies = BotEnemyMemory.snapshot(session);
             const incidents = invoke('GameServer/Social/PvpResponsibility').snapshot(session.actor);
             const people = session.peopleKnowledge;
@@ -4364,13 +4074,10 @@ const BotLifeState = {
             const latest = cache.get(id);
             if (latest) cache.set(id, { ...latest, stats: { ...(latest.stats || {}), ...(people || {}), pvpEnemies: enemies, pvpIncidents: incidents } });
             return true;
-        }).catch(error => {
+        }, true).catch(error => {
             utils.infoWarn('BotLife', 'failed enemy memory for %s: %s', id, error.message);
             return false;
         });
-        const tracked = next.finally(() => { if (pendingWrites.get(id) === tracked) pendingWrites.delete(id); });
-        pendingWrites.set(id, tracked);
-        return tracked;
     },
 
     acceptNameMetadata(characterId, name, version) {
@@ -4414,8 +4121,7 @@ const BotLifeState = {
         if (!cache.has(id)) return Promise.resolve(null);
         const normalizedSex = Number(sex) & 1;
         const version = Math.max(1, Number(appearanceVersion) || 1);
-        const previous = pendingWrites.get(id) || Promise.resolve();
-        const next = previous.then(() => Database.updateGeneratedBotAppearance(id, normalizedSex, version))
+        return serializeWrite(id, () => Database.updateGeneratedBotAppearance(id, normalizedSex, version)
             .then((result) => {
                 if (!result?.ok) throw new Error(result?.reason || 'generated appearance migration failed');
                 const current = cache.get(id);
@@ -4427,15 +4133,7 @@ const BotLifeState = {
             }).catch((error) => {
                 utils.infoWarn('BotLife', 'failed appearance migration for %s: %s', id, error.message || error);
                 return null;
-            });
-
-        const tracked = next.finally(() => {
-            if (pendingWrites.get(id) === tracked) {
-                pendingWrites.delete(id);
-            }
-        });
-        pendingWrites.set(id, tracked);
-        return next;
+            }));
     },
 
     subscribeChanges(listener) {

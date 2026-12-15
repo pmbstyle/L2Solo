@@ -19,6 +19,7 @@ l2-bot-policy-core = { path = "../l2-bot-policy-core" }
 l2-bot-population-core = { path = "../l2-bot-population-core" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-clan-core = { path = "../l2-clan-core" }
+l2-population-state-core = { path = "../l2-population-state-core" }
 l2-wish-core = { path = "../l2-wish-core" }
 l2-wish-verified = { path = "../l2-wish-verified" }
 l2-matchup-core = { path = "../l2-matchup-core" }

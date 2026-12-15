@@ -60,6 +60,7 @@ pub mod cold_resolver;
 pub mod cold_fight;
 pub mod bot_travel;
 pub mod clan;
+pub mod population_state;
 pub mod bot_ops;
 pub mod bot_party;
 pub mod persist_wal;

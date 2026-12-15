@@ -1,3 +1,13 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanSvcPsOperationRoster',
+    'clanSvcPsPlanReclaimParties',
+    'clanSvcPsPlanRefreshRoster',
+    'clanSvcPsPlanSupportJoins',
+    'clanSvcPsPlanGuestRoster',
+    'clanSvcPsEvaluateClanGate',
+    'clanSvcPsOperationFightParams',
+    'clanSvcPsOperationCompletionOutcome'
+]);
 const { DiagnosticMetricMap } = require('../Bot/Population/DiagnosticMetricMap');
 const DiagnosticConfig = require('../Bot/Population/PopulationConfig');
 const RealClock = require('../../RealClock');
@@ -5,7 +15,6 @@ const Database = invoke('Database');
 const Config = invoke('GameServer/Clan/ClanSimulationConfig');
 const Contracts = invoke('GameServer/Clan/ClanSimulationContracts');
 const GoalService = invoke('GameServer/Clan/ClanGoalService');
-const GoalPolicy = invoke('GameServer/Clan/ClanGoalPolicy');
 const ClanPolicy = invoke('GameServer/Clan/ClanSimulationPolicy');
 const ClanService = invoke('GameServer/Clan/ClanService');
 const BackgroundDropResolver = invoke('GameServer/Bot/Population/BackgroundDropResolver');
@@ -43,155 +52,104 @@ function recordReason(code) {
 }
 
 function parseIds(value) {
-    if (Array.isArray(value)) return value.map(Number).filter(Boolean);
+    if (Array.isArray(value)) return Float64Array.from(value.map(Number).filter(Boolean));
     try {
         const parsed = JSON.parse(value || '[]');
-        return Array.isArray(parsed) ? parsed.map(Number).filter(Boolean) : [];
-    } catch (_) {
-        return [];
+        return Float64Array.from(Array.isArray(parsed) ? parsed.map(Number).filter(Boolean) : []);
+    } catch {
+        return new Float64Array(0);
     }
 }
 
-function memberById(clan, id) {
-    return (clan?.members || []).find((member) => number(member.characterId ?? member.id) === number(id));
+function packMembers(list) {
+    return (list || []).filter(Boolean).map((m) => {
+        const phase = String(m.phase || '');
+        const partyId = String(m.partyId || '');
+        return {
+            id: number(m.characterId ?? m.id),
+            role: phase === 'cold' ? ClanPolicy.rosterRole(m) : '',
+            level: number(m.level),
+            available: phase === 'cold' && !partyId,
+            phase,
+            partyId,
+            clanId: number(m.clanId)
+        };
+    });
 }
 
-function averageLevel(clan, ids) {
-    const levels = ids.map((id) => number(memberById(clan, id)?.level)).filter((level) => level > 0);
-    return levels.length ? levels.reduce((sum, level) => sum + level, 0) / levels.length : 0;
-}
-
-function operationKey(clan, goal) {
-    return `${number(clan.id)}:farm:${number(goal.updatedAt)}:${number(goal.catastrophicFailures)}`;
-}
-
-function operationMinimumLevel(goal) {
-    const sourceLevel = number(goal?.target?.sourceLevel ?? goal?.plan?.sourceLevel, 1);
-    return GoalPolicy.operationLevelThreshold(sourceLevel);
-}
-
-function eligibleClanMembers(clan, goal) {
-    if (String(goal?.controlledBy || '') === 'player') return clan.members || [];
-    const minimumLevel = operationMinimumLevel(goal);
-    return (clan.members || []).filter((member) => number(member.level) >= minimumLevel);
-}
-
-function operationRoster(clan, goal, guests = [], options = {}) {
-    const assigned = parseIds(goal.assignedMemberIds);
-    const eligible = eligibleClanMembers(clan, goal);
-    const candidates = assigned.length
-        ? assigned.map((id) => memberById(clan, id)).filter(Boolean)
-        : eligible;
-    const guestById = new Map(guests.map((guest) => [number(guest.characterId ?? guest.id), guest]));
-    const selected = GoalPolicy.operationMembers([...candidates, ...guests], Config.operationMaxMembers);
-    const clanIds = new Set((clan.members || []).map((member) => number(member.characterId ?? member.id)));
-    const selectedMembers = selected.map((id) => memberById(clan, id) || guestById.get(number(id))).filter(Boolean);
-    const guestMemberIds = selected.filter((id) => !clanIds.has(number(id)));
-    const clanMemberIds = selected.filter((id) => clanIds.has(number(id)));
-    const playerControlled = String(goal.controlledBy || '') === 'player';
+function rosterArgs(clan, goal) {
     return {
-        selected,
-        clanMemberIds,
-        guestMemberIds,
-        selectedMembers,
-        ready: selected.length >= Config.operationMinMembers
-            && (playerControlled || options.allowRoleFallback || GoalPolicy.hasReadyRoles(selectedMembers))
+        clanMembers: packMembers(clan?.members),
+        assignedIds: parseIds(goal?.assignedMemberIds),
+        playerControlled: String(goal?.controlledBy || '') === 'player',
+        sourceLevel: number(goal?.target?.sourceLevel ?? goal?.plan?.sourceLevel, 1),
+        maxTargetLevelGap: number(Config.operationMaxTargetLevelGap),
+        maxMembers: number(Config.operationMaxMembers, 9),
+        minMembers: Math.max(0, Math.floor(number(Config.operationMinMembers, 3))) >>> 0
     };
 }
 
-function sameIds(left = [], right = []) {
-    return left.length === right.length && left.every((id, index) => Number(id) === Number(right[index]));
-}
-
-function protectedClanParty(party) {
-    return Number(party?.stats?.objective?.clanId || party?.stats?.acquisitionGoal?.clanGoal?.clanId || 0) > 0;
-}
-
-function requiredRoleParties(clan) {
-    const readyRoles = new Set((clan?.members || [])
-        .filter(GoalPolicy.operationAvailable)
-        .map((member) => ClanPolicy.rosterRole(member)));
-    const missingRoles = ['tank', 'healer', 'buffer'].filter((role) => !readyRoles.has(role));
-    const selectedPartyIds = [];
-    const selected = new Set();
-    missingRoles.forEach((role) => {
-        const candidate = (clan?.members || [])
-            .filter((member) => member?.phase === 'cold'
-                && String(member?.partyId || '')
-                && ClanPolicy.rosterRole(member) === role)
-            .sort((left, right) => number(right.level) - number(left.level)
-                || number(left.characterId ?? left.id) - number(right.characterId ?? right.id))
-            .find((member) => {
-                const partyId = String(member.partyId || '');
-                const party = BackgroundPartyState.find(partyId);
-                return party?.status === 'active' && !protectedClanParty(party) && !selected.has(partyId);
-            });
-        if (!candidate) return;
-        const partyId = String(candidate.partyId);
-        selected.add(partyId);
-        selectedPartyIds.push(partyId);
+function evaluateGate(clan, goal) {
+    return loadNative().clanSvcPsEvaluateClanGate({
+        hasClan: Boolean(clan),
+        clanId: number(clan?.id),
+        clanLevel: number(clan?.level),
+        mode: String(clan?.state?.mode || ''),
+        hasGoal: Boolean(goal),
+        goalType: String(goal?.type || ''),
+        planKind: String(goal?.plan?.kind || ''),
+        controlledBy: String(goal?.controlledBy || ''),
+        progress: number(goal?.progress),
+        required: number(goal?.required),
+        partyId: String(goal?.partyId || ''),
+        updatedAt: number(goal?.updatedAt),
+        catastrophicFailures: number(goal?.catastrophicFailures),
+        planSourceId: number(goal?.plan?.sourceId),
+        bloodMarkSourceNpcId: number(Config.bloodMarkSourceNpcId)
     });
-    return selectedPartyIds;
 }
 
-async function reclaimRequiredRoleParties(clan) {
-    const partyIds = requiredRoleParties(clan);
+async function reclaimParties(clan, goal, playerControlled) {
+    const members = packMembers(clan?.members);
+    const seen = new Set();
+    const parties = [];
+    for (const m of members) {
+        if (!m.partyId || seen.has(m.partyId)) continue;
+        seen.add(m.partyId);
+        const party = BackgroundPartyState.find(m.partyId);
+        if (party) {
+            parties.push({
+                partyId: m.partyId,
+                active: party.status === 'active',
+                protected: Number(party.stats?.objective?.clanId || party.stats?.acquisitionGoal?.clanGoal?.clanId || 0) > 0
+            });
+        }
+    }
+    const partyIds = loadNative().clanSvcPsPlanReclaimParties({
+        playerControlled,
+        assignedIds: parseIds(goal.assignedMemberIds),
+        members,
+        parties
+    });
+    const reason = playerControlled ? 'player_clan_order_reclaimed' : 'clan_operation_reclaimed';
     let releasedMembers = 0;
     const reclaimedPartyIds = [];
     for (const partyId of partyIds) {
-        const dissolved = await BackgroundPartyState.setStatus(partyId, 'dissolved', 'clan_operation_reclaimed');
-        if (!dissolved) continue;
-        const released = await LifeState.releaseDissolvedPartyMembers(partyId, 'clan_operation_reclaimed');
-        releasedMembers += number(released);
+        if (!await BackgroundPartyState.setStatus(partyId, 'dissolved', reason)) continue;
+        releasedMembers += number(await LifeState.releaseDissolvedPartyMembers(partyId, reason));
         reclaimedPartyIds.push(partyId);
     }
-    DiagnosticConfig.developerDiagnostics && (metrics.supportPartiesReclaimed += reclaimedPartyIds.length);
-    DiagnosticConfig.developerDiagnostics && (metrics.supportMembersReleased += releasedMembers);
-    return { reclaimedPartyIds, releasedMembers };
-}
-
-async function reclaimPlayerOrderParties(clan, goal) {
-    const assigned = new Set(parseIds(goal.assignedMemberIds));
-    const partyIds = [...new Set((clan?.members || [])
-        .filter((member) => assigned.has(number(member.characterId ?? member.id)) && String(member.partyId || ''))
-        .map((member) => String(member.partyId)))]
-        .filter((partyId) => {
-            const party = BackgroundPartyState.find(partyId);
-            // A direct player order supersedes any earlier autonomous clan
-            // objective carried by the selected members. Once the new goal
-            // has a partyId this reclaim path is no longer entered.
-            return party?.status === 'active';
-        });
-    let releasedMembers = 0;
-    const reclaimedPartyIds = [];
-    for (const partyId of partyIds) {
-        const dissolved = await BackgroundPartyState.setStatus(partyId, 'dissolved', 'player_clan_order_reclaimed');
-        if (!dissolved) continue;
-        const released = await LifeState.releaseDissolvedPartyMembers(partyId, 'player_clan_order_reclaimed');
-        releasedMembers += number(released);
-        reclaimedPartyIds.push(partyId);
+    if (DiagnosticConfig.developerDiagnostics) {
+        metrics.supportPartiesReclaimed += reclaimedPartyIds.length;
+        metrics.supportMembersReleased += releasedMembers;
     }
-    DiagnosticConfig.developerDiagnostics && (metrics.supportPartiesReclaimed += reclaimedPartyIds.length);
-    DiagnosticConfig.developerDiagnostics && (metrics.supportMembersReleased += releasedMembers);
     return { reclaimedPartyIds, releasedMembers };
 }
 
 async function refreshOperationRoster(clan, goal) {
-    const assigned = parseIds(goal.assignedMemberIds).sort((left, right) => left - right);
-    if (String(goal.controlledBy || '') === 'player' && assigned.length) return { changed: false, goal };
-    const eligible = eligibleClanMembers(clan, goal);
-    const clanMemberIds = new Set(eligible.map((member) => number(member.characterId ?? member.id)).filter(Boolean));
-    const retained = assigned.filter((id) => clanMemberIds.has(Number(id)));
-    const available = GoalPolicy.operationMembers(eligible, Config.operationMaxMembers);
-    const projected = [...available, ...retained.filter((id) => !available.includes(Number(id)))]
-        .slice(0, Config.operationMaxMembers)
-        .sort((left, right) => left - right);
-    if (sameIds(assigned, projected)) return { changed: false, goal };
-    const nextGoal = {
-        ...goal,
-        assignedMemberIds: projected,
-        updatedAt: Date.now()
-    };
+    const { changed, projected } = loadNative().clanSvcPsPlanRefreshRoster(rosterArgs(clan, goal));
+    if (!changed) return { changed: false, goal };
+    const nextGoal = { ...goal, assignedMemberIds: projected, updatedAt: Date.now() };
     const persisted = await Database.updateAutonomousClanGoal({
         clanId: clan.id,
         goal: nextGoal,
@@ -202,43 +160,41 @@ async function refreshOperationRoster(clan, goal) {
     return { ...persisted, changed: !!persisted.ok, goal: persisted.goal || nextGoal };
 }
 
-function missingSupportRoles(members = []) {
-    const roles = new Set(members.map((member) => ClanPolicy.rosterRole(member)));
-    return ['tank', 'healer', 'buffer'].filter((role) => !roles.has(role));
-}
-
 async function prepareOperationRoster(clan, goal) {
-    if (String(goal.controlledBy || '') === 'player') {
-        return { clan, goal, roster: operationRoster(clan, goal), joinedMemberIds: [] };
+    const args = rosterArgs(clan, goal);
+    if (args.playerControlled) {
+        return {
+            clan,
+            goal,
+            roster: loadNative().clanSvcPsOperationRoster({ ...args, guests: [], allowRoleFallback: false }),
+            joinedMemberIds: []
+        };
     }
 
     let currentClan = clan;
     let currentGoal = goal;
-    const minimumLevel = operationMinimumLevel(goal);
-    const sourceLevel = Math.max(minimumLevel, number(goal?.target?.sourceLevel ?? goal?.plan?.sourceLevel, minimumLevel));
+    const minimumLevel = Math.max(1, Math.floor(args.sourceLevel - Math.max(0, args.maxTargetLevelGap)));
+    const sourceLevel = Math.max(minimumLevel, args.sourceLevel);
     let candidates = await LifeState.clanOperationCandidates({
         targetClanId: clan.id,
         minLevel: minimumLevel,
         targetLevel: sourceLevel,
         limit: 64
     });
-    const baseRoster = operationRoster(currentClan, currentGoal);
-    const joinedMemberIds = [];
-    const attempted = new Set();
 
-    for (const role of missingSupportRoles(baseRoster.selectedMembers)) {
-        const candidate = candidates.find((entry) => number(entry.clanId) === 0
-            && ClanPolicy.rosterRole(entry) === role
-            && !attempted.has(number(entry.characterId)));
-        if (!candidate) continue;
-        attempted.add(number(candidate.characterId));
+    const joinIds = loadNative().clanSvcPsPlanSupportJoins({
+        ...args,
+        candidates: packMembers(candidates)
+    });
+    const joinedMemberIds = [];
+    for (const characterId of joinIds) {
         const joined = await Database.joinAutonomousClan({
             clanId: currentClan.id,
-            characterId: candidate.characterId,
+            characterId,
             memberLimit: ClanRules.memberLimit(currentClan.level),
             maxBotMemberShare: Config.maxBotMemberShare
         });
-        if (joined.ok) joinedMemberIds.push(number(candidate.characterId));
+        if (joined.ok) joinedMemberIds.push(characterId);
     }
 
     if (joinedMemberIds.length) {
@@ -270,35 +226,24 @@ async function prepareOperationRoster(clan, goal) {
         });
     }
 
-    const selectedGuests = [];
-    let roster = operationRoster(currentClan, currentGoal, selectedGuests);
-    const addGuest = (candidate) => {
-        if (!candidate || selectedGuests.some((guest) => number(guest.characterId) === number(candidate.characterId))) return;
-        selectedGuests.push(candidate);
-        roster = operationRoster(currentClan, currentGoal, selectedGuests);
-    };
-    missingSupportRoles(roster.selectedMembers).forEach((role) => {
-        addGuest(candidates.find((candidate) => ClanPolicy.rosterRole(candidate) === role));
+    const roster = loadNative().clanSvcPsPlanGuestRoster({
+        ...rosterArgs(currentClan, currentGoal),
+        candidates: packMembers(candidates)
     });
-    for (const candidate of candidates) {
-        if (roster.selected.length >= Config.operationMinMembers) break;
-        addGuest(candidate);
-    }
-    roster = operationRoster(currentClan, currentGoal, selectedGuests, { allowRoleFallback: true });
     return { clan: currentClan, goal: currentGoal, roster, joinedMemberIds };
 }
 
-async function startOperation(clan, goal, roster = operationRoster(clan, goal)) {
+async function startOperation(clan, goal, roster) {
     if (!roster.ready) {
         recordReason(Contracts.REASON_CODES.PARTY_NOT_READY);
         return { ok: false, code: Contracts.REASON_CODES.PARTY_NOT_READY, skipped: true };
     }
-    const selected = roster.selected;
+    const gate = evaluateGate(clan, goal);
     const result = await Database.startAutonomousClanOperation({
         clanId: clan.id,
-        operationKey: operationKey(clan, goal),
+        operationKey: gate.operationKey,
         operationType: 'farm',
-        targetNpcId: number(goal.plan?.sourceId) || (String(goal.controlledBy || '') === 'player' ? 0 : Config.bloodMarkSourceNpcId),
+        targetNpcId: gate.targetNpcId,
         leaderId: number(clan.leaderId),
         memberIds: roster.clanMemberIds,
         guestMemberIds: roster.guestMemberIds,
@@ -312,32 +257,33 @@ async function startOperation(clan, goal, roster = operationRoster(clan, goal)) 
         DiagnosticConfig.developerDiagnostics && (metrics.memberReservationConflicts += 1);
     }
     recordReason(result.code);
-    return { ...result, memberIds: selected, guestMemberIds: roster.guestMemberIds };
+    return { ...result, memberIds: roster.selected, guestMemberIds: roster.guestMemberIds };
 }
 
 async function resolveActiveOperation(clan, goal, operation, options = {}) {
     const memberIds = parseIds(operation.memberIdsJson);
-    const operationStates = await LifeState.statesByIds(memberIds);
-    const hydratedLevels = operationStates.map((state) => number(state.level)).filter((level) => level > 0);
-    const hydratedAverage = hydratedLevels.length
-        ? hydratedLevels.reduce((sum, level) => sum + level, 0) / hydratedLevels.length
-        : averageLevel(clan, memberIds);
-    const killerLevel = Math.max(1, Math.round(hydratedAverage));
+    const operationStates = await LifeState.statesByIds(Array.from(memberIds));
+    const goalPlayerControlled = String(goal.controlledBy || '') === 'player';
+    const fightParams = loadNative().clanSvcPsOperationFightParams({
+        operationMemberIds: memberIds,
+        hydratedLevels: Float64Array.from(operationStates, (state) => number(state.level)),
+        clanMembers: packMembers(clan?.members),
+        operationTargetNpcId: number(operation.targetNpcId),
+        goalPlayerControlled,
+        bloodMarkSourceNpcId: number(Config.bloodMarkSourceNpcId),
+        goalSourceLevel: number(goal.target?.sourceLevel || goal.plan?.sourceLevel, 60)
+    });
     const forceFailure = options.forceFailure === true;
-    let drops = [];
-    if (!forceFailure) {
-        const targetNpcId = number(operation.targetNpcId) || (String(goal.controlledBy || '') === 'player' ? 0 : Config.bloodMarkSourceNpcId);
-        drops = BackgroundDropResolver.rollForFight({
-            spot: {
-                npcSelfIds: [targetNpcId].filter(Boolean),
-                avgLevel: Math.max(1, number(goal.target?.sourceLevel || goal.plan?.sourceLevel, 60))
-            },
-            killerLevel,
-            npcSelfId: targetNpcId,
-            rng: typeof options.rng === 'function' ? options.rng : Math.random,
-            maxItems: 1
-        });
-    }
+    const drops = forceFailure ? [] : BackgroundDropResolver.rollForFight({
+        spot: {
+            npcSelfIds: [fightParams.targetNpcId].filter(Boolean),
+            avgLevel: fightParams.spotAvgLevel
+        },
+        killerLevel: fightParams.killerLevel,
+        npcSelfId: fightParams.targetNpcId,
+        rng: typeof options.rng === 'function' ? options.rng : Math.random,
+        maxItems: 1
+    });
     const success = !forceFailure;
     const completion = await Database.completeAutonomousClanOperation({
         operationId: operation.id,
@@ -351,10 +297,20 @@ async function resolveActiveOperation(clan, goal, operation, options = {}) {
     }
     if (completion.idempotent) return completion;
 
+    const outcome = loadNative().clanSvcPsOperationCompletionOutcome({
+        clanId: number(clan.id),
+        clanLevel: number(clan.level),
+        goalPlayerControlled,
+        success,
+        bloodMarkItemId: number(Config.bloodMarkItemId),
+        dropSelfIds: Float64Array.from(drops, (drop) => number(drop.selfId)),
+        dropAmounts: Float64Array.from(drops, (drop) => number(drop.amount))
+    });
+
     metrics.operationsResolved += 1;
     if (success) {
         metrics.operationsSucceeded += 1;
-        metrics.drops += drops.reduce((sum, drop) => sum + number(drop.amount), 0);
+        metrics.drops += outcome.totalDrops;
         recordReason(Contracts.REASON_CODES.PARTY_OPERATION_SUCCEEDED);
     } else {
         metrics.operationsFailed += 1;
@@ -366,21 +322,17 @@ async function resolveActiveOperation(clan, goal, operation, options = {}) {
         if (replanned.ok) metrics.catastrophicFailures += 1;
     }
 
-    const rewardAmount = drops
-        .filter((drop) => number(drop.selfId) === Config.bloodMarkItemId)
-        .reduce((sum, drop) => sum + number(drop.amount), 0);
-    if (String(goal.controlledBy || '') === 'player') {
+    if (goalPlayerControlled) {
         const progress = await ClanOrderService.syncProgress(clan, 0, success ? 'party_reward_applied' : Contracts.REASON_CODES.PARTY_CATASTROPHIC_FAILURE);
         return { ...completion, drops, order: progress.order, goal: progress.goal, advanced: false };
     }
-    if (success && rewardAmount > 0 && number(clan.level) === 2) {
-        const demandKey = `${clan.id}:level-${number(clan.level)}:${Config.bloodMarkItemId}`;
+    if (outcome.shouldAdvanceLevel2) {
         await Database.upsertClanMarketDemand({
             clanId: clan.id,
             itemId: Config.bloodMarkItemId,
             amount: 1,
             maxPrice: Config.bloodMarkMaxPrice,
-            goalKey: demandKey,
+            goalKey: outcome.demandKey,
             status: 'fulfilled'
         });
         await LifeState.syncClanMarketDemandSignal({
@@ -388,7 +340,7 @@ async function resolveActiveOperation(clan, goal, operation, options = {}) {
             itemId: Config.bloodMarkItemId,
             amount: 1,
             maxPrice: Config.bloodMarkMaxPrice,
-            goalKey: demandKey,
+            goalKey: outcome.demandKey,
             status: 'fulfilled'
         });
         const advanced = await Database.advanceAutonomousClanLevel({
@@ -408,24 +360,19 @@ async function resolveActiveOperation(clan, goal, operation, options = {}) {
             recordReason(advanced.code);
         }
     }
-    return { ...completion, drops, advanced: success ? rewardAmount > 0 : null };
+    return { ...completion, drops, advanced: outcome.advanced ?? null };
 }
 
 async function resolveClan(clan, options = {}) {
-    const playerControlled = String(clan?.state?.mode || '') === 'player_managed'
-        && String(clan?.state?.goal?.controlledBy || '') === 'player';
-    if (!clan || !playerControlled && number(clan.level) !== 2) return { ok: true, skipped: true, reason: 'level_not_farmable' };
     let currentClan = clan;
-    let goal = clan.state?.goal;
-    if (!goal || goal.type !== 'item' || goal.plan?.kind !== 'farm' || number(goal.progress) >= number(goal.required)) {
-        return { ok: true, skipped: true, reason: 'farm_goal_missing' };
-    }
+    let goal = clan?.state?.goal;
+    const gate = evaluateGate(currentClan, goal);
+    if (gate.skipReason) return { ok: true, skipped: true, reason: gate.skipReason };
 
     let reclaimed = { reclaimedPartyIds: [], releasedMembers: 0 };
-    if (!String(goal.partyId || '')) {
-        reclaimed = playerControlled
-            ? await reclaimPlayerOrderParties(currentClan, goal)
-            : await reclaimRequiredRoleParties(currentClan);
+    let prepared = null;
+    if (gate.needsRosterPrep) {
+        reclaimed = await reclaimParties(currentClan, goal, gate.modePlayerControlled);
         if (reclaimed.reclaimedPartyIds.length) {
             const projected = await GoalService.clanProjectionById(currentClan.id);
             if (projected?.state?.goal) {
@@ -446,10 +393,6 @@ async function resolveClan(clan, options = {}) {
                 }
             };
         }
-    }
-
-    let prepared = null;
-    if (!String(goal.partyId || '')) {
         prepared = await prepareOperationRoster(currentClan, goal);
         if (prepared.error) return prepared.error;
         currentClan = prepared.clan;

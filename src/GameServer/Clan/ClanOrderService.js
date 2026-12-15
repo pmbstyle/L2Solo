@@ -1,3 +1,7 @@
+const loadNative = require('../../NativeAddon').createRequiredLoader([
+    'clanSvcEqOrderUniqueIds', 'clanSvcEqOrderMarketMembers', 'clanSvcEqOrderOfferBudget',
+    'clanSvcEqOrderValidateCreate', 'clanSvcEqOrderValidateEdit', 'clanSvcEqOrderDeliverySummary', 'clanSvcEqOrderPlanFor'
+]);
 const ItemTemplateIndex = require('../Item/ItemTemplateIndex');
 const Database = invoke('Database');
 const DataCache = invoke('GameServer/DataCache');
@@ -18,9 +22,11 @@ function number(value, fallback = 0) {
     return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+const rawNum = (value) => (value === undefined ? NaN : Number(value));
+const toIds = (values) => (Array.isArray(values) && values.length ? Float64Array.from(values, Number) : new Float64Array(0));
+
 function uniqueIds(values = []) {
-    return [...new Set((values || []).map(Number).filter((value) => Number.isSafeInteger(value) && value > 0))]
-        .sort((left, right) => left - right);
+    return Array.isArray(values) && values.length ? loadNative().clanSvcEqOrderUniqueIds(Float64Array.from(values, Number)) : [];
 }
 
 function itemTemplate(itemId) {
@@ -49,9 +55,11 @@ function actionTypeForGoal(goal) {
 }
 
 function orderMembers(clan, order) {
-    const roster = new Set(uniqueIds(clan?.state?.memberIds || []));
+    const roster = uniqueIds(clan?.state?.memberIds || []);
     const requested = uniqueIds(order?.memberIds || []);
-    return requested.length ? requested.filter((id) => roster.has(id)) : [...roster];
+    if (!requested.length) return roster;
+    const rosterSet = new Set(roster);
+    return requested.filter((id) => rosterSet.has(id));
 }
 
 function memberState(clan, memberIds) {
@@ -66,26 +74,16 @@ function memberState(clan, memberIds) {
     };
 }
 
-function farmSource(itemId, clan, memberIds, options = {}) {
-    if (options.source === null) return null;
-    if (options.source) return options.source;
-    const state = memberState(clan, memberIds);
-    const sources = GearAcquisitionPlanner.sourceForItem(itemId, SpotService.ensureIndexed(), state);
-    const selectedLevels = (clan?.members || [])
-        .filter((member) => memberIds.includes(Number(member.characterId ?? member.id)))
-        .map((member) => number(member.level));
-    const ceiling = Math.max(1, ...(selectedLevels.length ? selectedLevels : [state.level])) + 5;
-    return sources.find((source) => number(source.npcLevel || source.spotLevel) <= ceiling) || sources[0] || null;
-}
-
 // The cold members who may buy for the clan's market goal, richest first
 // (ClanMarketService buys with the first one that finds an offer).
 function marketMembers(clan, memberIds = null) {
-    const allowed = memberIds?.length ? new Set(memberIds.map(Number)) : null;
-    return (clan?.members || [])
-        .filter((member) => member.phase === 'cold' && number(member.characterId) > 0
-            && (!allowed || allowed.has(number(member.characterId))))
-        .sort((left, right) => number(right.adena) - number(left.adena) || number(left.characterId) - number(right.characterId));
+    const members = clan?.members || [];
+    if (!members.length) return [];
+    const packed = members.map((m, index) => ({
+        index, characterId: number(m.characterId), isCold: m.phase === 'cold', adena: number(m.adena)
+    }));
+    return loadNative().clanSvcEqOrderMarketMembers(packed, memberIds?.length ? Float64Array.from(memberIds, Number) : undefined)
+        .map((index) => members[index]);
 }
 
 // What one member may buy for the clan: in its town (Giran without one),
@@ -101,40 +99,11 @@ function memberOffer(state, itemId, cap = Infinity) {
     });
 }
 
-// The market pays only when a member can buy the item as the executor does
-// (memberOffer); the order's caps bound the price.
-function affordableOffer(order, clan, itemId, remaining, options = {}) {
-    if (options.offer === null) return null;
-    const remainingBudget = number(order.budget) > 0 ? Math.max(0, number(order.budget) - number(order.spent)) : Infinity;
-    const unitBudget = number(order.maxUnitPrice) > 0 ? number(order.maxUnitPrice) : remainingBudget;
-    const budget = Math.min(unitBudget || Infinity, remainingBudget || 0);
-    if (budget <= 0) return null;
-    let offer = options.offer || null;
-    for (const member of offer ? [] : marketMembers(clan, orderMembers(clan, order))) {
-        offer = memberOffer(LifeState.cachedState(member.characterId) || member, itemId, budget);
-        if (offer) break;
-    }
-    if (!offer) return null;
-    if (number(order.maxUnitPrice) > 0 && number(offer.price) > number(order.maxUnitPrice)) return null;
-    if (number(order.budget) > 0 && number(offer.price) > remainingBudget) return null;
-    return { ...offer, remaining, remainingBudget };
-}
-
 async function warehouseProgress(clanId, itemId) {
     const rows = await Database.fetchClanWarehouseItems(clanId);
     return rows
         .filter((row) => Number(row.selfId) === Number(itemId))
         .reduce((sum, row) => sum + Math.max(0, number(row.amount)), 0);
-}
-
-function deliveryMember(state) {
-    if (!state) return null;
-    return {
-        memberId: number(state.characterId) || null,
-        memberName: String(state.name || 'Clan member'),
-        role: String(state.party?.role || state.stats?.role || 'member'),
-        level: Math.max(1, number(state.level, 1))
-    };
 }
 
 function equipmentOrder(order) {
@@ -153,68 +122,40 @@ async function clanMemberStates(clan) {
 
 async function deliveryContext(order, clan) {
     const warehouseAmount = await warehouseProgress(clan.id, order.itemId);
-    if (!equipmentOrder(order)) {
-        return {
-            kind: 'clan_warehouse',
-            status: warehouseAmount >= number(order.amount) ? 'delivered' : 'collecting',
-            warehouseAmount,
-            deliveredAmount: Math.min(number(order.amount), warehouseAmount),
-            recipients: [],
-            nextRecipient: null
-        };
+    const isEquipment = equipmentOrder(order);
+    let deliveries = [], states = [];
+    if (isEquipment) {
+        [deliveries, states] = await Promise.all([
+            number(order.id) > 0
+                ? Database.fetchPlayerManagedClanOrderDeliveries({ clanId: clan.id, orderId: order.id, itemId: order.itemId })
+                : Promise.resolve([]),
+            clanMemberStates(clan)
+        ]);
     }
-
-    const [deliveries, states] = await Promise.all([
-        number(order.id) > 0
-            ? Database.fetchPlayerManagedClanOrderDeliveries({
-                clanId: clan.id,
-                orderId: order.id,
-                itemId: order.itemId
-            })
-            : Promise.resolve([]),
-        clanMemberStates(clan)
-    ]);
-    const deliveredAmount = deliveries.reduce((sum, entry) => sum + Math.max(0, number(entry.amount)), 0);
-    const item = itemTemplate(order.itemId);
-    const scored = states
-        .map((state) => ({
-            state,
-            score: PartyLootAllocator.recipientScore(state, {
+    const item = isEquipment ? itemTemplate(order.itemId) : null;
+    const summary = loadNative().clanSvcEqOrderDeliverySummary({
+        isEquipment,
+        orderAmount: number(order.amount),
+        warehouseAmount,
+        deliveries: deliveries.map((d) => ({
+            characterId: number(d.characterId), characterName: String(d.characterName || ''),
+            amount: number(d.amount), createdAt: number(d.createdAt)
+        })),
+        candidates: states.map((s) => ({
+            characterId: number(s.characterId), name: String(s.name || ''),
+            role: String(s.party?.role || s.stats?.role || ''), level: number(s.level, 1),
+            phase: String(s.phase || ''), partyId: String(s.party?.partyId || ''),
+            score: PartyLootAllocator.recipientScore(s, {
                 selfId: number(order.itemId),
                 name: String(order.itemName || item?.template?.name || `Item ${order.itemId}`),
                 kind: String(item?.template?.kind || '')
             }, new Map())
         }))
-        .filter((candidate) => Number.isFinite(candidate.score))
-        .sort((left, right) => right.score - left.score
-            || number(left.state.characterId) - number(right.state.characterId));
-    const next = scored[0]?.state || null;
-    const recipientStates = new Map(states.map((state) => [number(state.characterId), state]));
-    const recipients = deliveries.map((entry) => ({
-        ...(deliveryMember(recipientStates.get(number(entry.characterId))) || {
-            memberId: number(entry.characterId),
-            memberName: String(entry.characterName || 'Clan member'),
-            role: 'member',
-            level: null
-        }),
-        amount: Math.max(0, number(entry.amount)),
-        deliveredAt: number(entry.createdAt) || null
-    }));
-    const nextRecipient = deliveryMember(next);
-    const remaining = Math.max(0, number(order.amount) - deliveredAmount);
-    const busy = !!next && (String(next.phase || '') !== 'cold'
-        || !!String(next.party?.partyId || ''));
+    });
     return {
-        kind: 'best_upgrade',
-        status: remaining <= 0
-            ? 'delivered'
-            : !nextRecipient ? 'blocked'
-                : warehouseAmount > 0 && busy ? 'waiting_member'
-                    : warehouseAmount > 0 ? 'ready' : 'collecting',
-        warehouseAmount,
-        deliveredAmount: Math.min(number(order.amount), deliveredAmount),
-        recipients,
-        nextRecipient
+        ...summary,
+        recipients: summary.recipients.map((r) => ({ ...r, memberId: r.memberId ?? null, level: r.level ?? null, deliveredAt: r.deliveredAt ?? null })),
+        nextRecipient: summary.nextRecipient ? { ...summary.nextRecipient, memberId: summary.nextRecipient.memberId ?? null } : null
     };
 }
 
@@ -260,40 +201,43 @@ async function deliverAvailable(order, clan) {
 }
 
 function planFor(order, clan, progress, options = {}) {
-    const remaining = Math.max(0, number(order.amount) - progress);
-    if (remaining <= 0) return { kind: 'warehouse', reasonCode: 'goal_completed', selectedAt: Date.now() };
+    const orderAmount = number(order.amount);
+    if (Math.max(0, orderAmount - progress) <= 0) return { kind: 'warehouse', reasonCode: 'goal_completed', selectedAt: Date.now() };
     const members = orderMembers(clan, order);
     const requested = STRATEGIES.includes(String(order.strategy)) ? String(order.strategy) : 'auto';
     const avoid = String(options.avoidPlan || '');
-    const offer = requested !== 'farm' && avoid !== 'market'
-        ? affordableOffer(order, clan, order.itemId, remaining, options)
-        : null;
-    if (requested === 'market' || requested === 'auto' && offer) {
-        return {
-            kind: 'market',
-            reasonCode: offer ? 'market_offer_available' : 'market_demand_open',
-            maxUnitPrice: number(order.maxUnitPrice),
-            budget: number(order.budget),
-            selectedAt: Date.now()
-        };
+    let offer = options.offer || null;
+    if (!offer && options.offer !== null && requested !== 'farm' && avoid !== 'market') {
+        const { budget } = loadNative().clanSvcEqOrderOfferBudget(number(order.maxUnitPrice), number(order.budget), number(order.spent));
+        if (budget > 0) {
+            for (const m of marketMembers(clan, members)) {
+                offer = memberOffer(LifeState.cachedState(m.characterId) || m, order.itemId, budget);
+                if (offer) break;
+            }
+        }
     }
-    const source = farmSource(order.itemId, clan, members, options);
-    if (requested !== 'market' && source) {
-        return {
-            kind: 'farm',
-            sourceId: number(source.npcId),
-            sourceName: String(source.npcName || `NPC ${source.npcId}`),
-            sourceSpotId: source.spotId || null,
-            sourceLevel: number(source.npcLevel || source.spotLevel),
-            reasonCode: 'farm_source_selected',
-            selectedAt: Date.now()
-        };
+    let rawSources = [], selectedLevels = [], fallbackLevel = 1;
+    if (requested !== 'market' && options.source !== null) {
+        if (options.source) rawSources = [options.source];
+        else {
+            const state = memberState(clan, members);
+            fallbackLevel = state.level;
+            rawSources = GearAcquisitionPlanner.sourceForItem(order.itemId, SpotService.ensureIndexed(), state);
+            selectedLevels = (clan?.members || []).filter((m) => members.includes(number(m.characterId ?? m.id))).map((m) => number(m.level));
+        }
     }
-    return {
-        kind: 'prepare',
-        reasonCode: requested === 'market' ? 'market_offer_unavailable' : 'item_source_unavailable',
-        selectedAt: Date.now()
-    };
+    const out = loadNative().clanSvcEqOrderPlanFor({
+        orderAmount, progress, strategy: requested, avoidPlan: avoid,
+        orderMaxUnitPrice: number(order.maxUnitPrice), orderBudget: number(order.budget), orderSpent: number(order.spent),
+        offerExplicitNull: options.offer === null, offerPrice: offer ? number(offer.price) : undefined,
+        sourceExplicitNull: options.source === null,
+        sources: rawSources.map((s) => ({
+            npcId: number(s.npcId), npcName: String(s.npcName || ''),
+            spotId: s.spotId ? String(s.spotId) : undefined, npcLevel: number(s.npcLevel || s.spotLevel)
+        })),
+        selectedLevels, fallbackLevel, nowMs: Date.now()
+    });
+    return out.kind === 'farm' ? { ...out, sourceSpotId: out.sourceSpotId ?? null } : out;
 }
 
 async function buildGoal(order, clan, options = {}) {
@@ -410,32 +354,19 @@ async function create(clan, payload = {}, options = {}) {
     }
     const itemId = Number(payload.itemId);
     const item = itemSnapshot(itemTemplate(itemId));
-    const amount = Math.floor(number(payload.amount));
     const strategy = String(payload.strategy || 'auto');
-    if (!item || itemId <= 0 || itemId === 57) return { ok: false, code: 'invalid_clan_order_item' };
-    if (amount <= 0 || amount > 1000000) return { ok: false, code: 'invalid_clan_order_amount' };
-    if (!STRATEGIES.includes(strategy)) return { ok: false, code: 'invalid_clan_order_strategy' };
-    if (strategy === 'craft' && !OrderCrafting.recipesForItem(itemId).length) return { ok: false, code: 'clan_craft_recipe_unavailable' };
-    const availableMembers = new Set(uniqueIds(clan.state.memberIds || []));
-    const memberIds = uniqueIds(payload.memberIds || []);
-    if (memberIds.some((id) => !availableMembers.has(id))) return { ok: false, code: 'invalid_clan_order_members' };
-    const basePrice = Math.max(1, number(item.itemPrice));
-    const maxUnitPrice = Math.max(1, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(number(payload.maxUnitPrice, basePrice * 2))));
-    const budget = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(number(payload.budget))));
+    const v = loadNative().clanSvcEqOrderValidateCreate({
+        hasItem: Boolean(item), itemId: rawNum(payload.itemId), itemName: item?.itemName || '',
+        itemPrice: item?.itemPrice || 0, amountRaw: rawNum(payload.amount), strategy,
+        hasCraftRecipe: strategy === 'craft' && OrderCrafting.recipesForItem(itemId).length > 0,
+        availableMemberIds: toIds(clan.state.memberIds || []), payloadMemberIds: toIds(payload.memberIds || []),
+        maxUnitPriceRaw: rawNum(payload.maxUnitPrice), budgetRaw: rawNum(payload.budget)
+    });
+    if (!v.ok) return { ok: false, code: v.code };
     const draft = {
-        id: 0,
-        revision: 1,
-        clanId: clan.id,
-        kind: ORDER_KIND,
-        status: 'active',
-        itemId,
-        itemName: item.itemName,
-        amount,
-        strategy,
-        maxUnitPrice,
-        budget,
-        spent: 0,
-        memberIds
+        id: 0, revision: 1, clanId: clan.id, kind: ORDER_KIND, status: 'active',
+        itemId: v.itemId, itemName: v.itemName, amount: v.amount, strategy: v.strategy,
+        maxUnitPrice: v.maxUnitPrice, budget: v.budget, spent: 0, memberIds: v.memberIds
     };
     const goal = await buildGoal(draft, clan, options);
     const created = await Database.createPlayerManagedClanOrder({
@@ -523,35 +454,34 @@ async function edit(clan, orderId, payload = {}, options = {}) {
     if (!clan || clan.state?.mode !== 'player_managed') return { ok: false, code: 'target_not_player_managed' };
     const order = await current(clan.id);
     if (!order || number(order.id) !== number(orderId)) return { ok: false, code: 'clan_order_not_active' };
-    // Progress updates change the revision too; only conflicting settings invalidate the editor.
-    const settingsMatch = payload.expectedSettings
-        && JSON.stringify(orderSettings(payload.expectedSettings)) === JSON.stringify(orderSettings(order));
-    if (!Number.isSafeInteger(payload.revision) || (payload.revision !== number(order.revision) && !settingsMatch)) {
-        return { ok: false, code: 'clan_order_revision_conflict' };
-    }
-    if (payload.itemId !== undefined && Number(payload.itemId) !== number(order.itemId)) {
-        return { ok: false, code: 'invalid_clan_order_edit' };
-    }
-    const amount = Number(payload.amount ?? order.amount);
-    const strategy = String(payload.strategy ?? order.strategy);
-    const maxUnitPrice = payload.maxUnitPrice === null
-        ? Math.max(1, number(itemSnapshot(itemTemplate(order.itemId))?.itemPrice) * 2)
-        : Number(payload.maxUnitPrice ?? order.maxUnitPrice);
-    const budget = Number(payload.budget ?? order.budget);
-    if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) return { ok: false, code: 'invalid_clan_order_amount' };
-    if (!STRATEGIES.includes(strategy)) return { ok: false, code: 'invalid_clan_order_strategy' };
-    if (strategy === 'craft' && !OrderCrafting.recipesForItem(order.itemId).length) return { ok: false, code: 'clan_craft_recipe_unavailable' };
-    if (!Number.isSafeInteger(maxUnitPrice) || maxUnitPrice < 1 || !Number.isSafeInteger(budget) || budget < 0) {
-        return { ok: false, code: 'invalid_clan_order_price' };
-    }
-    if (budget > 0 && budget < number(order.spent)) return { ok: false, code: 'clan_order_budget_below_spent' };
-    if (payload.memberIds !== undefined && (!Array.isArray(payload.memberIds) || payload.memberIds.some((id) => !Number.isSafeInteger(id) || id <= 0))) {
-        return { ok: false, code: 'invalid_clan_order_members' };
-    }
-    const available = uniqueIds(clan.state.memberIds);
-    const memberIds = uniqueIds(payload.memberIds ?? (order.memberIds.length ? order.memberIds : available));
-    if (!memberIds.length || memberIds.some((id) => !available.includes(id))) return { ok: false, code: 'invalid_clan_order_members' };
-    const changes = { ...order, amount, strategy, maxUnitPrice, budget, memberIds };
+    const nextStrategy = String(payload.strategy ?? order.strategy), exp = payload.expectedSettings;
+    const v = loadNative().clanSvcEqOrderValidateEdit({
+        orderRevision: number(order.revision), orderItemId: number(order.itemId), orderAmount: number(order.amount),
+        orderStrategy: String(order.strategy), orderMaxUnitPrice: number(order.maxUnitPrice),
+        orderBudget: number(order.budget), orderSpent: number(order.spent),
+        orderMemberIds: Array.isArray(order.memberIds) ? order.memberIds.map(Number) : [],
+        orderPaused: order.paused === true || order.status === 'paused',
+        itemPrice: payload.maxUnitPrice === null ? number(itemSnapshot(itemTemplate(order.itemId))?.itemPrice) : 0,
+        payloadRevision: Number.isSafeInteger(payload.revision) ? payload.revision : NaN,
+        expectedSettings: exp ? {
+            itemId: number(exp.itemId), amount: number(exp.amount), strategy: String(exp.strategy),
+            maxUnitPrice: number(exp.maxUnitPrice), budget: number(exp.budget),
+            memberIds: Array.isArray(exp.memberIds) ? exp.memberIds.map(Number) : [],
+            paused: exp.paused === true || exp.status === 'paused'
+        } : undefined,
+        payloadItemId: payload.itemId === undefined ? undefined : Number(payload.itemId),
+        payloadAmount: Number(payload.amount ?? order.amount), payloadStrategy: nextStrategy,
+        hasCraftRecipe: nextStrategy === 'craft' && OrderCrafting.recipesForItem(order.itemId).length > 0,
+        payloadMaxUnitPriceIsNull: payload.maxUnitPrice === null,
+        payloadMaxUnitPrice: Number(payload.maxUnitPrice ?? order.maxUnitPrice),
+        payloadBudget: Number(payload.budget ?? order.budget),
+        hasPayloadMemberIds: payload.memberIds !== undefined,
+        payloadMemberIdsValidArray: Array.isArray(payload.memberIds) && payload.memberIds.every((id) => Number.isSafeInteger(id) && id > 0),
+        payloadMemberIds: Array.isArray(payload.memberIds) ? payload.memberIds.map(Number) : [],
+        availableMemberIds: Array.isArray(clan.state.memberIds) ? clan.state.memberIds.map(Number) : []
+    });
+    if (!v.ok) return { ok: false, code: v.code };
+    const changes = { ...order, amount: v.amount, strategy: v.strategy, maxUnitPrice: v.maxUnitPrice, budget: v.budget, memberIds: v.memberIds };
     const goal = await buildGoal(changes, clan, options);
     const result = await Database.transitionPlayerManagedClanOrder({
         clanId: clan.id, orderId: order.id, expectedRevision: order.revision,
