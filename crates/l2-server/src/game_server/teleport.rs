@@ -13,6 +13,7 @@ use super::aoi::{broadcast_to_player_and_viewers, refresh_all_aoi};
 use super::combat::cancel_player_attack_and_approach;
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
+use super::summon::{begin_summon_travel, finish_summon_travel};
 use super::*;
 
 const NEARBY_TALK_RANGE: f64 = 250.0;
@@ -622,9 +623,9 @@ fn refuse_karma_teleport(
 /// `UpdatePosition.js`, and `UpdateEnvironment.js`.
 ///
 /// Handles combat/approach cancellation, `TeleportToLocation` (0x28), known-actor/NPC/ground-item
-/// reset, `HotWorldEngine` & `SpatialGrid2D` relocation, durable `WorldStore::record_location`,
-/// `UserInfo` refresh, and full destination AOI reload (`CharInfo` / `NpcInfo` / `SpawnItem`).
-/// Note: summon/pet travel (`PetTravel.js`) hooks in once `summon.rs` lands.
+/// reset, active summon relocation (`PetTravel.js` begin/finish), `HotWorldEngine` & `SpatialGrid2D`
+/// relocation, durable `WorldStore::record_location`, `UserInfo` refresh, and full destination AOI
+/// reload (`CharInfo` / `NpcInfo` / `SpawnItem`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn teleport_to(
     runtime: &GameRuntime,
@@ -677,6 +678,8 @@ pub(super) fn teleport_to(
 
     let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
     broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+
+    let moved_summon = begin_summon_travel(state, char_id, outbound);
 
     // Clear all origin visibility sets before relocating so both departing viewers and
     // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
@@ -737,6 +740,22 @@ pub(super) fn teleport_to(
         false,
         outbound,
     );
+
+    if let Some(moved) = moved_summon {
+        let now_ms = state.wall_clock.now_ms();
+        finish_summon_travel(
+            state,
+            conn_id,
+            char_id,
+            moved,
+            loc_x,
+            loc_y,
+            loc_z,
+            head,
+            now_ms,
+            outbound,
+        );
+    }
 
     refresh_all_aoi(
         state,
@@ -1619,5 +1638,180 @@ mod tests {
         send_logout(&mut c2);
         let _ = c2.recv_until_opcode(0x7e);
         server.close();
+    }
+
+    #[test]
+    fn teleport_to_relocates_active_summon_for_gatekeeper_and_admin_teleports() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        let roxxy_id =
+            spawn_npc_in_world(&runtime.world_data, &mut state, 7006, -84169, 244693, -3729);
+        let p1 = add_player_in_world(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "TpSum1",
+            -84150,
+            244693,
+            -3729,
+            50_000,
+        );
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                p1,
+                crate::persistence::AddItemSpec {
+                    self_id: 1458,
+                    name: "Crystal: D-Grade".to_string(),
+                    amount: 50,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let _p_origin = add_player_in_world(
+            &runtime,
+            &mut state,
+            2,
+            "headless_2",
+            "TpOrig2",
+            -84120,
+            244693,
+            -3729,
+            0,
+        );
+        let _p_dest = add_player_in_world(
+            &runtime,
+            &mut state,
+            3,
+            "headless_3",
+            "TpDest3",
+            -80800,
+            149775,
+            -3043,
+            0,
+        );
+
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let mut sum_out = Vec::new();
+        let summon_id = super::super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            level_def.npc_id as u32,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+
+        let mut init_out = Vec::new();
+        refresh_all_aoi(
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut init_out,
+        );
+        assert!(state.sessions[&1].known_npcs.contains(&summon_id));
+        assert!(state.sessions[&2].known_npcs.contains(&summon_id));
+        assert!(!state.sessions[&3].known_npcs.contains(&summon_id));
+
+        let orig_summon_pos = {
+            let s = state.hot_world.get_entity(summon_id).unwrap();
+            (s.x as i32, s.y as i32, s.z as i32)
+        };
+        let orig_life = state.npc_world.summons[&summon_id].time_remaining_ms;
+
+        // Positive control: ticking without teleport keeps the summon at origin and ticks lifetime.
+        let mut no_tp_out = Vec::new();
+        super::super::summon::tick_summons(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            now_ms + 1100,
+            &mut no_tp_out,
+        );
+        let after_tick_pos = {
+            let s = state.hot_world.get_entity(summon_id).unwrap();
+            (s.x as i32, s.y as i32, s.z as i32)
+        };
+        assert!((after_tick_pos.0 - orig_summon_pos.0).abs() <= 100);
+        assert!(state.npc_world.summons[&summon_id].time_remaining_ms < orig_life);
+
+        // 1. Gatekeeper teleport: Roxxy (7006) -> Gludin (-80826, 149775, -3043).
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            roxxy_id,
+            &mut talk_out,
+        );
+        let mut gk_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 15", &mut gk_out);
+
+        let p1_gk = packets_for(&gk_out, 1);
+        let p2_gk = packets_for(&gk_out, 2);
+        let p3_gk = packets_for(&gk_out, 3);
+        let has_delete = |pkts: &[Vec<u8>], id: u32| {
+            pkts.iter().any(|p| {
+                p[0] == 0x12 && PacketReader::new(p).read_d().ok() == Some(id as i32)
+            })
+        };
+        let has_npc_info = |pkts: &[Vec<u8>], id: u32| {
+            pkts.iter().any(|p| {
+                p[0] == 0x16 && PacketReader::new(p).read_d().ok() == Some(id as i32)
+            })
+        };
+        assert!(has_delete(&p1_gk, summon_id), "owner receives DeleteObject for summon");
+        assert!(has_delete(&p2_gk, summon_id), "origin viewer receives DeleteObject for summon");
+        assert!(has_npc_info(&p1_gk, summon_id), "owner receives NpcInfo for summon at dest");
+        assert!(has_npc_info(&p3_gk, summon_id), "dest neighbor receives NpcInfo for summon");
+        assert!(p1_gk.iter().any(|p| p[0] == 0xb5), "owner receives PetStatusUpdate at dest");
+
+        assert!(state.sessions[&1].known_npcs.contains(&summon_id));
+        assert!(!state.sessions[&2].known_npcs.contains(&summon_id));
+        assert!(state.sessions[&3].known_npcs.contains(&summon_id));
+        let dest_snap = state.hot_world.get_entity(summon_id).unwrap();
+        assert!((f64::from(dest_snap.x) - (-80826.0)).abs() <= 100.0);
+        assert!((f64::from(dest_snap.y) - 149775.0).abs() <= 100.0);
+        assert_eq!(dest_snap.z as i32, -3043);
+        assert!(state.npc_world.summons[&summon_id].follow_owner);
+
+        // Summon lifetime & follow continue after gatekeeper teleport.
+        let life_before = state.npc_world.summons[&summon_id].time_remaining_ms;
+        let mut tick_after = Vec::new();
+        super::super::summon::tick_summons(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            now_ms + 3000,
+            &mut tick_after,
+        );
+        assert!(state.npc_world.summons[&summon_id].time_remaining_ms < life_before);
+
+        // 2. Admin teleport: relocate owner + summon to Giran (83400, 147943, -3404).
+        let mut adm_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-teleport 83400 147943 -3404", &mut adm_out);
+        let p1_adm = packets_for(&adm_out, 1);
+        let p3_adm = packets_for(&adm_out, 3);
+        assert!(has_delete(&p1_adm, summon_id));
+        assert!(has_delete(&p3_adm, summon_id));
+        assert!(has_npc_info(&p1_adm, summon_id));
+        let adm_snap = state.hot_world.get_entity(summon_id).unwrap();
+        assert!((f64::from(adm_snap.x) - 83400.0).abs() <= 100.0);
+        assert!((f64::from(adm_snap.y) - 147943.0).abs() <= 100.0);
+        assert_eq!(adm_snap.z as i32, -3404);
+        assert!(state.npc_world.summons[&summon_id].follow_owner);
     }
 }

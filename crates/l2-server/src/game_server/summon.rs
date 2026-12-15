@@ -566,6 +566,166 @@ pub(super) fn start_follow_owner(
     }
 }
 
+pub(super) fn clear_npc_references_and_send_delete(
+    state: &mut WorldState,
+    npc_id: u32,
+    extra_conn: Option<u64>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let npc_i32 = npc_id as i32;
+    let del_pkt = encode_delete_ob(npc_i32);
+
+    for (&conn_id, session) in state.sessions.iter_mut() {
+        if session.target_id == Some(npc_i32) {
+            session.target_id = None;
+        }
+        if session
+            .player_approach
+            .is_some_and(|a| a.target_id == npc_id)
+        {
+            session.player_approach = None;
+        }
+        if session
+            .skill_approach
+            .is_some_and(|a| a.target_id == npc_id)
+        {
+            session.skill_approach = None;
+        }
+        if session.combat.auto_target_id == Some(npc_id) {
+            session.combat.auto_target_id = None;
+        }
+        if session.combat.repeat_target_id == Some(npc_id) {
+            session.combat.repeat_target_id = None;
+        }
+        let knew = session.known_npcs.remove(&npc_id);
+        if knew || extra_conn == Some(conn_id) {
+            if let Some(framed) = session.frame_outbound(&del_pkt) {
+                outbound.push(OutboundCmd::Send(conn_id, framed));
+            }
+        }
+    }
+}
+
+pub(super) struct MovedSummonTravel {
+    npc_id: u32,
+    npc: NpcInstance,
+    snap: l2_hot_world_core::EntitySnapshot,
+    was_following: bool,
+}
+
+/// Detaches the owner's active summon from the origin AOI/hot-world and notifies
+/// viewers + owner with `DeleteObject` (`PetTravel.js::begin`).
+pub(super) fn begin_summon_travel(
+    state: &mut WorldState,
+    owner_char_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<MovedSummonTravel> {
+    let npc_id = state.npc_world.active_summon_for_owner(owner_char_id)?;
+    let snap = state.hot_world.get_entity(npc_id)?;
+    let mut npc = state.npc_world.npcs.remove(&npc_id)?;
+    npc.state_attack = false;
+    npc.combat = None;
+
+    let was_following = if let Some(s) = state.npc_world.summons.get_mut(&npc_id) {
+        let f = s.follow_owner;
+        if s.control_mode == SummonControlMode::Attack {
+            s.control_mode = SummonControlMode::Idle;
+        }
+        s.follow_owner = false;
+        f
+    } else {
+        false
+    };
+
+    if state.npc_world.active_combat_set.remove(&npc_id) {
+        state
+            .npc_world
+            .active_combat_npcs
+            .retain(|&id| id != npc_id);
+    }
+    state.hot_world.remove_entity(npc_id);
+    state.aoi_grid.remove(npc_id);
+
+    let owner_conn = state.char_to_conn.get(&owner_char_id).copied();
+    clear_npc_references_and_send_delete(state, npc_id, owner_conn, outbound);
+
+    Some(MovedSummonTravel {
+        npc_id,
+        npc,
+        snap,
+        was_following,
+    })
+}
+
+/// Places the detached summon beside the owner at `(loc_x, loc_y, loc_z, head)`
+/// and restores follow + pet status window (`PetTravel.js::finish`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn finish_summon_travel(
+    state: &mut WorldState,
+    owner_conn_id: u64,
+    owner_char_id: i64,
+    mut moved: MovedSummonTravel,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    head: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.npc_world.owner_to_summon.get(&owner_char_id).copied() != Some(moved.npc_id) {
+        return;
+    }
+    let owner_radius = state
+        .sessions
+        .get(&owner_conn_id)
+        .and_then(|s| s.actor.as_ref())
+        .map_or(9.0, |a| a.radius);
+    let angle = (f64::from(head) / 65535.0) * std::f64::consts::PI * 2.0;
+    let offset = owner_radius.max(40.0);
+    let sx = (f64::from(loc_x) + angle.cos() * offset).round() as i32;
+    let sy = (f64::from(loc_y) + angle.sin() * offset).round() as i32;
+    let sz = loc_z;
+
+    let spec = EntitySpec {
+        entity_id: moved.npc_id,
+        flags: (moved.snap.flags & !(FLAG_MOVING | l2_hot_world_core::FLAG_COMBAT))
+            | FLAG_NPC,
+        hp: moved.snap.hp,
+        max_hp: moved.snap.max_hp,
+        mp: moved.snap.mp,
+        max_mp: moved.snap.max_mp,
+        cp: moved.snap.cp,
+        max_cp: moved.snap.max_cp,
+        hp_regen: (moved.npc.template.rev_hp / 3.0) as f32,
+        mp_regen: (moved.npc.template.rev_mp / 3.0) as f32,
+        cp_regen: 0.0,
+        x: sx as f32,
+        y: sy as f32,
+        z: sz as f32,
+        move_speed: moved.snap.move_speed,
+        aggro_radius: moved.snap.aggro_radius,
+        aggro_eligible_at_ms: 0,
+        lod_tier: moved.snap.lod_tier,
+    };
+    if state.hot_world.upsert_entity(spec).is_err() {
+        return;
+    }
+    state
+        .aoi_grid
+        .upsert(moved.npc_id, f64::from(sx), f64::from(sy));
+
+    moved.npc.head = head;
+    let is_dead = moved.npc.dead;
+    state.npc_world.npcs.insert(moved.npc_id, moved.npc);
+
+    if let Some(pet_status) = build_pet_status_update_packet(state, moved.npc_id, now_ms) {
+        queue_send(&mut state.sessions, owner_conn_id, &pet_status, outbound);
+    }
+    if moved.was_following && !is_dead {
+        start_follow_owner(state, moved.npc_id, now_ms, outbound);
+    }
+}
+
 pub(super) fn unsummon_by_id(
     state: &mut WorldState,
     npc_id: u32,
@@ -592,39 +752,8 @@ pub(super) fn unsummon_by_id(
     state.hot_world.remove_entity(npc_id);
     state.aoi_grid.remove(npc_id);
 
-    let npc_i32 = npc_id as i32;
-    let del_pkt = encode_delete_ob(npc_i32);
     let owner_conn = owner_char_id.and_then(|cid| state.char_to_conn.get(&cid).copied());
-
-    for (&conn_id, session) in state.sessions.iter_mut() {
-        if session.target_id == Some(npc_i32) {
-            session.target_id = None;
-        }
-        if session
-            .player_approach
-            .is_some_and(|a| a.target_id == npc_id)
-        {
-            session.player_approach = None;
-        }
-        if session
-            .skill_approach
-            .is_some_and(|a| a.target_id == npc_id)
-        {
-            session.skill_approach = None;
-        }
-        if session.combat.auto_target_id == Some(npc_id) {
-            session.combat.auto_target_id = None;
-        }
-        if session.combat.repeat_target_id == Some(npc_id) {
-            session.combat.repeat_target_id = None;
-        }
-        let knew = session.known_npcs.remove(&npc_id);
-        if knew || owner_conn == Some(conn_id) {
-            if let Some(framed) = session.frame_outbound(&del_pkt) {
-                outbound.push(OutboundCmd::Send(conn_id, framed));
-            }
-        }
-    }
+    clear_npc_references_and_send_delete(state, npc_id, owner_conn, outbound);
 }
 
 pub(super) fn unsummon_for_owner(
