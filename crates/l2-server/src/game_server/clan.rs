@@ -125,7 +125,7 @@ fn send_pledge_refresh(
     send_all: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let now_ms = state.wall_clock.now_ms();
+    let now_ms = state.epoch_now_ms() as u64;
     let (char_id, level) = match state.sessions.get(&conn_id).and_then(|s| s.actor.as_ref()) {
         Some(a) => (a.char_id, a.level),
         None => return,
@@ -495,7 +495,7 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let now_ms = state.wall_clock.now_ms();
+        let now_ms = state.epoch_now_ms() as u64;
         let (info_pkt, all_pkt) = {
             let Ok(store) = self.store.lock() else {
                 return;

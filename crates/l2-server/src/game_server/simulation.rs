@@ -101,11 +101,12 @@ pub(super) struct WorldSim {
 }
 
 impl WorldSim {
-    pub(super) fn new(config: SimulationConfig) -> Self {
-        let epoch_origin_ms = std::time::SystemTime::now()
+    pub(super) fn new(config: SimulationConfig, wall_clock_elapsed_ms: u64) -> Self {
+        let now_epoch_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0);
+        let epoch_origin_ms = now_epoch_ms.saturating_sub(wall_clock_elapsed_ms as i64);
         Self {
             config,
             seven_signs: SevenSignsState::default(),

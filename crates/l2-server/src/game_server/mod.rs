@@ -962,6 +962,7 @@ impl GameServer {
             );
         }
 
+        let sim = WorldSim::new(sim_config, wall_clock.now_ms());
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
             world_data,
@@ -977,7 +978,7 @@ impl GameServer {
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
-                sim: WorldSim::new(sim_config),
+                sim,
                 last_committed_pos: HashMap::new(),
                 last_checkpoint_ms: start_ms,
                 closing: false,
