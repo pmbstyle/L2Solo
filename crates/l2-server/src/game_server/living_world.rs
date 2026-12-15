@@ -916,7 +916,7 @@ impl LivingWorld {
         if self.persist_tx.is_none() {
             let (tx, rx) = std::sync::mpsc::channel::<Vec<BotLifeRow>>();
             let store_bg = Arc::clone(store);
-            let _ = std::thread::Builder::new()
+            let spawned = std::thread::Builder::new()
                 .name("l2-bot-persist".to_string())
                 .spawn(move || {
                     while let Ok(batch) = rx.recv() {
@@ -924,8 +924,11 @@ impl LivingWorld {
                             let _ = st.upsert_bot_life_states(&batch);
                         }
                     }
-                });
-            self.persist_tx = Some(tx);
+                })
+                .is_ok();
+            if spawned {
+                self.persist_tx = Some(tx);
+            }
         }
         // Off-tick geodata loading/pathfinding for siege attackers.
         if self.geodata_tx.is_none() && config.sieges.enabled {
@@ -933,7 +936,7 @@ impl LivingWorld {
             if geodata_dir.is_dir() {
                 let (req_tx, req_rx) = std::sync::mpsc::channel::<GeodataRequest>();
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
-                let _ = std::thread::Builder::new()
+                let spawned = std::thread::Builder::new()
                     .name("l2-geodata".to_string())
                     .spawn(move || {
                         let mut geo = NativeGeodata::new(geodata_dir);
@@ -949,9 +952,12 @@ impl LivingWorld {
                                 break;
                             }
                         }
-                    });
-                self.geodata_tx = Some(req_tx);
-                self.geodata_rx = Some(res_rx);
+                    })
+                    .is_ok();
+                if spawned {
+                    self.geodata_tx = Some(req_tx);
+                    self.geodata_rx = Some(res_rx);
+                }
             }
         }
     }
@@ -1315,14 +1321,17 @@ impl LivingWorld {
         if !clan_cfg.enabled {
             return;
         }
-        // Promote bot clan levels from aggregate level progress.
+        // Promote bot clan levels from their members' average level so an
+        // active clan can reach the C4 siege minimum (level 4) as it levels.
         for clan in &mut self.clans {
             let sum: i64 = clan
                 .members
                 .iter()
                 .filter_map(|id| self.by_id.get(id).map(|&i| self.bots[i].level as i64))
                 .sum();
-            let level = (sum / 80).clamp(0, 8) as i32;
+            let members = clan.members.len().max(1) as i64;
+            let avg_level = sum / members;
+            let level = (avg_level / 8).clamp(0, 8) as i32;
             if level != clan.level {
                 clan.level = level;
                 if let Ok(mut st) = store.lock() {
@@ -1343,7 +1352,12 @@ impl LivingWorld {
             .map(|(i, _)| i)
             .collect();
         candidates.sort_by_key(|&i| self.bots[i].id);
-        while candidates.len() >= quorum && self.clans.len() < clan_cfg.max_bot_clans as usize {
+        const MAX_FOUNDINGS_PER_REVIEW: usize = 2;
+        let mut founded_this_review = 0usize;
+        while candidates.len() >= quorum
+            && self.clans.len() < clan_cfg.max_bot_clans as usize
+            && founded_this_review < MAX_FOUNDINGS_PER_REVIEW
+        {
             let leader_idx = candidates.remove(0);
             let leader_id = self.bots[leader_idx].id;
             let leader_name = self.bots[leader_idx].name.clone();
@@ -1394,11 +1408,11 @@ impl LivingWorld {
             let Some(clan_id) = created else {
                 continue;
             };
+            let extra_members: Vec<i64> = members.iter().skip(1).copied().collect();
             if let Ok(mut st) = store.lock() {
-                for member in members.iter().skip(1) {
-                    let _ = st.add_clan_member(*member, clan_id, 0);
-                }
+                let _ = st.add_clan_members_batch(clan_id, &extra_members);
             }
+            founded_this_review += 1;
             for member in &members {
                 if let Some(&idx) = self.by_id.get(member) {
                     self.bots[idx].clan_id = clan_id;
@@ -1431,32 +1445,53 @@ impl LivingWorld {
                 .map(|(i, _)| i)
                 .collect();
             unclanned.sort_by_key(|&i| self.bots[i].id);
+            // Collect at most a bounded batch of additions per review and apply
+            // them in a single transaction (no per-member autocommit on the tick).
+            const MAX_CLAN_GROWTH_PER_REVIEW: usize = 40;
+            let mut planned: Vec<(usize, usize, i64, i64)> = Vec::new();
+            let mut temp_counts: Vec<usize> =
+                self.clans.iter().map(|c| c.members.len()).collect();
             if current_members < max_members {
                 for clan_index in 0..self.clans.len() {
-                    while current_members < max_members {
+                    while current_members < max_members
+                        && planned.len() < MAX_CLAN_GROWTH_PER_REVIEW
+                    {
                         let Some(pop_idx) = unclanned.pop() else {
                             break;
                         };
                         let limit = member_limit(self.clans[clan_index].level as f64) as usize;
-                        if self.clans[clan_index].members.len() >= limit {
+                        if temp_counts[clan_index] >= limit {
                             unclanned.push(pop_idx);
                             break;
                         }
+                        temp_counts[clan_index] += 1;
                         let bot_id = self.bots[pop_idx].id;
-                        let added = store
-                            .lock()
-                            .ok()
-                            .map(|mut st| st.add_clan_member(bot_id, self.clans[clan_index].id, 0).unwrap_or(false))
-                            .unwrap_or(false);
-                        if !added {
-                            break;
-                        }
-                        self.bots[pop_idx].clan_id = self.clans[clan_index].id;
-                        self.clans[clan_index].members.push(bot_id);
+                        let clan_id = self.clans[clan_index].id;
+                        planned.push((clan_index, pop_idx, bot_id, clan_id));
                         current_members += 1;
                     }
-                    if unclanned.is_empty() || current_members >= max_members {
+                    if unclanned.is_empty()
+                        || current_members >= max_members
+                        || planned.len() >= MAX_CLAN_GROWTH_PER_REVIEW
+                    {
                         break;
+                    }
+                }
+            }
+            if !planned.is_empty() {
+                let assignments: Vec<(i64, i64)> = planned
+                    .iter()
+                    .map(|&(_, _, bot_id, clan_id)| (bot_id, clan_id))
+                    .collect();
+                let applied = store
+                    .lock()
+                    .ok()
+                    .map(|mut st| st.assign_clan_members_batch(&assignments).is_ok())
+                    .unwrap_or(false);
+                if applied {
+                    for (clan_index, pop_idx, bot_id, clan_id) in planned {
+                        self.bots[pop_idx].clan_id = clan_id;
+                        self.clans[clan_index].members.push(bot_id);
                     }
                 }
             }
@@ -1664,24 +1699,47 @@ impl LivingWorld {
                 let c = &self.sieges[index];
                 (c.active, c.starts_at, c.ends_at, c.id)
             };
+            if !active && now_ms >= ends {
+                // The window was missed or passed without a tick; advance the
+                // schedule so observer/herald never show stale past dates.
+                let interval = self.sieges[index].interval_ms.max(1);
+                let lead = self.sieges[index].lead_ms;
+                let duration = self.sieges[index].duration_ms.max(1);
+                let next = next_start_at(ends as f64, now_ms as f64, interval as f64, lead as f64)
+                    as i64;
+                let c = &mut self.sieges[index];
+                c.starts_at = next;
+                c.ends_at = next + duration;
+                c.route = None;
+                c.route_requested = false;
+                continue;
+            }
             if !active && now_ms >= starts && now_ms < ends {
-                // Start siege: strongest non-owner clan attacks.
-                let candidates: Vec<(i64, i32, usize)> = self
-                    .clans
-                    .iter()
-                    .filter(|c| Some(c.id) != self.sieges[index].owner_clan_id && c.level >= 4)
-                    .map(|c| (c.id, c.level, c.members.len()))
-                    .collect();
-                let attacker = candidates
-                    .into_iter()
-                    .max_by_key(|&(id, level, members)| (level, members, id))
-                    .map(|(id, _, _)| id);
+                // Enter the siege window; bot clans assault only when enabled.
+                self.sieges[index].active = true;
+                self.sieges[index].score = 0.0;
                 if config.sieges.bot_sieges {
+                    let candidates: Vec<(i64, i32, usize)> = self
+                        .clans
+                        .iter()
+                        .filter(|c| Some(c.id) != self.sieges[index].owner_clan_id && c.level >= 4)
+                        .map(|c| (c.id, c.level, c.members.len()))
+                        .collect();
+                    let attacker = candidates
+                        .into_iter()
+                        .max_by_key(|&(id, level, members)| (level, members, id))
+                        .map(|(id, _, _)| id);
                     self.sieges[index].attacker_clan_id = attacker;
-                    self.sieges[index].active = true;
-                    self.sieges[index].score = 0.0;
                     if let Some(clan_id) = attacker {
-                        self.sieges[index].registrations = vec![(clan_id, "attacker".to_string())];
+                        if !self.sieges[index]
+                            .registrations
+                            .iter()
+                            .any(|(id, _)| *id == clan_id)
+                        {
+                            self.sieges[index]
+                                .registrations
+                                .push((clan_id, "attacker".to_string()));
+                        }
                         let (hx, hy, hz) = {
                             let c = &self.sieges[index];
                             (c.herald_x, c.herald_y, c.herald_z)
@@ -1915,6 +1973,7 @@ impl LivingWorld {
                 "channel": "afk_trade",
                 "sourceType": "afk_trade",
                 "selfId": item_id,
+                "enchant": Value::Null,
                 "itemName": item_name,
                 "quantity": count,
                 "unitPrice": listing.price,

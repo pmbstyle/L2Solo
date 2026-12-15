@@ -418,9 +418,14 @@ pub(super) fn build_live(
         .cloned()
         .collect::<Vec<_>>();
     let market_transactions_recent = living.market_recent.clone();
-    let market_transactions_by_item: Vec<Value> = living
+    let mut by_item_pairs: Vec<(u32, (u64, u64, u64, String))> = living
         .market_by_item
         .iter()
+        .map(|(self_id, value)| (*self_id, value.clone()))
+        .collect();
+    by_item_pairs.sort_by_key(|&(self_id, _)| self_id);
+    let market_transactions_by_item: Vec<Value> = by_item_pairs
+        .into_iter()
         .map(|(self_id, (trades, units, adena, name))| {
             json!({
                 "selfId": self_id,

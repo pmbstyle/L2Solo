@@ -206,7 +206,12 @@ pub(super) fn render_herald_html(
     html
 }
 
-fn build_view(state: &WorldState, castle_id: u32, conn_id: u64) -> HeraldView {
+fn build_view(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    castle_id: u32,
+    conn_id: u64,
+) -> HeraldView {
     let living = &state.sim.living;
     let castle = living.sieges.iter().find(|c| c.id == castle_id).cloned();
     let owner_name = castle.as_ref().and_then(|c| {
@@ -216,6 +221,13 @@ fn build_view(state: &WorldState, castle_id: u32, conn_id: u64) -> HeraldView {
                 .iter()
                 .find(|clan| clan.id == owner_id)
                 .map(|clan| clan.name.clone())
+                .or_else(|| {
+                    store
+                        .lock()
+                        .ok()
+                        .and_then(|st| st.clan_by_id(owner_id))
+                        .map(|clan| clan.name)
+                })
         })
     });
     let attackers = castle
@@ -240,12 +252,29 @@ fn build_view(state: &WorldState, castle_id: u32, conn_id: u64) -> HeraldView {
         .and_then(|s| s.actor.as_ref())
         .map(|actor| {
             let clan_id = actor.clan_id;
-            let clan = living.clans.iter().find(|c| c.id == clan_id);
-            (
-                clan_id,
-                clan.is_some_and(|c| c.leader_id == actor.char_id),
-                clan.map(|c| c.level).unwrap_or(0),
-            )
+            if let Some(clan) = living.clans.iter().find(|c| c.id == clan_id) {
+                (
+                    clan_id,
+                    clan.leader_id == actor.char_id,
+                    clan.level,
+                )
+            } else if clan_id > 0 {
+                // Player-managed clans live only in the shared database.
+                store
+                    .lock()
+                    .ok()
+                    .and_then(|st| st.clan_by_id(clan_id))
+                    .map(|clan| {
+                        (
+                            clan_id,
+                            clan.leader_id == actor.char_id,
+                            clan.level,
+                        )
+                    })
+                    .unwrap_or((clan_id, false, 0))
+            } else {
+                (0, false, 0)
+            }
         })
         .unwrap_or((0, false, 0));
     let registration = castle.as_ref().and_then(|c| {
@@ -266,6 +295,7 @@ fn build_view(state: &WorldState, castle_id: u32, conn_id: u64) -> HeraldView {
 }
 
 pub(super) fn siege_npc_talk(
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     npc_object_id: u32,
@@ -280,14 +310,14 @@ pub(super) fn siege_npc_talk(
         return false;
     };
     let now = state.wall_clock.now_ms() as i64;
-    let view = build_view(state, castle_id, conn_id);
+    let view = build_view(store, state, castle_id, conn_id);
     let html = render_herald_html(&cfg, castle_id, now, "", &view);
     send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
     true
 }
 
 pub(super) fn siege_bypass(
-    _runtime: &GameRuntime,
+    runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
     parts: &[&str],
@@ -309,7 +339,7 @@ pub(super) fn siege_bypass(
     };
     let now = state.wall_clock.now_ms() as i64;
     let action = parts.get(1).copied().unwrap_or("status");
-    let view = build_view(state, castle_id, conn_id);
+    let view = build_view(&runtime.store, state, castle_id, conn_id);
     let mut message = String::new();
     match action {
         "status" => {}
@@ -355,7 +385,7 @@ pub(super) fn siege_bypass(
         }
         _ => return,
     }
-    let view = build_view(state, castle_id, conn_id);
+    let view = build_view(&runtime.store, state, castle_id, conn_id);
     let html = render_herald_html(&cfg, castle_id, now, &message, &view);
     send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
 }

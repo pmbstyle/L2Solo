@@ -217,7 +217,7 @@ impl ServerRuntime {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        let observer_shared: Option<Arc<ObserverShared>> = if config.observer.enabled {
+        let mut observer_shared: Option<Arc<ObserverShared>> = if config.observer.enabled {
             Some(ObserverShared::new(
                 Arc::clone(&world_data),
                 Arc::clone(&store),
@@ -227,8 +227,22 @@ impl ServerRuntime {
         } else {
             None
         };
+        let mut observer_server = match observer_shared.clone() {
+            Some(shared) => match ObserverServer::start(shared) {
+                Ok(server) => Some(server),
+                Err(err) => {
+                    // The JS server treats the observer as best-effort; a busy
+                    // observer port must never prevent the game from starting,
+                    // and the runtime must stop publishing into an orphan.
+                    eprintln!("l2-server: world observer failed to start: {err}");
+                    observer_shared = None;
+                    None
+                }
+            },
+            None => None,
+        };
         let mut sim_config = SimulationConfig::from_server(&config);
-        sim_config.observer = observer_shared.clone();
+        sim_config.observer = observer_shared;
         let mut game_server = match GameServer::start_with_sim(
             game_opts,
             Arc::clone(&world_data),
@@ -238,23 +252,14 @@ impl ServerRuntime {
         ) {
             Ok(gs) => gs,
             Err(err) => {
+                if let Some(obs) = observer_server.as_mut() {
+                    obs.close();
+                }
                 shutdown_store(&store);
                 return Err(ServerError::Io(err));
             }
         };
         let game_port = game_server.local_port();
-        let mut observer_server = match observer_shared {
-            Some(shared) => match ObserverServer::start(shared) {
-                Ok(server) => Some(server),
-                Err(err) => {
-                    // The JS server treats the observer as best-effort; a busy
-                    // observer port must never prevent the game from starting.
-                    eprintln!("l2-server: world observer failed to start: {err}");
-                    None
-                }
-            },
-            None => None,
-        };
         let observer_port = observer_server.as_ref().map(ObserverServer::local_port);
 
         let auth_opts = AuthServerOptions {

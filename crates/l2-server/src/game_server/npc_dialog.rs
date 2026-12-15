@@ -349,7 +349,7 @@ pub(super) fn on_npc_talk(
         return;
     }
 
-    if super::siege::siege_npc_talk(state, conn_id, npc_object_id, npc_self_id, outbound) {
+    if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
 
