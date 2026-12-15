@@ -12,7 +12,9 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_add_shortcut, encode_social_action, encode_speak,
     encode_status_update,
 };
-use l2_c4_protocol::social_responses::encode_skills_list;
+use l2_c4_protocol::social_responses::{encode_party_spelled, encode_skills_list};
+use l2_hot_combat_core::PARTY_PACKET_LIMIT;
+use l2_skills_core::skill_rules::resolve_rule;
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::config::C4_MAX_LEVEL;
@@ -20,11 +22,16 @@ use crate::data_loader::LoadedWorldData;
 use crate::json::{parse_json, JsonValue};
 use crate::persistence::{AddItemSpec, NewSkillSpec, WorldStore};
 
-use super::aoi::{broadcast_to_player_and_viewers, live_char_info_for_session};
+use super::aoi::{broadcast_to_npc_viewers, broadcast_to_player_and_viewers, live_char_info_for_session};
+use super::effects::{
+    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples, next_expiry_ms,
+    refresh_player_after_effect_change, serialize_effects_json, ActiveEffect,
+};
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::{html_esc, inject_before_body_end, send_npc_html};
 use super::private_store::send_ex_storage_max_count;
 use super::shop::{total_adena_of, wire_body_part, ActiveNpcShop};
+use super::summon::build_pet_status_update_packet;
 use super::teleport::{has_nearby_talk_npc, teleport_to};
 use super::*;
 
@@ -1157,19 +1164,222 @@ pub(super) fn handle_bypass_admin_shop(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+const ADMIN_BUFF_DURATION_MS: u64 = 20 * 60 * 1000;
+
+const MELEE_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1356, 1), (264, 1), (269, 1), (271, 1), (274, 1), (275, 1), (310, 1),
+];
+
+const DAGGER_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1357, 1), (266, 1), (269, 1), (271, 1), (272, 1), (274, 1), (275, 1),
+];
+
+const ARCHER_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3),
+    (1357, 1), (264, 1), (267, 1), (268, 1), (269, 1), (271, 1), (274, 1), (275, 1),
+];
+
+const TANK_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1068, 3), (1086, 2), (1240, 3), (1268, 4), (1243, 6), (1259, 4),
+    (1356, 1), (264, 1), (267, 1), (304, 1), (305, 1), (271, 1), (275, 1), (310, 1),
+];
+
+const MAGE_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1059, 3), (1062, 2), (1078, 6), (1085, 3), (1303, 2),
+    (1355, 1), (264, 1), (267, 1), (304, 1), (349, 1), (363, 1), (273, 1), (276, 1), (365, 1),
+];
+
+const SUPPORT_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1059, 3), (1062, 2), (1078, 6), (1085, 3),
+    (1259, 4), (1352, 1), (1354, 1), (1355, 1), (264, 1), (267, 1), (304, 1), (349, 1), (363, 1), (276, 1),
+];
+
+const SERVITOR_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1059, 3), (1085, 3), (264, 1), (267, 1), (269, 1), (271, 1), (274, 1), (275, 1),
+];
+
+fn full_buff_profile_for_class(class_id: i32) -> (&'static str, &'static [(u32, i32)]) {
+    let source = l2_quest_core::third_profession::by_third_class(class_id)
+        .map_or(class_id, |r| r.parent_class_id);
+    if matches!(source, 4 | 5 | 6 | 19 | 20 | 32 | 33) {
+        ("tank", TANK_BUFFS)
+    } else if matches!(source, 7 | 8 | 23 | 35 | 36) {
+        ("dagger", DAGGER_BUFFS)
+    } else if matches!(source, 9 | 22 | 24 | 37) {
+        ("archer", ARCHER_BUFFS)
+    } else if matches!(source, 14 | 28 | 41) {
+        ("summoner", MAGE_BUFFS)
+    } else if matches!(source, 10 | 11 | 12 | 13 | 25 | 26 | 27 | 38 | 39 | 40) {
+        ("mage", MAGE_BUFFS)
+    } else if matches!(source, 15 | 16 | 17 | 29 | 30 | 42 | 43 | 49 | 50 | 51 | 52) {
+        ("support", SUPPORT_BUFFS)
+    } else {
+        ("melee", MELEE_BUFFS)
+    }
+}
+
+fn build_admin_buff_effect(
+    world_data: &LoadedWorldData,
+    skill_id: u32,
+    level: i32,
+    now_ms: u64,
+) -> Option<ActiveEffect> {
+    let def = world_data.skill_def(skill_id)?;
+    let level_def = def.level_defs.iter().find(|lv| lv.level == level)?;
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    build_effect_from_semantic(
+        skill_id,
+        level_def.level,
+        &def.name,
+        ADMIN_BUFF_DURATION_MS,
+        &semantic,
+        now_ms,
+    )
+}
+
 /// Handles `bypass admin-full-buff` (`AdminFullBuff.js`).
-///
-/// The effect/buff system (`effects.rs`) is being implemented separately; return
-/// `ActionFailed` cleanly until active effects are available.
 pub(super) fn handle_bypass_admin_full_buff(
-    _runtime: &GameRuntime,
+    runtime: &GameRuntime,
     state: &mut WorldState,
     conn_id: u64,
     _parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let fail = encode_action_failed();
-    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    let Some((char_id, actor_name, class_id)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.name.clone(), actor.class_id))
+    }) else {
+        return;
+    };
+
+    let now_ms = state.wall_clock.now_ms();
+    let (profile_name, entries) = full_buff_profile_for_class(class_id);
+
+    let mut applied_count = 0usize;
+    let mut next_seq = state.npc_world.next_effect_seq;
+    for &(skill_id, level) in entries {
+        let Some(effect) = build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
+        else {
+            continue;
+        };
+        let applied = state
+            .sessions
+            .get_mut(&conn_id)
+            .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+        if applied.is_some() {
+            applied_count += 1;
+        }
+    }
+    state.npc_world.next_effect_seq = next_seq;
+
+    let effects_json = if let Some(s) = state.sessions.get_mut(&conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+        serialize_effects_json(&s.effects, now_ms)
+    } else {
+        return;
+    };
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
+    }
+
+    refresh_player_after_effect_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        now_ms,
+        true,
+        outbound,
+    );
+
+    let mut summon_applied = 0usize;
+    if let Some(summon_id) = state.npc_world.active_summon_for_owner(char_id) {
+        if state.npc_world.npcs.get(&summon_id).is_some_and(|n| !n.dead) {
+            let mut next_seq = state.npc_world.next_effect_seq;
+            for &(skill_id, level) in SERVITOR_BUFFS {
+                let Some(effect) =
+                    build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
+                else {
+                    continue;
+                };
+                let entry = state.npc_world.npc_effects.entry(summon_id).or_default();
+                if apply_to_store(entry, &mut next_seq, effect, now_ms).is_some() {
+                    summon_applied += 1;
+                }
+            }
+            state.npc_world.next_effect_seq = next_seq;
+            let next_exp = state
+                .npc_world
+                .npc_effects
+                .get(&summon_id)
+                .and_then(|e| next_expiry_ms(e));
+            state.npc_world.schedule_effect_expiry(summon_id, next_exp);
+
+            let triples = state
+                .npc_world
+                .npc_effects
+                .get(&summon_id)
+                .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
+                .unwrap_or_default();
+            let spelled = encode_party_spelled(1, summon_id as i32, &triples);
+            queue_send(&mut state.sessions, conn_id, &spelled, outbound);
+
+            if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
+                queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
+            }
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&summon_id),
+                state.hot_world.get_entity(summon_id),
+            ) {
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&summon_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(
+                    npc,
+                    &snap,
+                    runtime.opts.show_monster_level,
+                    effs,
+                    now_ms,
+                );
+                broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
+            }
+        }
+    }
+
+    let summon_text = if summon_applied > 0 {
+        format!(" + servitor {summon_applied}")
+    } else {
+        String::new()
+    };
+    let msg = format!(
+        "Admin: {profile_name} full buff applied ({applied_count}{summon_text} effects, 20 minutes)."
+    );
+    let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
 }
 
 fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32) -> Option<i32> {
@@ -1756,7 +1966,7 @@ mod tests {
     }
 
     #[test]
-    fn admin_give_adena_teleports_saved_locations_shop_and_full_buff_stub() {
+    fn admin_give_adena_teleports_saved_locations_shop_and_full_buff() {
         let (_temp, runtime) = setup_runtime();
         let mut state = runtime.state.lock().unwrap();
         let p1 = spawn_player(&runtime, &mut state, 1, "headless_1", "AdmGive1", 0, 10, 83400, 147943, -3404);
@@ -1961,15 +2171,85 @@ mod tests {
             .iter()
             .any(|i| i.self_id == 1835 && i.amount == 100));
 
-        // Admin full buff returns ActionFailed cleanly while effect system is absent.
+        // Admin full buff applies all class-profile buffs, updates stats/packets, and persists effects.
+        let before_p_atk = state.sessions[&1].actor.as_ref().unwrap().combat.p_atk;
         let mut buff_out = Vec::new();
         runtime.on_html_link(&mut state, 1, "admin-full-buff", &mut buff_out);
+        let buff_pkts = packets_for(&buff_out, 1);
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x7f), "AbnormalStatusUpdate 0x7f");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0xf4), "ShortBuffStatusUpdate 0xf4");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x04), "UserInfo 0x04");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x0e), "StatusUpdate 0x0e");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x4a), "Speak confirmation 0x4a");
+        assert_eq!(state.sessions[&1].effects.len(), MELEE_BUFFS.len());
+        assert!(state.sessions[&1].actor.as_ref().unwrap().combat.p_atk > before_p_atk);
+        let persisted = runtime.store.lock().unwrap().fetch_character_effects(p1);
+        assert!(!persisted.is_empty());
+        let mut seq_restore = 0u64;
+        let restored = super::super::effects::restore_effects_from_json(
+            &persisted,
+            state.wall_clock.now_ms() + 1000,
+            &mut seq_restore,
+        );
+        assert_eq!(restored.len(), MELEE_BUFFS.len());
+    }
+
+    #[test]
+    fn admin_full_buff_selects_all_profiles_and_buffs_active_summon() {
+        assert_eq!(full_buff_profile_for_class(0).0, "melee");
+        assert_eq!(full_buff_profile_for_class(90).0, "tank"); // Phoenix Knight -> parent 5 Paladin
+        assert_eq!(full_buff_profile_for_class(93).0, "dagger"); // Adventurer -> parent 8
+        assert_eq!(full_buff_profile_for_class(92).0, "archer"); // Sagittarius -> parent 9
+        assert_eq!(full_buff_profile_for_class(96).0, "summoner"); // Arcana Lord -> parent 14
+        assert_eq!(full_buff_profile_for_class(94).0, "mage"); // Archmage -> parent 12
+        assert_eq!(full_buff_profile_for_class(98).0, "support"); // Hierophant -> parent 17
+
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmSum1",
+            14, // Warlock (summoner profile)
+            60,
+            83400,
+            147943,
+            -3404,
+        );
+
+        // Summon Kat the Cat (1111) via summon::place_summon.
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let npc_tmpl_id = level_def.npc_id as u32;
+        let mut sum_out = Vec::new();
+        let summon_id = super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            npc_tmpl_id,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+
+        let mut buff_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-full-buff", &mut buff_out);
+        let pkts = packets_for(&buff_out, 1);
+        assert!(pkts.iter().any(|p| p[0] == 0xee), "PartySpelled 0xee for summon");
+        assert!(pkts.iter().any(|p| p[0] == 0xb5), "PetStatusUpdate 0xb5");
+        assert!(pkts.iter().any(|p| p[0] == 0x16), "NpcInfo 0x16");
+
+        assert_eq!(state.sessions[&1].effects.len(), MAGE_BUFFS.len());
         assert_eq!(
-            packets_for(&buff_out, 1)
-                .iter()
-                .map(|p| p[0])
-                .collect::<Vec<_>>(),
-            vec![0x25]
+            state.npc_world.npc_effects.get(&summon_id).map_or(0, Vec::len),
+            SERVITOR_BUFFS.len()
         );
     }
 
