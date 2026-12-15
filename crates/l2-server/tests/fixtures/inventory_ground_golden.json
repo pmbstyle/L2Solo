@@ -1,0 +1,23 @@
+[
+  {
+    "label": "drop.SpawnItem.self",
+    "name": "SpawnItem",
+    "opcode": 11,
+    "byteLen": 40,
+    "canonicalHex": "0beeeeeeee24040000e8c1feffe0b6030078f1ffff01000000010000000000000000000000000000"
+  },
+  {
+    "label": "drop.StatusUpdate.curLoad",
+    "name": "StatusUpdate",
+    "opcode": 14,
+    "byteLen": 80,
+    "canonicalHex": "0eeeeeeeee0800000009000000320000000a0000007e0000000b000000190000000c00000026000000210000003200000022000000320000000e000000372e00000f000000dca9010000000000000000"
+  },
+  {
+    "label": "drop.SpawnItem.arrivingPeer",
+    "name": "SpawnItem",
+    "opcode": 11,
+    "byteLen": 40,
+    "canonicalHex": "0beeeeeeee24040000e8c1feffe0b6030078f1ffff01000000010000000000000000000000000000"
+  }
+]

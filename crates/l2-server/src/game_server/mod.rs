@@ -1986,6 +1986,7 @@ mod tests {
             }
             "UserInfo" if buf.len() >= 13 => mask_range(&mut buf, 1, 13),
             "MoveToLocation" if buf.len() >= 29 => mask_range(&mut buf, 5, 29),
+            "SpawnItem" | "StatusUpdate" => mask_range(&mut buf, 1, 5),
             "ItemsList" if buf.len() >= 5 => {
                 let count = u16::from_le_bytes([buf[3], buf[4]]) as usize;
                 for i in 0..count {
@@ -3723,5 +3724,318 @@ mod tests {
         println!("bench_tick 1 stationary player:    {ms_1_stat:.3} ms/tick");
         println!("bench_tick 100 stationary players: {ms_100_stat:.3} ms/tick");
         println!("bench_tick 100 moving players:     {ms_100_mov:.3} ms/tick");
+    }
+
+    const GOLDEN_INVENTORY_GROUND_JSON: &str =
+        include_str!("../../tests/fixtures/inventory_ground_golden.json");
+
+    fn inventory_golden_entry(label: &str) -> (usize, String) {
+        let root =
+            crate::json::parse_json(GOLDEN_INVENTORY_GROUND_JSON).expect("parse inventory golden");
+        let arr = root.as_array().expect("inventory golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_inventory_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = inventory_golden_entry(label);
+        assert_eq!(raw.len(), exp_len, "{label}: byte length mismatch");
+        assert_eq!(
+            canonicalize_packet_hex(name, raw),
+            exp_hex,
+            "{label}: canonicalHex mismatch"
+        );
+    }
+
+    #[test]
+    fn inventory_ground_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::game_responses::encode_spawn_item;
+
+        let spawn_self = encode_spawn_item(5_000_000, 1060, -81432, 243424, -3720, 1, 1);
+        assert_matches_inventory_golden("drop.SpawnItem.self", "SpawnItem", &spawn_self);
+        assert_matches_inventory_golden("drop.SpawnItem.arrivingPeer", "SpawnItem", &spawn_self);
+
+        let status_load = build_self_vitals_and_load_status_update(
+            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11831.0, 109020.0,
+        );
+        assert_matches_inventory_golden(
+            "drop.StatusUpdate.curLoad",
+            "StatusUpdate",
+            &status_load,
+        );
+
+        // Negative control: different selfId or curLoad changes unmasked canonical bytes.
+        let wrong_spawn = encode_spawn_item(5_000_000, 1061, -81432, 243424, -3720, 1, 1);
+        let (_, exp_spawn_hex) = inventory_golden_entry("drop.SpawnItem.self");
+        assert_ne!(canonicalize_packet_hex("SpawnItem", &wrong_spawn), exp_spawn_hex);
+
+        let wrong_load = build_self_vitals_and_load_status_update(
+            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11836.0, 109020.0,
+        );
+        let (_, exp_su_hex) = inventory_golden_entry("drop.StatusUpdate.curLoad");
+        assert_ne!(canonicalize_packet_hex("StatusUpdate", &wrong_load), exp_su_hex);
+    }
+
+    #[test]
+    fn live_inventory_ground_drop_peer_aoi_and_pickup_matches_golden_over_tcp() {
+        use crate::persistence::AddItemSpec;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("inv_ground_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let drop_x = -81432;
+        let drop_y = 243424;
+        let drop_z = -3720;
+
+        // Create base characters (`headless_1` human fighter, `headless_2` dwarf fighter).
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "WireDwarf2", 4, 0, 53);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_logout(&mut c2);
+        assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed both characters at dropSpot and grant 5 Lesser Healing Potions (1060) to human fighter.
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireHuman1").unwrap();
+            let d = st.character_by_name("WireDwarf2").unwrap();
+            st.record_location(h.id, drop_x, drop_y, drop_z, 0, true).unwrap();
+            st.record_location(d.id, drop_x, drop_y, drop_z, 0, true).unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            h.id
+        };
+
+        // Reconnect c1 and enter world.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        assert_eq!(c1.recv_packet()[0], 0x04); // pre UserInfo
+        let il_pkt = c1.recv_packet();
+        assert_eq!(il_pkt[0], 0x1b); // ItemsList
+
+        // Parse ItemsList to find objectId of Lesser Healing Potion (1060).
+        let mut ir = PacketReader::new(&il_pkt);
+        let _popup = ir.read_h().unwrap();
+        let count = ir.read_h().unwrap() as usize;
+        let mut potion_obj_id = None;
+        let mut count_before = 0i32;
+        for _ in 0..count {
+            let _c1 = ir.read_h().unwrap();
+            let obj_id = ir.read_d().unwrap();
+            let self_id = ir.read_d().unwrap();
+            let amount = ir.read_d().unwrap();
+            let _c2 = ir.read_h().unwrap();
+            let _unk1 = ir.read_h().unwrap();
+            let equipped = ir.read_h().unwrap();
+            let _body_part = ir.read_d().unwrap();
+            let _enchant = ir.read_h().unwrap();
+            let _unk2 = ir.read_h().unwrap();
+            if self_id == 1060 && equipped == 0 {
+                potion_obj_id = Some(obj_id);
+                count_before = amount;
+            }
+        }
+        let potion_obj_id = potion_obj_id.expect("potion 1060 in inventory");
+        assert_eq!(count_before, 5);
+
+        let recv_opcode = |client: &mut RawClient, op: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let pkt = client.recv_packet();
+                if pkt.first().copied() == Some(op) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{op:02x}");
+        };
+
+        // Negative guards: bogus item id, zero drop count -> ActionFailed (0x25).
+        let mut bad1 = PacketWriter::new(0x12);
+        bad1.write_d(999_999_999).write_d(1).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(bad1.finish(false));
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        let mut bad2 = PacketWriter::new(0x12);
+        bad2.write_d(potion_obj_id).write_d(0).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(bad2.finish(false));
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        // Drop 1 Lesser Healing Potion -> expect SpawnItem (0x0b) & StatusUpdate (0x0e, curLoad) matching golden.
+        let mut drop_req = PacketWriter::new(0x12);
+        drop_req.write_d(potion_obj_id).write_d(1).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(drop_req.finish(false));
+
+        let mut spawn1 = None;
+        let mut su1 = None;
+        for _ in 0..512 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x0b) => spawn1 = Some(pkt),
+                Some(0x0e) => su1 = Some(pkt),
+                _ => {}
+            }
+            if spawn1.is_some() && su1.is_some() {
+                break;
+            }
+        }
+        let spawn1 = spawn1.expect("expected SpawnItem (0x0b) on drop");
+        let su1 = su1.expect("expected StatusUpdate (0x0e) on drop");
+        assert_matches_inventory_golden("drop.SpawnItem.self", "SpawnItem", &spawn1);
+        assert_matches_inventory_golden("drop.StatusUpdate.curLoad", "StatusUpdate", &su1);
+
+        let mut sr = PacketReader::new(&spawn1);
+        let ground_obj_id = sr.read_d().unwrap();
+        assert!(ground_obj_id > 0);
+        assert_eq!(sr.read_d().unwrap(), 1060);
+
+        // Arriving peer (headless_2) enters world and receives SpawnItem (0x0b) matching golden.
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let spawn2 = recv_opcode(&mut c2, 0x0b);
+        assert_matches_inventory_golden("drop.SpawnItem.arrivingPeer", "SpawnItem", &spawn2);
+        let mut sr2 = PacketReader::new(&spawn2);
+        assert_eq!(sr2.read_d().unwrap(), ground_obj_id);
+
+        // c1 picks up the ground item via Action (0x04) -> receives PickupItem (0x0d) and DeleteObject (0x12).
+        send_action(&mut c1, ground_obj_id, drop_x, drop_y, drop_z);
+        let mut saw_pickup = false;
+        let mut saw_delete = false;
+        for _ in 0..512 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x0d) => saw_pickup = true,
+                Some(0x12) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == ground_obj_id {
+                        saw_delete = true;
+                    }
+                }
+                _ => {}
+            }
+            if saw_pickup && saw_delete {
+                break;
+            }
+        }
+        assert!(saw_pickup, "expected PickupItem (0x0d)");
+        assert!(saw_delete, "expected DeleteObject (0x12)");
+
+        // Refresh ItemsList (0x0f) and verify potion count is conserved (5) in wire and SQLite.
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after = recv_opcode(&mut c1, 0x1b);
+        let mut ir2 = PacketReader::new(&il_after);
+        let _ = ir2.read_h().unwrap();
+        let cnt2 = ir2.read_h().unwrap() as usize;
+        let mut total_after = 0i32;
+        for _ in 0..cnt2 {
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_d().unwrap();
+            let sid = ir2.read_d().unwrap();
+            let amt = ir2.read_d().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_d().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            if sid == 1060 {
+                total_after += amt;
+            }
+        }
+        assert_eq!(total_after, count_before);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(human_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 1060)
+                .unwrap()
+                .amount,
+            5
+        );
+
+        send_logout(&mut c2);
+        let _ = recv_opcode(&mut c2, 0x7e);
+        send_logout(&mut c1);
+        let _ = recv_opcode(&mut c1, 0x7e);
+        server.close();
     }
 }
