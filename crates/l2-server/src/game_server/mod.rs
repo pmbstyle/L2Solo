@@ -38,8 +38,8 @@ use l2_spatial_core::SpatialGrid2D;
 use crate::auth_server::SessionAdmissionBook;
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
-    CharacterRecord, CreateCharError, NewCharacterSpec, NewItemSpec, NewShortcutSpec,
-    NewSkillSpec, WorldStore,
+    CharacterQuestRecord, CharacterRecord, CreateCharError, NewCharacterSpec, NewItemSpec,
+    NewShortcutSpec, NewSkillSpec, WorldStore,
 };
 use crate::rsa_raw::is_valid_account_name;
 
@@ -54,6 +54,7 @@ mod movement;
 mod npc_dialog;
 mod npc_world;
 mod packets;
+mod quests;
 mod session;
 mod shop;
 mod skills;
@@ -198,6 +199,8 @@ struct ConnSession {
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
+    quest_states: Vec<CharacterQuestRecord>,
+    quest_states_loaded: bool,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
@@ -223,6 +226,8 @@ impl ConnSession {
             active_npc_sell_shop: None,
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
+            quest_states: Vec::new(),
+            quest_states_loaded: false,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
@@ -522,6 +527,12 @@ impl GameRuntime {
             }
             GameRequest::Sell { items_flat } => {
                 self.on_sell(state, conn_id, items_flat, outbound);
+            }
+            GameRequest::QuestList => {
+                self.on_quest_list(state, conn_id, outbound);
+            }
+            GameRequest::QuestAbort { quest_id } => {
+                self.on_quest_abort(state, conn_id, quest_id, outbound);
             }
             GameRequest::Attack { id, action_id, .. } => {
                 self.on_attack_request(state, conn_id, id, action_id == 1, outbound);

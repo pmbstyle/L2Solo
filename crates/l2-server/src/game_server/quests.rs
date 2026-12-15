@@ -1,0 +1,1356 @@
+//! Quest Service, Declarative Quest Adapter (`l2-quest-core`), `QuestList` (0x63/0x80),
+//! and `QuestAbort` (0x64).
+//!
+//! # Adding Further Quests
+//!
+//! All pure-data declarative quests from `l2_quest_core::beginner_defs` and
+//! `l2_quest_core::low_level_defs` (including Q258 "Bring Wolf Pelts" on Trader Lector)
+//! are automatically registered via [`DeclarativeQuestHandler`].
+//!
+//! To add scripted, mid-level, or profession quests without changing framework code,
+//! implement [`QuestHandler`] and push the boxed handler inside `QuestRegistry::build`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_console_text, encode_play_sound, ConsoleParam,
+};
+use l2_c4_protocol::social_responses::encode_quest_list;
+use l2_quest_core::beginner_defs;
+use l2_quest_core::beginner_reward::NewbiePolicy;
+use l2_quest_core::declarative::{
+    self, ActorContext, DeclarativeMeta, DeclarativeQuestDef, NameLookup, QuestOutcome,
+    QuestStatus, QuestStepSpec,
+};
+use l2_quest_core::low_level_defs;
+use l2_quest_core::registry::disabled_reason;
+use l2_world_data::ADENA_ITEM_ID;
+
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::{AddItemSpec, CharacterQuestRecord, WorldStore};
+
+use super::items::refresh_actor_equipment_and_stats;
+use super::npc_dialog::send_npc_html;
+use super::*;
+
+const CONSOLE_EARNED_ADENA: i32 = 52;
+const CONSOLE_EARNED_AMOUNT_OF: i32 = 53;
+const CONSOLE_EARNED_ITEM: i32 = 54;
+const CONSOLE_EARNED_EXP_AND_SP: i32 = 95;
+const CONSOLE_PARAM_NUMBER: i32 = 1;
+const CONSOLE_PARAM_ITEM: i32 = 3;
+const MAX_RETALK_DEPTH: usize = 4;
+
+/// Generic quest handler interface so declarative and future scripted quests share one runtime.
+pub(super) trait QuestHandler: Send + Sync {
+    fn id(&self) -> i32;
+    fn name(&self) -> &str;
+    fn npcs(&self) -> &[i32];
+    fn start_npcs(&self) -> &[i32];
+    fn kill_npcs(&self) -> &[i32];
+    fn client_journal(&self) -> bool {
+        true
+    }
+    fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool;
+    fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool;
+    fn on_talk(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome;
+    fn on_event(
+        &self,
+        ctx: &ActorContext,
+        event: &str,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome;
+    #[allow(dead_code)]
+    fn on_kill(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome;
+    fn on_abort(&self, ctx: &ActorContext) -> QuestStepSpec;
+}
+
+struct DeclarativeQuestHandler {
+    def: &'static DeclarativeQuestDef,
+    meta: DeclarativeMeta,
+}
+
+impl DeclarativeQuestHandler {
+    fn new(def: &'static DeclarativeQuestDef) -> Self {
+        let meta = declarative::compiled_meta(def);
+        Self { def, meta }
+    }
+}
+
+impl QuestHandler for DeclarativeQuestHandler {
+    fn id(&self) -> i32 {
+        self.def.id
+    }
+
+    fn name(&self) -> &str {
+        &self.def.name
+    }
+
+    fn npcs(&self) -> &[i32] {
+        &self.meta.npcs
+    }
+
+    fn start_npcs(&self) -> &[i32] {
+        &self.meta.start_npcs
+    }
+
+    fn kill_npcs(&self) -> &[i32] {
+        &self.meta.kill_npcs
+    }
+
+    fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
+        declarative::can_talk(self.def, ctx)
+    }
+
+    fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool {
+        declarative::event_npc(self.def, event) == Some(npc_id)
+    }
+
+    fn on_talk(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let mut r = rng;
+        declarative::on_talk(self.def, ctx, npc_id, names, &mut r)
+    }
+
+    fn on_event(
+        &self,
+        ctx: &ActorContext,
+        event: &str,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let mut r = rng;
+        declarative::on_event(self.def, ctx, event, names, &mut r)
+    }
+
+    fn on_kill(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let mut r = rng;
+        declarative::on_kill(self.def, ctx, npc_id, &mut r)
+    }
+
+    fn on_abort(&self, ctx: &ActorContext) -> QuestStepSpec {
+        declarative::on_abort(self.def, ctx)
+    }
+}
+
+pub(super) struct WorldNameLookup<'a> {
+    world_data: &'a LoadedWorldData,
+}
+
+impl NameLookup for WorldNameLookup<'_> {
+    fn item_name(&self, id: i32) -> String {
+        u32::try_from(id)
+            .ok()
+            .and_then(|uid| self.world_data.item_wire.get(&uid))
+            .map(|w| w.name.clone())
+            .unwrap_or_else(|| format!("item {id}"))
+    }
+
+    fn npc_name(&self, id: i32) -> String {
+        u32::try_from(id)
+            .ok()
+            .and_then(|uid| self.world_data.npc_templates.get(&uid))
+            .map(|n| n.name.clone())
+            .unwrap_or_else(|| format!("NPC {id}"))
+    }
+}
+
+struct QuestRegistry {
+    handlers: Vec<Box<dyn QuestHandler>>,
+    by_id: HashMap<i32, usize>,
+    by_npc: HashMap<i32, Vec<usize>>,
+    by_kill_npc: HashMap<i32, Vec<usize>>,
+}
+
+impl QuestRegistry {
+    fn build() -> Self {
+        let mut handlers: Vec<Box<dyn QuestHandler>> = Vec::new();
+        for def in beginner_defs::definitions()
+            .iter()
+            .chain(low_level_defs::definitions().iter())
+        {
+            if disabled_reason(def.id).is_some() {
+                continue;
+            }
+            handlers.push(Box::new(DeclarativeQuestHandler::new(def)));
+        }
+
+        let mut by_id = HashMap::with_capacity(handlers.len());
+        let mut by_npc: HashMap<i32, Vec<usize>> = HashMap::new();
+        let mut by_kill_npc: HashMap<i32, Vec<usize>> = HashMap::new();
+        for (idx, h) in handlers.iter().enumerate() {
+            by_id.insert(h.id(), idx);
+            for &npc_id in h.npcs() {
+                let list = by_npc.entry(npc_id).or_default();
+                if !list.contains(&idx) {
+                    list.push(idx);
+                }
+            }
+            for &npc_id in h.kill_npcs() {
+                let list = by_kill_npc.entry(npc_id).or_default();
+                if !list.contains(&idx) {
+                    list.push(idx);
+                }
+            }
+        }
+
+        Self {
+            handlers,
+            by_id,
+            by_npc,
+            by_kill_npc,
+        }
+    }
+
+    fn global() -> &'static Self {
+        static REGISTRY: OnceLock<QuestRegistry> = OnceLock::new();
+        REGISTRY.get_or_init(Self::build)
+    }
+
+    fn get(&self, id: i32) -> Option<&dyn QuestHandler> {
+        self.by_id.get(&id).map(|&idx| self.handlers[idx].as_ref())
+    }
+
+    fn for_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
+        self.by_npc
+            .get(&npc_id)
+            .into_iter()
+            .flat_map(|v| v.iter())
+            .map(|&idx| self.handlers[idx].as_ref())
+    }
+
+    #[allow(dead_code)]
+    fn for_kill_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
+        self.by_kill_npc
+            .get(&npc_id)
+            .into_iter()
+            .flat_map(|v| v.iter())
+            .map(|&idx| self.handlers[idx].as_ref())
+    }
+}
+
+#[inline]
+pub(super) fn handles_npc(npc_self_id: u32) -> bool {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return false;
+    };
+    QuestRegistry::global().by_npc.contains_key(&npc_id)
+}
+
+fn ensure_quests_loaded(
+    store: &Arc<Mutex<WorldStore>>,
+    session: &mut ConnSession,
+) -> Option<i64> {
+    let char_id = session.actor.as_ref()?.char_id;
+    if session.quest_states_loaded {
+        return Some(char_id);
+    }
+    let rows = {
+        let Ok(st) = store.lock() else {
+            return None;
+        };
+        st.quests_for_character(char_id).ok()?
+    };
+    session.quest_states = rows;
+    session.quest_states_loaded = true;
+    Some(char_id)
+}
+
+fn quest_record<'a>(
+    quest_states: &'a [CharacterQuestRecord],
+    quest_id: i32,
+) -> Option<&'a CharacterQuestRecord> {
+    quest_states.iter().find(|r| r.quest_id == quest_id)
+}
+
+fn upsert_session_quest(
+    quest_states: &mut Vec<CharacterQuestRecord>,
+    quest_id: i32,
+    state: String,
+    variables: BTreeMap<String, String>,
+) {
+    if let Some(row) = quest_states.iter_mut().find(|r| r.quest_id == quest_id) {
+        row.state = state;
+        row.variables = variables;
+    } else {
+        quest_states.push(CharacterQuestRecord {
+            quest_id,
+            state,
+            variables,
+        });
+    }
+}
+
+fn quest_cond(row: &CharacterQuestRecord) -> i32 {
+    row.variables
+        .get("cond")
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|n| n.is_finite())
+        .map(|n| n as i32)
+        .unwrap_or(0)
+}
+
+fn active_quest_entries(quest_states: &[CharacterQuestRecord]) -> Vec<i32> {
+    let reg = QuestRegistry::global();
+    let mut entries = Vec::new();
+    for row in quest_states {
+        if row.state == "started"
+            && reg
+                .get(row.quest_id)
+                .is_some_and(|h| h.client_journal())
+        {
+            entries.push(row.quest_id);
+            entries.push(quest_cond(row));
+        }
+    }
+    entries
+}
+
+fn build_actor_context(
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    row: Option<&CharacterQuestRecord>,
+) -> Option<ActorContext> {
+    let Ok(st) = store.lock() else {
+        return None;
+    };
+    let ch = st.character_by_id(char_id)?;
+    let (newbie_flag, newbie_shots_received, newbie_policy) = st
+        .character_newbie_state(char_id)
+        .unwrap_or((-1, 0, NewbiePolicy::Strict));
+
+    let mut item_counts: HashMap<i32, i64> = HashMap::new();
+    let mut unequipped_item_counts: HashMap<i32, i64> = HashMap::new();
+    for it in &ch.items {
+        if it.amount <= 0 {
+            continue;
+        }
+        let Ok(sid) = i32::try_from(it.self_id) else {
+            continue;
+        };
+        *item_counts.entry(sid).or_insert(0) += it.amount;
+        if !it.equipped {
+            *unequipped_item_counts.entry(sid).or_insert(0) += it.amount;
+        }
+    }
+
+    Some(ActorContext {
+        status: row
+            .map(|r| QuestStatus::parse(&r.state))
+            .unwrap_or(QuestStatus::Created),
+        variables: row.map(|r| r.variables.clone()).unwrap_or_default(),
+        level: ch.level,
+        race: ch.race,
+        class_id: ch.class_id,
+        newbie_flag,
+        newbie_shots_received,
+        newbie_policy,
+        quest_adena_rate: 1.0,
+        item_counts,
+        unequipped_item_counts,
+    })
+}
+
+fn talk_quests_for_npc<'a>(
+    npc_id: i32,
+    store: &Arc<Mutex<WorldStore>>,
+    char_id: i64,
+    quest_states: &[CharacterQuestRecord],
+) -> Vec<&'a dyn QuestHandler> {
+    let reg = QuestRegistry::global();
+    let mut out = Vec::new();
+    for handler in reg.for_npc(npc_id) {
+        let row = quest_record(quest_states, handler.id());
+        let is_started = row.is_some_and(|r| r.state == "started");
+        let is_completed = row.is_some_and(|r| r.state == "completed");
+        if !is_started && !is_completed && !handler.start_npcs().contains(&npc_id) {
+            continue;
+        }
+        let Some(ctx) = build_actor_context(store, char_id, row) else {
+            continue;
+        };
+        if handler.can_talk(&ctx, npc_id) {
+            out.push(handler);
+        }
+    }
+    out
+}
+
+fn transmit_item_received(
+    sessions: &mut HashMap<u64, ConnSession>,
+    conn_id: u64,
+    self_id: u32,
+    amount: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let count = amount.clamp(0, i64::from(i32::MAX)) as i32;
+    if count <= 0 {
+        return;
+    }
+    let pkt = if self_id == ADENA_ITEM_ID {
+        encode_console_text(
+            CONSOLE_EARNED_ADENA,
+            &[ConsoleParam::Int {
+                kind: CONSOLE_PARAM_NUMBER,
+                value: count,
+            }],
+        )
+    } else if count > 1 {
+        encode_console_text(
+            CONSOLE_EARNED_AMOUNT_OF,
+            &[
+                ConsoleParam::Int {
+                    kind: CONSOLE_PARAM_ITEM,
+                    value: self_id as i32,
+                },
+                ConsoleParam::Int {
+                    kind: CONSOLE_PARAM_NUMBER,
+                    value: count,
+                },
+            ],
+        )
+    } else {
+        encode_console_text(
+            CONSOLE_EARNED_ITEM,
+            &[ConsoleParam::Int {
+                kind: CONSOLE_PARAM_ITEM,
+                value: self_id as i32,
+            }],
+        )
+    };
+    queue_send(sessions, conn_id, &pkt, outbound);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_step_and_notify(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    quest_id: i32,
+    expected_row: Option<&CharacterQuestRecord>,
+    step: &QuestStepSpec,
+    sound: Option<&str>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let expected_state = expected_row
+        .map(|r| r.state.as_str())
+        .unwrap_or("created");
+    let expected_vars = expected_row
+        .map(|r| r.variables.clone())
+        .unwrap_or_default();
+
+    let mut takes = Vec::with_capacity(step.takes.len());
+    for &(sid, amt) in &step.takes {
+        if amt > 0 {
+            if let Ok(uid) = u32::try_from(sid) {
+                takes.push((uid, amt));
+            }
+        }
+    }
+
+    let mut gives = Vec::with_capacity(step.gives.len());
+    for &(sid, amt) in &step.gives {
+        let Ok(uid) = u32::try_from(sid) else {
+            return false;
+        };
+        let Some(wire) = world_data.item_wire.get(&uid) else {
+            return false;
+        };
+        if wire.stackable {
+            gives.push(AddItemSpec {
+                self_id: uid,
+                name: wire.name.clone(),
+                amount: amt,
+                enchant: 0,
+                slot: wire.slot as i32,
+                stackable: true,
+            });
+        } else {
+            for _ in 0..amt {
+                gives.push(AddItemSpec {
+                    self_id: uid,
+                    name: wire.name.clone(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: wire.slot as i32,
+                    stackable: false,
+                });
+            }
+        }
+    }
+
+    let commit = {
+        let Ok(mut st) = store.lock() else {
+            return false;
+        };
+        st.apply_quest_step(
+            char_id,
+            quest_id,
+            expected_state,
+            &expected_vars,
+            step.status.as_str(),
+            &step.variables,
+            &takes,
+            &gives,
+            step.exp,
+            step.sp,
+            step.beginner_received,
+        )
+    };
+    let Ok(outcome) = commit else {
+        return false;
+    };
+
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        upsert_session_quest(
+            &mut session.quest_states,
+            quest_id,
+            outcome.state,
+            outcome.variables,
+        );
+    }
+
+    if let Some(sound_name) = sound {
+        let pkt = encode_play_sound(sound_name);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    if outcome.items_changed || outcome.exp_sp_changed {
+        refresh_actor_equipment_and_stats(
+            world_data,
+            store,
+            state,
+            conn_id,
+            outcome.exp_sp_changed,
+            false,
+            outcome.items_changed,
+            outbound,
+        );
+    }
+
+    for &(sid, amt) in &step.gives {
+        if let Ok(uid) = u32::try_from(sid) {
+            transmit_item_received(&mut state.sessions, conn_id, uid, amt, outbound);
+        }
+    }
+
+    if outcome.exp_sp_changed {
+        let pkt = encode_console_text(
+            CONSOLE_EARNED_EXP_AND_SP,
+            &[
+                ConsoleParam::Int {
+                    kind: CONSOLE_PARAM_NUMBER,
+                    value: outcome.granted_exp.clamp(0, i64::from(i32::MAX)) as i32,
+                },
+                ConsoleParam::Int {
+                    kind: CONSOLE_PARAM_NUMBER,
+                    value: outcome.granted_sp.clamp(0, i64::from(i32::MAX)) as i32,
+                },
+            ],
+        );
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_quest_outcome(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    handler: &dyn QuestHandler,
+    npc_self_id: i32,
+    outcome: QuestOutcome,
+    retalk_depth: usize,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<String> {
+    match outcome {
+        QuestOutcome::None => None,
+        QuestOutcome::HtmlOnly { html } => Some(html),
+        QuestOutcome::Abort { step, html } => {
+            let expected = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| quest_record(&s.quest_states, handler.id()).cloned());
+            if !apply_step_and_notify(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                handler.id(),
+                expected.as_ref(),
+                &step,
+                None,
+                outbound,
+            ) {
+                return None;
+            }
+            html
+        }
+        QuestOutcome::ApplyStep {
+            step,
+            sound,
+            html,
+            retalk,
+        } => {
+            let expected = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| quest_record(&s.quest_states, handler.id()).cloned());
+            let prev_cond = expected.as_ref().map(quest_cond).unwrap_or(0);
+            if !apply_step_and_notify(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                handler.id(),
+                expected.as_ref(),
+                &step,
+                sound,
+                outbound,
+            ) {
+                return None;
+            }
+            let next_cond = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| quest_record(&s.quest_states, handler.id()).map(quest_cond))
+                .unwrap_or(0);
+            if retalk && retalk_depth < MAX_RETALK_DEPTH && next_cond != prev_cond {
+                return run_talk_for_quest(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    char_id,
+                    handler,
+                    npc_self_id,
+                    retalk_depth + 1,
+                    outbound,
+                );
+            }
+            html
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_talk_for_quest(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    handler: &dyn QuestHandler,
+    npc_self_id: i32,
+    retalk_depth: usize,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<String> {
+    let row = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| quest_record(&s.quest_states, handler.id()).cloned());
+    let ctx = build_actor_context(store, char_id, row.as_ref())?;
+    let names = WorldNameLookup { world_data };
+    let mut rng = || state.npc_world.rng.next_f64();
+    let outcome = handler.on_talk(&ctx, npc_self_id, &names, &mut rng);
+    execute_quest_outcome(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        handler,
+        npc_self_id,
+        outcome,
+        retalk_depth,
+        outbound,
+    )
+}
+
+/// Runs quest talk resolution for `npc_self_id` (`QuestService.onTalk`).
+/// Returns `true` when a quest dialog was sent to the client.
+pub(super) fn on_talk(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+    npc_object_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return false;
+    };
+    let (char_id, before_active, talk_quests) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return false;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return false;
+        }
+        let Some(char_id) = ensure_quests_loaded(store, session) else {
+            return false;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        let list = talk_quests_for_npc(npc_id, store, char_id, &session.quest_states);
+        (char_id, before, list)
+    };
+
+    if talk_quests.is_empty() {
+        return false;
+    }
+
+    let selected = {
+        let sess = state.sessions.get(&conn_id).unwrap();
+        talk_quests
+            .iter()
+            .copied()
+            .find(|h| quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "started"))
+            .or_else(|| {
+                talk_quests.iter().copied().find(|h| {
+                    !quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "completed")
+                })
+            })
+            .unwrap_or(talk_quests[0])
+    };
+
+    let (selected_started, choices): (bool, Vec<&dyn QuestHandler>) = {
+        let sess = state.sessions.get(&conn_id).unwrap();
+        let started = quest_record(&sess.quest_states, selected.id())
+            .is_some_and(|r| r.state == "started");
+        let ch = talk_quests
+            .iter()
+            .copied()
+            .filter(|h| {
+                !quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "completed")
+            })
+            .collect();
+        (started, ch)
+    };
+
+    if !selected_started && choices.len() > 1 {
+        let links: String = {
+            let sess = state.sessions.get(&conn_id).unwrap();
+            choices
+                .iter()
+                .map(|q| {
+                    let ev = if quest_record(&sess.quest_states, q.id())
+                        .is_some_and(|r| r.state == "started")
+                    {
+                        "show_quest"
+                    } else {
+                        "start"
+                    };
+                    format!(
+                        r#"<a action="bypass -h quest {} {ev}">{}</a><br>"#,
+                        q.id(),
+                        q.name()
+                    )
+                })
+                .collect()
+        };
+        let html = format!("<html><body>Available quests:<br><br>{links}</body></html>");
+        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+        return true;
+    }
+
+    let Some(mut html) = run_talk_for_quest(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id,
+        selected,
+        npc_id,
+        0,
+        outbound,
+    ) else {
+        return false;
+    };
+
+    let alternatives: Vec<&dyn QuestHandler> = choices
+        .into_iter()
+        .filter(|c| c.id() != selected.id())
+        .collect();
+    if !alternatives.is_empty() {
+        let extra: String = alternatives
+            .iter()
+            .map(|c| format!(r#"<a action="bypass -h quest {} show_quest">{}</a><br>"#, c.id(), c.name()))
+            .collect();
+        html = super::npc_dialog::inject_before_body_end(&html, &format!("<br>Other quests:<br>{extra}</body>"));
+    }
+
+    let after_active = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| active_quest_entries(&s.quest_states))
+        .unwrap_or_default();
+    if after_active != before_active {
+        let ql = encode_quest_list(&after_active);
+        queue_send(&mut state.sessions, conn_id, &ql, outbound);
+    }
+
+    send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+    true
+}
+
+/// Handles `bypass -h quest <questId> <event>` (`QuestService.onEvent`).
+pub(super) fn handle_bypass_quest(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(quest_id) = parts.get(1).and_then(|s| s.parse::<i32>().ok()) else {
+        return;
+    };
+    let Some(event_name) = parts.get(2).copied().filter(|s| !s.is_empty()) else {
+        return;
+    };
+
+    let (char_id, talk, before_active) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return;
+        }
+        let Some(char_id) = ensure_quests_loaded(&runtime.store, session) else {
+            return;
+        };
+        let Some(talk) = session.active_npc_talk.clone() else {
+            return;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        (char_id, talk, before)
+    };
+
+    let Ok(npc_id) = i32::try_from(talk.self_id) else {
+        return;
+    };
+    let Some(handler) = QuestRegistry::global().get(quest_id) else {
+        return;
+    };
+    if !handler.npcs().contains(&npc_id) {
+        return;
+    }
+
+    let html_opt = if event_name == "show_quest" {
+        let can_show = {
+            let sess = state.sessions.get(&conn_id).unwrap();
+            let row = quest_record(&sess.quest_states, quest_id);
+            build_actor_context(&runtime.store, char_id, row)
+                .is_some_and(|ctx| handler.can_talk(&ctx, npc_id))
+        };
+        if !can_show {
+            None
+        } else {
+            run_talk_for_quest(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                char_id,
+                handler,
+                npc_id,
+                0,
+                outbound,
+            )
+        }
+    } else if handler.event_permits_npc(event_name, npc_id) {
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, quest_id).cloned());
+        if let Some(ctx) = build_actor_context(&runtime.store, char_id, row.as_ref()) {
+            let names = WorldNameLookup {
+                world_data: &runtime.world_data,
+            };
+            let mut rng = || state.npc_world.rng.next_f64();
+            let outcome = handler.on_event(&ctx, event_name, &names, &mut rng);
+            execute_quest_outcome(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                char_id,
+                handler,
+                npc_id,
+                outcome,
+                0,
+                outbound,
+            )
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    let Some(html) = html_opt else {
+        return;
+    };
+
+    let after_active = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| active_quest_entries(&s.quest_states))
+        .unwrap_or_default();
+    if after_active != before_active {
+        let ql = encode_quest_list(&after_active);
+        queue_send(&mut state.sessions, conn_id, &ql, outbound);
+    }
+
+    send_npc_html(
+        &mut state.sessions,
+        conn_id,
+        talk.object_id,
+        &html,
+        outbound,
+    );
+}
+
+/// Optional kill-progress hook (`QuestService.onKill`) for declarative hunting quests.
+#[allow(dead_code)]
+pub(super) fn on_npc_kill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return;
+    };
+    let (char_id, before_active, active_kill_ids) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return;
+        }
+        let Some(char_id) = ensure_quests_loaded(store, session) else {
+            return;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        let ids: Vec<i32> = QuestRegistry::global()
+            .for_kill_npc(npc_id)
+            .filter(|h| {
+                quest_record(&session.quest_states, h.id()).is_some_and(|r| r.state == "started")
+            })
+            .map(|h| h.id())
+            .collect();
+        (char_id, before, ids)
+    };
+
+    for qid in active_kill_ids {
+        let Some(handler) = QuestRegistry::global().get(qid) else {
+            continue;
+        };
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, qid).cloned());
+        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+            continue;
+        };
+        let mut rng = || state.npc_world.rng.next_f64();
+        let outcome = handler.on_kill(&ctx, npc_id, &mut rng);
+        let _ = execute_quest_outcome(
+            world_data,
+            store,
+            state,
+            conn_id,
+            char_id,
+            handler,
+            npc_id,
+            outcome,
+            0,
+            outbound,
+        );
+    }
+
+    let after_active = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| active_quest_entries(&s.quest_states))
+        .unwrap_or_default();
+    if after_active != before_active {
+        let ql = encode_quest_list(&after_active);
+        queue_send(&mut state.sessions, conn_id, &ql, outbound);
+    }
+}
+
+impl GameRuntime {
+    /// Handles `QuestList` (opcode `0x63` -> `QuestList` `0x80`).
+    pub(super) fn on_quest_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let entries = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            if session.phase != ConnPhase::InWorld || session.actor.is_none() {
+                return;
+            }
+            if ensure_quests_loaded(&self.store, session).is_none() {
+                Vec::new()
+            } else {
+                active_quest_entries(&session.quest_states)
+            }
+        };
+        let pkt = encode_quest_list(&entries);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    /// Handles `QuestAbort` (opcode `0x64` -> `onAbort` + `QuestList` `0x80`).
+    pub(super) fn on_quest_abort(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        quest_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let (char_id, row_opt) = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            if session.phase != ConnPhase::InWorld || session.actor.is_none() {
+                return;
+            }
+            let Some(char_id) = ensure_quests_loaded(&self.store, session) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let row = quest_record(&session.quest_states, quest_id).cloned();
+            (char_id, row)
+        };
+
+        if let Some(row) = row_opt.as_ref().filter(|r| r.state == "started") {
+            if let Some(handler) = QuestRegistry::global().get(quest_id) {
+                if let Some(ctx) = build_actor_context(&self.store, char_id, Some(row)) {
+                    let abort_step = handler.on_abort(&ctx);
+                    if !apply_step_and_notify(
+                        &self.world_data,
+                        &self.store,
+                        state,
+                        conn_id,
+                        char_id,
+                        quest_id,
+                        Some(row),
+                        &abort_step,
+                        None,
+                        outbound,
+                    ) {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    }
+                }
+            }
+        }
+
+        let entries = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| active_quest_entries(&s.quest_states))
+            .unwrap_or_default();
+        let pkt = encode_quest_list(&entries);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use l2_c4_protocol::PacketReader;
+
+    static QUEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    struct LocalTempDir {
+        path: PathBuf,
+    }
+
+    impl LocalTempDir {
+        fn new(tag: &str) -> Self {
+            let seq = QUEST_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "l2_quest_test_{tag}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+    }
+
+    impl Drop for LocalTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn setup_quest_runtime(level: i32) -> (LocalTempDir, GameRuntime, u64, i64, u32) {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let temp = LocalTempDir::new("quest");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "test").unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+
+        let mut st_lock = runtime.state.lock().unwrap();
+        let lector_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7001).expect("Lector"));
+        let lector_id = st_lock.npc_world.allocate_id();
+        st_lock.npc_world.npcs.insert(
+            lector_id,
+            NpcInstance {
+                id: lector_id,
+                template: lector_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                combat: None,
+            },
+        );
+
+        let char_id = {
+            let mut db = runtime.store.lock().unwrap();
+            db.create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "QuestHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level,
+                hp: 80.0,
+                max_hp: 80.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: -86360,
+                loc_y: 243267,
+                loc_z: -3717,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id
+        };
+
+        let (_, view) = {
+            let db = runtime.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            build_user_info_and_view(&ch, &runtime.world_data, 0)
+        };
+        let conn_id = 1u64;
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some("headless_1".to_string());
+        sess.selected_char_id = Some(char_id);
+        sess.actor = Some(view);
+        sess.active_npc_talk = Some(super::super::npc_dialog::ActiveNpcTalk {
+            self_id: 7001,
+            object_id: lector_id,
+            name: "Lector".to_string(),
+            title: "Weapons Trader".to_string(),
+        });
+        st_lock.sessions.insert(conn_id, sess);
+        drop(st_lock);
+        (temp, runtime, conn_id, char_id, lector_id)
+    }
+
+    fn packets_from(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn parse_quest_list(pkt: &[u8]) -> Vec<(i32, i32)> {
+        assert_eq!(pkt[0], 0x80);
+        let mut r = PacketReader::new(pkt);
+        let count = r.read_h().unwrap() as usize;
+        let mut out = Vec::with_capacity(count);
+        for _ in 0..count {
+            out.push((r.read_d().unwrap(), r.read_d().unwrap()));
+        }
+        out
+    }
+
+    #[test]
+    fn q258_accept_list_persist_and_abort_matches_c4_wire_and_reclaims_quest_items() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(5);
+        let mut state = runtime.state.lock().unwrap();
+
+        // 1. Open Lector quest dialog via `html 7001-quest` -> offers Q258 accept link.
+        let mut out_talk = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "html 7001-quest", &mut out_talk);
+        let talk_pkts = packets_from(&out_talk);
+        assert_eq!(
+            talk_pkts.iter().map(|p| p[0]).collect::<Vec<_>>(),
+            vec![0x0f, 0x25]
+        );
+        let mut hr = PacketReader::new(&talk_pkts[0]);
+        let _ = hr.read_d().unwrap();
+        let html = hr.read_s().unwrap();
+        assert!(html.contains(r#"bypass -h quest 258 start"#));
+
+        // 2. Accept Q258 -> QuestList (0x80), PlaySound, NpcHtml (0x0f), ActionFailed (0x25).
+        let mut out_accept = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 258 start", &mut out_accept);
+        let accept_pkts = packets_from(&out_accept);
+        assert!(accept_pkts.iter().any(|p| p[0] == 0x80));
+        assert!(accept_pkts.iter().any(|p| p[0] == 0x0f));
+        assert_eq!(accept_pkts.last().unwrap()[0], 0x25);
+
+        // 3. Explicit QuestList (0x63) returns [(258, 1)] and SQLite has row.
+        let mut out_ql1 = Vec::new();
+        runtime.on_quest_list(&mut state, conn_id, &mut out_ql1);
+        let ql1 = packets_from(&out_ql1);
+        assert_eq!(parse_quest_list(&ql1[0]), vec![(258, 1)]);
+        {
+            let db = runtime.store.lock().unwrap();
+            let rows = db.quests_for_character(char_id).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].quest_id, 258);
+            assert_eq!(rows[0].state, "started");
+            assert_eq!(rows[0].variables.get("cond").map(String::as_str), Some("1"));
+        }
+
+        // Grant 3 Wolf Pelts (702) and verify QuestAbort reclaims them and removes Q258 from QuestList.
+        {
+            let mut db = runtime.store.lock().unwrap();
+            db.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 702,
+                    name: "Wolf Pelt".to_string(),
+                    amount: 3,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let mut out_abort = Vec::new();
+        runtime.on_quest_abort(&mut state, conn_id, 258, &mut out_abort);
+        let abort_pkts = packets_from(&out_abort);
+        let ql2 = abort_pkts.iter().find(|p| p[0] == 0x80).expect("QuestList");
+        assert!(parse_quest_list(ql2).is_empty());
+        {
+            let db = runtime.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            assert!(ch.items.iter().all(|it| it.self_id != 702));
+            let rows = db.quests_for_character(char_id).unwrap();
+            assert_eq!(rows[0].state, "created");
+        }
+    }
+
+    #[test]
+    fn q258_rejects_underleveled_accept_and_wrong_npc() {
+        let (_temp, runtime, conn_id, _, _) = setup_quest_runtime(1);
+        let mut state = runtime.state.lock().unwrap();
+
+        // Level 1 cannot start Q258 (minLevel = 3).
+        let mut out_low = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 258 start", &mut out_low);
+        assert!(packets_from(&out_low).is_empty());
+
+        // Wrong NPC (7005) cannot handle Q258 event.
+        if let Some(s) = state.sessions.get_mut(&conn_id) {
+            s.active_npc_talk.as_mut().unwrap().self_id = 7005;
+        }
+        let mut out_wrong_npc = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 258 start", &mut out_wrong_npc);
+        assert!(packets_from(&out_wrong_npc).is_empty());
+    }
+}

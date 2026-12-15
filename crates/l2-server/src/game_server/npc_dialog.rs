@@ -75,6 +75,7 @@ pub(super) type BypassHandler = fn(
 /// - (subsequent commits plug `"buy-shop"`, `"sell-shop"`, `"quest"`, etc. here)
 const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("html", handle_bypass_html),
+    ("quest", super::quests::handle_bypass_quest),
     ("buy-shop", super::shop::handle_bypass_buy_shop),
     ("sell-shop", super::shop::handle_bypass_sell_shop),
 ];
@@ -242,7 +243,7 @@ fn clear_active_windows(session: &mut ConnSession) {
 /// Opens the greeting / service dialog for a non-attackable NPC (`NpcTalk.js`).
 pub(super) fn on_npc_talk(
     world_data: &LoadedWorldData,
-    _store: &Arc<Mutex<WorldStore>>,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     npc_object_id: u32,
@@ -288,8 +289,22 @@ pub(super) fn on_npc_talk(
     }
 
     let has_npc_shop = !npc_shop_buy_lists::fetch_for_npc(npc_self_id as i32).is_empty();
-    let has_quest = false; // Wired to quests::handles_npc in the quests commit.
-    let _has_primary_service = has_npc_shop;
+    let has_quest = super::quests::handles_npc(npc_self_id);
+    let has_primary_service = has_npc_shop;
+
+    if has_quest && !has_primary_service
+        && super::quests::on_talk(
+            world_data,
+            store,
+            state,
+            conn_id,
+            npc_self_id,
+            npc_object_id,
+            outbound,
+        )
+    {
+        return;
+    }
 
     show_default_talk(
         world_data,
@@ -297,7 +312,7 @@ pub(super) fn on_npc_talk(
         conn_id,
         npc_object_id,
         npc_self_id,
-        has_npc_shop && has_quest,
+        has_primary_service && has_quest,
         outbound,
     );
 }
@@ -349,7 +364,17 @@ fn handle_bypass_html(
         if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
             if let Some(talk) = active_talk.as_ref() {
                 if digits.parse::<u32>().ok() == Some(talk.self_id) {
-                    // Quest dialog hook is wired in the quests commit; fallback matches JS.
+                    if super::quests::on_talk(
+                        &runtime.world_data,
+                        &runtime.store,
+                        state,
+                        conn_id,
+                        talk.self_id,
+                        talk.object_id,
+                        outbound,
+                    ) {
+                        return;
+                    }
                     send_npc_html(
                         &mut state.sessions,
                         conn_id,

@@ -14,7 +14,7 @@
 //! visible on the next load. WAL journaling makes a `SIGKILL` lose at most the not-yet-flushed
 //! hot updates; committed rows are never corrupted.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
+use l2_quest_core::json::write_json_escaped;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::data_loader::LoadedWorldData;
@@ -1160,6 +1161,66 @@ pub enum ChangeOwnerOutcome {
     },
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CharacterQuestRecord {
+    pub quest_id: i32,
+    pub state: String,
+    pub variables: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestStepCommitOutcome {
+    pub state: String,
+    pub variables: BTreeMap<String, String>,
+    pub items_changed: bool,
+    pub level: i32,
+    pub total_exp: i64,
+    pub total_sp: i64,
+    pub granted_exp: i64,
+    pub granted_sp: i64,
+    pub exp_sp_changed: bool,
+}
+
+fn parse_quest_vars_json(raw: Option<&str>) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Some(text) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return out;
+    };
+    let Ok(crate::json::JsonValue::Object(map)) = crate::json::parse_json(text) else {
+        return out;
+    };
+    for (k, v) in map {
+        let s = match v {
+            crate::json::JsonValue::String(val) => val,
+            crate::json::JsonValue::Number(n) if n.is_finite() => {
+                if n.fract() == 0.0 {
+                    format!("{}", n as i64)
+                } else {
+                    n.to_string()
+                }
+            }
+            crate::json::JsonValue::Bool(b) => b.to_string(),
+            _ => continue,
+        };
+        out.insert(k, s);
+    }
+    out
+}
+
+fn encode_quest_vars_json(vars: &BTreeMap<String, String>) -> String {
+    let mut out = String::from("{");
+    for (idx, (k, v)) in vars.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        write_json_escaped(k, &mut out);
+        out.push(':');
+        write_json_escaped(v, &mut out);
+    }
+    out.push('}');
+    out
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SellLineSpec {
     pub object_id: i64,
@@ -1984,6 +2045,254 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(new_adena)
+    }
+
+    /// Reads all persisted rows in `character_quests` for `character_id`.
+    pub fn quests_for_character(
+        &self,
+        character_id: i64,
+    ) -> io::Result<Vec<CharacterQuestRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT questId, state, variables FROM character_quests WHERE characterId = ?1",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| {
+                Ok((
+                    r.get::<_, i32>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (quest_id, state, vars_raw) = row.map_err(sql_err)?;
+            out.push(CharacterQuestRecord {
+                quest_id,
+                state,
+                variables: parse_quest_vars_json(vars_raw.as_deref()),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reads `(newbie, newbieShotsReceived, newbie_policy)` for `character_id`.
+    pub fn character_newbie_state(&self, character_id: i64) -> io::Result<(i32, i32, NewbiePolicy)> {
+        let row: Option<(i32, i32)> = self
+            .conn
+            .query_row(
+                "SELECT newbie, newbieShotsReceived FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((newbie, received)) = row else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ));
+        };
+        Ok((newbie, received, self.newbie_policy))
+    }
+
+    /// Atomically applies a quest transition (`QuestStep.apply` / `Database.applyQuestStep`)
+    /// with compare-and-swap on `(state, variables)`, item takes/gives, optional EXP/SP,
+    /// and beginner shot receipt tracking.
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_quest_step(
+        &mut self,
+        character_id: i64,
+        quest_id: i32,
+        expected_state: &str,
+        expected_vars: &BTreeMap<String, String>,
+        next_state: &str,
+        next_vars: &BTreeMap<String, String>,
+        takes: &[(u32, i64)],
+        gives: &[AddItemSpec],
+        exp: i64,
+        sp: i64,
+        beginner_received: Option<i32>,
+    ) -> io::Result<QuestStepCommitOutcome> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        let row: Option<(String, Option<String>)> = tx
+            .query_row(
+                "SELECT state, variables FROM character_quests WHERE characterId = ?1 AND questId = ?2",
+                params![character_id, quest_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+
+        let (cur_state, cur_vars) = match row {
+            Some((st, vars_raw)) => (st, parse_quest_vars_json(vars_raw.as_deref())),
+            None => ("created".to_string(), BTreeMap::new()),
+        };
+
+        if cur_state != expected_state || &cur_vars != expected_vars {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "quest step changed concurrently",
+            ));
+        }
+
+        let mut items_changed = false;
+        for &(self_id, amount) in takes {
+            if amount <= 0 {
+                continue;
+            }
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND amount > 0 \
+                     ORDER BY id",
+                )
+                .map_err(sql_err)?;
+            let held: Vec<(i64, i64)> = stmt
+                .query_map(params![character_id, i64::from(self_id)], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .map_err(sql_err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(sql_err)?;
+            drop(stmt);
+
+            let total_held: i64 = held
+                .iter()
+                .map(|&(_, amt)| amt)
+                .fold(0i64, i64::saturating_add);
+            if total_held < amount {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "required quest items missing",
+                ));
+            }
+            let mut remaining = amount;
+            for (row_id, row_amt) in held {
+                if remaining <= 0 {
+                    break;
+                }
+                let used = remaining.min(row_amt);
+                remaining -= used;
+                if used == row_amt {
+                    tx.execute(
+                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                        params![row_id, character_id],
+                    )
+                    .map_err(sql_err)?;
+                } else {
+                    tx.execute(
+                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                        params![row_amt - used, row_id, character_id],
+                    )
+                    .map_err(sql_err)?;
+                }
+                items_changed = true;
+            }
+        }
+
+        for spec in gives {
+            let _ = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            items_changed = true;
+        }
+
+        let prev_rev = cur_vars
+            .get("revision")
+            .and_then(|s| s.trim().parse::<i64>().ok())
+            .unwrap_or(0);
+        let mut committed_vars = next_vars.clone();
+        committed_vars.insert("revision".to_string(), (prev_rev + 1).to_string());
+        let vars_json = encode_quest_vars_json(&committed_vars);
+
+        tx.execute(
+            "INSERT INTO character_quests (characterId, questId, state, variables) \
+             VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT(characterId, questId) DO UPDATE SET state = excluded.state, variables = excluded.variables",
+            params![character_id, quest_id, next_state, vars_json],
+        )
+        .map_err(sql_err)?;
+
+        let (mut level, mut total_exp, mut total_sp): (i32, i64, i64) = tx
+            .query_row(
+                "SELECT level, exp, sp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .map_err(sql_err)?;
+        let mut granted_exp = 0;
+        let mut granted_sp = 0;
+        let mut exp_sp_changed = false;
+        if exp > 0 || sp > 0 {
+            let add_exp = exp.max(0);
+            let add_sp = sp.max(0);
+            let next_exp = total_exp.saturating_add(add_exp);
+            let next_sp = total_sp.saturating_add(add_sp);
+            if let Some(wd) = world_data.as_deref() {
+                let exp_table = wd.static_world.experience();
+                while let Some(req) = exp_table.exp_for_level((level + 1) as u32) {
+                    if (next_exp as u64) >= req {
+                        level += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            tx.execute(
+                "UPDATE characters SET exp = ?1, sp = ?2, level = ?3 WHERE id = ?4",
+                params![next_exp, next_sp, level, character_id],
+            )
+            .map_err(sql_err)?;
+            granted_exp = next_exp - total_exp;
+            granted_sp = next_sp - total_sp;
+            total_exp = next_exp;
+            total_sp = next_sp;
+            exp_sp_changed = true;
+        }
+
+        if let Some(next_recv) = beginner_received {
+            let cur_recv: i32 = tx
+                .query_row(
+                    "SELECT newbieShotsReceived FROM characters WHERE id = ?1",
+                    params![character_id],
+                    |r| r.get(0),
+                )
+                .map_err(sql_err)?;
+            if cur_recv + 1 != next_recv {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "beginner reward receipt changed",
+                ));
+            }
+            tx.execute(
+                "UPDATE characters SET newbieShotsReceived = ?1 WHERE id = ?2",
+                params![next_recv, character_id],
+            )
+            .map_err(sql_err)?;
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(QuestStepCommitOutcome {
+            state: next_state.to_string(),
+            variables: committed_vars,
+            items_changed,
+            level,
+            total_exp,
+            total_sp,
+            granted_exp,
+            granted_sp,
+            exp_sp_changed,
+        })
     }
 }
 
