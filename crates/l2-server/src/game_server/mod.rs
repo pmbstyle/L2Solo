@@ -33,7 +33,10 @@ use l2_spatial_core::SpatialGrid2D;
 
 use crate::auth_server::SessionAdmissionBook;
 use crate::data_loader::LoadedWorldData;
-use crate::persistence::{CharacterRecord, CreateCharError, NewCharacterSpec, NewItemSpec, WorldStore};
+use crate::persistence::{
+    CharacterRecord, CreateCharError, NewCharacterSpec, NewItemSpec, NewShortcutSpec,
+    NewSkillSpec, WorldStore,
+};
 use crate::rsa_raw::is_valid_account_name;
 
 mod aoi;
@@ -70,6 +73,20 @@ const CHAR_CREATE_FAIL_TOO_MANY: i32 = 1;
 const CHAR_CREATE_FAIL_NAME_EXISTS: i32 = 2;
 const CHAR_CREATE_FAIL_LEN_16: i32 = 3;
 const CHAR_CREATE_FAIL_BAD_NAME: i32 = 4;
+
+const DEFAULT_START_HP: f64 = 50.0;
+const DEFAULT_START_MP: f64 = 25.0;
+const STARTER_SHOT_AMOUNT: i64 = 1000;
+
+/// Starting class shot item (`1835` Soulshot: No Grade vs `2509` Spiritshot: No Grade),
+/// mirroring `ShotStock.planFor({ classId, rank: 'none' })`.
+fn starter_shot_item_id(class_id: u32) -> u32 {
+    if matches!(class_id, 10 | 25 | 38 | 49) {
+        2509
+    } else {
+        1835
+    }
+}
 
 /// Configuration options for [`GameServer`].
 #[derive(Clone, Debug)]
@@ -1693,6 +1710,8 @@ mod tests {
                         class1: 1,
                         class2: 1,
                     }],
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
                 })
                 .unwrap();
             let pkt = build_char_select_packet("slot16_user", &st);

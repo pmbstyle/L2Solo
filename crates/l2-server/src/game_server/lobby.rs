@@ -157,24 +157,82 @@ impl GameRuntime {
 
         let class_u32 = class_id as u32;
         let spawn = self.world_data.default_spawn_for_class(class_u32);
-        let (max_hp, max_mp, max_cp) = self.world_data.vitals_for(class_u32, 1);
-        let starter_items: Vec<NewItemSpec> = self
-            .world_data
-            .starter_items_for_class(class_u32)
+        let (max_hp, max_mp) = self.world_data.template_vitals_for(class_u32);
+        let gear_specs = self.world_data.starter_items_for_class(class_u32);
+        let has_two_handed_weapon = gear_specs.iter().any(|spec| {
+            spec.equipped
+                && self
+                    .world_data
+                    .item_wire
+                    .get(&spec.self_id)
+                    .is_some_and(|w| w.slot == 14)
+                && self
+                    .world_data
+                    .static_world
+                    .get_item_meta(spec.self_id)
+                    .is_some_and(|m| m.kind.starts_with("Weapon."))
+        });
+        let mut starter_items: Vec<NewItemSpec> = gear_specs
             .iter()
             .map(|spec| {
                 let wire = self.world_data.item_wire.get(&spec.self_id);
+                let slot = wire.map(|w| w.slot as i32).unwrap_or(0);
                 NewItemSpec {
                     self_id: spec.self_id,
                     name: wire
                         .map(|w| w.name.clone())
                         .unwrap_or_else(|| spec.name.clone()),
                     amount: spec.amount,
-                    equipped: spec.equipped,
-                    slot: wire.map(|w| w.slot as i32).unwrap_or(0),
+                    equipped: spec.equipped && !(has_two_handed_weapon && slot == 8),
+                    slot,
                     class1: wire.map(|w| w.class1).unwrap_or(0),
                     class2: wire.map(|w| w.class2).unwrap_or(0),
                 }
+            })
+            .collect();
+
+        // Mirror `CreateNewChar.awardBaseShots` -> `ShotStock.ensureCharacterStock`:
+        // inserted after starter gear so item object IDs follow JS sequence.
+        let shot_id = starter_shot_item_id(class_u32);
+        let shot_wire = self.world_data.item_wire.get(&shot_id);
+        let shot_fallback_name = if shot_id == 2509 {
+            "Spiritshot: No Grade"
+        } else {
+            "Soulshot: No Grade"
+        };
+        starter_items.push(NewItemSpec {
+            self_id: shot_id,
+            name: shot_wire
+                .map(|w| w.name.clone())
+                .unwrap_or_else(|| shot_fallback_name.to_string()),
+            amount: STARTER_SHOT_AMOUNT,
+            equipped: false,
+            slot: 0,
+            class1: shot_wire.map(|w| w.class1).unwrap_or(4),
+            class2: shot_wire.map(|w| w.class2).unwrap_or(5),
+        });
+
+        let starter_skills: Vec<NewSkillSpec> = self
+            .world_data
+            .base_skills_for_class(class_u32)
+            .into_iter()
+            .map(|sk| NewSkillSpec {
+                self_id: sk.self_id,
+                name: sk.name,
+                passive: sk.passive,
+                level: sk.level,
+            })
+            .collect();
+
+        let starter_shortcuts: Vec<NewShortcutSpec> = self
+            .world_data
+            .starter_shortcuts_for_class(class_u32)
+            .iter()
+            .map(|sc| NewShortcutSpec {
+                id: sc.id,
+                kind: sc.kind,
+                slot: sc.slot,
+                unknown: sc.unknown,
             })
             .collect();
 
@@ -188,16 +246,18 @@ impl GameRuntime {
             hair,
             hair_color,
             level: 1,
-            hp: max_hp,
+            hp: DEFAULT_START_HP,
             max_hp,
-            mp: max_mp,
+            mp: DEFAULT_START_MP,
             max_mp,
-            cp: max_cp,
-            max_cp,
+            cp: 0.0,
+            max_cp: 0.0,
             loc_x: spawn.loc_x,
             loc_y: spawn.loc_y,
             loc_z: spawn.loc_z,
             starter_items,
+            starter_skills,
+            starter_shortcuts,
         };
 
         let result_packets = {

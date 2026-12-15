@@ -5,7 +5,7 @@
 //! The database file uses exactly the schema of the JS server (`database/sql/sqlite.sql`
 //! baseline plus whatever migrations the JS server has applied), so a `nodel2.sqlite`
 //! written by either server can be opened by the other. `l2-server` only touches the
-//! `accounts`, `characters`, `items` and `skills` tables; every other table is left alone.
+//! `accounts`, `characters`, `items`, `skills`, and `shortcuts` tables; every other table is left alone.
 //!
 //! Hot fields (location, vitals, experience, item amounts) are coalesced in memory and
 //! written to SQLite in a single transaction by [`WorldStore::flush_hot_wal`] (called from
@@ -113,6 +113,8 @@ pub struct NewCharacterSpec {
     pub loc_y: i32,
     pub loc_z: i32,
     pub starter_items: Vec<NewItemSpec>,
+    pub starter_skills: Vec<NewSkillSpec>,
+    pub starter_shortcuts: Vec<NewShortcutSpec>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,6 +126,22 @@ pub struct NewItemSpec {
     pub slot: i32,
     pub class1: i16,
     pub class2: i16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewSkillSpec {
+    pub self_id: u32,
+    pub name: String,
+    pub passive: bool,
+    pub level: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewShortcutSpec {
+    pub id: i32,
+    pub kind: i32,
+    pub slot: i32,
+    pub unknown: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -331,12 +349,7 @@ impl WorldStore {
         let level: i32 = r.get(10)?;
         let cp: Option<f64> = r.get(15)?;
         let cp = cp.unwrap_or(0.0);
-        let max_cp = self
-            .world_data
-            .as_ref()
-            .map(|wd| wd.vitals_for(class_id.max(0) as u32, level.max(1) as u32).2)
-            .unwrap_or(cp)
-            .max(cp);
+        let max_cp = cp;
         Ok(CharacterRecord {
             id: r.get(0)?,
             username: r.get(1)?,
@@ -433,6 +446,53 @@ impl WorldStore {
         };
         let Ok(rows) = stmt.query_map(params![character_id], |r| {
             Ok((r.get::<_, i32>(0)?, r.get::<_, i32>(1)?, r.get::<_, i64>(2)? != 0))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
+    /// Upsert one or more skill rows for `character_id` inside a single transaction.
+    pub fn upsert_skills(&mut self, character_id: i64, skills: &[NewSkillSpec]) -> io::Result<()> {
+        if skills.is_empty() {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        for skill in skills {
+            tx.execute(
+                "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+                params![
+                    i64::from(skill.self_id),
+                    skill.name,
+                    i64::from(skill.passive),
+                    skill.level,
+                    character_id
+                ],
+            )
+            .map_err(sql_err)?;
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Shortcut rows of the `shortcuts` table for `character_id`, ordered by slot.
+    pub fn shortcuts_for_character(&self, character_id: i64) -> Vec<NewShortcutSpec> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, kind, slot, unknown FROM shortcuts WHERE characterId = ?1 ORDER BY slot",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok(NewShortcutSpec {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                slot: r.get(2)?,
+                unknown: r.get(3)?,
+            })
         }) else {
             return Vec::new();
         };
@@ -610,6 +670,7 @@ impl WorldStore {
             return Err(CreateCharError::NameAlreadyExists);
         }
         let newbie = flag_for_new_character(policy, count);
+        let cp_param: Option<f64> = if spec.cp > 0.0 { Some(spec.cp) } else { None };
         tx.execute(
             "INSERT INTO characters(username, name, race, classId, level, hp, maxHp, mp, maxMp, cp, \
              sex, face, hair, hairColor, locX, locY, locZ, newbie) \
@@ -624,7 +685,7 @@ impl WorldStore {
                 spec.max_hp,
                 spec.mp,
                 spec.max_mp,
-                spec.cp,
+                cp_param,
                 spec.sex,
                 spec.face,
                 spec.hair,
@@ -663,6 +724,28 @@ impl WorldStore {
                 class1: item.class1,
                 class2: item.class2,
             });
+        }
+        for skill in &spec.starter_skills {
+            tx.execute(
+                "INSERT INTO skills (selfId, name, passive, level, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, selfId) DO UPDATE SET name = excluded.name, passive = excluded.passive, level = excluded.level",
+                params![
+                    i64::from(skill.self_id),
+                    skill.name,
+                    i64::from(skill.passive),
+                    skill.level,
+                    char_id
+                ],
+            )
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        }
+        for sc in &spec.starter_shortcuts {
+            tx.execute(
+                "INSERT INTO shortcuts (id, kind, slot, unknown, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, slot) DO UPDATE SET id = excluded.id, kind = excluded.kind, unknown = excluded.unknown",
+                params![sc.id, sc.kind, sc.slot, sc.unknown, char_id],
+            )
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?;
         }
         tx.commit().map_err(|e| CreateCharError::Io(sql_err(e)))?;
         Ok(CharacterRecord {
@@ -1029,7 +1112,54 @@ mod tests {
                     class2: 0,
                 },
             ],
+            starter_skills: Vec::new(),
+            starter_shortcuts: Vec::new(),
         }
+    }
+
+    #[test]
+    fn skills_and_shortcuts_are_persisted_and_upserted() {
+        let dir = TempDirGuard::new("skills-shortcuts");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "Hero");
+        sp.cp = 0.0;
+        sp.max_cp = 0.0;
+        sp.starter_skills = vec![NewSkillSpec {
+            self_id: 194,
+            name: "Lucky".to_string(),
+            passive: true,
+            level: 1,
+        }];
+        sp.starter_shortcuts = vec![
+            NewShortcutSpec { id: 2, kind: 3, slot: 0, unknown: 1 },
+            NewShortcutSpec { id: 5, kind: 3, slot: 3, unknown: 1 },
+        ];
+        let created = s.create_character(sp).unwrap();
+        assert_eq!(created.cp, 0.0);
+        assert_eq!(created.max_cp, 0.0);
+        assert_eq!(s.skills_for_character(created.id), vec![(194, 1, true)]);
+        assert_eq!(
+            s.shortcuts_for_character(created.id),
+            vec![
+                NewShortcutSpec { id: 2, kind: 3, slot: 0, unknown: 1 },
+                NewShortcutSpec { id: 5, kind: 3, slot: 3, unknown: 1 },
+            ]
+        );
+        s.upsert_skills(
+            created.id,
+            &[NewSkillSpec {
+                self_id: 1322,
+                name: "Common Craft".to_string(),
+                passive: false,
+                level: 1,
+            }],
+        )
+        .unwrap();
+        assert_eq!(
+            s.skills_for_character(created.id),
+            vec![(194, 1, true), (1322, 1, false)]
+        );
     }
 
     #[test]
