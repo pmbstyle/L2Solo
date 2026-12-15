@@ -1339,4 +1339,588 @@ mod tests {
         assert_eq!(actor.private_store_type, PRIVATE_STORE_NONE);
         assert!(!actor.seated);
     }
+
+    const GOLDEN_STORE_AND_WAREHOUSE_JSON: &str =
+        include_str!("../../tests/fixtures/store_and_warehouse_golden.json");
+
+    fn store_golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_STORE_AND_WAREHOUSE_JSON)
+            .expect("parse store-and-warehouse golden");
+        let arr = root.as_array().expect("golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_store_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = store_golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "{label}: byte length mismatch (actual={}, expected={exp_len})",
+            raw.len()
+        );
+        let actual_hex = super::super::tests::canonicalize_packet_hex(name, raw);
+        assert_eq!(
+            actual_hex, exp_hex,
+            "{label}: canonicalHex mismatch\nactual:   {actual_hex}\nexpected: {exp_hex}"
+        );
+    }
+
+    #[test]
+    fn store_and_warehouse_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::economy_responses::{
+            encode_private_store_list_sell, encode_ware_house_deposit_list,
+            encode_ware_house_withdrawal_list,
+        };
+        use l2_c4_protocol::social_responses::encode_npc_html;
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+
+        let msg = encode_private_store_msg(2_000_000, "WireSuite Shop");
+        assert_matches_store_golden("store.PrivateStoreMsg", "PrivateStoreMsg", &msg);
+
+        let fail = encode_action_failed();
+        assert_matches_store_golden("store.farRejected.ActionFailed", "ActionFailed", &fail);
+
+        let pot_wire = world_data.item_wire.get(&1060).expect("potion 1060");
+        let list_sell = encode_private_store_list_sell(
+            2_000_000,
+            false,
+            10_000.0,
+            &[
+                f64::from(pot_wire.class2),
+                4_000_014.0,
+                1060.0,
+                2.0,
+                0.0,
+                0.0,
+                777.0,
+                pot_wire.price,
+            ],
+        );
+        assert_matches_store_golden(
+            "store.PrivateStoreListSell",
+            "PrivateStoreListSell",
+            &list_sell,
+        );
+
+        let wilford_html = concat!(
+            "<html><body><center><br>Personal Warehouse<br><br>",
+            "<a action=\"bypass -h warehouse deposit\">Deposit item</a><br>",
+            "<a action=\"bypass -h warehouse withdraw\">Withdraw item</a>",
+            "<br><a action=\"bypass -h html 7005-quest\">Quest</a><br>",
+            "</center></body></html>"
+        );
+        let html_pkt = encode_npc_html(1_000_000, wilford_html);
+        assert_matches_store_golden("wh.wilford.NpcHtml", "NpcHtml", &html_pkt);
+
+        let mut dep_rows = Vec::new();
+        for (idx, &(sid, amt)) in [(10u32, 1i64), (57, 5777), (1060, 14), (1835, 1000)]
+            .iter()
+            .enumerate()
+        {
+            let w = world_data.item_wire.get(&sid).expect("dep wire");
+            let bp = if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                f64::from(1u32 << w.slot)
+            } else {
+                0.0
+            };
+            dep_rows.extend_from_slice(&[
+                f64::from(w.class1),
+                4_000_000.0 + (idx as f64),
+                f64::from(w.self_id),
+                amt as f64,
+                f64::from(w.class2),
+                bp,
+                0.0,
+            ]);
+        }
+        let dep_pkt = encode_ware_house_deposit_list(1, 5777, &dep_rows);
+        assert_matches_store_golden(
+            "wh.WareHouseDepositList",
+            "WareHouseDepositList",
+            &dep_pkt,
+        );
+
+        let wd_pkt = encode_ware_house_withdrawal_list(
+            1,
+            5747,
+            &[
+                f64::from(pot_wire.class1),
+                1.0,
+                1060.0,
+                1.0,
+                f64::from(pot_wire.class2),
+                0.0,
+                0.0,
+            ],
+        );
+        assert_matches_store_golden(
+            "wh.WareHouseWithdrawalList",
+            "WareHouseWithdrawalList",
+            &wd_pkt,
+        );
+
+        // Negative controls: altered title or adena must NOT match golden.
+        let (_, exp_msg_hex) = store_golden_entry("store.PrivateStoreMsg");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "PrivateStoreMsg",
+                &encode_private_store_msg(2_000_000, "Wrong Shop"),
+            ),
+            exp_msg_hex
+        );
+        let (_, exp_wd_hex) = store_golden_entry("wh.WareHouseWithdrawalList");
+        assert_ne!(
+            super::super::tests::canonicalize_packet_hex(
+                "WareHouseWithdrawalList",
+                &encode_ware_house_withdrawal_list(
+                    1,
+                    5746,
+                    &[
+                        f64::from(pot_wire.class1),
+                        1.0,
+                        1060.0,
+                        1.0,
+                        f64::from(pot_wire.class2),
+                        0.0,
+                        0.0,
+                    ],
+                ),
+            ),
+            exp_wd_hex
+        );
+    }
+
+    #[test]
+    fn live_store_and_warehouse_matches_golden_over_tcp() {
+        use super::super::tests::{
+            send_action, send_auth_login, send_char_selected, send_create_char, send_enter_world,
+            send_logout, send_protocol_version, RawClient, TempDirGuard,
+        };
+        use crate::persistence::AddItemSpec;
+        use l2_c4_protocol::wire::PacketWriter;
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("store_wh_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let wilford_x = -81512;
+        let wilford_y = 243424;
+        let wilford_z = -3720;
+        let near_x = wilford_x + 25;
+        let far_x = wilford_x + 2500;
+        let far_y = wilford_y + 2500;
+        let sell_price = 777i32;
+
+        let recv_opcode = |client: &mut RawClient, op: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let pkt = client.recv_packet();
+                if pkt.first().copied() == Some(op) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{op:02x}");
+        };
+
+        let parse_items = |pkt: &[u8]| -> (i32, Vec<(i32, i32, i32, bool)>) {
+            let mut r = PacketReader::new(pkt);
+            let _popup = r.read_h().unwrap();
+            let count = r.read_h().unwrap() as usize;
+            let mut adena = 0i32;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = r.read_h().unwrap();
+                let obj_id = r.read_d().unwrap();
+                let self_id = r.read_d().unwrap();
+                let amount = r.read_d().unwrap();
+                let _c2 = r.read_h().unwrap();
+                let _u1 = r.read_h().unwrap();
+                let equipped = r.read_h().unwrap() != 0;
+                let _bp = r.read_d().unwrap();
+                let _enc = r.read_h().unwrap();
+                let _u2 = r.read_h().unwrap();
+                if self_id == 57 {
+                    adena += amount;
+                }
+                out.push((obj_id, self_id, amount, equipped));
+            }
+            (adena, out)
+        };
+
+        let send_html_link = |client: &mut RawClient, link: &str| {
+            let mut w = PacketWriter::new(0x21);
+            w.write_s(link);
+            client.send_packet(w.finish(false));
+        };
+
+        // Create base characters (WireHuman1 gets id 2_000_000 matching golden).
+        for (account, char_name, race, class_id) in [
+            ("headless_1", "WireHuman1", 0, 0),
+            ("headless_2", "WireDwarf2", 4, 53),
+            ("headless_3", "WireMystic3", 0, 10),
+        ] {
+            let mut c = RawClient::connect(port, [0u8; 8]);
+            send_protocol_version(&mut c, 656);
+            assert_eq!(c.recv_packet()[0], 0x00);
+            send_auth_login(&mut c, account, 0, 0);
+            assert_eq!(c.recv_packet()[0], 0x13);
+            send_create_char(&mut c, char_name, race, 0, class_id);
+            assert_eq!(c.recv_packet()[0], 0x19);
+            assert_eq!(c.recv_packet()[0], 0x13);
+            send_logout(&mut c);
+            assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+        }
+
+        // Seed locations and pre-suite-4 items matching wire-suite.js.
+        {
+            let mut st = store.lock().unwrap();
+            let h1 = st.character_by_name("WireHuman1").unwrap();
+            let h2 = st.character_by_name("WireDwarf2").unwrap();
+            let h3 = st.character_by_name("WireMystic3").unwrap();
+            assert_eq!(h1.id, 2_000_000);
+            st.record_location(h1.id, near_x, wilford_y, wilford_z, 0, true)
+                .unwrap();
+            st.record_location(h2.id, near_x, wilford_y, wilford_z, 0, true)
+                .unwrap();
+            st.record_location(h3.id, far_x, far_y, wilford_z, 0, true)
+                .unwrap();
+            // Suite 2 granted 5 potions, suite 4 grants 10 potions + 5000 Adena -> 15 potions, 5000 Adena.
+            st.add_item(
+                h1.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 15,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                h1.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 5000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                h2.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 10_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.add_item(
+                h3.id,
+                AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: 10_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+
+        let login_char = |account: &str| -> (RawClient, i32, Vec<(i32, i32, i32, bool)>, Option<(i32, i32, i32, i32)>) {
+            let mut c = RawClient::connect(port, [0u8; 8]);
+            send_protocol_version(&mut c, 656);
+            assert_eq!(c.recv_packet()[0], 0x00);
+            send_auth_login(&mut c, account, 0, 0);
+            assert_eq!(c.recv_packet()[0], 0x13);
+            send_char_selected(&mut c, 0);
+            assert_eq!(c.recv_packet()[0], 0x15);
+            send_enter_world(&mut c);
+
+            let mut actor_id = 0i32;
+            let mut items = Vec::new();
+            let mut got_items = false;
+            let mut wilford_info = None;
+            for _ in 0..256 {
+                let pkt = c.recv_packet();
+                match pkt.first().copied() {
+                    Some(0x04) => {
+                        let mut r = PacketReader::new(&pkt);
+                        let _x = r.read_d().unwrap();
+                        let _y = r.read_d().unwrap();
+                        let _z = r.read_d().unwrap();
+                        let _boat = r.read_d().unwrap();
+                        actor_id = r.read_d().unwrap();
+                    }
+                    Some(0x1b) => {
+                        items = parse_items(&pkt).1;
+                        got_items = true;
+                    }
+                    Some(0x16) => {
+                        let mut r = PacketReader::new(&pkt);
+                        let id = r.read_d().unwrap();
+                        let disp = r.read_d().unwrap();
+                        let _atk = r.read_d().unwrap();
+                        let x = r.read_d().unwrap();
+                        let y = r.read_d().unwrap();
+                        let z = r.read_d().unwrap();
+                        if disp == 1_007_005 {
+                            wilford_info = Some((id, x, y, z));
+                        }
+                    }
+                    _ => {}
+                }
+                if actor_id > 0 && got_items && (account != "headless_1" || wilford_info.is_some()) {
+                    break;
+                }
+            }
+            (c, actor_id, items, wilford_info)
+        };
+
+        let (mut seller, seller_actor_id, seller_items0, wilford_info) = login_char("headless_1");
+        let (mut buyer, _, buyer_items0, _) = login_char("headless_2");
+        let (mut far_buyer, _, _, _) = login_char("headless_3");
+        let (wilford_id, wx, wy, wz) = wilford_info.expect("Wilford NpcInfo");
+
+        let lot = seller_items0
+            .iter()
+            .find(|&&(_, sid, amt, eq)| sid == 1060 && !eq && amt >= 2)
+            .copied()
+            .expect("potion lot");
+        let seller_adena0: i32 = seller_items0
+            .iter()
+            .filter(|&&(_, sid, _, _)| sid == 57)
+            .map(|&(_, _, amt, _)| amt)
+            .sum();
+        let buyer_adena0: i32 = buyer_items0
+            .iter()
+            .filter(|&&(_, sid, _, _)| sid == 57)
+            .map(|&(_, _, amt, _)| amt)
+            .sum();
+
+        // 1. Open PrivateStoreManageListSell (0x73 -> 0x9a)
+        seller.send_packet(vec![0x73]);
+        assert_eq!(recv_opcode(&mut seller, 0x9a)[0], 0x9a);
+
+        // 2. Set title (0x77) + publish sell list (0x74) -> PrivateStoreMsg (0x9c) matching golden
+        let mut title_w = PacketWriter::new(0x77);
+        title_w.write_s("WireSuite Shop");
+        seller.send_packet(title_w.finish(false));
+        let _ = recv_opcode(&mut seller, 0x9c);
+
+        let mut pub_w = PacketWriter::new(0x74);
+        pub_w
+            .write_d(0)
+            .write_d(1)
+            .write_d(lot.0)
+            .write_d(2)
+            .write_d(sell_price);
+        seller.send_packet(pub_w.finish(false));
+        let store_msg = recv_opcode(&mut seller, 0x9c);
+        assert_matches_store_golden("store.PrivateStoreMsg", "PrivateStoreMsg", &store_msg);
+
+        // 3. Far buyer rejected -> ActionFailed (0x25) matching golden
+        let mut far_w = PacketWriter::new(0x79);
+        far_w
+            .write_d(seller_actor_id)
+            .write_d(1)
+            .write_d(lot.0)
+            .write_d(1)
+            .write_d(sell_price);
+        far_buyer.send_packet(far_w.finish(false));
+        let far_fail = recv_opcode(&mut far_buyer, 0x25);
+        assert_matches_store_golden("store.farRejected.ActionFailed", "ActionFailed", &far_fail);
+
+        // 4. In-range buyer 2-click opens PrivateStoreListSell (0x9b) matching golden
+        send_action(&mut buyer, seller_actor_id, near_x, wilford_y, wilford_z);
+        let _ = recv_opcode(&mut buyer, 0xa6);
+        send_action(&mut buyer, seller_actor_id, near_x, wilford_y, wilford_z);
+        let store_list = recv_opcode(&mut buyer, 0x9b);
+        assert_matches_store_golden(
+            "store.PrivateStoreListSell",
+            "PrivateStoreListSell",
+            &store_list,
+        );
+        let _ = recv_opcode(&mut buyer, 0x25);
+
+        // 5. Wrong price rejected -> ActionFailed (0x25)
+        let mut bad_buy = PacketWriter::new(0x79);
+        bad_buy
+            .write_d(seller_actor_id)
+            .write_d(1)
+            .write_d(lot.0)
+            .write_d(1)
+            .write_d(sell_price - 1);
+        buyer.send_packet(bad_buy.finish(false));
+        assert_eq!(recv_opcode(&mut buyer, 0x25)[0], 0x25);
+
+        // 6. Atomic buy -> ItemsList (0x1b), quit store (0x76), verify Adena + potion deltas
+        let mut ok_buy = PacketWriter::new(0x79);
+        ok_buy
+            .write_d(seller_actor_id)
+            .write_d(1)
+            .write_d(lot.0)
+            .write_d(1)
+            .write_d(sell_price);
+        buyer.send_packet(ok_buy.finish(false));
+        let _ = recv_opcode(&mut buyer, 0x1b);
+        let _ = recv_opcode(&mut seller, 0x1b);
+        seller.send_packet(vec![0x76]);
+        let _ = recv_opcode(&mut seller, 0x2f);
+
+        seller.send_packet(PacketWriter::new(0x0f).finish(false));
+        let (seller_adena1, seller_inv1) = parse_items(&recv_opcode(&mut seller, 0x1b));
+        buyer.send_packet(PacketWriter::new(0x0f).finish(false));
+        let (buyer_adena1, buyer_inv1) = parse_items(&recv_opcode(&mut buyer, 0x1b));
+        assert_eq!(buyer_adena0 - buyer_adena1, sell_price);
+        assert_eq!(seller_adena1 - seller_adena0, sell_price);
+        assert!(buyer_inv1
+            .iter()
+            .any(|&(_, sid, amt, _)| sid == 1060 && amt >= 1));
+
+        // 7. Warehouse negative guard (no active window) -> ActionFailed (0x25)
+        let mut bad_wh = Vec::with_capacity(13);
+        bad_wh.push(0x31);
+        bad_wh.extend_from_slice(&1i32.to_le_bytes());
+        bad_wh.extend_from_slice(&lot.0.to_le_bytes());
+        bad_wh.extend_from_slice(&1i32.to_le_bytes());
+        seller.send_packet(bad_wh);
+        assert_eq!(recv_opcode(&mut seller, 0x25)[0], 0x25);
+
+        // 8. Talk to Wilford -> NpcHtml matching golden
+        send_action(&mut seller, wilford_id, wx, wy, wz);
+        let _ = recv_opcode(&mut seller, 0xa6);
+        send_action(&mut seller, wilford_id, wx, wy, wz);
+        let wilford_html = recv_opcode(&mut seller, 0x0f);
+        assert_matches_store_golden("wh.wilford.NpcHtml", "NpcHtml", &wilford_html);
+        let _ = recv_opcode(&mut seller, 0x25);
+
+        // 9. Bypass `warehouse deposit` -> WareHouseDepositList (0x41) matching golden
+        let dep_item = seller_inv1
+            .iter()
+            .find(|&&(_, sid, amt, eq)| sid == 1060 && !eq && amt >= 1)
+            .copied()
+            .expect("deposit potion");
+        let potions_before_wh: i32 = seller_inv1
+            .iter()
+            .filter(|&&(_, sid, _, _)| sid == 1060)
+            .map(|&(_, _, amt, _)| amt)
+            .sum();
+
+        send_html_link(&mut seller, "warehouse deposit");
+        let dep_list = recv_opcode(&mut seller, 0x41);
+        assert_matches_store_golden(
+            "wh.WareHouseDepositList",
+            "WareHouseDepositList",
+            &dep_list,
+        );
+        let _ = recv_opcode(&mut seller, 0x25);
+
+        // 10. Deposit 1 potion -> ItemsList (0x1b)
+        let mut dep_w = Vec::with_capacity(13);
+        dep_w.push(0x31);
+        dep_w.extend_from_slice(&1i32.to_le_bytes());
+        dep_w.extend_from_slice(&dep_item.0.to_le_bytes());
+        dep_w.extend_from_slice(&1i32.to_le_bytes());
+        seller.send_packet(dep_w);
+        let (_, after_dep_inv) = parse_items(&recv_opcode(&mut seller, 0x1b));
+        let potions_after_dep: i32 = after_dep_inv
+            .iter()
+            .filter(|&&(_, sid, _, _)| sid == 1060)
+            .map(|&(_, _, amt, _)| amt)
+            .sum();
+        assert_eq!(potions_after_dep, potions_before_wh - 1);
+
+        send_logout(&mut far_buyer);
+        let _ = recv_opcode(&mut far_buyer, 0x7e);
+        send_logout(&mut buyer);
+        let _ = recv_opcode(&mut buyer, 0x7e);
+        send_logout(&mut seller);
+        let _ = recv_opcode(&mut seller, 0x7e);
+
+        // 11. Relog & withdraw persisted item -> WareHouseWithdrawalList (0x42) matching golden
+        let (mut seller2, _, _, wilford2_info) = login_char("headless_1");
+        let (wilford2_id, wx2, wy2, wz2) = wilford2_info.expect("Wilford2 NpcInfo");
+        send_action(&mut seller2, wilford2_id, wx2, wy2, wz2);
+        let _ = recv_opcode(&mut seller2, 0xa6);
+        send_action(&mut seller2, wilford2_id, wx2, wy2, wz2);
+        let _ = recv_opcode(&mut seller2, 0x0f);
+        let _ = recv_opcode(&mut seller2, 0x25);
+
+        send_html_link(&mut seller2, "warehouse withdraw");
+        let wd_list = recv_opcode(&mut seller2, 0x42);
+        assert_matches_store_golden(
+            "wh.WareHouseWithdrawalList",
+            "WareHouseWithdrawalList",
+            &wd_list,
+        );
+        let _ = recv_opcode(&mut seller2, 0x25);
+
+        let wh_obj_id = i32::from_le_bytes([wd_list[11], wd_list[12], wd_list[13], wd_list[14]]);
+        let mut wd_w = Vec::with_capacity(13);
+        wd_w.push(0x32);
+        wd_w.extend_from_slice(&1i32.to_le_bytes());
+        wd_w.extend_from_slice(&wh_obj_id.to_le_bytes());
+        wd_w.extend_from_slice(&1i32.to_le_bytes());
+        seller2.send_packet(wd_w);
+        let (_, after_wd_inv) = parse_items(&recv_opcode(&mut seller2, 0x1b));
+        let potions_after_wd: i32 = after_wd_inv
+            .iter()
+            .filter(|&&(_, sid, _, _)| sid == 1060)
+            .map(|&(_, _, amt, _)| amt)
+            .sum();
+        assert_eq!(potions_after_wd, potions_before_wh);
+
+        send_logout(&mut seller2);
+        let _ = recv_opcode(&mut seller2, 0x7e);
+        server.close();
+    }
 }

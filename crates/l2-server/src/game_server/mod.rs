@@ -1129,7 +1129,7 @@ mod tests {
         client.send_packet(w.finish(false));
     }
 
-    fn send_action(client: &mut RawClient, target_id: i32, x: i32, y: i32, z: i32) {
+    pub(super) fn send_action(client: &mut RawClient, target_id: i32, x: i32, y: i32, z: i32) {
         let mut w = PacketWriter::new(0x04);
         w.write_d(target_id)
             .write_d(x)
@@ -2094,6 +2094,30 @@ mod tests {
                         break;
                     }
                     mask_range(&mut buf, base + 2, base + 6);
+                }
+            }
+            "WareHouseDepositList" | "WareHouseWithdrawalList" if buf.len() >= 9 => {
+                let count = u16::from_le_bytes([buf[7], buf[8]]) as usize;
+                for i in 0..count {
+                    let base = 9 + i * 32;
+                    if base + 32 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                    mask_range(&mut buf, base + 28, base + 32);
+                }
+            }
+            "PrivateStoreListSell" if buf.len() >= 17 => {
+                let count = u32::from_le_bytes([buf[13], buf[14], buf[15], buf[16]]) as usize;
+                let stride = if count > 0 { (buf.len() - 17) / count } else { 0 };
+                if stride >= 28 {
+                    for i in 0..count {
+                        let base = 17 + i * stride;
+                        if base + stride > buf.len() {
+                            break;
+                        }
+                        mask_range(&mut buf, base + 4, base + 8);
+                    }
                 }
             }
             "NpcHtml" if buf.len() >= 7 => {
