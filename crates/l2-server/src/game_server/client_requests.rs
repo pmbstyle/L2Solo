@@ -198,12 +198,14 @@ impl GameRuntime {
         action_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        // C4 `BasicAction` returns silently before dispatching any action when
-        // the actor is dead; keep all action ids consistent with that guard.
+        // JS `actor.isDead()` emits `ActionFailed` before `BasicAction` returns,
+        // so every dead-actor basic action answers `ActionFailed`.
         let Some((char_id, _)) = actor_in_world(state, conn_id) else {
             return;
         };
         if !actor_alive_and_moving(state, char_id).is_some_and(|(alive, _)| alive) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
         match action_id {
@@ -256,8 +258,9 @@ impl GameRuntime {
         let Some((alive, moving)) = actor_alive_and_moving(state, char_id) else {
             return;
         };
-        // JS `BasicAction` returns silently when the actor is dead.
         if !alive {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
         if moving || actor_is_busy_for_posture(state, conn_id, char_id) {
@@ -285,6 +288,8 @@ impl GameRuntime {
             return;
         };
         if !alive {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
         let walking = match state.sessions.get_mut(&conn_id) {
@@ -297,7 +302,7 @@ impl GameRuntime {
         // C4 WalkAndRun movement: 0 = walking, 1 = running (sent after the toggle).
         let walk_pkt = encode_walk_and_run(char_id as i32, i32::from(!walking));
         broadcast_to_player_and_viewers(state, conn_id, &walk_pkt, outbound);
-        let _ = refresh_actor_equipment_and_stats(
+        let refreshed = refresh_actor_equipment_and_stats(
             &self.world_data,
             &self.store,
             state,
@@ -307,6 +312,27 @@ impl GameRuntime {
             false,
             outbound,
         );
+        // A buff refresh already updates a mid-leg destination speed; the
+        // WalkAndRun toggle must do the same so the active leg continues at
+        // the newly selected gait's collective speed without resetting its path.
+        if let Some((_, view)) = refreshed {
+            if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+                if (snap.flags & FLAG_MOVING) != 0 {
+                    let active_speed = if walking {
+                        view.walk_speed
+                    } else {
+                        view.run_speed
+                    };
+                    let _ = state.hot_world.set_destination(
+                        char_id as u32,
+                        snap.dest_x,
+                        snap.dest_y,
+                        snap.dest_z,
+                        active_speed as f32,
+                    );
+                }
+            }
+        }
     }
 
     /// Handles `Appeared` (`0x30`): recomputes the local actor and broadcasts the

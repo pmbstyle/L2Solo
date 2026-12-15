@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use l2_c4_protocol::wire::PacketReader;
+use l2_hot_world_core::FLAG_MOVING;
 
 use crate::auth_server::SessionAdmissionBook;
 use crate::data_loader::LoadedWorldData;
@@ -1271,10 +1272,172 @@ fn live_walk_run_movement_matches_between_userinfo_and_charinfo_over_tcp() {
     assert!((ci_run_atk - run_atk).abs() < 1e-9);
     assert_ne!(walk_flag, run_flag, "WalkAndRun gait flag must flip");
 
+    // Mid-move toggle: start a long leg at run speed, switch to walk, then back
+    // to run, checking the live hot-world destination speed and stepped drift.
+    let (dest_x, dest_y, dest_z, origin_x, origin_y, origin_z) = {
+        let st = env.server.runtime.state.lock().unwrap();
+        let snap = st
+            .hot_world
+            .get_entity(walker_id as u32)
+            .expect("walker entity");
+        let x = f64_to_i32(f64::from(snap.x));
+        let y = f64_to_i32(f64::from(snap.y));
+        let z = f64_to_i32(f64::from(snap.z));
+        (x + 5000, y, z, x, y, z)
+    };
+    let mut move_pkt = vec![0x01];
+    push_d(&mut move_pkt, dest_x);
+    push_d(&mut move_pkt, dest_y);
+    push_d(&mut move_pkt, dest_z);
+    push_d(&mut move_pkt, origin_x);
+    push_d(&mut move_pkt, origin_y);
+    push_d(&mut move_pkt, origin_z);
+    walker.send_packet(move_pkt);
+    let own_move = walker.recv_until_opcode(0x01);
+    assert_eq!(PacketReader::new(&own_move).read_d().unwrap(), walker_id as i32);
+    let viewer_move = viewer.recv_until_opcode(0x01);
+    assert_eq!(PacketReader::new(&viewer_move).read_d().unwrap(), walker_id as i32);
+    let (run_speed, walk_speed, initial_speed, initial_moving) = {
+        let st = env.server.runtime.state.lock().unwrap();
+        let snap = st.hot_world.get_entity(walker_id as u32).unwrap();
+        let actor = st
+            .sessions
+            .values()
+            .find_map(|s| s.actor.as_ref().filter(|a| a.char_id == walker_id))
+            .expect("walker session actor");
+        (
+            actor.run_speed,
+            actor.walk_speed,
+            snap.move_speed,
+            (snap.flags & FLAG_MOVING) != 0,
+        )
+    };
+    assert!(walk_speed > 0 && walk_speed < run_speed);
+    assert!(initial_moving, "MoveToLocation must start movement");
+    assert_eq!(initial_speed, run_speed as f32, "leg starts at run speed");
+
+    // Toggle to walk mid-leg: destination preserved, speed becomes walk speed.
+    send_action_use(&mut walker, 0x01, 0, 0);
+    let own_walk_move = walker.recv_packet();
+    assert_eq!(own_walk_move[0], 0x2e);
+    let mut own_walk_r = PacketReader::new(&own_walk_move);
+    assert_eq!(own_walk_r.read_d().unwrap(), walker_id as i32);
+    assert_eq!(own_walk_r.read_d().unwrap(), 0);
+    assert_eq!(own_walk_r.read_d().unwrap(), 0);
+    assert_eq!(walker.recv_packet()[0], 0x04, "mid-move walk -> UserInfo");
+    let viewer_walk_move = viewer.recv_packet();
+    assert_eq!(viewer_walk_move[0], 0x2e);
+    let mut viewer_walk_r = PacketReader::new(&viewer_walk_move);
+    assert_eq!(viewer_walk_r.read_d().unwrap(), walker_id as i32);
+    assert_eq!(viewer_walk_r.read_d().unwrap(), 0);
+    assert_eq!(viewer.recv_packet()[0], 0x03, "mid-move walk -> CharInfo");
+    let walk_step = {
+        let mut st = env.server.runtime.state.lock().unwrap();
+        let before = st.hot_world.get_entity(walker_id as u32).unwrap();
+        assert!(
+            (before.flags & FLAG_MOVING) != 0,
+            "walker must still be moving after walk toggle"
+        );
+        assert_eq!(
+            (before.dest_x, before.dest_y, before.dest_z),
+            (dest_x as f32, dest_y as f32, dest_z as f32),
+            "walk toggle must not reset the active destination"
+        );
+        assert_eq!(
+            before.move_speed, walk_speed as f32,
+            "active destination speed must switch to walk speed"
+        );
+        let (x0, y0) = (before.x, before.y);
+        let arrived = st.hot_world.step_movement(0.1, false);
+        assert!(!arrived.contains(&(walker_id as u32)), "long leg must not arrive");
+        let after = st.hot_world.get_entity(walker_id as u32).unwrap();
+        let dx = after.x - x0;
+        let dy = after.y - y0;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let expected_walk_step = walk_speed as f32 * 0.1;
+    assert!(
+        (walk_step - expected_walk_step).abs() < 0.05,
+        "walk drift {walk_step} expected {expected_walk_step}"
+    );
+
+    // Toggle back to run mid-leg: speed becomes run speed and drift is larger.
+    send_action_use(&mut walker, 0x01, 0, 0);
+    let own_run_move = walker.recv_packet();
+    assert_eq!(own_run_move[0], 0x2e);
+    let mut own_run_r = PacketReader::new(&own_run_move);
+    assert_eq!(own_run_r.read_d().unwrap(), walker_id as i32);
+    assert_eq!(own_run_r.read_d().unwrap(), 1);
+    assert_eq!(own_run_r.read_d().unwrap(), 0);
+    assert_eq!(walker.recv_packet()[0], 0x04, "mid-move run -> UserInfo");
+    let viewer_run_move = viewer.recv_packet();
+    assert_eq!(viewer_run_move[0], 0x2e);
+    let mut viewer_run_r = PacketReader::new(&viewer_run_move);
+    assert_eq!(viewer_run_r.read_d().unwrap(), walker_id as i32);
+    assert_eq!(viewer_run_r.read_d().unwrap(), 1);
+    assert_eq!(viewer.recv_packet()[0], 0x03, "mid-move run -> CharInfo");
+    let run_step = {
+        let mut st = env.server.runtime.state.lock().unwrap();
+        let before = st.hot_world.get_entity(walker_id as u32).unwrap();
+        assert!((before.flags & FLAG_MOVING) != 0);
+        assert_eq!(
+            (before.dest_x, before.dest_y, before.dest_z),
+            (dest_x as f32, dest_y as f32, dest_z as f32),
+            "run toggle must not reset the active destination"
+        );
+        assert_eq!(
+            before.move_speed, run_speed as f32,
+            "active destination speed must switch back to run speed"
+        );
+        let (x0, y0) = (before.x, before.y);
+        let arrived = st.hot_world.step_movement(0.1, false);
+        assert!(!arrived.contains(&(walker_id as u32)), "long leg must not arrive");
+        let after = st.hot_world.get_entity(walker_id as u32).unwrap();
+        let dx = after.x - x0;
+        let dy = after.y - y0;
+        (dx * dx + dy * dy).sqrt()
+    };
+    let expected_run_step = run_speed as f32 * 0.1;
+    assert!(
+        (run_step - expected_run_step).abs() < 0.05,
+        "run drift {run_step} expected {expected_run_step}"
+    );
+    assert!(
+        run_step > walk_step,
+        "mid-leg run drift {run_step} must exceed walk drift {walk_step}"
+    );
+
     send_logout(&mut walker);
     send_logout(&mut viewer);
     let _ = walker.recv_until_opcode(0x7e);
     let _ = viewer.recv_until_opcode(0x7e);
+}
+
+#[test]
+fn live_dead_actor_action_use_returns_action_failed_over_tcp() {
+    let env = TestEnv::start("wave1_dead_action_use");
+    let char_id = env.seed_character("headless_1", "DeadHero", 0, 0, vec![], vec![]);
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+    {
+        let mut st = env.server.runtime.state.lock().unwrap();
+        let snap = st
+            .hot_world
+            .get_entity(char_id as u32)
+            .expect("hero entity");
+        let dead_flags = snap.flags & !FLAG_ALIVE & !FLAG_MOVING;
+        assert!(st.hot_world.set_flags(char_id as u32, dead_flags));
+    }
+    // JS actor.isDead() emits ActionFailed before BasicAction returns.
+    for action_id in [0x00, 0x01, 0x25, 0x99] {
+        let mut basic = vec![0x45];
+        push_d(&mut basic, action_id);
+        push_d(&mut basic, 0);
+        push_c(&mut basic, 0);
+        send_expect_action_failed(&mut c, basic);
+    }
+    expect_silence(&mut c);
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
 }
 
 // ---------------------------------------------------------------------------
