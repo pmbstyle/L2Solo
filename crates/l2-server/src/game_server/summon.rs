@@ -1275,6 +1275,7 @@ mod tests {
             false,
             &l2_hot_combat_core::EffectStatModifiers::default(),
             0,
+            false,
         );
 
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();

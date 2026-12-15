@@ -364,6 +364,80 @@ fn serialize_macro_commands(commands: &[MacroCommandRecord]) -> String {
     serde_json::Value::Array(items).to_string()
 }
 
+/// C4 crest ids live in the client's high random range so the local `Crest.utx`
+/// cache cannot alias another crest. The reference draws ids from
+/// `randomInt(0x10000000, 0x80000000)`, i.e. `0x1000_0000..=0x7fff_ffff`.
+const MIN_CLAN_CREST_ID: i32 = 0x1000_0000;
+const MAX_CLAN_CREST_ID: i32 = i32::MAX;
+const CLAN_CREST_ID_SPAN: u64 = 0x7000_0000;
+const CLAN_CREST_RETRY_LIMIT: u64 = 32;
+
+/// Maps a 64-bit seed into the C4 high crest-id range.
+fn clan_crest_id_from_seed(seed: u64) -> i32 {
+    let offset = seed % CLAN_CREST_ID_SPAN;
+    (u64::from(MIN_CLAN_CREST_ID as u32) + offset) as i32
+}
+
+/// Builds an unpredictable-enough seed without adding an RNG dependency:
+/// `RandomState` is OS/thread seeded and mixed with the wall-clock nanoseconds
+/// and clan id. This is a cache-busting uniqueness id, not a secret token.
+fn clan_crest_seed(clan_id: i64) -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_i64(clan_id);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    hasher.write_u128(nanos);
+    hasher.finish()
+}
+
+/// Allocates a free high crest id inside the open transaction. It retries a
+/// bounded number of seeded candidates, then falls back to one past the current
+/// high-id maximum so uniqueness is guaranteed until the i32 high range is full.
+fn allocate_clan_crest_id(tx: &Transaction<'_>, base_seed: u64) -> io::Result<i32> {
+    for attempt in 0..CLAN_CREST_RETRY_LIMIT {
+        let candidate = clan_crest_id_from_seed(
+            base_seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+        );
+        let taken: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM clan_crests WHERE id = ?1",
+                params![candidate],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if taken.is_none() {
+            return Ok(candidate);
+        }
+    }
+    let max_existing: i64 = tx
+        .query_row(
+            "SELECT COALESCE(MAX(id), 0) FROM clan_crests WHERE id >= ?1",
+            params![MIN_CLAN_CREST_ID],
+            |row| row.get(0),
+        )
+        .map_err(sql_err)?;
+    let next = max_existing
+        .max(i64::from(MIN_CLAN_CREST_ID) - 1)
+        .checked_add(1)
+        .filter(|id| *id <= i64::from(MAX_CLAN_CREST_ID))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "clan crest id space exhausted",
+            )
+        })?;
+    i32::try_from(next).map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "clan crest id space exhausted",
+        )
+    })
+}
+
 #[derive(Clone, Debug, Default)]
 struct PendingHot {
     location: Option<(i32, i32, i32, i32)>,
@@ -905,15 +979,12 @@ impl WorldStore {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as i64)
                 .unwrap_or(0);
+            let crest_id = allocate_clan_crest_id(&tx, clan_crest_seed(clan_id))?;
             tx.execute(
-                "INSERT INTO clan_crests (clanId, kind, data, createdAt) VALUES (?1, 'pledge', ?2, ?3)",
-                params![clan_id, data, now_ms],
+                "INSERT INTO clan_crests (id, clanId, kind, data, createdAt) VALUES (?1, ?2, 'pledge', ?3, ?4)",
+                params![crest_id, clan_id, data, now_ms],
             )
             .map_err(sql_err)?;
-            let new_id = tx.last_insert_rowid();
-            let crest_id = i32::try_from(new_id).map_err(|_| {
-                io::Error::new(io::ErrorKind::InvalidData, "crest id out of range")
-            })?;
             tx.execute(
                 "UPDATE clans SET crestId = ?1 WHERE id = ?2",
                 params![crest_id, clan_id],
@@ -5408,6 +5479,10 @@ mod tests {
             .set_clan_crest(clan.id, b"DDS crest-bytes")
             .unwrap()
             .expect("crest id");
+        assert!(
+            (MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&crest_id),
+            "crest id {crest_id:#x} must be in the C4 high random range"
+        );
         assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, crest_id);
         let crest = s.fetch_clan_crest(crest_id).unwrap();
         assert_eq!(crest.clan_id, clan.id);
@@ -5423,6 +5498,72 @@ mod tests {
         assert_eq!(after.clan_id, 0);
         assert_eq!(after.clan_privileges, 0);
         assert_eq!(after.title, "");
+    }
+
+    #[test]
+    fn clan_crest_ids_use_c4_high_random_range_and_stay_unique() {
+        let dir = TempDirGuard::new("crest-ids");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let leader = s.create_character(spec("alice", "CrestLead")).unwrap();
+        let clan = s.create_clan("CrestClan", leader.id).unwrap();
+
+        // Range mapping boundaries for the reference randomInt(0x10000000, 0x80000000) span.
+        assert_eq!(clan_crest_id_from_seed(0), MIN_CLAN_CREST_ID);
+        assert_eq!(
+            clan_crest_id_from_seed(CLAN_CREST_ID_SPAN - 1),
+            MAX_CLAN_CREST_ID
+        );
+        for seed in [0u64, 1, 12_345, CLAN_CREST_ID_SPAN, u64::MAX] {
+            let id = clan_crest_id_from_seed(seed);
+            assert!(
+                (MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&id),
+                "seed {seed} mapped to {id:#x}"
+            );
+        }
+
+        // Uploads get distinct high ids instead of sequential table rowids.
+        let first = s.set_clan_crest(clan.id, b"DDS one").unwrap().unwrap();
+        let second = s.set_clan_crest(clan.id, b"DDS two").unwrap().unwrap();
+        assert!(first >= MIN_CLAN_CREST_ID, "first id {first:#x}");
+        assert!(second >= MIN_CLAN_CREST_ID, "second id {second:#x}");
+        assert_ne!(first, second);
+        assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, second);
+        assert_eq!(s.fetch_clan_crest(first).unwrap().data, b"DDS one");
+        assert_eq!(s.fetch_clan_crest(second).unwrap().data, b"DDS two");
+
+        // After 32 seeded collisions the allocator falls back past the high max.
+        let base_seed = 0x1234_5678_9abc_def0u64;
+        let tx = s
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .unwrap();
+        let mut seeded = Vec::new();
+        for attempt in 0..CLAN_CREST_RETRY_LIMIT {
+            let candidate = clan_crest_id_from_seed(
+                base_seed.wrapping_add(attempt.wrapping_mul(0x9E37_79B9_7F4A_7C15)),
+            );
+            tx.execute(
+                "INSERT INTO clan_crests (id, clanId, kind, data, createdAt) VALUES (?1, ?2, 'pledge', ?3, 0)",
+                params![candidate, clan.id, b"seed".to_vec()],
+            )
+            .unwrap();
+            seeded.push(candidate);
+        }
+        let fallback = allocate_clan_crest_id(&tx, base_seed).unwrap();
+        assert!(!seeded.contains(&fallback));
+        assert!((MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&fallback));
+        let max_existing: i64 = tx
+            .query_row(
+                "SELECT MAX(id) FROM clan_crests WHERE id >= ?1",
+                params![MIN_CLAN_CREST_ID],
+                |row| row.get(0),
+            )
+            .unwrap();
+        if max_existing < i64::from(MAX_CLAN_CREST_ID) {
+            assert_eq!(i64::from(fallback), max_existing + 1);
+        }
+        tx.rollback().unwrap();
     }
 
     #[test]

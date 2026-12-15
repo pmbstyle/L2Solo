@@ -205,8 +205,18 @@ struct PlayerActorView {
     hair_color: i32,
     face: i32,
     head: i32,
+    /// Computed collective run/walk speeds (used for movement and server state).
     run_speed: i32,
     walk_speed: i32,
+    /// Base template run/walk speeds carried in C4 UserInfo/CharInfo packets.
+    base_run_speed: i32,
+    base_walk_speed: i32,
+    /// Movement multiplier for the active gait (collective/base) and shared
+    /// attack-speed multiplier, mirroring C4 CharacterMovementInfo.
+    move_mult: f64,
+    atk_spd_mult: f64,
+    /// C4 walk/run mode toggled through ActionUse / WalkAndRun.
+    walking: bool,
     swim_speed: i32,
     cast_spd: i32,
     atk_spd: i32,
@@ -910,7 +920,7 @@ impl GameRuntime {
                 );
             }
             GameRequest::RecipeShopManagePrev => {
-                self.on_recipe_shop_manage_prev();
+                self.on_recipe_shop_manage_prev(state, conn_id, outbound);
             }
             GameRequest::Recommend { target_id } => {
                 self.on_recommend(state, conn_id, target_id, outbound);

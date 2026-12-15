@@ -198,6 +198,14 @@ impl GameRuntime {
         action_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        // C4 `BasicAction` returns silently before dispatching any action when
+        // the actor is dead; keep all action ids consistent with that guard.
+        let Some((char_id, _)) = actor_in_world(state, conn_id) else {
+            return;
+        };
+        if !actor_alive_and_moving(state, char_id).is_some_and(|(alive, _)| alive) {
+            return;
+        }
         match action_id {
             0x00 => self.on_basic_sit_stand(state, conn_id, outbound),
             0x01 => self.on_basic_walk_run(state, conn_id, outbound),
@@ -877,8 +885,16 @@ impl GameRuntime {
         send_action_failed_in_world(state, conn_id, outbound);
     }
 
-    /// Handles `RecipeShopManagePrev` (`0xb7`): no manufacture navigation state; no-op.
-    pub(super) fn on_recipe_shop_manage_prev(&self) {}
+    /// Handles `RecipeShopManagePrev` (`0xb7`): a player with no viewed manufacture
+    /// crafter gets `ActionFailed` (the native server has no manufacture window).
+    pub(super) fn on_recipe_shop_manage_prev(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        send_action_failed_in_world(state, conn_id, outbound);
+    }
 
     /// Handles `HennaList` (`0xba`): henna has no native domain yet.
     pub(super) fn on_henna_list(

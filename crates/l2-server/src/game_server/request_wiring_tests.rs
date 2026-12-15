@@ -289,6 +289,73 @@ fn parse_skills_list(pkt: &[u8]) -> Vec<(i32, i32, i32)> {
     entries
 }
 
+/// Extracts `(base_run, base_walk, move_mult, atk_spd_mult)` from a C4 UserInfo.
+fn read_user_info_movement(pkt: &[u8]) -> (i32, i32, f64, f64) {
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x04), "expected UserInfo");
+    for _ in 0..5 {
+        r.read_d().unwrap();
+    }
+    let _ = r.read_s().unwrap();
+    for _ in 0..11 {
+        r.read_d().unwrap(); // race..MEN
+    }
+    for _ in 0..5 {
+        r.read_d().unwrap(); // max_hp, hp, max_mp, mp, sp
+    }
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // total/max load (C4 dwords)
+    let _ = r.read_d().unwrap(); // 0x28
+    for _ in 0..32 {
+        r.read_d().unwrap(); // paperdoll ids + self ids
+    }
+    for _ in 0..10 {
+        r.read_d().unwrap(); // p_atk..m_def
+    }
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // pvp_flag, karma
+    let run = r.read_d().unwrap();
+    let walk = r.read_d().unwrap();
+    for _ in 0..6 {
+        r.read_d().unwrap(); // swim + floating/flying
+    }
+    let move_mult = r.read_f().unwrap();
+    let atk_spd_mult = r.read_f().unwrap();
+    (run, walk, move_mult, atk_spd_mult)
+}
+
+/// Extracts `(base_run, base_walk, move_mult, atk_spd_mult, running)` from a C4 CharInfo.
+fn read_char_info_movement(pkt: &[u8]) -> (i32, i32, f64, f64, u8) {
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x03), "expected CharInfo");
+    for _ in 0..5 {
+        r.read_d().unwrap();
+    }
+    let _ = r.read_s().unwrap();
+    for _ in 0..14 {
+        r.read_d().unwrap(); // race..hair slot
+    }
+    for _ in 0..6 {
+        r.read_d().unwrap(); // pvp, karma, cast_spd, atk_spd, pvp, karma
+    }
+    let run = r.read_d().unwrap();
+    let walk = r.read_d().unwrap();
+    for _ in 0..6 {
+        r.read_d().unwrap(); // swim + floating/flying
+    }
+    let move_mult = r.read_f().unwrap();
+    let atk_spd_mult = r.read_f().unwrap();
+    let _ = (r.read_f().unwrap(), r.read_f().unwrap()); // radius, size
+    for _ in 0..3 {
+        r.read_d().unwrap(); // hair, hair_color, face
+    }
+    let _ = r.read_s().unwrap(); // title
+    for _ in 0..5 {
+        r.read_d().unwrap(); // clan, crest, ally, ally_crest, 0
+    }
+    let _standing = r.read_c().unwrap();
+    let running = r.read_c().unwrap();
+    (run, walk, move_mult, atk_spd_mult, running)
+}
+
 fn send_skills_list_request(client: &mut RawClient) {
     client.send_packet(packet(0x3f, &[]));
 }
@@ -1136,6 +1203,81 @@ fn live_simple_wired_requests_over_tcp() {
 }
 
 // ---------------------------------------------------------------------------
+// Walk/run gait visibility: own UserInfo and viewer CharInfo must agree
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_walk_run_movement_matches_between_userinfo_and_charinfo_over_tcp() {
+    let env = TestEnv::start("wave1_walkrun");
+    let walker_id = env.seed_character("headless_1", "WalkerOne", 0, 0, vec![], vec![]);
+    env.seed_character("headless_2", "WalkerTwo", 0, 0, vec![], vec![]);
+    let mut walker = login_and_enter(env.port, "headless_1", 0);
+    let mut viewer = login_and_enter(env.port, "headless_2", 0);
+    drain_until_quiet(&mut walker);
+    walker.set_read_timeout(Duration::from_secs(8));
+    viewer.set_read_timeout(Duration::from_secs(8));
+
+    // Walk toggle (ActionUse 0x01): movement=0, own UserInfo and viewer CharInfo
+    // carry the same base speeds, walk move_mult, attack multiplier and running=0.
+    send_action_use(&mut walker, 0x01, 0, 0);
+    let own_walk_move = walker.recv_packet();
+    let viewer_walk_move = viewer.recv_packet();
+    for pkt in [&own_walk_move, &viewer_walk_move] {
+        assert_eq!(pkt[0], 0x2e, "WalkAndRun");
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.read_d().unwrap(), walker_id as i32);
+        assert_eq!(r.read_d().unwrap(), 0, "walking sends movement 0");
+        assert_eq!(r.read_d().unwrap(), 0);
+    }
+    let own_walk_ui = walker.recv_packet();
+    let public_walk_ci = viewer.recv_packet();
+    let (ui_run, ui_walk, ui_walk_mult, ui_atk_mult) = read_user_info_movement(&own_walk_ui);
+    let (ci_run, ci_walk, ci_walk_mult, ci_atk_mult, walk_flag) =
+        read_char_info_movement(&public_walk_ci);
+    assert_eq!(walk_flag, 0, "walking CharInfo runningState must be 0");
+    assert_eq!((ci_run, ci_walk), (ui_run, ui_walk), "base run/walk speeds match");
+    assert!(
+        (ci_walk_mult - ui_walk_mult).abs() < 1e-9,
+        "own/public walking move_mult must be equal"
+    );
+    assert!(
+        (ci_atk_mult - ui_atk_mult).abs() < 1e-9,
+        "own/public attack-speed multiplier must be equal"
+    );
+    assert!(ui_run > 0 && ui_walk > 0);
+    assert!(ui_walk_mult > 0.0);
+
+    // Run toggle: movement=1, runningState=1, own/public multipliers remain equal
+    // and the base speeds stay gait-independent.
+    send_action_use(&mut walker, 0x01, 0, 0);
+    let own_run_move = walker.recv_packet();
+    let viewer_run_move = viewer.recv_packet();
+    for pkt in [&own_run_move, &viewer_run_move] {
+        assert_eq!(pkt[0], 0x2e, "WalkAndRun");
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.read_d().unwrap(), walker_id as i32);
+        assert_eq!(r.read_d().unwrap(), 1, "running sends movement 1");
+        assert_eq!(r.read_d().unwrap(), 0);
+    }
+    let own_run_ui = walker.recv_packet();
+    let public_run_ci = viewer.recv_packet();
+    let (run_ui_run, run_ui_walk, run_mult, run_atk) = read_user_info_movement(&own_run_ui);
+    let (ci_r_run, ci_r_walk, ci_run_mult, ci_run_atk, run_flag) =
+        read_char_info_movement(&public_run_ci);
+    assert_eq!(run_flag, 1, "running CharInfo runningState must be 1");
+    assert_eq!((run_ui_run, run_ui_walk), (ui_run, ui_walk), "base speeds gait-independent");
+    assert_eq!((ci_r_run, ci_r_walk), (ui_run, ui_walk));
+    assert!((ci_run_mult - run_mult).abs() < 1e-9);
+    assert!((ci_run_atk - run_atk).abs() < 1e-9);
+    assert_ne!(walk_flag, run_flag, "WalkAndRun gait flag must flip");
+
+    send_logout(&mut walker);
+    send_logout(&mut viewer);
+    let _ = walker.recv_until_opcode(0x7e);
+    let _ = viewer.recv_until_opcode(0x7e);
+}
+
+// ---------------------------------------------------------------------------
 // Explicit guard coverage for request families without native domain support
 // ---------------------------------------------------------------------------
 
@@ -1205,6 +1347,7 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     }
     failed.push(dd_packet(0xb5, 1, 50)); // RecipeShopMakeInfo
     failed.push(ddd_packet(0xb6, 1, 50, 0)); // RecipeShopMakeItem
+    failed.push(packet(0xb7, &[])); // RecipeShopManagePrev (no viewed crafter)
     failed.push(d_packet(0xb9, 123)); // Recommend
     failed.push(packet(0xba, &[])); // HennaList
     failed.push(d_packet(0xbb, 1)); // HennaItemInfo
@@ -1227,7 +1370,6 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
         packet(0x91, &[]), // malformed/short PrivateStoreListBuy
         packet(0xb2, &[]), // malformed RecipeShopListSet
         packet(0xb3, &[]), // RecipeShopManageQuit (not managing)
-        packet(0xb7, &[]), // RecipeShopManagePrev (not managing)
         packet(0x4a, &[]), // StartRotating
         packet(0x4b, &[]), // FinishRotating
     ];
@@ -1482,7 +1624,10 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let mut lir = PacketReader::new(&leader_info);
     let _ = lir.read_d().unwrap();
     let crest_id = lir.read_d().unwrap();
-    assert!(crest_id > 0, "uploaded crest id must be assigned");
+    assert!(
+        crest_id >= 0x1000_0000,
+        "uploaded crest id must use the C4 high random range, got {crest_id:#x}"
+    );
     assert_eq!(lir.read_d().unwrap(), 3);
     let member_info = member.recv_until_opcode(0x88);
     let mut mir = PacketReader::new(&member_info);
@@ -1503,6 +1648,42 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     }
     assert_eq!(bytes, crest_data);
     send_expect_action_failed(&mut member, d_packet(0x68, 424_242));
+
+    // Legacy BMP crest rows are transcoded to compact DXT1 DDS on read; short
+    // non-BMP rows stay byte-exact.
+    let legacy_bmp = super::clan::legacy_bmp_crest_fixture();
+    let (legacy_id, short_id) = {
+        let mut store = env.store.lock().unwrap();
+        let legacy_id = store
+            .set_clan_crest(clan_id, &legacy_bmp)
+            .unwrap()
+            .expect("legacy crest id");
+        let short_id = store
+            .set_clan_crest(clan_id, b"short")
+            .unwrap()
+            .expect("short crest id");
+        assert!(legacy_id >= 0x1000_0000 && short_id >= 0x1000_0000);
+        assert_ne!(legacy_id, short_id);
+        (legacy_id, short_id)
+    };
+    member.send_packet(d_packet(0x68, legacy_id));
+    let legacy_pkt = member.recv_packet();
+    assert_eq!(legacy_pkt[0], 0x6c, "legacy BMP PledgeCrest");
+    let mut lr = PacketReader::new(&legacy_pkt);
+    assert_eq!(lr.read_d().unwrap(), legacy_id);
+    let legacy_len = lr.read_d().unwrap() as usize;
+    let expected_dds = l2_cold_resolver_core::clan_core_services::bmp_to_dxt1_dds(&legacy_bmp)
+        .expect("legacy BMP fixture converts");
+    assert!(expected_dds.starts_with(b"DDS "));
+    assert_eq!(legacy_len, expected_dds.len());
+    assert_eq!(&legacy_pkt[9..9 + legacy_len], expected_dds.as_slice());
+    member.send_packet(d_packet(0x68, short_id));
+    let short_pkt = member.recv_packet();
+    assert_eq!(short_pkt[0], 0x6c);
+    let mut sr = PacketReader::new(&short_pkt);
+    assert_eq!(sr.read_d().unwrap(), short_id);
+    assert_eq!(sr.read_d().unwrap(), 5);
+    assert_eq!(&short_pkt[9..14], b"short");
 
     // Invalid size upload is rejected.
     let mut oversized = vec![0x53];

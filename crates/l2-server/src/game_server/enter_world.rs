@@ -177,6 +177,7 @@ impl GameRuntime {
                 false,
                 &mods,
                 abnormal_mask,
+                false,
             );
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);

@@ -58,7 +58,17 @@ pub(super) fn refresh_actor_equipment_and_stats(
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<(CharacterRecord, PlayerActorView)> {
     let now_ms = state.wall_clock.now_ms();
-    let (char_id, prev_head, prev_store_type, prev_seated, expand_inv_level, neighbors, mods, abnormal_mask) = {
+    let (
+        char_id,
+        prev_head,
+        prev_store_type,
+        prev_seated,
+        walking,
+        expand_inv_level,
+        neighbors,
+        mods,
+        abnormal_mask,
+    ) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
         let expand_inv = session
@@ -72,6 +82,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
             actor.head,
             actor.private_store_type,
             actor.seated,
+            session.walking,
             expand_inv,
             session.known_actors.iter().copied().collect::<Vec<_>>(),
             mods,
@@ -107,6 +118,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         prev_seated,
         &mods,
         abnormal_mask,
+        walking,
     );
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))

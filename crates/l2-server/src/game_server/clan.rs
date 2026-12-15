@@ -7,6 +7,7 @@ use l2_c4_protocol::social_responses::{
     encode_pledge_show_member_list_all, encode_pledge_show_member_list_update,
     PLEDGE_ALL_HEADER_INTS,
 };
+use l2_cold_resolver_core::clan_core_services::bmp_to_dxt1_dds;
 
 use crate::persistence::{ClanRecord, WorldStore};
 
@@ -167,6 +168,15 @@ pub(super) fn relation_mask_for_target(
         relation |= CLAN_RELATION_LEADER;
     }
     relation
+}
+
+/// Turns a stored `clan_crests` payload into the client-wire crest bytes.
+/// Player uploads are already DDS and stay byte-exact; legacy autonomous crest
+/// rows may be 8-bit BMP assets that the C4 client cannot decode directly, so
+/// they are converted to a compact DXT1 DDS payload on read (matching the
+/// reference `bmpToDxt1Dds` passthrough behaviour for non-BMP data).
+pub(super) fn client_crest_data(data: &[u8]) -> Vec<u8> {
+    bmp_to_dxt1_dds(data).unwrap_or_else(|| data.to_vec())
 }
 
 fn send_pledge_refresh(
@@ -716,7 +726,8 @@ impl GameRuntime {
     }
 
     /// Handles `RequestPledgeCrest` (`0x68`): serves a stored pledge crest blob
-    /// (`PledgeCrest` `0x6c`), or `ActionFailed` when the crest does not exist.
+    /// (`PledgeCrest` `0x6c`), converting legacy BMP rows to DXT1 DDS on read,
+    /// or `ActionFailed` when the crest does not exist.
     pub(super) fn on_request_pledge_crest(
         &self,
         state: &mut WorldState,
@@ -736,15 +747,16 @@ impl GameRuntime {
             let Ok(store) = self.store.lock() else {
                 return;
             };
-            store.fetch_clan_crest(crest_id).filter(|crest| {
-                crest.kind == "pledge" && !crest.data.is_empty() && crest.data.len() <= MAX_CLAN_CREST_BYTES
-            })
+            store
+                .fetch_clan_crest(crest_id)
+                .filter(|crest| crest.kind == "pledge")
         } else {
             None
         };
         match crest {
             Some(crest) => {
-                let pkt = encode_pledge_crest(crest.id, &crest.data);
+                let wire_data = client_crest_data(&crest.data);
+                let pkt = encode_pledge_crest(crest.id, &wire_data);
                 queue_send(&mut state.sessions, conn_id, &pkt, outbound);
             }
             None => {
@@ -1169,3 +1181,77 @@ fn _unused_update(name: &str, level: i32, class_id: i32, online_object_id: i32) 
 /// Keep `PLEDGE_ALL_HEADER_INTS` asserted so the encoder layout cannot drift silently.
 #[allow(dead_code)]
 const _: () = assert!(PLEDGE_ALL_HEADER_INTS == 9);
+
+/// A legacy-sized 8-bit paletted BMP crest row (36x24, 16-colour palette, 982
+/// bytes, matching the autonomous crest rows that predate DDS uploads).
+#[cfg(test)]
+pub(super) fn legacy_bmp_crest_fixture() -> Vec<u8> {
+    let width = 36usize;
+    let height = 24usize;
+    let palette_entries = 16usize;
+    let pixel_offset = 54 + palette_entries * 4;
+    let pixel_bytes = width * height;
+    let file_len = pixel_offset + pixel_bytes;
+    let mut bmp = vec![0u8; file_len];
+    bmp[0..2].copy_from_slice(b"BM");
+    bmp[2..6].copy_from_slice(&(file_len as u32).to_le_bytes());
+    bmp[10..14].copy_from_slice(&(pixel_offset as u32).to_le_bytes());
+    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+    bmp[18..22].copy_from_slice(&(width as i32).to_le_bytes());
+    bmp[22..26].copy_from_slice(&(height as i32).to_le_bytes());
+    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+    bmp[28..30].copy_from_slice(&8u16.to_le_bytes());
+    bmp[30..34].copy_from_slice(&0u32.to_le_bytes());
+    bmp[34..38].copy_from_slice(&(pixel_bytes as u32).to_le_bytes());
+    for index in 0..palette_entries {
+        let at = 54 + index * 4;
+        let i = index as u8;
+        bmp[at] = i.wrapping_mul(12);
+        bmp[at + 1] = 200u8.wrapping_sub(i.wrapping_mul(8));
+        bmp[at + 2] = 255u8.wrapping_sub(i.wrapping_mul(10));
+        bmp[at + 3] = 0;
+    }
+    for y in 0..height {
+        for x in 0..width {
+            bmp[pixel_offset + y * width + x] = ((x / 4 + y / 4) % palette_entries) as u8;
+        }
+    }
+    bmp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crest_bytes_convert_legacy_bmp_and_passthrough_other_payloads() {
+        let bmp = legacy_bmp_crest_fixture();
+        assert_eq!(bmp.len(), 982, "legacy-sized BMP row");
+        assert_eq!(&bmp[0..2], b"BM");
+
+        let dds = bmp_to_dxt1_dds(&bmp).expect("legacy BMP fixture must be convertible");
+        assert!(dds.starts_with(b"DDS "), "converted payload is a DXT1 DDS");
+        // 36x24 pads to 64x32: 128-byte DDS header + 64*32/2 DXT1 bytes.
+        assert_eq!(dds.len(), 128 + (64 * 32) / 2);
+        assert_eq!(&dds[84..88], b"DXT1");
+        assert_eq!(u32::from_le_bytes([dds[16], dds[17], dds[18], dds[19]]), 64);
+        assert_eq!(u32::from_le_bytes([dds[12], dds[13], dds[14], dds[15]]), 32);
+        assert_eq!(client_crest_data(&bmp), dds);
+
+        // DDS uploads, short/non-BMP payloads and empty payloads stay byte-exact.
+        let dds_upload = b"DDS wave1-crest".to_vec();
+        assert_eq!(client_crest_data(&dds_upload), dds_upload);
+        let short = b"short".to_vec();
+        assert_eq!(client_crest_data(&short), short);
+        let empty: Vec<u8> = Vec::new();
+        assert_eq!(client_crest_data(&empty), empty);
+
+        // Malformed BMP (24bpp) falls back to the original bytes unchanged.
+        let mut invalid_bpp = bmp.clone();
+        invalid_bpp[28..30].copy_from_slice(&24u16.to_le_bytes());
+        assert_eq!(client_crest_data(&invalid_bpp), invalid_bpp);
+        // Truncated BMP also passes through unchanged.
+        let truncated = bmp[..500].to_vec();
+        assert_eq!(client_crest_data(&truncated), truncated);
+    }
+}
