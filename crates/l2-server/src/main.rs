@@ -111,6 +111,10 @@ where
                 let raw = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.auth_port = Some(parse_port_flag("--auth-port", &raw)?);
             }
+            "--observer-port" => {
+                let raw = take_flag_value(flag, inline_val, &mut iter)?;
+                overrides.observer_port = Some(parse_port_flag("--observer-port", &raw)?);
+            }
             "--game-host" => {
                 let host = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.game_host = Some(host);

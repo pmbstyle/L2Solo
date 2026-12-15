@@ -117,6 +117,8 @@ impl ChildGuard {
             .arg("0")
             .arg("--game-port")
             .arg("0")
+            .arg("--observer-port")
+            .arg("0")
             .arg("--advertised-ip")
             .arg("127.0.0.1")
             .arg("--ready-file")
@@ -884,16 +886,17 @@ fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
         assert_eq!(r.read_s().expect("speak text"), "hello aoi", "{label}");
     }
 
-    // 7. Client 1 whispers Client 2 (kind = 2) -> both receive whisper Speak (0x4a, kind = 2).
+    // 7. Client 1 whispers Client 2 (kind = 2) -> target receives the speaker
+    // name and the sender receives the JS-style `->Target` echo.
     c1.send_speak(CHAT_TELL, "secret whisper", Some("HeadlessChar2"));
-    for (label, pkt) in [
-        ("c1", c1.recv_until_opcode(0x4a)),
-        ("c2", c2.recv_until_opcode(0x4a)),
+    for (label, pkt, expected_name) in [
+        ("c1", c1.recv_until_opcode(0x4a), "->HeadlessChar2"),
+        ("c2", c2.recv_until_opcode(0x4a), "HeadlessChar1"),
     ] {
         let mut r = PacketReader::new(&pkt);
         assert_eq!(r.read_d().expect("whisper actor"), c1_char_id, "{label}");
         assert_eq!(r.read_d().expect("whisper kind"), CHAT_TELL, "{label}");
-        assert_eq!(r.read_s().expect("whisper name"), "HeadlessChar1", "{label}");
+        assert_eq!(r.read_s().expect("whisper name"), expected_name, "{label}");
         assert_eq!(
             r.read_s().expect("whisper text"),
             "secret whisper",

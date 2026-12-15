@@ -65,6 +65,7 @@ impl std::error::Error for ConfigError {}
 pub struct CliOverrides {
     pub auth_host: Option<String>,
     pub auth_port: Option<u16>,
+    pub observer_port: Option<u16>,
     pub game_host: Option<String>,
     pub game_port: Option<u16>,
     pub advertised_ip: Option<[u8; 4]>,
@@ -914,6 +915,9 @@ fn build_server_config(
     }
     if let Some(port) = overrides.auth_port {
         cfg.auth.port = port;
+    }
+    if let Some(port) = overrides.observer_port {
+        cfg.observer.port = port;
     }
     if let Some(host) = &overrides.game_host {
         cfg.game.hostname = host.clone();
