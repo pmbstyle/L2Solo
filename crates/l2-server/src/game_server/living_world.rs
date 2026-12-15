@@ -1295,7 +1295,6 @@ impl LivingWorld {
             for member in &members {
                 if let Some(&idx) = self.by_id.get(member) {
                     self.bots[idx].clan_id = clan_id;
-                    self.bots[idx].clan_id = clan_id;
                 }
             }
             self.clans.push(SimClan {
@@ -1308,6 +1307,52 @@ impl LivingWorld {
                 at_war_with: Vec::new(),
             });
             self.push_event("clan", format!("Clan {clan_name} founded"), now_ms, 2);
+        }
+
+        // Grow existing clans up to their C4 member limit while respecting the
+        // configured share of the bot population that may live in clans.
+        if !self.clans.is_empty() && !self.bots.is_empty() {
+            let total_bots = self.bots.len();
+            let max_members = ((total_bots as f64) * clan_cfg.max_bot_member_share.max(0.0))
+                .floor() as usize;
+            let mut current_members: usize = self.clans.iter().map(|c| c.members.len()).sum();
+            let mut unclanned: Vec<usize> = self
+                .bots
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.clan_id == 0 && b.activity != "merchant")
+                .map(|(i, _)| i)
+                .collect();
+            unclanned.sort_by_key(|&i| self.bots[i].id);
+            if current_members < max_members {
+                for clan_index in 0..self.clans.len() {
+                    while current_members < max_members {
+                        let Some(pop_idx) = unclanned.pop() else {
+                            break;
+                        };
+                        let limit = member_limit(self.clans[clan_index].level as f64) as usize;
+                        if self.clans[clan_index].members.len() >= limit {
+                            unclanned.push(pop_idx);
+                            break;
+                        }
+                        let bot_id = self.bots[pop_idx].id;
+                        let added = store
+                            .lock()
+                            .ok()
+                            .map(|mut st| st.add_clan_member(bot_id, self.clans[clan_index].id, 0).unwrap_or(false))
+                            .unwrap_or(false);
+                        if !added {
+                            break;
+                        }
+                        self.bots[pop_idx].clan_id = self.clans[clan_index].id;
+                        self.clans[clan_index].members.push(bot_id);
+                        current_members += 1;
+                    }
+                    if unclanned.is_empty() || current_members >= max_members {
+                        break;
+                    }
+                }
+            }
         }
 
         // Clan wars: pair distinct clans when enabled.
