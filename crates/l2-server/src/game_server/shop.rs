@@ -151,13 +151,23 @@ fn is_nearby_npc_talk(
 fn build_sell_rows_and_map(
     world_data: &LoadedWorldData,
     items: &[ItemRecord],
+    login_max_item_id: i64,
 ) -> (Vec<f64>, HashMap<i64, (u32, i64)>) {
+    let mut sellable: Vec<&ItemRecord> = items
+        .iter()
+        .filter(|it| can_sell_item(world_data, it))
+        .collect();
+    sellable.sort_by_key(|it| {
+        if it.id <= login_max_item_id {
+            (0u8, it.self_id, it.id)
+        } else {
+            (1u8, 0u32, it.id)
+        }
+    });
+
     let mut rows = Vec::new();
     let mut map = HashMap::new();
-    for it in items {
-        if !can_sell_item(world_data, it) {
-            continue;
-        }
+    for it in sellable {
         let price = sell_unit_price(world_data, it.self_id);
         map.insert(it.id, (it.self_id, price));
         rows.reserve(SELL_LIST_F64_STRIDE);
@@ -272,14 +282,14 @@ pub(super) fn handle_bypass_sell_shop(
     _parts: &[&str],
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, active_talk)) = state.sessions.get_mut(&conn_id).and_then(|s| {
+    let Some((char_id, active_talk, login_max_item_id)) = state.sessions.get_mut(&conn_id).and_then(|s| {
         if s.phase != ConnPhase::InWorld {
             return None;
         }
         let actor = s.actor.as_ref()?;
         s.active_npc_shop = None;
         s.active_npc_sell_shop = None;
-        Some((actor.char_id, s.active_npc_talk.clone()))
+        Some((actor.char_id, s.active_npc_talk.clone(), s.login_max_item_id))
     }) else {
         return;
     };
@@ -294,7 +304,7 @@ pub(super) fn handle_bypass_sell_shop(
         (total_adena_of(&ch.items).0, ch.items)
     };
 
-    let (rows, item_map) = build_sell_rows_and_map(&runtime.world_data, &items);
+    let (rows, item_map) = build_sell_rows_and_map(&runtime.world_data, &items, login_max_item_id);
     let talk_ref = active_talk.unwrap_or(ActiveNpcTalk {
         self_id: 0,
         object_id: 0,
@@ -670,7 +680,12 @@ impl GameRuntime {
             return;
         }
 
-        let (rows, new_map) = build_sell_rows_and_map(&self.world_data, &updated_items);
+        let login_max_item_id = state
+            .sessions
+            .get(&conn_id)
+            .map_or(0, |s| s.login_max_item_id);
+        let (rows, new_map) =
+            build_sell_rows_and_map(&self.world_data, &updated_items, login_max_item_id);
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             if let Some(s) = session.active_npc_sell_shop.as_mut() {
                 s.items = new_map;

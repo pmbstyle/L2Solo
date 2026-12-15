@@ -118,6 +118,7 @@ impl GameRuntime {
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
         let (user_info_post_pkt, view) =
             build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, true);
+        let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
         let skill_cool_time_pkt = encode_skill_cool_time(&[]);
 
@@ -169,6 +170,7 @@ impl GameRuntime {
             session.active_npc_sell_shop = None;
             session.quest_states.clear();
             session.quest_states_loaded = false;
+            session.login_max_item_id = login_max_item_id;
             session.known_actors.clear();
             session.known_npcs.clear();
             session.known_ground_items.clear();

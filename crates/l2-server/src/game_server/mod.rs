@@ -201,6 +201,7 @@ struct ConnSession {
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
     quest_states_loaded: bool,
+    login_max_item_id: i64,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
@@ -228,6 +229,7 @@ impl ConnSession {
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
             quest_states_loaded: false,
+            login_max_item_id: 0,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
@@ -2030,6 +2032,28 @@ mod tests {
                     }
                     mask_range(&mut buf, base + 2, base + 6);
                 }
+            }
+            "PurchaseList" | "SellList" if buf.len() >= 11 => {
+                let count = u16::from_le_bytes([buf[9], buf[10]]) as usize;
+                for i in 0..count {
+                    let base = 11 + i * 32;
+                    if base + 32 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                }
+            }
+            "NpcHtml" if buf.len() >= 7 => {
+                let mut r = PacketReader::new(raw);
+                let _npc_id = r.read_d().unwrap_or(0);
+                let html = r.read_s().unwrap_or_default();
+                let mut hex = String::with_capacity(12 + html.len() * 2);
+                hex.push_str("0f:eeeeeeee:");
+                for b in html.as_bytes() {
+                    use std::fmt::Write as _;
+                    let _ = write!(&mut hex, "{b:02x}");
+                }
+                return hex;
             }
             _ => {}
         }
@@ -4068,6 +4092,421 @@ mod tests {
 
         send_logout(&mut c2);
         let _ = recv_opcode(&mut c2, 0x7e);
+        send_logout(&mut c1);
+        let _ = recv_opcode(&mut c1, 0x7e);
+        server.close();
+    }
+
+    const GOLDEN_QUESTS_AND_DIALOGS_JSON: &str =
+        include_str!("../../tests/fixtures/quests_and_dialogs_golden.json");
+
+    fn quests_golden_entry(label: &str) -> (usize, String) {
+        let root =
+            crate::json::parse_json(GOLDEN_QUESTS_AND_DIALOGS_JSON).expect("parse quests golden");
+        let arr = root.as_array().expect("quests golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_quests_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = quests_golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "{label}: byte length mismatch (actual={}, expected={exp_len})",
+            raw.len()
+        );
+        let actual_hex = canonicalize_packet_hex(name, raw);
+        assert_eq!(
+            actual_hex, exp_hex,
+            "{label}: canonicalHex mismatch\nactual:   {actual_hex}\nexpected: {exp_hex}"
+        );
+    }
+
+    fn send_html_link(client: &mut RawClient, link: &str) {
+        let mut buf = vec![0x21u8];
+        for code_unit in link.encode_utf16() {
+            buf.extend_from_slice(&code_unit.to_le_bytes());
+        }
+        buf.extend_from_slice(&[0u8, 0u8]);
+        client.send_packet(buf);
+    }
+
+    fn send_purchase(client: &mut RawClient, list_id: i32, items: &[(i32, i32)]) {
+        let mut buf = Vec::with_capacity(9 + items.len() * 8);
+        buf.push(0x1f);
+        buf.extend_from_slice(&list_id.to_le_bytes());
+        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+        for &(self_id, amount) in items {
+            buf.extend_from_slice(&self_id.to_le_bytes());
+            buf.extend_from_slice(&amount.to_le_bytes());
+        }
+        client.send_packet(buf);
+    }
+
+    fn send_sell(client: &mut RawClient, items: &[(i32, i32, i32)]) {
+        let mut buf = Vec::with_capacity(9 + items.len() * 12);
+        buf.push(0x1e);
+        buf.extend_from_slice(&0i32.to_le_bytes());
+        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+        for &(obj_id, self_id, amount) in items {
+            buf.extend_from_slice(&obj_id.to_le_bytes());
+            buf.extend_from_slice(&self_id.to_le_bytes());
+            buf.extend_from_slice(&amount.to_le_bytes());
+        }
+        client.send_packet(buf);
+    }
+
+    #[test]
+    fn quests_and_dialogs_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::economy_responses::{encode_purchase_list, encode_sell_list};
+        use l2_c4_protocol::social_responses::{encode_npc_html, encode_quest_list};
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+
+        // 1. lector.NpcHtml
+        let lector_html = world_data.html_pages.get("7001").expect("7001.html");
+        let npc_html_pkt = encode_npc_html(1_000_000, lector_html);
+        assert_matches_quests_golden("lector.NpcHtml", "NpcHtml", &npc_html_pkt);
+        let (_, exp_html_hex) = quests_golden_entry("lector.NpcHtml");
+        assert_ne!(
+            canonicalize_packet_hex("NpcHtml", &encode_npc_html(1_000_000, "<html><body>x</body></html>")),
+            exp_html_hex
+        );
+
+        // 2. shop.PurchaseList (Lector 7001, adena=55747, listId=1)
+        let entries = l2_items_core::npc_shop_buy_lists::fetch_for_npc(7001);
+        let mut buy_rows = Vec::new();
+        for (idx, e) in entries.iter().enumerate() {
+            let sid = e.self_id as u32;
+            let w = world_data.item_wire.get(&sid).expect("shop item wire");
+            let bp = if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                f64::from(1u32 << w.slot)
+            } else {
+                0.0
+            };
+            let price = e.base_price.unwrap_or(w.price).round().max(1.0);
+            buy_rows.extend_from_slice(&[
+                f64::from(w.class1),
+                10_000_000.0 + (idx as f64),
+                f64::from(w.self_id),
+                0.0,
+                f64::from(w.class2),
+                bp,
+                0.0,
+                price,
+            ]);
+        }
+        let purchase_pkt = encode_purchase_list(55747.0, 1.0, &buy_rows);
+        assert_matches_quests_golden("shop.PurchaseList", "PurchaseList", &purchase_pkt);
+
+        // 3. shop.SellList (adena=54864, items 10, 129, 955, 1060x14, 1835x1000, 1)
+        let sell_specs: [(u32, i64, i64); 6] = [
+            (10, 1, 69),
+            (129, 1, 700_000),
+            (955, 1, 25_000),
+            (1060, 14, 45),
+            (1835, 1000, 3),
+            (1, 1, 384),
+        ];
+        let mut sell_rows = Vec::new();
+        for (idx, &(sid, amt, price)) in sell_specs.iter().enumerate() {
+            let w = world_data.item_wire.get(&sid).expect("sell item wire");
+            let bp = if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                f64::from(1u32 << w.slot)
+            } else {
+                0.0
+            };
+            sell_rows.extend_from_slice(&[
+                f64::from(w.class1),
+                4_000_000.0 + (idx as f64),
+                f64::from(w.self_id),
+                amt as f64,
+                f64::from(w.class2),
+                bp,
+                price as f64,
+            ]);
+        }
+        let sell_pkt = encode_sell_list(54864.0, &sell_rows);
+        assert_matches_quests_golden("shop.SellList", "SellList", &sell_pkt);
+
+        // 4. quest.QuestList.active258 & quest.QuestList.afterAbort
+        let ql_active = encode_quest_list(&[258, 1]);
+        assert_matches_quests_golden("quest.QuestList.active258", "QuestList", &ql_active);
+        let (_, exp_ql_hex) = quests_golden_entry("quest.QuestList.active258");
+        assert_ne!(canonicalize_packet_hex("QuestList", &encode_quest_list(&[258, 2])), exp_ql_hex);
+
+        let ql_after = encode_quest_list(&[]);
+        assert_matches_quests_golden("quest.QuestList.afterAbort", "QuestList", &ql_after);
+    }
+
+    #[test]
+    fn live_quests_and_dialogs_matches_golden_over_tcp() {
+        use crate::persistence::AddItemSpec;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("quests_dialogs_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let lector_x = -86385;
+        let lector_y = 243267;
+        let lector_z = -3717;
+        let near_x = lector_x + 25;
+
+        // Create base character WireHuman1 via live wire.
+        let mut c0 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c0, 656);
+        assert_eq!(c0.recv_packet()[0], 0x00);
+        send_auth_login(&mut c0, "headless_1", 0, 0);
+        assert_eq!(c0.recv_packet()[0], 0x13);
+        send_create_char(&mut c0, "WireHuman1", 0, 0, 0);
+        assert_eq!(c0.recv_packet()[0], 0x19);
+        assert_eq!(c0.recv_packet()[0], 0x13);
+        send_logout(&mut c0);
+        assert_eq!(c0.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed character near Lector (level 5) with pre-suite inventory matching golden fixture.
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireHuman1").unwrap();
+            st.record_location(h.id, near_x, lector_y, lector_z, 0, true).unwrap();
+            st.record_experience(h.id, 5, 0, 0, true).unwrap();
+            for (sid, name, amt, stackable) in [
+                (57u32, "Adena", 55747i64, true),
+                (129, "Sword of Revolution", 1, false),
+                (955, "Scroll: Enchant Weapon (D)", 1, true),
+                (1060, "Lesser Healing Potion", 14, true),
+            ] {
+                st.add_item(
+                    h.id,
+                    AddItemSpec {
+                        self_id: sid,
+                        name: name.to_string(),
+                        amount: amt,
+                        enchant: 0,
+                        slot: 0,
+                        stackable,
+                    },
+                )
+                .unwrap();
+            }
+            h.id
+        };
+
+        let recv_opcode = |client: &mut RawClient, op: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let pkt = client.recv_packet();
+                if pkt.first().copied() == Some(op) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{op:02x}");
+        };
+
+        let parse_items = |pkt: &[u8]| -> (i32, Vec<(i32, i32, i32, bool)>) {
+            let mut r = PacketReader::new(pkt);
+            let _popup = r.read_h().unwrap();
+            let count = r.read_h().unwrap() as usize;
+            let mut adena = 0i32;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = r.read_h().unwrap();
+                let obj_id = r.read_d().unwrap();
+                let self_id = r.read_d().unwrap();
+                let amount = r.read_d().unwrap();
+                let _c2 = r.read_h().unwrap();
+                let _u1 = r.read_h().unwrap();
+                let equipped = r.read_h().unwrap() != 0;
+                let _bp = r.read_d().unwrap();
+                let _enc = r.read_h().unwrap();
+                let _u2 = r.read_h().unwrap();
+                if self_id == 57 {
+                    adena += amount;
+                }
+                out.push((obj_id, self_id, amount, equipped));
+            }
+            (adena, out)
+        };
+
+        // Reconnect and EnterWorld.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+
+        let mut lector_info: Option<(i32, i32, i32, i32)> = None;
+        let mut adena0 = 0i32;
+        for _ in 0..256 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x1b) => {
+                    adena0 = parse_items(&pkt).0;
+                }
+                Some(0x16) => {
+                    let mut r = PacketReader::new(&pkt);
+                    let id = r.read_d().unwrap();
+                    let disp_id = r.read_d().unwrap();
+                    let _attackable = r.read_d().unwrap();
+                    let x = r.read_d().unwrap();
+                    let y = r.read_d().unwrap();
+                    let z = r.read_d().unwrap();
+                    if disp_id == 1_007_001 {
+                        lector_info = Some((id, x, y, z));
+                    }
+                }
+                _ => {}
+            }
+            if lector_info.is_some() && adena0 > 0 {
+                break;
+            }
+        }
+        let (lector_obj_id, lx, ly, lz) = lector_info.expect("Lector (7001) NpcInfo");
+        assert_eq!(adena0, 55747);
+
+        // Talk to Lector: first click selects, second click opens NpcHtml matching golden.
+        send_action(&mut c1, lector_obj_id, lx, ly, lz);
+        let _ = recv_opcode(&mut c1, 0xa6);
+        let _ = recv_opcode(&mut c1, 0x0e);
+        send_action(&mut c1, lector_obj_id, lx, ly, lz);
+        let lector_html_pkt = recv_opcode(&mut c1, 0x0f);
+        assert_matches_quests_golden("lector.NpcHtml", "NpcHtml", &lector_html_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        // A. BuyShop -> PurchaseList (0x11) matching golden
+        send_html_link(&mut c1, "buy-shop npc");
+        let buy_list_pkt = recv_opcode(&mut c1, 0x11);
+        assert_matches_quests_golden("shop.PurchaseList", "PurchaseList", &buy_list_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        let mut pr = PacketReader::new(&buy_list_pkt);
+        let _buy_adena = pr.read_d().unwrap();
+        let list_id = pr.read_d().unwrap();
+        let buy_cnt = pr.read_h().unwrap() as usize;
+        assert_eq!(buy_cnt, 29);
+        let mut cheap_self_id = 0i32;
+        let mut cheap_price = i32::MAX;
+        for _ in 0..buy_cnt {
+            let _c1 = pr.read_h().unwrap();
+            let _obj = pr.read_d().unwrap();
+            let sid = pr.read_d().unwrap();
+            let _amt = pr.read_d().unwrap();
+            let _c2 = pr.read_h().unwrap();
+            let _u1 = pr.read_h().unwrap();
+            let _bp = pr.read_d().unwrap();
+            let _enc = pr.read_h().unwrap();
+            let _u2 = pr.read_h().unwrap();
+            let _u3 = pr.read_h().unwrap();
+            let price = pr.read_d().unwrap();
+            if price > 0 && price < cheap_price {
+                cheap_price = price;
+                cheap_self_id = sid;
+            }
+        }
+        assert_eq!(cheap_self_id, 1);
+        assert_eq!(cheap_price, 883);
+
+        // Negative buy guard (invalid listId) -> ActionFailed (0x25)
+        send_purchase(&mut c1, 999_999, &[(cheap_self_id, 1)]);
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        // Positive buy -> ItemsList (0x1b), Adena delta = 883, Short Sword in inventory
+        send_purchase(&mut c1, list_id, &[(cheap_self_id, 1)]);
+        let _ = recv_opcode(&mut c1, 0x1b);
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let inv_after_buy_pkt = recv_opcode(&mut c1, 0x1b);
+        let (adena_after_buy, inv_after_buy) = parse_items(&inv_after_buy_pkt);
+        assert_eq!(adena0 - adena_after_buy, cheap_price);
+        let bought = inv_after_buy
+            .iter()
+            .find(|&&(_, sid, _, eq)| sid == cheap_self_id && !eq)
+            .copied()
+            .expect("bought Short Sword in inventory");
+
+        // B. SellShop -> SellList (0x10) matching golden, then Sell (0x1e)
+        send_html_link(&mut c1, "sell-shop");
+        let sell_list_pkt = recv_opcode(&mut c1, 0x10);
+        assert_matches_quests_golden("shop.SellList", "SellList", &sell_list_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        send_sell(&mut c1, &[(bought.0, bought.1, 1)]);
+        let _ = recv_opcode(&mut c1, 0x1b);
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let inv_after_sell_pkt = recv_opcode(&mut c1, 0x1b);
+        let (adena_after_sell, _) = parse_items(&inv_after_sell_pkt);
+        assert_eq!(adena_after_sell - adena_after_buy, 384);
+
+        // C. Quest Q258 accept -> QuestList (0x80) -> QuestAbort (0x64) -> QuestList (0x80)
+        send_html_link(&mut c1, "html 7001-quest");
+        let q_html_pkt = recv_opcode(&mut c1, 0x0f);
+        let _ = recv_opcode(&mut c1, 0x25);
+        let mut qr = PacketReader::new(&q_html_pkt);
+        let _ = qr.read_d().unwrap();
+        let q_html = qr.read_s().unwrap();
+        assert!(q_html.contains("bypass -h quest 258 start"));
+
+        send_html_link(&mut c1, "quest 258 start");
+        let _ = recv_opcode(&mut c1, 0x80);
+        let _ = recv_opcode(&mut c1, 0x0f);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        c1.send_packet(vec![0x63]);
+        let ql1_pkt = recv_opcode(&mut c1, 0x80);
+        assert_matches_quests_golden("quest.QuestList.active258", "QuestList", &ql1_pkt);
+
+        let mut abort_buf = Vec::with_capacity(5);
+        abort_buf.push(0x64);
+        abort_buf.extend_from_slice(&258i32.to_le_bytes());
+        c1.send_packet(abort_buf);
+        let ql2_pkt = recv_opcode(&mut c1, 0x80);
+        assert_matches_quests_golden("quest.QuestList.afterAbort", "QuestList", &ql2_pkt);
+
+        let db_rows = store.lock().unwrap().quests_for_character(human_id).unwrap();
+        assert_eq!(db_rows[0].quest_id, 258);
+        assert_eq!(db_rows[0].state, "created");
+
         send_logout(&mut c1);
         let _ = recv_opcode(&mut c1, 0x7e);
         server.close();

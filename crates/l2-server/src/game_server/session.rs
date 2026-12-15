@@ -45,6 +45,7 @@ pub(super) fn despawn_session_actor(
         session.active_npc_sell_shop = None;
         session.quest_states.clear();
         session.quest_states_loaded = false;
+        session.login_max_item_id = 0;
         session.known_actors.clear();
         session.known_npcs.clear();
         session.known_ground_items.clear();
@@ -77,6 +78,7 @@ pub(super) fn despawn_session_actor(
     session.active_npc_sell_shop = None;
     session.quest_states.clear();
     session.quest_states_loaded = false;
+    session.login_max_item_id = 0;
     session.phase = ConnPhase::Lobby;
 
     let live_state = state.hot_world.get_entity(entity_id).map(|snap| {
