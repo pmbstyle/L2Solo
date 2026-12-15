@@ -458,9 +458,13 @@ impl GameRuntime {
 
             for &(self_id, amount) in &basket {
                 let Some(wire) = self.world_data.item_wire.get(&self_id) else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 };
                 let Some(&unit_price) = shop.prices.get(&self_id) else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 };
                 let min_price = if shop.is_admin { 0 } else { 1 };
@@ -1060,6 +1064,37 @@ mod tests {
         );
         assert_eq!(
             packets_from(&out_far_buy).iter().map(|p| p[0]).collect::<Vec<_>>(),
+            vec![0x25]
+        );
+
+        // 8. Missing item_wire lookup on a shop entry emits ActionFailed (0x25) instead of silent drop.
+        let _ = state.hot_world.set_position(char_id as u32, -86360.0, 243267.0, -3717.0);
+        let mut out_reopen = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "buy-shop npc", &mut out_reopen);
+        let reopen_list_id = {
+            let p = &packets_from(&out_reopen)[0];
+            let mut r = PacketReader::new(p);
+            let _ = r.read_d().unwrap();
+            r.read_d().unwrap()
+        };
+        if let Some(shop) = state.sessions.get_mut(&conn_id).and_then(|s| s.active_npc_shop.as_mut()) {
+            shop.prices.insert(999_999, 100);
+        }
+        let mut out_missing_wire = Vec::new();
+        runtime.on_purchase(
+            &mut state,
+            conn_id,
+            Some(PurchaseRequest {
+                list_id: reopen_list_id,
+                items_flat: vec![999_999, 1],
+            }),
+            &mut out_missing_wire,
+        );
+        assert_eq!(
+            packets_from(&out_missing_wire)
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>(),
             vec![0x25]
         );
     }

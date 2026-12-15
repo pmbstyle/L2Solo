@@ -2424,6 +2424,12 @@ impl WorldStore {
         expected_enchant: i16,
         action: EnchantPersistAction,
     ) -> io::Result<EnchantPersistOutcome> {
+        if scroll_item_id == target_item_id {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "enchant scroll and target item cannot be the same",
+            ));
+        }
         let world_data = self.world_data.clone();
         let default_crystal_name = match &action {
             EnchantPersistAction::BreakToCrystals {
@@ -3166,6 +3172,11 @@ impl WorldStore {
 
     /// Lists all items in the player's account warehouse (`account_warehouse_items`),
     /// ordered by `id` (`DatabasePlayerWarehouse.js::fetchPlayerWarehouseItems`).
+    ///
+    /// # Safety / Transaction Invariant
+    /// Uses `unchecked_transaction()` without `IMMEDIATE` because both helpers called
+    /// inside (`tx_resolve_player_wh_owner` and `tx_fetch_account_wh_items`) execute
+    /// strictly read-only `SELECT` statements and never mutate SQLite state.
     pub fn fetch_account_warehouse_items(
         &self,
         character_id: i64,
@@ -5695,5 +5706,164 @@ mod tests {
             buyer_after.items.iter().find(|i| i.self_id == 2369).unwrap().enchant,
             3
         );
+    }
+
+    #[test]
+    fn enchant_inventory_item_rejects_same_scroll_and_target_id() {
+        let dir = TempDirGuard::new("enchant_same_id");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "SameId1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 20,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let scroll = s
+            .add_item(
+                hero.id,
+                AddItemSpec {
+                    self_id: 955,
+                    name: "Scroll: Enchant Weapon (Grade D)".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+
+        let err = s
+            .enchant_inventory_item(
+                hero.id,
+                scroll.id,
+                955,
+                scroll.id,
+                955,
+                0,
+                EnchantPersistAction::SetEnchant(1),
+            )
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let after = s.character_by_id(hero.id).unwrap();
+        assert_eq!(after.items.iter().find(|i| i.id == scroll.id).unwrap().amount, 1);
+    }
+
+    #[test]
+    fn warehouse_deposit_fee_near_i32_max_enforces_fee_and_overflow_bounds() {
+        let dir = TempDirGuard::new("wh_fee_max");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "WhMax1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 5,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![NewItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: i64::from(i32::MAX),
+                    equipped: false,
+                    slot: 0,
+                    class1: 4,
+                    class2: 4,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let adena_id = hero.items.iter().find(|i| i.self_id == 57).unwrap().id;
+
+        // Depositing i32::MAX - 29 leaves only 29 < 30 fee -> NotEnoughAdena, inventory unchanged.
+        assert_eq!(
+            s.warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: adena_id,
+                    self_id: 57,
+                    amount: i64::from(i32::MAX) - 29,
+                    stackable: true,
+                }],
+                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            )
+            .unwrap_err(),
+            WarehouseError::NotEnoughAdena
+        );
+        assert_eq!(
+            s.character_by_id(hero.id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.id == adena_id)
+                .unwrap()
+                .amount,
+            i64::from(i32::MAX)
+        );
+
+        // Positive boundary: depositing i32::MAX - 30 leaves exactly 30 Adena for the 30 Adena fee.
+        let wh = s
+            .warehouse_deposit_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: adena_id,
+                    self_id: 57,
+                    amount: i64::from(i32::MAX) - WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+                    stackable: true,
+                }],
+                DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+            )
+            .unwrap();
+        assert_eq!(
+            wh.iter().find(|i| i.self_id == 57).unwrap().amount,
+            i64::from(i32::MAX) - WAREHOUSE_DEPOSIT_FEE_PER_SLOT
+        );
+        assert!(s
+            .character_by_id(hero.id)
+            .unwrap()
+            .items
+            .iter()
+            .all(|i| i.self_id != 57));
     }
 }
