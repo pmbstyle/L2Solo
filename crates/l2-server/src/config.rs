@@ -291,6 +291,8 @@ pub struct SiegesConfig {
     pub interval_days: f64,
     pub registration_lead_minutes: f64,
     pub duration_minutes: f64,
+    /// Per-castle `*FirstStartAt` overrides keyed by lowercase castle name.
+    pub castle_first_start_at: BTreeMap<String, String>,
 }
 
 impl Default for SiegesConfig {
@@ -302,6 +304,7 @@ impl Default for SiegesConfig {
             interval_days: 7.0,
             registration_lead_minutes: 1440.0,
             duration_minutes: 120.0,
+            castle_first_start_at: BTreeMap::new(),
         }
     }
 }
@@ -848,6 +851,17 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "Sieges", "firstStartAt") {
         cfg.sieges.first_start_at = v.to_string();
+    }
+    if let Some(section) = ini.get("Sieges") {
+        for (key, value) in section {
+            if key == "firstStartAt" || !key.ends_with("FirstStartAt") || value.is_empty() {
+                continue;
+            }
+            let prefix = key[..key.len() - "FirstStartAt".len()].to_ascii_lowercase();
+            if !prefix.is_empty() {
+                cfg.sieges.castle_first_start_at.insert(prefix, value.clone());
+            }
+        }
     }
     if let Some(v) = get_opt(ini, "Sieges", "intervalDays") {
         cfg.sieges.interval_days = parse_nonneg_f64("Sieges", "intervalDays", v)?;

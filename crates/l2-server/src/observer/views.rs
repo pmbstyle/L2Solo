@@ -1393,40 +1393,24 @@ impl ObserverShared {
                 .store
                 .lock()
                 .map_err(|_| "world store lock poisoned".to_string())?;
-            store.search_characters(&term, 200)
+            store.search_player_characters(&term, limit)
         };
-        let mut characters: Vec<Value> = rows
+        let characters: Vec<Value> = rows
             .into_iter()
-            .filter(|row| !is_bot_username(&row.username))
-            .map(|row| {
-                let class_id = row.class_id;
+            .map(|(id, name, level, class_id)| {
                 let class_name = self.class_name(class_id);
-                let online = live_player_online(live, row.id);
+                let online = live_player_online(live, id);
                 json!({
-                    "id": row.id,
+                    "id": id,
                     "kind": "player",
-                    "name": row.name,
-                    "level": row.level,
+                    "name": name,
+                    "level": level,
                     "classId": class_id,
                     "className": class_name,
                     "online": online
                 })
             })
             .collect();
-        // JS orders by name COLLATE NOCASE, id.
-        characters.sort_by(|left, right| {
-            let name = |v: &Value| {
-                v.get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_lowercase()
-            };
-            let id = |v: &Value| v.get("id").and_then(Value::as_i64).unwrap_or(0);
-            name(left)
-                .cmp(&name(right))
-                .then_with(|| id(left).cmp(&id(right)))
-        });
-        characters.truncate(limit);
         Ok(json!({"characters": characters}))
     }
 }

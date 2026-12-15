@@ -107,7 +107,20 @@ async fn handle(State(shared): State<Arc<ObserverShared>>, req: Request) -> Resp
     }
 
     if path.starts_with("/observer/api/") {
-        return handle_api(&shared, &path, &query, now);
+        let shared_for_api = Arc::clone(&shared);
+        let path_for_api = path.clone();
+        let query_for_api = query.clone();
+        return match tokio::task::spawn_blocking(move || {
+            handle_api(&shared_for_api, &path_for_api, &query_for_api, now)
+        })
+        .await
+        {
+            Ok(response) => response,
+            Err(_) => error_json(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "observer request worker failed",
+            ),
+        };
     }
 
     serve_static(&shared, &path)
@@ -169,7 +182,13 @@ fn not_found_json(message: &str) -> Response {
 }
 
 fn handle_api(shared: &Arc<ObserverShared>, path: &str, query: &HashMap<String, String>, now: u64) -> Response {
-    let live = shared.live_snapshot();
+    // Knowledge-base endpoints never read live actors; avoid cloning the whole
+    // live projection (bots/clans/stores) for them.
+    let live = if path.starts_with("/observer/api/knowledge/") {
+        super::ObserverLive::default()
+    } else {
+        shared.live_snapshot()
+    };
     match path {
         "/observer/api/world/status" => json_response(StatusCode::OK, &shared.status_json(&live, now)),
         "/observer/api/world/bootstrap" => json_response(StatusCode::OK, &shared.bootstrap_json(&live, now)),

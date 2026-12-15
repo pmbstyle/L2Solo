@@ -247,9 +247,10 @@ impl ServerRuntime {
             Some(shared) => match ObserverServer::start(shared) {
                 Ok(server) => Some(server),
                 Err(err) => {
-                    game_server.close();
-                    shutdown_store(&store);
-                    return Err(ServerError::Io(err));
+                    // The JS server treats the observer as best-effort; a busy
+                    // observer port must never prevent the game from starting.
+                    eprintln!("l2-server: world observer failed to start: {err}");
+                    None
                 }
             },
             None => None,

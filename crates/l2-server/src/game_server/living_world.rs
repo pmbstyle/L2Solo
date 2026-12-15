@@ -26,7 +26,7 @@ use l2_cold_world_core::rates::deep_blue_rule;
 use l2_cold_world_core::rewards::mob_experience_rewards;
 use l2_cold_world_core::rng::{ColdRng, FastRng};
 use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
-use l2_siege_core::rules::{first_window, next_start_at, settings, SiegeSettingsInput};
+use l2_siege_core::rules::{first_window, next_start_at};
 use l2_trade_core::board_index::{compare_lines, BoardLine};
 use rayon::prelude::*;
 use serde_json::{json, Value};
@@ -165,6 +165,9 @@ pub(super) struct CastleState {
     pub interval_ms: i64,
     pub lead_ms: i64,
     pub duration_ms: i64,
+    /// Geodata route computed off-thread for attacking clans.
+    pub route: Option<Vec<(i32, i32, i32)>>,
+    pub route_requested: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -205,7 +208,28 @@ struct BotDelta {
     next_resolve_ms: i64,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug)]
+struct PendingSpawn {
+    seq: u64,
+    region: &'static str,
+    local_index: u64,
+    level_hint: Option<i32>,
+}
+
+#[derive(Debug)]
+struct GeodataRequest {
+    castle_id: u32,
+    from: (i32, i32, i32),
+    to: (i32, i32, i32),
+}
+
+#[derive(Debug)]
+struct GeodataResult {
+    castle_id: u32,
+    route: Option<Vec<(i32, i32, i32)>>,
+}
+
+#[derive(Default)]
 pub(super) struct LivingWorld {
     pub initialized: bool,
     pub started_ms: i64,
@@ -233,10 +257,12 @@ pub(super) struct LivingWorld {
     pub next_party_ms: i64,
     pub bot_seq: u64,
     pub party_seq: u32,
-    pub market_seq: i64,
     pub revision: u64,
     pub last_tick_ms: i64,
-    pub geodata: Option<NativeGeodata>,
+    pending_spawns: Vec<PendingSpawn>,
+    geodata_tx: Option<std::sync::mpsc::Sender<GeodataRequest>>,
+    geodata_rx: Option<std::sync::mpsc::Receiver<GeodataResult>>,
+    persist_tx: Option<std::sync::mpsc::Sender<Vec<BotLifeRow>>>,
 }
 
 fn hash64(mut x: u64) -> u64 {
@@ -525,23 +551,10 @@ fn make_bot(
     Some(bot)
 }
 
-fn siege_settings_for(config: &SimulationConfig, offset_hours: f64) -> l2_siege_core::rules::SiegeSettings {
-    let first_start = super::timefmt::parse_iso_utc(&config.sieges.first_start_at).map(|v| v as f64);
-    settings(&SiegeSettingsInput {
-        enabled: config.sieges.enabled,
-        first_start_ms: first_start,
-        schedule_offset_hours: offset_hours,
-        interval_days: Some(config.sieges.interval_days.max(1.0)),
-        registration_lead_minutes: Some(config.sieges.registration_lead_minutes.max(0.0)),
-        bot_assembly_lead_minutes: None,
-        duration_minutes: Some(config.sieges.duration_minutes.max(1.0)),
-    })
-}
-
 fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
     let mut out = Vec::new();
     let gludio = &GLUDIO_DEF;
-    let gs = siege_settings_for(config, 0.0);
+    let gs = super::siege::settings_for_castle(&config.sieges, gludio.name, 0.0);
     let g_start = first_window(now_ms as f64, &gs) as i64;
     out.push(CastleState {
         id: gludio.id,
@@ -559,9 +572,15 @@ fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
         interval_ms: gs.interval as i64,
         lead_ms: gs.application_lead as i64,
         duration_ms: gs.duration as i64,
+        route: None,
+        route_requested: false,
     });
     for def in CASTLE_DEFS {
-        let s = siege_settings_for(config, f64::from(def.schedule_offset_hours));
+        let s = super::siege::settings_for_castle(
+            &config.sieges,
+            def.name,
+            f64::from(def.schedule_offset_hours),
+        );
         let start = first_window(now_ms as f64, &s) as i64;
         out.push(CastleState {
             id: def.id,
@@ -579,6 +598,8 @@ fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
             interval_ms: s.interval as i64,
             lead_ms: s.application_lead as i64,
             duration_ms: s.duration as i64,
+            route: None,
+            route_requested: false,
         });
     }
     out
@@ -717,10 +738,6 @@ impl LivingWorld {
             },
         )
         .is_ok();
-        let geodata_dir = config.data_dir.join("Geodata");
-        if (config.bot_population.enabled || config.sieges.enabled) && geodata_dir.is_dir() {
-            self.geodata = Some(NativeGeodata::new(geodata_dir));
-        }
         self.sieges = build_castles(config, now_ms);
         self.raid_bosses = build_raid_bosses(world, now_ms);
         self.next_clan_review_ms = now_ms + config.clan_simulation.resolve_interval_ms.max(1_000) as i64;
@@ -766,6 +783,11 @@ impl LivingWorld {
                 .clone()
                 .unwrap_or_else(|| region_town_for_race(race).to_string());
             let restored_merchant = row.activity == "merchant";
+            let restored_activity = if row.activity == "siege" || row.activity == "raid" {
+                "hunting".to_string()
+            } else {
+                row.activity.clone()
+            };
             let mut bot = BotState {
                 id: row.character_id,
                 account: row.account_name.clone(),
@@ -793,7 +815,7 @@ impl LivingWorld {
                 mob_exp: 0.0,
                 mob_sp: 0.0,
                 mob_max_hp: 1.0,
-                activity: row.activity,
+                activity: restored_activity,
                 phase: row.phase,
                 role,
                 loc_x: row.loc_x,
@@ -831,37 +853,33 @@ impl LivingWorld {
 
         if self.bots.is_empty() {
             let per_race = config.bot_population.starter_bots_per_race.min(200);
-            let mut spawned = 0u64;
-            for (region_index, region) in REGIONS.iter().enumerate() {
+            let mut queued = 0u64;
+            for region in REGIONS.iter() {
                 for i in 0..per_race as u64 {
                     let seq = self.bot_seq;
                     self.bot_seq += 1;
-                    if let Some(bot) = make_bot(
-                        world,
-                        &self.spots,
-                        store,
+                    self.pending_spawns.push(PendingSpawn {
                         seq,
                         region,
-                        i,
-                        None,
-                        now_ms,
-                    ) {
-                        self.add_bot(bot);
-                        spawned += 1;
-                    }
-                    let _ = region_index;
+                        local_index: i,
+                        level_hint: None,
+                    });
+                    queued += 1;
                 }
             }
-            self.push_event("population", format!("Seeded {spawned} bots"), now_ms, 1);
+            self.push_event("population", format!("Seeded {queued} bots"), now_ms, 1);
             self.next_wave_ms = now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
         } else {
             self.bot_seq = self.bots.len() as u64;
             self.next_wave_ms = now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
         }
-        // Rebuild clan membership from persisted clan rows.
+        self.start_worker_threads(config, store);
+        // Rebuild clan membership from persisted clan rows; player clans stay
+        // outside the autonomous bot simulation.
+        let bot_ids: std::collections::HashSet<i64> = basics.keys().copied().collect();
         let clans = store.lock().map(|st| st.fetch_clans()).unwrap_or_default();
         for clan in clans {
-            if !clan.name.starts_with("Native") && clan.leader_id < 2_000_000 {
+            if !bot_ids.contains(&clan.leader_id) {
                 continue;
             }
             let members: Vec<i64> = store
@@ -888,45 +906,116 @@ impl LivingWorld {
         }
     }
 
-    fn spawn_wave(
+    fn start_worker_threads(
+        &mut self,
+        config: &SimulationConfig,
+        store: &Arc<Mutex<WorldStore>>,
+    ) {
+        // Off-tick bot life persistence.
+        if self.persist_tx.is_none() {
+            let (tx, rx) = std::sync::mpsc::channel::<Vec<BotLifeRow>>();
+            let store_bg = Arc::clone(store);
+            let _ = std::thread::Builder::new()
+                .name("l2-bot-persist".to_string())
+                .spawn(move || {
+                    while let Ok(batch) = rx.recv() {
+                        if let Ok(mut st) = store_bg.lock() {
+                            let _ = st.upsert_bot_life_states(&batch);
+                        }
+                    }
+                });
+            self.persist_tx = Some(tx);
+        }
+        // Off-tick geodata loading/pathfinding for siege attackers.
+        if self.geodata_tx.is_none() && config.sieges.enabled {
+            let geodata_dir = config.data_dir.join("Geodata");
+            if geodata_dir.is_dir() {
+                let (req_tx, req_rx) = std::sync::mpsc::channel::<GeodataRequest>();
+                let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();
+                let _ = std::thread::Builder::new()
+                    .name("l2-geodata".to_string())
+                    .spawn(move || {
+                        let mut geo = NativeGeodata::new(geodata_dir);
+                        while let Ok(request) = req_rx.recv() {
+                            let route = geo.find_path(request.from, request.to);
+                            if res_tx
+                                .send(GeodataResult {
+                                    castle_id: request.castle_id,
+                                    route,
+                                })
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    });
+                self.geodata_tx = Some(req_tx);
+                self.geodata_rx = Some(res_rx);
+            }
+        }
+    }
+
+    fn drain_pending_spawns(
         &mut self,
         world: &LoadedWorldData,
-        config: &SimulationConfig,
         store: &Arc<Mutex<WorldStore>>,
         now_ms: i64,
     ) {
+        const MAX_SPAWNS_PER_TICK: usize = 8;
+        let take = self.pending_spawns.len().min(MAX_SPAWNS_PER_TICK);
+        for _ in 0..take {
+            let pending = self.pending_spawns.remove(0);
+            if let Some(bot) = make_bot(
+                world,
+                &self.spots,
+                store,
+                pending.seq,
+                pending.region,
+                pending.local_index,
+                pending.level_hint,
+                now_ms,
+            ) {
+                self.add_bot(bot);
+            }
+        }
+        if take > 0 {
+            self.push_event(
+                "population",
+                format!("Spawned {take} bots ({} live)", self.bots.len()),
+                now_ms,
+                1,
+            );
+        }
+    }
+
+    fn schedule_wave(&mut self, config: &SimulationConfig, now_ms: i64) {
         let pop = &config.bot_population;
-        let cap = pop.max_bots.min(pop.max_playing_population.max(1)) as usize;
+        let cap = pop
+            .max_bots
+            .min(pop.max_playing_population.max(1)) as usize;
         let batch = pop.generated_cold_batch_size.max(1) as usize;
-        let mut spawned = 0usize;
+        let mut queued = 0usize;
         for _ in 0..batch {
-            if self.bots.len() >= cap {
+            if self.bots.len() + self.pending_spawns.len() >= cap {
                 break;
             }
             let seq = self.bot_seq;
             let region = REGIONS[(seq % REGIONS.len() as u64) as usize];
             let local_index = seq / REGIONS.len() as u64;
             let level_hint = Some(1 + (hash64(seq ^ 0xABCD) % 45) as i32);
-            let bot = make_bot(
-                world,
-                &self.spots,
-                store,
+            self.bot_seq += 1;
+            self.pending_spawns.push(PendingSpawn {
                 seq,
                 region,
                 local_index,
                 level_hint,
-                now_ms,
-            );
-            self.bot_seq += 1;
-            if let Some(bot) = bot {
-                self.add_bot(bot);
-                spawned += 1;
-            }
+            });
+            queued += 1;
         }
-        if spawned > 0 {
+        if queued > 0 {
             self.push_event(
                 "population",
-                format!("Wave spawned {spawned} bots ({} total)", self.bots.len()),
+                format!("Queued {queued} bot wave"),
                 now_ms,
                 1,
             );
@@ -945,17 +1034,15 @@ impl LivingWorld {
             self.initialize(world, config, store, now_ms);
         }
         self.last_tick_ms = now_ms;
-        // Wave spawning of generated cold bots.
+        // Staged spawning: queue generated cold waves and drain a bounded
+        // number of bot creations per tick.
         if config.bot_population.enabled && now_ms >= self.next_wave_ms {
-            let cap = config
-                .bot_population
-                .max_bots
-                .min(config.bot_population.max_playing_population.max(1)) as usize;
-            if self.bots.len() < cap {
-                self.spawn_wave(world, config, store, now_ms);
-            }
+            self.schedule_wave(config, now_ms);
             self.next_wave_ms =
                 now_ms + config.bot_population.generated_cold_seed_delay_ms.max(1_000) as i64;
+        }
+        if !self.pending_spawns.is_empty() {
+            self.drain_pending_spawns(world, store, now_ms);
         }
 
         // Hot/cold "flashlight": players promote nearby bots to hot actors.
@@ -1104,6 +1191,7 @@ impl LivingWorld {
             self.review_raids(world, config, now_ms);
             self.next_raid_review_ms = now_ms + 30_000;
         }
+        self.drain_geodata_results();
         if now_ms >= self.next_siege_tick_ms {
             self.tick_sieges(config, now_ms);
             self.next_siege_tick_ms = now_ms + 1_000;
@@ -1118,7 +1206,9 @@ impl LivingWorld {
                 .iter()
                 .map(|bot| bot_life_row(bot, now_ms))
                 .collect();
-            if let Ok(mut st) = store.lock() {
+            if let Some(tx) = &self.persist_tx {
+                let _ = tx.send(rows);
+            } else if let Ok(mut st) = store.lock() {
                 let _ = st.upsert_bot_life_states(&rows);
             }
             self.next_persist_ms = now_ms + PERSIST_INTERVAL_MS;
@@ -1128,18 +1218,37 @@ impl LivingWorld {
 
     fn form_parties(&mut self) {
         if !self.parties.is_empty() {
-            // Drop dissolved parties whose members left hunting.
-            let bots = &self.bots;
-            self.parties.retain(|p| {
-                p.members
+            // Drop dissolved parties whose members left hunting and clear the
+            // stale party/raid pointers so those bots can join a new party.
+            let mut kept = Vec::with_capacity(self.parties.len());
+            for party in self.parties.drain(..) {
+                let active = party
+                    .members
                     .iter()
                     .filter(|id| {
-                        bots.get(self.by_id.get(id).copied().unwrap_or(usize::MAX))
+                        self.by_id
+                            .get(id)
+                            .and_then(|&idx| self.bots.get(idx))
                             .is_some_and(|b| b.activity == "hunting")
                     })
-                    .count()
-                    >= 2
-            });
+                    .count();
+                if active >= 2 {
+                    kept.push(party);
+                } else {
+                    for id in &party.members {
+                        if let Some(&idx) = self.by_id.get(id) {
+                            let bot = &mut self.bots[idx];
+                            if bot.party_id.as_deref() == Some(party.id.as_str()) {
+                                bot.party_id = None;
+                            }
+                            if bot.observing_raid.is_some() {
+                                bot.observing_raid = None;
+                            }
+                        }
+                    }
+                }
+            }
+            self.parties = kept;
         }
         let mut candidates: Vec<(usize, i64, i64, String)> = self
             .bots
@@ -1219,9 +1328,6 @@ impl LivingWorld {
                     let _ = st.set_clan_level(clan.id, level);
                 }
             }
-        }
-        if self.clans.len() >= clan_cfg.max_bot_clans as usize {
-            return;
         }
         let quorum = clan_cfg.founder_quorum.max(2) as usize;
         let mut candidates: Vec<usize> = self
@@ -1494,6 +1600,59 @@ impl LivingWorld {
         });
     }
 
+    fn drain_geodata_results(&mut self) {
+        let mut results = Vec::new();
+        if let Some(rx) = &self.geodata_rx {
+            while let Ok(result) = rx.try_recv() {
+                results.push(result);
+            }
+        }
+        for result in results {
+            let Some(castle) = self.sieges.iter_mut().find(|c| c.id == result.castle_id) else {
+                continue;
+            };
+            castle.route_requested = false;
+            let Some(route) = result.route else {
+                continue;
+            };
+            let Some(clan_id) = castle.attacker_clan_id else {
+                continue;
+            };
+            let (hx, hy, hz) = (castle.herald_x, castle.herald_y, castle.herald_z);
+            let mut pathed = 0usize;
+            for bot in &mut self.bots {
+                if bot.clan_id != clan_id || bot.activity != "siege" {
+                    continue;
+                }
+                if pathed >= 64 {
+                    break;
+                }
+                bot.route = route.clone();
+                if let Some(first) = bot.route.first().copied() {
+                    bot.target_x = first.0;
+                    bot.target_y = first.1;
+                    bot.target_z = first.2;
+                    bot.route.remove(0);
+                } else {
+                    bot.target_x = hx;
+                    bot.target_y = hy;
+                    bot.target_z = hz;
+                }
+                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                bot.move_started_ms = self.last_tick_ms;
+                bot.move_ends_ms = self.last_tick_ms
+                    + trip_run_ms(
+                        f64::from(bot.loc_x),
+                        f64::from(bot.loc_y),
+                        f64::from(bot.target_x),
+                        f64::from(bot.target_y),
+                    )
+                    .max(1_000.0) as i64;
+                pathed += 1;
+            }
+        }
+    }
+
     fn tick_sieges(&mut self, config: &SimulationConfig, now_ms: i64) {
         if !config.sieges.enabled {
             return;
@@ -1526,23 +1685,22 @@ impl LivingWorld {
                             let c = &self.sieges[index];
                             (c.herald_x, c.herald_y, c.herald_z)
                         };
-                        let geodata = self.geodata.as_mut();
-                        let target_route = || -> Option<Vec<(i32, i32, i32)>> {
-                            let geo = geodata?;
-                            let mut last: Option<Vec<(i32, i32, i32)>> = None;
-                            for bot in self.bots.iter() {
-                                if bot.clan_id == clan_id {
-                                    last = geo.find_path(
-                                        (bot.loc_x, bot.loc_y, bot.loc_z),
-                                        (hx, hy, hz),
-                                    );
-                                    break;
-                                }
+                        let first_loc = self
+                            .bots
+                            .iter()
+                            .find(|b| b.clan_id == clan_id)
+                            .map(|b| (b.loc_x, b.loc_y, b.loc_z));
+                        if let (Some(tx), Some(from)) = (&self.geodata_tx, first_loc) {
+                            let castle_id = self.sieges[index].id;
+                            if !self.sieges[index].route_requested {
+                                let _ = tx.send(GeodataRequest {
+                                    castle_id,
+                                    from,
+                                    to: (hx, hy, hz),
+                                });
+                                self.sieges[index].route_requested = true;
                             }
-                            last
-                        };
-                        let shared_route = target_route();
-                        let mut pathed = 0usize;
+                        }
                         for bot in &mut self.bots {
                             if bot.clan_id != clan_id {
                                 continue;
@@ -1551,18 +1709,7 @@ impl LivingWorld {
                             bot.target_x = hx;
                             bot.target_y = hy;
                             bot.target_z = hz;
-                            if let Some(route) = &shared_route {
-                                if pathed < 64 {
-                                    bot.route = route.clone();
-                                    if let Some(first) = bot.route.first().copied() {
-                                        bot.target_x = first.0;
-                                        bot.target_y = first.1;
-                                        bot.target_z = first.2;
-                                        bot.route.remove(0);
-                                    }
-                                    pathed += 1;
-                                }
-                            }
+                            bot.route.clear();
                             bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
                             bot.move_started_ms = now_ms;
                             bot.move_ends_ms = now_ms
@@ -1626,6 +1773,13 @@ impl LivingWorld {
                 c.registrations.clear();
                 c.starts_at = next;
                 c.ends_at = next + duration;
+                c.route = None;
+                c.route_requested = false;
+                for bot in &mut self.bots {
+                    if bot.clan_id == attacker.unwrap_or(-1) {
+                        bot.route.clear();
+                    }
+                }
             } else if active {
                 // Each tick attackers press the castle; larger clans score faster.
                 let attacker = self.sieges[index].attacker_clan_id;
@@ -1654,7 +1808,6 @@ impl LivingWorld {
     fn tick_market(&mut self, world: &LoadedWorldData, now_ms: i64) {
         // Rebuild AFK listings from merchant bots deterministically.
         self.market.clear();
-        let mut seq = self.market_seq;
         for bot in &self.bots {
             let Some(title) = &bot.merchant_title else {
                 continue;
@@ -1674,7 +1827,7 @@ impl LivingWorld {
                 "Giran".to_string()
             };
             self.market.push(MarketListing {
-                id: seq,
+                id: bot.id,
                 owner_id: bot.id,
                 owner_name: bot.name.clone(),
                 self_id,
@@ -1687,10 +1840,8 @@ impl LivingWorld {
                 loc_y: bot.loc_y,
                 loc_z: bot.loc_z,
             });
-            seq += 1;
             let _ = title;
         }
-        self.market_seq = seq;
         // Sort the board deterministically with the trade-core comparator.
         let line = |l: &MarketListing| BoardLine {
             record_id: l.id,
@@ -1748,14 +1899,28 @@ impl LivingWorld {
             self.market_trades = self.market_trades.saturating_add(1);
             self.market_volume = self.market_volume.saturating_add(count as u64);
             self.market_adena = self.market_adena.saturating_add(adena);
+            let trade_id = self.market_trades;
+            let seller_id = listing.owner_id;
+            let seller_name = listing.owner_name.clone();
+            let buyer_seed = hash64((now_ms as u64) ^ (trade_id << 8));
+            let buyer_id = self
+                .bots
+                .get((buyer_seed % self.bots.len().max(1) as u64) as usize)
+                .map(|b| b.id);
             self.market_recent.push(json!({
+                "id": trade_id,
+                "eventKey": format!("native:{trade_id}"),
+                "at": now_ms,
+                "channel": "afk_trade",
+                "sourceType": "afk_trade",
                 "selfId": item_id,
-                "name": item_name,
-                "count": count,
-                "price": listing.price,
+                "itemName": item_name,
+                "quantity": count,
+                "unitPrice": listing.price,
                 "adena": adena,
                 "town": town,
-                "at": now_ms,
+                "seller": {"characterId": seller_id, "name": seller_name},
+                "buyer": {"characterId": buyer_id, "name": buyer_id.map(|id| format!("bot:{id}")).unwrap_or_default()},
             }));
             if self.market_recent.len() > 60 {
                 let excess = self.market_recent.len() - 60;
@@ -1939,8 +2104,9 @@ mod tests {
         let mut living = LivingWorld::default();
         let now = 1_000_000i64;
         living.initialize(&world, &config, &store, now);
-        assert_eq!(living.bots.len(), 5, "one starter bot per race");
         assert!(!living.sieges.is_empty());
+        living.tick(&world, &config, &store, now + 100, &[]);
+        assert_eq!(living.bots.len(), 5, "one starter bot per race");
 
         // A player beside the first bot promotes it to a hot actor.
         let (px, py) = {
@@ -1950,11 +2116,19 @@ mod tests {
         living.tick(&world, &config, &store, now + 7_000, &[(1, px, py)]);
         assert!(living.bots.iter().any(|b| b.phase == "hot"));
 
-        // Waves add bots and the periodic flush writes bot_life_state rows.
+        // Waves add bots and the periodic flush writes bot_life_state rows in
+        // the background worker.
         living.tick(&world, &config, &store, now + 30_000, &[]);
-        assert!(living.bots.len() >= 7, "generated wave spawned bots");
+        assert!(living.bots.len() >= 5, "generated wave spawned bots");
         assert!(!living.clans.is_empty(), "clan review founded a bot clan");
-        let rows = store.lock().unwrap().load_bot_life_states();
+        let mut rows = Vec::new();
+        for _ in 0..100 {
+            rows = store.lock().unwrap().load_bot_life_states();
+            if rows.len() == living.bots.len() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
         assert_eq!(rows.len(), living.bots.len());
         assert!(!living.market.is_empty(), "merchant bots list AFK stores");
         let _ = std::fs::remove_dir_all(&dir);

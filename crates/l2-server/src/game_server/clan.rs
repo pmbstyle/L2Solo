@@ -43,7 +43,7 @@ fn clan_html(state: &mut WorldState, conn_id: u64, body: &str, outbound: &mut Ve
     super::npc_dialog::send_npc_html(&mut state.sessions, conn_id, npc_obj, &html, outbound);
 }
 
-pub(super) fn build_pledge_info_packet(store: &WorldStore, clan: &ClanRecord, now_ms: u64) -> Vec<u8> {
+pub(super) fn build_pledge_info_packet(store: &WorldStore, state: &WorldState, clan: &ClanRecord, now_ms: u64) -> Vec<u8> {
     let leader_level = store
         .character_by_id(clan.leader_id)
         .map(|c| c.level)
@@ -57,7 +57,7 @@ pub(super) fn build_pledge_info_packet(store: &WorldStore, clan: &ClanRecord, no
         clan.id as i32,
         clan.crest_id,
         clan.level,
-        super::siege::castle_owner_id_for_clan(clan.id),
+        super::siege::castle_owner_id_for_clan(state, clan.id),
         0,
         leader_level,
         dissolving,
@@ -84,7 +84,7 @@ pub(super) fn build_pledge_member_list_all_packet(
         clan.id as i32,
         clan.crest_id,
         clan.level,
-        super::siege::castle_owner_id_for_clan(clan.id),
+        super::siege::castle_owner_id_for_clan(state, clan.id),
         0,
         active_level,
         0,
@@ -134,7 +134,7 @@ fn send_pledge_refresh(
         let Ok(store) = runtime.store.lock() else {
             return;
         };
-        build_pledge_info_packet(&store, clan, now_ms)
+        build_pledge_info_packet(&store, state, clan, now_ms)
     };
     queue_send(&mut state.sessions, conn_id, &info, outbound);
     if send_all {
@@ -400,8 +400,13 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if invite.invited_char_id != char_id || answer != 1 {
+        if invite.invited_char_id != char_id {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if answer != 1 {
+            // The JS server notifies the inviting requestor when the target declines.
+            queue_send(&mut state.sessions, invite.requestor_conn, &fail, outbound);
             return;
         }
         let requestor_ok = actor_info(state, invite.requestor_conn).is_some_and(|(_, _, _, c, p)| {
@@ -482,22 +487,30 @@ impl GameRuntime {
         conn_id: u64,
         outbound: &mut Vec<OutboundCmd>,
     ) {
+        let fail = encode_action_failed();
         let Some((char_id, _name, level, clan_id, _)) = actor_info(state, conn_id) else {
             return;
         };
         if clan_id == 0 {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let pkt = {
+        let now_ms = state.wall_clock.now_ms();
+        let (info_pkt, all_pkt) = {
             let Ok(store) = self.store.lock() else {
                 return;
             };
             let Some(clan) = store.clan_by_id(clan_id) else {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            build_pledge_member_list_all_packet(&store, state, &clan, char_id, level)
+            (
+                build_pledge_info_packet(&store, state, &clan, now_ms),
+                build_pledge_member_list_all_packet(&store, state, &clan, char_id, level),
+            )
         };
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &info_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &all_pkt, outbound);
     }
 
     pub(super) fn on_request_withdrawal_pledge(

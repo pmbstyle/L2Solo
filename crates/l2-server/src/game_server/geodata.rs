@@ -149,15 +149,14 @@ impl NativeGeodata {
                         .collect();
                     // Thin long paths to at most 32 waypoints; keep the goal.
                     if out.len() > 32 {
-                        let step = (out.len() - 1) / 31;
+                        let last_index = out.len() - 1;
                         let mut thinned = Vec::with_capacity(32);
-                        let mut i = 0usize;
-                        while i + 1 < out.len() {
-                            thinned.push(out[i]);
-                            i += step.max(1);
-                        }
-                        if let Some(&last) = out.last() {
-                            thinned.push(last);
+                        for i in 0..32usize {
+                            let idx = (i * last_index) / 31;
+                            let point = out[idx];
+                            if thinned.last() != Some(&point) {
+                                thinned.push(point);
+                            }
                         }
                         out = thinned;
                     }

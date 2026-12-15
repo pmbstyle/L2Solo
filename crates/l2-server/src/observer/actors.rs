@@ -383,9 +383,13 @@ impl ObserverShared {
                 })))
             }
             "warehouse" => {
-                let items = store
-                    .fetch_account_warehouse_items(id, &record.username)
-                    .unwrap_or_default();
+                let items = if kind == "bot" || is_bot_username(&record.username) {
+                    store.fetch_character_warehouse_items(id).unwrap_or_default()
+                } else {
+                    store
+                        .fetch_account_warehouse_items(id, &record.username)
+                        .unwrap_or_default()
+                };
                 let all: Vec<Value> = items
                     .iter()
                     .filter(|item| item.amount > 0)

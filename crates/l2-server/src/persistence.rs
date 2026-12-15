@@ -1095,6 +1095,69 @@ impl WorldStore {
         Ok(id)
     }
 
+    /// Player-only name search (excludes bot accounts in SQL), ordered like JS.
+    pub fn search_player_characters(&self, query: &str, limit: usize) -> Vec<(i64, String, i32, i32)> {
+        let trimmed = query.trim();
+        let escaped = trimmed
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let lim = limit.clamp(1, 200) as i64;
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT c.id, c.name, c.level, c.classId FROM characters c \
+             WHERE c.username NOT LIKE 'bot\\_%' ESCAPE '\\' \
+               AND c.name LIKE ?1 ESCAPE '\\' \
+             ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?2",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![pattern, lim], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Bot warehouse rows keyed by `characterId` (`warehouse_items`).
+    pub fn fetch_character_warehouse_items(&self, character_id: i64) -> io::Result<Vec<ItemRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, selfId, name, amount, enchant FROM warehouse_items \
+                 WHERE characterId = ?1 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, self_id, name, amount, enchant) = row.map_err(sql_err)?;
+            out.push(ItemRecord {
+                id,
+                self_id: u32::try_from(self_id).unwrap_or(0),
+                name,
+                amount,
+                enchant: enchant as i16,
+                equipped: false,
+                slot: 0,
+                class1: 0,
+                class2: 0,
+            });
+        }
+        Ok(out)
+    }
+
     /// `(id, name, classId, race, sex)` for every bot character, ordered by id.
     pub fn bot_character_basics(&self) -> Vec<(i64, String, i32, i32, i32)> {
         let Ok(mut stmt) = self.conn.prepare_cached(

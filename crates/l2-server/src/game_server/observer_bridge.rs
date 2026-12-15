@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use crate::data_loader::LoadedWorldData;
 use crate::observer::ObserverLive;
+use crate::persistence::WorldStore;
 use l2_bot_party_core::bot_status_brain::bot_status_ratio;
 
 use super::*;
@@ -97,7 +98,12 @@ pub(super) fn build_players(state: &WorldState, world: &LoadedWorldData, now_ms:
     players
 }
 
-pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u64) -> ObserverLive {
+pub(super) fn build_live(
+    state: &WorldState,
+    world: &LoadedWorldData,
+    now_ms: u64,
+    store: &Arc<Mutex<WorldStore>>,
+) -> ObserverLive {
     let living = &state.sim.living;
     let players = build_players(state, world, now_ms);
     let mut bots = Vec::new();
@@ -206,7 +212,17 @@ pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u6
 
     let mut clans = Vec::new();
     let mut total_members = 0usize;
+    let mut total_bots = 0usize;
+    let mut total_players = 0usize;
+    let mut total_online = 0usize;
+    let mut autonomous_clans = 0usize;
+    let mut player_clans = 0usize;
     let mut levels: serde_json::Map<String, Value> = serde_json::Map::new();
+    let bump_level = |map: &mut serde_json::Map<String, Value>, level: i32| {
+        let key = level.to_string();
+        let next = map.get(&key).and_then(Value::as_i64).unwrap_or(0) + 1;
+        map.insert(key, Value::from(next));
+    };
     for clan in &living.clans {
         let members: Vec<Value> = clan
             .members
@@ -226,13 +242,10 @@ pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u6
             })
             .collect();
         total_members += members.len();
-        *levels.entry(clan.level.to_string()).or_insert(Value::from(0)) = Value::from(
-            levels
-                .get(&clan.level.to_string())
-                .and_then(Value::as_i64)
-                .unwrap_or(0)
-                + 1,
-        );
+        total_bots += members.len();
+        total_online += members.len();
+        autonomous_clans += 1;
+        bump_level(&mut levels, clan.level);
         clans.push(json!({
             "id": clan.id,
             "name": clan.name,
@@ -252,13 +265,75 @@ pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u6
             "foundedAt": clan.founded_at,
         }));
     }
+    // Player-managed clans live in the shared database; merge them read-only
+    // into the observer projection without feeding them into the bot simulation.
+    let bot_clan_ids: std::collections::HashSet<i64> =
+        living.clans.iter().map(|c| c.id).collect();
+    let player_clan_rows: Vec<(
+        crate::persistence::ClanRecord,
+        Vec<crate::persistence::ClanMemberRow>,
+    )> = match store.lock() {
+        Ok(st) => st
+            .fetch_clans()
+            .into_iter()
+            .filter(|clan| !bot_clan_ids.contains(&clan.id))
+            .map(|clan| {
+                let members = st.fetch_clan_members(clan.id);
+                (clan, members)
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    for (clan, member_rows) in player_clan_rows {
+        let members: Vec<Value> = member_rows
+            .iter()
+            .map(|m| {
+                json!({
+                    "id": m.id,
+                    "name": m.name,
+                    "level": m.level,
+                    "classId": m.class_id,
+                    "className": class_name(world, m.class_id),
+                    "online": state.char_to_conn.contains_key(&m.id),
+                    "leader": m.id == clan.leader_id,
+                })
+            })
+            .collect();
+        let online = member_rows
+            .iter()
+            .filter(|m| state.char_to_conn.contains_key(&m.id))
+            .count();
+        total_members += members.len();
+        total_players += members.len();
+        total_online += online;
+        player_clans += 1;
+        bump_level(&mut levels, clan.level);
+        clans.push(json!({
+            "id": clan.id,
+            "name": clan.name,
+            "level": clan.level,
+            "leaderId": clan.leader_id,
+            "crestId": clan.crest_id,
+            "allyId": clan.ally_id,
+            "allyName": clan.ally_name,
+            "members": members,
+            "memberCount": members.len(),
+            "bots": 0,
+            "players": members.len(),
+            "online": online,
+            "autonomous": false,
+            "playerManaged": true,
+            "atWarWith": [],
+            "foundedAt": 0,
+        }));
+    }
     let clan_totals = json!({
         "members": total_members,
-        "bots": total_members,
-        "players": 0,
-        "online": total_members,
-        "autonomous": clans.len(),
-        "playerManaged": 0,
+        "bots": total_bots,
+        "players": total_players,
+        "online": total_online,
+        "autonomous": autonomous_clans,
+        "playerManaged": player_clans,
         "levels": levels,
     });
     let war_events: Vec<Value> = living
@@ -342,6 +417,21 @@ pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u6
         .take(40)
         .cloned()
         .collect::<Vec<_>>();
+    let market_transactions_recent = living.market_recent.clone();
+    let market_transactions_by_item: Vec<Value> = living
+        .market_by_item
+        .iter()
+        .map(|(self_id, (trades, units, adena, name))| {
+            json!({
+                "selfId": self_id,
+                "name": name,
+                "trades": trades,
+                "items": units,
+                "adena": adena,
+                "channels": {},
+            })
+        })
+        .collect();
 
     ObserverLive {
         epoch: format!("native-{:x}", living.started_ms.max(0) as u64),
@@ -357,6 +447,8 @@ pub(super) fn build_live(state: &WorldState, world: &LoadedWorldData, now_ms: u6
         clan_social: json!({"enabled": false}),
         sieges,
         market_stores: stores,
+        market_transactions_recent,
+        market_transactions_by_item,
         events,
         ..ObserverLive::default()
     }

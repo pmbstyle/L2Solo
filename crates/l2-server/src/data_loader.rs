@@ -392,7 +392,8 @@ impl LoadedWorldData {
 
         let mut npc_templates = load_npc_templates(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
-        let seven_signs_npcs = load_seven_signs_npcs(data_dir, &mut npc_templates)?;
+        let seven_signs_npcs =
+            load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
 
@@ -2289,8 +2290,13 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
 fn load_seven_signs_npcs(
     data_dir: &Path,
     templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+    existing_spawns: &[NpcSpawnArea],
 ) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
     let mut spawns = Vec::new();
+    let existing_ids: HashSet<u32> = existing_spawns
+        .iter()
+        .flat_map(|area| area.spawns.iter().map(|spawn| spawn.self_id))
+        .collect();
     let path = data_dir.join("World").join("c4_seven_signs.json");
     if !path.exists() {
         return Ok(spawns);
@@ -2299,6 +2305,9 @@ fn load_seven_signs_npcs(
     let Some(locations) = root.get("locations").and_then(JsonValue::as_object) else {
         return Ok(spawns);
     };
+    // Only the always-available priests and Festival Guides are spawned at
+    // boot. Mammon/marketeer NPCs are phase-gated in the JS event (market open
+    // or seal control) and are not part of the native event's static roster.
     let name_for = |id: u32| -> Option<&'static str> {
         if (8078..=8084).contains(&id) || matches!(id, 8168 | 8692 | 8694) {
             Some("Priest of Dawn")
@@ -2307,15 +2316,7 @@ fn load_seven_signs_npcs(
         } else if (8127..=8131).contains(&id) || (8137..=8141).contains(&id) {
             Some("Festival Guide")
         } else {
-            match id {
-                8092 => Some("Black Marketeer of Mammon"),
-                8093 => Some("Preacher of Doom"),
-                8094 => Some("Orator of Revelations"),
-                8111 | 8112 => Some("Gatekeeper Spirit"),
-                8113 => Some("Merchant of Mammon"),
-                8126 => Some("Blacksmith of Mammon"),
-                _ => None,
-            }
+            None
         }
     };
     for (key, value) in locations {
@@ -2325,6 +2326,9 @@ fn load_seven_signs_npcs(
         let Some(name) = name_for(id) else {
             continue;
         };
+        if existing_ids.contains(&id) {
+            continue;
+        }
         let Some(points) = value.as_array() else {
             continue;
         };

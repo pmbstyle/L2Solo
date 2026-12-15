@@ -89,7 +89,7 @@ impl SimulationConfig {
 }
 
 /// Mutable simulation state stored alongside the hot world.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct WorldSim {
     pub config: SimulationConfig,
     pub seven_signs: SevenSignsState,

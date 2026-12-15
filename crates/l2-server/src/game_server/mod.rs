@@ -430,6 +430,8 @@ impl GameRuntime {
         if state.closing && !matches!(event, NetEvent::Close { .. }) {
             return;
         }
+        let is_packet_event = matches!(&event, NetEvent::Packet { .. });
+        let online_before = state.char_to_conn.len();
         match event {
             NetEvent::Open { conn_id, .. } => {
                 if state.sessions.len() >= MAX_GAME_CONNECTIONS {
@@ -458,15 +460,18 @@ impl GameRuntime {
                 state.sessions.remove(&conn_id);
             }
         }
-        // Refresh the observer player projection before any logout/despawn packet
-        // leaves the socket, so HTTP readers never see a stale online player.
-        if let Some(observer) = state.sim.config.observer.clone() {
-            let players = observer_bridge::build_players(
-                &state,
-                &self.world_data,
-                state.wall_clock.now_ms(),
-            );
-            observer.update_players(players);
+        // Refresh the observer player projection only when the online set
+        // changed (enter-world / logout / connection loss); ordinary packets
+        // must not allocate JSON on the hot path.
+        if !is_packet_event || online_before != state.char_to_conn.len() {
+            if let Some(observer) = state.sim.config.observer.clone() {
+                let players = observer_bridge::build_players(
+                    &state,
+                    &self.world_data,
+                    state.wall_clock.now_ms(),
+                );
+                observer.update_players(players);
+            }
         }
         // Dispatch while holding `state` (global lock order `state -> tcp`) so concurrent
         // threads cannot reorder rolling XOR-encrypted frames onto the wire.
@@ -837,7 +842,7 @@ impl GameRuntime {
         let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
         if observer_due {
             if let Some(observer) = state.sim.config.observer.clone() {
-                let live = observer_bridge::build_live(&state, &self.world_data, now_ms);
+                let live = observer_bridge::build_live(&state, &self.world_data, now_ms, &self.store);
                 observer.set_live(live);
             }
             state.sim.last_observer_publish_ms = now_i64;

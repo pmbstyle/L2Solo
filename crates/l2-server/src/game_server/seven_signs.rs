@@ -33,6 +33,16 @@ pub(super) struct SsqPlayer {
 }
 
 #[derive(Clone, Debug, Default)]
+struct TeamStats {
+    members: i32,
+    votes: [i32; 4],
+    raw: i64,
+    stones: i32,
+    total: i32,
+    percent: [i32; 4],
+}
+
+#[derive(Clone, Debug, Default)]
 pub(super) struct SevenSignsState {
     pub initialized: bool,
     pub cycle: i32,
@@ -122,60 +132,111 @@ impl SevenSignsState {
             self.next_ms += pause_ms(cfg);
             if self.period == SSQ_COMPETE {
                 self.period = SSQ_RESULTS;
-                self.winner = self.standing_winner();
-                self.previous_owners = Some(self.owners);
-                self.owners = [0; 4];
+                let (dusk, dawn) = self.team_standings();
+                self.winner = if dusk.total == dawn.total {
+                    0
+                } else if dusk.total > dawn.total {
+                    SIDE_DUSK
+                } else {
+                    SIDE_DAWN
+                };
+                let old_owners = self.owners;
+                let mut owners = [0u8; 4];
+                if self.winner != 0 {
+                    for seal in 1..=3usize {
+                        let percent = if self.winner == SIDE_DUSK {
+                            dusk.percent[seal]
+                        } else {
+                            dawn.percent[seal]
+                        };
+                        let threshold = if old_owners[seal] == self.winner {
+                            10
+                        } else {
+                            35
+                        };
+                        if percent >= threshold {
+                            owners[seal] = self.winner;
+                        }
+                    }
+                }
+                self.previous_owners = Some(old_owners);
+                self.owners = owners;
             } else {
                 self.period = SSQ_PREPARE;
                 self.cycle = self.cycle.saturating_add(1);
                 self.winner = 0;
                 self.previous_owners = None;
+                // Carry only players who still have credit/bonus into the new
+                // cycle; their side/seal choices reset like the JS Rules.advance.
+                self.players = self
+                    .players
+                    .drain()
+                    .filter_map(|(id, p)| {
+                        if p.credit != 0 || p.bonus != 0 {
+                            Some((
+                                id,
+                                SsqPlayer {
+                                    side: 0,
+                                    seal: 0,
+                                    count: p.count,
+                                    credit: p.credit,
+                                    bonus: p.bonus,
+                                },
+                            ))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
             }
         }
     }
 
-    fn standing_winner(&self) -> u8 {
-        // No contributions in the native simulation yet: standings always tie.
-        let mut dusk = 0i64;
-        let mut dawn = 0i64;
+    fn team_standings(&self) -> (TeamStats, TeamStats) {
+        let mut dusk = TeamStats::default();
+        let mut dawn = TeamStats::default();
+        let mut dusk_raw: i64 = 0;
+        let mut dawn_raw: i64 = 0;
         for p in self.players.values() {
-            if p.side == SIDE_DUSK {
-                dusk += i64::from(p.count);
+            let team = if p.side == SIDE_DUSK {
+                &mut dusk
             } else if p.side == SIDE_DAWN {
-                dawn += i64::from(p.count);
+                &mut dawn
+            } else {
+                continue;
+            };
+            team.members += 1;
+            let seal = usize::from(p.seal.min(3));
+            if seal > 0 {
+                team.votes[seal] += 1;
+            }
+            team.raw += i64::from(p.count);
+            if p.side == SIDE_DUSK {
+                dusk_raw += i64::from(p.count);
+            } else {
+                dawn_raw += i64::from(p.count);
             }
         }
-        if dusk == dawn {
-            0
-        } else if dusk > dawn {
-            SIDE_DUSK
-        } else {
-            SIDE_DAWN
+        let total_raw = (dusk_raw + dawn_raw).max(1);
+        let dusk_stones = (500.0 * dusk_raw as f64 / total_raw as f64).round() as i32;
+        let dawn_stones = (500.0 * dawn_raw as f64 / total_raw as f64).round() as i32;
+        for (team, stones) in [(&mut dusk, dusk_stones), (&mut dawn, dawn_stones)] {
+            team.stones = stones;
+            team.total = stones;
+            for seal in 1..=3usize {
+                team.percent[seal] = (100.0 * team.votes[seal] as f64
+                    / (team.members.max(1) as f64))
+                    .round() as i32;
+            }
         }
-    }
-
-    fn stone_scores(&self) -> (i32, i32) {
-        let dusk_raw: i64 = self
-            .players
-            .values()
-            .filter(|p| p.side == SIDE_DUSK)
-            .map(|p| i64::from(p.count))
-            .sum();
-        let dawn_raw: i64 = self
-            .players
-            .values()
-            .filter(|p| p.side == SIDE_DAWN)
-            .map(|p| i64::from(p.count))
-            .sum();
-        let total = (dusk_raw + dawn_raw).max(1);
-        let dusk = (500.0 * dusk_raw as f64 / total as f64).round() as i32;
-        let dawn = (500.0 * dawn_raw as f64 / total as f64).round() as i32;
         (dusk, dawn)
     }
 
     fn status_page1(&self, actor_id: i64, now_ms: i64) -> Vec<u8> {
         let p = self.players.get(&actor_id).cloned().unwrap_or_default();
-        let (dusk_stones, dawn_stones) = self.stone_scores();
+        let (dusk_team, dawn_team) = self.team_standings();
+        let dusk_stones = dusk_team.stones;
+        let dawn_stones = dawn_team.stones;
         let total = dusk_stones + dawn_stones;
         let dusk_percent = if total > 0 {
             (100.0 * dusk_stones as f64 / total as f64).round() as u8
