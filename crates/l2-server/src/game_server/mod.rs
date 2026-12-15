@@ -43,6 +43,7 @@ use crate::persistence::{
 };
 use crate::rsa_raw::is_valid_account_name;
 
+mod admin;
 mod aoi;
 mod combat;
 mod craft;
@@ -63,6 +64,7 @@ mod session;
 mod shop;
 mod skills;
 mod summon;
+mod teleport;
 mod warehouse;
 
 use aoi::*;
@@ -208,6 +210,7 @@ struct ConnSession {
     selected_char_id: Option<i64>,
     target_id: Option<i32>,
     active_npc_talk: Option<ActiveNpcTalk>,
+    active_admin_panel: bool,
     active_npc_shop: Option<ActiveNpcShop>,
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
     active_warehouse: Option<ActiveWarehouse>,
@@ -245,6 +248,7 @@ impl ConnSession {
             selected_char_id: None,
             target_id: None,
             active_npc_talk: None,
+            active_admin_panel: false,
             active_npc_shop: None,
             active_npc_sell_shop: None,
             active_warehouse: None,

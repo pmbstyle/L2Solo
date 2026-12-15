@@ -79,6 +79,48 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("buy-shop", super::shop::handle_bypass_buy_shop),
     ("sell-shop", super::shop::handle_bypass_sell_shop),
     ("warehouse", super::warehouse::handle_bypass_warehouse),
+    (
+        "gatekeeper-teleport",
+        super::teleport::handle_bypass_gatekeeper_teleport,
+    ),
+    (
+        "gatekeeper-quest",
+        super::teleport::handle_bypass_gatekeeper_quest,
+    ),
+    (
+        "cruma-tower-teleport",
+        super::teleport::handle_bypass_cruma_tower_teleport,
+    ),
+    (
+        "seven-signs-dungeon-teleport",
+        super::teleport::handle_bypass_seven_signs_dungeon_teleport,
+    ),
+    (
+        "admin-set-level",
+        super::admin::handle_bypass_admin_set_level,
+    ),
+    (
+        "admin-give-adena",
+        super::admin::handle_bypass_admin_give_adena,
+    ),
+    (
+        "admin-teleport",
+        super::admin::handle_bypass_admin_teleport,
+    ),
+    (
+        "admin-teleport-random",
+        super::admin::handle_bypass_admin_teleport_random,
+    ),
+    (
+        "admin-saved-locations",
+        super::admin::handle_bypass_admin_saved_locations,
+    ),
+    ("admin-shop", super::admin::handle_bypass_admin_shop),
+    (
+        "admin-full-buff",
+        super::admin::handle_bypass_admin_full_buff,
+    ),
+    ("change-class", super::admin::handle_bypass_change_class),
 ];
 
 #[inline]
@@ -237,6 +279,7 @@ pub(super) fn send_npc_html(
 }
 
 fn clear_active_windows(session: &mut ConnSession) {
+    session.active_admin_panel = false;
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
     session.active_warehouse = None;
@@ -289,6 +332,17 @@ pub(super) fn on_npc_talk(
             title: npc_title,
         });
     } else {
+        return;
+    }
+
+    if super::teleport::on_npc_talk_teleport(
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
         return;
     }
 

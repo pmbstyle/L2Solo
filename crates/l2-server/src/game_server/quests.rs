@@ -698,6 +698,29 @@ fn run_talk_for_quest(
     )
 }
 
+/// Returns `true` when `npc_self_id` currently has an active or offerable quest dialog
+/// for `conn_id` (`QuestService.hasTalk`).
+pub(super) fn has_talk(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+) -> bool {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return false;
+    };
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return false;
+    };
+    if session.phase != ConnPhase::InWorld {
+        return false;
+    }
+    let Some(char_id) = ensure_quests_loaded(store, session) else {
+        return false;
+    };
+    !talk_quests_for_npc(npc_id, store, char_id, &session.quest_states).is_empty()
+}
+
 /// Runs quest talk resolution for `npc_self_id` (`QuestService.onTalk`).
 /// Returns `true` when a quest dialog was sent to the client.
 pub(super) fn on_talk(

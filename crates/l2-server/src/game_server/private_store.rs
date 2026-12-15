@@ -122,7 +122,7 @@ fn is_restricted_store_item(world_data: &LoadedWorldData, item: &ItemRecord) -> 
         .is_some_and(|m| m.kind == "Other.Quest" || m.kind == "Other.PetCollar")
 }
 
-fn send_ex_storage_max_count(
+pub(super) fn send_ex_storage_max_count(
     state: &mut WorldState,
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
