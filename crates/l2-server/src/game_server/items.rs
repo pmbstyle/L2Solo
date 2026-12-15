@@ -109,7 +109,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
-    let (user_info_pkt, view, _, _, _) = build_user_info_and_view_with_effects(
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
         &ch,
         world_data,
         expand_inv_level,
@@ -129,6 +129,29 @@ pub(super) fn refresh_actor_equipment_and_stats(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
+    // Keep the hot-world caps in sync with the effective stats (armor sets,
+    // passives and item skills can change max HP/MP/CP) while preserving the
+    // current vitals clamped to the new maxima, as the effect refresh path does.
+    let entity_id = char_id as u32;
+    if let Some(snap) = state.hot_world.get_entity(entity_id) {
+        let is_alive = (snap.flags & FLAG_ALIVE) != 0;
+        let clamped_hp = if is_alive {
+            f64::from(snap.hp).min(max_hp)
+        } else {
+            0.0
+        };
+        let clamped_mp = f64::from(snap.mp).min(max_mp);
+        let clamped_cp = f64::from(snap.cp).min(max_cp);
+        let _ = state.hot_world.set_vitals(
+            entity_id,
+            clamped_hp as f32,
+            max_hp as f32,
+            clamped_mp as f32,
+            max_mp as f32,
+            clamped_cp as f32,
+            max_cp as f32,
+        );
+    }
 
     if send_user_info {
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
@@ -147,6 +170,204 @@ pub(super) fn refresh_actor_equipment_and_stats(
     }
 
     Some((ch, view))
+}
+
+/// A player HP change that may flip an HP-percent conditional stat
+/// (Rsk. Evasion/Haste, Final Frenzy, ...). Mirrors JS `CalculateStats.refresh`
+/// on vitals updates (`Actor.statusUpdateVitals`).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HpRefreshChange {
+    pub old_hp: f64,
+    pub new_hp: f64,
+    /// True on the regen path, which does not otherwise emit a StatusUpdate.
+    pub send_status_update: bool,
+}
+
+/// Rebuilds `PlayerActorView` when a player HP change crosses one of the
+/// actor's HP-percent stat thresholds so `session.actor.combat` stays live.
+/// Sends UserInfo only when the stats really changed, plus an optional self
+/// StatusUpdate (regen path). Returns true when the view was rebuilt.
+pub(super) fn refresh_player_conditional_stats_after_hp_change(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    change: HpRefreshChange,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let now_ms = state.wall_clock.now_ms();
+    let Some((
+        char_id,
+        thresholds,
+        effective_max_hp,
+        prev_head,
+        prev_store_type,
+        prev_seated,
+        prev_walking,
+        expand_inv_level,
+        mods,
+        abnormal_mask,
+    )) = state.sessions.get(&conn_id).and_then(|session| {
+        let actor = session.actor.as_ref()?;
+        if actor.hp_condition_thresholds.is_empty() {
+            return None;
+        }
+        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            return None;
+        }
+        let max_hp = f64::from(snap.max_hp);
+        if max_hp <= 0.0 {
+            return None;
+        }
+        let expand_inv = session
+            .known_skills
+            .get(&EXPAND_INVENTORY_SKILL_ID)
+            .map_or(0, |&(lv, _)| lv);
+        let mods = super::effects::compute_modifiers(&session.effects, now_ms);
+        let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
+        Some((
+            actor.char_id,
+            actor.hp_condition_thresholds.clone(),
+            max_hp,
+            actor.head,
+            actor.private_store_type,
+            actor.seated,
+            session.walking,
+            expand_inv,
+            mods,
+            mask,
+        ))
+    })
+    else {
+        return false;
+    };
+    let crossed = thresholds.iter().any(|&threshold| {
+        super::stat_sources::hp_condition_holds(change.old_hp, effective_max_hp, threshold)
+            != super::stat_sources::hp_condition_holds(
+                change.new_hp,
+                effective_max_hp,
+                threshold,
+            )
+    });
+    if !crossed {
+        return false;
+    }
+
+    let mut ch = {
+        let Ok(st) = store.lock() else {
+            return false;
+        };
+        match st.character_by_id(char_id) {
+            Some(ch) => ch,
+            None => return false,
+        }
+    };
+    ch.head = prev_head;
+    if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+        ch.loc_x = f64_to_i32(f64::from(snap.x));
+        ch.loc_y = f64_to_i32(f64::from(snap.y));
+        ch.loc_z = f64_to_i32(f64::from(snap.z));
+        ch.hp = f64::from(snap.hp);
+        ch.max_hp = f64::from(snap.max_hp);
+        ch.mp = f64::from(snap.mp);
+        ch.max_mp = f64::from(snap.max_mp);
+        ch.cp = f64::from(snap.cp);
+        ch.max_cp = f64::from(snap.max_cp);
+    }
+
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
+        &ch,
+        world_data,
+        expand_inv_level,
+        true,
+        prev_store_type,
+        prev_seated,
+        &mods,
+        abnormal_mask,
+        prev_walking,
+    );
+    let (clamped_hp, clamped_mp, clamped_cp) = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .map(|snap| {
+            let alive = (snap.flags & FLAG_ALIVE) != 0;
+            (
+                if alive {
+                    f64::from(snap.hp).min(max_hp)
+                } else {
+                    0.0
+                },
+                f64::from(snap.mp).min(max_mp),
+                f64::from(snap.cp).min(max_cp),
+            )
+        })
+        .unwrap_or((0.0, 0.0, 0.0));
+    let _ = state.hot_world.set_vitals(
+        char_id as u32,
+        clamped_hp as f32,
+        max_hp as f32,
+        clamped_mp as f32,
+        max_mp as f32,
+        clamped_cp as f32,
+        max_cp as f32,
+    );
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.actor = Some(view.clone());
+    }
+    if change.send_status_update {
+        let status_pkt = build_self_vitals_and_load_status_update(
+            char_id as i32,
+            clamped_hp,
+            max_hp,
+            clamped_mp,
+            max_mp,
+            clamped_cp,
+            max_cp,
+            view.cur_load,
+            view.max_load,
+        );
+        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+    }
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    true
+}
+
+/// Runs the HP-percent conditional refresh for players whose regen step
+/// Runs the HP-percent conditional refresh for players whose regen step
+/// changed HP (`tick_step` after `hot_world.step_vitals`). Returns how many
+/// actor views were rebuilt.
+pub(super) fn refresh_players_after_vitals_step(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    tracked: &[(u64, i64, f32)],
+    outbound: &mut Vec<OutboundCmd>,
+) -> usize {
+    let mut rebuilt = 0;
+    for &(conn_id, char_id, old_hp) in tracked {
+        let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+            continue;
+        };
+        if (snap.hp - old_hp).abs() <= f32::EPSILON {
+            continue;
+        }
+        if refresh_player_conditional_stats_after_hp_change(
+            world_data,
+            store,
+            state,
+            conn_id,
+            HpRefreshChange {
+                old_hp: f64::from(old_hp),
+                new_hp: f64::from(snap.hp),
+                send_status_update: true,
+            },
+            outbound,
+        ) {
+            rebuilt += 1;
+        }
+    }
+    rebuilt
 }
 
 impl GameRuntime {
@@ -401,7 +622,7 @@ impl GameRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::persistence::AddItemSpec;
+    use crate::persistence::{AddItemSpec, NewCharacterSpec, NewItemSpec, NewSkillSpec};
     use l2_c4_protocol::wire::PacketReader;
     use l2_items_core::paperdoll::{SLOT_DUAL, SLOT_WEAPON};
     use std::path::PathBuf;
@@ -715,5 +936,560 @@ mod tests {
         let _popup = r.read_h().unwrap();
         let count = r.read_h().unwrap();
         assert_eq!(count, 3);
+    }
+
+    fn user_info_stats(body: &[u8]) -> [i32; 9] {
+        // opcode(1) + x/y/z/boat/actor(20) + name(u16z) + 16 ints +
+        // load/maxLoad/magic(12) + 32 paperdoll ints, then collective stats.
+        let mut off = 21usize;
+        while off + 1 < body.len() && !(body[off] == 0 && body[off + 1] == 0) {
+            off += 2;
+        }
+        off += 2 + 16 * 4 + 12 + 32 * 4;
+        let read = |at: usize| -> i32 {
+            i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
+        };
+        [
+            read(off),
+            read(off + 4),
+            read(off + 8),
+            read(off + 12),
+            read(off + 16),
+            read(off + 20),
+            read(off + 24),
+            read(off + 28),
+            read(off + 36),
+        ]
+    }
+
+    fn last_user_info_stats(out: &[OutboundCmd]) -> [i32; 9] {
+        let body = last_user_info_body(out);
+        user_info_stats(&body)
+    }
+
+    fn last_user_info_body(out: &[OutboundCmd]) -> Vec<u8> {
+        unframe_opcodes(out)
+            .into_iter()
+            .rev()
+            .find(|(conn, op, _)| *conn == 1 && *op == 0x04)
+            .map(|(_, _, body)| body)
+            .expect("UserInfo 0x04")
+    }
+
+    /// `(maxHp, maxMp)` from a UserInfo body (ints 11 and 13 after the name).
+    fn user_info_max_vitals(body: &[u8]) -> (i32, i32) {
+        let mut off = 21usize;
+        while off + 1 < body.len() && !(body[off] == 0 && body[off + 1] == 0) {
+            off += 2;
+        }
+        off += 2;
+        let read = |at: usize| -> i32 {
+            i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
+        };
+        (read(off + 11 * 4), read(off + 13 * 4))
+    }
+
+    fn assert_hot_caps_match_user_info(state: &WorldState, char_id: i64, body: &[u8], label: &str) {
+        let snap = state
+            .hot_world
+            .get_entity(char_id as u32)
+            .expect("hot_world entity");
+        let (ui_max_hp, ui_max_mp) = user_info_max_vitals(body);
+        assert!(
+            (f64::from(snap.max_hp).trunc() as i32 - ui_max_hp).abs() <= 1,
+            "{label}: hot maxHp {} vs UserInfo {}",
+            snap.max_hp,
+            ui_max_hp
+        );
+        assert!(
+            (f64::from(snap.max_mp).trunc() as i32 - ui_max_mp).abs() <= 1,
+            "{label}: hot maxMp {} vs UserInfo {}",
+            snap.max_mp,
+            ui_max_mp
+        );
+    }
+
+    fn real_data_actor(
+        tag: &str,
+        starter_items: Vec<NewItemSpec>,
+        starter_skills: Vec<NewSkillSpec>,
+        hp: f64,
+    ) -> (LocalTempDir, Arc<Mutex<WorldStore>>, GameRuntime, WorldState, i64) {
+        let dir = LocalTempDir::new(tag);
+        let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("real data"));
+        let (mut store, _) = WorldStore::open(&dir.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        let spawn = world_data.default_spawn_for_class(0);
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "GearProbe".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 60,
+                hp,
+                max_hp: hp,
+                mp: 400.0,
+                max_mp: 400.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: spawn.loc_x,
+                loc_y: spawn.loc_y,
+                loc_z: spawn.loc_z,
+                starter_items,
+                starter_skills,
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let ch = store.lock().unwrap().character_by_id(created.id).unwrap();
+        let mut state = empty_world_state();
+        let mut s = ConnSession::new([0u8; 8]);
+        s.phase = ConnPhase::InWorld;
+        s.username = Some(ch.username.clone());
+        s.selected_char_id = Some(ch.id);
+        let (_, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
+            &ch,
+            &world_data,
+            0,
+            true,
+            0,
+            false,
+            &l2_hot_combat_core::EffectStatModifiers::default(),
+            0,
+            false,
+        );
+        s.actor = Some(view);
+        state.sessions.insert(1, s);
+        state.char_to_conn.insert(ch.id, 1);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: ch.id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: ch.hp.min(max_hp) as f32,
+            max_hp: max_hp as f32,
+            mp: ch.mp.min(max_mp) as f32,
+            max_mp: max_mp as f32,
+            cp: ch.cp.min(max_cp) as f32,
+            max_cp: max_cp as f32,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: ch.loc_x as f32,
+            y: ch.loc_y as f32,
+            z: ch.loc_z as f32,
+            move_speed: 115.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let rt = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store: Arc::clone(&store),
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(empty_world_state()),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (dir, store, rt, state, ch.id)
+    }
+
+    /// Live equip/unequip handler flow: UserInfo 0x04 must reflect passive
+    /// weapon-kind requirements, armor-set activation/breakage, and stay stable
+    /// when the set is restored. Negative controls: wrong weapon kind (Dagger)
+    /// loses Sword/Blunt Mastery; active Might in the skills table adds nothing.
+    #[test]
+    fn equip_refresh_applies_passives_and_armor_sets_in_user_info() {
+        let item = |self_id: u32, slot: i32| NewItemSpec {
+            self_id,
+            name: String::new(),
+            amount: 1,
+            equipped: false,
+            slot,
+            class1: 0,
+            class2: 0,
+        };
+        let skill = |self_id: u32, level: i32, passive: bool| NewSkillSpec {
+            self_id,
+            name: String::new(),
+            passive,
+            level,
+        };
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "real-equip",
+            vec![
+                item(2369, 7),  // Squire's Sword (Weapon.Sword)
+                item(10, 7),    // Dagger (Weapon.Knife)
+                item(2406, 15), // Avadon Robe
+                item(2415, 6),  // Avadon Circlet
+                item(5716, 9),  // Avadon Gloves - Robe
+                item(5732, 12), // Avadon Boots - Robe
+            ],
+            vec![
+                skill(217, 8, true),   // Sword/Blunt Mastery: pAtkAdd 11.1 with sword
+                skill(239, 3, true),   // Expertise D: B-grade set has no penalty
+                skill(1068, 1, false), // active Might must not apply as a passive
+            ],
+            1200.0,
+        );
+        let ids = {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            let id_of = |self_id: u32| ch.items.iter().find(|i| i.self_id == self_id).unwrap().id;
+            (
+                id_of(2369),
+                id_of(10),
+                id_of(2406),
+                id_of(2415),
+                id_of(5716),
+                id_of(5732),
+            )
+        };
+        let mut out = Vec::new();
+
+        // Sword: passive 217 applies via weaponKinds -> base 11 + 11.1 = 22.1 -> 22.
+        rt.on_use_item(&mut state, 1, ids.0 as i32, &mut out);
+        let sword = last_user_info_stats(&out);
+        assert_eq!(sword[0], 22, "Squire's Sword + Sword/Blunt Mastery lvl 8");
+        assert_eq!(sword[2], 119, "unarmored pDef");
+        assert_eq!(sword[7], 213, "unarmored cast speed");
+        let sword_body = last_user_info_body(&out);
+        assert_hot_caps_match_user_info(&state, char_id, &sword_body, "sword");
+        let sword_max_mp = f64::from(state.hot_world.get_entity(char_id as u32).unwrap().max_mp);
+
+        // Dagger (wrong weapon kind): 217 drops, active Might stays out -> base 9.
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.1 as i32, &mut out);
+        let dagger = last_user_info_stats(&out);
+        assert_eq!(dagger[0], 9, "Dagger without Sword/Blunt Mastery");
+        assert!(dagger[0] < sword[0]);
+        assert_eq!(dagger[2], sword[2], "armor unchanged by weapon kind");
+        assert_hot_caps_match_user_info(&state, char_id, &last_user_info_body(&out), "dagger");
+
+        // Robe only: no set bonus yet.
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.2 as i32, &mut out);
+        let robe = last_user_info_stats(&out);
+        assert_eq!(robe[2], 235);
+        assert_eq!(robe[7], 213);
+        // The Avadon Robe adds 561 armor Max MP: hot_world max MP must follow the
+        // effective cap, not keep the pre-equip value.
+        let robe_body = last_user_info_body(&out);
+        assert_hot_caps_match_user_info(&state, char_id, &robe_body, "robe");
+        let robe_max_mp = f64::from(state.hot_world.get_entity(char_id as u32).unwrap().max_mp);
+        assert!(
+            robe_max_mp > sword_max_mp + 500.0,
+            "hot maxMp should grow with armor Max MP: {sword_max_mp} -> {robe_max_mp}"
+        );
+
+        // Circlet + gloves: still one piece short (boots).
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.3 as i32, &mut out);
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.4 as i32, &mut out);
+        let three_pieces = last_user_info_stats(&out);
+        assert_eq!(three_pieces[2], 359);
+        assert_eq!(three_pieces[7], 213, "set inactive with three pieces");
+
+        // Boots complete the Avadon Robe Set: pDef *1.0547, castSpd *1.15.
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.5 as i32, &mut out);
+        let full_set = last_user_info_stats(&out);
+        assert_eq!(full_set[2], 432, "pDef with Avadon Robe Set");
+        assert_eq!(full_set[7], 245, "castSpd with Avadon Robe Set");
+        assert!(full_set[2] > three_pieces[2]);
+        assert_eq!(full_set[0], 9, "weapon stats unchanged by armor set");
+        assert_hot_caps_match_user_info(&state, char_id, &last_user_info_body(&out), "full set");
+
+        // Unequip circlet (slot 6): set breaks immediately in the UserInfo refresh.
+        out.clear();
+        rt.on_unequip_item(&mut state, 1, 1 << 6, &mut out);
+        let broken = last_user_info_stats(&out);
+        assert_eq!(broken[2], 335, "pDef after set breaks");
+        assert_eq!(broken[7], 213, "castSpd after set breaks");
+        assert!(broken[2] < full_set[2]);
+        assert_hot_caps_match_user_info(&state, char_id, &last_user_info_body(&out), "broken set");
+
+        // Re-equip circlet: the set bonus returns.
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids.3 as i32, &mut out);
+        let restored = last_user_info_stats(&out);
+        assert_eq!(restored[2], 432);
+        assert_eq!(restored[7], 245);
+    }
+
+    fn status_attr_ids(body: &[u8]) -> Vec<i32> {
+        let count = i32::from_le_bytes([body[5], body[6], body[7], body[8]]).max(0) as usize;
+        (0..count)
+            .map(|i| {
+                let at = 9 + i * 8;
+                i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
+            })
+            .collect()
+    }
+
+    fn opcodes_of(out: &[OutboundCmd]) -> Vec<u8> {
+        unframe_opcodes(out).into_iter().map(|(_, op, _)| op).collect()
+    }
+
+    fn actor_combat(state: &WorldState) -> l2_hot_combat_core::PlayerCombatStats {
+        state
+            .sessions
+            .get(&1)
+            .and_then(|session| session.actor.as_ref())
+            .expect("actor")
+            .combat
+    }
+
+    /// M1: equipping armor that raises max HP moves the HP-percent base for
+    /// Rsk. Evasion (4808 SA passive 3030, <= 60%). At 1100 HP the same actor
+    /// reads 69.6% without the set and 58.7% with the Avadon Heavy Set (+294).
+    #[test]
+    fn equip_armor_set_raising_max_hp_flips_hp_conditional_stats() {
+        let item = |self_id: u32, slot: i32| NewItemSpec {
+            self_id,
+            name: String::new(),
+            amount: 1,
+            equipped: false,
+            slot,
+            class1: 0,
+            class2: 0,
+        };
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "maxhp-equip",
+            vec![
+                NewItemSpec {
+                    self_id: 4808,
+                    name: String::new(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 14,
+                    class1: 0,
+                    class2: 0,
+                },
+                item(2376, 10),
+                item(2379, 11),
+                item(2415, 6),
+                item(5714, 9),
+                item(5730, 12),
+            ],
+            vec![NewSkillSpec {
+                self_id: 239,
+                name: String::new(),
+                passive: true,
+                level: 4,
+            }],
+            1100.0,
+        );
+        let ids = {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            let id_of = |self_id: u32| ch.items.iter().find(|i| i.self_id == self_id).unwrap().id;
+            [id_of(2376), id_of(2379), id_of(2415), id_of(5714), id_of(5730)]
+        };
+        let base_evasion = actor_combat(&state).evasion;
+        let mut out = Vec::new();
+        // Four of five set pieces: set inactive -> 1100 / 1580.632 = 69.6% -> no Rsk.
+        for &id in &ids[..4] {
+            out.clear();
+            rt.on_use_item(&mut state, 1, id as i32, &mut out);
+        }
+        let four = last_user_info_stats(&out);
+        assert_eq!(four[3] as f64, base_evasion, "partial set must not apply Rsk");
+        // Boots complete the Avadon Heavy Set: maxHp 1874.632 -> 58.7% -> Rsk +5.87.
+        out.clear();
+        rt.on_use_item(&mut state, 1, ids[4] as i32, &mut out);
+        let full = last_user_info_stats(&out);
+        let full_evasion = actor_combat(&state).evasion;
+        let delta = full_evasion - base_evasion;
+        assert!(
+            (5.0..=6.0).contains(&delta),
+            "Rsk Evasion should add ~5.87, got delta {delta}"
+        );
+        assert_eq!(full[3] as f64, full_evasion, "UserInfo matches live combat stats");
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!((f64::from(snap.max_hp) - 1874.632).abs() < 0.01);
+        assert!((f64::from(snap.hp) - 1100.0).abs() < 0.01);
+        // Break the set (unequip boots slot 12): maxHp back to 1580.632 -> Rsk off.
+        out.clear();
+        rt.on_unequip_item(&mut state, 1, 1 << 12, &mut out);
+        let broken = last_user_info_stats(&out);
+        assert!((actor_combat(&state).evasion - base_evasion).abs() < 1e-9);
+        assert_eq!(broken[3] as f64, base_evasion);
+    }
+
+    /// M2: HP crossing <=60% (Rsk. Evasion) and <=30% (Final Frenzy) must rebuild
+    /// live combat stats from the damage path and from regen; non-crossing hits
+    /// only send StatusUpdate. Uses the real damage entry point and the same
+    /// regen refresh helper that tick_step calls after step_vitals.
+    #[test]
+    fn hp_threshold_crossings_refresh_combat_stats_and_user_info() {
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "hp-thresholds",
+            vec![NewItemSpec {
+                self_id: 4808,
+                name: String::new(),
+                amount: 1,
+                equipped: true,
+                slot: 14,
+                class1: 0,
+                class2: 0,
+            }],
+            vec![
+                NewSkillSpec {
+                    self_id: 239,
+                    name: String::new(),
+                    passive: true,
+                    level: 4,
+                },
+                NewSkillSpec {
+                    self_id: 290,
+                    name: String::new(),
+                    passive: true,
+                    level: 14,
+                },
+            ],
+            1500.0,
+        );
+        let base = actor_combat(&state);
+        let base_p_atk = base.p_atk;
+        let base_evasion = base.evasion;
+        let max_hp = f64::from(state.hot_world.get_entity(char_id as u32).unwrap().max_hp);
+        assert!((max_hp - 1580.632).abs() < 0.01);
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+
+        // Non-crossing damage (1500 -> 1490): StatusUpdate only, no UserInfo.
+        let dealt = crate::game_server::combat::apply_damage_with_stats(
+            &rt.world_data,
+            &store,
+            &mut state,
+            char_id as u32,
+            char_id as u32,
+            10,
+            now_ms,
+            &mut out,
+        );
+        assert_eq!(dealt, 10);
+        assert_eq!(opcodes_of(&out), vec![0x0e], "non-crossing hit: StatusUpdate only");
+
+        // Cross 60% down (1490 -> 900, 56.9%): Rsk. Evasion becomes active.
+        out.clear();
+        crate::game_server::combat::apply_damage_with_stats(
+            &rt.world_data,
+            &store,
+            &mut state,
+            char_id as u32,
+            char_id as u32,
+            590,
+            now_ms,
+            &mut out,
+        );
+        assert_eq!(opcodes_of(&out), vec![0x0e, 0x04], "60% crossing: StatusUpdate + UserInfo");
+        let at_900 = actor_combat(&state);
+        let rsk_delta = at_900.evasion - base_evasion;
+        assert!((5.0..=6.0).contains(&rsk_delta), "Rsk Evasion delta {rsk_delta}");
+        assert!((at_900.p_atk - base_p_atk).abs() < 1e-6, "30% block still off at 56.9%");
+
+        // Cross 30% down (900 -> 400, 25.3%): Final Frenzy pAtkAdd 129.3.
+        out.clear();
+        crate::game_server::combat::apply_damage_with_stats(
+            &rt.world_data,
+            &store,
+            &mut state,
+            char_id as u32,
+            char_id as u32,
+            500,
+            now_ms,
+            &mut out,
+        );
+        assert_eq!(opcodes_of(&out), vec![0x0e, 0x04]);
+        let at_400 = actor_combat(&state);
+        assert!(
+            (at_400.p_atk - base_p_atk - 129.3).abs() < 1e-6,
+            "Final Frenzy pAtkAdd 129.3, got {}",
+            at_400.p_atk - base_p_atk
+        );
+        assert!((5.0..=6.0).contains(&(at_400.evasion - base_evasion)));
+
+        // Regen across 30% upward: 470 -> 490 over 10s (2.0 hp/s) drops Final Frenzy,
+        // keeps Rsk. Evasion (<60%) and emits self StatusUpdate (with load attrs) + UserInfo.
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            char_id as u32,
+            470.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let tracked = vec![(1u64, char_id, 470.0f32)];
+        out.clear();
+        let _ = state.hot_world.step_vitals(10.0, false);
+        let rebuilt = refresh_players_after_vitals_step(
+            &rt.world_data,
+            &store,
+            &mut state,
+            &tracked,
+            &mut out,
+        );
+        assert_eq!(rebuilt, 1);
+        let snap_490 = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!((f64::from(snap_490.hp) - 490.0).abs() < 0.01);
+        let at_490 = actor_combat(&state);
+        assert!(
+            (at_490.p_atk - base_p_atk).abs() < 1e-6,
+            "Final Frenzy drops after regen crosses 30% up"
+        );
+        assert!((5.0..=6.0).contains(&(at_490.evasion - base_evasion)));
+        assert_eq!(opcodes_of(&out), vec![0x0e, 0x04], "regen crossing: StatusUpdate + UserInfo");
+        let status_body = unframe_opcodes(&out)
+            .into_iter()
+            .find(|(_, op, _)| *op == 0x0e)
+            .map(|(_, _, body)| body)
+            .expect("StatusUpdate");
+        assert_eq!(
+            status_attr_ids(&status_body),
+            vec![0x09, 0x0a, 0x0b, 0x0c, 0x21, 0x22, 0x0e, 0x0f],
+            "self status update carries vitals plus load"
+        );
+
+        // Cross 60% upward (900 -> 1020, 64.5%) via the heal/damage refresh path:
+        // Rsk. Evasion drops and only UserInfo is emitted (caller already sent StatusUpdate).
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            char_id as u32,
+            1020.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        out.clear();
+        let rebuilt = refresh_player_conditional_stats_after_hp_change(
+            &rt.world_data,
+            &store,
+            &mut state,
+            1,
+            HpRefreshChange {
+                old_hp: 900.0,
+                new_hp: 1020.0,
+                send_status_update: false,
+            },
+            &mut out,
+        );
+        assert!(rebuilt);
+        let at_1020 = actor_combat(&state);
+        assert!((at_1020.evasion - base_evasion).abs() < 1e-6, "Rsk drops above 60%");
+        assert!((at_1020.p_atk - base_p_atk).abs() < 1e-6);
+        assert_eq!(opcodes_of(&out), vec![0x04], "caller-sends-status path: UserInfo only");
     }
 }

@@ -17,7 +17,7 @@ use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 
 use super::combat::{
-    apply_damage, cancel_player_attack_and_approach, enter_npc_combat, enter_player_combat_stance,
+    cancel_player_attack_and_approach, enter_npc_combat, enter_player_combat_stance,
     APPROACH_REPATH_INTERVAL_MS, WORLD_CLIENT_VIEW_RADIUS,
 };
 use super::*;
@@ -904,6 +904,20 @@ pub(super) fn tick_player_skill_cast(
                 f64::from(psnap.max_cp),
             );
             queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+            if (new_hp - psnap.hp).abs() > f32::EPSILON {
+                super::items::refresh_player_conditional_stats_after_hp_change(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    super::items::HpRefreshChange {
+                        old_hp: f64::from(psnap.hp),
+                        new_hp: f64::from(new_hp),
+                        send_status_update: false,
+                    },
+                    outbound,
+                );
+            }
 
             if cast.is_summon_skill {
                 if let Some((def, level_def)) = world_data
@@ -925,7 +939,9 @@ pub(super) fn tick_player_skill_cast(
                     );
                 }
             } else if cast.is_damage_skill {
-                apply_skill_damage(state, conn_id, player_id, &cast, now_ms, outbound);
+                apply_skill_damage(
+                    world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                );
             }
             if cast.is_effect_skill {
                 super::effects::apply_skill_effect_to_target(
@@ -957,7 +973,10 @@ pub(super) fn tick_player_skill_cast(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_skill_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -1042,7 +1061,16 @@ fn apply_skill_damage(
             }],
         );
         queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
-        apply_damage(state, player_id, cast.target_id, damage, now_ms, outbound);
+        super::combat::apply_damage_with_stats(
+            world_data,
+            store,
+            state,
+            player_id,
+            cast.target_id,
+            damage,
+            now_ms,
+            outbound,
+        );
     } else if cast.is_enemy_target && npc_attackable {
         enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
     }

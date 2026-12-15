@@ -75,6 +75,7 @@ mod shortcuts;
 mod simulation;
 mod skills;
 mod skills_list;
+mod stat_sources;
 mod summon;
 mod teleport;
 mod timefmt;
@@ -232,6 +233,10 @@ struct PlayerActorView {
     abnormal_mask: u32,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
     combat: l2_hot_combat_core::PlayerCombatStats,
+    /// HP-percent thresholds (`hp <= maxHp * t / 100`) that can change this
+    /// actor's conditional stats; a combat/regen HP change crossing one of
+    /// these rebuilds the view (JS `CalculateStats.refresh`).
+    hp_condition_thresholds: Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -974,7 +979,28 @@ impl GameRuntime {
 
         let arrived = state.hot_world.step_movement(dt_sec, false);
         let arrived_set: HashSet<u32> = arrived.into_iter().collect();
+        // HP-percent conditional stats (Rsk. Evasion, Final Frenzy, ...) must
+        // follow regen ticks; only actors with tracked thresholds are checked.
+        let regen_tracked: Vec<(u64, i64, f32)> = state
+            .sessions
+            .iter()
+            .filter_map(|(&conn_id, session)| {
+                let actor = session.actor.as_ref()?;
+                if actor.hp_condition_thresholds.is_empty() {
+                    return None;
+                }
+                let hp = state.hot_world.get_entity(actor.char_id as u32)?.hp;
+                Some((conn_id, actor.char_id, hp))
+            })
+            .collect();
         let _ = state.hot_world.step_vitals(dt_sec, false);
+        let _ = items::refresh_players_after_vitals_step(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            &regen_tracked,
+            &mut outbound,
+        );
         let _ = state
             .hot_world
             .evaluate_lod(1500.0, 2000.0, 3500.0, 6000.0, 9000.0);
@@ -1695,6 +1721,7 @@ mod tests {
             clan_id: 0,
             clan_privileges: 0,
             items,
+            passive_skills: Vec::new(),
         };
 
         let (ui_pkt, view) = build_user_info_and_view(&ch, &world_data, 0);
@@ -2882,7 +2909,8 @@ mod tests {
         let computed_max_cp = cr.read_d().unwrap();
         let computed_cp = cr.read_d().unwrap();
         let (_, _, hf_max_cp) = world_data.vitals_for(0, 1);
-        assert_eq!(computed_max_cp, hf_max_cp.round() as i32);
+        // UserInfo writeD truncates fractional values (JS Buffer.writeInt32LE).
+        assert_eq!(computed_max_cp, hf_max_cp.trunc() as i32);
         assert_eq!(computed_cp, computed_max_cp);
 
         // Remaining EnterWorld tail: party reset, day/night, final refresh,
