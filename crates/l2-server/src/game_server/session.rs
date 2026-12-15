@@ -51,6 +51,7 @@ pub(super) fn despawn_session_actor(
         session.quest_states_loaded = false;
         session.login_max_item_id = 0;
         session.known_actors.clear();
+        session.known_bots.clear();
         session.known_npcs.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
@@ -79,6 +80,7 @@ pub(super) fn despawn_session_actor(
     let char_id = actor.char_id;
     let entity_id = char_id as u32;
     let neighbors: Vec<i64> = session.known_actors.drain().collect();
+    session.known_bots.clear();
     let now_ms = state.wall_clock.now_ms();
     let effects_json = super::effects::serialize_effects_json(&session.effects, now_ms);
     session.effects.clear();

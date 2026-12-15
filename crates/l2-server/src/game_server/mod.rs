@@ -46,6 +46,7 @@ use crate::rsa_raw::is_valid_account_name;
 mod admin;
 mod aoi;
 mod client_requests;
+mod bot_visibility;
 mod clan;
 mod combat;
 mod craft;
@@ -267,6 +268,8 @@ struct ConnSession {
     login_max_item_id: i64,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
+    /// Visible hot living-world bots this player currently knows in AoI.
+    known_bots: HashSet<i64>,
     known_npcs: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
@@ -314,6 +317,7 @@ impl ConnSession {
             login_max_item_id: 0,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
+            known_bots: HashSet::new(),
             known_npcs: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
@@ -1066,6 +1070,13 @@ impl GameRuntime {
         let now_ms = state.wall_clock.now_ms();
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        bot_visibility::tick_bot_combat_with_stats(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            &mut outbound,
+        );
+        bot_visibility::tick_bot_trades(&mut state);
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,
@@ -1090,6 +1101,7 @@ impl GameRuntime {
         let epoch_now_i64 = state.epoch_now_ms();
         let living_due = !state.sim.living.initialized
             || epoch_now_i64.saturating_sub(state.sim.living.last_tick_ms) >= 1_000;
+        let mut bots_changed = false;
         if living_due {
             let players: Vec<(i64, f64, f64)> = state
                 .char_to_conn
@@ -1103,6 +1115,14 @@ impl GameRuntime {
                 .collect();
             let WorldSim { config, living, .. } = &mut state.sim;
             living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
+            bots_changed = bot_visibility::sync_visible_bots(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                epoch_now_i64.max(0) as u64,
+                self.opts.aoi_radius,
+                &mut outbound,
+            );
         }
         let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
         if observer_due {
@@ -1137,7 +1157,7 @@ impl GameRuntime {
             }
         }
 
-        if any_moved {
+        if any_moved || bots_changed {
             refresh_all_aoi(
                 &mut state,
                 self.opts.aoi_radius,
@@ -1399,6 +1419,7 @@ impl GameServer {
             state.ground_items.clear();
             state.hot_world.clear();
             state.aoi_grid.clear();
+            state.sim.living.bot_visibility.clear();
             state.last_committed_pos.clear();
         }
     }

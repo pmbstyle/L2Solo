@@ -670,6 +670,7 @@ pub(super) fn teleport_to(
         session.active_npc_shop = None;
         session.active_npc_sell_shop = None;
         session.active_warehouse = None;
+        session.active_merchant_trade = None;
         if let Some(actor) = session.actor.as_mut() {
             actor.head = head;
             actor.seated = false;
@@ -683,17 +684,19 @@ pub(super) fn teleport_to(
 
     // Clear all origin visibility sets before relocating so both departing viewers and
     // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
-    let (old_actors, old_npcs, old_ground): (Vec<i64>, Vec<u32>, Vec<u32>) = state
-        .sessions
-        .get_mut(&conn_id)
-        .map(|s| {
-            (
-                s.known_actors.drain().collect(),
-                s.known_npcs.drain().collect(),
-                s.known_ground_items.drain().collect(),
-            )
-        })
-        .unwrap_or_default();
+    let (old_actors, old_bots, old_npcs, old_ground): (Vec<i64>, Vec<i64>, Vec<u32>, Vec<u32>) =
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .map(|s| {
+                (
+                    s.known_actors.drain().collect(),
+                    s.known_bots.drain().collect(),
+                    s.known_npcs.drain().collect(),
+                    s.known_ground_items.drain().collect(),
+                )
+            })
+            .unwrap_or_default();
 
     let del_self = encode_delete_ob(char_id as i32);
     for other_id in old_actors {
@@ -708,6 +711,10 @@ pub(super) fn teleport_to(
                 queue_send(&mut state.sessions, other_conn, &del_self, outbound);
             }
         }
+    }
+    for bot_id in old_bots {
+        let del_bot = encode_delete_ob(bot_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_bot, outbound);
     }
     for npc_id in old_npcs {
         let del_npc = encode_delete_ob(npc_id as i32);

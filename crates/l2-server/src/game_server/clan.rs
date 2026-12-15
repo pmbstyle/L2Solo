@@ -672,6 +672,10 @@ impl GameRuntime {
             }
         });
         let Some(target_conn) = target_conn else {
+            // A visible hot bot answers with JoinParty(0) + a whisper instead of silence.
+            if super::bot_visibility::on_bot_ask_for_team_up(state, conn_id, target, outbound) {
+                return;
+            }
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };

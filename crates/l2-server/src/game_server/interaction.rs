@@ -81,6 +81,16 @@ impl GameRuntime {
                 }
             });
             let Some(dst_conn) = target_conn else {
+                if super::bot_visibility::whisper_to_visible_bot(
+                    state,
+                    conn_id,
+                    actor_id,
+                    target_name,
+                    trimmed_text,
+                    outbound,
+                ) {
+                    return;
+                }
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -122,39 +132,72 @@ impl GameRuntime {
         target_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((self_char_id, self_level, prev_target, knows_actor, knows_npc, knows_ground)) =
-            state
-                .sessions
-                .get(&conn_id)
-                .filter(|s| s.phase == ConnPhase::InWorld)
-                .and_then(|s| {
-                    s.actor.as_ref().map(|a| {
-                        let target_i64 = i64::from(target_id);
-                        let knows_actor =
-                            target_i64 == a.char_id || s.known_actors.contains(&target_i64);
-                        let target_u32 = u32::try_from(target_id).ok();
-                        let knows_npc = target_u32.is_some_and(|tid| s.known_npcs.contains(&tid));
-                        let knows_ground =
-                            target_u32.is_some_and(|gid| s.known_ground_items.contains(&gid));
-                        (
-                            a.char_id,
-                            a.level,
-                            s.target_id,
-                            knows_actor,
-                            knows_npc,
-                            knows_ground,
-                        )
-                    })
+        let Some((
+            self_char_id,
+            self_level,
+            prev_target,
+            knows_actor,
+            knows_bot,
+            knows_npc,
+            knows_ground,
+        )) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor.as_ref().map(|a| {
+                    let target_i64 = i64::from(target_id);
+                    let knows_actor =
+                        target_i64 == a.char_id || s.known_actors.contains(&target_i64);
+                    let knows_bot = s.known_bots.contains(&target_i64);
+                    let target_u32 = u32::try_from(target_id).ok();
+                    let knows_npc = target_u32.is_some_and(|tid| s.known_npcs.contains(&tid));
+                    let knows_ground =
+                        target_u32.is_some_and(|gid| s.known_ground_items.contains(&gid));
+                    (
+                        a.char_id,
+                        a.level,
+                        s.target_id,
+                        knows_actor,
+                        knows_bot,
+                        knows_npc,
+                        knows_ground,
+                    )
                 })
+            })
         else {
             return;
         };
+
+        // Any Action click closes an open merchant trade window; a second click
+        // on a bot merchant re-opens it through handle_bot_click.
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.active_merchant_trade = None;
+        }
 
         if knows_ground {
             if let Ok(ground_u32) = u32::try_from(target_id) {
                 self.on_pickup_request(state, conn_id, ground_u32, outbound);
                 return;
             }
+        }
+
+        // Visible hot living-world bot: first click selects, second click opens
+        // a merchant store or attacks (reference Select.js flow).
+        if knows_bot {
+            let outcome = super::bot_visibility::handle_bot_click(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                target_id,
+                prev_target,
+                outbound,
+            );
+            if outcome == super::bot_visibility::BotClick::Attack {
+                self.on_attack_request(state, conn_id, target_id, false, outbound);
+            }
+            return;
         }
 
         let target_i64 = i64::from(target_id);

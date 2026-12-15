@@ -174,6 +174,21 @@ fn target_is_valid(
     let Some(session) = state.sessions.get(&conn_id) else {
         return Err(None);
     };
+    let target_i64 = i64::from(target_id);
+    if session.known_bots.contains(&target_i64) {
+        // Bot targets: offensive skills only (bots have no effect store yet).
+        if semantic.target != "enemy" {
+            return Err(None);
+        }
+        if semantic.undead_only {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        let Some((x, y, z, radius)) = super::bot_visibility::bot_skill_target(state, target_id)
+        else {
+            return Err(None);
+        };
+        return Ok((x, y, z, radius));
+    }
     if session.known_npcs.contains(&target_id) {
         let Some(npc) = state.npc_world.npcs.get(&target_id) else {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
@@ -202,7 +217,6 @@ fn target_is_valid(
         ));
     }
 
-    let target_i64 = i64::from(target_id);
     if session.known_actors.contains(&target_i64) {
         if semantic.target == "enemy" {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
@@ -581,27 +595,8 @@ pub(super) fn handle_skill_use_request(
         return;
     }
 
-    cancel_player_attack_and_approach(state, conn_id);
-    if is_moving {
-        let _ = state.hot_world.stop_movement(player_id);
-        if let (Some(psnap), Some(head)) = (
-            state.hot_world.get_entity(player_id),
-            state
-                .sessions
-                .get(&conn_id)
-                .and_then(|s| s.actor.as_ref().map(|a| a.head)),
-        ) {
-            let stop_pkt = encode_stop_move(
-                player_id as i32,
-                f64_to_i32(f64::from(psnap.x)),
-                f64_to_i32(f64::from(psnap.y)),
-                f64_to_i32(f64::from(psnap.z)),
-                head,
-            );
-            broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
-        }
-    }
-
+    // Validate the target before stopping movement or cancelling an active
+    // attack/approach: an invalid target must leave existing combat state alone.
     let (tx, ty, _tz, _target_radius) = match target_is_valid(
         state,
         conn_id,
@@ -624,6 +619,27 @@ pub(super) fn handle_skill_use_request(
             return;
         }
     };
+
+    cancel_player_attack_and_approach(state, conn_id);
+    if is_moving {
+        let _ = state.hot_world.stop_movement(player_id);
+        if let (Some(psnap), Some(head)) = (
+            state.hot_world.get_entity(player_id),
+            state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.head)),
+        ) {
+            let stop_pkt = encode_stop_move(
+                player_id as i32,
+                f64_to_i32(f64::from(psnap.x)),
+                f64_to_i32(f64::from(psnap.y)),
+                f64_to_i32(f64::from(psnap.z)),
+                head,
+            );
+            broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+        }
+    }
 
     if !self_centered {
         let Some(psnap) = state.hot_world.get_entity(player_id) else {
@@ -1005,6 +1021,10 @@ fn apply_skill_damage(
                 return;
             };
             (ta.level, ta.combat.m_def, ta.combat.p_def, false)
+        } else if let Some((level, m_def, p_def)) =
+            super::bot_visibility::bot_skill_defender(state, cast.target_id)
+        {
+            (level, m_def, p_def, false)
         } else {
             return;
         };
@@ -1073,6 +1093,12 @@ fn apply_skill_damage(
         );
     } else if cast.is_enemy_target && npc_attackable {
         enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+    } else if cast.is_enemy_target {
+        if super::bot_visibility::is_bot_id(state, cast.target_id) {
+            super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
+        } else if npc_attackable {
+            enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        }
     }
 }
 
