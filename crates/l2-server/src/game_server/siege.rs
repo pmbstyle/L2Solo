@@ -122,16 +122,19 @@ pub(super) fn render_herald_html(
 ) -> String {
     let name = castle_name(castle_id);
     let (starts, ends, closes, active, registration_open) = match &view.castle {
-        Some(c) => (
-            c.starts_at,
-            c.ends_at,
-            c.starts_at.saturating_sub(c.lead_ms),
-            c.active,
-            !c.active,
-        ),
+        Some(c) => {
+            let closes = c.starts_at.saturating_sub(c.lead_ms);
+            (
+                c.starts_at,
+                c.ends_at,
+                closes,
+                c.active,
+                !c.active && now_ms < closes,
+            )
+        }
         None => {
             let (starts, ends, closes) = castle_schedule(cfg, castle_id, now_ms);
-            (starts, ends, closes, false, true)
+            (starts, ends, closes, false, false)
         }
     };
     let mut html = format!("<html><body><center>{name} Castle Siege</center><br>");
@@ -230,22 +233,26 @@ fn build_view(
                 })
         })
     });
-    let attackers = castle
+    let mut attackers = castle
         .as_ref()
         .map(|c| {
             c.registrations
                 .iter()
                 .filter(|(_, side)| side == "attacker")
                 .filter_map(|(id, _)| {
-                    living
-                        .clans
-                        .iter()
-                        .find(|clan| clan.id == *id)
-                        .map(|clan| clan.name.clone())
+                    if let Some(clan) = living.clans.iter().find(|clan| clan.id == *id) {
+                        return Some(clan.name.clone());
+                    }
+                    store
+                        .lock()
+                        .ok()
+                        .and_then(|st| st.clan_by_id(*id))
+                        .map(|clan| clan.name)
                 })
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    attackers.dedup();
     let (viewer_clan_id, viewer_is_leader, viewer_clan_level) = state
         .sessions
         .get(&conn_id)
@@ -357,7 +364,8 @@ pub(super) fn siege_bypass(
                 .position(|c| c.id == castle_id)
             {
                 let castle = &mut state.sim.living.sieges[index];
-                let registration_open = !castle.active;
+                let registration_open =
+                    !castle.active && now < castle.starts_at.saturating_sub(castle.lead_ms);
                 match action {
                     "attack" if registration_open => {
                         if castle.owner_clan_id != Some(view.viewer_clan_id)

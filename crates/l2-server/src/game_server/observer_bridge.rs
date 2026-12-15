@@ -367,7 +367,7 @@ pub(super) fn build_live(
             "endsAt": castle.ends_at,
             "nextSiegeAt": castle.starts_at,
             "active": castle.active,
-            "registrationOpen": !castle.active,
+            "registrationOpen": !castle.active && (now_ms as i64) < castle.starts_at.saturating_sub(castle.lead_ms),
             "owner": owner.unwrap_or(Value::Null),
             "taxRate": 0,
             "treasury": 0,
