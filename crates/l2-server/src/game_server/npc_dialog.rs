@@ -78,6 +78,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("quest", super::quests::handle_bypass_quest),
     ("buy-shop", super::shop::handle_bypass_buy_shop),
     ("sell-shop", super::shop::handle_bypass_sell_shop),
+    ("warehouse", super::warehouse::handle_bypass_warehouse),
 ];
 
 #[inline]
@@ -238,6 +239,7 @@ pub(super) fn send_npc_html(
 fn clear_active_windows(session: &mut ConnSession) {
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
+    session.active_warehouse = None;
 }
 
 /// Opens the greeting / service dialog for a non-attackable NPC (`NpcTalk.js`).
@@ -273,6 +275,8 @@ pub(super) fn on_npc_talk(
         return;
     }
 
+    let is_warehouse = super::warehouse::is_warehouse_npc_talk(npc_self_id, &npc_title);
+
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         if session.phase != ConnPhase::InWorld || session.actor.is_none() {
             return;
@@ -290,7 +294,19 @@ pub(super) fn on_npc_talk(
 
     let has_npc_shop = !npc_shop_buy_lists::fetch_for_npc(npc_self_id as i32).is_empty();
     let has_quest = super::quests::handles_npc(npc_self_id);
-    let has_primary_service = has_npc_shop;
+    let has_primary_service = has_npc_shop || is_warehouse;
+
+    if is_warehouse {
+        super::warehouse::show_warehouse_talk(
+            &mut state.sessions,
+            conn_id,
+            npc_object_id,
+            npc_self_id,
+            has_quest,
+            outbound,
+        );
+        return;
+    }
 
     if has_quest && !has_primary_service
         && super::quests::on_talk(

@@ -60,6 +60,7 @@ mod quests;
 mod session;
 mod shop;
 mod skills;
+mod warehouse;
 
 use aoi::*;
 use combat::*;
@@ -70,6 +71,7 @@ use packets::*;
 use session::*;
 use shop::*;
 use skills::*;
+use warehouse::*;
 
 
 const DEFAULT_PROTOCOL: i32 = 656;
@@ -199,6 +201,7 @@ struct ConnSession {
     active_npc_talk: Option<ActiveNpcTalk>,
     active_npc_shop: Option<ActiveNpcShop>,
     active_npc_sell_shop: Option<ActiveNpcSellShop>,
+    active_warehouse: Option<ActiveWarehouse>,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
@@ -230,6 +233,7 @@ impl ConnSession {
             active_npc_talk: None,
             active_npc_shop: None,
             active_npc_sell_shop: None,
+            active_warehouse: None,
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
@@ -537,6 +541,12 @@ impl GameRuntime {
             }
             GameRequest::Sell { items_flat } => {
                 self.on_sell(state, conn_id, items_flat, outbound);
+            }
+            GameRequest::WarehouseDeposit { pairs_flat } => {
+                self.on_warehouse_deposit(state, conn_id, pairs_flat, outbound);
+            }
+            GameRequest::WarehouseWithdraw { pairs_flat } => {
+                self.on_warehouse_withdraw(state, conn_id, pairs_flat, outbound);
             }
             GameRequest::QuestList => {
                 self.on_quest_list(state, conn_id, outbound);

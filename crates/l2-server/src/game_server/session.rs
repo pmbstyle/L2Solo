@@ -43,6 +43,7 @@ pub(super) fn despawn_session_actor(
         session.active_npc_talk = None;
         session.active_npc_shop = None;
         session.active_npc_sell_shop = None;
+        session.active_warehouse = None;
         session.quest_states.clear();
         session.quest_states_loaded = false;
         session.login_max_item_id = 0;
@@ -82,6 +83,7 @@ pub(super) fn despawn_session_actor(
     session.active_npc_talk = None;
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
+    session.active_warehouse = None;
     session.quest_states.clear();
     session.quest_states_loaded = false;
     session.login_max_item_id = 0;
