@@ -65,6 +65,7 @@ impl std::error::Error for ConfigError {}
 pub struct CliOverrides {
     pub auth_host: Option<String>,
     pub auth_port: Option<u16>,
+    pub observer_port: Option<u16>,
     pub game_host: Option<String>,
     pub game_port: Option<u16>,
     pub advertised_ip: Option<[u8; 4]>,
@@ -196,6 +197,162 @@ impl Default for RuntimeConfig {
     }
 }
 
+/// WorldObserver HTTP settings (`[WorldObserver]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ObserverConfig {
+    pub enabled: bool,
+    pub hostname: String,
+    pub port: u16,
+    /// Directory containing the observer static front-end assets (`src/WorldObserver/public`).
+    pub static_dir: PathBuf,
+}
+
+impl Default for ObserverConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            hostname: "127.0.0.1".to_string(),
+            port: 8088,
+            static_dir: PathBuf::from("src/WorldObserver/public"),
+        }
+    }
+}
+
+/// Autonomous bot population settings (`[BotPopulation]`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BotPopulationConfig {
+    pub enabled: bool,
+    pub background_resolver_enabled: bool,
+    pub background_party_enabled: bool,
+    pub opportunistic_raids_enabled: bool,
+    pub pvp_aggression: f64,
+    /// Optional cap on how many bots the native population may create from the seed plan.
+    pub max_bots: u32,
+    /// Bots seeded per starting race in the first population wave (`starterBotsPerRace`).
+    pub starter_bots_per_race: u32,
+    /// Hard ceiling on live bot actors (`maxPlayingPopulation`).
+    pub max_playing_population: u32,
+    /// Player proximity that promotes cold bots into hot actors.
+    pub activation_radius: f64,
+    /// Generated cold bots added per seed delay (`generatedColdBatchSize`).
+    pub generated_cold_batch_size: u32,
+    /// Delay between generated cold bot batches.
+    pub generated_cold_seed_delay_ms: u64,
+}
+
+impl Default for BotPopulationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            background_resolver_enabled: true,
+            background_party_enabled: true,
+            opportunistic_raids_enabled: true,
+            pvp_aggression: 0.5,
+            max_bots: 1000,
+            starter_bots_per_race: 30,
+            max_playing_population: 1700,
+            activation_radius: 7600.0,
+            generated_cold_batch_size: 50,
+            generated_cold_seed_delay_ms: 45_000,
+        }
+    }
+}
+
+/// Autonomous clan simulation settings (`[ClanSimulation]`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClanSimulationConfig {
+    pub enabled: bool,
+    pub founder_min_level: u32,
+    pub founder_quorum: u32,
+    pub max_bot_clans: u32,
+    pub max_bot_member_share: f64,
+    pub resolve_interval_ms: u64,
+}
+
+impl Default for ClanSimulationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            founder_min_level: 20,
+            founder_quorum: 5,
+            max_bot_clans: 40,
+            max_bot_member_share: 0.70,
+            resolve_interval_ms: 60_000,
+        }
+    }
+}
+
+/// Castle siege settings (`[Sieges]`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SiegesConfig {
+    pub enabled: bool,
+    pub bot_sieges: bool,
+    pub first_start_at: String,
+    pub interval_days: f64,
+    pub registration_lead_minutes: f64,
+    pub duration_minutes: f64,
+    /// Per-castle `*FirstStartAt` overrides keyed by lowercase castle name.
+    pub castle_first_start_at: BTreeMap<String, String>,
+}
+
+impl Default for SiegesConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            bot_sieges: true,
+            first_start_at: String::new(),
+            interval_days: 7.0,
+            registration_lead_minutes: 1440.0,
+            duration_minutes: 120.0,
+            castle_first_start_at: BTreeMap::new(),
+        }
+    }
+}
+
+/// Clan war settings (`[ClanWars]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanWarsConfig {
+    pub enabled: bool,
+}
+
+impl Default for ClanWarsConfig {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// Seven Signs settings (`[SevenSigns]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SevenSignsConfig {
+    pub enabled: bool,
+    pub bot_participation: bool,
+    pub restrict_dungeons: bool,
+    pub castle_rules: bool,
+    pub change_hour: u8,
+    pub phase_minutes: u32,
+    pub dawn_fee: i64,
+    pub max_contribution: i64,
+    pub festival_min_players: u8,
+    pub mammon_minutes: u32,
+}
+
+impl Default for SevenSignsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            bot_participation: true,
+            restrict_dungeons: true,
+            castle_rules: true,
+            change_hour: 18,
+            phase_minutes: 0,
+            dawn_fee: 50000,
+            max_contribution: 1_000_000,
+            festival_min_players: 5,
+            mammon_minutes: 30,
+        }
+    }
+}
+
 /// Complete typed server configuration.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ServerConfig {
@@ -204,6 +361,12 @@ pub struct ServerConfig {
     pub general: GeneralConfig,
     pub storage: StorageConfig,
     pub runtime: RuntimeConfig,
+    pub observer: ObserverConfig,
+    pub bot_population: BotPopulationConfig,
+    pub clan_simulation: ClanSimulationConfig,
+    pub sieges: SiegesConfig,
+    pub clan_wars: ClanWarsConfig,
+    pub seven_signs: SevenSignsConfig,
 }
 
 /// Parse an INI document into `section -> (key -> value)`.
@@ -481,6 +644,27 @@ fn parse_nonneg_f64(section: &str, key: &str, raw: &str) -> Result<f64, ConfigEr
     Ok(val)
 }
 
+fn parse_i64_nonneg(section: &str, key: &str, raw: &str) -> Result<i64, ConfigError> {
+    let val = raw
+        .trim()
+        .parse::<i64>()
+        .map_err(|err| ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: err.to_string(),
+        })?;
+    if val < 0 {
+        return Err(ConfigError::InvalidValue {
+            section: section.to_string(),
+            key: key.to_string(),
+            value: raw.to_string(),
+            reason: "expected non-negative integer".to_string(),
+        });
+    }
+    Ok(val)
+}
+
 fn build_server_config(
     ini: &BTreeMap<String, BTreeMap<String, String>>,
     overrides: &CliOverrides,
@@ -580,12 +764,174 @@ fn build_server_config(
         cfg.storage.checkpoint_interval_ms = parse_u64("Database", "checkpointIntervalMs", v)?;
     }
 
+    // [WorldObserver]
+    if let Some(v) = get_opt(ini, "WorldObserver", "enabled") {
+        cfg.observer.enabled = parse_bool("WorldObserver", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "WorldObserver", "hostname") {
+        cfg.observer.hostname = v.to_string();
+    }
+    if let Some(v) = get_opt(ini, "WorldObserver", "port") {
+        cfg.observer.port = parse_u16("WorldObserver", "port", v)?;
+    }
+
+    // [BotPopulation]
+    if let Some(v) = get_opt(ini, "BotPopulation", "enabled") {
+        cfg.bot_population.enabled = parse_bool("BotPopulation", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "backgroundResolverEnabled") {
+        cfg.bot_population.background_resolver_enabled =
+            parse_bool("BotPopulation", "backgroundResolverEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "backgroundPartyEnabled") {
+        cfg.bot_population.background_party_enabled =
+            parse_bool("BotPopulation", "backgroundPartyEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "opportunisticRaidsEnabled") {
+        cfg.bot_population.opportunistic_raids_enabled =
+            parse_bool("BotPopulation", "opportunisticRaidsEnabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "pvpAggression") {
+        let raw = parse_nonneg_f64("BotPopulation", "pvpAggression", v)?;
+        cfg.bot_population.pvp_aggression = raw.clamp(0.0, 1.0);
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "maxBots") {
+        cfg.bot_population.max_bots = parse_u32("BotPopulation", "maxBots", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "starterBotsPerRace") {
+        cfg.bot_population.starter_bots_per_race =
+            parse_u32("BotPopulation", "starterBotsPerRace", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "maxPlayingPopulation") {
+        cfg.bot_population.max_playing_population =
+            parse_u32("BotPopulation", "maxPlayingPopulation", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "activationRadius") {
+        cfg.bot_population.activation_radius =
+            parse_nonneg_f64("BotPopulation", "activationRadius", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "generatedColdBatchSize") {
+        cfg.bot_population.generated_cold_batch_size =
+            parse_u32("BotPopulation", "generatedColdBatchSize", v)?;
+    }
+    if let Some(v) = get_opt(ini, "BotPopulation", "generatedColdSeedDelayMs") {
+        cfg.bot_population.generated_cold_seed_delay_ms =
+            parse_u64("BotPopulation", "generatedColdSeedDelayMs", v)?;
+    }
+
+    // [ClanSimulation]
+    if let Some(v) = get_opt(ini, "ClanSimulation", "enabled") {
+        cfg.clan_simulation.enabled = parse_bool("ClanSimulation", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "founderMinLevel") {
+        cfg.clan_simulation.founder_min_level =
+            parse_u32("ClanSimulation", "founderMinLevel", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "founderQuorum") {
+        cfg.clan_simulation.founder_quorum = parse_u32("ClanSimulation", "founderQuorum", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "maxBotClans") {
+        cfg.clan_simulation.max_bot_clans = parse_u32("ClanSimulation", "maxBotClans", v)?;
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "maxBotMemberShare") {
+        cfg.clan_simulation.max_bot_member_share =
+            parse_nonneg_f64("ClanSimulation", "maxBotMemberShare", v)?.clamp(0.0, 1.0);
+    }
+    if let Some(v) = get_opt(ini, "ClanSimulation", "resolveIntervalMs") {
+        cfg.clan_simulation.resolve_interval_ms =
+            parse_u64("ClanSimulation", "resolveIntervalMs", v)?;
+    }
+
+    // [Sieges]
+    if let Some(v) = get_opt(ini, "Sieges", "enabled") {
+        cfg.sieges.enabled = parse_bool("Sieges", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "botSieges") {
+        cfg.sieges.bot_sieges = parse_bool("Sieges", "botSieges", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "firstStartAt") {
+        cfg.sieges.first_start_at = v.to_string();
+    }
+    if let Some(section) = ini.get("Sieges") {
+        for (key, value) in section {
+            if key == "firstStartAt" || !key.ends_with("FirstStartAt") || value.is_empty() {
+                continue;
+            }
+            let prefix = key[..key.len() - "FirstStartAt".len()].to_ascii_lowercase();
+            if !prefix.is_empty() {
+                cfg.sieges.castle_first_start_at.insert(prefix, value.clone());
+            }
+        }
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "intervalDays") {
+        cfg.sieges.interval_days = parse_nonneg_f64("Sieges", "intervalDays", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "registrationLeadMinutes") {
+        cfg.sieges.registration_lead_minutes =
+            parse_nonneg_f64("Sieges", "registrationLeadMinutes", v)?;
+    }
+    if let Some(v) = get_opt(ini, "Sieges", "durationMinutes") {
+        cfg.sieges.duration_minutes =
+            parse_nonneg_f64("Sieges", "durationMinutes", v)?;
+    }
+
+    // [ClanWars]
+    if let Some(v) = get_opt(ini, "ClanWars", "enabled") {
+        cfg.clan_wars.enabled = parse_bool("ClanWars", "enabled", v)?;
+    }
+
+    // [SevenSigns]
+    if let Some(v) = get_opt(ini, "SevenSigns", "enabled") {
+        cfg.seven_signs.enabled = parse_bool("SevenSigns", "enabled", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "botParticipation") {
+        cfg.seven_signs.bot_participation = parse_bool("SevenSigns", "botParticipation", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "restrictDungeons") {
+        cfg.seven_signs.restrict_dungeons = parse_bool("SevenSigns", "restrictDungeons", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "castleRules") {
+        cfg.seven_signs.castle_rules = parse_bool("SevenSigns", "castleRules", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "changeHour") {
+        let hour = parse_u8("SevenSigns", "changeHour", v)?;
+        if hour > 23 {
+            return Err(ConfigError::InvalidValue {
+                section: "SevenSigns".to_string(),
+                key: "changeHour".to_string(),
+                value: v.to_string(),
+                reason: "must be in 0..=23".to_string(),
+            });
+        }
+        cfg.seven_signs.change_hour = hour;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "phaseMinutes") {
+        cfg.seven_signs.phase_minutes = parse_u32("SevenSigns", "phaseMinutes", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "dawnFee") {
+        cfg.seven_signs.dawn_fee = parse_i64_nonneg("SevenSigns", "dawnFee", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "maxContribution") {
+        cfg.seven_signs.max_contribution =
+            parse_i64_nonneg("SevenSigns", "maxContribution", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "festivalMinPlayers") {
+        cfg.seven_signs.festival_min_players =
+            parse_u8("SevenSigns", "festivalMinPlayers", v)?;
+    }
+    if let Some(v) = get_opt(ini, "SevenSigns", "mammonMinutes") {
+        cfg.seven_signs.mammon_minutes = parse_u32("SevenSigns", "mammonMinutes", v)?;
+    }
+
     // Apply CLI overrides last
     if let Some(host) = &overrides.auth_host {
         cfg.auth.hostname = host.clone();
     }
     if let Some(port) = overrides.auth_port {
         cfg.auth.port = port;
+    }
+    if let Some(port) = overrides.observer_port {
+        cfg.observer.port = port;
     }
     if let Some(host) = &overrides.game_host {
         cfg.game.hostname = host.clone();
@@ -799,5 +1145,95 @@ mod tests {
             "_;5.]94-31==-%xT!^[$"
         );
         assert_eq!(map["AuthServer"]["protocol"], "0xc621");
+    }
+}
+
+#[cfg(test)]
+mod native_section_tests {
+    use super::*;
+
+    #[test]
+    fn parses_living_world_sections_and_fractional_siege_interval() {
+        let mut ini = BTreeMap::new();
+        let section = |ini: &mut BTreeMap<String, BTreeMap<String, String>>, name: &str, pairs: &[(&str, &str)]| {
+            let mut map = BTreeMap::new();
+            for (k, v) in pairs {
+                map.insert(k.to_string(), v.to_string());
+            }
+            ini.insert(name.to_string(), map);
+        };
+        section(
+            &mut ini,
+            "WorldObserver",
+            &[("enabled", "true"), ("hostname", "127.0.0.1"), ("port", "18088")],
+        );
+        section(
+            &mut ini,
+            "BotPopulation",
+            &[
+                ("enabled", "false"),
+                ("starterBotsPerRace", "7"),
+                ("maxPlayingPopulation", "123"),
+                ("activationRadius", "4000"),
+                ("generatedColdBatchSize", "9"),
+                ("generatedColdSeedDelayMs", "2500"),
+            ],
+        );
+        section(
+            &mut ini,
+            "ClanSimulation",
+            &[
+                ("enabled", "false"),
+                ("founderMinLevel", "12"),
+                ("founderQuorum", "4"),
+                ("maxBotClans", "6"),
+                ("resolveIntervalMs", "5000"),
+            ],
+        );
+        section(
+            &mut ini,
+            "Sieges",
+            &[
+                ("enabled", "true"),
+                ("botSieges", "false"),
+                ("intervalDays", "0.125"),
+                ("registrationLeadMinutes", "15"),
+                ("durationMinutes", "60"),
+            ],
+        );
+        section(&mut ini, "ClanWars", &[("enabled", "false")]);
+        section(
+            &mut ini,
+            "SevenSigns",
+            &[
+                ("enabled", "true"),
+                ("botParticipation", "false"),
+                ("restrictDungeons", "true"),
+                ("changeHour", "19"),
+                ("castling", "ignored"),
+            ],
+        );
+        let cfg = build_server_config(&ini, &CliOverrides::default()).unwrap();
+        assert!(cfg.observer.enabled);
+        assert_eq!(cfg.observer.port, 18088);
+        assert!(!cfg.bot_population.enabled);
+        assert_eq!(cfg.bot_population.starter_bots_per_race, 7);
+        assert_eq!(cfg.bot_population.max_playing_population, 123);
+        assert_eq!(cfg.bot_population.activation_radius, 4000.0);
+        assert_eq!(cfg.bot_population.generated_cold_batch_size, 9);
+        assert_eq!(cfg.bot_population.generated_cold_seed_delay_ms, 2500);
+        assert!(!cfg.clan_simulation.enabled);
+        assert_eq!(cfg.clan_simulation.founder_min_level, 12);
+        assert_eq!(cfg.clan_simulation.founder_quorum, 4);
+        assert_eq!(cfg.clan_simulation.max_bot_clans, 6);
+        assert!(cfg.sieges.enabled);
+        assert!(!cfg.sieges.bot_sieges);
+        assert_eq!(cfg.sieges.interval_days, 0.125);
+        assert_eq!(cfg.sieges.registration_lead_minutes, 15.0);
+        assert_eq!(cfg.sieges.duration_minutes, 60.0);
+        assert!(!cfg.clan_wars.enabled);
+        assert!(cfg.seven_signs.enabled);
+        assert!(!cfg.seven_signs.bot_participation);
+        assert_eq!(cfg.seven_signs.change_hour, 19);
     }
 }

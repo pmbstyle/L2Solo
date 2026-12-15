@@ -415,6 +415,35 @@ pub(super) fn spawn_initial_npcs(
     spawned
 }
 
+/// Spawns fixed spawn areas that are only active for an enabled subsystem
+/// (Seven Signs priests, guides and Mammon NPCs).
+pub(super) fn spawn_extra_npc_areas(
+    areas: &[crate::data_loader::NpcSpawnArea],
+    world_data: &LoadedWorldData,
+    npc_world: &mut NpcWorld,
+    hot_world: &mut HotWorldEngine,
+    aoi_grid: &mut SpatialGrid2D,
+) -> usize {
+    let mut spawned = 0usize;
+    for area in areas {
+        let bounds: Arc<[NpcTerritoryBound]> = Arc::from(area.bounds.as_slice());
+        for spawn_def in &area.spawns {
+            let Some(tmpl) = world_data.npc_templates.get(&spawn_def.self_id) else {
+                continue;
+            };
+            spawned += spawn_definition_instances(
+                tmpl,
+                spawn_def,
+                &bounds,
+                npc_world,
+                hot_world,
+                aoi_grid,
+            );
+        }
+    }
+    spawned
+}
+
 fn spawn_definition_instances(
     tmpl: &Arc<NpcTemplate>,
     spawn_def: &NpcSpawnDef,

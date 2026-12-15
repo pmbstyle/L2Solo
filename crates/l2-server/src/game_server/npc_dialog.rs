@@ -121,6 +121,9 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
         super::admin::handle_bypass_admin_full_buff,
     ),
     ("change-class", super::admin::handle_bypass_change_class),
+    ("clan", super::clan::handle_bypass_clan),
+    ("castle-siege", super::siege::siege_bypass),
+    ("seven-signs", super::seven_signs::seven_signs_bypass),
 ];
 
 #[inline]
@@ -328,10 +331,25 @@ pub(super) fn on_npc_talk(
         session.active_npc_talk = Some(ActiveNpcTalk {
             self_id: npc_self_id,
             object_id: npc_object_id,
-            name: npc_name,
+            name: npc_name.clone(),
             title: npc_title,
         });
     } else {
+        return;
+    }
+
+    if super::seven_signs::seven_signs_npc_talk(
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        &npc_name,
+        outbound,
+    ) {
+        return;
+    }
+
+    if super::siege::siege_npc_talk(store, state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
 
@@ -550,6 +568,7 @@ mod tests {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         let initial_world = WorldState {
+            sim: WorldSim::default(),
             sessions: HashMap::new(),
             char_to_conn: HashMap::new(),
             hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),

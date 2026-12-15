@@ -1023,6 +1023,7 @@ mod tests {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         let state = WorldState {
+            sim: WorldSim::default(),
             sessions: HashMap::new(),
             char_to_conn: HashMap::new(),
             hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),

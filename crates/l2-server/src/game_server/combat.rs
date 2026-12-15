@@ -1451,6 +1451,8 @@ mod tests {
             pvp: 0,
             pk: 0,
             karma: 0,
+            clan_id: 0,
+            clan_privileges: 0,
             items: vec![ItemRecord {
                 id: 4_000_001,
                 self_id: 2369,
@@ -1504,6 +1506,7 @@ mod tests {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         let state = WorldState {
+            sim: WorldSim::default(),
             sessions,
             char_to_conn,
             hot_world,

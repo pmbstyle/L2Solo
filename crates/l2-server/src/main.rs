@@ -111,6 +111,10 @@ where
                 let raw = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.auth_port = Some(parse_port_flag("--auth-port", &raw)?);
             }
+            "--observer-port" => {
+                let raw = take_flag_value(flag, inline_val, &mut iter)?;
+                overrides.observer_port = Some(parse_port_flag("--observer-port", &raw)?);
+            }
             "--game-host" => {
                 let host = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.game_host = Some(host);
@@ -318,6 +322,7 @@ mod tests {
                 overrides: CliOverrides {
                     auth_host: Some("127.0.0.1".to_string()),
                     auth_port: Some(2106),
+                    observer_port: None,
                     game_host: Some("127.0.0.1".to_string()),
                     game_port: Some(0),
                     advertised_ip: Some([10, 0, 0, 5]),

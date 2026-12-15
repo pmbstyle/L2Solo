@@ -167,6 +167,7 @@ impl GameRuntime {
         let target_id = i64::from(item_id);
         let mut enchant_scroll_use: Option<(i64, u32)> = None;
         let mut recipe_item_use: Option<(i64, u32)> = None;
+        let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
                 return;
@@ -180,7 +181,10 @@ impl GameRuntime {
                 return;
             };
 
-            if self.world_data.recipe_by_item_id(target.self_id).is_some() {
+            if target.self_id == 5707 {
+                seven_signs_record = true;
+                Vec::new()
+            } else if self.world_data.recipe_by_item_id(target.self_id).is_some() {
                 recipe_item_use = Some((target.id, target.self_id));
                 Vec::new()
             } else if resolve_enchant_scroll(target.self_id).is_some() {
@@ -260,6 +264,10 @@ impl GameRuntime {
             }
         };
 
+        if seven_signs_record {
+            super::seven_signs::send_record_status(state, conn_id, outbound);
+            return;
+        }
         if let Some((rec_item_id, rec_self_id)) = recipe_item_use {
             self.on_use_recipe_item(state, conn_id, rec_item_id, rec_self_id, outbound);
             return;
@@ -416,6 +424,7 @@ mod tests {
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
         WorldState {
+            sim: WorldSim::default(),
             sessions: HashMap::new(),
             char_to_conn: HashMap::new(),
             hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),

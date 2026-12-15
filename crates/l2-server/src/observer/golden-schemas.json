@@ -1,0 +1,727 @@
+{
+ "GET /": {
+  "schema": "empty",
+  "status": 302
+ },
+ "GET /observer/": {
+  "schema": "text/html; charset=utf-8",
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id": {
+  "schema": {
+   "adena": "number",
+   "area": "null",
+   "blockers": [
+    "string"
+   ],
+   "clan": "null",
+   "classId": "number",
+   "className": "string",
+   "equipment": {
+    "equipped": [
+     "object"
+    ],
+    "totals": "object",
+    "weapon": "object"
+   },
+   "equipmentValue": "number",
+   "exp": "number",
+   "id": "number",
+   "intent": "string",
+   "isPk": "boolean",
+   "karma": "number",
+   "kind": "string",
+   "level": "number",
+   "loc": {
+    "locX": "number",
+    "locY": "number",
+    "locZ": "number"
+   },
+   "mode": "string",
+   "name": "string",
+   "online": "boolean",
+   "phase": "string",
+   "pk": "number",
+   "pvp": "number",
+   "raceId": "number",
+   "raceName": "string",
+   "region": "null",
+   "role": "string",
+   "sp": "number",
+   "title": "string",
+   "updatedAt": "number",
+   "vitals": {
+    "cp": "number",
+    "hp": "number",
+    "hpPct": "number",
+    "maxCp": "number",
+    "maxHp": "number",
+    "maxMp": "number",
+    "mp": "number",
+    "mpPct": "number"
+   }
+  },
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id/board": {
+  "schema": {
+   "generatedAt": "number",
+   "hasMore": "boolean",
+   "limit": "number",
+   "meetings": [
+    "empty"
+   ],
+   "offset": "number",
+   "rows": [
+    "empty"
+   ],
+   "section": "string",
+   "source": "string",
+   "total": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id/inventory": {
+  "schema": {
+   "generatedAt": "number",
+   "hasMore": "boolean",
+   "limit": "number",
+   "offset": "number",
+   "rows": [
+    "object"
+   ],
+   "section": "string",
+   "source": "string",
+   "total": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id/pvp": {
+  "schema": {
+   "enemies": [
+    "empty"
+   ],
+   "generatedAt": "number",
+   "incidents": [
+    "empty"
+   ],
+   "lastEncounter": "null",
+   "section": "string",
+   "source": "string",
+   "totals": {
+    "karma": "number",
+    "pk": "number",
+    "pvp": "number"
+   }
+  },
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id/skills": {
+  "schema": {
+   "generatedAt": "number",
+   "hasMore": "boolean",
+   "limit": "number",
+   "offset": "number",
+   "rows": [
+    "object"
+   ],
+   "section": "string",
+   "source": "string",
+   "total": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/actor/player/:id/warehouse": {
+  "schema": {
+   "generatedAt": "number",
+   "hasMore": "boolean",
+   "limit": "number",
+   "offset": "number",
+   "rows": [
+    "empty"
+   ],
+   "section": "string",
+   "source": "string",
+   "total": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/characters/search?q=WireHuman1": {
+  "schema": {
+   "characters": [
+    "object"
+   ]
+  },
+  "status": 200
+ },
+ "GET /observer/api/clans": {
+  "schema": {
+   "clans": [
+    "empty"
+   ],
+   "generatedAt": "number",
+   "total": "number",
+   "totals": {
+    "autonomous": "number",
+    "bots": "number",
+    "levels": "object",
+    "members": "number",
+    "online": "number",
+    "playerManaged": "number",
+    "players": "number"
+   }
+  },
+  "status": 200
+ },
+ "GET /observer/api/clans/social": {
+  "schema": {
+   "enabled": "boolean"
+  },
+  "status": 200
+ },
+ "GET /observer/api/clans/wars": {
+  "schema": {
+   "campaigns": "null",
+   "clans": [
+    "empty"
+   ],
+   "declarations": [
+    "empty"
+   ],
+   "enabled": "boolean",
+   "events": [
+    "empty"
+   ],
+   "generatedAt": "number",
+   "revision": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/knowledge/items/57": {
+  "schema": {
+   "category": "string",
+   "grade": "string",
+   "hasDropSources": "boolean",
+   "hasSpoilSources": "boolean",
+   "iconUrl": "string",
+   "id": "number",
+   "kind": "string",
+   "name": "string",
+   "price": "number",
+   "rateProfile": {
+    "adena": "number",
+    "assumption": "string",
+    "drop": "number",
+    "multiplier": "number",
+    "preset": "string",
+    "spoil": "number"
+   },
+   "sourceCount": "number",
+   "sources": {
+    "drops": [
+     "object"
+    ],
+    "spoils": [
+     "empty"
+    ]
+   },
+   "stats": {},
+   "template": {
+    "crystals": "number",
+    "mass": "number",
+    "price": "number",
+    "slot": "number",
+    "soulshot": "number",
+    "spiritshot": "number"
+   }
+  },
+  "status": 200
+ },
+ "GET /observer/api/knowledge/items/99999999": {
+  "schema": {
+   "error": "string"
+  },
+  "status": 404
+ },
+ "GET /observer/api/knowledge/items?q=Blue+Wolf+Breastplate": {
+  "schema": {
+   "items": [
+    "object"
+   ],
+   "limit": "number",
+   "page": "number",
+   "pages": "number",
+   "rateProfile": {
+    "adena": "number",
+    "assumption": "string",
+    "drop": "number",
+    "multiplier": "number",
+    "preset": "string",
+    "spoil": "number"
+   },
+   "total": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/knowledge/meta": {
+  "schema": {
+   "counts": {
+    "dropEntries": "number",
+    "items": "number",
+    "knownReachableMobs": "number",
+    "knownReachableSourcedItems": "number",
+    "mobs": "number",
+    "mobsWithDirectSpawns": "number",
+    "skills": "number",
+    "sourcedItems": "number",
+    "spawnDefinitions": "number",
+    "spawnLocations": "number",
+    "spoilEntries": "number",
+    "unresolvedMobAvailability": "number"
+   },
+   "grades": [
+    "string"
+   ],
+   "itemCategories": [
+    "object"
+   ],
+   "itemDirectory": [
+    "object"
+   ],
+   "npcFilters": {
+    "hpMultipliers": [
+     "object"
+    ],
+    "weaknesses": [
+     "object"
+    ]
+   },
+   "rateProfile": {
+    "adena": "number",
+    "assumption": "string",
+    "drop": "number",
+    "multiplier": "number",
+    "preset": "string",
+    "spoil": "number"
+   },
+   "schemaVersion": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/knowledge/npcs/99999999": {
+  "schema": {
+   "error": "string"
+  },
+  "status": 404
+ },
+ "GET /observer/api/knowledge/npcs/:gremlin": {
+  "schema": {
+   "aiType": "string",
+   "collision": {
+    "radius": "number",
+    "size": "number"
+   },
+   "directSpawn": "boolean",
+   "dropCount": "number",
+   "drops": [
+    "object"
+   ],
+   "hostile": "boolean",
+   "hpMultiplier": "number",
+   "id": "number",
+   "kind": "string",
+   "knownReachable": "boolean",
+   "level": "number",
+   "minionOf": [
+    "empty"
+   ],
+   "minions": [
+    "empty"
+   ],
+   "name": "string",
+   "progression": {
+    "baseExp": "number",
+    "baseSp": "number",
+    "expModifier": "number"
+   },
+   "race": "string",
+   "raidBoss": "boolean",
+   "rateProfile": {
+    "adena": "number",
+    "assumption": "string",
+    "drop": "number",
+    "multiplier": "number",
+    "preset": "string",
+    "spoil": "number"
+   },
+   "skills": [
+    "object"
+   ],
+   "spawnCount": "number",
+   "spawns": [
+    "empty"
+   ],
+   "spoilCount": "number",
+   "spoils": [
+    "object"
+   ],
+   "stats": {
+    "accuracy": "number",
+    "attackSpeed": "number",
+    "castSpeed": "number",
+    "evasion": "number",
+    "mAtk": "number",
+    "mDef": "number",
+    "maxHp": "number",
+    "maxMp": "number",
+    "pAtk": "number",
+    "pDef": "number",
+    "runSpeed": "number",
+    "walkSpeed": "number"
+   },
+   "title": "string",
+   "undead": "boolean",
+   "weaknesses": [
+    "empty"
+   ]
+  },
+  "status": 200
+ },
+ "GET /observer/api/market": {
+  "schema": {
+   "byTown": {
+    "Aden": "object",
+    "Dark Elven Village": "object",
+    "Dion": "object",
+    "Dwarven Village": "object",
+    "Elven Village": "object",
+    "Giran": "object",
+    "Gludin": "object",
+    "Gludio": "object",
+    "Goddard": "object",
+    "Heine": "object",
+    "Hunter's Village": "object",
+    "Orc Village": "object",
+    "Oren": "object",
+    "Rune": "object",
+    "Talking Island": "object"
+   },
+   "economy": {
+    "adena": "object",
+    "counters": [
+     "object"
+    ]
+   },
+   "generatedAt": "number",
+   "history": {
+    "retentionDays": "number",
+    "windows": "object"
+   },
+   "historyScope": "string",
+   "items": [
+    "object"
+   ],
+   "storeHistory": {
+    "byEvent": [
+     "empty"
+    ],
+    "byItem": [
+     "empty"
+    ],
+    "recent": [
+     "empty"
+    ],
+    "retentionDays": "number",
+    "since": "number"
+   },
+   "stores": [
+    "object"
+   ],
+   "summary": {
+    "buyUnits": "number",
+    "fixedBuyUnits": "number",
+    "fixedSellUnits": "number",
+    "sellUnits": "number",
+    "tradedAdena": "number",
+    "trades": "number",
+    "wtbStores": "number",
+    "wtsStores": "number"
+   },
+   "transactions": {
+    "byItem": [
+     "object"
+    ],
+    "byTown": "object",
+    "recent": [
+     "object"
+    ]
+   }
+  },
+  "status": 200
+ },
+ "GET /observer/api/market/history?itemId=57": {
+  "schema": {
+   "bucketMs": "number",
+   "buckets": [
+    "empty"
+   ],
+   "channels": {},
+   "from": "number",
+   "item": {
+    "category": "string",
+    "grade": "string",
+    "iconUrl": "string",
+    "kind": "string",
+    "name": "string",
+    "selfId": "number"
+   },
+   "range": "string",
+   "rangeMs": "number",
+   "selfId": "number",
+   "summary": {
+    "adena": "number",
+    "firstAt": "null",
+    "high": "null",
+    "items": "number",
+    "lastAt": "null",
+    "low": "null",
+    "median": "null",
+    "trades": "number",
+    "units": "number",
+    "vwap": "number"
+   },
+   "to": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/market/history?itemId=invalid": {
+  "schema": {
+   "error": "string"
+  },
+  "status": 400
+ },
+ "GET /observer/api/sieges": {
+  "schema": {
+   "castles": [
+    "object"
+   ],
+   "enabled": "boolean",
+   "serverTime": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/snapshot": {
+  "schema": {
+   "areas": [
+    "object"
+   ],
+   "bots": [
+    "object"
+   ],
+   "bounds": {
+    "maxX": "number",
+    "maxY": "number",
+    "minX": "number",
+    "minY": "number"
+   },
+   "classes": [
+    "object"
+   ],
+   "coldCompetition": "null",
+   "coldCompetitionActions": "null",
+   "events": [
+    "object"
+   ],
+   "generatedAt": "number",
+   "labels": [
+    "object"
+   ],
+   "mammon": {
+    "npcs": [
+     "empty"
+    ],
+    "revision": "string"
+   },
+   "mapTiles": {
+    "blockPx": "number",
+    "blockSize": "number",
+    "extension": "string",
+    "hiddenRanges": [
+     "object"
+    ],
+    "missingTiles": [
+     "string"
+    ],
+    "rawBaseUrl": "string",
+    "source": "string",
+    "x": "object",
+    "y": "object"
+   },
+   "players": [
+    "empty"
+   ],
+   "population": {
+    "active": "number",
+    "cold": "number",
+    "coldQueue": "object",
+    "hot": "number",
+    "marketState": "object",
+    "merchants": "number",
+    "parties": "number",
+    "partyRequests": "object",
+    "persisted": "number",
+    "raidSearch": "null",
+    "services": "number",
+    "targetCombat": "null",
+    "total": "number",
+    "warm": "number"
+   },
+   "raidBosses": {
+    "bosses": [
+     "object"
+    ],
+    "counts": "object",
+    "generatedAt": "number",
+    "total": "number"
+   },
+   "runtime": "null",
+   "stats": {
+    "activeTargets": "number",
+    "blockers": "number",
+    "botsByMode": "object",
+    "botsByPhase": "object",
+    "botsByRole": "object",
+    "moving": "number"
+   },
+   "uptimeMs": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/world/bootstrap": {
+  "schema": {
+   "actorFields": [
+    "string"
+   ],
+   "actorFormat": "string",
+   "areas": [
+    "object"
+   ],
+   "bots": [
+    [
+     "number"
+    ]
+   ],
+   "bounds": {
+    "maxX": "number",
+    "maxY": "number",
+    "minX": "number",
+    "minY": "number"
+   },
+   "clanSocial": "null",
+   "classes": [
+    "object"
+   ],
+   "coldCompetition": "null",
+   "coldCompetitionActions": "null",
+   "epoch": "string",
+   "generatedAt": "number",
+   "hotCompetitionActions": "null",
+   "labels": [
+    "object"
+   ],
+   "mammon": {
+    "npcs": [
+     "empty"
+    ],
+    "revision": "string"
+   },
+   "mapTiles": {
+    "blockPx": "number",
+    "blockSize": "number",
+    "extension": "string",
+    "hiddenRanges": [
+     "object"
+    ],
+    "missingTiles": [
+     "string"
+    ],
+    "rawBaseUrl": "string",
+    "source": "string",
+    "x": "object",
+    "y": "object"
+   },
+   "players": [
+    "empty"
+   ],
+   "population": {
+    "active": "number",
+    "cold": "number",
+    "coldQueue": "object",
+    "hot": "number",
+    "marketState": "object",
+    "merchants": "number",
+    "parties": "number",
+    "partyRequests": "object",
+    "persisted": "number",
+    "raidSearch": "null",
+    "services": "number",
+    "targetCombat": "null",
+    "total": "number",
+    "warm": "number"
+   },
+   "raidBosses": {
+    "bosses": [
+     "object"
+    ],
+    "counts": "object",
+    "generatedAt": "number",
+    "total": "number"
+   },
+   "revision": "number",
+   "runtime": "null",
+   "uptimeMs": "number"
+  },
+  "status": 200
+ },
+ "GET /observer/api/world/status": {
+  "schema": {
+   "clanSocial": "null",
+   "coldCompetition": "null",
+   "coldCompetitionActions": "null",
+   "epoch": "string",
+   "generatedAt": "number",
+   "hotCompetitionActions": "null",
+   "population": {
+    "active": "number",
+    "cold": "number",
+    "coldQueue": "object",
+    "hot": "number",
+    "marketState": "object",
+    "merchants": "number",
+    "parties": "number",
+    "partyRequests": "object",
+    "persisted": "number",
+    "raidSearch": "null",
+    "services": "number",
+    "targetCombat": "null",
+    "total": "number",
+    "warm": "number"
+   },
+   "raidBosses": {
+    "bosses": [
+     "object"
+    ],
+    "counts": "object",
+    "generatedAt": "number",
+    "total": "number"
+   },
+   "runtime": "null",
+   "uptimeMs": "number"
+  },
+  "status": 200
+ },
+ "POST /observer/api/sieges": {
+  "schema": "empty",
+  "status": 405
+ }
+}

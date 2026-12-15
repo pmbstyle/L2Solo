@@ -324,6 +324,8 @@ pub struct LoadedWorldData {
     pub item_wire: HashMap<u32, ItemWireMeta>,
     pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
     pub npc_spawns: Vec<NpcSpawnArea>,
+    /// Fixed Seven Signs priest/guide/Mammon spawns (spawned only when `[SevenSigns] enabled`).
+    pub seven_signs_npcs: Vec<NpcSpawnArea>,
     pub html_pages: HashMap<String, String>,
     pub recipes_by_id: HashMap<i32, RecipeEntry>,
     pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
@@ -388,8 +390,10 @@ impl LoadedWorldData {
             }
         }
 
-        let npc_templates = load_npc_templates(data_dir)?;
+        let mut npc_templates = load_npc_templates(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
+        let seven_signs_npcs =
+            load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
 
@@ -426,6 +430,7 @@ impl LoadedWorldData {
             item_wire,
             npc_templates,
             npc_spawns,
+            seven_signs_npcs,
             html_pages,
             recipes_by_id,
             recipes_by_item_id,
@@ -927,6 +932,7 @@ impl LoadedWorldData {
             item_wire,
             npc_templates: HashMap::new(),
             npc_spawns: Vec::new(),
+            seven_signs_npcs: Vec::new(),
             html_pages,
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
@@ -2276,6 +2282,96 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
     append_synthetic_gatekeeper_templates(&mut out);
 
     Ok(out)
+}
+
+/// Seven Signs priests, guides and Mammon NPCs are spawned dynamically in the JS
+/// server (`Events/SevenSigns/World.js`) from `data/World/c4_seven_signs.json`.
+/// The native server adds them as fixed spawn definitions at load time.
+fn load_seven_signs_npcs(
+    data_dir: &Path,
+    templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+    existing_spawns: &[NpcSpawnArea],
+) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
+    let mut spawns = Vec::new();
+    let existing_ids: HashSet<u32> = existing_spawns
+        .iter()
+        .flat_map(|area| area.spawns.iter().map(|spawn| spawn.self_id))
+        .collect();
+    let path = data_dir.join("World").join("c4_seven_signs.json");
+    if !path.exists() {
+        return Ok(spawns);
+    }
+    let root = read_json_file(&path)?;
+    let Some(locations) = root.get("locations").and_then(JsonValue::as_object) else {
+        return Ok(spawns);
+    };
+    // Only the always-available priests and Festival Guides are spawned at
+    // boot. Mammon/marketeer NPCs are phase-gated in the JS event (market open
+    // or seal control) and are not part of the native event's static roster.
+    let name_for = |id: u32| -> Option<&'static str> {
+        if (8078..=8084).contains(&id) || matches!(id, 8168 | 8692 | 8694) {
+            Some("Priest of Dawn")
+        } else if (8085..=8091).contains(&id) || matches!(id, 8169 | 8693 | 8695) {
+            Some("Dusk Priestess")
+        } else if (8127..=8131).contains(&id) || (8137..=8141).contains(&id) {
+            Some("Festival Guide")
+        } else {
+            None
+        }
+    };
+    for (key, value) in locations {
+        let Ok(id) = key.parse::<u32>() else {
+            continue;
+        };
+        let Some(name) = name_for(id) else {
+            continue;
+        };
+        if existing_ids.contains(&id) {
+            continue;
+        }
+        let Some(points) = value.as_array() else {
+            continue;
+        };
+        let mut coords = Vec::new();
+        for point in points {
+            let Some(parts) = point.as_array() else {
+                continue;
+            };
+            let nums: Vec<i32> = parts
+                .iter()
+                .filter_map(JsonValue::as_i64)
+                .map(|v| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
+                .collect();
+            if nums.len() >= 3 {
+                coords.push(NpcSpawnCoord {
+                    loc_x: nums[0],
+                    loc_y: nums[1],
+                    loc_z: nums[2],
+                    head: nums.get(3).copied().unwrap_or(0),
+                });
+            }
+        }
+        if coords.is_empty() {
+            continue;
+        }
+        templates
+            .entry(id)
+            .or_insert_with(|| Arc::new(synthetic_town_npc_template(id, name, "", "Npc")));
+        spawns.push(NpcSpawnArea {
+            self_id: format!("seven_signs_{id}"),
+            bounds: Vec::new(),
+            spawns: vec![NpcSpawnDef {
+                self_id: id,
+                name: name.to_string(),
+                coords,
+                total: 1,
+                respawn_sec: 0,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+            }],
+        });
+    }
+    Ok(spawns)
 }
 
 fn synthetic_town_npc_template(

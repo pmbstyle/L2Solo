@@ -91,7 +91,63 @@ pub struct CharacterRecord {
     pub pvp: i32,
     pub pk: i32,
     pub karma: i32,
+    pub clan_id: i64,
+    pub clan_privileges: i32,
     pub items: Vec<ItemRecord>,
+}
+
+/// One row of the `clans` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClanRecord {
+    pub id: i64,
+    pub name: String,
+    pub level: i32,
+    pub leader_id: i64,
+    pub crest_id: i32,
+    pub crest_large_id: i32,
+    pub ally_id: i64,
+    pub ally_name: String,
+    pub ally_crest_id: i32,
+    pub dissolving_expiry_time: i64,
+    pub char_penalty_expiry_time: i64,
+}
+
+/// One clan member in `PledgeShowMemberListAll` order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClanMemberRow {
+    pub id: i64,
+    pub name: String,
+    pub title: String,
+    pub level: i32,
+    pub class_id: i32,
+    pub privileges: i32,
+}
+
+/// One persisted native bot life row (`bot_life_state`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BotLifeRow {
+    pub character_id: i64,
+    pub account_name: String,
+    pub character_name: String,
+    pub level: i32,
+    pub exp: i64,
+    pub sp: i64,
+    pub adena: i64,
+    pub home_region: Option<String>,
+    pub current_region: Option<String>,
+    pub spot_id: Option<String>,
+    pub activity: String,
+    pub phase: String,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub hp: f64,
+    pub max_hp: f64,
+    pub mp: f64,
+    pub max_mp: f64,
+    pub party_id: Option<String>,
+    pub stats_json: String,
+    pub updated_at: i64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -461,13 +517,15 @@ impl WorldStore {
             pvp: r.get(22)?,
             pk: r.get(23)?,
             karma: r.get(24)?,
+            clan_id: r.get(25)?,
+            clan_privileges: r.get(26)?,
             items: Vec::new(),
         })
     }
 
     const CHARACTER_COLUMNS: &'static str = "id, username, name, title, classId, race, sex, face, \
         hair, hairColor, level, exp, sp, hp, maxHp, cp, mp, maxMp, locX, locY, locZ, head, pvp, \
-        pk, karma";
+        pk, karma, clanId, clanPrivileges";
 
     fn apply_pending(&self, ch: &mut CharacterRecord) {
         let Some(p) = self.pending.get(&ch.id) else {
@@ -758,6 +816,547 @@ impl WorldStore {
         }
     }
 
+    /// Case-insensitive substring search over character names, ordered by id.
+    pub fn search_characters(&self, query: &str, limit: usize) -> Vec<CharacterRecord> {
+        let trimmed = query.trim();
+        let escaped = trimmed
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let lim = limit.clamp(1, 200) as i64;
+        let sql = format!(
+            "SELECT {} FROM characters WHERE name LIKE ?1 ESCAPE '\\' COLLATE NOCASE ORDER BY id LIMIT ?2",
+            Self::CHARACTER_COLUMNS
+        );
+        let mut out = Vec::new();
+        let Ok(mut stmt) = self.conn.prepare_cached(&sql) else {
+            return out;
+        };
+        let Ok(rows) = stmt.query_map(params![pattern, lim], |r| self.character_from_row(r))
+        else {
+            return out;
+        };
+        for row in rows {
+            let Ok(mut ch) = row else { continue };
+            ch.items = self.load_items(ch.id).unwrap_or_default();
+            self.apply_pending(&mut ch);
+            out.push(ch);
+        }
+        out
+    }
+
+    /// All clan rows ordered by id.
+    pub fn fetch_clans(&self) -> Vec<ClanRecord> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, name, level, leaderId, crestId, crestLargeId, allyId, allyName, \
+             allyCrestId, dissolvingExpiryTime, charPenaltyExpiryTime FROM clans ORDER BY id",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            Ok(ClanRecord {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                level: r.get(2)?,
+                leader_id: r.get(3)?,
+                crest_id: r.get(4)?,
+                crest_large_id: r.get(5)?,
+                ally_id: r.get(6)?,
+                ally_name: r.get(7)?,
+                ally_crest_id: r.get(8)?,
+                dissolving_expiry_time: r.get(9)?,
+                char_penalty_expiry_time: r.get(10)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    pub fn clan_by_id(&self, clan_id: i64) -> Option<ClanRecord> {
+        self.fetch_clans().into_iter().find(|c| c.id == clan_id)
+    }
+
+    pub fn clan_by_name(&self, name: &str) -> Option<ClanRecord> {
+        self.fetch_clans()
+            .into_iter()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+    }
+
+    /// Members of one clan ordered by id.
+    pub fn fetch_clan_members(&self, clan_id: i64) -> Vec<ClanMemberRow> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, name, title, level, classId, clanPrivileges FROM characters \
+             WHERE clanId = ?1 ORDER BY id",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![clan_id], |r| {
+            Ok(ClanMemberRow {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                title: r.get(2)?,
+                level: r.get(3)?,
+                class_id: r.get(4)?,
+                privileges: r.get(5)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Creates a clan and makes `leader_id` its leader with full privileges in one transaction.
+    pub fn create_clan(&mut self, name: &str, leader_id: i64) -> io::Result<ClanRecord> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let current_clan: i64 = tx
+            .query_row(
+                "SELECT clanId FROM characters WHERE id = ?1",
+                params![leader_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if current_clan != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "leader already in a clan",
+            ));
+        }
+        tx.execute(
+            "INSERT INTO clans(name, level, leaderId) VALUES (?1, 0, ?2)",
+            params![name, leader_id],
+        )
+        .map_err(sql_err)?;
+        let clan_id = tx.last_insert_rowid();
+        let updated = tx
+            .execute(
+                "UPDATE characters SET clanId = ?1, clanPrivileges = 2047, \
+                 clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 WHERE id = ?2",
+                params![clan_id, leader_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "leader character does not exist",
+            ));
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(ClanRecord {
+            id: clan_id,
+            name: name.to_string(),
+            level: 0,
+            leader_id,
+            crest_id: 0,
+            crest_large_id: 0,
+            ally_id: 0,
+            ally_name: String::new(),
+            ally_crest_id: 0,
+            dissolving_expiry_time: 0,
+            char_penalty_expiry_time: 0,
+        })
+    }
+
+    /// Assigns many `(character_id, clan_id)` pairs to unclanned characters in one
+    /// transaction. Returns one success flag per requested assignment.
+    pub fn assign_clan_members_batch(&mut self, assignments: &[(i64, i64)]) -> io::Result<Vec<bool>> {
+        if assignments.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let mut results = Vec::with_capacity(assignments.len());
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "UPDATE characters SET clanId = ?1, clanPrivileges = 0, \
+                     clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 \
+                     WHERE id = ?2 AND clanId = 0",
+                )
+                .map_err(sql_err)?;
+            for (character_id, clan_id) in assignments {
+                let changed = stmt.execute(params![clan_id, character_id]).map_err(sql_err)?;
+                results.push(changed > 0);
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(results)
+    }
+
+    /// Adds several unclanned characters to `clan_id` in one transaction.
+    /// Returns one success flag per requested id.
+    pub fn add_clan_members_batch(
+        &mut self,
+        clan_id: i64,
+        member_ids: &[i64],
+    ) -> io::Result<Vec<bool>> {
+        if member_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let mut results = Vec::with_capacity(member_ids.len());
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "UPDATE characters SET clanId = ?1, clanPrivileges = 0, \
+                     clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 \
+                     WHERE id = ?2 AND clanId = 0",
+                )
+                .map_err(sql_err)?;
+            for id in member_ids {
+                let changed = stmt.execute(params![clan_id, id]).map_err(sql_err)?;
+                results.push(changed > 0);
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(results)
+    }
+
+    /// `(character_id, clan_id)` for bot characters that already belong to a clan.
+    pub fn bot_clan_ids(&self) -> HashMap<i64, i64> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, clanId FROM characters \
+             WHERE username LIKE 'bot\\_%' ESCAPE '\\' AND clanId != 0",
+        ) else {
+            return HashMap::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))) else {
+            return HashMap::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Adds `character_id` to `clan_id` with the given privileges.
+    pub fn add_clan_member(
+        &mut self,
+        character_id: i64,
+        clan_id: i64,
+        privileges: i32,
+    ) -> io::Result<bool> {
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET clanId = ?1, clanPrivileges = ?2, \
+                 clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 \
+                 WHERE id = ?3 AND clanId = 0",
+                params![clan_id, privileges, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    /// Updates a clan's level.
+    pub fn set_clan_level(&mut self, clan_id: i64, level: i32) -> io::Result<()> {
+        self.conn
+            .execute(
+                "UPDATE clans SET level = ?1 WHERE id = ?2",
+                params![level, clan_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Removes one character from its clan (member voluntary leave).
+    pub fn remove_clan_member(&mut self, character_id: i64) -> io::Result<bool> {
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET clanId = 0, clanPrivileges = 0 WHERE id = ?1 AND clanId != 0",
+                params![character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    /// Dissolves the clan when `leader_id` leads it; returns the released member ids.
+    pub fn dissolve_clan(
+        &mut self,
+        clan_id: i64,
+        leader_id: i64,
+    ) -> io::Result<Option<Vec<i64>>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let leader: Option<i64> = tx
+            .query_row(
+                "SELECT leaderId FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if leader != Some(leader_id) {
+            return Ok(None);
+        }
+        let mut stmt = tx
+            .prepare("SELECT id FROM characters WHERE clanId = ?1 ORDER BY id")
+            .map_err(sql_err)?;
+        let member_ids: Vec<i64> = stmt
+            .query_map(params![clan_id], |r| r.get(0))
+            .map_err(sql_err)?
+            .filter_map(Result::ok)
+            .collect();
+        drop(stmt);
+        tx.execute(
+            "UPDATE characters SET clanId = 0, clanPrivileges = 0 WHERE clanId = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(Some(member_ids))
+    }
+
+    /// Creates (or reuses) a bot account and character for the native living world.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_bot_character(
+        &mut self,
+        username: &str,
+        name: &str,
+        race: i32,
+        sex: i32,
+        class_id: i32,
+        level: i32,
+        loc: (i32, i32, i32),
+        hp: f64,
+        max_hp: f64,
+        mp: f64,
+        max_mp: f64,
+    ) -> io::Result<i64> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO accounts(username, password) VALUES (?1, '')",
+            params![username],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO characters(username, name, race, classId, level, hp, maxHp, mp, maxMp, \
+             sex, face, hair, hairColor, locX, locY, locZ, newbie) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, 0, 0, ?11, ?12, ?13, 0)",
+            params![
+                username,
+                name,
+                race,
+                class_id,
+                level,
+                hp,
+                max_hp,
+                mp,
+                max_mp,
+                sex,
+                loc.0,
+                loc.1,
+                loc.2
+            ],
+        )
+        .map_err(sql_err)?;
+        let id = tx.last_insert_rowid();
+        tx.commit().map_err(sql_err)?;
+        Ok(id)
+    }
+
+    /// Player-only name search (excludes bot accounts in SQL), ordered like JS.
+    pub fn search_player_characters(&self, query: &str, limit: usize) -> Vec<(i64, String, i32, i32)> {
+        let trimmed = query.trim();
+        let escaped = trimmed
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("%{escaped}%");
+        let lim = limit.clamp(1, 200) as i64;
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT c.id, c.name, c.level, c.classId FROM characters c \
+             WHERE c.username NOT LIKE 'bot\\_%' ESCAPE '\\' \
+               AND c.name LIKE ?1 ESCAPE '\\' \
+             ORDER BY c.name COLLATE NOCASE, c.id LIMIT ?2",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![pattern, lim], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Bot warehouse rows keyed by `characterId` (`warehouse_items`).
+    pub fn fetch_character_warehouse_items(&self, character_id: i64) -> io::Result<Vec<ItemRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, selfId, name, amount, enchant FROM warehouse_items \
+                 WHERE characterId = ?1 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, self_id, name, amount, enchant) = row.map_err(sql_err)?;
+            out.push(ItemRecord {
+                id,
+                self_id: u32::try_from(self_id).unwrap_or(0),
+                name,
+                amount,
+                enchant: enchant as i16,
+                equipped: false,
+                slot: 0,
+                class1: 0,
+                class2: 0,
+            });
+        }
+        Ok(out)
+    }
+
+    /// `(id, name, classId, race, sex)` for every bot character, ordered by id.
+    pub fn bot_character_basics(&self) -> Vec<(i64, String, i32, i32, i32)> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, name, classId, race, sex FROM characters \
+             WHERE username LIKE 'bot\\_%' ESCAPE '\\' ORDER BY id",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Returns `true` when a character with `name` exists (case-insensitive).
+    pub fn character_name_taken(&self, name: &str) -> bool {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM characters WHERE name = ?1 COLLATE NOCASE",
+                params![name],
+                |_| Ok(()),
+            )
+            .is_ok()
+    }
+
+    /// Loads all persisted native bot life rows ordered by character id.
+    pub fn load_bot_life_states(&self) -> Vec<BotLifeRow> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT characterId, accountName, characterName, level, exp, sp, adena, homeRegion, \
+             currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, \
+             partyId, statsJson, updatedAt FROM bot_life_state ORDER BY characterId",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| {
+            Ok(BotLifeRow {
+                character_id: r.get(0)?,
+                account_name: r.get(1)?,
+                character_name: r.get(2)?,
+                level: r.get(3)?,
+                exp: r.get(4)?,
+                sp: r.get(5)?,
+                adena: r.get(6)?,
+                home_region: r.get(7)?,
+                current_region: r.get(8)?,
+                spot_id: r.get(9)?,
+                activity: r.get(10)?,
+                phase: r.get(11)?,
+                loc_x: r.get(12)?,
+                loc_y: r.get(13)?,
+                loc_z: r.get(14)?,
+                hp: r.get::<_, f64>(15)?,
+                max_hp: r.get::<_, f64>(16)?,
+                mp: r.get::<_, f64>(17)?,
+                max_mp: r.get::<_, f64>(18)?,
+                party_id: r.get(19)?,
+                stats_json: r.get(20)?,
+                updated_at: r.get(21)?,
+            })
+        }) else {
+            return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// Upserts a batch of bot life rows in one transaction.
+    pub fn upsert_bot_life_states(&mut self, rows: &[BotLifeRow]) -> io::Result<()> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO bot_life_state(characterId, accountName, characterName, level, \
+                     exp, sp, adena, homeRegion, currentRegion, spotId, activity, phase, locX, locY, \
+                     locZ, hp, maxHp, mp, maxMp, partyId, statsJson, updatedAt, simulationRevision) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, \
+                     ?17, ?18, ?19, ?20, ?21, ?22, 1) \
+                     ON CONFLICT(characterId) DO UPDATE SET accountName = excluded.accountName, \
+                     characterName = excluded.characterName, level = excluded.level, exp = excluded.exp, \
+                     sp = excluded.sp, adena = excluded.adena, homeRegion = excluded.homeRegion, \
+                     currentRegion = excluded.currentRegion, spotId = excluded.spotId, \
+                     activity = excluded.activity, phase = excluded.phase, locX = excluded.locX, \
+                     locY = excluded.locY, locZ = excluded.locZ, hp = excluded.hp, maxHp = excluded.maxHp, \
+                     mp = excluded.mp, maxMp = excluded.maxMp, partyId = excluded.partyId, \
+                     statsJson = excluded.statsJson, updatedAt = excluded.updatedAt, \
+                     simulationRevision = simulationRevision + 1",
+                )
+                .map_err(sql_err)?;
+            for row in rows {
+                stmt.execute(params![
+                    row.character_id,
+                    row.account_name,
+                    row.character_name,
+                    row.level,
+                    row.exp,
+                    row.sp,
+                    row.adena,
+                    row.home_region,
+                    row.current_region,
+                    row.spot_id,
+                    row.activity,
+                    row.phase,
+                    row.loc_x,
+                    row.loc_y,
+                    row.loc_z,
+                    row.hp,
+                    row.max_hp,
+                    row.mp,
+                    row.max_mp,
+                    row.party_id,
+                    row.stats_json,
+                    row.updated_at,
+                ])
+                .map_err(sql_err)?;
+            }
+        }
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     pub fn create_character(
         &mut self,
         spec: NewCharacterSpec,
@@ -927,6 +1526,8 @@ impl WorldStore {
             pvp: 0,
             pk: 0,
             karma: 0,
+            clan_id: 0,
+            clan_privileges: 0,
             items,
         })
     }
@@ -5957,5 +6558,116 @@ mod tests {
             .expect("save after delete frees a slot");
         assert!(after_del > 0);
         assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
+    }
+}
+
+#[cfg(test)]
+mod native_persistence_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_db(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "l2-native-persist-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir.join("world.sqlite")
+    }
+
+    #[test]
+    fn clan_bot_life_and_search_roundtrip() {
+        let db = temp_db("clan");
+        let (mut store, _) = WorldStore::open(&db).unwrap();
+        let leader = store
+            .create_bot_character(
+                "bot_pop_1",
+                "LeaderBot",
+                0,
+                0,
+                0,
+                5,
+                (-70000, 250000, -3100),
+                80.0,
+                80.0,
+                30.0,
+                30.0,
+            )
+            .unwrap();
+        let member = store
+            .create_bot_character(
+                "bot_pop_2",
+                "MemberBot",
+                4,
+                0,
+                53,
+                5,
+                (-70100, 250100, -3100),
+                80.0,
+                80.0,
+                30.0,
+                30.0,
+            )
+            .unwrap();
+        assert!(leader >= 2_000_000 && member > leader);
+        assert!(store.character_name_taken("leaderbot"));
+        assert!(!store.character_name_taken("NoSuchBot"));
+
+        let clan = store.create_clan("NativeTest", leader).unwrap();
+        assert!(clan.id >= 6_000_000);
+        assert!(store.add_clan_member(member, clan.id, 0).unwrap());
+        assert_eq!(store.fetch_clan_members(clan.id).len(), 2);
+        assert_eq!(store.clan_by_name("nativetest").unwrap().id, clan.id);
+        assert_eq!(store.character_by_id(leader).unwrap().clan_id, clan.id);
+        assert_eq!(store.search_characters("Leader", 10)[0].id, leader);
+
+        store.set_clan_level(clan.id, 2).unwrap();
+        assert_eq!(store.clan_by_id(clan.id).unwrap().level, 2);
+
+        let released = store.dissolve_clan(clan.id, leader).unwrap().unwrap();
+        assert!(released.contains(&member));
+        assert!(store.clan_by_id(clan.id).is_none());
+        assert_eq!(store.character_by_id(member).unwrap().clan_id, 0);
+
+        let row = BotLifeRow {
+            character_id: member,
+            account_name: "bot_pop_2".to_string(),
+            character_name: "MemberBot".to_string(),
+            level: 5,
+            exp: 100,
+            sp: 20,
+            adena: 1234,
+            home_region: Some("dwarf".to_string()),
+            current_region: Some("Dwarven Village".to_string()),
+            spot_id: Some("native_spot_1".to_string()),
+            activity: "hunting".to_string(),
+            phase: "cold".to_string(),
+            loc_x: -70100,
+            loc_y: 250100,
+            loc_z: -3100,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            party_id: None,
+            stats_json: "{}".to_string(),
+            updated_at: 123,
+        };
+        store.upsert_bot_life_states(std::slice::from_ref(&row)).unwrap();
+        let loaded = store.load_bot_life_states();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].adena, 1234);
+        let mut updated = row.clone();
+        updated.level = 7;
+        updated.adena = 4321;
+        store.upsert_bot_life_states(&[updated]).unwrap();
+        let loaded = store.load_bot_life_states();
+        assert_eq!(loaded[0].level, 7);
+        assert_eq!(loaded[0].adena, 4321);
+        let _ = fs::remove_file(&db);
     }
 }
