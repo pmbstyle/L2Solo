@@ -262,6 +262,116 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
+    pub(super) fn on_restart_point(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        location: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, class_id, head)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.class_id, a.head)))
+        else {
+            return;
+        };
+
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            return;
+        };
+        if (snap.flags & FLAG_ALIVE) != 0 {
+            return;
+        }
+
+        if location != 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let respawn_hp = (f64::from(snap.max_hp) * 0.7).round().max(1.0) as f32;
+        let spawn = self
+            .world_data
+            .default_spawn_for_class(class_id.max(0) as u32);
+
+        let _ = state
+            .hot_world
+            .set_flags(entity_id, (snap.flags | FLAG_ALIVE) & !FLAG_COMBAT);
+        let _ = state.hot_world.set_vitals(
+            entity_id,
+            respawn_hp,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let _ = state.hot_world.set_position(
+            entity_id,
+            spawn.loc_x as f32,
+            spawn.loc_y as f32,
+            spawn.loc_z as f32,
+        );
+        state
+            .aoi_grid
+            .upsert(entity_id, f64::from(spawn.loc_x), f64::from(spawn.loc_y));
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.target_id = None;
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.combat.reset();
+        }
+
+        if let Ok(mut st) = self.store.lock() {
+            let _ = st.record_location(char_id, spawn.loc_x, spawn.loc_y, spawn.loc_z, head, false);
+            let _ = st.record_vitals(
+                char_id,
+                f64::from(respawn_hp),
+                f64::from(snap.max_hp),
+                f64::from(snap.mp),
+                f64::from(snap.max_mp),
+                true,
+            );
+        }
+        state
+            .last_committed_pos
+            .insert(char_id, (spawn.loc_x, spawn.loc_y, spawn.loc_z));
+
+        let status_pkt = build_vitals_status_update(
+            char_id as i32,
+            f64::from(respawn_hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.mp),
+            f64::from(snap.max_mp),
+            f64::from(snap.cp),
+            f64::from(snap.max_cp),
+        );
+        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+
+        let revive_pkt = encode_revive(char_id as i32);
+        broadcast_to_player_and_viewers(state, conn_id, &revive_pkt, outbound);
+
+        let tp_pkt = encode_teleport_to_location(
+            char_id as i32,
+            spawn.loc_x,
+            spawn.loc_y,
+            spawn.loc_z,
+            head,
+        );
+        broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+
+        refresh_all_aoi(
+            state,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            outbound,
+        );
+    }
+
     pub(super) fn on_restart(
         &self,
         state: &mut WorldState,

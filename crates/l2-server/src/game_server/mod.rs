@@ -19,8 +19,9 @@ use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDec
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_char_create_fail, encode_char_create_success, encode_char_templates,
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
-    encode_logout_success, encode_move_to_location, encode_restart, encode_skill_cool_time,
-    encode_speak, encode_status_update, encode_stop_move, encode_validate_location,
+    encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
+    encode_skill_cool_time, encode_speak, encode_status_update, encode_stop_move,
+    encode_teleport_to_location, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
     encode_relation_changed, encode_shortcut_init, encode_skills_list,
@@ -28,7 +29,7 @@ use l2_c4_protocol::social_responses::{
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
-    FLAG_ALIVE, FLAG_REAL_PLAYER,
+    FLAG_ALIVE, FLAG_COMBAT, FLAG_REAL_PLAYER,
 };
 use l2_net_tokio::{NetEvent, TcpServerHandle};
 use l2_sim_clock::{SimClock, WallClock};
@@ -506,6 +507,9 @@ impl GameRuntime {
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);
+            }
+            GameRequest::RestartPoint { location } => {
+                self.on_restart_point(state, conn_id, location, outbound);
             }
             _ => {}
         }
@@ -3180,6 +3184,148 @@ mod tests {
         assert!(saw_launched, "expected MagicSkillLaunched (0x76) matching golden bytes");
         assert!(saw_mp_update, "expected player MP StatusUpdate (0x0e)");
         assert!(saw_die, "expected Die (0x06) for slain Gremlin");
+
+        server.close();
+    }
+
+    #[test]
+    fn dead_player_vitals_persist_across_relogin_blocks_actions_and_revives_at_spawn() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("m2_dead_relogin");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+        let spawn = world_data.default_spawn_for_class(0);
+
+        // 1. Login and enter world with a fresh Human Fighter
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_dead", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "DeadHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_eq!(ui1[0], 0x04);
+        let mut ur = PacketReader::new(&ui1);
+        let sx = ur.read_d().unwrap();
+        let sy = ur.read_d().unwrap();
+        let sz = ur.read_d().unwrap();
+        let _ = ur.read_d().unwrap();
+        let char_id = ur.read_d().unwrap();
+        let _ = c1.recv_until_opcode(0x04); // second computed UserInfo
+
+        // Move away from spawn so TeleportToLocation on RestartPoint is observable.
+        send_move_to_location(&mut c1, sx + 120, sy + 60, sz, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x01)[0], 0x01);
+        std::thread::sleep(Duration::from_millis(150));
+
+        // 2. Kill the player via runtime apply_damage
+        {
+            let mut st_guard = server.runtime.state.lock().unwrap();
+            let now_ms = st_guard.wall_clock.now_ms();
+            let mut out = Vec::new();
+            let dealt = apply_damage(&mut st_guard, 1_000_000, char_id as u32, 9999, now_ms, &mut out);
+            assert!(dealt > 0);
+            server.runtime.dispatch_outbound(out);
+        }
+        let die_pkt = c1.recv_until_opcode(0x06);
+        assert_eq!(PacketReader::new(&die_pkt).read_d().unwrap(), char_id);
+
+        // 3. Dead player cannot MoveToLocation, Attack, or SkillUse (ActionFailed 0x25)
+        send_move_to_location(&mut c1, sx + 200, sy + 200, sz, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+        send_attack(&mut c1, 1_000_000, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+        send_skill_use(&mut c1, 1322);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+
+        // 4. Logout persists hp=0 in WorldStore
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+        {
+            let st = store.lock().unwrap();
+            let rec = st.character_by_id(i64::from(char_id)).unwrap();
+            assert_eq!(rec.hp, 0.0, "dead HP must persist across logout");
+        }
+
+        // 5. Relogin keeps hp=0 from DB, emits Die, and still blocks movement
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_dead", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let relogin_ui = c2.recv_packet();
+        assert_eq!(relogin_ui[0], 0x04);
+        let mut rur = PacketReader::new(&relogin_ui);
+        for _ in 0..5 {
+            let _ = rur.read_d().unwrap();
+        }
+        let _ = rur.read_s().unwrap();
+        for _ in 0..12 {
+            let _ = rur.read_d().unwrap(); // race..max_hp
+        }
+        let relogin_hp = rur.read_d().unwrap();
+        assert_eq!(relogin_hp, 0, "relogin UserInfo must keep persisted hp=0");
+        assert_eq!(c2.recv_until_opcode(0x06)[0], 0x06);
+
+        send_move_to_location(&mut c2, sx + 300, sy + 300, sz, sx, sy, sz);
+        assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+        // 6. Invalid RestartPoint (clan hall = 1) rejects with ActionFailed (0x25)
+        let mut rp_bad = PacketWriter::new(0x6d);
+        rp_bad.write_d(1);
+        c2.send_packet(rp_bad.finish(false));
+        assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+        // 7. RestartPoint(0) revives at 70% max HP and teleports to starter spawn
+        let mut rp_ok = PacketWriter::new(0x6d);
+        rp_ok.write_d(0);
+        c2.send_packet(rp_ok.finish(false));
+        let su_pkt = c2.recv_until_opcode(0x0e);
+        let mut sur = PacketReader::new(&su_pkt);
+        assert_eq!(sur.read_d().unwrap(), char_id);
+        let _attr_count = sur.read_d().unwrap();
+        assert_eq!(sur.read_d().unwrap(), 0x09); // HP attr
+        let revived_hp = sur.read_d().unwrap();
+        let (expected_max_hp, _, _) = world_data.vitals_for(0, 1);
+        assert_eq!(revived_hp, (expected_max_hp * 0.7).round() as i32);
+        assert_eq!(c2.recv_until_opcode(0x07)[0], 0x07); // Revive
+        let tp_pkt = c2.recv_until_opcode(0x28);
+        let mut tpr = PacketReader::new(&tp_pkt);
+        assert_eq!(tpr.read_d().unwrap(), char_id);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_x);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_y);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_z);
+
+        // 8. Positive control: revived player can now move
+        send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
+        assert_eq!(c2.recv_until_opcode(0x01)[0], 0x01);
 
         server.close();
     }

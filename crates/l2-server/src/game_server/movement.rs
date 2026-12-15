@@ -40,6 +40,11 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
@@ -113,6 +118,11 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
@@ -198,6 +208,11 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));

@@ -122,14 +122,21 @@ impl GameRuntime {
         let skill_cool_time_pkt = encode_skill_cool_time(&[]);
 
         let entity_id = ch.id as u32;
+        let is_dead = ch.hp <= 0.0;
+        let flags = if is_dead {
+            FLAG_REAL_PLAYER
+        } else {
+            FLAG_ALIVE | FLAG_REAL_PLAYER
+        };
         let (calc_max_hp, calc_max_mp, sim_max_cp) = self
             .world_data
             .vitals_for(ch.class_id.max(0) as u32, ch.level.max(1) as u32);
         let eff_max_cp = ch.max_cp.max(sim_max_cp);
+        let clamped_hp = if is_dead { 0.0 } else { ch.hp.min(calc_max_hp) };
         let _ = state.hot_world.upsert_entity(EntitySpec {
             entity_id,
-            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
-            hp: ch.hp.min(calc_max_hp) as f32,
+            flags,
+            hp: clamped_hp as f32,
             max_hp: calc_max_hp as f32,
             mp: ch.mp.min(calc_max_mp) as f32,
             max_mp: calc_max_mp as f32,
@@ -182,5 +189,10 @@ impl GameRuntime {
             self.opts.show_monster_level,
             outbound,
         );
+
+        if is_dead {
+            let die_pkt = encode_die(entity_id as i32, false, false, false, false);
+            broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
+        }
     }
 }

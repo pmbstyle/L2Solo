@@ -439,6 +439,8 @@ impl GameRuntime {
         };
 
         if !is_alive {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
 

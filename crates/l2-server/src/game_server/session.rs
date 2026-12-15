@@ -65,11 +65,15 @@ pub(super) fn despawn_session_actor(
     session.target_id = None;
     session.phase = ConnPhase::Lobby;
 
-    let live_pos = state.hot_world.get_entity(entity_id).map(|snap| {
+    let live_state = state.hot_world.get_entity(entity_id).map(|snap| {
         (
             f64_to_i32(f64::from(snap.x)),
             f64_to_i32(f64::from(snap.y)),
             f64_to_i32(f64::from(snap.z)),
+            f64::from(snap.hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.mp),
+            f64::from(snap.max_mp),
         )
     });
 
@@ -80,9 +84,10 @@ pub(super) fn despawn_session_actor(
     }
     state.last_committed_pos.remove(&char_id);
 
-    if let Some((lx, ly, lz)) = live_pos {
+    if let Some((lx, ly, lz, hp, max_hp, mp, max_mp)) = live_state {
         if let Ok(mut st) = store.lock() {
-            let _ = st.record_location(char_id, lx, ly, lz, actor.head, true);
+            let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
+            let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, true);
         }
     }
 
