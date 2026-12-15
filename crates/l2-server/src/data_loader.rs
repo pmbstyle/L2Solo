@@ -802,6 +802,44 @@ impl LoadedWorldData {
             );
         }
 
+        // Jewelry fixture: C4 jewelry rows carry class1 == 0 like weapons but are armor kinds.
+        items.insert(
+            112,
+            ItemTemplate {
+                self_id: 112,
+                price: 0.0,
+                mass: 150.0,
+                p_atk: 0.0,
+                p_atk_rnd: 0.0,
+                m_atk: 0.0,
+                p_def: 0.0,
+                m_def: 21.0,
+                crit: 0.0,
+                atk_spd: 0.0,
+                accur: 0.0,
+                evasion: 0.0,
+                attack_range: 0.0,
+                reuse_delay: 0.0,
+                shield_rate: 0.0,
+                max_mp: 0.0,
+                bow_mp: 0.0,
+                cristals: 0,
+                slot: 1,
+                rank_code: ITEM_RANK_NONE,
+                soulshots: 0,
+                spiritshots: 0,
+                flags: ITEM_FLAG_STACKABLE,
+            },
+        );
+        item_meta.insert(
+            112,
+            ItemTextMeta {
+                name: "Apprentice's Earring".to_string(),
+                kind: "Armor.Jewel".to_string(),
+                rank: "none".to_string(),
+            },
+        );
+
         let experience = ExperienceTable::new(vec![
             0, 68, 363, 1168, 2884, 6038, 11287, 19423, 31378, 48229, 71201, 101676, 141192,
             191452, 254327, 331864, 426284, 539995, 675590, 835854, 1023775, 1242536, 1495531,

@@ -261,7 +261,9 @@ pub(super) fn build_user_info_and_view(
                     .get_item_meta(item.self_id)
                     .map(|m| m.kind.as_str())
                     .unwrap_or("");
-                if item.class1 == 0 || item.slot == 7 || item.slot == 14 {
+                // Mirror JS `Item.isWeapon()` (kind contains 'Weapon'); class1 == 0 also covers
+                // jewelry, so the weapon slots are the only non-kind fallback.
+                if kind_str.contains("Weapon") || item.slot == 7 || item.slot == 14 {
                     weapon_equipped = true;
                     weapon_kind = l2_hot_combat_core::WeaponKind::from_kind_str(kind_str);
                     weapon_p_atk = it.p_atk;
@@ -627,3 +629,81 @@ pub(super) fn build_vitals_status_update(
 }
 
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::persistence::{CharacterRecord, ItemRecord};
+
+    fn fighter_with(items: Vec<ItemRecord>) -> CharacterRecord {
+        CharacterRecord {
+            id: 7,
+            username: "headless_1".to_string(),
+            name: "Fighter".to_string(),
+            title: String::new(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 1,
+            exp: 0,
+            sp: 0,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            cp: 32.0,
+            max_cp: 32.0,
+            loc_x: 0,
+            loc_y: 0,
+            loc_z: 0,
+            head: 0,
+            pvp: 0,
+            pk: 0,
+            karma: 0,
+            items,
+        }
+    }
+
+    fn equipped(id: i64, self_id: u32, slot: i32) -> ItemRecord {
+        ItemRecord {
+            id,
+            self_id,
+            name: String::new(),
+            amount: 1,
+            enchant: 0,
+            equipped: true,
+            slot,
+            class1: 0,
+            class2: 0,
+        }
+    }
+
+    #[test]
+    fn equipped_jewelry_is_armor_not_weapon() {
+        let world = LoadedWorldData::minimal_builtin();
+        let sword = fighter_with(vec![equipped(1, 2369, 7)]);
+        let with_ring = fighter_with(vec![equipped(1, 2369, 7), equipped(2, 112, 1)]);
+        let (_, base) = build_user_info_and_view(&sword, &world, 0);
+        let (_, ringed) = build_user_info_and_view(&with_ring, &world, 0);
+        // Positive control: the weapon stats are identical with and without jewelry.
+        assert!(base.combat.weapon_kind.is_armed());
+        assert!(ringed.combat.weapon_kind.is_armed());
+        assert_eq!(base.combat.p_atk, ringed.combat.p_atk);
+        assert_eq!(base.combat.atk_spd, ringed.combat.atk_spd);
+        assert_eq!(base.combat.attack_range, ringed.combat.attack_range);
+        // The earring counts as magic defense (not weapon).
+        assert!(ringed.combat.m_def > base.combat.m_def);
+    }
+
+    #[test]
+    fn jewelry_alone_does_not_arm_the_player() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (_, unarmed) = build_user_info_and_view(&fighter_with(vec![]), &world, 0);
+        let (_, ring) = build_user_info_and_view(&fighter_with(vec![equipped(2, 112, 1)]), &world, 0);
+        assert!(!ring.combat.weapon_kind.is_armed());
+        assert_eq!(unarmed.combat.p_atk, ring.combat.p_atk);
+    }
+}
