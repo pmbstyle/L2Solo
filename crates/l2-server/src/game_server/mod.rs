@@ -47,6 +47,7 @@ mod aoi;
 mod combat;
 mod enter_world;
 mod interaction;
+mod items;
 mod lobby;
 mod movement;
 mod npc_world;
@@ -504,6 +505,12 @@ impl GameRuntime {
             }
             GameRequest::ItemsList => {
                 self.on_items_list(state, conn_id, outbound);
+            }
+            GameRequest::UnequipItem { slot } => {
+                self.on_unequip_item(state, conn_id, slot, outbound);
+            }
+            GameRequest::UseItem { id } => {
+                self.on_use_item(state, conn_id, id, outbound);
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);

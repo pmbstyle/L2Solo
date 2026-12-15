@@ -705,6 +705,11 @@ impl LoadedWorldData {
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 10.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 10.0, shots: 0,
             },
             BuiltinItem {
+                id: 1060, name: "Lesser Healing Potion", kind: "Other.Potion",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 5.0, price: 90.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
                 id: 1146, name: "Squire's Shirt", kind: "Armor.Leather",
                 class1: 1, class2: 1, slot: 10, stackable: false, mass: 3301.0, price: 26.0,
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 33.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
@@ -1000,6 +1005,17 @@ impl LoadedWorldData {
         let max_mp = (base_mp * men_mod).max(1.0);
         let max_cp = (base_cp * con_mod).max(0.0);
         (max_hp, max_mp, max_cp)
+    }
+
+    /// Compute Chronicle 4 CON-scaled carrying capacity (`Formulas.calcMaxLoad`).
+    pub fn max_load_for(&self, class_id: u32) -> f64 {
+        let base_con = self
+            .static_world
+            .get_class_template(class_id)
+            .or_else(|| self.static_world.get_class_template(0))
+            .map(|t| t.base_con)
+            .unwrap_or(43.0);
+        base_stat_mod(&CON_BONUS_PCT, base_con) * 69000.0
     }
 
     /// Return `true` iff `(class_id, race)` is a valid Chronicle 4 starting class.

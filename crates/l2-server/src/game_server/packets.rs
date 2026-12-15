@@ -320,7 +320,11 @@ pub(super) fn build_user_info_and_view_with_stats(
     let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
     let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
     let tmpl_swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
-    let max_load = motion.map(|m| m.max_load).unwrap_or(69000.0);
+    let max_load = if use_computed_stats {
+        world_data.max_load_for(class_u32)
+    } else {
+        motion.map(|m| m.max_load).unwrap_or(69000.0)
+    };
     let radius = motion.map(|m| m.radius).unwrap_or(9.0);
     let size = motion.map(|m| m.size).unwrap_or(23.0);
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));

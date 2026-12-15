@@ -372,6 +372,7 @@ dependencies = [
  "l2-c4-rules-core",
  "l2-hot-combat-core",
  "l2-hot-world-core",
+ "l2-items-core",
  "l2-net-tokio",
  "l2-quest-core",
  "l2-sim-clock",

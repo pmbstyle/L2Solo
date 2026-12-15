@@ -10,5 +10,6 @@ pub mod extractable_items;
 pub mod item_skills;
 pub mod npc_shop_buy_lists;
 pub mod npc_shop_buy_lists_data;
+pub mod paperdoll;
 pub mod recipe_items;
 pub mod utility_items;
