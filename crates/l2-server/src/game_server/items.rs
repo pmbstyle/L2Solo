@@ -151,6 +151,7 @@ impl GameRuntime {
 
         let target_id = i64::from(item_id);
         let mut enchant_scroll_use: Option<(i64, u32)> = None;
+        let mut recipe_item_use: Option<(i64, u32)> = None;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
                 return;
@@ -164,7 +165,10 @@ impl GameRuntime {
                 return;
             };
 
-            if resolve_enchant_scroll(target.self_id).is_some() {
+            if self.world_data.recipe_by_item_id(target.self_id).is_some() {
+                recipe_item_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if resolve_enchant_scroll(target.self_id).is_some() {
                 enchant_scroll_use = Some((target.id, target.self_id));
                 Vec::new()
             } else if !item_is_wearable(&self.world_data, target.self_id)
@@ -241,6 +245,10 @@ impl GameRuntime {
             }
         };
 
+        if let Some((rec_item_id, rec_self_id)) = recipe_item_use {
+            self.on_use_recipe_item(state, conn_id, rec_item_id, rec_self_id, outbound);
+            return;
+        }
         if let Some((scroll_id, scroll_self_id)) = enchant_scroll_use {
             self.on_use_enchant_scroll(state, conn_id, scroll_id, scroll_self_id, outbound);
             return;

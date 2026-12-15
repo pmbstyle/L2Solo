@@ -44,6 +44,8 @@ pub(super) fn despawn_session_actor(
         session.known_npcs.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
+        session.dwarven_recipes.clear();
+        session.common_recipes.clear();
         session.player_approach = None;
         session.skill_approach = None;
         session.pickup_approach = None;
@@ -63,6 +65,8 @@ pub(super) fn despawn_session_actor(
     session.known_npcs.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
+    session.dwarven_recipes.clear();
+    session.common_recipes.clear();
     session.player_approach = None;
     session.skill_approach = None;
     session.pickup_approach = None;

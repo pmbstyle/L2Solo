@@ -45,6 +45,7 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod aoi;
 mod combat;
+mod craft;
 mod enchant;
 mod enter_world;
 mod ground_items;
@@ -195,6 +196,8 @@ struct ConnSession {
     known_npcs: HashSet<u32>,
     known_ground_items: HashSet<u32>,
     known_skills: HashMap<i32, (i32, bool)>,
+    dwarven_recipes: Vec<i32>,
+    common_recipes: Vec<i32>,
     player_approach: Option<PlayerApproachState>,
     skill_approach: Option<PlayerSkillApproach>,
     pickup_approach: Option<u32>,
@@ -216,6 +219,8 @@ impl ConnSession {
             known_npcs: HashSet::new(),
             known_ground_items: HashSet::new(),
             known_skills: HashMap::new(),
+            dwarven_recipes: Vec::new(),
+            common_recipes: Vec::new(),
             player_approach: None,
             skill_approach: None,
             pickup_approach: None,
@@ -539,6 +544,15 @@ impl GameRuntime {
             }
             GameRequest::EnchantItem { object_id } => {
                 self.on_enchant_item(state, conn_id, object_id, outbound);
+            }
+            GameRequest::RecipeBookOpen { book_type } => {
+                self.on_recipe_book_open(state, conn_id, book_type == 0, outbound);
+            }
+            GameRequest::RecipeItemMakeInfo { recipe_id } => {
+                self.on_recipe_item_make_info(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::RecipeItemMakeSelf { recipe_id } => {
+                self.on_recipe_item_make_self(state, conn_id, recipe_id, outbound);
             }
             GameRequest::Restart => {
                 self.on_restart(state, conn_id, outbound);

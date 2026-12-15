@@ -556,6 +556,47 @@ impl WorldStore {
         rows.flatten().collect()
     }
 
+    /// Learned recipe `(recipeId, type)` pairs from `character_recipes`, ordered by insertion (`rowid`).
+    pub fn fetch_character_recipes(&self, character_id: i64) -> Vec<(i32, String)> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT recipeId, type FROM character_recipes WHERE characterId = ?1 ORDER BY rowid",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| Ok((r.get(0)?, r.get(1)?))) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
+    /// Persists one learned recipe in `character_recipes` (`ON CONFLICT DO NOTHING`).
+    pub fn set_character_recipe(
+        &mut self,
+        character_id: i64,
+        recipe_id: i32,
+        recipe_type: &str,
+    ) -> io::Result<()> {
+        if recipe_type != "dwarven" && recipe_type != "common" {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid recipe type",
+            ));
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        tx.execute(
+            "INSERT INTO character_recipes (characterId, recipeId, type) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(characterId, recipeId, type) DO NOTHING",
+            params![character_id, recipe_id, recipe_type],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
     pub fn account_exists(&self, username: &str) -> bool {
         self.conn
             .query_row(
@@ -1752,6 +1793,235 @@ impl WorldStore {
         })
     }
 
+    /// Atomically consumes one recipe scroll item and inserts `(character_id, recipe_id, recipe_type)`
+    /// into `character_recipes`.
+    pub fn register_recipe_from_item(
+        &mut self,
+        character_id: i64,
+        item_id: i64,
+        recipe_id: i32,
+        recipe_type: &str,
+    ) -> io::Result<ConsumeItemOutcome> {
+        if recipe_type != "dwarven" && recipe_type != "common" {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid recipe type",
+            ));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        let consumed = tx_consume_item(&tx, world_data.as_deref(), character_id, item_id, 1, true)?;
+        tx.execute(
+            "INSERT INTO character_recipes (characterId, recipeId, type) VALUES (?1, ?2, ?3) \
+             ON CONFLICT(characterId, recipeId, type) DO NOTHING",
+            params![character_id, recipe_id, recipe_type],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(consumed)
+    }
+
+    /// Atomically consumes craft materials, awards optional craft product, and updates `characters.mp`.
+    pub fn craft_items(
+        &mut self,
+        character_id: i64,
+        consumed: &[(i64, u32, i64)],
+        product: Option<&AddItemSpec>,
+        next_mp: f64,
+        inv_limit: i32,
+    ) -> io::Result<()> {
+        if !next_mp.is_finite() || next_mp < 0.0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid post-craft MP",
+            ));
+        }
+        if let Some(prod) = product {
+            if prod.amount <= 0 || prod.amount > i64::from(i32::MAX) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "invalid craft product amount",
+                ));
+            }
+            if !prod.stackable && prod.amount > MAX_NON_STACKABLE_AWARD {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "craft product exceeds inventory capacity",
+                ));
+            }
+        }
+
+        let world_data = self.world_data.clone();
+        let default_prod_name = product
+            .map(|p| {
+                if p.name.is_empty() {
+                    self.item_default_name(p.self_id)
+                } else {
+                    p.name.clone()
+                }
+            })
+            .unwrap_or_default();
+
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        // Aggregate required amounts per item row ID to guard against duplicate IDs.
+        let mut by_row: Vec<(i64, u32, i64)> = Vec::with_capacity(consumed.len());
+        for &(row_id, self_id, amt) in consumed {
+            if amt <= 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "craft material amount must be positive",
+                ));
+            }
+            if let Some(existing) = by_row.iter_mut().find(|entry| entry.0 == row_id) {
+                if existing.1 != self_id {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "craft material identity mismatch",
+                    ));
+                }
+                existing.2 = existing.2.checked_add(amt).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "craft material overflow")
+                })?;
+            } else {
+                by_row.push((row_id, self_id, amt));
+            }
+        }
+
+        let mut remaining_updates: Vec<(i64, i64)> = Vec::with_capacity(by_row.len());
+        let mut freed_slots: i64 = 0;
+        for &(row_id, expected_self_id, req_amt) in &by_row {
+            let row: Option<(i64, i64, i64)> = tx
+                .query_row(
+                    "SELECT selfId, amount, equipped FROM items WHERE id = ?1 AND characterId = ?2 AND amount > 0",
+                    params![row_id, character_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let Some((db_self_id, cur_amt, equipped)) = row else {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "craft material missing",
+                ));
+            };
+            if equipped != 0
+                || u32::try_from(db_self_id).ok() != Some(expected_self_id)
+                || cur_amt < req_amt
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "craft material changed",
+                ));
+            }
+            let rem = cur_amt - req_amt;
+            if rem == 0 {
+                freed_slots += 1;
+            }
+            remaining_updates.push((row_id, rem));
+        }
+
+        if let Some(prod) = product {
+            let has_existing_stack = if prod.stackable {
+                tx.query_row(
+                    "SELECT 1 FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND enchant = 0 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![character_id, i64::from(prod.self_id)],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map_err(sql_err)?
+                .is_some()
+            } else {
+                false
+            };
+            if !has_existing_stack {
+                let needed_slots = if prod.stackable { 1 } else { prod.amount };
+                let net_added = needed_slots - freed_slots;
+                if net_added > 0 {
+                    let current_slots: i64 = tx
+                        .query_row(
+                            "SELECT COUNT(*) FROM items WHERE characterId = ?1 AND amount > 0",
+                            params![character_id],
+                            |r| r.get(0),
+                        )
+                        .map_err(sql_err)?;
+                    if current_slots + net_added > i64::from(inv_limit) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "craft inventory full",
+                        ));
+                    }
+                }
+            }
+        }
+
+        for (row_id, rem) in remaining_updates {
+            if rem <= 0 {
+                tx.execute(
+                    "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                    params![row_id, character_id],
+                )
+                .map_err(sql_err)?;
+            } else {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![rem, row_id, character_id],
+                )
+                .map_err(sql_err)?;
+            }
+        }
+
+        if let Some(prod) = product {
+            if prod.stackable {
+                let _ = tx_add_stackable_item(
+                    &tx,
+                    world_data.as_deref(),
+                    character_id,
+                    prod.self_id,
+                    default_prod_name,
+                    prod.amount,
+                    prod.slot,
+                )?;
+            } else {
+                for _ in 0..prod.amount {
+                    tx.execute(
+                        "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                         VALUES (?1, ?2, 1, 0, 0, ?3, ?4)",
+                        params![
+                            i64::from(prod.self_id),
+                            default_prod_name,
+                            prod.slot,
+                            character_id
+                        ],
+                    )
+                    .map_err(sql_err)?;
+                }
+            }
+        }
+
+        tx.execute(
+            "UPDATE characters SET mp = ?1 WHERE id = ?2",
+            params![next_mp, character_id],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(())
+    }
+
     /// Transfers ownership of `amount` of `item_id` from `from_character_id` to `target` in one
     /// `IMMEDIATE` transaction. Currently implements [`ItemOwnerTarget::CharacterBag`] (`items`
     /// table); warehouse variants are explicit extension points for later warehouse slices.
@@ -2821,5 +3091,128 @@ mod tests {
             after.items.iter().find(|i| i.self_id == 1458).unwrap().amount,
             50
         );
+    }
+
+    #[test]
+    fn recipes_and_craft_items_persist_atomically() {
+        let dir = TempDirGuard::new("craft_persist");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("headless_2", "pw").unwrap();
+        let dwarf = s
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "CraftDb".to_string(),
+                class_id: 53,
+                race: 4,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 10,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 106.0,
+                max_mp: 106.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let rec_item = s
+            .add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 1666,
+                    name: "Recipe: Wooden Arrow".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let stem = s
+            .add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 1864,
+                    name: "Stem".to_string(),
+                    amount: 4,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+        let ore = s
+            .add_item(
+                dwarf.id,
+                AddItemSpec {
+                    self_id: 1869,
+                    name: "Iron Ore".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap()
+            .pop()
+            .unwrap();
+
+        let consumed = s
+            .register_recipe_from_item(dwarf.id, rec_item.id, 1, "dwarven")
+            .unwrap();
+        assert!(matches!(consumed, ConsumeItemOutcome::Deleted { .. }));
+        assert_eq!(
+            s.fetch_character_recipes(dwarf.id),
+            vec![(1, "dwarven".to_string())]
+        );
+
+        let arrow_spec = AddItemSpec {
+            self_id: 17,
+            name: "Wooden Arrow".to_string(),
+            amount: 500,
+            enchant: 0,
+            slot: 0,
+            stackable: true,
+        };
+        s.craft_items(
+            dwarf.id,
+            &[(stem.id, 1864, 4), (ore.id, 1869, 2)],
+            Some(&arrow_spec),
+            76.0,
+            100,
+        )
+        .unwrap();
+
+        let ch = s.character_by_id(dwarf.id).unwrap();
+        assert_eq!(ch.mp, 76.0);
+        assert!(ch.items.iter().all(|i| i.self_id != 1864 && i.self_id != 1869));
+        assert_eq!(
+            ch.items.iter().find(|i| i.self_id == 17).unwrap().amount,
+            500
+        );
+
+        // Negative control: insufficient material leaves inventory & MP unchanged.
+        assert!(s
+            .craft_items(
+                dwarf.id,
+                &[(stem.id, 1864, 4)],
+                Some(&arrow_spec),
+                46.0,
+                100,
+            )
+            .is_err());
+        assert_eq!(s.character_by_id(dwarf.id).unwrap().mp, 76.0);
     }
 }

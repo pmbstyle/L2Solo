@@ -7,7 +7,7 @@ const CREATE_COMMON_ITEM_SKILL_ID: u32 = 1320;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const CREATE_COMMON_REQUIRED_LEVELS: [i32; 9] = [5, 20, 28, 36, 43, 49, 55, 62, 70];
 
-fn common_craft_level(character_level: i32) -> i32 {
+pub(super) fn common_craft_level(character_level: i32) -> i32 {
     CREATE_COMMON_REQUIRED_LEVELS
         .iter()
         .filter(|&&req| character_level >= req)
@@ -96,11 +96,12 @@ impl GameRuntime {
             }
         }
 
-        let (skills, skills_pkt, shortcut_pkt, expand_inv_level) = {
+        let (skills, recipes, skills_pkt, shortcut_pkt, expand_inv_level) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
             let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
+            let recipes = st.fetch_character_recipes(ch.id);
             let shortcuts = st.shortcuts_for_character(ch.id);
             let expand_inv = skills
                 .iter()
@@ -111,7 +112,7 @@ impl GameRuntime {
                 flat.extend_from_slice(&[i32::from(passive), level, self_id]);
             }
             let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
-            (skills, encode_skills_list(&flat), sc_pkt, expand_inv)
+            (skills, recipes, encode_skills_list(&flat), sc_pkt, expand_inv)
         };
 
         let (user_info_pre_pkt, _) =
@@ -171,6 +172,16 @@ impl GameRuntime {
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));
             }
+            session.dwarven_recipes.clear();
+            session.common_recipes.clear();
+            for (recipe_id, recipe_type) in recipes {
+                if recipe_type == "dwarven" {
+                    session.dwarven_recipes.push(recipe_id);
+                } else {
+                    session.common_recipes.push(recipe_id);
+                }
+            }
+            session.active_enchant_item = None;
             session.player_approach = None;
             session.skill_approach = None;
             session.pickup_approach = None;
