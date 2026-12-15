@@ -79,6 +79,22 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("buy-shop", super::shop::handle_bypass_buy_shop),
     ("sell-shop", super::shop::handle_bypass_sell_shop),
     ("warehouse", super::warehouse::handle_bypass_warehouse),
+    (
+        "gatekeeper-teleport",
+        super::teleport::handle_bypass_gatekeeper_teleport,
+    ),
+    (
+        "gatekeeper-quest",
+        super::teleport::handle_bypass_gatekeeper_quest,
+    ),
+    (
+        "cruma-tower-teleport",
+        super::teleport::handle_bypass_cruma_tower_teleport,
+    ),
+    (
+        "seven-signs-dungeon-teleport",
+        super::teleport::handle_bypass_seven_signs_dungeon_teleport,
+    ),
 ];
 
 #[inline]
@@ -289,6 +305,17 @@ pub(super) fn on_npc_talk(
             title: npc_title,
         });
     } else {
+        return;
+    }
+
+    if super::teleport::on_npc_talk_teleport(
+        store,
+        state,
+        conn_id,
+        npc_object_id,
+        npc_self_id,
+        outbound,
+    ) {
         return;
     }
 

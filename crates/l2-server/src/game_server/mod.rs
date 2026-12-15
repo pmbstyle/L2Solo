@@ -61,6 +61,7 @@ mod quests;
 mod session;
 mod shop;
 mod skills;
+mod teleport;
 mod warehouse;
 
 use aoi::*;

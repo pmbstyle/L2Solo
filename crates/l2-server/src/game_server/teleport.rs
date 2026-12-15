@@ -1,0 +1,1623 @@
+//! Gatekeeper teleport core (`teleport_to`) and C4 gatekeeper dialogs/bypasses.
+//!
+//! Mirrors `Actor/Generics/TeleportTo.js`, `World/C4GatekeeperTeleports.js`,
+//! `World/C4CrumaTowerTeleports.js`, `World/C4SevenSignsDungeonTeleports.js`,
+//! and `World/Generics/NpcBypasses/{GatekeeperTeleport,GatekeeperQuest,CrumaTowerTeleport,SevenSignsDungeonTeleport}.js`.
+
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_delete_ob, encode_speak, encode_teleport_to_location,
+};
+use l2_world_data::ADENA_ITEM_ID;
+
+use super::aoi::{broadcast_to_player_and_viewers, refresh_all_aoi};
+use super::combat::cancel_player_attack_and_approach;
+use super::items::refresh_actor_equipment_and_stats;
+use super::npc_dialog::send_npc_html;
+use super::*;
+
+const NEARBY_TALK_RANGE: f64 = 250.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct GatekeeperDestination {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub price: i64,
+}
+
+const DESTINATIONS: &[(u32, i32, i32, i32, i64)] = &[
+    (1, -80826, 149775, -3043, 6400),
+    (2, -12672, 122776, -3116, 3700),
+    (3, 46934, 51467, -2977, 3700),
+    (4, 9745, 15606, -4574, 3700),
+    (5, -80826, 149775, -3043, 2900),
+    (6, 15670, 142983, -2705, 4100),
+    (7, -44836, -112524, -235, 6000),
+    (8, 115113, -178212, -901, 6000),
+    (9, -84318, 244579, -3730, 18000),
+    (10, 46934, 51467, -2977, 6400),
+    (11, 9745, 15606, -4574, 6400),
+    (12, -12672, 122776, -3116, 2900),
+    (13, -16730, 209417, -3664, 2400),
+    (14, -12672, 122776, -3116, 4300),
+    (15, -80826, 149775, -3043, 18000),
+    (16, -80826, 149775, -3043, 3000),
+    (17, 169008, -208272, -3504, 700),
+    (18, -12672, 122776, -3116, 4100),
+    (19, 83400, 147943, -3404, 8100),
+    (20, 47942, 186764, -3485, 6500),
+    (25, 15670, 142983, -2705, 8100),
+    (26, 82956, 53162, -1495, 11000),
+    (27, 117088, 76931, -2696, 9400),
+    (28, 105918, 109759, -3207, 5300),
+    (30, 48736, 248463, -6162, 0),
+    (32, 85399, 16197, -3679, 0),
+    (33, 85399, 16197, -2809, 0),
+    (34, 85399, 16197, -2293, 0),
+    (35, 85399, 16197, -1776, 0),
+    (39, 85348, 16142, -3699, 12000),
+    (40, 82956, 53162, -1495, 13000),
+    (41, 117088, 76931, -2696, 11000),
+    (42, 83400, 147943, -3404, 9400),
+    (43, 82956, 53162, -1495, 4900),
+    (44, 85348, 16142, -3699, 8200),
+    (45, 105918, 109759, -3207, 4100),
+    (46, 146783, 25808, -2008, 11000),
+    (47, 83400, 147943, -3404, 11000),
+    (48, 85348, 16142, -3699, 4400),
+    (49, 117088, 76931, -2696, 4900),
+    (50, 105918, 109759, -3207, 7300),
+    (51, 146783, 25808, -2008, 13000),
+    (59, 83400, 147943, -3404, 9200),
+    (60, 47942, 186764, -3485, 8500),
+    (65, 15670, 142983, -2705, 9800),
+    (66, 94021, 179973, -3019, 2400),
+    (67, 73350, 221370, -3556, 2400),
+    (68, 114481, 193033, -3759, 3500),
+    (69, 122881, 110792, -3722, 6400),
+    (70, 111409, 219364, -3545, 9200),
+    (71, -25472, 77728, -3440, 15500),
+    (72, -55385, 78667, -3012, 18600),
+    (73, 79296, 209584, -3704, 9800),
+    (74, -23165, 13827, -3172, 20400),
+    (76, 146440, 46723, -3432, 4100),
+    (77, -25472, 77728, -3440, 35000),
+    (78, -55385, 78667, -3012, 41000),
+    (79, 79296, 209584, -3704, 39000),
+    (80, -23165, 13827, -3172, 33000),
+    (81, 159455, -12931, -2872, 1400),
+    (82, 185319, 20218, -3264, 1400),
+    (83, 163341, 91374, -3320, 2400),
+    (84, 167285, 37109, -4008, 840),
+    (85, 111409, 219364, -3545, 9800),
+    (86, 46467, 126885, -3720, 1900),
+    (87, 20505, 189036, -3344, 2500),
+    (88, -23789, 169683, -3424, 1000),
+    (89, -16730, 209417, -3664, 2400),
+    (90, -46932, 140883, -2936, 900),
+    (91, -70387, 115501, -3472, 1000),
+    (92, -45210, 202654, -3592, 1700),
+    (93, -8804, -114748, -3088, 410),
+    (94, -4190, -80040, -2696, 620),
+    (96, 7603, -138871, -920, 720),
+    (97, 87252, 85514, -3056, 2700),
+    (98, 64328, 26803, -3768, 2700),
+    (99, 104426, 33746, -3800, 3700),
+    (100, 124904, 61992, -3920, 1400),
+    (101, 142065, 81300, -3000, 2100),
+    (102, 163341, 91374, -3320, 4000),
+    (103, -25472, 77728, -3446, 11900),
+    (104, -56064, 78720, -3011, 14500),
+    (105, 79296, 209584, -3709, 11500),
+    (106, -22480, 13872, -3174, 12800),
+    (108, 43799, -47727, -798, 20000),
+    (109, 125543, -40953, -3724, 950),
+    (110, 146954, -67390, -3660, 420),
+    (111, 169178, -116244, -2421, 2300),
+    (112, 115358, 132811, -3103, 38000),
+    (113, 137480, 79641, -3701, 27000),
+    (114, -55385, 78667, -3012, 48000),
+    (115, 110399, 84041, -4813, 29000),
+    (116, 79296, 209584, -3704, 54000),
+    (117, -23165, 13827, -3172, 36000),
+    (118, 168882, -18057, -3173, 8500),
+    (119, 147928, -55273, -2734, 12000),
+    (120, 83400, 147943, -3404, 23000),
+    (121, 146783, 25808, -2008, 15000),
+    (122, 38320, -48092, -1153, 150),
+    (123, 38275, -48065, 896, 150),
+    (124, 52112, -53939, -3159, 290),
+    (125, 70006, -49902, -3251, 710),
+    (126, 74379, 78887, -3397, 25000),
+    (127, -25472, 77728, -3440, 28000),
+    (128, 115358, 132811, -3103, 38000),
+    (129, 137480, 79641, -3701, 31000),
+    (130, -55385, 78667, -3012, 32000),
+    (131, 43799, -47727, -798, 150),
+    (132, 146783, 25808, -2008, 16000),
+    (134, 43799, -47727, -798, 25000),
+    (135, 147928, -55273, -2734, 16000),
+    (136, 47942, 186764, -3485, 6300),
+    (418, 139714, -177456, -1536, 290),
+    (419, 171946, -173352, 3440, 680),
+    (462, 49315, 248452, -5960, 2500),
+    (464, -22224, 14168, -3232, 380),
+    (465, -61095, 75104, -3383, 1800),
+    (466, -21966, 40544, -3192, 480),
+    (467, -10612, 75881, -3592, 760),
+    (468, 21362, 51122, -3688, 300),
+    (469, -10612, 75881, -3592, 740),
+    (470, 29294, 74968, -3776, 2500),
+    (471, 9340, -112509, -2536, 650),
+    (1001, -99678, 237562, -3567, 200),
+    (1002, -106696, 214691, -3424, 3000),
+    (1004, -107456, 242669, -3493, 2300),
+];
+
+const GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])] = &[
+    (7427, &[(30, "Teleport into the ruins")]),
+    (
+        8698,
+        &[
+            (131, "Rune Castle Town Store"),
+            (122, "Rune Castle Town Guild"),
+        ],
+    ),
+    (
+        8699,
+        &[
+            (131, "Rune Castle Town Store"),
+            (123, "Rune Castle Town Temple"),
+        ],
+    ),
+    (
+        7899,
+        &[
+            (59, "The Town of Giran"),
+            (60, "Giran Harbor"),
+            (65, "The Town of Dion"),
+            (66, "Field of Silence"),
+            (67, "Field of Whispers"),
+            (68, "Entrance to Alligator Island"),
+        ],
+    ),
+    (
+        7006,
+        &[
+            (15, "The Village of Gludin"),
+            (1001, "Obelisk of Victory"),
+            (1002, "Western Territory of Talking Island"),
+            (462, "Elven Ruins"),
+            (1004, "Singing Waterfall"),
+        ],
+    ),
+    (
+        7059,
+        &[
+            (18, "The Town of Gludio"),
+            (19, "The Town of Giran"),
+            (20, "Giran Harbor"),
+            (85, "Heine"),
+            (86, "Partisan Hideaway"),
+            (87, "Bee Hive"),
+        ],
+    ),
+    (
+        7080,
+        &[
+            (25, "The Town of Dion"),
+            (26, "Oren Castle Town"),
+            (27, "Hunter's Village"),
+            (136, "Giran Harbor"),
+            (69, "Dragon Valley"),
+            (28, "Hardin's Private Academy"),
+            (70, "Heine"),
+            (71, "Patriots Necropolis"),
+            (72, "Ascetics Necropolis"),
+            (73, "Saints Necropolis"),
+            (74, "Catacomb of Dark Omens"),
+        ],
+    ),
+    (
+        7134,
+        &[
+            (1, "The Village of Gludin"),
+            (14, "The Town of Gludio"),
+            (464, "Dark Forest"),
+            (465, "Spider Nest"),
+            (466, "Swampland"),
+            (467, "Neutral Zone"),
+        ],
+    ),
+    (
+        7146,
+        &[
+            (1, "The Village of Gludin"),
+            (2, "The Town of Gludio"),
+            (468, "Elven Forest"),
+            (469, "Neutral Zone"),
+            (470, "Elven Fortress"),
+        ],
+    ),
+    (
+        7162,
+        &[
+            (32, "Ground Floor Lobby"),
+            (33, "1st Floor Human Wizard Guild"),
+            (34, "2nd Floor Elven Wizard Guild"),
+            (35, "3rd Floor Dark Wizard Guild"),
+        ],
+    ),
+    (
+        7177,
+        &[
+            (47, "The Town of Giran"),
+            (48, "Ivory Tower"),
+            (49, "Hunter's Village"),
+            (50, "Hardin's Private Academy"),
+            (51, "Aden Castle Town"),
+            (97, "Plains of the Lizardmen"),
+            (98, "Sea of Spores"),
+        ],
+    ),
+    (
+        7233,
+        &[
+            (42, "The Town of Giran"),
+            (43, "Oren Castle Town"),
+            (44, "Ivory Tower"),
+            (45, "Hardin's Private Academy"),
+            (46, "Aden Castle Town"),
+            (99, "Northern Pathway of the Enchanted Valley"),
+            (100, "Southern Pathway of the Enchanted Valley"),
+            (101, "Entrance to the Forest of Mirrors"),
+            (102, "The Front of Anghel Waterfall"),
+            (103, "Patriots Necropolis"),
+            (104, "Ascetics Necropolis"),
+            (105, "Saints Necropolis"),
+            (106, "Catacomb of Dark Omens"),
+        ],
+    ),
+    (
+        7848,
+        &[
+            (41, "Hunter's Village"),
+            (40, "Oren Castle Town"),
+            (134, "Rune Castle Town"),
+            (135, "Goddard Castle Town"),
+            (39, "Ivory Tower"),
+            (76, "Coliseum"),
+            (84, "Forsaken Plains"),
+            (82, "The Forbidden Gateway"),
+            (81, "Blazing Swamp"),
+            (83, "The Front of Anghell Waterfall"),
+            (77, "Patriots Necropolis"),
+            (78, "Ascetics Necropolis"),
+            (79, "Saints Necropolis"),
+            (80, "Catacomb of Dark Omens"),
+        ],
+    ),
+    (
+        8275,
+        &[
+            (132, "Aden Castle Town"),
+            (108, "Rune Castle Town"),
+            (109, "Varka Silenos Stronghold"),
+            (110, "Ketra Orc Outpost"),
+            (111, "Entrance to the Forge of the Gods"),
+            (112, "Martyrs Necropolis"),
+            (113, "Catacomb of the Witch"),
+            (114, "Ascetics Necropolis"),
+            (115, "Catacomb of the Forbidden Path"),
+            (116, "Saints Necropolis"),
+            (117, "Catacomb of Dark Omens"),
+            (118, "Disciples Necropolis"),
+        ],
+    ),
+    (
+        8320,
+        &[
+            (119, "Goddard Castle Town"),
+            (120, "The Town of Giran"),
+            (121, "Aden Castle Town"),
+            (122, "Rune Castle Town Guild"),
+            (123, "Rune Castle Town Temple"),
+            (124, "Entrance to the Forest of the Dead"),
+            (125, "Western Entrance to the Swamp of Screams"),
+            (126, "Catacomb of the Apostate"),
+            (127, "Patriots Necropolis"),
+            (128, "Martyrs Necropolis"),
+            (129, "Catacomb of the Witch"),
+            (130, "Ascetics Necropolis"),
+        ],
+    ),
+    (
+        7256,
+        &[
+            (3, "The Elven Village"),
+            (4, "The Dark Elven Village"),
+            (5, "The Village of Gludin"),
+            (6, "The Town of Dion"),
+            (7, "Orc Village"),
+            (8, "Dwarven Village"),
+            (88, "Windawood Manor"),
+            (89, "Southern Pathway to the Wasteland"),
+        ],
+    ),
+    (
+        7320,
+        &[
+            (9, "Talking Island Village"),
+            (10, "The Elven Village"),
+            (11, "The Dark Elven Village"),
+            (12, "The Town of Gludio"),
+            (7, "Orc Village"),
+            (8, "Dwarven Village"),
+            (13, "The Southern Entrance of the Wastelands"),
+            (90, "Abandoned Camp"),
+            (91, "Fellmere Harvest Grounds"),
+            (92, "Langk Lizardman Dwelling"),
+        ],
+    ),
+    (
+        7540,
+        &[
+            (16, "The Village of Gludin"),
+            (17, "The Northeast Coast"),
+            (418, "Entrance to the Abandoned Coal Mines"),
+            (419, "Entrance to the Mithril Mines"),
+        ],
+    ),
+    (
+        7576,
+        &[
+            (16, "The Village of Gludin"),
+            (93, "Immortal Plateau, Northern Region"),
+            (94, "Immortal Plateau, Southern Region"),
+            (96, "Frozen Waterfall"),
+            (471, "Entrance to the Cave of Trials"),
+        ],
+    ),
+];
+
+/// NPCs offering Dimensional Diamond exchange (`data/Items/dimensional_diamond_exchanges.json`).
+const DIAMOND_EXCHANGE_NPCS: &[u32] = &[
+    7006, 7059, 7080, 7134, 7146, 7177, 7233, 7237, 7256, 7320, 7540, 7576, 7836, 7848, 7878,
+    7899, 8275, 8320,
+];
+
+const CRUMA_DESTINATIONS: &[(u32, i32, i32, i32)] = &[
+    (21, 17724, 114004, -11672),
+    (22, 17192, 114178, -3439),
+    (23, 17730, 108301, -9057),
+    (24, 17714, 107923, -11850),
+    (55, 17719, 115590, -6584),
+    (57, 17719, 115590, -6584),
+];
+
+const CRUMA_ROUTES: &[(u32, &str, &[(u32, &str)])] = &[
+    (7483, "Gatekeeper Mozella", &[(21, "Teleport into the tower")]),
+    (7484, "Gatekeeper Ponti", &[(22, "Return to the ground")]),
+    (7485, "Gatekeeper Capella", &[(24, "Return to the 1st floor")]),
+    (7486, "Gatekeeper Hanna", &[(55, "Go to the 3rd floor")]),
+    (7487, "Gatekeeper Penelope", &[(23, "Teleport to the 2nd floor")]),
+    (
+        12053,
+        "Teleport Cube",
+        &[(57, "Return to the 3rd floor"), (22, "Go above ground")],
+    ),
+];
+
+struct ZigguratEndpoint {
+    npc_id: u32,
+    dungeon_name: &'static str,
+    outside: bool,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+}
+
+const ZIGGURAT_ENDPOINTS: &[ZigguratEndpoint] = &[
+    ZigguratEndpoint { npc_id: 8095, dungeon_name: "Necropolis of Sacrifice", outside: true, loc_x: -41570, loc_y: 209785, loc_z: -5089 },
+    ZigguratEndpoint { npc_id: 8103, dungeon_name: "Necropolis of Sacrifice", outside: false, loc_x: -41567, loc_y: 209292, loc_z: -5091 },
+    ZigguratEndpoint { npc_id: 8096, dungeon_name: "Necropolis of Pilgrims", outside: true, loc_x: 45251, loc_y: 123890, loc_z: -5415 },
+    ZigguratEndpoint { npc_id: 8104, dungeon_name: "Necropolis of Pilgrims", outside: false, loc_x: 45250, loc_y: 124366, loc_z: -5417 },
+    ZigguratEndpoint { npc_id: 8097, dungeon_name: "Necropolis of Worshipers", outside: true, loc_x: 111273, loc_y: 174015, loc_z: -5417 },
+    ZigguratEndpoint { npc_id: 8105, dungeon_name: "Necropolis of Worshipers", outside: false, loc_x: 110818, loc_y: 174010, loc_z: -5443 },
+    ZigguratEndpoint { npc_id: 8098, dungeon_name: "Necropolis of Patriots", outside: true, loc_x: -21726, loc_y: 77385, loc_z: -5177 },
+    ZigguratEndpoint { npc_id: 8106, dungeon_name: "Necropolis of Patriots", outside: false, loc_x: -22197, loc_y: 77369, loc_z: -5177 },
+    ZigguratEndpoint { npc_id: 8099, dungeon_name: "Necropolis of Ascetics", outside: true, loc_x: -52254, loc_y: 79103, loc_z: -4743 },
+    ZigguratEndpoint { npc_id: 8107, dungeon_name: "Necropolis of Ascetics", outside: false, loc_x: -52716, loc_y: 79106, loc_z: -4745 },
+    ZigguratEndpoint { npc_id: 8100, dungeon_name: "Necropolis of Martyrs", outside: true, loc_x: 118308, loc_y: 132800, loc_z: -4833 },
+    ZigguratEndpoint { npc_id: 8108, dungeon_name: "Necropolis of Martyrs", outside: false, loc_x: 117793, loc_y: 132810, loc_z: -4835 },
+    ZigguratEndpoint { npc_id: 8101, dungeon_name: "Necropolis of Saints", outside: true, loc_x: 83000, loc_y: 209213, loc_z: -5443 },
+    ZigguratEndpoint { npc_id: 8109, dungeon_name: "Necropolis of Saints", outside: false, loc_x: 82608, loc_y: 209225, loc_z: -5443 },
+    ZigguratEndpoint { npc_id: 8102, dungeon_name: "Necropolis of the Disciples", outside: true, loc_x: 172251, loc_y: -17605, loc_z: -4903 },
+    ZigguratEndpoint { npc_id: 8110, dungeon_name: "Necropolis of the Disciples", outside: false, loc_x: 171902, loc_y: -17595, loc_z: -4905 },
+    ZigguratEndpoint { npc_id: 8114, dungeon_name: "Catacomb of the Heretics", outside: true, loc_x: 43050, loc_y: 143933, loc_z: -5383 },
+    ZigguratEndpoint { npc_id: 8120, dungeon_name: "Catacomb of the Heretics", outside: false, loc_x: 42514, loc_y: 143917, loc_z: -5385 },
+    ZigguratEndpoint { npc_id: 8115, dungeon_name: "Catacomb of the Branded", outside: true, loc_x: 46217, loc_y: 170290, loc_z: -4983 },
+    ZigguratEndpoint { npc_id: 8121, dungeon_name: "Catacomb of the Branded", outside: false, loc_x: 45770, loc_y: 170299, loc_z: -4985 },
+    ZigguratEndpoint { npc_id: 8116, dungeon_name: "Catacomb of the Apostate", outside: true, loc_x: 78042, loc_y: 78404, loc_z: -5128 },
+    ZigguratEndpoint { npc_id: 8122, dungeon_name: "Catacomb of the Apostate", outside: false, loc_x: 77225, loc_y: 78362, loc_z: -5119 },
+    ZigguratEndpoint { npc_id: 8117, dungeon_name: "Catacomb of the Witch", outside: true, loc_x: 140404, loc_y: 79678, loc_z: -5431 },
+    ZigguratEndpoint { npc_id: 8123, dungeon_name: "Catacomb of the Witch", outside: false, loc_x: 139965, loc_y: 79678, loc_z: -5433 },
+    ZigguratEndpoint { npc_id: 8118, dungeon_name: "Catacomb of Dark Omens", outside: true, loc_x: -19500, loc_y: 13508, loc_z: -4905 },
+    ZigguratEndpoint { npc_id: 8124, dungeon_name: "Catacomb of Dark Omens", outside: false, loc_x: -19931, loc_y: 13502, loc_z: -4905 },
+    ZigguratEndpoint { npc_id: 8119, dungeon_name: "Catacomb of the Forbidden Path", outside: true, loc_x: 113865, loc_y: 84543, loc_z: -6545 },
+    ZigguratEndpoint { npc_id: 8125, dungeon_name: "Catacomb of the Forbidden Path", outside: false, loc_x: 113429, loc_y: 84540, loc_z: -6545 },
+];
+
+#[inline]
+fn gatekeeper_price(dest_id: u32) -> Option<(i32, i32, i32, i64)> {
+    DESTINATIONS
+        .iter()
+        .find(|&&(id, _, _, _, _)| id == dest_id)
+        .map(|&(_, x, y, z, price)| (x, y, z, price))
+}
+
+pub(super) fn gatekeeper_destination(npc_id: u32, dest_id: u32) -> Option<GatekeeperDestination> {
+    let (_, rows) = GATEKEEPER_LISTS.iter().find(|&&(id, _)| id == npc_id)?;
+    if !rows.iter().any(|&(candidate, _)| candidate == dest_id) {
+        return None;
+    }
+    let (loc_x, loc_y, loc_z, price) = gatekeeper_price(dest_id)?;
+    Some(GatekeeperDestination {
+        loc_x,
+        loc_y,
+        loc_z,
+        price,
+    })
+}
+
+pub(super) fn gatekeeper_html(npc_id: u32) -> Option<String> {
+    let (_, rows) = GATEKEEPER_LISTS.iter().find(|&&(id, _)| id == npc_id)?;
+    let mut links = String::new();
+    for &(id, label) in *rows {
+        let (_, _, _, price) = gatekeeper_price(id)?;
+        if price > 0 {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport {id}" msg="811;{label}">{label} - {price} Adena</a><br1>"#
+            ));
+        } else {
+            links.push_str(&format!(
+                r#"<a action="bypass -h gatekeeper-teleport {id}" msg="811;{label}">{label}</a><br1>"#
+            ));
+        }
+    }
+    Some(format!(
+        "<html><body>Region where teleporting is possible<br>{links}<br></body></html>"
+    ))
+}
+
+pub(super) fn gatekeeper_menu(npc_id: u32, has_quest: bool) -> Option<String> {
+    if !GATEKEEPER_LISTS.iter().any(|&(id, _)| id == npc_id) {
+        return None;
+    }
+    let diamonds = if DIAMOND_EXCHANGE_NPCS.contains(&npc_id) {
+        r#"<a action="bypass -h diamond-exchange">Exchange Dimensional Diamonds</a><br1>"#
+    } else {
+        ""
+    };
+    let quest = if has_quest {
+        r#"<a action="bypass -h gatekeeper-quest">Quest</a><br1>"#
+    } else {
+        ""
+    };
+    Some(format!(
+        r#"<html><body>How can I help you?<br><br><a action="bypass -h gatekeeper-teleport">Teleport</a><br1>{diamonds}{quest}</body></html>"#
+    ))
+}
+
+pub(super) fn cruma_tower_html(npc_id: u32) -> Option<String> {
+    let (_, name, routes) = CRUMA_ROUTES.iter().find(|&&(id, _, _)| id == npc_id)?;
+    let mut links = String::new();
+    for &(teleport_id, label) in *routes {
+        links.push_str(&format!(
+            r#"<a action="bypass -h cruma-tower-teleport {teleport_id}">{label}</a><br>"#
+        ));
+    }
+    Some(format!("<html><body>{name}:<br>{links}</body></html>"))
+}
+
+pub(super) fn cruma_tower_destination(npc_id: u32, teleport_id: u32) -> Option<GatekeeperDestination> {
+    let (_, _, routes) = CRUMA_ROUTES.iter().find(|&&(id, _, _)| id == npc_id)?;
+    if !routes.iter().any(|&(route_id, _)| route_id == teleport_id) {
+        return None;
+    }
+    CRUMA_DESTINATIONS
+        .iter()
+        .find(|&&(id, _, _, _)| id == teleport_id)
+        .map(|&(_, loc_x, loc_y, loc_z)| GatekeeperDestination {
+            loc_x,
+            loc_y,
+            loc_z,
+            price: 0,
+        })
+}
+
+pub(super) fn seven_signs_dungeon_html(npc_id: u32) -> Option<String> {
+    let ep = ZIGGURAT_ENDPOINTS.iter().find(|e| e.npc_id == npc_id)?;
+    let action = if ep.outside {
+        "Enter the Forbidden Sanctum"
+    } else {
+        "Leave the Forbidden Sanctum"
+    };
+    let dir = if ep.outside { "into" } else { "out of" };
+    Some(format!(
+        "<html><body>Gatekeeper Ziggurat:<br>\
+         Behold, the sphere speaks...<br>\
+         This portal leads {dir} {}.<br><br>\
+         <a action=\"bypass -h seven-signs-dungeon-teleport\">{action}</a><br>\
+         <a action=\"bypass -h html {npc_id}-quest\">Quest</a>\
+         </body></html>",
+        ep.dungeon_name
+    ))
+}
+
+pub(super) fn seven_signs_dungeon_destination(npc_id: u32) -> Option<GatekeeperDestination> {
+    ZIGGURAT_ENDPOINTS
+        .iter()
+        .find(|e| e.npc_id == npc_id)
+        .map(|ep| GatekeeperDestination {
+            loc_x: ep.loc_x,
+            loc_y: ep.loc_y,
+            loc_z: ep.loc_z,
+            price: 0,
+        })
+}
+
+/// Checks `NpcIndex.nearbyTalkNpc`: alive player, alive matching NPC within 250 units (2D and Z).
+pub(super) fn has_nearby_talk_npc(state: &WorldState, conn_id: u64) -> Option<(u32, u32)> {
+    let (player_id, talk) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let talk = s.active_npc_talk.as_ref()?;
+        Some((actor.char_id as u32, talk.clone()))
+    })?;
+    let psnap = state.hot_world.get_entity(player_id)?;
+    if (psnap.flags & FLAG_ALIVE) == 0 {
+        return None;
+    }
+    let npc = state.npc_world.npcs.get(&talk.object_id)?;
+    if npc.dead || npc.template.self_id != talk.self_id {
+        return None;
+    }
+    let nsnap = state.hot_world.get_entity(talk.object_id)?;
+    let dx = f64::from(psnap.x) - f64::from(nsnap.x);
+    let dy = f64::from(psnap.y) - f64::from(nsnap.y);
+    let dz = (f64::from(psnap.z) - f64::from(nsnap.z)).abs();
+    if dx * dx + dy * dy <= NEARBY_TALK_RANGE * NEARBY_TALK_RANGE && dz <= NEARBY_TALK_RANGE {
+        Some((talk.object_id, talk.self_id))
+    } else {
+        None
+    }
+}
+
+/// Mirrors `TeleporterKarmaRefusal.js`: refuses karma > 0 before taking Adena.
+fn refuse_karma_teleport(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((char_id, name, karma)) = state.sessions.get(&conn_id).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id as i32, actor.name.clone(), actor.karma))
+    }) else {
+        return false;
+    };
+    if karma <= 0 {
+        return false;
+    }
+    let speak = encode_speak(char_id, 0, &name, "Go away, you're not welcome here.");
+    let fail = encode_action_failed();
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    true
+}
+
+/// Teleports `conn_id` to `(loc_x, loc_y, loc_z, head)` mirroring `Actor/Generics/TeleportTo.js`,
+/// `UpdatePosition.js`, and `UpdateEnvironment.js`.
+///
+/// Handles combat/approach cancellation, `TeleportToLocation` (0x28), known-actor/NPC/ground-item
+/// reset, `HotWorldEngine` & `SpatialGrid2D` relocation, durable `WorldStore::record_location`,
+/// `UserInfo` refresh, and full destination AOI reload (`CharInfo` / `NpcInfo` / `SpawnItem`).
+/// Note: summon/pet travel (`PetTravel.js`) hooks in once `summon.rs` lands.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn teleport_to(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    head: i32,
+    allow_dead: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
+        return false;
+    }
+    let Some((char_id, is_alive)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+        Some((actor.char_id, (snap.flags & FLAG_ALIVE) != 0))
+    }) else {
+        return false;
+    };
+    if !is_alive && !allow_dead {
+        return false;
+    }
+
+    let entity_id = char_id as u32;
+    cancel_player_attack_and_approach(state, conn_id);
+    let _ = state.hot_world.stop_movement(entity_id);
+    if let Some(snap) = state.hot_world.get_entity(entity_id) {
+        let _ = state.hot_world.set_flags(entity_id, snap.flags & !FLAG_COMBAT);
+    }
+
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.target_id = None;
+        session.pickup_approach = None;
+        session.combat.reset();
+        session.active_npc_talk = None;
+        session.active_npc_shop = None;
+        session.active_npc_sell_shop = None;
+        session.active_warehouse = None;
+        if let Some(actor) = session.actor.as_mut() {
+            actor.head = head;
+            actor.seated = false;
+        }
+    }
+
+    let tp_pkt = encode_teleport_to_location(char_id as i32, loc_x, loc_y, loc_z, head);
+    broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);
+
+    // Clear all origin visibility sets before relocating so both departing viewers and
+    // short-range teleports (e.g. Cruma floors / Ziggurats) reload cleanly at the destination.
+    let (old_actors, old_npcs, old_ground): (Vec<i64>, Vec<u32>, Vec<u32>) = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|s| {
+            (
+                s.known_actors.drain().collect(),
+                s.known_npcs.drain().collect(),
+                s.known_ground_items.drain().collect(),
+            )
+        })
+        .unwrap_or_default();
+
+    let del_self = encode_delete_ob(char_id as i32);
+    for other_id in old_actors {
+        let del_other = encode_delete_ob(other_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_other, outbound);
+        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            let removed = state
+                .sessions
+                .get_mut(&other_conn)
+                .is_some_and(|other| other.known_actors.remove(&char_id));
+            if removed {
+                queue_send(&mut state.sessions, other_conn, &del_self, outbound);
+            }
+        }
+    }
+    for npc_id in old_npcs {
+        let del_npc = encode_delete_ob(npc_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_npc, outbound);
+    }
+    for ground_id in old_ground {
+        let del_ground = encode_delete_ob(ground_id as i32);
+        queue_send(&mut state.sessions, conn_id, &del_ground, outbound);
+    }
+
+    let _ = state
+        .hot_world
+        .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
+    state
+        .aoi_grid
+        .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
+
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, true);
+    }
+    state.last_committed_pos.insert(char_id, (loc_x, loc_y, loc_z));
+
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        true,
+        false,
+        false,
+        outbound,
+    );
+
+    refresh_all_aoi(
+        state,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
+        outbound,
+    );
+
+    true
+}
+
+/// Handles gatekeeper greetings (`NpcTalk.js` lines 53-81 & 112-119).
+/// Returns `true` when `npc_self_id` is handled as a gatekeeper/teleporter.
+pub(super) fn on_npc_talk_teleport(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_object_id: u32,
+    npc_self_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if let Some(html) = cruma_tower_html(npc_self_id) {
+        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+        return true;
+    }
+    if let Some(html) = seven_signs_dungeon_html(npc_self_id) {
+        send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
+        return true;
+    }
+    if gatekeeper_html(npc_self_id).is_some() {
+        let has_quest = super::quests::has_talk(store, state, conn_id, npc_self_id);
+        if let Some(menu) = gatekeeper_menu(npc_self_id, has_quest) {
+            send_npc_html(&mut state.sessions, conn_id, npc_object_id, &menu, outbound);
+            return true;
+        }
+    }
+    false
+}
+
+/// Handles `bypass -h gatekeeper-teleport [destId]` (`GatekeeperTeleport.js`).
+pub(super) fn handle_bypass_gatekeeper_teleport(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, head, active_talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((
+            actor.char_id,
+            actor.name.clone(),
+            actor.head,
+            s.active_npc_talk.clone(),
+        ))
+    }) else {
+        return;
+    };
+
+    let Some(talk) = active_talk else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let Some(raw_dest) = parts.get(1).copied().filter(|s| !s.is_empty()) else {
+        if let Some(html) = gatekeeper_html(talk.self_id) {
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        }
+        return;
+    };
+
+    let Some(dest) = raw_dest
+        .parse::<u32>()
+        .ok()
+        .and_then(|id| gatekeeper_destination(talk.self_id, id))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    if refuse_karma_teleport(state, conn_id, outbound) {
+        return;
+    }
+
+    let is_alive = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0);
+    if !is_alive {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if dest.price > 0 {
+        let charged = {
+            let Ok(mut st) = runtime.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            let adena_item = ch
+                .items
+                .iter()
+                .find(|it| it.self_id == ADENA_ITEM_ID && !it.equipped && it.amount >= dest.price);
+            let Some(adena) = adena_item else {
+                drop(st);
+                let speak = encode_speak(char_id as i32, 0, &actor_name, "You do not have enough Adena.");
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &speak, outbound);
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            st.consume_item(char_id, adena.id, dest.price, true).is_ok()
+        };
+        if !charged {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            false,
+            false,
+            true,
+            outbound,
+        );
+    }
+
+    if !teleport_to(
+        runtime,
+        state,
+        conn_id,
+        dest.loc_x,
+        dest.loc_y,
+        dest.loc_z,
+        head,
+        false,
+        outbound,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
+/// Handles `bypass -h gatekeeper-quest` (`GatekeeperQuest.js`).
+pub(super) fn handle_bypass_gatekeeper_quest(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(talk) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld && s.actor.is_some())
+        .and_then(|s| s.active_npc_talk.clone())
+    else {
+        return;
+    };
+
+    if super::quests::on_talk(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        talk.self_id,
+        talk.object_id,
+        outbound,
+    ) {
+        return;
+    }
+
+    send_npc_html(
+        &mut state.sessions,
+        conn_id,
+        talk.object_id,
+        "<html><body>There are no quests available.</body></html>",
+        outbound,
+    );
+}
+
+/// Handles `bypass -h cruma-tower-teleport [routeId]` (`CrumaTowerTeleport.js`).
+pub(super) fn handle_bypass_cruma_tower_teleport(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((head, active_talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.head, s.active_npc_talk.clone()))
+    }) else {
+        return;
+    };
+
+    let Some(talk) = active_talk else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let Some(raw_route) = parts.get(1).copied().filter(|s| !s.is_empty()) else {
+        if let Some(html) = cruma_tower_html(talk.self_id) {
+            send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        }
+        return;
+    };
+
+    let Some(dest) = raw_route
+        .parse::<u32>()
+        .ok()
+        .and_then(|id| cruma_tower_destination(talk.self_id, id))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    if refuse_karma_teleport(state, conn_id, outbound) {
+        return;
+    }
+
+    if !teleport_to(
+        runtime,
+        state,
+        conn_id,
+        dest.loc_x,
+        dest.loc_y,
+        dest.loc_z,
+        head,
+        false,
+        outbound,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
+/// Handles `bypass -h seven-signs-dungeon-teleport` (`SevenSignsDungeonTeleport.js`).
+pub(super) fn handle_bypass_seven_signs_dungeon_teleport(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((head, busy, talk)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let busy = actor.private_store_type != 0
+            || s.active_merchant_trade.is_some()
+            || s.active_enchant_item.is_some();
+        Some((actor.head, busy, s.active_npc_talk.clone()))
+    }) else {
+        return;
+    };
+
+    let Some(dest) = talk
+        .as_ref()
+        .and_then(|t| seven_signs_dungeon_destination(t.self_id))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    if busy || has_nearby_talk_npc(state, conn_id).is_none() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    if refuse_karma_teleport(state, conn_id, outbound) {
+        return;
+    }
+
+    if !teleport_to(
+        runtime,
+        state,
+        conn_id,
+        dest.loc_x,
+        dest.loc_y,
+        dest.loc_z,
+        head,
+        false,
+        outbound,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use l2_c4_protocol::PacketReader;
+
+    static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    struct LocalTempDir {
+        path: PathBuf,
+    }
+
+    impl LocalTempDir {
+        fn new(tag: &str) -> Self {
+            let seq = TEST_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "l2_teleport_test_{tag}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+    }
+
+    impl Drop for LocalTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn spawn_npc_in_world(
+        world_data: &LoadedWorldData,
+        state: &mut WorldState,
+        self_id: u32,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> u32 {
+        let tmpl = Arc::clone(world_data.npc_templates.get(&self_id).expect("npc template"));
+        let npc_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: npc_id,
+            flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: tmpl.max_hp as f32,
+            max_hp: tmpl.max_hp as f32,
+            mp: tmpl.max_mp as f32,
+            max_mp: tmpl.max_mp as f32,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: tmpl.run_spd as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.aoi_grid.upsert(npc_id, f64::from(x), f64::from(y));
+        state.npc_world.npcs.insert(
+            npc_id,
+            NpcInstance {
+                id: npc_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                combat: None,
+            },
+        );
+        npc_id
+    }
+
+    fn add_player_in_world(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        account: &str,
+        name: &str,
+        x: i32,
+        y: i32,
+        z: i32,
+        adena: i64,
+    ) -> i64 {
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account(account, "test").unwrap();
+        }
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: account.to_string(),
+                    name: name.to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 10,
+                    hp: 200.0,
+                    max_hp: 200.0,
+                    mp: 100.0,
+                    max_mp: 100.0,
+                    cp: 60.0,
+                    max_cp: 60.0,
+                    loc_x: x,
+                    loc_y: y,
+                    loc_z: z,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            if adena > 0 {
+                st.add_item(
+                    ch.id,
+                    crate::persistence::AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: adena,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                )
+                .unwrap();
+            }
+            ch.id
+        };
+
+        let (_, view) = {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            packets::build_user_info_and_view_with_stats(&ch, &runtime.world_data, 0, true)
+        };
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: char_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 200.0,
+            max_hp: 200.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 60.0,
+            max_cp: 60.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: view.run_speed as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state
+            .aoi_grid
+            .upsert(char_id as u32, f64::from(x), f64::from(y));
+        state.char_to_conn.insert(char_id, conn_id);
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some(account.to_string());
+        sess.selected_char_id = Some(char_id);
+        sess.actor = Some(view);
+        state.sessions.insert(conn_id, sess);
+        char_id
+    }
+
+    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let temp = LocalTempDir::new("tp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let initial_world = WorldState {
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(initial_world),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (temp, runtime)
+    }
+
+    fn packets_for(outbound: &[OutboundCmd], target_conn: u64) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, frame) if *cid == target_conn => {
+                    unframe_body(frame).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn decode_npc_html(body: &[u8]) -> (i32, String) {
+        assert_eq!(body[0], 0x0f);
+        let mut r = PacketReader::new(body);
+        (r.read_d().unwrap(), r.read_s().unwrap())
+    }
+
+    #[test]
+    fn gatekeeper_talk_html_paid_teleport_and_aoi_reset_match_js() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        // Spawn Roxxy (7006) in Talking Island and Lector (7001) at Gludin destination (-80826, 149775, -3043).
+        let roxxy_id = spawn_npc_in_world(&runtime.world_data, &mut state, 7006, -84169, 244693, -3729);
+        let dest_npc = spawn_npc_in_world(&runtime.world_data, &mut state, 7001, -80826, 149775, -3043);
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpHero1", -84150, 244693, -3729, 20_000);
+        let p2 = add_player_in_world(&runtime, &mut state, 2, "headless_2", "TpWatch2", -84120, 244693, -3729, 0);
+        let p3 = add_player_in_world(&runtime, &mut state, 3, "headless_3", "TpDest3", -80800, 149775, -3043, 0);
+
+        let mut init_out = Vec::new();
+        refresh_all_aoi(
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut init_out,
+        );
+        assert!(state.sessions[&1].known_actors.contains(&p2));
+        assert!(state.sessions[&2].known_actors.contains(&p1));
+        assert!(!state.sessions[&1].known_actors.contains(&p3));
+        assert!(state.sessions[&1].known_npcs.contains(&roxxy_id));
+
+        // 1. Talk to Roxxy -> gatekeeper menu HTML with Dimensional Diamonds link.
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            roxxy_id,
+            &mut talk_out,
+        );
+        let pkts = packets_for(&talk_out, 1);
+        assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x0f, 0x25]);
+        let (_, menu_html) = decode_npc_html(&pkts[0]);
+        assert!(menu_html.contains("bypass -h gatekeeper-teleport"));
+        assert!(menu_html.contains("bypass -h diamond-exchange"));
+
+        // 2. Open destination list.
+        let mut list_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport", &mut list_out);
+        let (_, list_html) = decode_npc_html(&packets_for(&list_out, 1)[0]);
+        assert!(list_html.contains(r#"bypass -h gatekeeper-teleport 15" msg="811;The Village of Gludin">The Village of Gludin - 18000 Adena</a>"#));
+
+        // 3. Forged destination ID belonging to another gatekeeper (e.g. 59 Giran) is rejected.
+        let mut forged_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 59", &mut forged_out);
+        assert_eq!(packets_for(&forged_out, 1).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+
+        // 4. Valid destination 15 (Gludin, 18000 Adena): deducts Adena, broadcasts 0x28, resets AOI, saves DB loc.
+        state.sessions.get_mut(&1).unwrap().target_id = Some(roxxy_id as i32);
+        let mut tp_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 15", &mut tp_out);
+
+        let p1_pkts = packets_for(&tp_out, 1);
+        let p2_pkts = packets_for(&tp_out, 2);
+        let p3_pkts = packets_for(&tp_out, 3);
+        assert!(p1_pkts.iter().any(|p| p[0] == 0x28), "player receives TeleportToLocation 0x28");
+        assert!(p1_pkts.iter().any(|p| p[0] == 0x04), "player receives UserInfo 0x04");
+        assert!(p1_pkts.iter().any(|p| p[0] == 0x1b), "player receives ItemsList 0x1b after Adena spend");
+        assert!(p1_pkts.iter().any(|p| p[0] == 0x12), "player receives DeleteObject 0x12 for origin actors/npcs");
+        assert!(p2_pkts.iter().any(|p| p[0] == 0x28), "origin viewer receives TeleportToLocation 0x28");
+        assert!(p2_pkts.iter().any(|p| p[0] == 0x12), "origin viewer receives DeleteObject 0x12");
+        assert!(p3_pkts.iter().any(|p| p[0] == 0x03), "destination player receives CharInfo 0x03");
+
+        assert!(state.sessions[&1].target_id.is_none());
+        assert!(state.sessions[&1].known_actors.contains(&p3));
+        assert!(!state.sessions[&1].known_actors.contains(&p2));
+        assert!(!state.sessions[&2].known_actors.contains(&p1));
+        assert!(state.sessions[&1].known_npcs.contains(&dest_npc));
+        assert!(!state.sessions[&1].known_npcs.contains(&roxxy_id));
+
+        let st = runtime.store.lock().unwrap();
+        let ch = st.character_by_id(p1).unwrap();
+        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z), (-80826, 149775, -3043));
+        let adena = ch.items.iter().find(|i| i.self_id == ADENA_ITEM_ID).unwrap().amount;
+        assert_eq!(adena, 2000);
+    }
+
+    #[test]
+    fn gatekeeper_refuses_karma_and_insufficient_adena() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let roxxy_id = spawn_npc_in_world(&runtime.world_data, &mut state, 7006, -84169, 244693, -3729);
+        let _p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpPoor1", -84150, 244693, -3729, 100);
+
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, roxxy_id, &mut talk_out);
+
+        // Poor player cannot afford 18000 Adena.
+        let mut poor_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 15", &mut poor_out);
+        let pkts = packets_for(&poor_out, 1);
+        assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x4a, 0x25]);
+
+        // Karma player is refused even before Adena check.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 240;
+        let mut karma_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-teleport 15", &mut karma_out);
+        let kpkts = packets_for(&karma_out, 1);
+        assert_eq!(kpkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x4a, 0x25]);
+    }
+
+    #[test]
+    fn cruma_ziggurat_and_late_town_gatekeepers_work_end_to_end() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        let mozella = spawn_npc_in_world(&runtime.world_data, &mut state, 7483, 17192, 114178, -3439);
+        let ziggurat = spawn_npc_in_world(&runtime.world_data, &mut state, 8095, -41564, 209356, -5088);
+        let tatiana = spawn_npc_in_world(&runtime.world_data, &mut state, 8275, 147966, -55228, -2728);
+        let p1 = add_player_in_world(&runtime, &mut state, 1, "headless_1", "TpCruma", 17192, 114178, -3439, 50_000);
+
+        // Cruma Tower talk -> teleport to 1st floor (21).
+        let mut out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, mozella, &mut out);
+        let (_, html) = decode_npc_html(&packets_for(&out, 1)[0]);
+        assert!(html.contains("bypass -h cruma-tower-teleport 21"));
+
+        let mut tp_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "cruma-tower-teleport 21", &mut tp_out);
+        assert!(packets_for(&tp_out, 1).iter().any(|p| p[0] == 0x28));
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert_eq!((snap.x as i32, snap.y as i32, snap.z as i32), (17724, 114004, -11672));
+
+        // Move beside Ziggurat 8095 -> enter Forbidden Sanctum.
+        let _ = state.hot_world.set_position(p1 as u32, -41564.0, 209356.0, -5088.0);
+        let mut z_talk = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, ziggurat, &mut z_talk);
+        let (_, z_html) = decode_npc_html(&packets_for(&z_talk, 1)[0]);
+        assert!(z_html.contains("Necropolis of Sacrifice"));
+        assert!(z_html.contains("bypass -h seven-signs-dungeon-teleport"));
+
+        let mut z_tp = Vec::new();
+        runtime.on_html_link(&mut state, 1, "seven-signs-dungeon-teleport", &mut z_tp);
+        assert!(packets_for(&z_tp, 1).iter().any(|p| p[0] == 0x28));
+        let snap2 = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert_eq!((snap2.x as i32, snap2.y as i32, snap2.z as i32), (-41570, 209785, -5089));
+
+        // Talk to late-town Gatekeeper Tatiana (8275) and gatekeeper-quest fallback.
+        let mut t_talk = Vec::new();
+        super::super::npc_dialog::on_npc_talk(&runtime.world_data, &runtime.store, &mut state, 1, tatiana, &mut t_talk);
+        let (_, t_html) = decode_npc_html(&packets_for(&t_talk, 1)[0]);
+        assert!(t_html.contains("bypass -h gatekeeper-teleport"));
+        let mut q_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "gatekeeper-quest", &mut q_out);
+        let (_, q_html) = decode_npc_html(&packets_for(&q_out, 1)[0]);
+        assert!(q_html.contains("There are no quests available."));
+    }
+
+    #[test]
+    fn live_gatekeeper_teleport_over_tcp() {
+        use super::super::tests::{
+            send_auth_login, send_char_selected, send_create_char, send_enter_world, send_logout,
+            send_protocol_version, RawClient, TempDirGuard,
+        };
+        use l2_c4_protocol::wire::PacketWriter;
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("gk_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireGk1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Position beside Gatekeeper Tatiana (8275) in Goddard with 30,000 Adena.
+        let char_id = {
+            let mut st = store.lock().unwrap();
+            let ch = st.character_by_name("WireGk1").unwrap();
+            st.record_location(ch.id, 147960, -55220, -2728, 0, true).unwrap();
+            st.add_item(
+                ch.id,
+                crate::persistence::AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: 30_000,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            ch.id
+        };
+
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_1", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+
+        // Drain EnterWorld + AOI NpcInfo packets and locate Tatiana (disp_self_id = 1_008_275).
+        let tatiana_obj_id = {
+            let mut found = None;
+            for _ in 0..128 {
+                let pkt = c2.recv_packet();
+                if pkt[0] == 0x16 {
+                    let mut r = PacketReader::new(&pkt);
+                    let obj_id = r.read_d().unwrap();
+                    let disp_id = r.read_d().unwrap();
+                    if disp_id == 1_008_275 {
+                        found = Some(obj_id);
+                        break;
+                    }
+                }
+            }
+            found.expect("Tatiana NpcInfo on EnterWorld")
+        };
+
+        let recv_until = |c: &mut RawClient, opcode: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let p = c.recv_packet();
+                if p.first().copied() == Some(opcode) {
+                    return p;
+                }
+            }
+            panic!("did not receive opcode 0x{opcode:02x}");
+        };
+
+        // First & second Action (0x04) on Tatiana to select and open menu.
+        for _ in 0..2 {
+            let mut w = PacketWriter::with_capacity(0x04, 17);
+            w.write_d(tatiana_obj_id)
+                .write_d(147960)
+                .write_d(-55220)
+                .write_d(-2728)
+                .write_c(0);
+            c2.send_packet(w.finish(true));
+        }
+        let menu_pkt = recv_until(&mut c2, 0x0f);
+        let (_, menu_html) = decode_npc_html(&menu_pkt);
+        assert!(menu_html.contains("bypass -h gatekeeper-teleport"));
+        assert_eq!(recv_until(&mut c2, 0x25)[0], 0x25);
+
+        // Request destination list.
+        let mut link1 = PacketWriter::with_capacity(0x21, 32);
+        link1.write_s("gatekeeper-teleport");
+        c2.send_packet(link1.finish(true));
+        let list_pkt = recv_until(&mut c2, 0x0f);
+        let (_, list_html) = decode_npc_html(&list_pkt);
+        assert!(list_html.contains("Aden Castle Town - 16000 Adena"));
+        assert_eq!(recv_until(&mut c2, 0x25)[0], 0x25);
+
+        // Teleport to Aden (destId 132, 16000 Adena).
+        let mut link2 = PacketWriter::with_capacity(0x21, 32);
+        link2.write_s("gatekeeper-teleport 132");
+        c2.send_packet(link2.finish(true));
+
+        let tp_pkt = recv_until(&mut c2, 0x28);
+        let mut tr = PacketReader::new(&tp_pkt);
+        assert_eq!(tr.read_d().unwrap(), char_id as i32);
+        assert_eq!(tr.read_d().unwrap(), 146783);
+        assert_eq!(tr.read_d().unwrap(), 25808);
+        assert_eq!(tr.read_d().unwrap(), -2008);
+
+        let mut saw_user_info = false;
+        let mut saw_delete_tatiana = false;
+        let mut saw_aden_npc = false;
+        for _ in 0..512 {
+            let pkt = c2.recv_packet();
+            if pkt[0] == 0x04 {
+                let mut ur = PacketReader::new(&pkt);
+                assert_eq!(ur.read_d().unwrap(), 146783);
+                assert_eq!(ur.read_d().unwrap(), 25808);
+                assert_eq!(ur.read_d().unwrap(), -2008);
+                saw_user_info = true;
+            } else if pkt[0] == 0x12 {
+                let mut dr = PacketReader::new(&pkt);
+                if dr.read_d().unwrap() == tatiana_obj_id {
+                    saw_delete_tatiana = true;
+                }
+            } else if pkt[0] == 0x16 {
+                saw_aden_npc = true;
+            }
+            if saw_user_info && saw_delete_tatiana && saw_aden_npc {
+                break;
+            }
+        }
+        assert!(saw_user_info, "expected UserInfo 0x04 at Aden");
+        assert!(saw_delete_tatiana, "expected DeleteObject 0x12 for Tatiana");
+        assert!(saw_aden_npc, "expected NpcInfo 0x16 at Aden");
+
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(char_id).unwrap();
+        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z), (146783, 25808, -2008));
+        let adena = ch.items.iter().find(|i| i.self_id == ADENA_ITEM_ID).unwrap().amount;
+        assert_eq!(adena, 14_000);
+        drop(st);
+
+        send_logout(&mut c2);
+        let _ = c2.recv_until_opcode(0x7e);
+        server.close();
+    }
+}

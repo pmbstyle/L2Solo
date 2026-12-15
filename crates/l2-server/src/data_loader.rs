@@ -2146,7 +2146,208 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
         }
     }
 
+    append_synthetic_gatekeeper_templates(&mut out);
+
     Ok(out)
+}
+
+fn synthetic_town_npc_template(
+    self_id: u32,
+    name: &str,
+    title: &str,
+    kind: &str,
+) -> NpcTemplate {
+    NpcTemplate {
+        self_id,
+        display_id: None,
+        kind: kind.to_string(),
+        name: name.to_string(),
+        title: title.to_string(),
+        level: 70,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 10,
+        p_atk: 688.863725587608,
+        p_atk_rnd: 30.0,
+        p_def: 295.91597408024,
+        m_atk: 470.404627426724,
+        m_def: 216.538467292763,
+        accur: 4.75,
+        evasion: 0.0,
+        crit: 0.0,
+        atk_spd: 253,
+        cast_spd: 333,
+        atk_radius: 40,
+        walk_spd: 80,
+        run_spd: 120,
+        max_hp: 2444.46818899627,
+        max_mp: 1345.8,
+        rev_hp: 7.5,
+        rev_mp: 2.7,
+        corpse_time_ms: 7000,
+        radius: 8.0,
+        size: 25.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 0.1,
+        sp: 10,
+        undead: false,
+    }
+}
+
+fn synthetic_ziggurat_template(self_id: u32) -> NpcTemplate {
+    NpcTemplate {
+        self_id,
+        display_id: None,
+        kind: "Teleporter".to_string(),
+        name: "Gatekeeper Ziggurat".to_string(),
+        title: String::new(),
+        level: 70,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 10,
+        p_atk: 1314.0,
+        p_atk_rnd: 30.0,
+        p_def: 470.0,
+        m_atk: 780.0,
+        m_def: 382.0,
+        accur: 4.75,
+        evasion: 0.0,
+        crit: 0.0,
+        atk_spd: 278,
+        cast_spd: 253,
+        atk_radius: 40,
+        walk_spd: 55,
+        run_spd: 132,
+        max_hp: 3862.0,
+        max_mp: 1493.0,
+        rev_hp: 11.85,
+        rev_mp: 2.78,
+        corpse_time_ms: 7000,
+        radius: 7.0,
+        size: 15.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 0.0,
+        sp: 0,
+        undead: false,
+    }
+}
+
+const LATE_TOWN_NPC_SPAWNS: &[(u32, &str, &str, &str, i32, i32, i32, i32)] = &[
+    (8275, "Tatiana", "Gatekeeper", "Teleporter", 147966, -55228, -2728, 48000),
+    (8320, "Ilyana", "Gatekeeper", "Teleporter", 43824, -47664, -792, 50000),
+    (8256, "Leon", "Trader", "Merchant", 148832, -58960, -2968, 22000),
+    (8300, "Drumond", "Trader", "Merchant", 44692, -47312, -792, 0),
+];
+
+const ZIGGURAT_SPAWNS: &[(u32, i32, i32, i32, i32)] = &[
+    (8095, -41564, 209356, -5088, 8192),
+    (8103, -41571, 210126, -5080, 18318),
+    (8096, 45248, 124352, -5408, 16500),
+    (8104, 45280, 123504, -5408, 49000),
+    (8097, 110848, 174016, -5432, 16384),
+    (8105, 111600, 174016, -5432, 16500),
+    (8098, -22224, 77376, -5168, 32500),
+    (8106, -21392, 77376, -5168, 16500),
+    (8099, -52784, 79104, -4736, 33000),
+    (8107, -51920, 79104, -4736, 0),
+    (8100, 117872, 132800, -4824, 32500),
+    (8108, 118640, 132800, -4824, 16500),
+    (8101, 82688, 209216, -5432, 32500),
+    (8109, 83440, 209216, -5432, 16500),
+    (8102, 171936, -17600, -4896, 48457),
+    (8110, 172649, -17599, -4896, 32768),
+    (8114, 42590, 143933, -5376, 16384),
+    (8120, 43375, 143937, -5376, 16384),
+    (8115, 45800, 170296, -4976, 0),
+    (8121, 46578, 170304, -4976, 134),
+    (8116, 77250, 78388, -5120, 60891),
+    (8122, 78055, 78405, -5120, 30488),
+    (8117, 140052, 79682, -5424, 16384),
+    (8123, 140771, 79682, -5424, 16384),
+    (8118, -19847, 13500, -4896, 624),
+    (8124, -19085, 13504, -4896, 64238),
+    (8119, 113505, 84534, -6536, 64055),
+    (8125, 114286, 84543, -6536, 946),
+];
+
+fn append_synthetic_gatekeeper_templates(out: &mut HashMap<u32, Arc<NpcTemplate>>) {
+    for &(id, name, title, kind, _, _, _, _) in LATE_TOWN_NPC_SPAWNS {
+        out.entry(id)
+            .or_insert_with(|| Arc::new(synthetic_town_npc_template(id, name, title, kind)));
+    }
+    for &(id, _, _, _, _) in ZIGGURAT_SPAWNS {
+        out.entry(id)
+            .or_insert_with(|| Arc::new(synthetic_ziggurat_template(id)));
+    }
+}
+
+fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
+    let late_spawns = LATE_TOWN_NPC_SPAWNS
+        .iter()
+        .map(|&(self_id, name, _, _, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
+            self_id,
+            name: name.to_string(),
+            coords: vec![NpcSpawnCoord {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            }],
+            total: 1,
+            respawn_sec: 60,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+        })
+        .collect();
+    out.push(NpcSpawnArea {
+        self_id: "c4_late_town_gatekeepers".to_string(),
+        bounds: vec![NpcTerritoryBound {
+            loc_x: 43700,
+            loc_y: -55300,
+            min_z: -2800,
+            max_z: -700,
+        }],
+        spawns: late_spawns,
+    });
+
+    let ziggurat_spawns = ZIGGURAT_SPAWNS
+        .iter()
+        .map(|&(self_id, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
+            self_id,
+            name: "Gatekeeper Ziggurat".to_string(),
+            coords: vec![NpcSpawnCoord {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            }],
+            total: 1,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+        })
+        .collect();
+    out.push(NpcSpawnArea {
+        self_id: "c4-seven-signs-gatekeeper-ziggurats".to_string(),
+        bounds: Vec::new(),
+        spawns: ziggurat_spawns,
+    });
 }
 
 fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
@@ -2264,6 +2465,7 @@ fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> 
             parse_spawn_areas(arr, &mut out);
         }
     }
+    append_synthetic_gatekeeper_spawns(&mut out);
     Ok(out)
 }
 
