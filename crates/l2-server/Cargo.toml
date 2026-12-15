@@ -20,7 +20,6 @@ l2-bot-economy-core = { path = "../l2-bot-economy-core" }
 l2-bot-ops-core = { path = "../l2-bot-ops-core" }
 l2-bot-party-core = { path = "../l2-bot-party-core" }
 l2-bot-policy-core = { path = "../l2-bot-policy-core" }
-l2-bot-population-core = { path = "../l2-bot-population-core" }
 l2-bot-travel-core = { path = "../l2-bot-travel-core" }
 l2-clan-core = { path = "../l2-clan-core" }
 l2-cold-resolver-core = { path = "../l2-cold-resolver-core" }

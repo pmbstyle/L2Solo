@@ -322,6 +322,7 @@ mod tests {
                 overrides: CliOverrides {
                     auth_host: Some("127.0.0.1".to_string()),
                     auth_port: Some(2106),
+                    observer_port: None,
                     game_host: Some("127.0.0.1".to_string()),
                     game_port: Some(0),
                     advertised_ip: Some([10, 0, 0, 5]),
