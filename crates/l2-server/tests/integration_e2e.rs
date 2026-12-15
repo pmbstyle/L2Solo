@@ -67,7 +67,6 @@ struct ReadyInfo {
     game_port: u16,
     accounts: u64,
     characters: u64,
-    hot_wal_ops: u64,
 }
 
 struct ChildGuard {
@@ -76,12 +75,12 @@ struct ChildGuard {
 }
 
 impl ChildGuard {
-    fn spawn(persist_dir: &Path, ready_file: &Path, extra_args: &[&str]) -> Self {
-        Self::spawn_with_config_override(persist_dir, ready_file, None, extra_args)
+    fn spawn(db_path: &Path, ready_file: &Path, extra_args: &[&str]) -> Self {
+        Self::spawn_with_config_override(db_path, ready_file, None, extra_args)
     }
 
     fn spawn_with_config_override(
-        persist_dir: &Path,
+        db_path: &Path,
         ready_file: &Path,
         config_override: Option<&Path>,
         extra_args: &[&str],
@@ -110,8 +109,8 @@ impl ChildGuard {
             .arg(&default_ini)
             .arg("--data-dir")
             .arg(&data_dir)
-            .arg("--persist-dir")
-            .arg(persist_dir)
+            .arg("--db-path")
+            .arg(db_path)
             .arg("--bind")
             .arg("127.0.0.1")
             .arg("--auth-port")
@@ -136,7 +135,6 @@ impl ChildGuard {
                 game_port: 0,
                 accounts: 0,
                 characters: 0,
-                hot_wal_ops: 0,
             },
         };
 
@@ -168,25 +166,18 @@ impl ChildGuard {
                         .get("characters")
                         .and_then(|v| v.as_i64())
                         .and_then(|v| u64::try_from(v).ok());
-                    let hot_wal_ops = json
-                        .get("hotWalOps")
-                        .and_then(|v| v.as_i64())
-                        .and_then(|v| u64::try_from(v).ok());
-
                     if let (
                         Some(auth_port),
                         Some(game_port),
                         Some(accounts),
                         Some(characters),
-                        Some(hot_wal_ops),
-                    ) = (auth_port, game_port, accounts, characters, hot_wal_ops)
+                    ) = (auth_port, game_port, accounts, characters)
                     {
                         return ReadyInfo {
                             auth_port,
                             game_port,
                             accounts,
                             characters,
-                            hot_wal_ops,
                         };
                     }
                 }
@@ -801,9 +792,9 @@ fn login_and_enter_world_via_auth(
 #[test]
 fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
     let temp = TempDirGuard::new("aoi_handoff");
-    let persist_dir = temp.path().join("persist");
+    let db_path = temp.path().join("world.sqlite");
     let ready_file = temp.path().join("ready.json");
-    let mut server = ChildGuard::spawn(&persist_dir, &ready_file, &["--allow-direct-zero-auth"]);
+    let mut server = ChildGuard::spawn(&db_path, &ready_file, &["--allow-direct-zero-auth"]);
     let auth_port = server.ready().auth_port;
     let game_port = server.ready().game_port;
 
@@ -931,13 +922,13 @@ fn auth_to_game_handoff_and_two_client_aoi_over_live_subprocess() {
 #[test]
 fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
     let temp = TempDirGuard::new("clean_restart");
-    let persist_dir = temp.path().join("persist");
+    let db_path = temp.path().join("world.sqlite");
     let ready_file_1 = temp.path().join("ready_1.json");
     let ready_file_2 = temp.path().join("ready_2.json");
 
     let (x0, y0, z0, char_id, starter_items);
     {
-        let mut server1 = ChildGuard::spawn(&persist_dir, &ready_file_1, &[]);
+        let mut server1 = ChildGuard::spawn(&db_path, &ready_file_1, &[]);
         let auth_port = server1.ready().auth_port;
         let game_port = server1.ready().game_port;
 
@@ -964,8 +955,8 @@ fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
         assert!(status.success(), "server1 clean shutdown failed: {status}");
     }
 
-    // Restart brand new l2-server subprocess on the same persist_dir.
-    let mut server2 = ChildGuard::spawn(&persist_dir, &ready_file_2, &[]);
+    // Restart brand new l2-server subprocess on the same db_path.
+    let mut server2 = ChildGuard::spawn(&db_path, &ready_file_2, &[]);
     assert!(server2.ready().accounts >= 1);
     assert!(server2.ready().characters >= 1);
 
@@ -995,7 +986,7 @@ fn clean_shutdown_and_restart_persists_characters_items_and_moved_position() {
 #[test]
 fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
     let temp = TempDirGuard::new("sigkill_recovery");
-    let persist_dir = temp.path().join("persist");
+    let db_path = temp.path().join("world.sqlite");
     let ready_file_1 = temp.path().join("ready_1.json");
     let ready_file_2 = temp.path().join("ready_2.json");
     let override_ini = temp.path().join("checkpoint_override.ini");
@@ -1005,7 +996,7 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
     let (x0, y0, z0, char_id, starter_items);
     {
         let mut server1 = ChildGuard::spawn_with_config_override(
-            &persist_dir,
+            &db_path,
             &ready_file_1,
             Some(&override_ini),
             &[],
@@ -1044,37 +1035,35 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
         server1.hard_kill();
     }
 
-    // Positive control: uncompacted catalog.wal and hot_wal_*.log must be non-empty on disk.
-    let catalog_wal = persist_dir.join("catalog.wal");
-    let catalog_wal_len = fs::metadata(&catalog_wal)
-        .expect("catalog.wal must exist after SIGKILL")
-        .len();
-    assert!(
-        catalog_wal_len > 0,
-        "expected non-empty catalog.wal after SIGKILL"
-    );
-
-    let hot_wal_dir = persist_dir.join("hot_wal");
-    let mut non_empty_hot_logs = 0usize;
-    for entry in fs::read_dir(&hot_wal_dir).expect("read hot_wal dir") {
-        let entry = entry.expect("hot_wal entry");
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str.starts_with("hot_wal_")
-            && name_str.ends_with(".log")
-            && entry.metadata().expect("hot_wal metadata").len() > 0
-        {
-            non_empty_hot_logs += 1;
-        }
+    // Positive control: the confirmed rows are durable in the SQLite file after SIGKILL,
+    // and an untouched column keeps its creation-time value.
+    {
+        let conn = rusqlite::Connection::open(&db_path).expect("open sqlite after SIGKILL");
+        let (db_x, db_y, db_z, db_class): (i64, i64, i64, i64) = conn
+            .query_row(
+                "SELECT locX, locY, locZ, classId FROM characters WHERE id = ?1",
+                [i64::from(char_id)],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .expect("character row must exist after SIGKILL");
+        assert_eq!(
+            (db_x, db_y, db_z),
+            (i64::from(x0 + 50), i64::from(y0 - 40), i64::from(z0)),
+            "flushed StopMove location must be durable after SIGKILL"
+        );
+        assert_eq!(db_class, 0, "unrelated column must keep its original value");
+        let items: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM items WHERE characterId = ?1",
+                [i64::from(char_id)],
+                |r| r.get(0),
+            )
+            .expect("count items");
+        assert!(items >= 1, "starter items must be durable after SIGKILL");
     }
-    assert!(
-        non_empty_hot_logs >= 1,
-        "expected at least one non-empty hot_wal_*.log in {}",
-        hot_wal_dir.display()
-    );
 
-    // Restart on the same persist_dir and assert recovery counters in ready-file.
-    let mut server2 = ChildGuard::spawn(&persist_dir, &ready_file_2, &[]);
+    // Restart on the same db_path and assert recovery counters in ready-file.
+    let mut server2 = ChildGuard::spawn(&db_path, &ready_file_2, &[]);
     assert!(
         server2.ready().accounts >= 1,
         "expected recovered accounts >= 1"
@@ -1082,10 +1071,6 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
     assert!(
         server2.ready().characters >= 1,
         "expected recovered characters >= 1"
-    );
-    assert!(
-        server2.ready().hot_wal_ops >= 1,
-        "expected recovered hotWalOps >= 1"
     );
 
     let mut auth2 = AuthClient::connect(server2.ready().auth_port);
@@ -1114,9 +1099,9 @@ fn sigkill_crash_recovery_preserves_confirmed_character_and_moved_location() {
 #[test]
 fn stdin_eof_clean_shutdown_and_wrong_password_rejected_over_live_subprocess() {
     let temp = TempDirGuard::new("eof_and_auth_fail");
-    let persist_dir = temp.path().join("persist");
+    let db_path = temp.path().join("world.sqlite");
     let ready_file = temp.path().join("ready.json");
-    let mut server = ChildGuard::spawn(&persist_dir, &ready_file, &[]);
+    let mut server = ChildGuard::spawn(&db_path, &ready_file, &[]);
 
     // Auto-create headless_1 with TEST_PASSWORD via LoginServer.
     let mut auth_ok = AuthClient::connect(server.ready().auth_port);
