@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS named_migrations (
     appliedAt INTEGER NOT NULL
 );
 
--- History rows on their way to the history file (src/HistoryStore.js,
+-- History rows on their way to the history file (scripts/lib/HistoryStore.js,
 -- database/sql/history.sql): written in the world transaction, moved and
 -- deleted by the history thread.
 CREATE TABLE IF NOT EXISTS history_outbox (

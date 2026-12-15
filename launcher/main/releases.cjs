@@ -11,11 +11,20 @@ const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-preview\.(0|[1-9]\d*))?$/;
 const tagPattern = /^(?:server-)?v\d+\.\d+\.\d+(?:-preview\.\d+)?$/;
 const launcherTagPattern = /^launcher-v\d+\.\d+\.\d+(?:-preview\.\d+)?$/;
-// Named database migrations (src/Database.js namedMigrations).
+// Named database migrations (database/schema-compat.json, captured from the
+// final JS schema and preserved for the native server).
 const migrationNamePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$/;
 const platforms = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'win32-x64'];
+// Schema-version-1 manifests predate the native server, and schema-version-2
+// manifests also cover legacy JS-server releases (server-v0.1.3 .. v0.3.3).
+// Keep both old file lists readable while new v2 releases require the Rust
+// server artifacts; every old launcher rejected native manifests by its old list.
+const legacyRequiredServerFiles = ['package.json', 'config/default.ini', 'scripts/run-server.js',
+    'scripts/geodata-release.json', 'scripts/geodata-bootstrap.js', 'src/NodeL2.js'];
+const legacyV2RequiredServerFiles = [...legacyRequiredServerFiles, 'src/Server.js', 'scripts/launcher-population.js'];
 const requiredServerFiles = ['package.json', 'config/default.ini', 'scripts/run-server.js', 'scripts/geodata-release.json',
-    'scripts/geodata-bootstrap.js', 'src/NodeL2.js', 'src/Server.js', 'scripts/launcher-population.js'];
+    'scripts/geodata-bootstrap.js', 'database/schema-compat.json', 'src/WorldObserver/public/index.html',
+    'bin/l2-server.linux-x64', 'bin/l2-server.win32-x64.exe', 'bin/l2-server.darwin-x64', 'bin/l2-server.darwin-arm64'];
 const versionOf = tag => String(tag).replace(/^(?:server-|launcher-)?v/, '');
 const channelOf = version => versionOf(version).includes('-preview.') ? 'preview' : 'stable';
 
@@ -84,8 +93,18 @@ function validateManifest(manifest, tag) {
             segments.pop();
         }
     }
-    for (const required of manifest.schemaVersion === 2 ? requiredServerFiles : requiredServerFiles.slice(0, 6)) {
-        if (!seen.has(required.toLowerCase())) throw new Error(`Release is missing ${required}.`);
+    if (manifest.schemaVersion === 2) {
+        const has = name => seen.has(name.toLowerCase());
+        const nativeReady = requiredServerFiles.every(has);
+        const legacyReady = legacyV2RequiredServerFiles.every(has);
+        if (!nativeReady && !legacyReady) {
+            const missing = requiredServerFiles.filter(name => !has(name));
+            throw new Error(`Release is missing ${missing[0] || requiredServerFiles[0]}.`);
+        }
+    } else {
+        for (const required of legacyRequiredServerFiles) {
+            if (!seen.has(required.toLowerCase())) throw new Error(`Release is missing ${required}.`);
+        }
     }
     if (manifest.files.reduce((sum, file) => sum + file.bytes, 0) > 4 * 1024 ** 3) throw new Error('Expanded release is too large.');
     return manifest;
@@ -204,5 +223,5 @@ function newerVersion(candidate, current) {
     return BigInt(nextPreview) > BigInt(installedPreview);
 }
 
-module.exports = { repository, ReleaseNotFoundError, tagPattern, launcherTagPattern, versionPattern, stableVersionPattern, versionOf, channelOf, platforms, requiredServerFiles, assetUrl, validateManifest,
+module.exports = { repository, ReleaseNotFoundError, tagPattern, launcherTagPattern, versionPattern, stableVersionPattern, versionOf, channelOf, platforms, requiredServerFiles, legacyRequiredServerFiles, legacyV2RequiredServerFiles, assetUrl, validateManifest,
     validateLauncherManifest, listReleases, selectRelease, launcherRelease, latestRelease, download, newerVersion };

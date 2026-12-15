@@ -23,16 +23,13 @@ async function collect(directory, base, files = []) {
     return files;
 }
 
-// Read from the source text: loading src/Database.js would start the server's
-// module graph. Numbered migrations end at a fixed number; newer ones are named
-// (`namedMigrations` entries written as ['name', () => ...]).
-function databaseSchema(source) {
-    const versions = [...source.matchAll(/migrations\.push\(\[(\d+),/g)].map(match => Number(match[1]));
-    const start = source.indexOf('const namedMigrations = [');
-    const end = source.indexOf('\n    ];', start);
-    if (!versions.length || start < 0 || end < 0) throw new Error('Cannot determine the packaged database schema version.');
-    const names = [...source.slice(start, end).matchAll(/^\s*\['([^'\n]*)',\s*\(\)\s*=>/gm)].map(match => match[1]);
-    return { databaseSchemaVersion: Math.max(...versions), databaseMigrationNames: names };
+function databaseSchema(root = path.resolve(__dirname, '../..')) {
+    const raw = fs.readFileSync(path.join(root, 'database/schema-compat.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    const versions = Array.isArray(parsed?.databaseMigrationNames) ? parsed.databaseMigrationNames : null;
+    if (!Number.isSafeInteger(parsed?.databaseSchemaVersion) || parsed.databaseSchemaVersion < 1 || !versions
+        || versions.some(name => typeof name !== 'string')) throw new Error('Cannot determine the packaged database schema version.');
+    return { databaseSchemaVersion: parsed.databaseSchemaVersion, databaseMigrationNames: versions };
 }
 
 // Verify OS executable magic bytes AND CPU architecture so a cross-platform
@@ -88,10 +85,14 @@ async function verifyNativeBinaryFile(target, filePath) {
     }
 }
 
-async function collectNativeBinaries(stage, { nativeDir = '', requireAll = false } = {}) {
-    const trimmed = String(nativeDir || '').trim();
+function serverBinaryName(target) {
+    return `l2-server.${target}${target === 'win32-x64' ? '.exe' : ''}`;
+}
+
+async function collectServerBinaries(stage, { binaryDir = '', requireAll = false } = {}) {
+    const trimmed = String(binaryDir || '').trim();
     if (!trimmed) {
-        if (requireAll) throw new Error('L2SOLO_NATIVE_DIR is required when L2SOLO_REQUIRE_ALL_NATIVE is enabled.');
+        if (requireAll) throw new Error('L2SOLO_BINARY_DIR is required when L2SOLO_REQUIRE_ALL_BINARIES is enabled.');
         return [];
     }
 
@@ -100,33 +101,32 @@ async function collectNativeBinaries(stage, { nativeDir = '', requireAll = false
     try {
         dirStat = await fs.promises.lstat(resolvedDir);
     } catch (error) {
-        if (error.code === 'ENOENT') throw new Error(`Native binary directory not found: ${resolvedDir}`);
+        if (error.code === 'ENOENT') throw new Error(`Server binary directory not found: ${resolvedDir}`);
         throw error;
     }
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-        throw new Error(`Native binary directory must be a real directory: ${resolvedDir}`);
+        throw new Error(`Server binary directory must be a real directory: ${resolvedDir}`);
     }
 
-    const expectedByFile = new Map(platforms.map(target => [`l2_napi.${target}.node`, target]));
-    const allowedStamps = new Set(platforms.map(target => `l2_napi.${target}.stamp`));
+    const expectedByFile = new Map(platforms.map(target => [serverBinaryName(target), target]));
     const entries = await fs.promises.readdir(resolvedDir, { withFileTypes: true });
     const staged = [];
     const seenTargets = new Set();
 
     for (const entry of entries) {
-        if (entry.name === '.DS_Store' || allowedStamps.has(entry.name)) continue;
+        if (entry.name === '.DS_Store' || entry.name.endsWith('.stamp')) continue;
         const target = expectedByFile.get(entry.name);
-        if (!target) throw new Error(`Unexpected native release artifact: ${entry.name}`);
-        if (entry.isSymbolicLink()) throw new Error(`Native release artifact cannot be a symbolic link: ${entry.name}`);
+        if (!target) throw new Error(`Unexpected server release artifact: ${entry.name}`);
+        if (entry.isSymbolicLink()) throw new Error(`Server release artifact cannot be a symbolic link: ${entry.name}`);
         const source = path.join(resolvedDir, entry.name);
         const stat = await fs.promises.lstat(source);
         if (stat.isSymbolicLink() || !stat.isFile() || stat.size < 8) {
-            throw new Error(`Native release artifact is empty or invalid: ${entry.name}`);
+            throw new Error(`Server release artifact is empty or invalid: ${entry.name}`);
         }
         if (!(await verifyNativeBinaryFile(target, source))) {
-            throw new Error(`Native release artifact header does not match ${target}: ${entry.name}`);
+            throw new Error(`Server release artifact header does not match ${target}: ${entry.name}`);
         }
-        const relative = managedPath(`src/native/${entry.name}`);
+        const relative = managedPath(`bin/${entry.name}`);
         const destination = path.join(stage, relative);
         await fs.promises.mkdir(path.dirname(destination), { recursive: true });
         await fs.promises.copyFile(source, destination);
@@ -138,7 +138,7 @@ async function collectNativeBinaries(stage, { nativeDir = '', requireAll = false
     if (requireAll) {
         const missing = platforms.filter(target => !seenTargets.has(target));
         if (missing.length) {
-            throw new Error(`Missing required native binaries for platforms: ${missing.join(', ')}`);
+            throw new Error(`Missing required server binaries for platforms: ${missing.join(', ')}`);
         }
     }
     return staged.sort();
@@ -157,7 +157,10 @@ async function main() {
             'config/default.ini', 'config/local.example.ini', 'package.json', 'package-lock.json', 'LICENSE', 'README.md'], { cwd: root }).toString().split('\0').filter(Boolean);
         // Explicit public entry points and the lockfile also support a local
         // pre-commit build; arbitrary untracked files are never included.
-        for (const required of [...requiredServerFiles, 'package-lock.json']) if (!tracked.includes(required)) tracked.push(required);
+        // Platform binaries are collected separately from L2SOLO_BINARY_DIR.
+        for (const required of [...requiredServerFiles, 'package-lock.json']) {
+            if (!required.startsWith('bin/') && !tracked.includes(required)) tracked.push(required);
+        }
         for (const relative of tracked) {
             if (relative.endsWith('.DS_Store')) continue;
             managedPath(relative);
@@ -166,9 +169,9 @@ async function main() {
             await fs.promises.mkdir(path.dirname(target), { recursive: true });
             await fs.promises.copyFile(path.join(root, relative), target);
         }
-        const stagedNative = await collectNativeBinaries(stage, {
-            nativeDir: process.env.L2SOLO_NATIVE_DIR || '',
-            requireAll: process.env.L2SOLO_REQUIRE_ALL_NATIVE === '1'
+        const stagedBinaries = await collectServerBinaries(stage, {
+            binaryDir: process.env.L2SOLO_BINARY_DIR || process.env.L2SOLO_NATIVE_DIR || '',
+            requireAll: process.env.L2SOLO_REQUIRE_ALL_BINARIES === '1' || process.env.L2SOLO_REQUIRE_ALL_NATIVE === '1'
         });
         const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
         const installed = spawnSync(npm, ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
@@ -186,19 +189,19 @@ async function main() {
             zip.on('error', reject);
             zip.on('warning', reject);
             zip.pipe(stream);
-            for (const file of files) zip.file(path.join(stage, file.path), { name: file.path, mode: file.path.endsWith('.node') ? 0o755 : 0o644 });
+            for (const file of files) zip.file(path.join(stage, file.path), { name: file.path, mode: file.path.startsWith('bin/') ? 0o755 : 0o644 });
             zip.finalize().catch(reject);
         });
-        const schema = databaseSchema(await fs.promises.readFile(path.join(stage, 'src/Database.js'), 'utf8'));
+        const schema = databaseSchema(root);
         const manifest = validateManifest({ schemaVersion: 2, component: 'server', tag, version: pkg.version, channel: release.channel,
             sourceCommit: process.env.RELEASE_SOURCE_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
             ...schema, startupProtocolVersion: 2,
             minimumLauncherVersion: pkg.l2soloRelease.minimumLauncherVersion, runtime: { version: pkg.l2soloRelease.runtimeVersion },
             archive: { name, bytes: (await fs.promises.stat(archivePath)).size, sha256: await sha256(archivePath) }, files }, tag);
         await writeJson(path.join(output, 'l2solo-release.json'), manifest);
-        const nativeSummary = stagedNative.length ? `, ${stagedNative.length} native binaries` : '';
-        console.log(`Packaged ${tag}: ${files.length} verified files${nativeSummary}, ${(manifest.archive.bytes / 1024 ** 2).toFixed(1)} MB`);
+        const binarySummary = stagedBinaries.length ? `, ${stagedBinaries.length} native binaries` : '';
+        console.log(`Packaged ${tag}: ${files.length} verified files${binarySummary}, ${(manifest.archive.bytes / 1024 ** 2).toFixed(1)} MB`);
     } finally { await fs.promises.rm(stage, { recursive: true, force: true }); }
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { databaseSchema, validateNativeHeader, collectNativeBinaries };
+module.exports = { databaseSchema, validateNativeHeader, collectServerBinaries, serverBinaryName };

@@ -35,8 +35,6 @@ npm run launcher
 
 `runtime` downloads official Node.js 22.23.0 for the current OS/architecture, verifies it against Node.js's HTTPS checksum list, includes its license, and proves that `node:sqlite` loads. The installed app includes this runtime: users need neither Git, npm nor a separate Node.js installation. Server code runs under its selected private Node runtime, outside Electron's Node ABI.
 
-The original browser launcher remains available through `npm start`.
-
 ```sh
 npm run test:launcher
 npm --prefix launcher run test:ui

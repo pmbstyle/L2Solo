@@ -5,31 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const vm = require('node:vm');
-const { population } = require('../../scripts/launcher-population');
-const { isRealPlayerSession } = require('../../src/GameServer/Bot/Population/PlayerActivitySignal');
 const { Controller, loginConnection } = require('../main/controller.cjs');
-const identityContext = { module: {exports:{}}, invoke: () => ({ PermanentTrader: {} }) };
-vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../../src/GameServer/Bot/AI/BotServiceIdentity.js'), 'utf8'), identityContext);
-const { isStaticService } = identityContext.module.exports;
-const actor = id => ({ fetchId: () => id, fetchIsOnline: () => true });
-
-test('launcher population counts all dynamic bots once, with real players and without static services', () => {
-    const result = population({
-        states: [ {characterId:1,phase:'hot'}, {characterId:2,phase:'cold'}, {characterId:3,phase:'warm'},
-            {characterId:4,staticService:true}, {characterId:5,stats:{craftStationId:1}},
-            {characterId:6,name:'PermanentTrader'}, {characterId:7,plan:'merchant',coldMarketState:{}} ],
-        botSessions: [ {actor:actor(1)}, {actor:actor(4)}, {actor:actor(8),partyCompanion:true}, {actor:actor(9),plan:'merchant'} ],
-        playerSessions: [ {accountId:'player',actor:actor(10)}, {accountId:'bot_fake',actor:actor(11)},
-            {accountId:'connecting'}, {accountId:'offline',actor:{fetchIsOnline:()=>false}},
-            {accountId:'simulated',actor:actor(12),isSimPlayer:true} ],
-        isStaticService, isRealPlayerSession, botCapacity: 10
-    });
-    assert.deepEqual(result, {bots:5,players:1,capacity:10});
-    assert.deepEqual(population({states:[],botSessions:[],playerSessions:[],isStaticService,isRealPlayerSession,botCapacity:0}), {bots:0,players:0,capacity:0});
-    assert.equal(population({ states:Array.from({length:2205}, (_,i)=>({characterId:i+1})), botSessions:[],playerSessions:[],
-        isStaticService,isRealPlayerSession,botCapacity:2500 }).bots, 2205);
-});
 
 test('login address uses the advertised host and auth port, with concrete listen and LAN fallbacks', () => {
     const interfaces = {lo:[{family:'IPv4',address:'127.0.0.1',internal:true}],en0:[{family:'IPv4',address:'192.168.1.20',internal:false}]};
@@ -40,16 +16,22 @@ test('login address uses the advertised host and auth port, with concrete listen
     assert.equal(loginConnection({AuthServer:{hostname:'::1'}},{}).address, '[::1]:2106');
 });
 
-test('real server wrapper relays live population into the desktop controller and clears it on stop', async () => {
+test('server wrapper relays live population into the desktop controller and clears it on stop', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-population-relay-'));
     const root = path.join(directory,'server');
     const put = (name,content) => {const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,content);};
     put('package.json','{"version":"0.1.0"}');
     put('config/default.ini','[Database]\npath=tmp/world.sqlite\n[AuthServer]\nhostname=127.0.0.1\nport=2107\n[GameServer]\nadvertisedHostname=100.92.15.42\n');
-    put('scripts/run-server.js',fs.readFileSync(path.resolve(__dirname,'../../scripts/run-server.js')));
     put('scripts/geodata-release.json','{}');
-    put('scripts/geodata-bootstrap.js',`module.exports={async inspectDirectory(){return {valid:true}},async ensureGeodata(){return {directory:__dirname,usageFile:'fixture'}},releaseGeodataUsage(){},async transferGeodataUsage(){}};`);
-    put('scripts/run-game-server.js',`process.on('message',m=>{if(m.type==='shutdown')process.exit(0);if(m.type==='geodata_ready'){console.log('GameServer :: successful init');process.send({type:'launcher:population',bots:-1,players:0,capacity:15});setTimeout(()=>process.send({type:'launcher:population',bots:5,players:1,capacity:15}),40);}});`);
+    put('scripts/geodata-bootstrap.js','module.exports = { async inspectDirectory() { return {valid:true,fileCount:141}; }, async ensureGeodata() { return {valid:true,fileCount:141}; } };');
+    put('scripts/run-server.js',`console.log('GameServer :: successful init');
+        process.send({type:'launcher:listening',service:'AuthServer',port:2107});
+        process.send({type:'launcher:listening',service:'GameServer',port:7777});
+        process.send({type:'launcher:initialized'});
+        process.send({type:'launcher:population',bots:-1,players:0,capacity:15});
+        setTimeout(()=>process.send({type:'launcher:population',bots:5,players:1,capacity:15}),40);
+        process.on('message',m=>{if(m.type==='shutdown')process.exit(0)});
+        process.on('disconnect',()=>process.exit(0));`);
     const controller = new Controller({userData:path.join(directory,'profile'),nodePath:process.execPath});
     try {
         await controller.choose(root);

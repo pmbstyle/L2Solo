@@ -133,6 +133,7 @@ fn write_ready_file(
     path: &Path,
     auth_port: u16,
     game_port: u16,
+    observer_port: Option<u16>,
     recovery: &StoreRecoveryStats,
 ) -> io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -144,10 +145,14 @@ fn write_ready_file(
     tmp_os.push(format!(".tmp.{}", std::process::id()));
     let tmp_path = PathBuf::from(tmp_os);
 
+    let observer_json = observer_port
+        .map(|port| port.to_string())
+        .unwrap_or_else(|| "null".to_string());
     let payload = format!(
-        "{{\"authPort\":{},\"gamePort\":{},\"pid\":{},\"accounts\":{},\"characters\":{}}}\n",
+        "{{\"authPort\":{},\"gamePort\":{},\"observerPort\":{},\"pid\":{},\"accounts\":{},\"characters\":{}}}\n",
         auth_port,
         game_port,
+        observer_json,
         std::process::id(),
         recovery.accounts,
         recovery.characters,
@@ -290,7 +295,7 @@ impl ServerRuntime {
         let auth_port = auth_server.local_port();
 
         if let Some(ready_path) = &config.runtime.ready_file {
-            if let Err(err) = write_ready_file(ready_path, auth_port, game_port, &recovery) {
+            if let Err(err) = write_ready_file(ready_path, auth_port, game_port, observer_port, &recovery) {
                 auth_server.close();
                 if let Some(obs) = observer_server.as_mut() {
                     obs.close();
@@ -529,13 +534,17 @@ mod tests {
         let ready = dir.path().join("sub").join("ready.json");
         let recovery = StoreRecoveryStats::default();
 
-        write_ready_file(&ready, 2106, 7777, &recovery).expect("initial ready write");
-        write_ready_file(&ready, 2107, 7778, &recovery).expect("overwrite ready write");
+        write_ready_file(&ready, 2106, 7777, Some(8088), &recovery).expect("initial ready write");
+        write_ready_file(&ready, 2107, 7778, Some(8089), &recovery).expect("overwrite ready write");
 
         let raw = fs::read_to_string(&ready).expect("read overwritten ready file");
         let parsed = parse_json(&raw).expect("valid JSON");
         assert_eq!(parsed.get("authPort").and_then(|v| v.as_u32()), Some(2107));
         assert_eq!(parsed.get("gamePort").and_then(|v| v.as_u32()), Some(7778));
+        assert_eq!(
+            parsed.get("observerPort").and_then(|v| v.as_u32()),
+            Some(8089)
+        );
 
         let mut tmp_os = ready.as_os_str().to_os_string();
         tmp_os.push(format!(".tmp.{}", std::process::id()));

@@ -6,11 +6,11 @@ const { createHash, randomUUID } = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { acquireDatabaseAccess } = require('./database-access');
-const HistoryStore = require('../src/HistoryStore');
-const Restore = require('../src/DatabaseRestore');
+const HistoryStore = require('./lib/HistoryStore');
+const Restore = require('./lib/DatabaseRestore');
 
 // A save holds the world file and, next to it, the history file
-// (src/HistoryStore.js). Saves made before the history file existed hold only
+// (scripts/lib/HistoryStore.js). Saves made before the history file existed hold only
 // the world; loading one lets the server move its history tables at start.
 const WORLD_FILE = 'database.sqlite';
 const HISTORY_FILE = 'history.sqlite';

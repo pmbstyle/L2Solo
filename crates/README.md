@@ -1,50 +1,56 @@
-# Rust Native Engine Kernels (`crates/`)
+# Rust Server Workspace (`crates/`)
 
-This Cargo workspace implements L2Solo's native (`napi-rs`) engines for
-cold-simulation, economy/wish planning, combat stats/matchup, gear acquisition,
-and geodata pathfinding/LOS, backed by Aeneas-extracted Lean 4 formal proofs
-for core integer and bounds primitives.
+This Cargo workspace implements the pure-Rust L2Solo server (`crates/l2-server`)
+and its shared domain kernels: cold simulation, bot AI and planning, economy and
+wish planning, clan/population/siege rules, combat stats/matchup, item/skill/
+quest rules, geodata pathfinding/LOS, protocol framing, and the tokio network
+layer. Core crates keep `#![forbid(unsafe_code)]` and have no N-API/JS
+dependency; several kernels are backed by Aeneas-extracted Lean 4 proofs for
+integer and bounds primitives.
 
-## Packaging & Runtime Delivery
-
-- Compiled addons live at `src/native/l2_napi.<platform>-<arch>.node` (with
-  legacy local lookup fallback at `crates/l2-napi/l2_napi.<platform>-<arch>.node`
-  via `src/NativeAddon.js`).
-- Official server releases cross-compile `l2_napi.<target>.node` for all four
-  supported platforms (`linux-x64`, `win32-x64`, `darwin-x64`, `darwin-arm64`) and
-  package only the compiled binaries into `src/native/` inside `L2Solo-Server-v*.zip`
-  (`crates/` and `target/` remain excluded from release archives), so end users
-  do not need a Rust toolchain installed.
-- Running directly from a source checkout requires either a prebuilt
-  `src/native/l2_napi.<platform>-<arch>.node` matching `NativeAddon.EXPECTED_ABI`
-  or building locally via `npm run build:native` / `npm run ensure:native`.
-
-## Building & Ensuring Locally
+## Building & Running
 
 Requires a recent stable Rust toolchain (`cargo` / `rustc`):
 
 ```bash
-npm run ensure:native   # verify or rebuild when Rust sources changed
-npm run build:native    # unconditionally compile release binary into src/native/
-cargo test --workspace
+cargo build --release -p l2-server --locked
+cargo test --workspace --locked
 ```
 
-Read-only verification (used by CI shards before running tests):
+The release binary is `target/release/l2-server` (`l2-server.exe` on Windows).
+`scripts/run-server.js` launches it from a source checkout or a packaged
+release, resolves geodata through `scripts/geodata-bootstrap.js`, forwards the
+desktop launcher IPC messages (`launcher:listening`, `launcher:initialized`,
+`launcher:population`) and shuts the server down through stdin EOF.
 
-```bash
-node scripts/ensure-native.js --check --required
-```
+## Packaging & Runtime Delivery
+
+- Official server releases build `l2-server` natively on all four supported
+  platforms (`linux-x64`, `win32-x64`, `darwin-x64`, `darwin-arm64`) and stage
+  the binaries as `bin/l2-server.<target>[.exe]` inside `L2Solo-Server-v*.zip`.
+- End users do not need a Rust toolchain: the launcher installs the release
+  archive together with its bundled Node runtime and static assets from
+  `src/WorldObserver/public/`.
+- Running from a source checkout selects `bin/l2-server.<platform>-<arch>`,
+  `target/release/l2-server`, `target/debug/l2-server`, or an explicit
+  `L2SERVER_BIN` override.
 
 ## Workspace Layout
 
-| Wave | Verified Crate (`#![forbid(unsafe_code)]`) | Lean 4 Proofs (`0 sorry`) | Runtime Core (zero `napi-rs`) | JS Adapter |
-|---|---|---|---|---|
-| 1 | `crates/l2-wish-verified` | `crates/l2-wish-lean` (11 theorems) | `crates/l2-wish-core` | `src/GameServer/Bot/Economy/WishNetworkNative.js` |
-| 2 | `crates/l2-combat-verified` | `crates/l2-combat-lean` (7 theorems) | `crates/l2-matchup-core` | `src/GameServer/Bot/AI/BotTargetMatchupNative.js` |
-| 3 | `crates/l2-stat-verified` | `crates/l2-stat-lean` (7 theorems) | `crates/l2-stat-core` | `src/GameServer/Bot/Population/ColdCombatProfileNative.js` |
-| 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` | `src/GameServer/Bot/AI/GearAcquisitionPlannerNative.js` |
-| 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` | `src/GameServer/Geodata/GeodataEngineNative.js` |
-| FFI | — | — | `crates/l2-napi` (`ABI=8`) | Loaded via `src/NativeAddon.js`, built via `npm run ensure:native` |
+| Wave | Verified Crate (`#![forbid(unsafe_code)]`) | Lean 4 Proofs (`0 sorry`) | Runtime Core |
+|---|---|---|---|
+| 1 | `crates/l2-wish-verified` | `crates/l2-wish-lean` (11 theorems) | `crates/l2-wish-core` |
+| 2 | `crates/l2-combat-verified` | `crates/l2-combat-lean` (7 theorems) | `crates/l2-matchup-core` |
+| 3 | `crates/l2-stat-verified` | `crates/l2-stat-lean` (7 theorems) | `crates/l2-stat-core` |
+| 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` |
+| 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` |
+
+The standalone native server lives in `crates/l2-server` and composes the core
+crates (`l2-c4-protocol`, `l2-net-tokio`, `l2-world-data`, `l2-hot-world-core`,
+`l2-bot-*`, `l2-clan-core`, `l2-siege-core`, `l2-geodata-core`, etc.). The old
+`crates/l2-napi` addon and `src/NativeAddon.js` bridge were removed in the
+100% Rust cutover; `src/` now only holds `src/WorldObserver/public/` static
+assets served by the embedded observer.
 
 ## Re-Verifying Lean 4 Proofs
 

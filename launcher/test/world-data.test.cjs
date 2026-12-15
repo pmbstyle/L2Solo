@@ -127,3 +127,31 @@ test('desktop world tools share saves, restore the world/history pair, respect l
         assert.equal(controller.state.world.databaseExists, false, 'changing the database path must refresh world controls');
     } finally { await controller.stop(); fs.rmSync(directory, {recursive:true,force:true}); }
 });
+
+test('legacy server trees keep backups and world wipes available after the launcher updates', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'l2solo-legacy-world-'));
+    const root = path.join(directory, 'server');
+    const put = (name, text) => { const file = path.join(root, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+    put('package.json', '{"version":"0.1.0"}');
+    put('config/default.ini', '[Database]\npath = tmp/unused.sqlite\n');
+    put('config/local.ini', '');
+    put('scripts/run-server.js', "console.log('GameServer :: successful init');process.on('message',m=>{if(m.type==='shutdown')process.exit(0)});process.on('disconnect',()=>process.exit(0));");
+    put('scripts/geodata-release.json', '{}');
+    put('scripts/geodata-bootstrap.js', 'module.exports={async inspectDirectory(){return {valid:true}},async ensureGeodata(){return {valid:true}}};');
+    prepareWorld(root, process.execPath, { legacy: true });
+    assert.equal(fs.existsSync(path.join(root, 'src/HistoryStore.js')), true);
+    assert.equal(fs.existsSync(path.join(root, 'scripts/lib/HistoryStore.js')), false);
+    const controller = new Controller({ userData: path.join(directory, 'profile'), nodePath: process.execPath });
+    try {
+        await controller.choose(root);
+        assert.equal(controller.state.world.supported, true);
+        await controller.backup('create', { name: 'Legacy save' });
+        const saved = controller.state.world.backups[0];
+        assert.equal(saved.name, 'Legacy save');
+        query(root, process.execPath, 'UPDATE characters SET level = 70 RETURNING id');
+        await controller.backup('load', { id: saved.id, confirmed: true });
+        assert.equal(query(root, process.execPath, 'SELECT level FROM characters LIMIT 1')[0].level, 1);
+        await controller.backup('delete', { id: saved.id, confirmed: true });
+        assert.equal(controller.state.world.backups.length, 0);
+    } finally { await controller.stop(); fs.rmSync(directory, { recursive: true, force: true }); }
+});

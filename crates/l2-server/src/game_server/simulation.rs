@@ -26,6 +26,11 @@ pub struct SimulationConfig {
     pub observer: Option<Arc<ObserverShared>>,
     /// Data directory (used for on-demand geodata region loading).
     pub data_dir: PathBuf,
+    /// Geodata directory (`.l2j` region files); the launcher may install it
+    /// outside the checkout and pass it via `L2NODE_GEODATA_DIR`.
+    pub geodata_dir: PathBuf,
+    /// Optional launcher status file refreshed by the game loop.
+    pub status_file: Option<PathBuf>,
 }
 
 impl std::fmt::Debug for SimulationConfig {
@@ -68,6 +73,8 @@ impl Default for SimulationConfig {
             clan_wars: ClanWarsConfig { enabled: false },
             observer: None,
             data_dir: PathBuf::from("data"),
+            geodata_dir: PathBuf::from("data/Geodata"),
+            status_file: None,
         }
     }
 }
@@ -84,6 +91,11 @@ impl SimulationConfig {
             clan_wars: config.clan_wars.clone(),
             observer: None,
             data_dir: config.runtime.data_dir.clone(),
+            geodata_dir: std::env::var_os("L2NODE_GEODATA_DIR")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+                .unwrap_or_else(|| config.runtime.data_dir.join("Geodata")),
+            status_file: config.runtime.status_file.clone(),
         }
     }
 }
@@ -95,6 +107,7 @@ pub(super) struct WorldSim {
     pub seven_signs: SevenSignsState,
     pub living: LivingWorld,
     pub last_observer_publish_ms: i64,
+    pub last_status_write_ms: i64,
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
     /// wall-clock timestamps add this origin.
     pub epoch_origin_ms: i64,
@@ -112,6 +125,7 @@ impl WorldSim {
             seven_signs: SevenSignsState::default(),
             living: LivingWorld::default(),
             last_observer_publish_ms: 0,
+            last_status_write_ms: 0,
             epoch_origin_ms,
         }
     }

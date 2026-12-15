@@ -7,8 +7,6 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { fork } = require('node:child_process');
-const net = require('node:net');
 const archiver = require('archiver');
 const { Controller } = require('../main/controller.cjs');
 const { RuntimeManager, prepareRuntime, targetFor } = require('../main/runtime.cjs');
@@ -21,7 +19,7 @@ const { collect, verifyTarget, feeds, feedsForChannel } = require('../scripts/la
 const { publish: publishRelease, serverInstallers } = require('../scripts/publish-release.cjs');
 const { plan } = require('../scripts/release-plan.cjs');
 const { prepare: preparePreview } = require('../scripts/prepare-preview.cjs');
-const { databaseSchema, validateNativeHeader, collectNativeBinaries } = require('../scripts/package-server.cjs');
+const { databaseSchema, validateNativeHeader, collectServerBinaries, serverBinaryName } = require('../scripts/package-server.cjs');
 const { prepareWorld, query } = require('./world-fixture.cjs');
 const { acquireDatabaseAccess, rejectUpdateBeforeMigrations } = require('../../scripts/database-access.js');
 
@@ -529,7 +527,11 @@ async function serverFixture(script, tag = 'v0.1.0', schemaVersion = 1, { source
         'scripts/run-server.js': migrationCheckpoint + script, 'scripts/geodata-release.json': '{}',
         'scripts/database-access.js': fs.readFileSync(path.resolve(__dirname, '../../scripts/database-access.js'), 'utf8'),
         'scripts/geodata-bootstrap.js': 'module.exports={async inspectDirectory(){return {valid:true,fileCount:1}},async ensureGeodata(){return {valid:true,fileCount:1}}};',
-        'src/NodeL2.js': '// entry', 'src/Server.js': '// listeners', 'scripts/launcher-population.js': '// status' };
+        'database/schema-compat.json': fs.readFileSync(path.resolve(__dirname, '../../database/schema-compat.json'), 'utf8'),
+        'src/WorldObserver/public/index.html': '<html></html>',
+        'bin/l2-server.linux-x64': 'linux', 'bin/l2-server.win32-x64.exe': 'windows',
+        'bin/l2-server.darwin-x64': 'darwin', 'bin/l2-server.darwin-arm64': 'darwin-arm64',
+        ...(schemaVersion === 1 ? { 'src/NodeL2.js': '// entry' } : {}) };
     const files = [];
     for (const [name, value] of Object.entries(contents)) { put(stage, name, value); files.push({ path: name, bytes: Buffer.byteLength(value), sha256: await sha256(path.join(stage, name)) }); }
     const archive = path.join(directory('server-archive'), `L2Solo-Server-${tag.replace(/^server-/, '')}.zip`);
@@ -568,6 +570,40 @@ async function upgrade(script, timeout = 5000, confirmDatabaseRestore = async ()
     assert.equal(controller.state.updatePending, true);
     return { root, controller, initial };
 }
+
+test('legacy schema-2 JS server installations stay readable and upgrade to native server releases', async () => {
+    const legacyStage = directory('legacy-v2-stage');
+    const legacyContents = {
+        'package.json': JSON.stringify({ name: 'nodel2', version: '0.1.0' }),
+        'config/default.ini': '[Database]\npath = tmp/world-data.sqlite\n',
+        'scripts/run-server.js': oldScript,
+        'scripts/geodata-release.json': '{}',
+        'scripts/geodata-bootstrap.js': 'module.exports={async inspectDirectory(){return {valid:true,fileCount:1}},async ensureGeodata(){return {valid:true,fileCount:1}}};',
+        'src/NodeL2.js': '// legacy entry', 'src/Server.js': '// legacy listeners',
+        'scripts/launcher-population.js': '// legacy status'
+    };
+    const files = [];
+    for (const [name, value] of Object.entries(legacyContents)) {
+        put(legacyStage, name, value);
+        files.push({ path: name, bytes: Buffer.byteLength(value), sha256: await sha256(path.join(legacyStage, name)) });
+    }
+    const legacyManifest = validateManifest({ schemaVersion: 2, component: 'server', tag: 'server-v0.1.0', version: '0.1.0',
+        minimumLauncherVersion: '0.2.0', databaseSchemaVersion: 83, startupProtocolVersion: 2,
+        runtime: { version: process.versions.node },
+        archive: { name: 'L2Solo-Server-v0.1.0.zip', bytes: 1, sha256: 'a'.repeat(64) }, files }, 'server-v0.1.0');
+    const root = directory('legacy-v2-root');
+    await applyRelease(root, legacyStage, legacyManifest);
+    assert.equal(fs.existsSync(path.join(root, 'src/NodeL2.js')), true);
+
+    const next = await serverFixture(oldScript + '\n// native server', 'server-v0.2.0', 2);
+    const result = await applyRelease(root, next.stage, next.manifest);
+    assert.ok(result.changedFiles > 0);
+    assert.equal(fs.existsSync(path.join(root, 'src/NodeL2.js')), false);
+    assert.equal(fs.existsSync(path.join(root, 'bin/l2-server.linux-x64')), true);
+    assert.equal(fs.existsSync(path.join(root, 'database/schema-compat.json')), true);
+    assert.equal((await readJson(markerPath(root))).tag, 'server-v0.2.0');
+    assert.match(await fs.promises.readFile(path.join(root, 'scripts/run-server.js'), 'utf8'), /\/\/ native server/);
+});
 
 test('installation keeps its selected release and runtime when a background check finds a newer incompatible release', async () => {
     for (const phase of ['runtime', 'archive']) {
@@ -980,22 +1016,13 @@ test('the update snapshot checks numbered and named migrations against the relea
     await assert.rejects(snapshot({ maximumSchemaVersion: 83, knownMigrationNames: ['drop-unused-bot-life-indexes'] }), /schema 84 requires a newer server/);
 });
 
-test('the server package reads numbered and named migrations from the database source', () => {
-    const source = `migrations.push([1, () => a()]);\n    migrations.push([7, () => b()]);
-    const namedMigrations = [
-        // ['commented-out', () => no()],
-        ['first-step', () => connection.exec('x')],
-        ['second.step_2', () => {
-            ['not', 'a', 'migration'].forEach(run);
-        }]
-    ];
-    const later = [['outside-the-list', () => {}]];`;
-    assert.deepEqual(databaseSchema(source), { databaseSchemaVersion: 7, databaseMigrationNames: ['first-step', 'second.step_2'] });
-    assert.throws(() => databaseSchema('migrations.push([1, () => a()]);'), /Cannot determine/);
-    const real = databaseSchema(fs.readFileSync(path.resolve(__dirname, '../../src/Database.js'), 'utf8'));
+test('the server package reads database compatibility metadata captured from the final schema', () => {
+    const real = databaseSchema(path.resolve(__dirname, '../..'));
     assert.equal(real.databaseSchemaVersion, 83, 'numbered migrations end at 83');
     assert.ok(real.databaseMigrationNames.includes('drop-unused-bot-life-indexes'));
     assert.ok(real.databaseMigrationNames.includes('c4-grand-boss-respawn-windows'));
+    const empty = directory('schema-missing');
+    assert.throws(() => databaseSchema(empty), /ENOENT/);
     const manifest = { schemaVersion: 2, component: 'server', tag: 'server-v0.2.0', version: '0.2.0', minimumLauncherVersion: '0.2.0',
         databaseSchemaVersion: 83, startupProtocolVersion: 2, runtime: { version: process.versions.node },
         archive: { name: 'L2Solo-Server-v0.2.0.zip', bytes: 1, sha256: 'a'.repeat(64) }, files: requiredServerFiles.map(file => ({ path: file, bytes: 1, sha256: 'a'.repeat(64) })) };
@@ -1005,7 +1032,7 @@ test('the server package reads numbered and named migrations from the database s
     }
 });
 
-test('server packaging stages cross-platform native addons under src/native and rejects invalid artifacts', async () => {
+test('server packaging stages cross-platform native server binaries under bin and rejects invalid artifacts', async () => {
     const makeElf = (machine) => {
         const buf = Buffer.alloc(24);
         buf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], 0);
@@ -1034,10 +1061,11 @@ test('server packaging stages cross-platform native addons under src/native and 
         'darwin-arm64': makeMachO(0x0100000c)
     };
     for (const target of platforms) {
-        assert.equal(managedPath(`src/native/l2_napi.${target}.node`), `src/native/l2_napi.${target}.node`);
+        assert.equal(managedPath(`bin/${serverBinaryName(target)}`), `bin/${serverBinaryName(target)}`);
         assert.equal(validateNativeHeader(target, sampleHeaders[target]), true);
     }
     assert.throws(() => managedPath('crates/l2-napi/l2_napi.linux-x64.node'), /cannot replace user data/);
+    assert.throws(() => managedPath('bin/../escape'), /Unsafe release path/);
     // Negative controls: OS swaps, architecture swaps, and truncated buffers.
     assert.equal(validateNativeHeader('win32-x64', sampleHeaders['linux-x64']), false);
     assert.equal(validateNativeHeader('linux-x64', sampleHeaders['darwin-arm64']), false);
@@ -1048,17 +1076,17 @@ test('server packaging stages cross-platform native addons under src/native and 
     assert.equal(validateNativeHeader('darwin-arm64', Buffer.from([0x00, 0x01])), false);
 
     // Optional mode with no native directory stages nothing; requireAll rejects it.
-    assert.deepEqual(await collectNativeBinaries(directory('stage-empty')), []);
-    await assert.rejects(collectNativeBinaries(directory('stage-missing-dir'), { requireAll: true }), /L2SOLO_NATIVE_DIR is required/);
+    assert.deepEqual(await collectServerBinaries(directory('stage-empty')), []);
+    await assert.rejects(collectServerBinaries(directory('stage-missing-dir'), { requireAll: true }), /L2SOLO_BINARY_DIR is required/);
 
-    // Positive control: all 4 targets + ignored .stamp/.DS_Store stage cleanly into src/native/.
+    // Positive control: all 4 targets + ignored .stamp/.DS_Store stage cleanly into bin/.
     const nativeDir = directory('native-all');
-    for (const target of platforms) put(nativeDir, `l2_napi.${target}.node`, sampleHeaders[target]);
-    put(nativeDir, 'l2_napi.linux-x64.stamp', 'a'.repeat(64));
+    for (const target of platforms) put(nativeDir, serverBinaryName(target), sampleHeaders[target]);
+    put(nativeDir, 'l2-server.linux-x64.stamp', 'a'.repeat(64));
     put(nativeDir, '.DS_Store', 'ignored');
     const stageAll = directory('stage-all');
-    const staged = await collectNativeBinaries(stageAll, { nativeDir, requireAll: true });
-    assert.deepEqual(staged, platforms.map(target => `src/native/l2_napi.${target}.node`).sort());
+    const staged = await collectServerBinaries(stageAll, { binaryDir: nativeDir, requireAll: true });
+    assert.deepEqual(staged, platforms.map(target => `bin/${serverBinaryName(target)}`).sort());
     for (const rel of staged) {
         assert.equal(fs.existsSync(path.join(stageAll, rel)), true);
         if (process.platform !== 'win32') {
@@ -1068,57 +1096,56 @@ test('server packaging stages cross-platform native addons under src/native and 
 
     // Negative control: missing target rejected under requireAll.
     const partialDir = directory('native-partial');
-    put(partialDir, 'l2_napi.linux-x64.node', sampleHeaders['linux-x64']);
-    await assert.rejects(collectNativeBinaries(directory('stage-partial'), { nativeDir: partialDir, requireAll: true }), /Missing required native binaries/);
+    put(partialDir, serverBinaryName('linux-x64'), sampleHeaders['linux-x64']);
+    await assert.rejects(collectServerBinaries(directory('stage-partial'), { binaryDir: partialDir, requireAll: true }), /Missing required server binaries/);
 
     // Negative control: mismatched OS binary header rejected.
     const wrongOsDir = directory('native-wrong-os');
-    put(wrongOsDir, 'l2_napi.win32-x64.node', sampleHeaders['linux-x64']);
-    await assert.rejects(collectNativeBinaries(directory('stage-wrong-os'), { nativeDir: wrongOsDir }), /header does not match win32-x64/);
+    put(wrongOsDir, serverBinaryName('win32-x64'), sampleHeaders['linux-x64']);
+    await assert.rejects(collectServerBinaries(directory('stage-wrong-os'), { binaryDir: wrongOsDir }), /header does not match win32-x64/);
 
     // Negative control: swapped macOS architecture (darwin-arm64 in darwin-x64 filename) rejected.
     const swappedMacDir = directory('native-swapped-mac');
-    put(swappedMacDir, 'l2_napi.darwin-x64.node', sampleHeaders['darwin-arm64']);
-    await assert.rejects(collectNativeBinaries(directory('stage-swapped-mac'), { nativeDir: swappedMacDir }), /header does not match darwin-x64/);
+    put(swappedMacDir, serverBinaryName('darwin-x64'), sampleHeaders['darwin-arm64']);
+    await assert.rejects(collectServerBinaries(directory('stage-swapped-mac'), { binaryDir: swappedMacDir }), /header does not match darwin-x64/);
 
     // Negative control: unexpected filename rejected.
     const unexpectedDir = directory('native-unexpected');
-    put(unexpectedDir, 'l2_napi.windows-x64.node', sampleHeaders['win32-x64']);
-    await assert.rejects(collectNativeBinaries(directory('stage-unexpected'), { nativeDir: unexpectedDir }), /Unexpected native release artifact/);
+    put(unexpectedDir, 'l2-server.windows-x64', sampleHeaders['win32-x64']);
+    await assert.rejects(collectServerBinaries(directory('stage-unexpected'), { binaryDir: unexpectedDir }), /Unexpected server release artifact/);
 
     // Negative control: empty binary rejected.
     const emptyBinDir = directory('native-empty-bin');
-    put(emptyBinDir, 'l2_napi.linux-x64.node', Buffer.alloc(0));
-    await assert.rejects(collectNativeBinaries(directory('stage-empty-bin'), { nativeDir: emptyBinDir }), /empty or invalid/);
+    put(emptyBinDir, serverBinaryName('linux-x64'), Buffer.alloc(0));
+    await assert.rejects(collectServerBinaries(directory('stage-empty-bin'), { binaryDir: emptyBinDir }), /empty or invalid/);
 
     // Negative control: symbolic link rejected (Unix).
     if (process.platform !== 'win32') {
         const symlinkDir = directory('native-symlink');
         const realBin = path.join(directory('native-outside'), 'real.node');
         fs.writeFileSync(realBin, sampleHeaders['linux-x64']);
-        fs.symlinkSync(realBin, path.join(symlinkDir, 'l2_napi.linux-x64.node'));
-        await assert.rejects(collectNativeBinaries(directory('stage-symlink'), { nativeDir: symlinkDir }), /symbolic link/);
+        fs.symlinkSync(realBin, path.join(symlinkDir, serverBinaryName('linux-x64')));
+        await assert.rejects(collectServerBinaries(directory('stage-symlink'), { binaryDir: symlinkDir }), /symbolic link/);
     }
 
-    // End-to-end archive extraction, installation (+x mode), and upgrade replacement of src/native/*.node.
+    // End-to-end archive extraction, installation (+x mode), and upgrade replacement of bin/l2-server.*.
     async function buildNativeRelease(version, nativeBytes) {
         const relStage = directory(`native-release-stage-${version}`);
+        const nativeRel = 'bin/l2-server.linux-x64';
         const baseFiles = {};
         for (const file of requiredServerFiles) baseFiles[file] = file === 'package.json' ? JSON.stringify({ name: 'nodel2', version }) : '// ok';
+        baseFiles[nativeRel] = nativeBytes;
         const manifestFiles = [];
         for (const [rel, body] of Object.entries(baseFiles)) {
             put(relStage, rel, body);
             manifestFiles.push({ path: rel, bytes: Buffer.byteLength(body), sha256: await sha256(path.join(relStage, rel)) });
         }
-        const nativeRel = 'src/native/l2_napi.linux-x64.node';
-        put(relStage, nativeRel, nativeBytes);
-        manifestFiles.push({ path: nativeRel, bytes: nativeBytes.length, sha256: await sha256(path.join(relStage, nativeRel)) });
         const archivePath = path.join(directory(`native-zip-${version}`), `L2Solo-Server-v${version}.zip`);
         await new Promise((resolve, reject) => {
             const zip = archiver('zip');
             const stream = fs.createWriteStream(archivePath);
             stream.on('close', resolve); zip.on('error', reject); zip.pipe(stream);
-            for (const file of manifestFiles) zip.file(path.join(relStage, file.path), { name: file.path, mode: file.path.endsWith('.node') ? 0o755 : 0o644 });
+            for (const file of manifestFiles) zip.file(path.join(relStage, file.path), { name: file.path, mode: file.path.startsWith('bin/') ? 0o755 : 0o644 });
             zip.finalize().catch(reject);
         });
         const tag = `server-v${version}`;
@@ -1272,79 +1299,4 @@ test('a preview server upgrades the previous preview world while stable installa
     await stable.choose(reserved);
     await assert.rejects(controller.choose(reserved), /belongs to the stable channel/);
     assert.equal((await readJson(path.join(reserved, '.l2solo/folder.json'))).channel, 'stable');
-});
-
-function prepareStartupFixture(root) {
-    for (const name of ['src/NodeL2.js', 'src/RealClock.js', 'src/Server.js', 'src/Packet/Frame.js', 'src/Global.js', 'scripts/database-access.js']) {
-        const target = path.join(root, name);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.copyFileSync(path.resolve(__dirname, '../..', name), target);
-    }
-}
-
-test('real server TCP listeners reject players until the launcher commits the initialized world', async () => {
-    const root = directory('startup-protocol');
-    prepareStartupFixture(root);
-    const env = { ...process.env, L2NODE_UPDATE_TRIAL: '1', L2NODE_LAUNCHER_STATUS: '0', L2SOLO_FIXTURE_SOURCE_ROOT: fs.realpathSync(root) };
-    const databases = ['world.sqlite', 'world.history.sqlite'].map(name => ({
-        path: path.join(fs.realpathSync(root), name), canonicalPath: canonicalPath(path.join(root, name)), existed: false
-    }));
-    env.L2NODE_UPDATE_DATABASES = JSON.stringify(databases);
-    await writeJson(journalPath(root), { id: crypto.randomUUID(), startupProtocolVersion: 2, phase: 'starting',
-        databaseBackup: { files: databases }, operations: [] });
-    delete env.NODE_OPTIONS; delete env.ELECTRON_RUN_AS_NODE;
-    const child = fork(path.join(__dirname, 'startup-fixture.cjs'), [], { cwd: root, env, silent: true });
-    const messages = []; let stderr = '', exited = false;
-    child.on('message', message => messages.push(message)); child.on('exit', () => { exited = true; });
-    child.stderr.on('data', data => { stderr += data; });
-    const read = port => new Promise((resolve, reject) => {
-        let text = '';
-        const socket = net.connect(port, '127.0.0.1');
-        socket.setTimeout(3000, () => { socket.destroy(); reject(new Error('Session probe timed out.')); });
-        socket.on('data', data => { text += data; }); socket.on('end', () => resolve(text));
-        socket.on('error', error => error.code === 'ECONNRESET' ? resolve(text) : reject(error));
-    });
-    try {
-        await waitFor(() => exited || messages.filter(message => message.type === 'launcher:listening').length === 2 && messages.some(message => message.type === 'launcher:initialized'));
-        assert.equal(exited, false, stderr);
-        assert.equal((await readJson(journalPath(root))).phase, 'migrating');
-        const ports = messages.filter(message => message.type === 'launcher:listening').map(message => message.port);
-        assert.deepEqual(await Promise.all(ports.map(read)), ['', '']);
-        assert.equal(messages.some(message => message.type === 'fixture:observer'), false);
-        child.send({ type: 'launcher:update-commit' });
-        await waitFor(() => messages.some(message => message.type === 'fixture:observer'));
-        assert.deepEqual(await Promise.all(ports.map(read)), ['player-admitted', 'player-admitted']);
-    } finally {
-        if (!exited) child.send({ type: 'shutdown' });
-        await waitFor(() => exited);
-    }
-});
-
-test('real server starts the configured database pair even when the update snapshot describes other files', async () => {
-    const root = directory('startup-path-mismatch');
-    prepareStartupFixture(root);
-    const env = { ...process.env, L2NODE_UPDATE_TRIAL: '1', L2NODE_LAUNCHER_STATUS: '0', L2SOLO_FIXTURE_SOURCE_ROOT: fs.realpathSync(root),
-        L2NODE_UPDATE_DATABASES: JSON.stringify(['snapshot-world.sqlite', 'snapshot-world.history.sqlite'].map(name => ({
-            path: path.join(root, name), canonicalPath: canonicalPath(path.join(root, name)), existed: false
-        }))) };
-    delete env.NODE_OPTIONS; delete env.ELECTRON_RUN_AS_NODE;
-    await writeJson(journalPath(root), { id: crypto.randomUUID(), startupProtocolVersion: 2, phase: 'starting',
-        databaseBackup: { files: JSON.parse(env.L2NODE_UPDATE_DATABASES) }, operations: [] });
-    const child = fork(path.join(__dirname, 'startup-fixture.cjs'), [], { cwd: root, env, silent: true });
-    const messages = []; let stderr = '', exited = false;
-    child.on('message', message => messages.push(message)); child.on('exit', () => { exited = true; });
-    child.stderr.on('data', data => { stderr += data; });
-    try {
-        await waitFor(() => exited || messages.some(message => message.type === 'launcher:initialized'));
-        assert.equal(exited, false, stderr);
-        assert.equal(messages.some(message => message.type === 'launcher:initialized'), true);
-        assert.equal(fs.existsSync(path.join(root, 'world.sqlite.access.sqlite')), true);
-        const journal = await readJson(journalPath(root));
-        assert.equal(journal.phase, 'migrating');
-        assert.deepEqual(journal.startupDatabasePaths.map(file => file.path),
-            [path.join(fs.realpathSync(root), 'world.sqlite'), path.join(fs.realpathSync(root), 'world.history.sqlite')]);
-    } finally {
-        if (!exited) child.send({ type: 'shutdown' });
-        await waitFor(() => exited);
-    }
 });

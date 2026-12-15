@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  build-native:
-    name: Build & test Rust native addon
+  rust-server:
+    name: Rust workspace tests and l2-server build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,85 +35,17 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Run Rust workspace tests
-        run: cargo test --workspace
+        run: cargo test --workspace --locked
 
-      - name: Build & verify native addon
-        run: node scripts/ensure-native.js --required
+      - name: Build native server binary
+        run: cargo build --release -p l2-server --locked
 
-      - name: Upload native addon
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-linux-x64
-          path: |
-            src/native/l2_napi.linux-x64.node
-            src/native/l2_napi.linux-x64.stamp
-          retention-days: 1
-          if-no-files-found: error
+      - name: Verify native server binary
+        run: |
+          test -x target/release/l2-server
+          ./target/release/l2-server --help >/dev/null
 
-  node-tests:
-    name: Node tests (${{ matrix.shard }}/12)
-    needs: build-native
-    runs-on: ubuntu-latest
-    # A test file that never exits must not hold its shard for the 6 h default.
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Download native addon
-        uses: actions/download-artifact@v4
-        with:
-          name: native-linux-x64
-          path: src/native
-
-      - name: Verify native addon
-        run: node scripts/ensure-native.js --check --required
-
-      - name: Check syntax
-        if: matrix.shard == 1
-        run: npm run check
-
-      - name: Run tests
-        env:
-          L2NODE_TEST_TIMEOUT_MS: 180000
-        run: npm test -- --keep-going --shard=${{ matrix.shard }}/12
-
-  castle-siege-geodata:
-    name: Castle siege geodata tests
-    needs: build-native
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      - name: Download native addon
-        uses: actions/download-artifact@v4
-        with:
-          name: native-linux-x64
-          path: src/native
-      - name: Verify native addon
-        run: node scripts/ensure-native.js --check --required
-      - uses: actions/cache@v4
-        with:
-          path: data/Geodata
-          key: geodata-${{ hashFiles('scripts/geodata-release.json') }}
-      - run: npm run geodata
-      - name: Run castle siege and pathfinding tests
-        run: npm test -- --only=castle_siege,companion_pathfinding_worker
+      - name: Check server scripts and bot tables
+        run: |
+          node scripts/check-syntax.js
+          node scripts/check-tables.js --strict

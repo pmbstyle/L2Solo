@@ -10,7 +10,6 @@
 //   node scripts/check-tables.js [--strict] [--root=<dir>]
 //   node scripts/check-tables.js --drift [--samples=6] [--hours=0.5] [--max-drift=20]
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -303,107 +302,8 @@ function checkTables(root = ROOT, strict = true) {
     return { errors, warnings, fresh };
 }
 
-function median(values) {
-    if (!values.length) return 0;
-    const sorted = values.slice().sort((a, b) => a - b);
-    return sorted[(sorted.length - 1) >> 1];
-}
-
-function resolveShotSlot(shots) {
-    for (const candidate of [1, true, 'on']) {
-        const idx = shots.indexOf(candidate);
-        if (idx >= 0) return { shotsIdx: idx, shotArg: 1 };
-    }
-    for (const candidate of [0, false, 'off']) {
-        const idx = shots.indexOf(candidate);
-        if (idx >= 0) return { shotsIdx: idx, shotArg: 0 };
-    }
-    for (const candidate of [2, 'blessed']) {
-        const idx = shots.indexOf(candidate);
-        if (idx >= 0) return { shotsIdx: idx, shotArg: 2 };
-    }
-    throw new Error(`spot-table.json has no recognized shot mode in [${shots.join(', ')}]`);
-}
-
-// Behavior-drift probe: runs live cold combat (`scripts/generate-spot-table.js`)
-// on a deterministic sample of huntable spot-table cells and reports relative
-// kph drift against the committed `data/Bots/spot-table.json`.
-function measureDrift({ root = ROOT, samples = 6, hours = 0.5 } = {}) {
-    process.env.TZ = 'UTC';
-    const file = path.join(root, 'data/Bots/spot-table.json');
-    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const kphIdx = raw.rowFields.indexOf('kph');
-    const refGapIdx = raw.rowFields.indexOf('refGap');
-    const { shotsIdx, shotArg } = resolveShotSlot(raw.shots);
-    const width = raw.shots.length;
-    const preferredRoles = ['2', '12', '8', '24', '5', '16'].filter(r => raw.roles.includes(r));
-    const roleIndices = (preferredRoles.length ? preferredRoles : raw.roles.slice(0, 6)).map(r => raw.roles.indexOf(r));
-
-    const Generator = require('./generate-spot-table');
-    const catalogue = Generator.buildCatalogue();
-    const profileById = new Map(catalogue.profiles.map(p => [String(p.id), p]));
-    const tmpCat = path.join(os.tmpdir(), `check-tables-drift-${process.pid}-${Date.now()}.json`);
-    let sim;
-    try {
-        fs.writeFileSync(tmpCat, JSON.stringify({ spots: catalogue.spots, profiles: catalogue.profiles }));
-        sim = Generator.loadSimulation(tmpCat);
-    } finally {
-        fs.rmSync(tmpCat, { force: true });
-    }
-
-    const candidates = [];
-    for (let s = 0; s < raw.spots.length; s++) {
-        const spotId = String(raw.spots[s][0]);
-        const spotLevel = Number(raw.spots[s][1]);
-        const profile = profileById.get(spotId);
-        if (!profile || profile.raidBoss === true) continue;
-        // Skip spots whose floor split differs from the committed table when running without geodata.
-        if (Math.abs(Number(profile.avgLevel) - spotLevel) > 0.01) continue;
-        candidates.push({ s, spotId, spotLevel, profile });
-    }
-    candidates.sort((a, b) => a.spotLevel - b.spotLevel || a.spotId.localeCompare(b.spotId));
-
-    const picked = [];
-    const usedSpots = new Set();
-    for (let i = 0; i < samples && candidates.length; i++) {
-        const r = roleIndices[i % roleIndices.length];
-        const role = raw.roles[r];
-        const targetIdx = Math.floor((i + 0.5) * candidates.length / samples);
-        let chosen = null;
-        for (let offset = 0; offset < candidates.length; offset++) {
-            for (const dir of offset === 0 ? [0] : [1, -1]) {
-                const idx = targetIdx + dir * offset;
-                if (idx < 0 || idx >= candidates.length) continue;
-                const cand = candidates[idx];
-                if (usedSpots.has(cand.spotId)) continue;
-                const row = raw.rows[cand.s]?.[r * width + shotsIdx];
-                if (!row || !(row[kphIdx] > 5)) continue;
-                const level = Math.min(raw.header?.inputs?.maxLevel || 78, Math.max(1, Math.round(cand.spotLevel + row[refGapIdx])));
-                chosen = { spotId: cand.spotId, spotLevel: cand.spotLevel, role, level, tableKph: row[kphIdx], profile: cand.profile };
-                break;
-            }
-            if (chosen) break;
-        }
-        if (chosen) {
-            usedSpots.add(chosen.spotId);
-            picked.push(chosen);
-        }
-    }
-
-    const results = [];
-    for (const item of picked) {
-        const measured = Generator.perKill(Generator.hunt(item.profile, item.role, item.level, shotArg, hours, sim));
-        const liveKph = Number(measured?.kph || 0);
-        const driftPct = item.tableKph > 0 ? Math.abs(liveKph - item.tableKph) / item.tableKph * 100 : 0;
-        results.push({ spotId: item.spotId, role: item.role, level: item.level, tableKph: item.tableKph, liveKph, driftPct });
-    }
-    const medianDriftPct = median(results.map(r => r.driftPct));
-    const maxObservedDriftPct = results.reduce((m, r) => Math.max(m, r.driftPct), 0);
-    return { results, medianDriftPct, maxObservedDriftPct };
-}
-
 function parseCliArgs(argv, env = process.env) {
-    const out = { root: ROOT, strict: env.CI === 'true', drift: false, samples: 6, hours: 0.5, maxDrift: Infinity };
+    const out = { root: ROOT, strict: env.CI === 'true' };
     const seen = new Set();
     const mark = name => {
         if (seen.has(name)) throw new Error(`Duplicate argument: --${name}`);
@@ -413,31 +313,11 @@ function parseCliArgs(argv, env = process.env) {
         if (arg === '--strict') {
             mark('strict');
             out.strict = true;
-        } else if (arg === '--drift') {
-            mark('drift');
-            out.drift = true;
         } else if (arg.startsWith('--root=')) {
             mark('root');
             const value = arg.slice('--root='.length);
             if (!value) throw new Error('Invalid argument: --root= requires a directory path');
             out.root = path.resolve(value);
-        } else if (arg.startsWith('--samples=')) {
-            mark('samples');
-            const raw = arg.slice('--samples='.length);
-            if (!/^[1-9]\d*$/.test(raw)) throw new Error(`Invalid argument: ${arg} (expected integer >= 1)`);
-            out.samples = Number(raw);
-        } else if (arg.startsWith('--hours=')) {
-            mark('hours');
-            const raw = arg.slice('--hours='.length).trim();
-            const value = raw ? Number(raw) : NaN;
-            if (!Number.isFinite(value) || value <= 0) throw new Error(`Invalid argument: ${arg} (expected number > 0)`);
-            out.hours = value;
-        } else if (arg.startsWith('--max-drift=')) {
-            mark('max-drift');
-            const raw = arg.slice('--max-drift='.length).trim();
-            const value = raw ? Number(raw) : NaN;
-            if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid argument: ${arg} (expected number >= 0)`);
-            out.maxDrift = value;
         } else {
             throw new Error(`Unknown argument: ${arg}`);
         }
@@ -460,27 +340,8 @@ function main() {
     console.log(`Bot tables check passed: ${fresh.length} valid table${fresh.length === 1 ? '' : 's'}`
         + `${warnings.length ? `, ${warnings.length} warning${warnings.length === 1 ? '' : 's'}` : ''}`);
 
-    if (options.drift) {
-        if (!fresh.includes('data/Bots/spot-table.json')) {
-            console.error('error: Cannot measure --drift because data/Bots/spot-table.json is missing or invalid.');
-            process.exit(1);
-        }
-        const report = measureDrift({ root: options.root, samples: options.samples, hours: options.hours });
-        if (!report.results.length) {
-            console.error('error: Spot table behavior drift probe matched 0 huntable samples.');
-            process.exit(1);
-        }
-        for (const row of report.results) {
-            console.log(`  drift ${row.spotId} role=${row.role} lv=${row.level}: table=${row.tableKph.toFixed(1)} kph, live=${row.liveKph.toFixed(1)} kph (${row.driftPct.toFixed(1)}%)`);
-        }
-        console.log(`Spot table behavior drift (${report.results.length} samples, ${options.hours}h): median=${report.medianDriftPct.toFixed(1)}%, max=${report.maxObservedDriftPct.toFixed(1)}%`);
-        if (report.medianDriftPct > options.maxDrift) {
-            console.error(`error: Spot table median drift ${report.medianDriftPct.toFixed(1)}% exceeds --max-drift=${options.maxDrift}% (rebuild with \`npm run tables -- --force\`).`);
-            process.exit(1);
-        }
-    }
 }
 
 if (require.main === module) main();
 
-module.exports = { ROOT, checkTables, measureDrift, parseCliArgs };
+module.exports = { ROOT, checkTables, parseCliArgs };

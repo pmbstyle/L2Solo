@@ -75,6 +75,7 @@ pub struct CliOverrides {
     pub allow_direct_zero_auth: Option<bool>,
     pub exit_on_stdin_eof: Option<bool>,
     pub ready_file: Option<PathBuf>,
+    pub status_file: Option<PathBuf>,
 }
 
 /// Login/Auth server configuration (`[AuthServer]`).
@@ -182,6 +183,9 @@ impl Default for StorageConfig {
 pub struct RuntimeConfig {
     pub data_dir: PathBuf,
     pub ready_file: Option<PathBuf>,
+    /// Optional atomic launcher status file (`--status-file`):
+    /// `{bots, players, capacity, updatedAt}` refreshed every ~2 s.
+    pub status_file: Option<PathBuf>,
     pub exit_on_stdin_eof: bool,
     pub tick_hz: u32,
 }
@@ -191,6 +195,7 @@ impl Default for RuntimeConfig {
         Self {
             data_dir: PathBuf::from("data"),
             ready_file: None,
+            status_file: None,
             exit_on_stdin_eof: false,
             tick_hz: DEFAULT_TICK_HZ,
         }
@@ -959,6 +964,9 @@ fn build_server_config(
     }
     if let Some(ready_file) = &overrides.ready_file {
         cfg.runtime.ready_file = Some(ready_file.clone());
+    }
+    if let Some(status_file) = &overrides.status_file {
+        cfg.runtime.status_file = Some(status_file.clone());
     }
 
     Ok(cfg)
