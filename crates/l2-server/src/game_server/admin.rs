@@ -1,0 +1,2394 @@
+//! Admin panel (`.admin`), admin bypass commands, and `ChangeClass` (`change-class`).
+//!
+//! Mirrors `Actor/Generics/AdminPanel.js`,
+//! `World/Generics/NpcBypasses/Admin{FullBuff,GiveAdena,SavedLocations,SetLevel,Shop,Teleport,TeleportRandom}.js`,
+//! `World/Generics/NpcBypasses/ChangeClass.js`, and `ClassTransfer.js`.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
+
+use l2_c4_protocol::economy_responses::{encode_purchase_list, PURCHASE_LIST_F64_STRIDE};
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_add_shortcut, encode_social_action, encode_speak,
+    encode_status_update,
+};
+use l2_c4_protocol::social_responses::{encode_party_spelled, encode_skills_list};
+use l2_hot_combat_core::PARTY_PACKET_LIMIT;
+use l2_skills_core::skill_rules::resolve_rule;
+use l2_world_data::ADENA_ITEM_ID;
+
+use crate::config::C4_MAX_LEVEL;
+use crate::data_loader::LoadedWorldData;
+use crate::json::{parse_json, JsonValue};
+use crate::persistence::{AddItemSpec, NewSkillSpec, WorldStore};
+
+use super::aoi::{broadcast_to_npc_viewers, broadcast_to_player_and_viewers, live_char_info_for_session};
+use super::effects::{
+    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples, next_expiry_ms,
+    refresh_player_after_effect_change, serialize_effects_json, ActiveEffect,
+};
+use super::items::refresh_actor_equipment_and_stats;
+use super::npc_dialog::{html_esc, inject_before_body_end, send_npc_html};
+use super::private_store::send_ex_storage_max_count;
+use super::shop::{total_adena_of, wire_body_part, ActiveNpcShop};
+use super::summon::build_pet_status_update_packet;
+use super::teleport::{has_nearby_talk_npc, teleport_to};
+use super::*;
+
+const ADMIN_SHOP_JSON: &str = include_str!("../../../../data/Admin/Shop/shop.json");
+const PET_GEAR_JSON: &str = include_str!("../../../../data/Pets/c4-gear.json");
+
+const SAVED_LOCATIONS_PAGE_SIZE: usize = 8;
+const THIRD_PROFESSION_QUEST_ID: i32 = 1001;
+
+const TEMPLE_PRIEST_IDS: &[u32] = &[
+    7022, 7037, 7375, // Gludin
+    7030, 7289, 7293, // Gludio
+    7031, 7032, 7036, // Floran
+    7067, 7068, 7070, // Dion
+    7116, 7117, 7118, 7119, 7120, 7473, // Giran
+    7188, 7191, 7680, // Oren
+    7857, 7858, 7859, 7860, 7861, // Aden
+];
+
+const FIRST_PROF_MAP: &[(i32, &[i32])] = &[
+    (0, &[1, 4, 7]),
+    (10, &[11, 15]),
+    (18, &[19, 22]),
+    (25, &[26, 29]),
+    (31, &[32, 35]),
+    (38, &[39, 42]),
+    (44, &[45, 47]),
+    (49, &[50]),
+    (53, &[54, 56]),
+];
+
+const SECOND_PROF_MAP: &[(i32, &[i32])] = &[
+    (1, &[2, 3]),
+    (4, &[5, 6]),
+    (7, &[8, 9]),
+    (11, &[12, 13, 14]),
+    (15, &[16, 17]),
+    (19, &[20, 21]),
+    (22, &[23, 24]),
+    (26, &[27, 28]),
+    (29, &[30]),
+    (32, &[33, 34]),
+    (35, &[36, 37]),
+    (39, &[40, 41]),
+    (42, &[43]),
+    (45, &[46]),
+    (47, &[48]),
+    (50, &[51, 52]),
+    (54, &[55]),
+    (56, &[57]),
+];
+
+const PET_FOOD_IDS: &[u32] = &[2515, 4038, 5168, 5169, 7582];
+const PET_SUMMON_IDS: &[u32] = &[2375, 3500, 3501, 3502, 4422, 4423, 4424, 6648, 6649, 6650];
+
+enum AdminShopSource {
+    ExplicitIds(Vec<u32>),
+    KindTag(String),
+}
+
+struct AdminShopCatalog {
+    categories: HashMap<String, AdminShopSource>,
+    pet_gear_ids: HashSet<u32>,
+}
+
+fn admin_shop_catalog() -> &'static AdminShopCatalog {
+    static CATALOG: OnceLock<AdminShopCatalog> = OnceLock::new();
+    CATALOG.get_or_init(|| {
+        let mut categories = HashMap::new();
+        if let Ok(JsonValue::Object(map)) = parse_json(ADMIN_SHOP_JSON) {
+            for (k, v) in map {
+                match v {
+                    JsonValue::Array(arr) => {
+                        let ids = arr
+                            .iter()
+                            .filter_map(JsonValue::as_u32)
+                            .collect::<Vec<_>>();
+                        categories.insert(k, AdminShopSource::ExplicitIds(ids));
+                    }
+                    JsonValue::String(tag) => {
+                        categories.insert(k, AdminShopSource::KindTag(tag));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut pet_gear_ids = HashSet::new();
+        if let Ok(root) = parse_json(PET_GEAR_JSON) {
+            if let Some(gear) = root.get("gear").and_then(JsonValue::as_object) {
+                for key in gear.keys() {
+                    if let Ok(id) = key.parse::<u32>() {
+                        pet_gear_ids.insert(id);
+                    }
+                }
+            }
+        }
+        AdminShopCatalog {
+            categories,
+            pet_gear_ids,
+        }
+    })
+}
+
+/// Opens the `.admin` panel (`Actor/Generics/AdminPanel.js`).
+pub(super) fn open_admin_panel(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_id) = state.sessions.get_mut(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let char_id = s.actor.as_ref()?.char_id;
+        s.active_admin_panel = true;
+        s.active_npc_talk = None;
+        s.active_npc_shop = None;
+        s.active_npc_sell_shop = None;
+        s.active_warehouse = None;
+        Some(char_id)
+    }) else {
+        return;
+    };
+
+    let html = world_data
+        .html_pages
+        .get("Admin/main")
+        .map(String::as_str)
+        .unwrap_or("<html><body>Admin panel unavailable.</body></html>");
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
+}
+
+/// Mirrors `Skillset.awardSkills` (non-downgrading upsert from `world_data.skill_trees`).
+fn award_skills_for_class_and_level(
+    store: &mut WorldStore,
+    world_data: &LoadedWorldData,
+    character_id: i64,
+    class_id: i32,
+    level: i32,
+) -> Vec<(i32, i32, bool)> {
+    let owned = store.skills_for_character(character_id);
+    let Ok(class_u32) = u32::try_from(class_id) else {
+        return owned;
+    };
+    let Some(tree) = world_data.skill_trees.get(&class_u32) else {
+        return owned;
+    };
+
+    let mut owned_map: HashMap<i32, i32> = HashMap::with_capacity(owned.len());
+    for &(id, lv, _) in &owned {
+        owned_map.insert(id, lv);
+    }
+
+    let mut to_upsert = Vec::new();
+    for entry in tree {
+        let Some(requested) = entry.levels.iter().filter(|lv| lv.p_level <= level).last() else {
+            continue;
+        };
+        let Some(def) = world_data.skill_def(entry.self_id) else {
+            continue;
+        };
+        let Some(resolved_level) = def.resolve_level(requested.level) else {
+            continue;
+        };
+        let stored_level = owned_map.get(&(entry.self_id as i32)).copied().unwrap_or(0);
+        if stored_level >= resolved_level {
+            continue;
+        }
+        to_upsert.push(NewSkillSpec {
+            self_id: entry.self_id,
+            name: if entry.name.is_empty() {
+                def.name.clone()
+            } else {
+                entry.name.clone()
+            },
+            passive: def.passive,
+            level: resolved_level,
+        });
+    }
+
+    if !to_upsert.is_empty() {
+        let _ = store.upsert_skills(character_id, &to_upsert);
+    }
+    store.skills_for_character(character_id)
+}
+
+fn send_skills_and_shortcut_refresh(
+    store: &WorldStore,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    skills: &[(i32, i32, bool)],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let mut flat = Vec::with_capacity(skills.len() * 3);
+    for &(self_id, lv, passive) in skills {
+        flat.extend_from_slice(&[i32::from(passive), lv, self_id]);
+    }
+    let sl_pkt = encode_skills_list(&flat);
+    queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
+
+    let shortcuts = store.shortcuts_for_character(char_id);
+    for sc in shortcuts {
+        if sc.kind != 2 {
+            continue;
+        }
+        if let Some(&(_, lv, passive)) = skills.iter().find(|&&(id, _, _)| id == sc.id) {
+            if !passive {
+                let sc_pkt = encode_add_shortcut(sc.kind, sc.slot, sc.id, lv, sc.unknown);
+                queue_send(&mut state.sessions, conn_id, &sc_pkt, outbound);
+            }
+        }
+    }
+}
+
+fn broadcast_char_info_to_viewers(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let neighbors: Vec<i64> = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| s.known_actors.iter().copied().collect())
+        .unwrap_or_default();
+    if let Some((_, ci_pkt)) = live_char_info_for_session(state, conn_id) {
+        for other_id in neighbors {
+            if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                queue_send(&mut state.sessions, other_conn, &ci_pkt, outbound);
+            }
+        }
+    }
+}
+
+fn send_full_status_update(
+    state: &mut WorldState,
+    conn_id: u64,
+    ch: &crate::persistence::CharacterRecord,
+    view: &PlayerActorView,
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    max_mp: f64,
+    cp: f64,
+    max_cp: f64,
+    include_exp_and_load: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let d = |v: f64| v.round();
+    let pkt = if include_exp_and_load {
+        let attr_ids = [
+            0x01, 0x02, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x11, 0x12, 0x13, 0x14, 0x15,
+            0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x21, 0x22,
+        ];
+        let attr_vals = [
+            f64::from(ch.level),
+            f64::from(bounded_i64_to_i32(ch.exp)),
+            d(hp),
+            d(max_hp),
+            d(mp),
+            d(max_mp),
+            f64::from(bounded_i64_to_i32(ch.sp)),
+            d(view.cur_load),
+            d(view.max_load),
+            d(view.combat.p_atk),
+            f64::from(view.combat.atk_spd),
+            d(view.combat.p_def),
+            d(view.combat.evasion),
+            d(view.combat.accur),
+            d(view.combat.crit_rate),
+            d(view.combat.m_atk),
+            f64::from(view.combat.cast_spd),
+            d(view.combat.m_def),
+            f64::from(ch.pvp),
+            f64::from(ch.karma),
+            d(cp),
+            d(max_cp),
+        ];
+        encode_status_update(ch.id as i32, &attr_ids, &attr_vals)
+    } else {
+        let attr_ids = [
+            0x01, 0x09, 0x0a, 0x0b, 0x0c, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19,
+        ];
+        let attr_vals = [
+            f64::from(ch.level),
+            d(hp),
+            d(max_hp),
+            d(mp),
+            d(max_mp),
+            d(view.combat.p_atk),
+            f64::from(view.combat.atk_spd),
+            d(view.combat.p_def),
+            d(view.combat.evasion),
+            d(view.combat.accur),
+            d(view.combat.crit_rate),
+            d(view.combat.m_atk),
+            f64::from(view.combat.cast_spd),
+            d(view.combat.m_def),
+        ];
+        encode_status_update(ch.id as i32, &attr_ids, &attr_vals)
+    };
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+/// Handles `bypass -h admin-set-level <level>` (`AdminSetLevel.js`).
+pub(super) fn handle_bypass_admin_set_level(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, class_id, prev_level)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.name.clone(), actor.class_id, actor.level))
+    }) else {
+        return;
+    };
+
+    let exp_table = runtime.world_data.static_world.experience();
+    let max_level = C4_MAX_LEVEL
+        .min(exp_table.max_level().max(1) as u32)
+        .max(1) as i32;
+    let parsed_level = parts
+        .get(1)
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .map(|v| (v.floor() as i32).clamp(1, max_level));
+    let Some(level) = parsed_level else {
+        let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, "Invalid level.");
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let exp = exp_table.exp_for_level(level as u32).unwrap_or(0) as i64;
+    let (calc_max_hp, calc_max_mp, calc_max_cp) = runtime
+        .world_data
+        .vitals_for(class_id.max(0) as u32, level as u32);
+
+    let (ch, skills) = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(existing) = st.character_by_id(char_id) else {
+            return;
+        };
+        if st.record_experience(char_id, level, exp, existing.sp, true).is_err()
+            || st
+                .record_vitals(
+                    char_id,
+                    calc_max_hp,
+                    calc_max_hp,
+                    calc_max_mp,
+                    calc_max_mp,
+                    true,
+                )
+                .is_err()
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let skills = award_skills_for_class_and_level(
+            &mut st,
+            &runtime.world_data,
+            char_id,
+            class_id,
+            level,
+        );
+        let Some(ch) = st.character_by_id(char_id) else {
+            return;
+        };
+        (ch, skills)
+    };
+
+    let entity_id = char_id as u32;
+    let _ = state.hot_world.set_vitals(
+        entity_id,
+        calc_max_hp as f32,
+        calc_max_hp as f32,
+        calc_max_mp as f32,
+        calc_max_mp as f32,
+        calc_max_cp as f32,
+        calc_max_cp as f32,
+    );
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(sid, lv, passive) in &skills {
+            session.known_skills.insert(sid, (lv, passive));
+        }
+    }
+
+    let Some((_, view)) = refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        true,
+        false,
+        false,
+        outbound,
+    ) else {
+        return;
+    };
+
+    if let Ok(st) = runtime.store.lock() {
+        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    }
+
+    if level > prev_level {
+        let social = encode_social_action(char_id as i32, 15);
+        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+    }
+
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch,
+        &view,
+        calc_max_hp,
+        calc_max_hp,
+        calc_max_mp,
+        calc_max_mp,
+        calc_max_cp,
+        calc_max_cp,
+        true,
+        outbound,
+    );
+    broadcast_char_info_to_viewers(state, conn_id, outbound);
+
+    let msg = format!(
+        "Level set to {level}. HP {}/{}, MP {}/{}, skills {}.",
+        calc_max_hp.round() as i64,
+        calc_max_hp.round() as i64,
+        calc_max_mp.round() as i64,
+        calc_max_mp.round() as i64,
+        skills.len(),
+    );
+    let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+}
+
+fn parse_positive_int32(raw: Option<&str>) -> Option<i64> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let val = trimmed.parse::<i64>().ok()?;
+    if (1..=i64::from(i32::MAX)).contains(&val) {
+        Some(val)
+    } else {
+        None
+    }
+}
+
+/// Handles `bypass -h admin-give-adena <targetName> <amount>` (`AdminGiveAdena.js`).
+pub(super) fn handle_bypass_admin_give_adena(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((admin_char_id, admin_name)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.name.clone()))
+    }) else {
+        return;
+    };
+
+    let target_name = parts.get(1).map(|s| s.trim()).unwrap_or("");
+    let Some(amount) = parse_positive_int32(parts.get(2).copied()) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    if target_name.is_empty() {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    let online_target = state.sessions.iter().find_map(|(&cid, s)| {
+        if s.phase == ConnPhase::InWorld {
+            let a = s.actor.as_ref()?;
+            if a.name.eq_ignore_ascii_case(target_name) {
+                return Some((cid, a.char_id, a.name.clone()));
+            }
+        }
+        None
+    });
+
+    if let Some((target_conn, target_char_id, target_real_name)) = online_target {
+        let overflow = {
+            let mut st = match runtime.store.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            let Some(ch) = st.character_by_id(target_char_id) else {
+                return;
+            };
+            let (current, _) = total_adena_of(&ch.items);
+            if current < 0 || current >= i64::from(i32::MAX) || current + amount > i64::from(i32::MAX) {
+                true
+            } else {
+                if st
+                    .add_item(
+                        target_char_id,
+                        AddItemSpec {
+                            self_id: ADENA_ITEM_ID,
+                            name: "Adena".to_string(),
+                            amount,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        },
+                    )
+                    .is_err()
+                {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+                false
+            }
+        };
+
+        if overflow {
+            let msg = format!(
+                "Cannot give {amount} Adena: total would exceed C4 limit ({}).",
+                i32::MAX
+            );
+            let speak = encode_speak(admin_char_id as i32, CHAT_ALL, &admin_name, &msg);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &speak, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        refresh_actor_equipment_and_stats(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            target_conn,
+            true,
+            false,
+            true,
+            outbound,
+        );
+        let recv_msg = format!("Received {amount} Adena from Admin.");
+        let recv_pkt = encode_speak(
+            target_char_id as i32,
+            CHAT_ALL,
+            &target_real_name,
+            &recv_msg,
+        );
+        queue_send(&mut state.sessions, target_conn, &recv_pkt, outbound);
+
+        if target_conn != conn_id {
+            let ok_msg = format!("Successfully gave {amount} Adena to {target_real_name}.");
+            let ok_pkt = encode_speak(admin_char_id as i32, CHAT_ALL, &admin_name, &ok_msg);
+            queue_send(&mut state.sessions, conn_id, &ok_pkt, outbound);
+        }
+        return;
+    }
+
+    let offline_result: Result<Option<String>, Option<()>> = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_name(target_name) else {
+            drop(st);
+            let msg = format!("Character with name \"{target_name}\" does not exist.");
+            let speak = encode_speak(admin_char_id as i32, CHAT_ALL, &admin_name, &msg);
+            queue_send(&mut state.sessions, conn_id, &speak, outbound);
+            return;
+        };
+        let (current, _) = total_adena_of(&ch.items);
+        if current < 0 || current >= i64::from(i32::MAX) || current + amount > i64::from(i32::MAX) {
+            Err(Some(()))
+        } else if st
+            .add_item(
+                ch.id,
+                AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .is_err()
+        {
+            Err(None)
+        } else {
+            Ok(Some(ch.name))
+        }
+    };
+
+    match offline_result {
+        Ok(Some(real_name)) => {
+            let msg = format!("Successfully gave {amount} Adena to offline character {real_name}.");
+            let speak = encode_speak(admin_char_id as i32, CHAT_ALL, &admin_name, &msg);
+            queue_send(&mut state.sessions, conn_id, &speak, outbound);
+        }
+        Ok(None) | Err(None) => {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+        Err(Some(())) => {
+            let msg = format!(
+                "Cannot give {amount} Adena: total would exceed C4 limit ({}).",
+                i32::MAX
+            );
+            let speak = encode_speak(admin_char_id as i32, CHAT_ALL, &admin_name, &msg);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &speak, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        }
+    }
+}
+
+/// Handles `bypass -h admin-teleport <x> <y> <z>` (`AdminTeleport.js`).
+pub(super) fn handle_bypass_admin_teleport(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(head) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.actor.as_ref().map(|a| a.head))
+    else {
+        return;
+    };
+
+    let parse_coord = |idx: usize| -> Option<i32> {
+        parts.get(idx)?.trim().parse::<i32>().ok()
+    };
+    let (Some(loc_x), Some(loc_y), Some(loc_z)) = (parse_coord(1), parse_coord(2), parse_coord(3))
+    else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    if !teleport_to(
+        runtime,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+        false,
+        outbound,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
+fn point_in_polygon(px: f64, py: f64, poly: &[(i32, i32)]) -> bool {
+    let mut inside = false;
+    let n = poly.len();
+    if n < 3 {
+        return false;
+    }
+    let mut j = n - 1;
+    for i in 0..n {
+        let (xi, yi) = (f64::from(poly[i].0), f64::from(poly[i].1));
+        let (xj, yj) = (f64::from(poly[j].0), f64::from(poly[j].1));
+        let intersect = ((yi > py) != (yj > py))
+            && (px < (xj - xi) * (py - yi) / ((yj - yi) + f64::EPSILON) + xi);
+        if intersect {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Handles `bypass admin-teleport-random` (`AdminTeleportRandom.js`).
+pub(super) fn handle_bypass_admin_teleport_random(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(class_id) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| s.actor.as_ref().map(|a| a.class_id))
+    else {
+        return;
+    };
+
+    let head = (state.npc_world.rng.next_f64() * 65536.0).floor() as i32 & 0xFFFF;
+    let spawns = &runtime.world_data.npc_spawns;
+    let candidates: Vec<usize> = spawns
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| {
+            !a.bounds.is_empty() || a.spawns.iter().any(|s| !s.coords.is_empty())
+        })
+        .map(|(i, _)| i)
+        .collect();
+
+    let (loc_x, loc_y, loc_z) = if candidates.is_empty() {
+        let sp = runtime
+            .world_data
+            .default_spawn_for_class(class_id.max(0) as u32);
+        (sp.loc_x, sp.loc_y, sp.loc_z)
+    } else {
+        let pick_idx = (state.npc_world.rng.next_f64() * (candidates.len() as f64))
+            .floor()
+            .min((candidates.len() - 1) as f64) as usize;
+        let area = &spawns[candidates[pick_idx]];
+        if area.bounds.len() >= 3 {
+            let poly: Vec<(i32, i32)> = area.bounds.iter().map(|b| (b.loc_x, b.loc_y)).collect();
+            let min_x = poly.iter().map(|p| p.0).min().unwrap_or(0);
+            let max_x = poly.iter().map(|p| p.0).max().unwrap_or(0);
+            let min_y = poly.iter().map(|p| p.1).min().unwrap_or(0);
+            let max_y = poly.iter().map(|p| p.1).max().unwrap_or(0);
+            let z = area.bounds[0].max_z;
+            let mut chosen = None;
+            for _ in 0..32 {
+                let rx = f64::from(min_x)
+                    + state.npc_world.rng.next_f64() * f64::from(max_x - min_x);
+                let ry = f64::from(min_y)
+                    + state.npc_world.rng.next_f64() * f64::from(max_y - min_y);
+                if point_in_polygon(rx, ry, &poly) {
+                    chosen = Some((rx.round() as i32, ry.round() as i32, z));
+                    break;
+                }
+            }
+            chosen.unwrap_or((area.bounds[0].loc_x, area.bounds[0].loc_y, z))
+        } else if let Some(b) = area.bounds.first() {
+            (b.loc_x, b.loc_y, b.max_z)
+        } else {
+            let pt = area
+                .spawns
+                .iter()
+                .flat_map(|s| s.coords.iter())
+                .next()
+                .expect("candidate guaranteed coords");
+            (pt.loc_x, pt.loc_y, pt.loc_z)
+        }
+    };
+
+    if !teleport_to(
+        runtime,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+        false,
+        outbound,
+    ) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    }
+}
+
+fn render_saved_locations(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    requested_page: usize,
+    notice: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let locations = {
+        let Ok(st) = runtime.store.lock() else {
+            return;
+        };
+        match st.fetch_saved_locations(char_id) {
+            Ok(list) => list,
+            Err(_) => {
+                drop(st);
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+        }
+    };
+
+    let pages = locations.len().div_ceil(SAVED_LOCATIONS_PAGE_SIZE).max(1);
+    let page = requested_page.min(pages - 1);
+    let mut body = String::from(
+        r#"<html><body><a action="bypass -h html Admin/teleport">Back to Teleports</a><br><center><font color="LEVEL">My Saved Locations</font></center><br>"#,
+    );
+    if !notice.is_empty() {
+        body.push_str(&format!("{}<br><br>", html_esc(notice)));
+    }
+    body.push_str(
+        r#"Save current position (optional name):<br><edit var="location_name" width=240 height=15 length=40><br><button value="Save" action="bypass -h admin-saved-locations save $location_name" width=75 height=21 back="L2UI_ch3.Btn1_normalOn" fore="L2UI_ch3.Btn1_normal"><br><br>"#,
+    );
+    if locations.is_empty() {
+        body.push_str("No saved locations yet.<br>");
+    } else {
+        let start = page * SAVED_LOCATIONS_PAGE_SIZE;
+        let end = (start + SAVED_LOCATIONS_PAGE_SIZE).min(locations.len());
+        for loc in &locations[start..end] {
+            body.push_str(&format!(
+                r#"<font color="LEVEL">{}</font><br1>{}, {}, {}<br1><a action="bypass -h admin-saved-locations go {} {}">Teleport</a>&nbsp;&nbsp;<a action="bypass -h admin-saved-locations delete {} {}">Delete</a><br><br>"#,
+                html_esc(&loc.name),
+                loc.loc_x,
+                loc.loc_y,
+                loc.loc_z,
+                loc.id,
+                page,
+                loc.id,
+                page,
+            ));
+        }
+    }
+    body.push_str(&format!("Page {} / {}", page + 1, pages));
+    if page > 0 {
+        body.push_str(&format!(
+            r#" <a action="bypass -h admin-saved-locations page {}">Previous</a>"#,
+            page - 1
+        ));
+    }
+    if page + 1 < pages {
+        body.push_str(&format!(
+            r#" <a action="bypass -h admin-saved-locations page {}">Next</a>"#,
+            page + 1
+        ));
+    }
+    body.push_str("</body></html>");
+
+    send_npc_html(&mut state.sessions, conn_id, char_id as u32, &body, outbound);
+}
+
+/// Handles `bypass -h admin-saved-locations [save|go|delete|page]` (`AdminSavedLocations.js`).
+pub(super) fn handle_bypass_admin_saved_locations(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, head)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.name.clone(), a.head))
+    }) else {
+        return;
+    };
+
+    let action = parts.get(1).copied().unwrap_or("page");
+    if action == "save" {
+        let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+            render_saved_locations(
+                runtime,
+                state,
+                conn_id,
+                char_id,
+                0,
+                "Current position is unavailable.",
+                outbound,
+            );
+            return;
+        };
+        let lx = f64_to_i32(f64::from(snap.x));
+        let ly = f64_to_i32(f64::from(snap.y));
+        let lz = f64_to_i32(f64::from(snap.z));
+        let raw_name: String = parts[2..]
+            .join(" ")
+            .chars()
+            .filter(|&c| !c.is_ascii_control())
+            .collect();
+        let trimmed: String = raw_name.trim().chars().take(40).collect();
+        let name = if trimmed.is_empty() {
+            format!("Location {lx}, {ly}, {lz}")
+        } else {
+            trimmed
+        };
+        let save_res = runtime
+            .store
+            .lock()
+            .ok()
+            .map(|mut st| st.save_location(char_id, &name, lx, ly, lz, head));
+        if let Some(Err(err)) = save_res {
+            if err.kind() == std::io::ErrorKind::InvalidInput {
+                let notice = "Saved location limit reached (max 100).";
+                let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, notice);
+                queue_send(&mut state.sessions, conn_id, &speak, outbound);
+                render_saved_locations(runtime, state, conn_id, char_id, 0, notice, outbound);
+            } else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            }
+            return;
+        }
+        render_saved_locations(runtime, state, conn_id, char_id, 0, "Location saved.", outbound);
+        return;
+    }
+
+    if action == "go" || action == "delete" {
+        let page = parts
+            .get(3)
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(0);
+        let Some(id) = parts.get(2).and_then(|s| s.parse::<i64>().ok()).filter(|&v| v > 0) else {
+            render_saved_locations(runtime, state, conn_id, char_id, page, "Invalid location.", outbound);
+            return;
+        };
+        if action == "delete" {
+            let deleted = {
+                let Ok(mut st) = runtime.store.lock() else {
+                    return;
+                };
+                st.delete_saved_location(char_id, id).unwrap_or(false)
+            };
+            let notice = if deleted {
+                "Location deleted."
+            } else {
+                "Location no longer exists."
+            };
+            render_saved_locations(runtime, state, conn_id, char_id, page, notice, outbound);
+            return;
+        }
+        let loc_opt = {
+            let Ok(st) = runtime.store.lock() else {
+                return;
+            };
+            st.fetch_saved_location(char_id, id).ok().flatten()
+        };
+        let Some(loc) = loc_opt else {
+            render_saved_locations(
+                runtime,
+                state,
+                conn_id,
+                char_id,
+                page,
+                "Location no longer exists.",
+                outbound,
+            );
+            return;
+        };
+        if !teleport_to(
+            runtime,
+            state,
+            conn_id,
+            loc.loc_x,
+            loc.loc_y,
+            loc.loc_z,
+            loc.head,
+            false,
+            outbound,
+        ) {
+            render_saved_locations(
+                runtime,
+                state,
+                conn_id,
+                char_id,
+                page,
+                "Cannot teleport right now.",
+                outbound,
+            );
+        }
+        return;
+    }
+
+    let page = parts
+        .get(2)
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+    render_saved_locations(runtime, state, conn_id, char_id, page, "", outbound);
+}
+
+fn resolve_admin_shop_items(world_data: &LoadedWorldData, category: &str) -> Option<Vec<u32>> {
+    let catalog = admin_shop_catalog();
+    let source = catalog.categories.get(category)?;
+    let available = |ids: &[u32]| -> Vec<u32> {
+        ids.iter()
+            .copied()
+            .filter(|id| world_data.item_wire.contains_key(id))
+            .collect()
+    };
+
+    match source {
+        AdminShopSource::ExplicitIds(ids) => Some(ids.clone()),
+        AdminShopSource::KindTag(tag) => match tag.as_str() {
+            "pet:food" => Some(available(PET_FOOD_IDS)),
+            "pet:equipment" => {
+                let mut ids: Vec<u32> = catalog
+                    .pet_gear_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| world_data.item_wire.contains_key(id))
+                    .collect();
+                ids.sort_unstable();
+                Some(ids)
+            }
+            "pet:summons" => Some(available(PET_SUMMON_IDS)),
+            "tattoo:dyes" => {
+                let mut ids: Vec<u32> = world_data
+                    .item_wire
+                    .keys()
+                    .copied()
+                    .filter(|id| {
+                        world_data
+                            .static_world
+                            .get_item_meta(*id)
+                            .is_some_and(|m| m.kind == "Other.Tattoo")
+                    })
+                    .collect();
+                ids.sort_unstable();
+                Some(ids)
+            }
+            other => {
+                let (kind_prefix, rank) = if let Some(r) = other.strip_prefix("armor:") {
+                    ("Armor.", r)
+                } else if let Some(r) = other.strip_prefix("weapon:") {
+                    ("Weapon.", r)
+                } else {
+                    return None;
+                };
+                if !matches!(rank, "none" | "d" | "c" | "b" | "a" | "s") {
+                    return None;
+                }
+                let mut ids: Vec<u32> = world_data
+                    .item_wire
+                    .keys()
+                    .copied()
+                    .filter(|id| {
+                        if catalog.pet_gear_ids.contains(id) {
+                            return false;
+                        }
+                        let Some(meta) = world_data.static_world.get_item_meta(*id) else {
+                            return false;
+                        };
+                        meta.kind.starts_with(kind_prefix)
+                            && !meta.kind.ends_with(".Pet")
+                            && meta.rank.eq_ignore_ascii_case(rank)
+                    })
+                    .collect();
+                ids.sort_unstable();
+                Some(ids)
+            }
+        },
+    }
+}
+
+/// Handles `bypass -h admin-shop <category>` (`AdminShop.js`).
+pub(super) fn handle_bypass_admin_shop(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_id) = state.sessions.get_mut(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let char_id = s.actor.as_ref()?.char_id;
+        s.active_merchant_trade = None;
+        s.active_npc_shop = None;
+        s.active_npc_sell_shop = None;
+        Some(char_id)
+    }) else {
+        return;
+    };
+
+    let category = parts.get(1).copied().unwrap_or("");
+    let Some(item_ids) = resolve_admin_shop_items(&runtime.world_data, category) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let adena = {
+        let Ok(st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return;
+        };
+        total_adena_of(&ch.items).0
+    };
+
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    let mut prices = HashMap::with_capacity(item_ids.len());
+    let mut rows = Vec::with_capacity(item_ids.len() * PURCHASE_LIST_F64_STRIDE);
+    for self_id in item_ids {
+        let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
+            continue;
+        };
+        prices.insert(self_id, 0);
+        let temp_id = session.next_shop_item_id;
+        session.next_shop_item_id = session.next_shop_item_id.saturating_add(1);
+        rows.push(f64::from(wire.class1));
+        rows.push(f64::from(temp_id));
+        rows.push(f64::from(wire.self_id));
+        rows.push(0.0);
+        rows.push(f64::from(wire.class2));
+        rows.push(wire_body_part(wire));
+        rows.push(0.0);
+        rows.push(0.0);
+    }
+
+    let list_id = (session.next_purchase_list_id % 0x7fff_ffff) + 1;
+    session.next_purchase_list_id = list_id;
+    session.active_npc_shop = Some(ActiveNpcShop {
+        list_id,
+        npc_self_id: 0,
+        npc_object_id: 0,
+        prices,
+        is_admin: true,
+    });
+
+    let pkt = encode_purchase_list(adena as f64, f64::from(list_id), &rows);
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+const ADMIN_BUFF_DURATION_MS: u64 = 20 * 60 * 1000;
+
+const MELEE_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1356, 1), (264, 1), (269, 1), (271, 1), (274, 1), (275, 1), (310, 1),
+];
+
+const DAGGER_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1357, 1), (266, 1), (269, 1), (271, 1), (272, 1), (274, 1), (275, 1),
+];
+
+const ARCHER_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1062, 2), (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3),
+    (1357, 1), (264, 1), (267, 1), (268, 1), (269, 1), (271, 1), (274, 1), (275, 1),
+];
+
+const TANK_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1068, 3), (1086, 2), (1240, 3), (1268, 4), (1243, 6), (1259, 4),
+    (1356, 1), (264, 1), (267, 1), (304, 1), (305, 1), (271, 1), (275, 1), (310, 1),
+];
+
+const MAGE_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1059, 3), (1062, 2), (1078, 6), (1085, 3), (1303, 2),
+    (1355, 1), (264, 1), (267, 1), (304, 1), (349, 1), (363, 1), (273, 1), (276, 1), (365, 1),
+];
+
+const SUPPORT_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1059, 3), (1062, 2), (1078, 6), (1085, 3),
+    (1259, 4), (1352, 1), (1354, 1), (1355, 1), (264, 1), (267, 1), (304, 1), (349, 1), (363, 1), (276, 1),
+];
+
+const SERVITOR_BUFFS: &[(u32, i32)] = &[
+    (1035, 4), (1036, 2), (1040, 3), (1045, 6), (1048, 6), (1204, 2),
+    (1068, 3), (1077, 3), (1086, 2), (1240, 3), (1242, 3), (1268, 4),
+    (1059, 3), (1085, 3), (264, 1), (267, 1), (269, 1), (271, 1), (274, 1), (275, 1),
+];
+
+fn full_buff_profile_for_class(class_id: i32) -> (&'static str, &'static [(u32, i32)]) {
+    let source = l2_quest_core::third_profession::by_third_class(class_id)
+        .map_or(class_id, |r| r.parent_class_id);
+    if matches!(source, 4 | 5 | 6 | 19 | 20 | 32 | 33) {
+        ("tank", TANK_BUFFS)
+    } else if matches!(source, 7 | 8 | 23 | 35 | 36) {
+        ("dagger", DAGGER_BUFFS)
+    } else if matches!(source, 9 | 22 | 24 | 37) {
+        ("archer", ARCHER_BUFFS)
+    } else if matches!(source, 14 | 28 | 41) {
+        ("summoner", MAGE_BUFFS)
+    } else if matches!(source, 10 | 11 | 12 | 13 | 25 | 26 | 27 | 38 | 39 | 40) {
+        ("mage", MAGE_BUFFS)
+    } else if matches!(source, 15 | 16 | 17 | 29 | 30 | 42 | 43 | 49 | 50 | 51 | 52) {
+        ("support", SUPPORT_BUFFS)
+    } else {
+        ("melee", MELEE_BUFFS)
+    }
+}
+
+fn build_admin_buff_effect(
+    world_data: &LoadedWorldData,
+    skill_id: u32,
+    level: i32,
+    now_ms: u64,
+) -> Option<ActiveEffect> {
+    let def = world_data.skill_def(skill_id)?;
+    let level_def = def.level_defs.iter().find(|lv| lv.level == level)?;
+    let semantic = resolve_rule(
+        skill_id as i32,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    build_effect_from_semantic(
+        skill_id,
+        level_def.level,
+        &def.name,
+        ADMIN_BUFF_DURATION_MS,
+        &semantic,
+        now_ms,
+    )
+}
+
+/// Handles `bypass admin-full-buff` (`AdminFullBuff.js`).
+pub(super) fn handle_bypass_admin_full_buff(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    _parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, actor_name, class_id)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        Some((actor.char_id, actor.name.clone(), actor.class_id))
+    }) else {
+        return;
+    };
+
+    let now_ms = state.wall_clock.now_ms();
+    let (profile_name, entries) = full_buff_profile_for_class(class_id);
+
+    let mut applied_count = 0usize;
+    let mut next_seq = state.npc_world.next_effect_seq;
+    for &(skill_id, level) in entries {
+        let Some(effect) = build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
+        else {
+            continue;
+        };
+        let applied = state
+            .sessions
+            .get_mut(&conn_id)
+            .and_then(|s| apply_to_store(&mut s.effects, &mut next_seq, effect, now_ms));
+        if applied.is_some() {
+            applied_count += 1;
+        }
+    }
+    state.npc_world.next_effect_seq = next_seq;
+
+    let effects_json = if let Some(s) = state.sessions.get_mut(&conn_id) {
+        s.next_effect_expiry_ms = next_expiry_ms(&s.effects);
+        serialize_effects_json(&s.effects, now_ms)
+    } else {
+        return;
+    };
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
+    }
+
+    refresh_player_after_effect_change(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        now_ms,
+        true,
+        outbound,
+    );
+
+    let mut summon_applied = 0usize;
+    if let Some(summon_id) = state.npc_world.active_summon_for_owner(char_id) {
+        if state.npc_world.npcs.get(&summon_id).is_some_and(|n| !n.dead) {
+            let mut next_seq = state.npc_world.next_effect_seq;
+            for &(skill_id, level) in SERVITOR_BUFFS {
+                let Some(effect) =
+                    build_admin_buff_effect(&runtime.world_data, skill_id, level, now_ms)
+                else {
+                    continue;
+                };
+                let entry = state.npc_world.npc_effects.entry(summon_id).or_default();
+                if apply_to_store(entry, &mut next_seq, effect, now_ms).is_some() {
+                    summon_applied += 1;
+                }
+            }
+            state.npc_world.next_effect_seq = next_seq;
+            let next_exp = state
+                .npc_world
+                .npc_effects
+                .get(&summon_id)
+                .and_then(|e| next_expiry_ms(e));
+            state.npc_world.schedule_effect_expiry(summon_id, next_exp);
+
+            let triples = state
+                .npc_world
+                .npc_effects
+                .get(&summon_id)
+                .map(|effs| collect_packet_effect_triples(effs, now_ms, true, PARTY_PACKET_LIMIT))
+                .unwrap_or_default();
+            let spelled = encode_party_spelled(1, summon_id as i32, &triples);
+            queue_send(&mut state.sessions, conn_id, &spelled, outbound);
+
+            if let Some(pet_status) = build_pet_status_update_packet(state, summon_id, now_ms) {
+                queue_send(&mut state.sessions, conn_id, &pet_status, outbound);
+            }
+            if let (Some(npc), Some(snap)) = (
+                state.npc_world.npcs.get(&summon_id),
+                state.hot_world.get_entity(summon_id),
+            ) {
+                let effs = state
+                    .npc_world
+                    .npc_effects
+                    .get(&summon_id)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                let npc_pkt = build_npc_info_packet_with_effects(
+                    npc,
+                    &snap,
+                    runtime.opts.show_monster_level,
+                    effs,
+                    now_ms,
+                );
+                broadcast_to_npc_viewers(state, summon_id, Some(char_id as u32), &npc_pkt, outbound);
+            }
+        }
+    }
+
+    let summon_text = if summon_applied > 0 {
+        format!(" + servitor {summon_applied}")
+    } else {
+        String::new()
+    };
+    let msg = format!(
+        "Admin: {profile_name} full buff applied ({applied_count}{summon_text} effects, 20 minutes)."
+    );
+    let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
+    queue_send(&mut state.sessions, conn_id, &speak, outbound);
+}
+
+fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32) -> Option<i32> {
+    if FIRST_PROF_MAP
+        .iter()
+        .any(|&(parent, children)| parent == current_class_id && children.contains(&target_class_id))
+    {
+        return Some(20);
+    }
+    if SECOND_PROF_MAP
+        .iter()
+        .any(|&(parent, children)| parent == current_class_id && children.contains(&target_class_id))
+    {
+        return Some(40);
+    }
+    if l2_quest_core::third_profession::by_third_class(target_class_id)
+        .is_some_and(|r| r.parent_class_id == current_class_id)
+    {
+        return Some(76);
+    }
+    None
+}
+
+/// Handles `bypass -h change-class ...` (`ChangeClass.js` + `ClassTransfer.js`).
+///
+/// Works both from a nearby Temple Priest (`TEMPLE_PRIEST_IDS`) and from an
+/// opened `.admin` panel (`session.active_admin_panel == true`) without a nearby priest.
+pub(super) fn handle_bypass_change_class(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let priest = has_nearby_talk_npc(state, conn_id)
+        .filter(|&(_, self_id)| TEMPLE_PRIEST_IDS.contains(&self_id));
+
+    let Some((char_id, current_class_id, current_level, busy, using_admin)) =
+        state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let now_ms = state.wall_clock.now_ms();
+            let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+            let dead = (snap.flags & FLAG_ALIVE) == 0;
+            let in_combat_flag = (snap.flags & FLAG_COMBAT) != 0;
+            let busy = dead
+                || actor.private_store_type != 0
+                || in_combat_flag
+                || s.combat.active_cast.is_some()
+                || s.combat.pending_hit.is_some()
+                || s.combat.swing_end_ms > now_ms
+                || s.active_merchant_trade.is_some()
+                || s.active_enchant_item.is_some();
+            let using_admin = priest.is_none() && s.active_admin_panel;
+            Some((
+                actor.char_id,
+                actor.class_id,
+                actor.level,
+                busy,
+                using_admin,
+            ))
+        })
+    else {
+        return;
+    };
+
+    let Some((host_obj_id, host_self_id)) = priest.or_else(|| {
+        if using_admin {
+            Some((char_id as u32, 7070))
+        } else {
+            None
+        }
+    }) else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+
+    let sub = parts.get(1).copied().unwrap_or("");
+    if sub == "menu" {
+        let race = parts.get(2).copied().unwrap_or("");
+        if matches!(race, "human" | "elven" | "darkelven" | "orcdwarf") {
+            let key = format!("Gatekeeper/class-transfer-{race}");
+            if let Some(page) = runtime.world_data.html_pages.get(&key) {
+                let html = if priest.is_some() {
+                    let link = format!(
+                        "<br><a action=\"bypass -h quest {THIRD_PROFESSION_QUEST_ID} offer\">Third Profession Field Trial</a><br></body>"
+                    );
+                    inject_before_body_end(page, &link)
+                } else {
+                    page.clone()
+                };
+                send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+            }
+        }
+        return;
+    }
+
+    if sub == "main" {
+        let key = host_self_id.to_string();
+        if let Some(page) = runtime.world_data.html_pages.get(&key) {
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, page, outbound);
+        }
+        return;
+    }
+
+    let Ok(target_class_id) = sub.parse::<i32>() else {
+        return;
+    };
+
+    if busy {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>You cannot change your class while in combat, trading, or busy.</body></html>",
+            outbound,
+        );
+        return;
+    }
+
+    let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
+    else {
+        send_npc_html(
+            &mut state.sessions,
+            conn_id,
+            host_obj_id,
+            "<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>",
+            outbound,
+        );
+        return;
+    };
+
+    if current_level < required_level {
+        let html = format!(
+            r#"<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">{required_level}</font> to perform this class transfer.</body></html>"#
+        );
+        send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+        return;
+    }
+
+    let (calc_max_hp, calc_max_mp, calc_max_cp) = runtime
+        .world_data
+        .vitals_for(target_class_id.max(0) as u32, current_level.max(1) as u32);
+
+    let (ch, skills) = {
+        let Ok(mut st) = runtime.store.lock() else {
+            return;
+        };
+        if st
+            .update_class_and_vitals(
+                char_id,
+                target_class_id,
+                calc_max_hp,
+                calc_max_hp,
+                calc_max_mp,
+                calc_max_mp,
+            )
+            .is_err()
+        {
+            drop(st);
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                host_obj_id,
+                "<html><body>Class Transfer:<br>The class transfer could not be completed. Your previous profession was restored.</body></html>",
+                outbound,
+            );
+            return;
+        }
+        let skills = award_skills_for_class_and_level(
+            &mut st,
+            &runtime.world_data,
+            char_id,
+            target_class_id,
+            current_level,
+        );
+        let Some(ch) = st.character_by_id(char_id) else {
+            return;
+        };
+        (ch, skills)
+    };
+
+    let entity_id = char_id as u32;
+    let _ = state.hot_world.set_vitals(
+        entity_id,
+        calc_max_hp as f32,
+        calc_max_hp as f32,
+        calc_max_mp as f32,
+        calc_max_mp as f32,
+        calc_max_cp as f32,
+        calc_max_cp as f32,
+    );
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(sid, lv, passive) in &skills {
+            session.known_skills.insert(sid, (lv, passive));
+        }
+    }
+
+    let social = encode_social_action(char_id as i32, 15);
+    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+
+    if let Ok(st) = runtime.store.lock() {
+        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    }
+
+    let Some((_, view)) = refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        false,
+        false,
+        false,
+        outbound,
+    ) else {
+        return;
+    };
+
+    send_ex_storage_max_count(state, conn_id, outbound);
+
+    let (user_info_pkt, _) = build_user_info_and_view_with_posture(
+        &ch,
+        &runtime.world_data,
+        view.expand_inventory_level,
+        true,
+        view.private_store_type,
+        view.seated,
+    );
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch,
+        &view,
+        calc_max_hp,
+        calc_max_hp,
+        calc_max_mp,
+        calc_max_mp,
+        calc_max_cp,
+        calc_max_cp,
+        false,
+        outbound,
+    );
+    broadcast_char_info_to_viewers(state, conn_id, outbound);
+
+    let raw_class_name = parts[2..].join(" ");
+    let class_name = if raw_class_name.trim().is_empty() {
+        "new profession"
+    } else {
+        raw_class_name.trim()
+    };
+    let html = format!(
+        r#"<html><body>Class Transfer:<br>Congratulations! You have successfully advanced your path and became a <font color="LEVEL">{}</font>!<br><br><a action="bypass -h change-class main">Return</a></body></html>"#,
+        html_esc(class_name)
+    );
+    send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use l2_c4_protocol::PacketReader;
+
+    static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    struct LocalTempDir {
+        path: PathBuf,
+    }
+
+    impl LocalTempDir {
+        fn new(tag: &str) -> Self {
+            let seq = TEST_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "l2_admin_test_{tag}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+    }
+
+    impl Drop for LocalTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn setup_runtime() -> (LocalTempDir, GameRuntime) {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let temp = LocalTempDir::new("admin");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let initial_world = WorldState {
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(initial_world),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (temp, runtime)
+    }
+
+    fn spawn_player(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        account: &str,
+        name: &str,
+        class_id: i32,
+        level: i32,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> i64 {
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account(account, "test").unwrap();
+        }
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: account.to_string(),
+                    name: name.to_string(),
+                    class_id,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 40.0,
+                    max_cp: 40.0,
+                    loc_x: x,
+                    loc_y: y,
+                    loc_z: z,
+                    starter_items: vec![],
+                    starter_skills: vec![],
+                    starter_shortcuts: vec![],
+                })
+                .unwrap();
+            ch.id
+        };
+        let (_, view) = {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(char_id).unwrap();
+            build_user_info_and_view_with_stats(&ch, &runtime.world_data, 0, true)
+        };
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: char_id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            cp: 40.0,
+            max_cp: 40.0,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: x as f32,
+            y: y as f32,
+            z: z as f32,
+            move_speed: view.run_speed as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.aoi_grid.upsert(char_id as u32, f64::from(x), f64::from(y));
+        state.char_to_conn.insert(char_id, conn_id);
+        let mut sess = ConnSession::new([0u8; 8]);
+        sess.phase = ConnPhase::InWorld;
+        sess.username = Some(account.to_string());
+        sess.selected_char_id = Some(char_id);
+        sess.actor = Some(view);
+        state.sessions.insert(conn_id, sess);
+        char_id
+    }
+
+    fn packets_for(outbound: &[OutboundCmd], target_conn: u64) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, frame) if *cid == target_conn => {
+                    unframe_body(frame).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn decode_npc_html(body: &[u8]) -> (i32, String) {
+        assert_eq!(body[0], 0x0f);
+        let mut r = PacketReader::new(body);
+        (r.read_d().unwrap(), r.read_s().unwrap())
+    }
+
+    #[test]
+    fn admin_panel_set_level_and_change_class_work_without_priest() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_1", "AdmHero1", 0, 1, 83400, 147943, -3404);
+        let _p2 = spawn_player(&runtime, &mut state, 2, "headless_2", "AdmWatch2", 0, 1, 83450, 147943, -3404);
+
+        let mut aoi_out = Vec::new();
+        super::super::aoi::refresh_all_aoi(
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut aoi_out,
+        );
+
+        // 1. `.admin` opens Admin/main and does NOT broadcast chat.
+        let mut adm_out = Vec::new();
+        runtime.on_speak(&mut state, 1, CHAT_ALL, ".admin".to_string(), None, &mut adm_out);
+        let p1_adm = packets_for(&adm_out, 1);
+        assert_eq!(p1_adm.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x0f, 0x25]);
+        let (_, main_html) = decode_npc_html(&p1_adm[0]);
+        assert!(main_html.contains("L2Solo Admin - Main"));
+        assert!(packets_for(&adm_out, 2).is_empty());
+        assert!(state.sessions[&1].active_admin_panel);
+
+        // 2. `admin-set-level 76` updates level, exp, vitals, skills, and sends UserInfo + SkillsList + StatusUpdate + SocialAction.
+        let mut lvl_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut lvl_out);
+        let p1_lvl = packets_for(&lvl_out, 1);
+        assert!(p1_lvl.iter().any(|p| p[0] == 0x2d), "SocialAction(15) on level up");
+        assert!(p1_lvl.iter().any(|p| p[0] == 0x58), "SkillsList 0x58");
+        assert!(p1_lvl.iter().any(|p| p[0] == 0x04), "UserInfo 0x04");
+        assert!(p1_lvl.iter().any(|p| p[0] == 0x0e), "StatusUpdate 0x0e");
+        assert!(p1_lvl.iter().any(|p| p[0] == 0x4a), "Speak confirmation");
+        assert!(packets_for(&lvl_out, 2).iter().any(|p| p[0] == 0x03), "viewer receives CharInfo");
+
+        {
+            let st = runtime.store.lock().unwrap();
+            let ch = st.character_by_id(p1).unwrap();
+            assert_eq!(ch.level, 76);
+            assert_eq!(
+                ch.exp,
+                runtime.world_data.static_world.experience().exp_for_level(76).unwrap() as i64
+            );
+            assert!(!st.skills_for_character(p1).is_empty());
+        }
+
+        // Leveling down does NOT emit SocialAction(15) and does NOT downgrade owned skills.
+        let mut down_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 10", &mut down_out);
+        assert!(!packets_for(&down_out, 1).iter().any(|p| p[0] == 0x2d));
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(p1).unwrap().level,
+            10
+        );
+        let mut back_up_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut back_up_out);
+
+        // 3. ChangeClass from opened .admin panel without a nearby priest: 0 -> 1 (Warrior) -> 2 (Gladiator) -> 88 (Duelist).
+        let mut menu_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class menu human", &mut menu_out);
+        let (_, menu_html) = decode_npc_html(&packets_for(&menu_out, 1)[0]);
+        assert!(menu_html.contains("Human Class Transfer"));
+        assert!(!menu_html.contains("Third Profession Field Trial"));
+
+        for (cid, name) in [(1, "Warrior"), (2, "Gladiator"), (88, "Duelist")] {
+            let mut cc_out = Vec::new();
+            runtime.on_html_link(
+                &mut state,
+                1,
+                &format!("change-class {cid} {name}"),
+                &mut cc_out,
+            );
+            let p1_cc = packets_for(&cc_out, 1);
+            assert!(p1_cc.iter().any(|p| p[0] == 0x2d));
+            assert!(p1_cc.iter().any(|p| p[0] == 0x58));
+            assert!(p1_cc.iter().any(|p| p[0] == 0xfe));
+            assert!(p1_cc.iter().any(|p| p[0] == 0x04));
+            assert!(p1_cc.iter().any(|p| p[0] == 0x0e));
+            let html_pkt = p1_cc.iter().find(|p| p[0] == 0x0f).unwrap();
+            let (_, html) = decode_npc_html(html_pkt);
+            assert!(html.contains(name));
+            assert_eq!(
+                runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id,
+                cid
+            );
+        }
+
+        // Talking to a non-priest NPC clears active_admin_panel, so ChangeClass is denied afterward.
+        let lector_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7001).unwrap());
+        let lector_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: lector_id,
+            flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 83410.0,
+            y: 147943.0,
+            z: -3404.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.npc_world.npcs.insert(
+            lector_id,
+            NpcInstance {
+                id: lector_id,
+                template: lector_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                combat: None,
+            },
+        );
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            lector_id,
+            &mut talk_out,
+        );
+        assert!(!state.sessions[&1].active_admin_panel);
+        let mut denied_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class menu human", &mut denied_out);
+        assert_eq!(
+            packets_for(&denied_out, 1)
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>(),
+            vec![0x25]
+        );
+    }
+
+    #[test]
+    fn admin_give_adena_teleports_saved_locations_shop_and_full_buff() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_1", "AdmGive1", 0, 10, 83400, 147943, -3404);
+        let p2 = spawn_player(&runtime, &mut state, 2, "headless_2", "AdmRecv2", 0, 10, 83450, 147943, -3404);
+
+        // Give Adena to online target (p2), offline character, overflow rejection, and missing target.
+        let mut g_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-give-adena admrecv2 50000", &mut g_out);
+        assert!(packets_for(&g_out, 2).iter().any(|p| p[0] == 0x1b));
+        assert!(packets_for(&g_out, 1).iter().any(|p| p[0] == 0x4a));
+        {
+            let st = runtime.store.lock().unwrap();
+            let ch2 = st.character_by_id(p2).unwrap();
+            assert_eq!(total_adena_of(&ch2.items).0, 50_000);
+        }
+
+        // Offline character (created in DB only, not online in sessions).
+        let p3 = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_3", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless_3".to_string(),
+                name: "AdmOff3".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 80.0,
+                max_hp: 80.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+            .id
+        };
+        let mut off_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-give-adena admoff3 12345", &mut off_out);
+        assert!(packets_for(&off_out, 1).iter().any(|p| p[0] == 0x4a));
+        assert_eq!(
+            total_adena_of(&runtime.store.lock().unwrap().character_by_id(p3).unwrap().items).0,
+            12_345
+        );
+
+        // Overflow check (50000 + i32::MAX > i32::MAX).
+        let mut ovf_out = Vec::new();
+        runtime.on_html_link(
+            &mut state,
+            1,
+            &format!("admin-give-adena AdmRecv2 {}", i32::MAX),
+            &mut ovf_out,
+        );
+        let ovf_pkts = packets_for(&ovf_out, 1);
+        assert!(ovf_pkts.iter().any(|p| p[0] == 0x4a));
+        assert!(ovf_pkts.iter().any(|p| p[0] == 0x25));
+
+        // Temple Priest ChangeClass without .admin panel (Sylvain 7070).
+        let priest_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7070).unwrap());
+        let priest_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: priest_id,
+            flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 83410.0,
+            y: 147943.0,
+            z: -3404.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state.npc_world.npcs.insert(
+            priest_id,
+            NpcInstance {
+                id: priest_id,
+                template: priest_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                combat: None,
+            },
+        );
+        let mut ptalk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            1,
+            priest_id,
+            &mut ptalk_out,
+        );
+        let mut pmenu_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class menu human", &mut pmenu_out);
+        let (_, pmenu_html) = decode_npc_html(&packets_for(&pmenu_out, 1)[0]);
+        assert!(pmenu_html.contains("Third Profession Field Trial"));
+        // Level 10 cannot take 1st class transfer (requires Lv 20).
+        let mut pfail_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class 1 Warrior", &mut pfail_out);
+        let (_, pfail_html) = decode_npc_html(&packets_for(&pfail_out, 1)[0]);
+        assert!(pfail_html.contains("20"));
+
+        // Admin teleport to coordinates.
+        let mut tp_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-teleport 15670 142983 -2705", &mut tp_out);
+        assert!(packets_for(&tp_out, 1).iter().any(|p| p[0] == 0x28));
+        assert_eq!(
+            {
+                let st = runtime.store.lock().unwrap();
+                let ch1 = st.character_by_id(p1).unwrap();
+                (ch1.loc_x, ch1.loc_y, ch1.loc_z)
+            },
+            (15670, 142983, -2705)
+        );
+
+        // Save location, move elsewhere, go to saved location, then delete it.
+        let mut save_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-saved-locations save Dion Spot", &mut save_out);
+        let (_, saved_html) = decode_npc_html(&packets_for(&save_out, 1)[0]);
+        assert!(saved_html.contains("Dion Spot"));
+        let saved_id = runtime
+            .store
+            .lock()
+            .unwrap()
+            .fetch_saved_locations(p1)
+            .unwrap()[0]
+            .id;
+
+        let mut rnd_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-teleport-random", &mut rnd_out);
+        assert!(packets_for(&rnd_out, 1).iter().any(|p| p[0] == 0x28));
+
+        let mut go_out = Vec::new();
+        runtime.on_html_link(
+            &mut state,
+            1,
+            &format!("admin-saved-locations go {saved_id} 0"),
+            &mut go_out,
+        );
+        assert!(packets_for(&go_out, 1).iter().any(|p| p[0] == 0x28));
+        let ch1 = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert_eq!((ch1.loc_x, ch1.loc_y, ch1.loc_z), (15670, 142983, -2705));
+
+        let mut del_out = Vec::new();
+        runtime.on_html_link(
+            &mut state,
+            1,
+            &format!("admin-saved-locations delete {saved_id} 0"),
+            &mut del_out,
+        );
+        assert!(runtime
+            .store
+            .lock()
+            .unwrap()
+            .fetch_saved_locations(p1)
+            .unwrap()
+            .is_empty());
+
+        // Cap at 100 saved locations rejects 101st via bypass with Speak + notice + ActionFailed.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for i in 0..WorldStore::MAX_SAVED_LOCATIONS_PER_CHARACTER {
+                st.save_location(p1, &format!("Cap {i}"), 100, 100, 0, 0).unwrap();
+            }
+        }
+        let mut cap_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-saved-locations save Overflow", &mut cap_out);
+        let cap_pkts = packets_for(&cap_out, 1);
+        assert!(cap_pkts.iter().any(|p| p[0] == 0x4a));
+        assert!(cap_pkts.iter().any(|p| p[0] == 0x25));
+        let (_, cap_html) = decode_npc_html(cap_pkts.iter().find(|p| p[0] == 0x0f).unwrap());
+        assert!(cap_html.contains("max 100"));
+
+        // Admin shop opens PurchaseList (0x11) and allows free Purchase (0x1f).
+        let mut shop_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-shop supply-soulshots", &mut shop_out);
+        let list_pkt = packets_for(&shop_out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x11)
+            .expect("PurchaseList");
+        let mut lr = PacketReader::new(&list_pkt);
+        let _adena = lr.read_d().unwrap();
+        let list_id = lr.read_d().unwrap();
+        let mut buy_out = Vec::new();
+        runtime.on_purchase(
+            &mut state,
+            1,
+            Some(l2_c4_protocol::game_requests::PurchaseRequest {
+                list_id,
+                items_flat: vec![1835, 100],
+            }),
+            &mut buy_out,
+        );
+        assert!(packets_for(&buy_out, 1).iter().any(|p| p[0] == 0x1b));
+        let ch1_after_buy = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(ch1_after_buy
+            .items
+            .iter()
+            .any(|i| i.self_id == 1835 && i.amount == 100));
+
+        // Admin full buff applies all class-profile buffs, updates stats/packets, and persists effects.
+        let before_p_atk = state.sessions[&1].actor.as_ref().unwrap().combat.p_atk;
+        let mut buff_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-full-buff", &mut buff_out);
+        let buff_pkts = packets_for(&buff_out, 1);
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x7f), "AbnormalStatusUpdate 0x7f");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0xf4), "ShortBuffStatusUpdate 0xf4");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x04), "UserInfo 0x04");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x0e), "StatusUpdate 0x0e");
+        assert!(buff_pkts.iter().any(|p| p[0] == 0x4a), "Speak confirmation 0x4a");
+        assert_eq!(state.sessions[&1].effects.len(), MELEE_BUFFS.len());
+        assert!(state.sessions[&1].actor.as_ref().unwrap().combat.p_atk > before_p_atk);
+        let persisted = runtime.store.lock().unwrap().fetch_character_effects(p1);
+        assert!(!persisted.is_empty());
+        let mut seq_restore = 0u64;
+        let restored = super::super::effects::restore_effects_from_json(
+            &persisted,
+            state.wall_clock.now_ms() + 1000,
+            &mut seq_restore,
+        );
+        assert_eq!(restored.len(), MELEE_BUFFS.len());
+    }
+
+    #[test]
+    fn admin_full_buff_selects_all_profiles_and_buffs_active_summon() {
+        assert_eq!(full_buff_profile_for_class(0).0, "melee");
+        assert_eq!(full_buff_profile_for_class(90).0, "tank"); // Phoenix Knight -> parent 5 Paladin
+        assert_eq!(full_buff_profile_for_class(93).0, "dagger"); // Adventurer -> parent 8
+        assert_eq!(full_buff_profile_for_class(92).0, "archer"); // Sagittarius -> parent 9
+        assert_eq!(full_buff_profile_for_class(96).0, "summoner"); // Arcana Lord -> parent 14
+        assert_eq!(full_buff_profile_for_class(94).0, "mage"); // Archmage -> parent 12
+        assert_eq!(full_buff_profile_for_class(98).0, "support"); // Hierophant -> parent 17
+
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmSum1",
+            14, // Warlock (summoner profile)
+            60,
+            83400,
+            147943,
+            -3404,
+        );
+
+        // Summon Kat the Cat (1111) via summon::place_summon.
+        let now_ms = state.wall_clock.now_ms();
+        let def = runtime.world_data.skill_def(1111).expect("Summon Kat the Cat");
+        let level_def = def.resolve_level_def(1).expect("lv1");
+        let npc_tmpl_id = level_def.npc_id as u32;
+        let mut sum_out = Vec::new();
+        let summon_id = super::summon::place_summon(
+            &runtime.world_data,
+            &mut state,
+            1,
+            p1,
+            def,
+            level_def,
+            npc_tmpl_id,
+            now_ms,
+            runtime.opts.aoi_radius,
+            &mut sum_out,
+        )
+        .expect("place_summon");
+
+        let mut buff_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-full-buff", &mut buff_out);
+        let pkts = packets_for(&buff_out, 1);
+        assert!(pkts.iter().any(|p| p[0] == 0xee), "PartySpelled 0xee for summon");
+        assert!(pkts.iter().any(|p| p[0] == 0xb5), "PetStatusUpdate 0xb5");
+        assert!(pkts.iter().any(|p| p[0] == 0x16), "NpcInfo 0x16");
+
+        assert_eq!(state.sessions[&1].effects.len(), MAGE_BUFFS.len());
+        assert_eq!(
+            state.npc_world.npc_effects.get(&summon_id).map_or(0, Vec::len),
+            SERVITOR_BUFFS.len()
+        );
+    }
+
+    #[test]
+    fn live_admin_panel_tcp_flow_persists_level_class_adena_and_teleport() {
+        use super::super::tests::{
+            send_auth_login, send_char_selected, send_create_char, send_enter_world, send_logout,
+            send_protocol_version, RawClient, TempDirGuard,
+        };
+        use l2_c4_protocol::wire::PacketWriter;
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("admin_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireAdm1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+
+        let recv_until = |c: &mut RawClient, opcode: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let p = c.recv_packet();
+                if p.first().copied() == Some(opcode) {
+                    return p;
+                }
+            }
+            panic!("did not receive opcode 0x{opcode:02x}");
+        };
+        let _ = recv_until(&mut c1, 0x04);
+
+        // Open .admin via Speak (0x38).
+        let mut speak = PacketWriter::with_capacity(0x38, 16);
+        speak.write_s(".admin").write_d(0);
+        c1.send_packet(speak.finish(true));
+        let (_, adm_html) = decode_npc_html(&recv_until(&mut c1, 0x0f));
+        assert!(adm_html.contains("L2Solo Admin - Main"));
+        assert_eq!(recv_until(&mut c1, 0x25)[0], 0x25);
+
+        // Set level 20, change class to Warrior (1), give 100000 Adena, teleport to Giran.
+        for link in [
+            "admin-set-level 20",
+            "change-class 1 Warrior",
+            "admin-give-adena WireAdm1 100000",
+            "admin-teleport 83400 147943 -3404",
+        ] {
+            let mut w = PacketWriter::with_capacity(0x21, 64);
+            w.write_s(link);
+            c1.send_packet(w.finish(true));
+        }
+
+        let tp_pkt = recv_until(&mut c1, 0x28);
+        let mut tr = PacketReader::new(&tp_pkt);
+        let _cid = tr.read_d().unwrap();
+        assert_eq!(tr.read_d().unwrap(), 83400);
+        assert_eq!(tr.read_d().unwrap(), 147943);
+        assert_eq!(tr.read_d().unwrap(), -3404);
+
+        // Wait until UserInfo at destination confirms DB writes completed.
+        let mut saw_dest_ui = false;
+        for _ in 0..512 {
+            let p = c1.recv_packet();
+            if p[0] == 0x04 {
+                let mut ur = PacketReader::new(&p);
+                if ur.read_d().unwrap() == 83400 {
+                    saw_dest_ui = true;
+                    break;
+                }
+            }
+        }
+        assert!(saw_dest_ui, "expected UserInfo at Giran after admin-teleport");
+
+        let ch = store.lock().unwrap().character_by_name("WireAdm1").unwrap();
+        assert_eq!(ch.level, 20);
+        assert_eq!(ch.class_id, 1);
+        assert_eq!(total_adena_of(&ch.items).0, 100_000);
+        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z), (83400, 147943, -3404));
+
+        send_logout(&mut c1);
+        let _ = recv_until(&mut c1, 0x7e);
+        server.close();
+    }
+}

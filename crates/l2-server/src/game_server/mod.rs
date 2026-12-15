@@ -1,0 +1,4625 @@
+#![forbid(unsafe_code)]
+//! Pure-safe Lineage 2 Chronicle 4 GameServer over `l2-net-tokio`, `l2-c4-protocol`,
+//! `l2-hot-world-core`, `l2-spatial-core`, `l2-sim-clock`, and `WorldStore`.
+
+use std::collections::{HashMap, HashSet};
+use std::io;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use l2_c4_protocol::economy_responses::{encode_items_list, ITEM_LIST_F64_STRIDE};
+use l2_c4_protocol::entity_responses::{
+    encode_char_info, encode_char_select_info, encode_char_selected, encode_npc_info,
+    encode_user_info, CHAR_INFO_F64S_LEN, CHAR_INFO_INTS_LEN, CHAR_SELECT_F64_STRIDE,
+    CHAR_SELECT_INT_STRIDE, CHAR_SELECTED_INTS_LEN, NPC_INFO_F64S_LEN, NPC_INFO_INTS_LEN,
+    USER_INFO_F64S_LEN, USER_INFO_INTS_LEN,
+};
+use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDecodeError};
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_char_create_fail, encode_char_create_success, encode_char_templates,
+    encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
+    encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
+    encode_skill_cool_time, encode_speak, encode_status_update, encode_stop_move,
+    encode_teleport_to_location, encode_validate_location,
+};
+use l2_c4_protocol::social_responses::{
+    encode_relation_changed, encode_shortcut_init, encode_skills_list,
+};
+use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
+use l2_hot_world_core::{
+    EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
+    FLAG_ALIVE, FLAG_COMBAT, FLAG_REAL_PLAYER,
+};
+use l2_net_tokio::{NetEvent, TcpServerHandle};
+use l2_sim_clock::{SimClock, WallClock};
+use l2_spatial_core::SpatialGrid2D;
+
+use crate::auth_server::SessionAdmissionBook;
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::{
+    CharacterQuestRecord, CharacterRecord, CreateCharError, NewCharacterSpec, NewItemSpec,
+    NewShortcutSpec, NewSkillSpec, WorldStore,
+};
+use crate::rsa_raw::is_valid_account_name;
+
+mod admin;
+mod aoi;
+mod combat;
+mod craft;
+mod effects;
+mod enchant;
+mod enter_world;
+mod ground_items;
+mod interaction;
+mod items;
+mod lobby;
+mod movement;
+mod npc_dialog;
+mod npc_world;
+mod packets;
+mod private_store;
+mod quests;
+mod session;
+mod shop;
+mod skills;
+mod summon;
+mod teleport;
+mod warehouse;
+
+use aoi::*;
+use combat::*;
+use effects::*;
+use ground_items::*;
+use npc_dialog::*;
+use npc_world::*;
+use packets::*;
+use private_store::*;
+use session::*;
+use shop::*;
+use skills::*;
+use summon::*;
+use warehouse::*;
+
+
+const DEFAULT_PROTOCOL: i32 = 656;
+const DEFAULT_AOI_RADIUS: f64 = 3200.0;
+const MAX_WORLD_BOUND: i32 = 1_000_000;
+const VALIDATE_TOLERANCE_SQ: f64 = 512.0 * 512.0;
+const DURABLE_MOVE_STEP_SQ: f64 = 16.0 * 16.0;
+const MAX_SPEAK_CHARS: usize = 256;
+const MAX_CHAR_NAME_LEN: usize = 16;
+const PAPERDOLL_SLOTS: usize = 17;
+const MAX_GAME_CONNECTIONS: usize = 4096;
+
+const CHAT_ALL: i32 = 0;
+const CHAT_SHOUT: i32 = 1;
+const CHAT_TELL: i32 = 2;
+const CHAT_TRADE: i32 = 8;
+
+const CHAR_CREATE_FAIL_GENERAL: i32 = 0;
+const CHAR_CREATE_FAIL_TOO_MANY: i32 = 1;
+const CHAR_CREATE_FAIL_NAME_EXISTS: i32 = 2;
+const CHAR_CREATE_FAIL_LEN_16: i32 = 3;
+const CHAR_CREATE_FAIL_BAD_NAME: i32 = 4;
+
+const DEFAULT_START_HP: f64 = 50.0;
+const DEFAULT_START_MP: f64 = 25.0;
+const STARTER_SHOT_AMOUNT: i64 = 1000;
+
+/// Starting class shot item (`1835` Soulshot: No Grade vs `2509` Spiritshot: No Grade),
+/// mirroring `ShotStock.planFor({ classId, rank: 'none' })`.
+fn starter_shot_item_id(class_id: u32) -> u32 {
+    if matches!(class_id, 10 | 25 | 38 | 49) {
+        2509
+    } else {
+        1835
+    }
+}
+
+/// Configuration options for [`GameServer`].
+#[derive(Clone, Debug)]
+pub struct GameServerOptions {
+    pub hostname: String,
+    pub port: u16,
+    pub protocol: i32,
+    pub xor_key: [u8; 8],
+    pub auto_create: bool,
+    pub allow_direct_zero_auth: bool,
+    pub tick_hz: u32,
+    pub aoi_radius: f64,
+    pub checkpoint_interval_ms: u64,
+    pub show_monster_level: bool,
+}
+
+impl Default for GameServerOptions {
+    fn default() -> Self {
+        Self {
+            hostname: "127.0.0.1".to_string(),
+            port: 7777,
+            protocol: DEFAULT_PROTOCOL,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: false,
+            tick_hz: BASE_HZ,
+            aoi_radius: DEFAULT_AOI_RADIUS,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        }
+    }
+}
+
+/// Snapshot of runtime counters reported by [`GameServer::stats`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GameServerStats {
+    pub tick_count: u64,
+    pub online_players: usize,
+    pub connections: usize,
+    pub hot_entities: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ConnPhase {
+    AwaitingProtocol,
+    AwaitingAuth,
+    Lobby,
+    InWorld,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PaperdollSlot {
+    id: i32,
+    self_id: i32,
+    enchant: i16,
+}
+
+#[derive(Clone, Debug)]
+struct PlayerActorView {
+    char_id: i64,
+    name: String,
+    title: String,
+    class_id: i32,
+    race: i32,
+    sex: i32,
+    level: i32,
+    karma: i32,
+    hair: i32,
+    hair_color: i32,
+    face: i32,
+    head: i32,
+    run_speed: i32,
+    walk_speed: i32,
+    swim_speed: i32,
+    cast_spd: i32,
+    atk_spd: i32,
+    radius: f64,
+    size: f64,
+    cur_load: f64,
+    max_load: f64,
+    expand_inventory_level: i32,
+    private_store_type: u8,
+    seated: bool,
+    abnormal_mask: u32,
+    paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
+    combat: l2_hot_combat_core::PlayerCombatStats,
+}
+
+struct ConnSession {
+    phase: ConnPhase,
+    username: Option<String>,
+    selected_char_id: Option<i64>,
+    target_id: Option<i32>,
+    active_npc_talk: Option<ActiveNpcTalk>,
+    active_admin_panel: bool,
+    active_npc_shop: Option<ActiveNpcShop>,
+    active_npc_sell_shop: Option<ActiveNpcSellShop>,
+    active_warehouse: Option<ActiveWarehouse>,
+    private_store: Option<PlayerPrivateStore>,
+    active_merchant_trade: Option<ActiveMerchantTrade>,
+    next_purchase_list_id: u32,
+    next_shop_item_id: i32,
+    quest_states: Vec<CharacterQuestRecord>,
+    quest_states_loaded: bool,
+    login_max_item_id: i64,
+    cipher: C4XorCipher,
+    known_actors: HashSet<i64>,
+    known_npcs: HashSet<u32>,
+    known_ground_items: HashSet<u32>,
+    known_skills: HashMap<i32, (i32, bool)>,
+    dwarven_recipes: Vec<i32>,
+    common_recipes: Vec<i32>,
+    player_approach: Option<PlayerApproachState>,
+    skill_approach: Option<PlayerSkillApproach>,
+    pickup_approach: Option<u32>,
+    active_enchant_item: Option<enchant::ActiveEnchantItem>,
+    skill_reuse_until: HashMap<u32, u64>,
+    effects: Vec<ActiveEffect>,
+    next_effect_expiry_ms: Option<u64>,
+    pending_death_effect_recompute: bool,
+    combat: PlayerCombatState,
+    actor: Option<PlayerActorView>,
+}
+
+impl ConnSession {
+    fn new(xor_key: [u8; 8]) -> Self {
+        Self {
+            phase: ConnPhase::AwaitingProtocol,
+            username: None,
+            selected_char_id: None,
+            target_id: None,
+            active_npc_talk: None,
+            active_admin_panel: false,
+            active_npc_shop: None,
+            active_npc_sell_shop: None,
+            active_warehouse: None,
+            private_store: None,
+            active_merchant_trade: None,
+            next_purchase_list_id: 0,
+            next_shop_item_id: 10_000_000,
+            quest_states: Vec::new(),
+            quest_states_loaded: false,
+            login_max_item_id: 0,
+            cipher: C4XorCipher::new(xor_key),
+            known_actors: HashSet::new(),
+            known_npcs: HashSet::new(),
+            known_ground_items: HashSet::new(),
+            known_skills: HashMap::new(),
+            dwarven_recipes: Vec::new(),
+            common_recipes: Vec::new(),
+            player_approach: None,
+            skill_approach: None,
+            pickup_approach: None,
+            active_enchant_item: None,
+            skill_reuse_until: HashMap::new(),
+            effects: Vec::new(),
+            next_effect_expiry_ms: None,
+            pending_death_effect_recompute: false,
+            combat: PlayerCombatState::default(),
+            actor: None,
+        }
+    }
+
+    fn frame_outbound(&mut self, payload: &[u8]) -> Option<Vec<u8>> {
+        if self.cipher.is_enabled() {
+            let mut encrypted = payload.to_vec();
+            self.cipher.encrypt_in_place(&mut encrypted);
+            frame_packet(&encrypted)
+        } else {
+            frame_packet(payload)
+        }
+    }
+}
+
+enum OutboundCmd {
+    Send(u64, Vec<u8>),
+    End(u64, Option<Vec<u8>>),
+    Close(u64),
+}
+
+struct WorldState {
+    sessions: HashMap<u64, ConnSession>,
+    char_to_conn: HashMap<i64, u64>,
+    hot_world: HotWorldEngine,
+    aoi_grid: SpatialGrid2D,
+    npc_world: NpcWorld,
+    ground_items: GroundItemWorld,
+    clock: MultiRateClock,
+    wall_clock: WallClock,
+    tick_count: u64,
+    last_committed_pos: HashMap<i64, (i32, i32, i32)>,
+    last_checkpoint_ms: u64,
+    closing: bool,
+    scratch_combat_conns: Vec<u64>,
+    aoi_online_scratch: Vec<(u64, i64, f64, f64)>,
+    aoi_scratch_ids: Vec<u32>,
+    aoi_desired_actors: HashSet<i64>,
+    aoi_desired_npcs: HashSet<u32>,
+    aoi_desired_ground_items: HashSet<u32>,
+    aoi_arrived_actors: Vec<i64>,
+    aoi_departed_actors: Vec<i64>,
+    aoi_arrived_npcs: Vec<u32>,
+    aoi_departed_npcs: Vec<u32>,
+    aoi_arrived_ground_items: Vec<u32>,
+    aoi_departed_ground_items: Vec<u32>,
+}
+
+struct GameRuntime {
+    opts: GameServerOptions,
+    world_data: Arc<LoadedWorldData>,
+    store: Arc<Mutex<WorldStore>>,
+    admissions: SessionAdmissionBook,
+    state: Mutex<WorldState>,
+    tcp: Mutex<Option<TcpServerHandle>>,
+    tick_stop: (Mutex<bool>, Condvar),
+}
+
+fn f64_to_i32(val: f64) -> i32 {
+    if !val.is_finite() {
+        return 0;
+    }
+    val.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+fn bounded_i64_to_i32(val: i64) -> i32 {
+    val.clamp(0, i64::from(i32::MAX)) as i32
+}
+
+fn coords_within_world_bounds(x: i32, y: i32, z: i32) -> bool {
+    (-MAX_WORLD_BOUND..=MAX_WORLD_BOUND).contains(&x)
+        && (-MAX_WORLD_BOUND..=MAX_WORLD_BOUND).contains(&y)
+        && (-MAX_WORLD_BOUND..=MAX_WORLD_BOUND).contains(&z)
+}
+
+fn compute_l2_heading(dx: f64, dy: f64, fallback: i32) -> i32 {
+    if dx == 0.0 && dy == 0.0 {
+        return fallback;
+    }
+    let radians = dy.atan2(dx);
+    let raw = (radians * 32768.0 / std::f64::consts::PI).round() as i32;
+    raw & 0xFFFF
+}
+
+fn is_valid_char_create_appearance(race: i32, sex: i32, class_id: i32, hair: i32, hair_color: i32, face: i32) -> bool {
+    if !LoadedWorldData::is_starting_class(class_id, race) {
+        return false;
+    }
+    if sex != 0 && sex != 1 {
+        return false;
+    }
+    let max_hair = if sex == 0 { 4 } else { 6 };
+    (0..=max_hair).contains(&hair) && (0..=3).contains(&hair_color) && (0..=2).contains(&face)
+}
+
+
+impl GameRuntime {
+    fn dispatch_outbound(&self, cmds: Vec<OutboundCmd>) {
+        if cmds.is_empty() {
+            return;
+        }
+        let Ok(guard) = self.tcp.lock() else {
+            return;
+        };
+        let Some(handle) = guard.as_ref() else {
+            return;
+        };
+        for cmd in cmds {
+            match cmd {
+                OutboundCmd::Send(conn_id, frame) => {
+                    let _ = handle.send(conn_id, frame);
+                }
+                OutboundCmd::End(conn_id, opt_frame) => {
+                    let _ = handle.end_connection(conn_id, opt_frame);
+                }
+                OutboundCmd::Close(conn_id) => {
+                    let _ = handle.close_connection(conn_id);
+                }
+            }
+        }
+    }
+
+    fn handle_event(&self, event: NetEvent) {
+        let mut outbound = Vec::new();
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if state.closing && !matches!(event, NetEvent::Close { .. }) {
+            return;
+        }
+        match event {
+            NetEvent::Open { conn_id, .. } => {
+                if state.sessions.len() >= MAX_GAME_CONNECTIONS {
+                    outbound.push(OutboundCmd::Close(conn_id));
+                } else {
+                    state
+                        .sessions
+                        .insert(conn_id, ConnSession::new(self.opts.xor_key));
+                }
+            }
+            NetEvent::Packet { conn_id, frame } => {
+                self.handle_packet(&mut state, conn_id, &frame, &mut outbound);
+            }
+            NetEvent::PeerEof { conn_id } => {
+                despawn_session_actor(&mut state, &self.store, conn_id, &mut outbound);
+                state.sessions.remove(&conn_id);
+                outbound.push(OutboundCmd::End(conn_id, None));
+            }
+            NetEvent::InvalidFrame { conn_id, .. } | NetEvent::Error { conn_id, .. } => {
+                despawn_session_actor(&mut state, &self.store, conn_id, &mut outbound);
+                state.sessions.remove(&conn_id);
+                outbound.push(OutboundCmd::Close(conn_id));
+            }
+            NetEvent::Close { conn_id } => {
+                despawn_session_actor(&mut state, &self.store, conn_id, &mut outbound);
+                state.sessions.remove(&conn_id);
+            }
+        }
+        // Dispatch while holding `state` (global lock order `state -> tcp`) so concurrent
+        // threads cannot reorder rolling XOR-encrypted frames onto the wire.
+        self.dispatch_outbound(outbound);
+    }
+
+    fn handle_packet(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        frame: &[u8],
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Ok(raw_body) = unframe_body(frame) else {
+            despawn_session_actor(state, &self.store, conn_id, outbound);
+            state.sessions.remove(&conn_id);
+            outbound.push(OutboundCmd::Close(conn_id));
+            return;
+        };
+        let mut decrypted = raw_body.to_vec();
+        let phase = {
+            let Some(session) = state.sessions.get_mut(&conn_id) else {
+                return;
+            };
+            if session.cipher.is_enabled() {
+                session.cipher.decrypt_in_place(&mut decrypted);
+            }
+            session.phase
+        };
+
+        let req = match decode_game_request(&decrypted) {
+            Ok(req) => req,
+            Err(RequestDecodeError::UnknownOpcode(_)) => return,
+            Err(_) => {
+                if phase == ConnPhase::AwaitingProtocol || phase == ConnPhase::AwaitingAuth {
+                    state.sessions.remove(&conn_id);
+                    outbound.push(OutboundCmd::End(conn_id, None));
+                }
+                return;
+            }
+        };
+
+        match req {
+            GameRequest::ProtocolVersion { protocol } => {
+                self.on_protocol_version(state, conn_id, protocol, outbound);
+            }
+            GameRequest::AuthLogin {
+                username,
+                key2,
+                key1,
+            } => {
+                self.on_auth_login(state, conn_id, &username, key1, key2, outbound);
+            }
+            GameRequest::Logout => {
+                self.on_logout(state, conn_id, outbound);
+            }
+            GameRequest::EnterCharCreation => {
+                if phase == ConnPhase::Lobby {
+                    let pkt = encode_char_templates();
+                    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+                }
+            }
+            GameRequest::CreateNewChar {
+                name,
+                race,
+                sex,
+                class_id,
+                hair,
+                hair_color,
+                face,
+            } => {
+                self.on_create_new_char(
+                    state,
+                    conn_id,
+                    name,
+                    race,
+                    sex,
+                    class_id,
+                    hair,
+                    hair_color,
+                    face,
+                    outbound,
+                );
+            }
+            GameRequest::CharDelete { slot } => {
+                self.on_char_delete(state, conn_id, slot, outbound);
+            }
+            GameRequest::CharSelected { slot } => {
+                self.on_char_selected(state, conn_id, slot, outbound);
+            }
+            GameRequest::EnterWorld => {
+                self.on_enter_world(state, conn_id, outbound);
+            }
+            GameRequest::MoveToLocation {
+                dst_x,
+                dst_y,
+                dst_z,
+                ..
+            } => {
+                self.on_move_to_location(state, conn_id, dst_x, dst_y, dst_z, outbound);
+            }
+            GameRequest::StopMove {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            } => {
+                self.on_stop_move(state, conn_id, loc_x, loc_y, loc_z, head, outbound);
+            }
+            GameRequest::ValidatePosition {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+                ..
+            } => {
+                self.on_validate_position(state, conn_id, loc_x, loc_y, loc_z, head, outbound);
+            }
+            GameRequest::Speak(speak_req) => {
+                self.on_speak(state, conn_id, speak_req.kind, speak_req.text, speak_req.target, outbound);
+            }
+            GameRequest::Action { id, .. } => {
+                self.on_action(state, conn_id, id, outbound);
+            }
+            GameRequest::HtmlLink { link } => {
+                self.on_html_link(state, conn_id, &link, outbound);
+            }
+            GameRequest::Purchase(req) => {
+                self.on_purchase(state, conn_id, req, outbound);
+            }
+            GameRequest::Sell { items_flat } => {
+                self.on_sell(state, conn_id, items_flat, outbound);
+            }
+            GameRequest::WarehouseDeposit { pairs_flat } => {
+                self.on_warehouse_deposit(state, conn_id, pairs_flat, outbound);
+            }
+            GameRequest::WarehouseWithdraw { pairs_flat } => {
+                self.on_warehouse_withdraw(state, conn_id, pairs_flat, outbound);
+            }
+            GameRequest::QuestList => {
+                self.on_quest_list(state, conn_id, outbound);
+            }
+            GameRequest::QuestAbort { quest_id } => {
+                self.on_quest_abort(state, conn_id, quest_id, outbound);
+            }
+            GameRequest::Attack { id, action_id, .. } => {
+                self.on_attack_request(state, conn_id, id, action_id == 1, outbound);
+            }
+            GameRequest::SkillUse { skill_id, ctrl, .. } => {
+                handle_skill_use_request(
+                    &self.world_data,
+                    &self.store,
+                    state,
+                    conn_id,
+                    skill_id,
+                    ctrl != 0,
+                    outbound,
+                );
+            }
+            GameRequest::ActionUse { action_id, .. } => {
+                on_action_use(state, conn_id, action_id, outbound);
+            }
+            GameRequest::DestCancel { .. } => {
+                self.on_dest_cancel(state, conn_id, outbound);
+            }
+            GameRequest::ItemsList => {
+                self.on_items_list(state, conn_id, outbound);
+            }
+            GameRequest::UnequipItem { slot } => {
+                self.on_unequip_item(state, conn_id, slot, outbound);
+            }
+            GameRequest::DropItem {
+                id,
+                count,
+                loc_x,
+                loc_y,
+                loc_z,
+            } => {
+                self.on_drop_item(state, conn_id, id, count, loc_x, loc_y, loc_z, outbound);
+            }
+            GameRequest::UseItem { id } => {
+                self.on_use_item(state, conn_id, id, outbound);
+            }
+            GameRequest::EnchantItem { object_id } => {
+                self.on_enchant_item(state, conn_id, object_id, outbound);
+            }
+            GameRequest::RecipeBookOpen { book_type } => {
+                self.on_recipe_book_open(state, conn_id, book_type == 0, outbound);
+            }
+            GameRequest::RecipeItemMakeInfo { recipe_id } => {
+                self.on_recipe_item_make_info(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::RecipeItemMakeSelf { recipe_id } => {
+                self.on_recipe_item_make_self(state, conn_id, recipe_id, outbound);
+            }
+            GameRequest::PrivateStoreManageSell => {
+                self.on_private_store_manage_sell(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreTitle { store_type, title } => {
+                self.on_private_store_title(state, conn_id, store_type, title, outbound);
+            }
+            GameRequest::PrivateStoreListSell { parsed } => {
+                self.on_private_store_list_sell(state, conn_id, parsed, outbound);
+            }
+            GameRequest::PrivateStoreQuitSell => {
+                self.on_private_store_quit_sell(state, conn_id, outbound);
+            }
+            GameRequest::PrivateStoreBuy { parsed } => {
+                self.on_private_store_buy(state, conn_id, parsed, outbound);
+            }
+            GameRequest::Restart => {
+                self.on_restart(state, conn_id, outbound);
+            }
+            GameRequest::RestartPoint { location } => {
+                self.on_restart_point(state, conn_id, location, outbound);
+            }
+            _ => {}
+        }
+    }
+
+}
+
+
+impl GameRuntime {
+    fn tick_step(&self, dt_sec: f32) {
+        let mut outbound = Vec::new();
+        let Ok(mut state) = self.state.lock() else {
+            return;
+        };
+        if state.closing {
+            return;
+        }
+
+        state.clock.advance_steps(1);
+        state.tick_count = state.tick_count.saturating_add(1);
+        let _ = state.hot_world.advance_tick();
+
+        let arrived = state.hot_world.step_movement(dt_sec, false);
+        let arrived_set: HashSet<u32> = arrived.into_iter().collect();
+        let _ = state.hot_world.step_vitals(dt_sec, false);
+        let _ = state
+            .hot_world
+            .evaluate_lod(1500.0, 2000.0, 3500.0, 6000.0, 9000.0);
+
+        let online_chars: Vec<(i64, i32)> = state
+            .char_to_conn
+            .iter()
+            .filter_map(|(&char_id, &conn_id)| {
+                let head = state.sessions.get(&conn_id)?.actor.as_ref()?.head;
+                Some((char_id, head))
+            })
+            .collect();
+
+        let mut any_moved = false;
+        let mut to_commit: Vec<(i64, i32, i32, i32, i32)> = Vec::new();
+        for (char_id, head) in online_chars {
+            let entity_id = char_id as u32;
+            let Some(snap) = state.hot_world.get_entity(entity_id) else {
+                continue;
+            };
+            let ix = f64_to_i32(f64::from(snap.x));
+            let iy = f64_to_i32(f64::from(snap.y));
+            let iz = f64_to_i32(f64::from(snap.z));
+            state
+                .aoi_grid
+                .upsert(entity_id, f64::from(snap.x), f64::from(snap.y));
+
+            let just_arrived = arrived_set.contains(&entity_id);
+            let prev = state.last_committed_pos.get(&char_id).copied();
+            let dist_sq = match prev {
+                Some((px, py, pz)) => {
+                    let dx = f64::from(ix) - f64::from(px);
+                    let dy = f64::from(iy) - f64::from(py);
+                    let dz = f64::from(iz) - f64::from(pz);
+                    dx * dx + dy * dy + dz * dz
+                }
+                None => DURABLE_MOVE_STEP_SQ,
+            };
+            if dist_sq > 0.0 {
+                any_moved = true;
+            }
+            if (just_arrived && prev != Some((ix, iy, iz))) || dist_sq >= DURABLE_MOVE_STEP_SQ {
+                to_commit.push((char_id, ix, iy, iz, head));
+            }
+        }
+
+        if !to_commit.is_empty() {
+            if let Ok(mut st) = self.store.lock() {
+                let mut recorded = Vec::with_capacity(to_commit.len());
+                for (char_id, ix, iy, iz, head) in to_commit {
+                    if st.record_location(char_id, ix, iy, iz, head, false).is_ok() {
+                        recorded.push((char_id, ix, iy, iz));
+                    }
+                }
+                if !recorded.is_empty() && st.flush_hot_wal().is_ok() {
+                    for (char_id, ix, iy, iz) in recorded {
+                        state.last_committed_pos.insert(char_id, (ix, iy, iz));
+                    }
+                }
+            }
+        }
+
+        let now_ms = state.wall_clock.now_ms();
+        tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
+        tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        tick_effects(
+            &self.world_data,
+            &self.store,
+            &mut state,
+            now_ms,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
+        tick_npc_lifecycle(
+            &mut state,
+            now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
+
+        if any_moved {
+            refresh_all_aoi(
+                &mut state,
+                self.opts.aoi_radius,
+                self.opts.show_monster_level,
+                &mut outbound,
+            );
+        }
+
+        if self.opts.checkpoint_interval_ms > 0 {
+            if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
+                if let Ok(mut st) = self.store.lock() {
+                    let _ = st.checkpoint();
+                }
+                state.last_checkpoint_ms = now_ms;
+            }
+        }
+
+        self.dispatch_outbound(outbound);
+    }
+}
+
+/// Async TCP + 32 Hz simulation Lineage 2 Chronicle 4 GameServer.
+pub struct GameServer {
+    runtime: Arc<GameRuntime>,
+    local_port: u16,
+    tick_thread: Option<JoinHandle<()>>,
+}
+
+impl GameServer {
+    /// Starts listening for L2 C4 GameServer connections on `opts.hostname:opts.port`
+    /// and spawns the simulation tick thread.
+    pub fn start(
+        opts: GameServerOptions,
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        admissions: SessionAdmissionBook,
+    ) -> io::Result<Self> {
+        let cell_size = DEFAULT_SPATIAL_CELL_SIZE;
+        let mut hot_world = HotWorldEngine::new(cell_size)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
+        let mut aoi_grid = SpatialGrid2D::new(cell_size)
+            .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
+
+        let tick_hz = opts.tick_hz.max(1);
+        let aoi_radius = if opts.aoi_radius.is_finite() && opts.aoi_radius >= 0.0 {
+            opts.aoi_radius
+        } else {
+            DEFAULT_AOI_RADIUS
+        };
+
+        let mut normalized_opts = opts;
+        normalized_opts.tick_hz = tick_hz;
+        normalized_opts.aoi_radius = aoi_radius;
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
+        npc_world.show_monster_level = normalized_opts.show_monster_level;
+        npc_world.aoi_radius = normalized_opts.aoi_radius;
+        let npc_count = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        if npc_count > 0 || !world_data.npc_templates.is_empty() {
+            eprintln!(
+                "l2-server: spawned {} NPCs ({} shared templates)",
+                npc_count,
+                world_data.npc_templates.len()
+            );
+        }
+
+        let runtime = Arc::new(GameRuntime {
+            opts: normalized_opts.clone(),
+            world_data,
+            store,
+            admissions,
+            state: Mutex::new(WorldState {
+                sessions: HashMap::new(),
+                char_to_conn: HashMap::new(),
+                hot_world,
+                aoi_grid,
+                npc_world,
+                ground_items: GroundItemWorld::new(),
+                clock: MultiRateClock::new(start_ms),
+                wall_clock,
+                tick_count: 0,
+                last_committed_pos: HashMap::new(),
+                last_checkpoint_ms: start_ms,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            }),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        });
+
+        let sink_rt = Arc::clone(&runtime);
+        let sink = Arc::new(move |ev: NetEvent| {
+            sink_rt.handle_event(ev);
+        });
+
+        // Hold `tcp` mutex across `bind` so early events see the initialized handle.
+        let mut tcp_guard = runtime
+            .tcp
+            .lock()
+            .map_err(|_| io::Error::other("game server tcp slot lock poisoned"))?;
+        let handle = TcpServerHandle::bind(&normalized_opts.hostname, normalized_opts.port, sink)?;
+        let local_port = handle.local_port();
+        *tcp_guard = Some(handle);
+        drop(tcp_guard);
+
+        let tick_rt = Arc::clone(&runtime);
+        let dt_sec = if tick_hz == BASE_HZ {
+            BASE_DT_SEC
+        } else {
+            1.0f32 / (tick_hz as f32)
+        };
+        let tick_interval = Duration::from_nanos(1_000_000_000u64 / u64::from(tick_hz));
+
+        let tick_thread = match thread::Builder::new()
+            .name("l2-game-tick".to_string())
+            .spawn(move || {
+                let mut next_tick = Instant::now() + tick_interval;
+                let (lock, cvar) = &tick_rt.tick_stop;
+                loop {
+                    let wait = next_tick.saturating_duration_since(Instant::now());
+                    if !wait.is_zero() {
+                        if let Ok(guard) = lock.lock() {
+                            if *guard {
+                                break;
+                            }
+                            let (guard, _) = match cvar.wait_timeout(guard, wait) {
+                                Ok(pair) => pair,
+                                Err(_) => break,
+                            };
+                            if *guard {
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    } else if let Ok(guard) = lock.lock() {
+                        if *guard {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+
+                    tick_rt.tick_step(dt_sec);
+
+                    let now = Instant::now();
+                    next_tick += tick_interval;
+                    if now.saturating_duration_since(next_tick) > tick_interval * 4 {
+                        next_tick = now + tick_interval;
+                    }
+                }
+            }) {
+            Ok(jh) => jh,
+            Err(err) => {
+                // Close and drop TcpServerHandle outside `state`/`tcp` locks to break the Arc cycle.
+                let handle = runtime.tcp.lock().ok().and_then(|mut g| g.take());
+                if let Some(mut h) = handle {
+                    h.close();
+                }
+                return Err(err);
+            }
+        };
+
+        Ok(Self {
+            runtime,
+            local_port,
+            tick_thread: Some(tick_thread),
+        })
+    }
+
+    /// Returns the bound TCP port (resolving OS-assigned ephemeral port when `port == 0`).
+    pub fn local_port(&self) -> u16 {
+        self.local_port
+    }
+
+    /// Returns a snapshot of current tick, player, connection, and hot-entity counters.
+    pub fn stats(&self) -> GameServerStats {
+        if let Ok(guard) = self.runtime.state.lock() {
+            GameServerStats {
+                tick_count: guard.tick_count,
+                online_players: guard.char_to_conn.len(),
+                connections: guard.sessions.len(),
+                hot_entities: guard.hot_world.len(),
+            }
+        } else {
+            GameServerStats::default()
+        }
+    }
+
+    /// Stops the simulation tick loop, closes all TCP connections, and flushes live positions.
+    pub fn close(&mut self) {
+        if let Ok(mut stop) = self.runtime.tick_stop.0.lock() {
+            *stop = true;
+            self.runtime.tick_stop.1.notify_all();
+        }
+        if let Some(jh) = self.tick_thread.take() {
+            let _ = jh.join();
+        }
+
+        // Take and drop `tcp` lock BEFORE calling `TcpServerHandle::close()` so Tokio
+        // shutdown callbacks never deadlock against `self.runtime.tcp`.
+        let handle = self.runtime.tcp.lock().ok().and_then(|mut g| g.take());
+        if let Some(mut h) = handle {
+            h.close();
+        }
+
+        if let Ok(mut state) = self.runtime.state.lock() {
+            state.closing = true;
+            let conn_ids: Vec<u64> = state.sessions.keys().copied().collect();
+            let mut discarded = Vec::new();
+            for conn_id in conn_ids {
+                despawn_session_actor(&mut state, &self.runtime.store, conn_id, &mut discarded);
+            }
+            state.sessions.clear();
+            state.char_to_conn.clear();
+            state.npc_world.clear();
+            state.ground_items.clear();
+            state.hot_world.clear();
+            state.aoi_grid.clear();
+            state.last_committed_pos.clear();
+        }
+    }
+}
+
+impl Drop for GameServer {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use l2_c4_protocol::wire::{PacketReader, PacketWriter};
+
+    use crate::persistence::ItemRecord;
+
+    pub(super) struct TempDirGuard {
+        pub(super) path: PathBuf,
+    }
+
+    impl TempDirGuard {
+        pub(super) fn new(tag: &str) -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "l2_server_game_{tag}_{}_{nanos}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    pub(super) struct RawClient {
+        stream: TcpStream,
+        cipher: C4XorCipher,
+    }
+
+    impl RawClient {
+        pub(super) fn connect(port: u16, xor_key: [u8; 8]) -> Self {
+            let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stream.set_nodelay(true).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            Self {
+                stream,
+                cipher: C4XorCipher::new(xor_key),
+            }
+        }
+
+        pub(super) fn send_packet(&mut self, mut body: Vec<u8>) {
+            if self.cipher.is_enabled() {
+                self.cipher.encrypt_in_place(&mut body);
+            }
+            let framed = frame_packet(&body).unwrap();
+            self.stream.write_all(&framed).unwrap();
+        }
+
+        pub(super) fn recv_packet(&mut self) -> Vec<u8> {
+            let mut len_buf = [0u8; 2];
+            self.stream.read_exact(&mut len_buf).unwrap();
+            let total = u16::from_le_bytes(len_buf) as usize;
+            assert!(total >= 2);
+            let mut body = vec![0u8; total - 2];
+            self.stream.read_exact(&mut body).unwrap();
+            if self.cipher.is_enabled() {
+                self.cipher.decrypt_in_place(&mut body);
+            }
+            body
+        }
+
+        pub(super) fn set_read_timeout(&self, timeout: Duration) {
+            self.stream.set_read_timeout(Some(timeout)).unwrap();
+        }
+
+        fn enable_cipher(&mut self) {
+            self.cipher.enable();
+        }
+
+        pub(super) fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
+            for _ in 0..32 {
+                let pkt = self.recv_packet();
+                if pkt.first().copied() == Some(target_opcode) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{target_opcode:02x}");
+        }
+    }
+
+    pub(super) fn send_protocol_version(client: &mut RawClient, protocol: i32) {
+        let mut w = PacketWriter::new(0x00);
+        w.write_d(protocol);
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_auth_login(client: &mut RawClient, account: &str, key1: i32, key2: i32) {
+        let mut w = PacketWriter::new(0x08);
+        w.write_s(account).write_d(key2).write_d(key1);
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_create_char(client: &mut RawClient, name: &str, race: i32, sex: i32, class_id: i32) {
+        let mut w = PacketWriter::new(0x0b);
+        w.write_s(name)
+            .write_d(race)
+            .write_d(sex)
+            .write_d(class_id)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0)
+            .write_d(0);
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_char_selected(client: &mut RawClient, slot: i32) {
+        let mut w = PacketWriter::new(0x0d);
+        w.write_d(slot);
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_enter_world(client: &mut RawClient) {
+        let w = PacketWriter::new(0x03);
+        client.send_packet(w.finish(false));
+    }
+
+    fn send_move_to_location(
+        client: &mut RawClient,
+        dst_x: i32,
+        dst_y: i32,
+        dst_z: i32,
+        src_x: i32,
+        src_y: i32,
+        src_z: i32,
+    ) {
+        let mut w = PacketWriter::new(0x01);
+        w.write_d(dst_x)
+            .write_d(dst_y)
+            .write_d(dst_z)
+            .write_d(src_x)
+            .write_d(src_y)
+            .write_d(src_z);
+        client.send_packet(w.finish(false));
+    }
+
+    fn send_speak(client: &mut RawClient, text: &str, kind: i32, target: Option<&str>) {
+        let mut w = PacketWriter::new(0x38);
+        w.write_s(text).write_d(kind);
+        if kind == CHAT_TELL {
+            w.write_s(target.unwrap_or(""));
+        }
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_action(client: &mut RawClient, target_id: i32, x: i32, y: i32, z: i32) {
+        let mut w = PacketWriter::new(0x04);
+        w.write_d(target_id)
+            .write_d(x)
+            .write_d(y)
+            .write_d(z)
+            .write_c(0);
+        client.send_packet(w.finish(false));
+    }
+
+    pub(super) fn send_logout(client: &mut RawClient) {
+        let w = PacketWriter::new(0x09);
+        client.send_packet(w.finish(false));
+    }
+
+    #[test]
+    fn paperdoll_and_entity_packet_builders_match_c4_wire_layouts() {
+        let items = vec![
+            ItemRecord {
+                id: 4_000_001,
+                self_id: 2369,
+                name: "Squire's Sword".to_string(),
+                amount: 1,
+                enchant: 5,
+                equipped: true,
+                slot: 7,
+                class1: 0,
+                class2: 0,
+            },
+            ItemRecord {
+                id: 4_000_002,
+                self_id: 1146,
+                name: "Squire's Shirt".to_string(),
+                amount: 1,
+                enchant: 0,
+                equipped: true,
+                slot: 10,
+                class1: 1,
+                class2: 1,
+            },
+            ItemRecord {
+                id: 4_000_003,
+                self_id: 57,
+                name: "Adena".to_string(),
+                amount: 500,
+                enchant: 0,
+                equipped: false,
+                slot: 0,
+                class1: 4,
+                class2: 4,
+            },
+        ];
+
+        let paperdoll = build_paperdoll(&items);
+        assert_eq!(paperdoll[7].id, 4_000_001);
+        assert_eq!(paperdoll[7].self_id, 2369);
+        assert_eq!(paperdoll[10].self_id, 1146);
+        assert_eq!(weapon_enchant_effect(&paperdoll), 5);
+
+        let two_hand_and_shield = vec![
+            ItemRecord {
+                id: 4_000_010,
+                self_id: 2368,
+                name: "Training Gloves".to_string(),
+                amount: 1,
+                enchant: 0,
+                equipped: true,
+                slot: 14,
+                class1: 0,
+                class2: 0,
+            },
+            ItemRecord {
+                id: 4_000_011,
+                self_id: 20,
+                name: "Buckler".to_string(),
+                amount: 1,
+                enchant: 0,
+                equipped: true,
+                slot: 8,
+                class1: 1,
+                class2: 1,
+            },
+        ];
+        let pd2 = build_paperdoll(&two_hand_and_shield);
+        assert_eq!(pd2[14].self_id, 2368);
+        assert_eq!(pd2[8].id, 0, "two-hand weapon suppresses shield slot");
+
+        let world_data = LoadedWorldData::minimal_builtin();
+        let ch = CharacterRecord {
+            id: 2_000_001,
+            username: "headless_1".to_string(),
+            name: "TestHero".to_string(),
+            title: "".to_string(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 1,
+            hair: 2,
+            hair_color: 1,
+            level: 1,
+            exp: 0,
+            sp: 0,
+            hp: 126.4,
+            max_hp: 126.4,
+            mp: 38.4,
+            max_mp: 38.4,
+            cp: 50.56,
+            max_cp: 50.56,
+            loc_x: -72662,
+            loc_y: 258431,
+            loc_z: -3104,
+            head: 0,
+            pvp: 0,
+            pk: 0,
+            karma: 0,
+            items,
+        };
+
+        let (ui_pkt, view) = build_user_info_and_view(&ch, &world_data, 0);
+        let mut ur = PacketReader::new(&ui_pkt);
+        assert_eq!(ur.opcode(), Some(0x04));
+        assert_eq!(ur.read_d().unwrap(), -72662);
+        assert_eq!(ur.read_d().unwrap(), 258431);
+        assert_eq!(ur.read_d().unwrap(), -3104);
+        assert_eq!(ur.read_d().unwrap(), 0);
+        assert_eq!(ur.read_d().unwrap(), 2_000_001);
+        assert_eq!(ur.read_s().unwrap(), "TestHero");
+
+        let ci_pkt = build_char_info_packet(&view, ch.loc_x, ch.loc_y, ch.loc_z, false);
+        let mut cr = PacketReader::new(&ci_pkt);
+        assert_eq!(cr.opcode(), Some(0x03));
+        assert_eq!(cr.read_d().unwrap(), -72662);
+        assert_eq!(cr.read_d().unwrap(), 258431);
+        assert_eq!(cr.read_d().unwrap(), -3104);
+        assert_eq!(cr.read_d().unwrap(), 0);
+        assert_eq!(cr.read_d().unwrap(), 2_000_001);
+        assert_eq!(cr.read_s().unwrap(), "TestHero");
+
+        let il_pkt = build_items_list_packet(false, &ch.items);
+        let mut ir = PacketReader::new(&il_pkt);
+        assert_eq!(ir.opcode(), Some(0x1b));
+        assert_eq!(ir.read_h().unwrap(), 0);
+        assert_eq!(ir.read_h().unwrap(), 3);
+        assert_eq!(ir.read_h().unwrap(), 0); // class1 weapon
+        assert_eq!(ir.read_d().unwrap(), 4_000_001);
+        assert_eq!(ir.read_d().unwrap(), 2369);
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_h().unwrap(), 0); // class2
+        assert_eq!(ir.read_h().unwrap(), 0);
+        assert_eq!(ir.read_h().unwrap(), 1); // equipped
+        assert_eq!(ir.read_d().unwrap(), 1 << 7); // body_part
+        assert_eq!(ir.read_h().unwrap(), 5); // enchant
+
+        let cs_pkt = build_char_selected_packet(&ch, &world_data, 120_000);
+        let mut csr = PacketReader::new(&cs_pkt);
+        assert_eq!(csr.opcode(), Some(0x15));
+        assert_eq!(csr.read_s().unwrap(), "TestHero");
+        assert_eq!(csr.read_d().unwrap(), 2_000_001);
+    }
+
+    #[test]
+    fn full_player_lifecycle_walk_speak_action_aoi_and_logout_over_tcp() {
+        let temp = TempDirGuard::new("lifecycle");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("headless_1".to_string(), 111, 222, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+        assert!(port > 0);
+
+        // Client 1: ticket-authenticated handshake -> create char -> enter world -> move -> speak -> action -> logout.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        let cipher_init = c1.recv_packet();
+        assert_eq!(cipher_init[0], 0x00);
+
+        send_auth_login(&mut c1, "headless_1", 111, 222);
+        let select0 = c1.recv_packet();
+        assert_eq!(select0[0], 0x13); // CharSelectInfo
+        let mut sr0 = PacketReader::new(&select0);
+        assert_eq!(sr0.read_d().unwrap(), 0);
+
+        send_create_char(&mut c1, "AlphaHero", 0, 0, 0);
+        let create_ok = c1.recv_packet();
+        assert_eq!(create_ok[0], 0x19); // CharCreateSuccess
+        let select1 = c1.recv_packet();
+        assert_eq!(select1[0], 0x13);
+        let mut sr1 = PacketReader::new(&select1);
+        assert_eq!(sr1.read_d().unwrap(), 1);
+        assert_eq!(sr1.read_s().unwrap(), "AlphaHero");
+        let c1_id = sr1.read_d().unwrap();
+
+        send_char_selected(&mut c1, 0);
+        let selected = c1.recv_packet();
+        assert_eq!(selected[0], 0x15);
+
+        send_enter_world(&mut c1);
+        let ui = c1.recv_packet();
+        assert_eq!(ui[0], 0x04); // UserInfo
+        let mut uir = PacketReader::new(&ui);
+        let start_x = uir.read_d().unwrap();
+        let start_y = uir.read_d().unwrap();
+        let start_z = uir.read_d().unwrap();
+        let _boat = uir.read_d().unwrap();
+        let actor_id = uir.read_d().unwrap();
+        assert_eq!(actor_id, c1_id);
+        assert_eq!(uir.read_s().unwrap(), "AlphaHero");
+
+        let items = c1.recv_packet();
+        assert_eq!(items[0], 0x1b); // ItemsList
+
+        // Client 2: direct zero-key handoff on same starting spawn -> verifies AOI CharInfo both ways.
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "BetaHero", 0, 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let c2_ui = c2.recv_packet();
+        assert_eq!(c2_ui[0], 0x04);
+        let mut c2_ur = PacketReader::new(&c2_ui);
+        let _ = (c2_ur.read_d().unwrap(), c2_ur.read_d().unwrap(), c2_ur.read_d().unwrap(), c2_ur.read_d().unwrap());
+        let c2_id = c2_ur.read_d().unwrap();
+        assert_eq!(c2.recv_packet()[0], 0x1b);
+
+        // Both clients should see each other's CharInfo (0x03).
+        let c2_sees_c1 = c2.recv_until_opcode(0x03);
+        let mut r21 = PacketReader::new(&c2_sees_c1);
+        let _ = (r21.read_d().unwrap(), r21.read_d().unwrap(), r21.read_d().unwrap(), r21.read_d().unwrap());
+        assert_eq!(r21.read_d().unwrap(), c1_id);
+
+        let c1_sees_c2 = c1.recv_until_opcode(0x03);
+        let mut r12 = PacketReader::new(&c1_sees_c2);
+        let _ = (r12.read_d().unwrap(), r12.read_d().unwrap(), r12.read_d().unwrap(), r12.read_d().unwrap());
+        assert_eq!(r12.read_d().unwrap(), c2_id);
+
+        // MoveToLocation -> both clients receive MoveToLocation (0x01), and tick updates store location.
+        let dst_x = start_x + 80;
+        let dst_y = start_y + 40;
+        send_move_to_location(&mut c1, dst_x, dst_y, start_z, start_x, start_y, start_z);
+        let m1 = c1.recv_until_opcode(0x01);
+        let mut mr1 = PacketReader::new(&m1);
+        assert_eq!(mr1.read_d().unwrap(), c1_id);
+        assert_eq!(mr1.read_d().unwrap(), dst_x);
+        assert_eq!(mr1.read_d().unwrap(), dst_y);
+
+        let m2 = c2.recv_until_opcode(0x01);
+        let mut mr2 = PacketReader::new(&m2);
+        assert_eq!(mr2.read_d().unwrap(), c1_id);
+
+        // Speak ALL -> both clients receive Speak (0x4a).
+        send_speak(&mut c1, "Hello C4", 0, None);
+        let sp1 = c1.recv_until_opcode(0x4a);
+        let mut spr1 = PacketReader::new(&sp1);
+        assert_eq!(spr1.read_d().unwrap(), c1_id);
+        assert_eq!(spr1.read_d().unwrap(), 0);
+        assert_eq!(spr1.read_s().unwrap(), "AlphaHero");
+        assert_eq!(spr1.read_s().unwrap(), "Hello C4");
+
+        let sp2 = c2.recv_until_opcode(0x4a);
+        let mut spr2 = PacketReader::new(&sp2);
+        assert_eq!(spr2.read_d().unwrap(), c1_id);
+        assert_eq!(spr2.read_d().unwrap(), 0);
+        assert_eq!(spr2.read_s().unwrap(), "AlphaHero");
+        assert_eq!(spr2.read_s().unwrap(), "Hello C4");
+
+        // Action -> DestSelected (0xa6) + StatusUpdate (0x0e) + RelationChanged (0xce).
+        send_action(&mut c1, c2_id, start_x, start_y, start_z);
+        let dest_sel = c1.recv_until_opcode(0xa6);
+        let mut dsr = PacketReader::new(&dest_sel);
+        assert_eq!(dsr.read_d().unwrap(), c2_id);
+        assert_eq!(dsr.read_h().unwrap(), 0);
+        let su = c1.recv_until_opcode(0x0e);
+        let mut sur = PacketReader::new(&su);
+        assert_eq!(sur.read_d().unwrap(), c2_id);
+        assert_eq!(sur.read_d().unwrap(), 2);
+
+        // Poll store until the simulation tick thread reaches target coordinates and flushes hot_wal.
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            let arrived = store
+                .lock()
+                .ok()
+                .and_then(|st| st.character_by_id(i64::from(c1_id)))
+                .is_some_and(|rec| rec.loc_x == dst_x && rec.loc_y == dst_y && rec.loc_z == start_z);
+            if arrived {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for character {c1_id} to reach ({dst_x}, {dst_y}, {start_z})"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        // Logout Client 1 -> receives LogoutSuccess (0x7e) and Client 2 receives DeleteOb (0x12).
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+        let del2 = c2.recv_until_opcode(0x12);
+        let mut dr2 = PacketReader::new(&del2);
+        assert_eq!(dr2.read_d().unwrap(), c1_id);
+
+        // Verify persisted moved position in WorldStore.
+        {
+            let st = store.lock().unwrap();
+            let rec = st.character_by_id(i64::from(c1_id)).unwrap();
+            assert_eq!(rec.loc_x, dst_x);
+            assert_eq!(rec.loc_y, dst_y);
+            assert_eq!(rec.loc_z, start_z);
+        }
+
+        let stats = server.stats();
+        assert!(stats.tick_count > 0);
+        assert_eq!(stats.online_players, 1);
+
+        server.close();
+        assert_eq!(server.stats().online_players, 0);
+        assert_eq!(server.stats().connections, 0);
+    }
+
+    #[test]
+    fn non_zero_xor_cipher_and_restart_to_lobby_work_end_to_end() {
+        let temp = TempDirGuard::new("xor_restart");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+        let xor_key = [0x94, 0x35, 0x00, 0x00, 0xA1, 0x6C, 0x54, 0x87];
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key,
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
+        let mut client = RawClient::connect(server.local_port(), xor_key);
+
+        send_protocol_version(&mut client, 656);
+        let init = client.recv_packet();
+        assert_eq!(init[0], 0x00);
+        assert_eq!(init[1], 0x01);
+        assert_eq!(&init[2..10], &xor_key);
+        client.enable_cipher();
+
+        send_auth_login(&mut client, "xor_user_1", 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_create_char(&mut client, "XorHero", 4, 0, 53);
+        assert_eq!(client.recv_packet()[0], 0x19);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_char_selected(&mut client, 0);
+        assert_eq!(client.recv_packet()[0], 0x15);
+        send_enter_world(&mut client);
+        assert_eq!(client.recv_packet()[0], 0x04);
+        assert_eq!(client.recv_packet()[0], 0x1b);
+
+        // Restart -> Restart (0x5f) + CharSelectInfo (0x13).
+        client.send_packet(PacketWriter::new(0x46).finish(false));
+        assert_eq!(client.recv_until_opcode(0x5f)[0], 0x5f);
+        let lobby = client.recv_packet();
+        assert_eq!(lobby[0], 0x13);
+
+        server.close();
+    }
+
+    #[test]
+    fn covers_char_create_errors_delete_stop_validate_whisper_stale_kick_and_bad_protocol() {
+        let temp = TempDirGuard::new("edge_cases");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        // 1. Invalid protocol (-2) must disconnect cleanly.
+        let mut bad_proto = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut bad_proto, -2);
+        let mut eof_buf = [0u8; 4];
+        assert_eq!(bad_proto.stream.read(&mut eof_buf).unwrap(), 0);
+
+        // 2. EnterCharCreation, validation failures, create + delete.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "edge_user_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+
+        c1.send_packet(PacketWriter::new(0x0e).finish(false));
+        assert_eq!(c1.recv_packet()[0], 0x17); // CharTemplates
+
+        // Invalid starting class (race=0, class=53) -> fail(0).
+        send_create_char(&mut c1, "BadClass", 0, 0, 53);
+        let f0 = c1.recv_packet();
+        assert_eq!(f0[0], 0x1a);
+        assert_eq!(PacketReader::new(&f0).read_d().unwrap(), 0);
+
+        // > 16 chars -> fail(3).
+        send_create_char(&mut c1, "TooLongCharName17", 0, 0, 0);
+        let f3 = c1.recv_packet();
+        assert_eq!(f3[0], 0x1a);
+        assert_eq!(PacketReader::new(&f3).read_d().unwrap(), 3);
+
+        // Invalid chars -> fail(4).
+        send_create_char(&mut c1, "Bad_Name!", 0, 0, 0);
+        let f4 = c1.recv_packet();
+        assert_eq!(f4[0], 0x1a);
+        assert_eq!(PacketReader::new(&f4).read_d().unwrap(), 4);
+
+        // Valid create, then duplicate name -> fail(2), then delete slot 0 -> 0 chars.
+        send_create_char(&mut c1, "TempHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+
+        send_create_char(&mut c1, "TempHero", 0, 0, 0);
+        let f2 = c1.recv_packet();
+        assert_eq!(f2[0], 0x1a);
+        assert_eq!(PacketReader::new(&f2).read_d().unwrap(), 2);
+
+        let mut del = PacketWriter::new(0x0c);
+        del.write_d(0);
+        c1.send_packet(del.finish(false));
+        let after_del = c1.recv_packet();
+        assert_eq!(after_del[0], 0x13);
+        assert_eq!(PacketReader::new(&after_del).read_d().unwrap(), 0);
+
+        // Create permanent hero & enter world.
+        send_create_char(&mut c1, "EdgeHero1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_eq!(ui1[0], 0x04);
+        let mut ur1 = PacketReader::new(&ui1);
+        let (sx, sy, sz) = (ur1.read_d().unwrap(), ur1.read_d().unwrap(), ur1.read_d().unwrap());
+        let _ = ur1.read_d().unwrap();
+        let c1_id = ur1.read_d().unwrap();
+        assert_eq!(c1.recv_packet()[0], 0x1b);
+
+        // ItemsList popup request (0x0f).
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_popup = c1.recv_until_opcode(0x1b);
+        assert_eq!(PacketReader::new(&il_popup).read_h().unwrap(), 1);
+
+        // ValidatePosition within tolerance -> accepted & echoed.
+        let mut vp_ok = PacketWriter::new(0x48);
+        vp_ok
+            .write_d(sx + 50)
+            .write_d(sy + 20)
+            .write_d(sz)
+            .write_d(1234)
+            .write_d(0);
+        c1.send_packet(vp_ok.finish(false));
+        let vl1 = c1.recv_until_opcode(0x61);
+        let mut vlr1 = PacketReader::new(&vl1);
+        assert_eq!(vlr1.read_d().unwrap(), c1_id);
+        assert_eq!(vlr1.read_d().unwrap(), sx + 50);
+
+        // ValidatePosition way out of bounds (> 512) -> clamped back to server coords.
+        let mut vp_far = PacketWriter::new(0x48);
+        vp_far
+            .write_d(sx + 5000)
+            .write_d(sy)
+            .write_d(sz)
+            .write_d(1234)
+            .write_d(0);
+        c1.send_packet(vp_far.finish(false));
+        let vl2 = c1.recv_until_opcode(0x61);
+        let mut vlr2 = PacketReader::new(&vl2);
+        assert_eq!(vlr2.read_d().unwrap(), c1_id);
+        assert_eq!(vlr2.read_d().unwrap(), sx + 50);
+
+        // StopMove -> echoes StopMove (0x47) and persists location.
+        let mut sm = PacketWriter::new(0x36);
+        sm.write_d(sx + 60)
+            .write_d(sy + 30)
+            .write_d(sz)
+            .write_d(9000);
+        c1.send_packet(sm.finish(false));
+        let sm_reply = c1.recv_until_opcode(0x47);
+        let mut smr = PacketReader::new(&sm_reply);
+        assert_eq!(smr.read_d().unwrap(), c1_id);
+        assert_eq!(smr.read_d().unwrap(), sx + 60);
+
+        // Action self + DestCancel.
+        send_action(&mut c1, c1_id, sx + 60, sy + 30, sz);
+        assert_eq!(c1.recv_until_opcode(0xa6)[0], 0xa6);
+        let mut dc = PacketWriter::new(0x37);
+        dc.write_h(0);
+        c1.send_packet(dc.finish(false));
+        assert_eq!(c1.recv_until_opcode(0x2a)[0], 0x2a);
+
+        // Client 2 logs in to receive whisper + observe stale-account kick.
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "edge_user_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "EdgeHero2", 0, 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        assert_eq!(c2.recv_packet()[0], 0x04);
+        assert_eq!(c2.recv_packet()[0], 0x1b);
+        assert_eq!(c2.recv_until_opcode(0x03)[0], 0x03);
+
+        // Private tell (kind = 2) from c1 -> EdgeHero2.
+        send_speak(&mut c1, "Secret msg", CHAT_TELL, Some("EdgeHero2"));
+        let tell2 = c2.recv_until_opcode(0x4a);
+        let mut tr2 = PacketReader::new(&tell2);
+        assert_eq!(tr2.read_d().unwrap(), c1_id);
+        assert_eq!(tr2.read_d().unwrap(), CHAT_TELL);
+        assert_eq!(tr2.read_s().unwrap(), "EdgeHero1");
+        assert_eq!(tr2.read_s().unwrap(), "Secret msg");
+
+        // Stale login for same account ("EDGE_USER_1") kicks c1 and broadcasts DeleteOb to c2.
+        let mut c1_dup = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1_dup, 656);
+        assert_eq!(c1_dup.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1_dup, "EDGE_USER_1", 0, 0);
+        assert_eq!(c1_dup.recv_packet()[0], 0x13);
+        assert_eq!(c2.recv_until_opcode(0x12)[0], 0x12);
+
+        server.close();
+    }
+
+    #[test]
+    fn rejects_extreme_i32_bounds_and_clamps_stop_move_teleports_without_panic() {
+        let temp = TempDirGuard::new("bounds_and_stop_clamp");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "bounds_user_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "BoundsHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        let ui = c1.recv_packet();
+        assert_eq!(ui[0], 0x04);
+        let mut ur = PacketReader::new(&ui);
+        let (sx, sy, sz) = (ur.read_d().unwrap(), ur.read_d().unwrap(), ur.read_d().unwrap());
+        let _ = ur.read_d().unwrap();
+        let c1_id = ur.read_d().unwrap();
+        assert_eq!(c1.recv_packet()[0], 0x1b);
+
+        // Out-of-bounds MoveToLocation, StopMove, and ValidatePosition with i32::MIN / i32::MAX
+        // must return ActionFailed (0x25) without overflow or mutex poisoning.
+        for &(bx, by, bz) in &[
+            (i32::MIN, 0, 0),
+            (0, i32::MIN, 0),
+            (0, 0, i32::MIN),
+            (i32::MAX, i32::MAX, i32::MAX),
+        ] {
+            send_move_to_location(&mut c1, bx, by, bz, sx, sy, sz);
+            assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+
+            let mut sm_bad = PacketWriter::new(0x36);
+            sm_bad.write_d(bx).write_d(by).write_d(bz).write_d(0);
+            c1.send_packet(sm_bad.finish(false));
+            assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+
+            let mut vp_bad = PacketWriter::new(0x48);
+            vp_bad.write_d(bx).write_d(by).write_d(bz).write_d(0).write_d(0);
+            c1.send_packet(vp_bad.finish(false));
+            assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+        }
+
+        // StopMove teleport attempt (+5000 units) within world bounds must be clamped to server pos.
+        let mut sm_far = PacketWriter::new(0x36);
+        sm_far
+            .write_d(sx + 5000)
+            .write_d(sy)
+            .write_d(sz)
+            .write_d(1000);
+        c1.send_packet(sm_far.finish(false));
+        let sm_reply = c1.recv_until_opcode(0x47);
+        let mut smr = PacketReader::new(&sm_reply);
+        assert_eq!(smr.read_d().unwrap(), c1_id);
+        assert_eq!(smr.read_d().unwrap(), sx);
+        assert_eq!(smr.read_d().unwrap(), sy);
+        assert_eq!(smr.read_d().unwrap(), sz);
+
+        // Subsequent valid MoveToLocation still succeeds cleanly.
+        send_move_to_location(&mut c1, sx + 30, sy + 20, sz, sx, sy, sz);
+        let mv = c1.recv_until_opcode(0x01);
+        let mut mvr = PacketReader::new(&mv);
+        assert_eq!(mvr.read_d().unwrap(), c1_id);
+        assert_eq!(mvr.read_d().unwrap(), sx + 30);
+        assert_eq!(mvr.read_d().unwrap(), sy + 20);
+
+        server.close();
+    }
+
+    #[test]
+    fn non_auto_create_rejects_unknown_account_and_allows_existing_account() {
+        let temp = TempDirGuard::new("no_auto_create");
+        let (mut store_init, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store_init.ensure_account("known_user", "pw").unwrap();
+        let store = Arc::new(Mutex::new(store_init));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("missing_user".to_string(), 101, 202, 1);
+        admissions.register("known_user".to_string(), 303, 404, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: false,
+            allow_direct_zero_auth: false,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
+        let port = server.local_port();
+
+        let mut c_missing = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c_missing, 656);
+        assert_eq!(c_missing.recv_packet()[0], 0x00);
+        send_auth_login(&mut c_missing, "missing_user", 101, 202);
+        let mut eof_buf = [0u8; 4];
+        assert_eq!(c_missing.stream.read(&mut eof_buf).unwrap(), 0);
+
+        let mut c_known = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c_known, 656);
+        assert_eq!(c_known.recv_packet()[0], 0x00);
+        send_auth_login(&mut c_known, "known_user", 303, 404);
+        assert_eq!(c_known.recv_packet()[0], 0x13);
+
+        server.close();
+    }
+
+    #[test]
+    fn speak_ignores_disallowed_channels_and_char_select_populates_hair_slot() {
+        let temp = TempDirGuard::new("speak_and_slot16");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "chan_user_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "ChanHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        assert_eq!(c1.recv_packet()[0], 0x04);
+        assert_eq!(c1.recv_packet()[0], 0x1b);
+
+        // Disallowed channels (announcement=10, hero=17) must be dropped without echoing Speak,
+        // while subsequent ALL (0) arrives cleanly.
+        send_speak(&mut c1, "fake announcement", 10, None);
+        send_speak(&mut c1, "fake hero", 17, None);
+        send_speak(&mut c1, "real all", 0, None);
+        let sp = c1.recv_until_opcode(0x4a);
+        let mut spr = PacketReader::new(&sp);
+        let _ = spr.read_d().unwrap();
+        assert_eq!(spr.read_d().unwrap(), 0);
+        let _ = spr.read_s().unwrap();
+        assert_eq!(spr.read_s().unwrap(), "real all");
+
+        // Verify build_char_select_packet populates paperdoll_ids[15] and paperdoll_self_ids[15]
+        // from paperdoll slot 16.
+        {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("slot16_user", "").unwrap();
+            let created = st
+                .create_character(NewCharacterSpec {
+                    username: "slot16_user".to_string(),
+                    name: "HairSlotHero".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 40.0,
+                    max_cp: 40.0,
+                    loc_x: 0,
+                    loc_y: 0,
+                    loc_z: 0,
+                    starter_items: vec![NewItemSpec {
+                        self_id: 6845,
+                        name: "Cat Ear".to_string(),
+                        amount: 1,
+                        equipped: true,
+                        slot: 16,
+                        class1: 1,
+                        class2: 1,
+                    }],
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            let pkt = build_char_select_packet("slot16_user", &st);
+            let mut r = PacketReader::new(&pkt);
+            assert_eq!(r.opcode(), Some(0x13));
+            assert_eq!(r.read_d().unwrap(), 1);
+            assert_eq!(r.read_s().unwrap(), "HairSlotHero");
+            assert_eq!(r.read_d().unwrap(), created.id as i32);
+            assert_eq!(r.read_s().unwrap(), "slot16_user");
+            for _ in 0..10 {
+                let _ = r.read_d().unwrap();
+            }
+            let _hp = r.read_f().unwrap();
+            let _mp = r.read_f().unwrap();
+            for _ in 0..13 {
+                let _ = r.read_d().unwrap();
+            }
+            let mut pids = [0i32; 16];
+            for pid in &mut pids {
+                *pid = r.read_d().unwrap();
+            }
+            let mut psids = [0i32; 16];
+            for psid in &mut psids {
+                *psid = r.read_d().unwrap();
+            }
+            assert_eq!(pids[15], created.items[0].id as i32);
+            assert_eq!(psids[15], 6845);
+        }
+
+        server.close();
+    }
+
+    #[test]
+    fn open_rejects_excess_connections_and_enforces_configured_protocol() {
+        let temp = TempDirGuard::new("max_conn_and_proto");
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 746,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: false,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+
+        let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
+        let port = server.local_port();
+
+        // Configured protocol (746) succeeds while default 656 is rejected.
+        let mut c_default = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c_default, DEFAULT_PROTOCOL);
+        let mut eof_buf = [0u8; 4];
+        assert_eq!(c_default.stream.read(&mut eof_buf).unwrap(), 0);
+
+        let mut c_configured = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c_configured, 746);
+        assert_eq!(c_configured.recv_packet()[0], 0x00);
+        drop(c_configured);
+
+        // Wait for async TCP teardown of `c_configured` before filling to MAX_GAME_CONNECTIONS.
+        let drain_deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < drain_deadline {
+            if server.runtime.state.lock().unwrap().sessions.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        // At MAX_GAME_CONNECTIONS, a new NetEvent::Open is rejected without growing sessions.
+        {
+            let mut st = server.runtime.state.lock().unwrap();
+            assert!(st.sessions.is_empty());
+            for i in 0..MAX_GAME_CONNECTIONS {
+                st.sessions
+                    .insert(100_000 + i as u64, ConnSession::new([0u8; 8]));
+            }
+            assert_eq!(st.sessions.len(), MAX_GAME_CONNECTIONS);
+        }
+        server.runtime.handle_event(NetEvent::Open {
+            conn_id: 999_999,
+            remote_addr: "127.0.0.1".to_string(),
+            remote_port: 12345,
+        });
+        {
+            let st = server.runtime.state.lock().unwrap();
+            assert_eq!(st.sessions.len(), MAX_GAME_CONNECTIONS);
+            assert!(!st.sessions.contains_key(&999_999));
+        }
+
+        server.close();
+    }
+
+    const GOLDEN_AUTH_AND_ENTER_JSON: &str =
+        include_str!("../../tests/fixtures/auth_and_enter_golden.json");
+
+    fn golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_AUTH_AND_ENTER_JSON).expect("parse golden json");
+        let arr = root.as_array().expect("golden top-level array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn mask_range(buf: &mut [u8], start: usize, end: usize) {
+        let s = start.min(buf.len());
+        let e = end.min(buf.len());
+        buf[s..e].fill(0xee);
+    }
+
+    /// Mirror `scripts/wire-suite.js::canonicalizePacket`.
+    pub(super) fn canonicalize_packet_hex(name: &str, raw: &[u8]) -> String {
+        let mut buf = raw.to_vec();
+        match name {
+            "CipherInit" => mask_range(&mut buf, 2, 10),
+            "CharSelected" if buf.len() > 60 => {
+                let mut off = 1usize;
+                while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                    off += 2;
+                }
+                off += 2 + 4;
+                while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                    off += 2;
+                }
+                off += 2 + 28;
+                mask_range(&mut buf, off, off + 12);
+                mask_range(&mut buf, off + 200, off + 204);
+            }
+            "UserInfo" if buf.len() >= 13 => mask_range(&mut buf, 1, 13),
+            "MoveToLocation" if buf.len() >= 29 => mask_range(&mut buf, 5, 29),
+            "SpawnItem" | "StatusUpdate" => mask_range(&mut buf, 1, 5),
+            "ItemsList" if buf.len() >= 5 => {
+                let count = u16::from_le_bytes([buf[3], buf[4]]) as usize;
+                for i in 0..count {
+                    let base = 5 + i * 28;
+                    if base + 28 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                }
+            }
+            "PurchaseList" | "SellList" if buf.len() >= 11 => {
+                let count = u16::from_le_bytes([buf[9], buf[10]]) as usize;
+                for i in 0..count {
+                    let base = 11 + i * 32;
+                    if base + 32 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                }
+            }
+            "WareHouseDepositList" | "WareHouseWithdrawalList" if buf.len() >= 9 => {
+                let count = u16::from_le_bytes([buf[7], buf[8]]) as usize;
+                for i in 0..count {
+                    let base = 9 + i * 32;
+                    if base + 32 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                    mask_range(&mut buf, base + 28, base + 32);
+                }
+            }
+            "PrivateStoreListSell" if buf.len() >= 17 => {
+                let count = u32::from_le_bytes([buf[13], buf[14], buf[15], buf[16]]) as usize;
+                let stride = if count > 0 { (buf.len() - 17) / count } else { 0 };
+                if stride >= 28 {
+                    for i in 0..count {
+                        let base = 17 + i * stride;
+                        if base + stride > buf.len() {
+                            break;
+                        }
+                        mask_range(&mut buf, base + 4, base + 8);
+                    }
+                }
+            }
+            "NpcHtml" if buf.len() >= 7 => {
+                let mut r = PacketReader::new(raw);
+                let _npc_id = r.read_d().unwrap_or(0);
+                let html = r.read_s().unwrap_or_default();
+                let mut hex = String::with_capacity(12 + html.len() * 2);
+                hex.push_str("0f:eeeeeeee:");
+                for b in html.as_bytes() {
+                    use std::fmt::Write as _;
+                    let _ = write!(&mut hex, "{b:02x}");
+                }
+                return hex;
+            }
+            _ => {}
+        }
+        let mut hex = String::with_capacity(buf.len() * 2);
+        for b in buf {
+            use std::fmt::Write as _;
+            let _ = write!(&mut hex, "{b:02x}");
+        }
+        hex
+    }
+
+    fn assert_matches_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "{label}: byte length mismatch (actual={}, expected={exp_len})",
+            raw.len()
+        );
+        let actual_hex = canonicalize_packet_hex(name, raw);
+        assert_eq!(
+            actual_hex, exp_hex,
+            "{label}: canonicalHex mismatch\nactual:   {actual_hex}\nexpected: {exp_hex}"
+        );
+    }
+
+    #[test]
+    fn unit_packets_match_golden_auth_and_enter_byte_for_byte() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+
+        let temp = TempDirGuard::new("golden_unit");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        store.ensure_account("headless_2", "").unwrap();
+
+        // Empty CharSelectInfo
+        let empty_select = build_char_select_packet("headless_1", &store);
+        assert_matches_golden("human.CharSelectInfo.empty", "CharSelectInfo", &empty_select);
+
+        let make_items = |class_id: u32, shot_id: u32| -> Vec<NewItemSpec> {
+            let mut list: Vec<NewItemSpec> = world_data
+                .starter_items_for_class(class_id)
+                .iter()
+                .map(|sp| {
+                    let w = world_data.item_wire.get(&sp.self_id).unwrap();
+                    NewItemSpec {
+                        self_id: sp.self_id,
+                        name: w.name.clone(),
+                        amount: sp.amount,
+                        equipped: sp.equipped,
+                        slot: w.slot as i32,
+                        class1: w.class1,
+                        class2: w.class2,
+                    }
+                })
+                .collect();
+            let sw = world_data.item_wire.get(&shot_id).unwrap();
+            list.push(NewItemSpec {
+                self_id: shot_id,
+                name: sw.name.clone(),
+                amount: STARTER_SHOT_AMOUNT,
+                equipped: false,
+                slot: 0,
+                class1: sw.class1,
+                class2: sw.class2,
+            });
+            list
+        };
+
+        let make_skills = |class_id: u32| -> Vec<NewSkillSpec> {
+            world_data
+                .base_skills_for_class(class_id)
+                .into_iter()
+                .map(|sk| NewSkillSpec {
+                    self_id: sk.self_id,
+                    name: sk.name,
+                    passive: sk.passive,
+                    level: sk.level,
+                })
+                .collect()
+        };
+
+        let (hf_hp, hf_mp) = world_data.template_vitals_for(0);
+        let hf_spawn = world_data.default_spawn_for_class(0);
+        let human = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "WireHuman1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: DEFAULT_START_HP,
+                max_hp: hf_hp,
+                mp: DEFAULT_START_MP,
+                max_mp: hf_mp,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: hf_spawn.loc_x,
+                loc_y: hf_spawn.loc_y,
+                loc_z: hf_spawn.loc_z,
+                starter_items: make_items(0, 1835),
+                starter_skills: make_skills(0),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+
+        let (df_hp, df_mp) = world_data.template_vitals_for(53);
+        let df_spawn = world_data.default_spawn_for_class(53);
+        let dwarf = store
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "WireDwarf2".to_string(),
+                class_id: 53,
+                race: 4,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: DEFAULT_START_HP,
+                max_hp: df_hp,
+                mp: DEFAULT_START_MP,
+                max_mp: df_mp,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: df_spawn.loc_x,
+                loc_y: df_spawn.loc_y,
+                loc_z: df_spawn.loc_z,
+                starter_items: make_items(53, 1835),
+                starter_skills: make_skills(53),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+
+        let cs_human = build_char_selected_packet(&human, &world_data, 30_000);
+        assert_matches_golden("human.CharSelected", "CharSelected", &cs_human);
+
+        let (ui_human, _) = build_user_info_and_view(&human, &world_data, 0);
+        assert_matches_golden("human.UserInfo", "UserInfo", &ui_human);
+
+        let il_human = build_items_list_sorted_packet(false, &human.items);
+        assert_matches_golden("human.ItemsList", "ItemsList", &il_human);
+
+        let mut hf_flat = Vec::new();
+        for (self_id, level, passive) in store.skills_for_character(human.id) {
+            hf_flat.extend_from_slice(&[i32::from(passive), level, self_id]);
+        }
+        let sl_human = encode_skills_list(&hf_flat);
+        assert_matches_golden("human.SkillsList", "SkillsList", &sl_human);
+
+        let (ui_dwarf, _) = build_user_info_and_view(&dwarf, &world_data, 0);
+        assert_matches_golden("dwarf.UserInfo", "UserInfo", &ui_dwarf);
+
+        let mut hm_flat = Vec::new();
+        for sk in make_skills(10) {
+            hm_flat.extend_from_slice(&[i32::from(sk.passive), sk.level, sk.self_id as i32]);
+        }
+        let sl_mystic = encode_skills_list(&hm_flat);
+        assert_matches_golden("mystic.SkillsList", "SkillsList", &sl_mystic);
+    }
+
+    #[test]
+    fn live_auth_and_enter_flow_matches_golden_and_reconciles_auto_skills() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("golden_live");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        // Human Fighter (WireHuman1)
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_matches_golden("human.CipherInit", "CipherInit", &c1.recv_packet());
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_matches_golden("human.CharSelectInfo.empty", "CharSelectInfo", &c1.recv_packet());
+
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_matches_golden("human.CharCreateSuccess", "CharCreateSuccess", &c1.recv_packet());
+        let select_after = c1.recv_packet();
+        assert_eq!(select_after[0], 0x13);
+
+        // Duplicate name fail
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_matches_golden("human.CharCreateFail.dup", "CharCreateFail", &c1.recv_packet());
+
+        send_char_selected(&mut c1, 0);
+        assert_matches_golden("human.CharSelected", "CharSelected", &c1.recv_packet());
+
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_matches_golden("human.UserInfo", "UserInfo", &ui1);
+        assert_matches_golden("human.ItemsList", "ItemsList", &c1.recv_packet());
+        assert_matches_golden("human.SkillsList", "SkillsList", &c1.recv_packet());
+
+        let sc_pkt = c1.recv_packet();
+        assert_eq!(sc_pkt[0], 0x45, "expected ShortCutInit (0x45) at EnterWorld");
+        let mut scr = PacketReader::new(&sc_pkt);
+        assert_eq!(scr.read_d().unwrap(), 3, "expected 3 starter shortcuts for Human Fighter");
+
+        let cool_pkt = c1.recv_packet();
+        assert_eq!(cool_pkt[0], 0xc1, "expected SkillCoolTime (0xc1) at EnterWorld");
+        let mut cool_r = PacketReader::new(&cool_pkt);
+        assert_eq!(cool_r.read_d().unwrap(), 0);
+
+        let ui1_computed = c1.recv_packet();
+        assert_eq!(ui1_computed[0], 0x04, "expected second computed UserInfo (0x04) at EnterWorld");
+        assert_ne!(ui1_computed, ui1, "computed UserInfo must differ from pre-calc template UserInfo");
+        let mut cr = PacketReader::new(&ui1_computed);
+        for _ in 0..5 {
+            let _ = cr.read_d().unwrap();
+        }
+        let _ = cr.read_s().unwrap(); // name
+        for _ in 0..11 {
+            let _ = cr.read_d().unwrap(); // race..MEN
+        }
+        let computed_max_hp = cr.read_d().unwrap();
+        assert!(computed_max_hp > 80, "expected CON-scaled maxHp in second UserInfo, got {computed_max_hp}");
+        for _ in 0..(7 + 32) {
+            let _ = cr.read_d().unwrap(); // hp..0x28 + 32 paperdoll ints
+        }
+        let computed_p_atk = cr.read_d().unwrap();
+        let _computed_atk_spd = cr.read_d().unwrap();
+        let computed_p_def = cr.read_d().unwrap();
+        let computed_evasion = cr.read_d().unwrap();
+        let computed_accuracy = cr.read_d().unwrap();
+        assert!(computed_p_atk > 4, "expected computed pAtk > template 4, got {computed_p_atk}");
+        assert_ne!(computed_p_def, 80, "expected computed pDef != template 80, got {computed_p_def}");
+        assert!(computed_evasion > 0 && computed_accuracy > 0);
+        for _ in 0..15 {
+            let _ = cr.read_d().unwrap(); // crit..fly_walk
+        }
+        let computed_move_mult = cr.read_f().unwrap();
+        assert!(computed_move_mult > 1.0, "expected DEX-scaled move_mult > 1.0, got {computed_move_mult}");
+        let _ = (cr.read_f().unwrap(), cr.read_f().unwrap(), cr.read_f().unwrap());
+        for _ in 0..4 {
+            let _ = cr.read_d().unwrap(); // hair..is_gm
+        }
+        let _ = cr.read_s().unwrap(); // title
+        for _ in 0..5 {
+            let _ = cr.read_d().unwrap(); // clan..relation
+        }
+        let _ = (cr.read_c().unwrap(), cr.read_c().unwrap(), cr.read_c().unwrap());
+        let _ = (cr.read_d().unwrap(), cr.read_d().unwrap()); // pk, pvp
+        assert_eq!(cr.read_h().unwrap(), 0); // cubics
+        let _ = (cr.read_c().unwrap(), cr.read_d().unwrap(), cr.read_c().unwrap());
+        for _ in 0..8 {
+            let _ = cr.read_d().unwrap(); // clan_priv..zeros
+        }
+        let _ = (cr.read_h().unwrap(), cr.read_h().unwrap(), cr.read_d().unwrap(), cr.read_h().unwrap());
+        let _ = (cr.read_d().unwrap(), cr.read_d().unwrap()); // class_id, 0
+        let computed_max_cp = cr.read_d().unwrap();
+        let computed_cp = cr.read_d().unwrap();
+        let (_, _, hf_max_cp) = world_data.vitals_for(0, 1);
+        assert_eq!(computed_max_cp, hf_max_cp.round() as i32);
+        assert_eq!(computed_cp, computed_max_cp);
+
+        let mut uir = PacketReader::new(&ui1);
+        let sx = uir.read_d().unwrap();
+        let sy = uir.read_d().unwrap();
+        let sz = uir.read_d().unwrap();
+        send_move_to_location(&mut c1, sx + 40, sy + 20, sz, sx, sy, sz);
+        assert_matches_golden("human.MoveToLocation", "MoveToLocation", &c1.recv_until_opcode(0x01));
+
+        send_logout(&mut c1);
+        assert_matches_golden("human.LogoutSuccess", "LogoutSuccess", &c1.recv_until_opcode(0x7e));
+
+        // Verify shortcuts were persisted for WireHuman1
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_name("WireHuman1").unwrap();
+            assert_eq!(st.shortcuts_for_character(ch.id).len(), 3);
+        }
+
+        // Dwarf Fighter (WireDwarf2)
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "WireDwarf2", 4, 0, 53);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        assert_matches_golden("dwarf.UserInfo", "UserInfo", &c2.recv_packet());
+        assert_eq!(c2.recv_packet()[0], 0x1b);
+        assert_eq!(c2.recv_packet()[0], 0x58);
+        send_logout(&mut c2);
+        assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Human Mystic (WireMystic3)
+        let mut c3 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c3, 656);
+        assert_eq!(c3.recv_packet()[0], 0x00);
+        send_auth_login(&mut c3, "headless_3", 0, 0);
+        assert_eq!(c3.recv_packet()[0], 0x13);
+        send_create_char(&mut c3, "WireMystic3", 0, 0, 10);
+        assert_eq!(c3.recv_packet()[0], 0x19);
+        assert_eq!(c3.recv_packet()[0], 0x13);
+        send_char_selected(&mut c3, 0);
+        assert_eq!(c3.recv_packet()[0], 0x15);
+        send_enter_world(&mut c3);
+        assert_eq!(c3.recv_packet()[0], 0x04);
+        assert_eq!(c3.recv_packet()[0], 0x1b);
+        assert_matches_golden("mystic.SkillsList", "SkillsList", &c3.recv_packet());
+        send_logout(&mut c3);
+        assert_eq!(c3.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Verify EnterWorld automatic skill reconciliation on a level-5 char missing 1322 and 1320.
+        let bare_id = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_auto", "").unwrap();
+            let created = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_auto".to_string(),
+                    name: "AutoSkillHero".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 50.0,
+                    max_hp: 80.0,
+                    mp: 25.0,
+                    max_mp: 30.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: -72662,
+                    loc_y: 258431,
+                    loc_z: -3104,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            assert!(st.skills_for_character(created.id).is_empty());
+            created.id
+        };
+        let mut c4 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c4, 656);
+        assert_eq!(c4.recv_packet()[0], 0x00);
+        send_auth_login(&mut c4, "headless_auto", 0, 0);
+        assert_eq!(c4.recv_packet()[0], 0x13);
+        send_char_selected(&mut c4, 0);
+        assert_eq!(c4.recv_packet()[0], 0x15);
+        send_enter_world(&mut c4);
+        assert_eq!(c4.recv_packet()[0], 0x04);
+        assert_eq!(c4.recv_packet()[0], 0x1b);
+        let sl4 = c4.recv_packet();
+        assert_eq!(sl4[0], 0x58);
+        let mut slr = PacketReader::new(&sl4);
+        assert_eq!(slr.read_d().unwrap(), 2);
+        // 1320 (passive=1, level=1), then 1322 (passive=0, level=1)
+        assert_eq!((slr.read_d().unwrap(), slr.read_d().unwrap(), slr.read_d().unwrap()), (1, 1, 1320));
+        assert_eq!((slr.read_d().unwrap(), slr.read_d().unwrap(), slr.read_d().unwrap()), (0, 1, 1322));
+        {
+            let st = store.lock().unwrap();
+            assert_eq!(
+                st.skills_for_character(bare_id),
+                vec![(1320, 1, true), (1322, 1, false)]
+            );
+        }
+
+        server.close();
+    }
+
+    fn canonicalize_combat_packet(pkt: &[u8]) -> Vec<u8> {
+        let mut buf = pkt.to_vec();
+        let mask_range = |b: &mut Vec<u8>, start: usize, end: usize| {
+            let s = start.min(b.len());
+            let e = end.min(b.len());
+            for byte in &mut b[s..e] {
+                *byte = 0xee;
+            }
+        };
+        match buf.first().copied() {
+            Some(0x05) if buf.len() >= 26 => {
+                // Attack: mask targetId, damage, flags, x, y, z, hitCount? No, wire-suite masks 5..26!
+                mask_range(&mut buf, 5, 26);
+            }
+            Some(0x2b) if buf.len() >= 5 => {
+                // AutoAttackStart: mask targetObjId (1..5)
+                mask_range(&mut buf, 1, 5);
+            }
+            Some(0x16) if buf.len() >= 29 => {
+                // NpcInfo: mask objId (1..5) and x, y, z, head (13..29)
+                mask_range(&mut buf, 1, 5);
+                mask_range(&mut buf, 13, 29);
+            }
+            Some(0x48) if buf.len() >= 37 => {
+                // SkillStarted: mask targetId (5..9) and x, y, z (25..37)
+                mask_range(&mut buf, 5, 9);
+                mask_range(&mut buf, 25, 37);
+            }
+            Some(0x76) if buf.len() >= 17 => {
+                // MagicSkillLaunched: mask targetId(s) + tail (17..end)
+                let end = buf.len();
+                mask_range(&mut buf, 17, end);
+            }
+            _ => {}
+        }
+        buf
+    }
+
+    fn bytes_to_hex(bytes: &[u8]) -> String {
+        let mut s = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            use std::fmt::Write;
+            let _ = write!(s, "{b:02x}");
+        }
+        s
+    }
+
+    fn send_attack(client: &mut RawClient, id: i32, x: i32, y: i32, z: i32) {
+        let mut w = PacketWriter::new(0x0a);
+        w.write_d(id)
+            .write_d(x)
+            .write_d(y)
+            .write_d(z)
+            .write_c(0);
+        client.send_packet(w.finish(false));
+    }
+
+    fn send_skill_use(client: &mut RawClient, skill_id: i32) {
+        let mut w = PacketWriter::new(0x2f);
+        w.write_d(skill_id).write_d(0).write_c(0);
+        client.send_packet(w.finish(false));
+    }
+
+    #[test]
+    fn melee_packets_match_golden_canonical_bytes() {
+        use l2_c4_protocol::game_responses::{encode_attack, encode_auto_attack_start};
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_melee_golden.json");
+        let raw = std::fs::read_to_string(&fixture_path).expect("read combat_melee_golden.json");
+        let json = crate::json::parse_json(&raw).expect("parse combat_melee_golden.json");
+
+        let atk_golden = json.get("melee.Attack").expect("melee.Attack fixture");
+        let atk_pkt = encode_attack(2_000_000, 1_030_781, 10, 0, -71359, 258422, -3104, &[]);
+        assert_eq!(
+            atk_pkt.len(),
+            atk_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&atk_pkt)),
+            atk_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        let stance_golden = json
+            .get("melee.AutoAttackStart")
+            .expect("melee.AutoAttackStart fixture");
+        let stance_pkt = encode_auto_attack_start(1_030_781);
+        assert_eq!(
+            stance_pkt.len(),
+            stance_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&stance_pkt)),
+            stance_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        // Negative control: wrong attacker ID or extra hit changes unmasked bytes.
+        let wrong_src = encode_attack(2_000_001, 1_030_781, 10, 0, -71359, 258422, -3104, &[]);
+        assert_ne!(
+            bytes_to_hex(&canonicalize_combat_packet(&wrong_src)),
+            atk_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        // Verify NpcInfo (0x16) canonical bytes against golden summon.NpcInfo.12006.
+        let npc_golden = json
+            .get("summon.NpcInfo.12006")
+            .expect("summon.NpcInfo.12006 fixture");
+        let cat_tmpl = crate::data_loader::NpcTemplate {
+            self_id: 12006,
+            display_id: None,
+            kind: "Summon".to_string(),
+            name: "Cat The Cat A".to_string(),
+            title: "WireMystic3".to_string(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 10.0,
+            p_atk_rnd: 10.0,
+            p_def: 40.0,
+            m_atk: 10.0,
+            m_def: 30.0,
+            accur: 0.0,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 257,
+            cast_spd: 333,
+            atk_radius: 40,
+            walk_spd: 80,
+            run_spd: 120,
+            max_hp: 100.0,
+            max_mp: 50.0,
+            rev_hp: 2.0,
+            rev_mp: 1.0,
+            corpse_time_ms: 7000,
+            radius: 9.0,
+            size: 16.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 0.0,
+            sp: 0,
+            undead: false,
+        };
+        let cat_npc = NpcInstance {
+            id: 1_033_995,
+            template: Arc::new(cat_tmpl),
+            blueprint: None,
+            head: 0,
+            dead: false,
+            state_run: false,
+            state_attack: false,
+            combat: None,
+        };
+        let cat_snap = l2_hot_world_core::EntitySnapshot {
+            entity_id: 1_033_995,
+            flags: FLAG_ALIVE,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            x: -80000.0,
+            y: 240000.0,
+            z: -3500.0,
+            dest_x: -80000.0,
+            dest_y: 240000.0,
+            dest_z: -3500.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            lod_tier: 0,
+        };
+        let npc_pkt = build_npc_info_packet(&cat_npc, &cat_snap, true);
+        assert_eq!(
+            npc_pkt.len(),
+            npc_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&npc_pkt)),
+            npc_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+    }
+
+    #[test]
+    fn player_selects_and_kills_gremlin_over_tcp_and_ignores_bogus_requests() {
+        use crate::data_loader::{
+            NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod,
+        };
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_melee_golden.json");
+        let fixture_json =
+            crate::json::parse_json(&std::fs::read_to_string(fixture_path).unwrap()).unwrap();
+        let golden_atk_hex = fixture_json
+            .get("melee.Attack")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+        let golden_stance_hex = fixture_json
+            .get("melee.AutoAttackStart")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+
+        let temp = TempDirGuard::new("melee_kill");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let gremlin_tmpl = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 62.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 400,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        let helper_tmpl = NpcTemplate {
+            self_id: 7009,
+            kind: "Npc".to_string(),
+            name: "Newbie Helper".to_string(),
+            max_hp: 100.0,
+            ..gremlin_tmpl.clone()
+        };
+        world_data.add_test_npc(
+            gremlin_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_gremlin".to_string(),
+                bounds: vec![NpcTerritoryBound {
+                    loc_x: -71100,
+                    loc_y: 258271,
+                    min_z: -3148,
+                    max_z: -3104,
+                }],
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71100,
+                        loc_y: 258271,
+                        loc_z: -3104,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+        world_data.add_test_npc(
+            helper_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_helper".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 7009,
+                    name: "Newbie Helper".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71126,
+                        loc_y: 258428,
+                        loc_z: -3104,
+                        head: 32768,
+                    }],
+                    total: 1,
+                    respawn_sec: 60,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "MeleeHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 126.4,
+                max_hp: 126.4,
+                mp: 38.4,
+                max_mp: 38.4,
+                cp: 50.56,
+                max_cp: 50.56,
+                loc_x: -71338,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+                starter_items: vec![NewItemSpec {
+                    self_id: 2369,
+                    name: "Squire's Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+            })
+            .unwrap();
+        assert_eq!(created.id, 2_000_000);
+
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("headless_1".to_string(), 111, 222, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions)
+                .unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        let cipher_init = client.recv_packet();
+        assert_eq!(cipher_init[0], 0x00);
+        send_auth_login(&mut client, "headless_1", 111, 222);
+        let _char_select = client.recv_until_opcode(0x13);
+        send_char_selected(&mut client, 0);
+        let _char_selected = client.recv_until_opcode(0x15);
+        send_enter_world(&mut client);
+
+        // Expect UserInfo (0x04), ItemsList (0x1b), SkillsList (0x58), and 2 NpcInfo (0x16) packets.
+        let mut gremlin_info: Option<(i32, i32, i32, i32)> = None;
+        let mut saw_non_attackable = false;
+        for _ in 0..16 {
+            let pkt = client.recv_packet();
+            if pkt.first().copied() == Some(0x16) {
+                let mut r = PacketReader::new(&pkt);
+                let id = r.read_d().unwrap();
+                let disp_id = r.read_d().unwrap();
+                let attackable = r.read_d().unwrap();
+                let x = r.read_d().unwrap();
+                let y = r.read_d().unwrap();
+                let z = r.read_d().unwrap();
+                if disp_id == 1_005_198 && attackable == 1 {
+                    gremlin_info = Some((id, x, y, z));
+                } else if disp_id == 1_007_009 && attackable == 0 {
+                    saw_non_attackable = true;
+                }
+                if gremlin_info.is_some() && saw_non_attackable {
+                    break;
+                }
+            }
+        }
+        let (mob_id, mob_x, mob_y, mob_z) = gremlin_info.expect("attackable Gremlin NpcInfo");
+        assert!(saw_non_attackable, "expected non-attackable Newbie Helper NpcInfo");
+
+        // Bogus Attack + bogus SkillUse must be handled gracefully without disconnect.
+        send_attack(&mut client, 999_999_999, -71338, 258271, -3104);
+        let fail_pkt = client.recv_until_opcode(0x25);
+        assert_eq!(fail_pkt[0], 0x25);
+        send_skill_use(&mut client, 99_999);
+
+        // Select Gremlin -> DestSelected (0xa6) + StatusUpdate (0x0e)
+        send_action(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let sel_pkt = client.recv_until_opcode(0xa6);
+        let mut sr = PacketReader::new(&sel_pkt);
+        assert_eq!(sr.read_d().unwrap(), mob_id);
+        let _status = client.recv_until_opcode(0x0e);
+
+        // Attack Gremlin -> approach (MoveToPawn 0x60), then Attack (0x05), AutoAttackStart (0x2b), Die (0x06)
+        send_attack(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let mut saw_attack = false;
+        let mut saw_stance = false;
+        let mut saw_die = false;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline && !(saw_attack && saw_stance && saw_die) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x05) => {
+                    if !saw_attack {
+                        assert_eq!(pkt.len(), 32);
+                        assert_eq!(bytes_to_hex(&canonicalize_combat_packet(&pkt)), golden_atk_hex);
+                        saw_attack = true;
+                    }
+                }
+                Some(0x2b) => {
+                    if !saw_stance {
+                        assert_eq!(pkt.len(), 16);
+                        assert_eq!(bytes_to_hex(&canonicalize_combat_packet(&pkt)), golden_stance_hex);
+                        saw_stance = true;
+                    }
+                }
+                Some(0x06) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == mob_id {
+                        saw_die = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_attack, "expected Attack (0x05) matching golden bytes");
+        assert!(saw_stance, "expected AutoAttackStart (0x2b) matching golden bytes");
+        assert!(saw_die, "expected Die (0x06) for slain Gremlin within 15s");
+        let died_at = Instant::now();
+
+        // Trigger AOI refresh immediately after Die via a small move; corpse must remain until decay.
+        send_move_to_location(&mut client, mob_x, mob_y, mob_z, mob_x, mob_y, mob_z);
+
+        // Verify corpse decays (DeleteObject 0x12) only after corpse time and Gremlin respawns (NpcInfo 0x16)
+        let mut saw_delete = false;
+        let mut saw_respawn = false;
+        let respawn_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < respawn_deadline && !(saw_delete && saw_respawn) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x12) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == mob_id {
+                        assert!(
+                            died_at.elapsed() >= Duration::from_millis(250),
+                            "DeleteObject (0x12) arrived too early ({:?}) before corpse decay",
+                            died_at.elapsed()
+                        );
+                        saw_delete = true;
+                    }
+                }
+                Some(0x16) => {
+                    let mut nr = PacketReader::new(&pkt);
+                    let new_id = nr.read_d().unwrap();
+                    let disp_id = nr.read_d().unwrap();
+                    if disp_id == 1_005_198 && new_id != mob_id {
+                        saw_respawn = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_delete, "expected DeleteObject (0x12) after corpse decay");
+        assert!(saw_respawn, "expected NpcInfo (0x16) for respawned Gremlin");
+
+        server.close();
+    }
+
+    #[test]
+    fn magic_packets_match_golden_canonical_bytes() {
+        use l2_c4_protocol::game_responses::{encode_magic_skill_launched, encode_skill_started};
+        use l2_c4_protocol::wire::js_num_to_wire_i32;
+        use l2_hot_combat_core::{calc_cast_spd, calc_skill_hit_time, calc_skill_reuse_ms};
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_magic_golden.json");
+        let raw = std::fs::read_to_string(&fixture_path).expect("read combat_magic_golden.json");
+        let json = crate::json::parse_json(&raw).expect("parse combat_magic_golden.json");
+
+        let cast_spd = calc_cast_spd(20);
+        let hit_time_wire =
+            js_num_to_wire_i32(calc_skill_hit_time(4000.0, cast_spd, true, false, false));
+        let reuse_wire = calc_skill_reuse_ms(6000.0, cast_spd, false, 1.0, 1.0) as i32;
+
+        let started_golden = json
+            .get("magic.SkillStarted.1177")
+            .expect("magic.SkillStarted.1177 fixture");
+        let started_pkt = encode_skill_started(
+            2_000_002,
+            1_030_790,
+            1177,
+            1,
+            hit_time_wire,
+            reuse_wire,
+            -90600,
+            248250,
+            -3568,
+        );
+        assert_eq!(
+            started_pkt.len(),
+            started_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&started_pkt)),
+            started_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+
+        let launched_golden = json
+            .get("magic.MagicSkillLaunched.1177")
+            .expect("magic.MagicSkillLaunched.1177 fixture");
+        let launched_pkt = encode_magic_skill_launched(2_000_002, 1177, 1, &[1_030_790]);
+        assert_eq!(
+            launched_pkt.len(),
+            launched_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&launched_pkt)),
+            launched_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+
+        // Negative control: wrong skill ID or caster ID fails canonical match.
+        let wrong_skill = encode_skill_started(
+            2_000_002,
+            1_030_790,
+            1216,
+            1,
+            hit_time_wire,
+            reuse_wire,
+            -90600,
+            248250,
+            -3568,
+        );
+        assert_ne!(
+            bytes_to_hex(&canonicalize_combat_packet(&wrong_skill)),
+            started_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn player_casts_wind_strike_over_tcp_and_matches_golden() {
+        use crate::data_loader::{
+            NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SpawnPeriod,
+        };
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_magic_golden.json");
+        let fixture_json =
+            crate::json::parse_json(&std::fs::read_to_string(fixture_path).unwrap()).unwrap();
+        let golden_started_hex = fixture_json
+            .get("magic.SkillStarted.1177")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+        let golden_launched_hex = fixture_json
+            .get("magic.MagicSkillLaunched.1177")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+
+        let temp = TempDirGuard::new("magic_cast");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let mob_tmpl = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 62.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        world_data.add_test_npc(
+            mob_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_mystic_gremlin".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -90400,
+                        loc_y: 248250,
+                        loc_z: -3568,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+
+        // Provision headless_1, headless_2, then headless_3 so Mystic char_id == 2_000_002 (82841e00).
+        for (idx, (acc, name, class_id)) in [
+            ("headless_1", "WireChar1", 0),
+            ("headless_2", "WireChar2", 53),
+            ("headless_3", "WireMystic3", 10),
+        ]
+        .iter()
+        .enumerate()
+        {
+            store.ensure_account(acc, "").unwrap();
+            let skills = if *class_id == 10 {
+                vec![NewSkillSpec {
+                    self_id: 1177,
+                    name: "Wind Strike".to_string(),
+                    passive: false,
+                    level: 1,
+                }]
+            } else {
+                Vec::new()
+            };
+            let items = if *class_id == 10 {
+                vec![NewItemSpec {
+                    self_id: 6,
+                    name: "Apprentice's Wand".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }]
+            } else {
+                Vec::new()
+            };
+            let created = store
+                .create_character(NewCharacterSpec {
+                    username: (*acc).to_string(),
+                    name: (*name).to_string(),
+                    class_id: *class_id,
+                    race: if *class_id == 53 { 4 } else { 0 },
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 159.58,
+                    max_hp: 159.58,
+                    mp: 58.4,
+                    max_mp: 58.4,
+                    cp: 63.83,
+                    max_cp: 63.83,
+                    loc_x: -90600,
+                    loc_y: 248250,
+                    loc_z: -3568,
+                    starter_skills: skills,
+                    starter_shortcuts: Vec::new(),
+                    starter_items: items,
+                })
+                .unwrap();
+            assert_eq!(created.id, 2_000_000 + idx as i64);
+        }
+
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("headless_3".to_string(), 333, 444, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions)
+                .unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        let cipher_init = client.recv_packet();
+        assert_eq!(cipher_init[0], 0x00);
+        send_auth_login(&mut client, "headless_3", 333, 444);
+        let _char_select = client.recv_until_opcode(0x13);
+        send_char_selected(&mut client, 0);
+        let _char_selected = client.recv_until_opcode(0x15);
+        send_enter_world(&mut client);
+
+        let mut mob_info: Option<(i32, i32, i32, i32)> = None;
+        for _ in 0..16 {
+            let pkt = client.recv_packet();
+            if pkt.first().copied() == Some(0x16) {
+                let mut r = PacketReader::new(&pkt);
+                let id = r.read_d().unwrap();
+                let disp_id = r.read_d().unwrap();
+                let attackable = r.read_d().unwrap();
+                let x = r.read_d().unwrap();
+                let y = r.read_d().unwrap();
+                let z = r.read_d().unwrap();
+                if disp_id == 1_005_198 && attackable == 1 {
+                    mob_info = Some((id, x, y, z));
+                    break;
+                }
+            }
+        }
+        let (mob_id, mob_x, mob_y, mob_z) = mob_info.expect("attackable Gremlin NpcInfo");
+
+        // Select Gremlin -> DestSelected (0xa6) + StatusUpdate (0x0e)
+        send_action(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let sel_pkt = client.recv_until_opcode(0xa6);
+        assert_eq!(PacketReader::new(&sel_pkt).read_d().unwrap(), mob_id);
+        let _target_status = client.recv_until_opcode(0x0e);
+
+        // Cast Wind Strike (1177) -> SkillStarted (0x48), MagicSkillLaunched (0x76), StatusUpdate (0x0e), Die (0x06)
+        send_skill_use(&mut client, 1177);
+        let mut saw_started = false;
+        let mut saw_launched = false;
+        let mut saw_mp_update = false;
+        let mut saw_die = false;
+        let deadline = Instant::now() + Duration::from_secs(7);
+        while Instant::now() < deadline && !(saw_started && saw_launched && saw_mp_update && saw_die) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x48) => {
+                    assert_eq!(pkt.len(), 48);
+                    assert_eq!(
+                        bytes_to_hex(&canonicalize_combat_packet(&pkt)),
+                        golden_started_hex
+                    );
+                    saw_started = true;
+                }
+                Some(0x76) => {
+                    assert_eq!(pkt.len(), 32);
+                    assert_eq!(
+                        bytes_to_hex(&canonicalize_combat_packet(&pkt)),
+                        golden_launched_hex
+                    );
+                    saw_launched = true;
+                }
+                Some(0x0e) => {
+                    let mut r = PacketReader::new(&pkt);
+                    if r.read_d().unwrap() == 2_000_002 {
+                        saw_mp_update = true;
+                    }
+                }
+                Some(0x06) => {
+                    let mut r = PacketReader::new(&pkt);
+                    if r.read_d().unwrap() == mob_id {
+                        saw_die = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_started, "expected SkillStarted (0x48) matching golden bytes");
+        assert!(saw_launched, "expected MagicSkillLaunched (0x76) matching golden bytes");
+        assert!(saw_mp_update, "expected player MP StatusUpdate (0x0e)");
+        assert!(saw_die, "expected Die (0x06) for slain Gremlin");
+
+        server.close();
+    }
+
+    #[test]
+    fn dead_player_vitals_persist_across_relogin_blocks_actions_and_revives_at_spawn() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("m2_dead_relogin");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+        let spawn = world_data.default_spawn_for_class(0);
+
+        // 1. Login and enter world with a fresh Human Fighter
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_dead", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "DeadHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_eq!(ui1[0], 0x04);
+        let mut ur = PacketReader::new(&ui1);
+        let sx = ur.read_d().unwrap();
+        let sy = ur.read_d().unwrap();
+        let sz = ur.read_d().unwrap();
+        let _ = ur.read_d().unwrap();
+        let char_id = ur.read_d().unwrap();
+        let _ = c1.recv_until_opcode(0x04); // second computed UserInfo
+
+        // Move away from spawn so TeleportToLocation on RestartPoint is observable.
+        send_move_to_location(&mut c1, sx + 120, sy + 60, sz, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x01)[0], 0x01);
+        std::thread::sleep(Duration::from_millis(150));
+
+        // 2. Kill the player via runtime apply_damage
+        {
+            let mut st_guard = server.runtime.state.lock().unwrap();
+            let now_ms = st_guard.wall_clock.now_ms();
+            let mut out = Vec::new();
+            let dealt = apply_damage(&mut st_guard, 1_000_000, char_id as u32, 9999, now_ms, &mut out);
+            assert!(dealt > 0);
+            server.runtime.dispatch_outbound(out);
+        }
+        let die_pkt = c1.recv_until_opcode(0x06);
+        assert_eq!(PacketReader::new(&die_pkt).read_d().unwrap(), char_id);
+
+        // 3. Dead player cannot MoveToLocation, Attack, or SkillUse (ActionFailed 0x25)
+        send_move_to_location(&mut c1, sx + 200, sy + 200, sz, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+        send_attack(&mut c1, 1_000_000, sx, sy, sz);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+        send_skill_use(&mut c1, 1322);
+        assert_eq!(c1.recv_until_opcode(0x25)[0], 0x25);
+
+        // 4. Logout persists hp=0 in WorldStore
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+        {
+            let st = store.lock().unwrap();
+            let rec = st.character_by_id(i64::from(char_id)).unwrap();
+            assert_eq!(rec.hp, 0.0, "dead HP must persist across logout");
+        }
+
+        // 5. Relogin keeps hp=0 from DB, emits Die, and still blocks movement
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_dead", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let relogin_ui = c2.recv_packet();
+        assert_eq!(relogin_ui[0], 0x04);
+        let mut rur = PacketReader::new(&relogin_ui);
+        for _ in 0..5 {
+            let _ = rur.read_d().unwrap();
+        }
+        let _ = rur.read_s().unwrap();
+        for _ in 0..12 {
+            let _ = rur.read_d().unwrap(); // race..max_hp
+        }
+        let relogin_hp = rur.read_d().unwrap();
+        assert_eq!(relogin_hp, 0, "relogin UserInfo must keep persisted hp=0");
+        assert_eq!(c2.recv_until_opcode(0x06)[0], 0x06);
+
+        send_move_to_location(&mut c2, sx + 300, sy + 300, sz, sx, sy, sz);
+        assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+        // 6. Invalid RestartPoint (clan hall = 1) rejects with ActionFailed (0x25)
+        let mut rp_bad = PacketWriter::new(0x6d);
+        rp_bad.write_d(1);
+        c2.send_packet(rp_bad.finish(false));
+        assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+        // 7. RestartPoint(0) revives at 70% max HP and teleports to starter spawn
+        let mut rp_ok = PacketWriter::new(0x6d);
+        rp_ok.write_d(0);
+        c2.send_packet(rp_ok.finish(false));
+        let su_pkt = c2.recv_until_opcode(0x0e);
+        let mut sur = PacketReader::new(&su_pkt);
+        assert_eq!(sur.read_d().unwrap(), char_id);
+        let _attr_count = sur.read_d().unwrap();
+        assert_eq!(sur.read_d().unwrap(), 0x09); // HP attr
+        let revived_hp = sur.read_d().unwrap();
+        let (expected_max_hp, _, _) = world_data.vitals_for(0, 1);
+        assert_eq!(revived_hp, (expected_max_hp * 0.7).round() as i32);
+        assert_eq!(c2.recv_until_opcode(0x07)[0], 0x07); // Revive
+        let tp_pkt = c2.recv_until_opcode(0x28);
+        let mut tpr = PacketReader::new(&tp_pkt);
+        assert_eq!(tpr.read_d().unwrap(), char_id);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_x);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_y);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_z);
+
+        // 8. Positive control: revived player can now move
+        send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
+        assert_eq!(c2.recv_until_opcode(0x01)[0], 0x01);
+
+        server.close();
+    }
+
+    #[test]
+    fn move_during_cast_or_swing_queues_until_action_finishes() {
+        let temp = TempDirGuard::new("m6_move_queue");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let gremlin = crate::data_loader::NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 500.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        let mystic_spawn = world_data.default_spawn_for_class(10);
+        world_data.add_test_npc(
+            gremlin,
+            crate::data_loader::NpcSpawnArea {
+                self_id: "m6_mob".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![crate::data_loader::NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![crate::data_loader::NpcSpawnCoord {
+                        loc_x: mystic_spawn.loc_x + 20,
+                        loc_y: mystic_spawn.loc_y,
+                        loc_z: mystic_spawn.loc_z,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: crate::data_loader::SpawnPeriod::Always,
+                }],
+            },
+        );
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        assert_eq!(client.recv_packet()[0], 0x00);
+        send_auth_login(&mut client, "headless_m6", 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_create_char(&mut client, "MoveQueueHero", 0, 0, 10);
+        assert_eq!(client.recv_packet()[0], 0x19);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_char_selected(&mut client, 0);
+        assert_eq!(client.recv_packet()[0], 0x15);
+        send_enter_world(&mut client);
+        let ui = client.recv_packet();
+        let mut ur = PacketReader::new(&ui);
+        let sx = ur.read_d().unwrap();
+        let sy = ur.read_d().unwrap();
+        let sz = ur.read_d().unwrap();
+        let _ = ur.read_d().unwrap();
+        let player_id = ur.read_d().unwrap();
+        let mob_pkt = client.recv_until_opcode(0x16);
+        let mob_id = PacketReader::new(&mob_pkt).read_d().unwrap();
+
+        send_action(&mut client, mob_id, mystic_spawn.loc_x + 20, mystic_spawn.loc_y, mystic_spawn.loc_z);
+        assert_eq!(client.recv_until_opcode(0xa6)[0], 0xa6);
+        assert_eq!(client.recv_until_opcode(0x0e)[0], 0x0e);
+
+        // 1. Mid-cast MoveToLocation is blocked with ActionFailed, queues move, lets cast finish, then moves.
+        send_skill_use(&mut client, 1177);
+        assert_eq!(client.recv_until_opcode(0x48)[0], 0x48); // SkillStarted
+        send_move_to_location(&mut client, sx + 100, sy + 50, sz, sx, sy, sz);
+        assert_eq!(client.recv_until_opcode(0x25)[0], 0x25); // ActionFailed while casting
+        {
+            let st = server.runtime.state.lock().unwrap();
+            let psnap = st.hot_world.get_entity(player_id as u32).unwrap();
+            assert_eq!(
+                psnap.flags & l2_hot_world_core::FLAG_MOVING,
+                0,
+                "player must not start moving while casting"
+            );
+        }
+
+        // Wait for cast to land (0x76) and queued MoveToLocation (0x01) to fire after cast finishes.
+        assert_eq!(client.recv_until_opcode(0x76)[0], 0x76);
+        let move_pkt = client.recv_until_opcode(0x01);
+        let mut mr = PacketReader::new(&move_pkt);
+        assert_eq!(mr.read_d().unwrap(), player_id);
+        assert_eq!(mr.read_d().unwrap(), sx + 100);
+        assert_eq!(mr.read_d().unwrap(), sy + 50);
+
+        // 2. Mid-swing MoveToLocation is blocked with ActionFailed, queues move, lets swing finish, then moves & cancels auto-attack.
+        send_attack(&mut client, mob_id, mystic_spawn.loc_x + 20, mystic_spawn.loc_y, mystic_spawn.loc_z);
+        assert_eq!(client.recv_until_opcode(0x05)[0], 0x05); // Attack swing started
+        send_move_to_location(&mut client, sx + 200, sy + 80, sz, sx, sy, sz);
+        assert_eq!(client.recv_until_opcode(0x25)[0], 0x25); // ActionFailed while swinging
+        let move2_pkt = client.recv_until_opcode(0x01);
+        let mut mr2 = PacketReader::new(&move2_pkt);
+        assert_eq!(mr2.read_d().unwrap(), player_id);
+        assert_eq!(mr2.read_d().unwrap(), sx + 200);
+        assert_eq!(mr2.read_d().unwrap(), sy + 80);
+
+        server.close();
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_tick_1_and_100_players() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let spawn = world_data.default_spawn_for_class(0);
+
+        let measure = |tag: &str, player_count: usize, moving: bool| -> f64 {
+            let temp = TempDirGuard::new(tag);
+            let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+            store.set_world_data(Arc::clone(&world_data));
+            store.ensure_account("bench_acc", "").unwrap();
+
+            let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+            let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+            let start_ms = WallClock::new().now_ms();
+            let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
+            let npc_count =
+                spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+            assert!(npc_count > 25_000);
+
+            let mut sessions = HashMap::new();
+            let mut char_to_conn = HashMap::new();
+            let mut last_committed_pos = HashMap::new();
+
+            for i in 0..player_count {
+                let x = spawn.loc_x + ((i % 10) as i32) * 50;
+                let y = spawn.loc_y + ((i / 10) as i32) * 50;
+                let z = spawn.loc_z;
+                let ch = store
+                    .create_character(NewCharacterSpec {
+                        username: "bench_acc".to_string(),
+                        name: format!("Bench{i}"),
+                        class_id: 0,
+                        race: 0,
+                        sex: 0,
+                        face: 0,
+                        hair: 0,
+                        hair_color: 0,
+                        level: 1,
+                        hp: 126.4,
+                        max_hp: 126.4,
+                        mp: 38.4,
+                        max_mp: 38.4,
+                        cp: 50.56,
+                        max_cp: 50.56,
+                        loc_x: x,
+                        loc_y: y,
+                        loc_z: z,
+                        starter_items: Vec::new(),
+                        starter_skills: Vec::new(),
+                        starter_shortcuts: Vec::new(),
+                    })
+                    .unwrap_or_else(|_| {
+                        // Max 7 chars per account; create fresh account per batch of 7
+                        let acc = format!("bench_acc_{}", i / 7);
+                        let _ = store.ensure_account(&acc, "");
+                        store
+                            .create_character(NewCharacterSpec {
+                                username: acc,
+                                name: format!("Bench{i}"),
+                                class_id: 0,
+                                race: 0,
+                                sex: 0,
+                                face: 0,
+                                hair: 0,
+                                hair_color: 0,
+                                level: 1,
+                                hp: 126.4,
+                                max_hp: 126.4,
+                                mp: 38.4,
+                                max_mp: 38.4,
+                                cp: 50.56,
+                                max_cp: 50.56,
+                                loc_x: x,
+                                loc_y: y,
+                                loc_z: z,
+                                starter_items: Vec::new(),
+                                starter_skills: Vec::new(),
+                                starter_shortcuts: Vec::new(),
+                            })
+                            .unwrap()
+                    });
+                let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+                let entity_id = ch.id as u32;
+                hot_world
+                    .upsert_entity(EntitySpec {
+                        entity_id,
+                        flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                        hp: ch.hp as f32,
+                        max_hp: ch.max_hp as f32,
+                        mp: ch.mp as f32,
+                        max_mp: ch.max_mp as f32,
+                        cp: ch.cp as f32,
+                        max_cp: ch.max_cp as f32,
+                        hp_regen: 2.0,
+                        mp_regen: 1.0,
+                        cp_regen: 1.0,
+                        x: x as f32,
+                        y: y as f32,
+                        z: z as f32,
+                        move_speed: view.run_speed as f32,
+                        aggro_radius: 0.0,
+                        aggro_eligible_at_ms: 0,
+                        lod_tier: 0,
+                    })
+                    .unwrap();
+                if moving {
+                    let _ = hot_world.set_destination(
+                        entity_id,
+                        (x + 20_000) as f32,
+                        (y + 20_000) as f32,
+                        z as f32,
+                        view.run_speed as f32,
+                    );
+                }
+                aoi_grid.upsert(entity_id, f64::from(x), f64::from(y));
+                let conn_id = (i + 1) as u64;
+                let mut sess = ConnSession::new([0u8; 8]);
+                sess.phase = ConnPhase::InWorld;
+                sess.actor = Some(view);
+                sessions.insert(conn_id, sess);
+                char_to_conn.insert(ch.id, conn_id);
+                last_committed_pos.insert(ch.id, (x, y, z));
+            }
+
+            let mut state = WorldState {
+                sessions,
+                char_to_conn,
+                hot_world,
+                aoi_grid,
+                npc_world,
+                ground_items: GroundItemWorld::new(),
+                clock: MultiRateClock::new(start_ms),
+                wall_clock: WallClock::new(),
+                tick_count: 0,
+                last_committed_pos,
+                last_checkpoint_ms: start_ms,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_desired_ground_items: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+                aoi_arrived_ground_items: Vec::new(),
+                aoi_departed_ground_items: Vec::new(),
+            };
+            let mut init_out = Vec::new();
+            refresh_all_aoi(&mut state, DEFAULT_AOI_RADIUS, true, &mut init_out);
+
+            let runtime = GameRuntime {
+                opts: GameServerOptions {
+                    port: 0,
+                    allow_direct_zero_auth: true,
+                    ..GameServerOptions::default()
+                },
+                world_data: Arc::clone(&world_data),
+                store: Arc::new(Mutex::new(store)),
+                admissions: SessionAdmissionBook::new(),
+                state: Mutex::new(state),
+                tcp: Mutex::new(None),
+                tick_stop: (Mutex::new(false), Condvar::new()),
+            };
+
+            let t0 = Instant::now();
+            for _ in 0..1000 {
+                runtime.tick_step(BASE_DT_SEC);
+            }
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            elapsed_ms / 1000.0
+        };
+
+        let ms_1_stat = measure("bench_1_stat", 1, false);
+        let ms_100_stat = measure("bench_100_stat", 100, false);
+        let ms_100_mov = measure("bench_100_mov", 100, true);
+        println!("bench_tick 1 stationary player:    {ms_1_stat:.3} ms/tick");
+        println!("bench_tick 100 stationary players: {ms_100_stat:.3} ms/tick");
+        println!("bench_tick 100 moving players:     {ms_100_mov:.3} ms/tick");
+    }
+
+    const GOLDEN_INVENTORY_GROUND_JSON: &str =
+        include_str!("../../tests/fixtures/inventory_ground_golden.json");
+
+    fn inventory_golden_entry(label: &str) -> (usize, String) {
+        let root =
+            crate::json::parse_json(GOLDEN_INVENTORY_GROUND_JSON).expect("parse inventory golden");
+        let arr = root.as_array().expect("inventory golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_inventory_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = inventory_golden_entry(label);
+        assert_eq!(raw.len(), exp_len, "{label}: byte length mismatch");
+        assert_eq!(
+            canonicalize_packet_hex(name, raw),
+            exp_hex,
+            "{label}: canonicalHex mismatch"
+        );
+    }
+
+    #[test]
+    fn inventory_ground_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::game_responses::encode_spawn_item;
+
+        let spawn_self = encode_spawn_item(5_000_000, 1060, -81432, 243424, -3720, 1, 1);
+        assert_matches_inventory_golden("drop.SpawnItem.self", "SpawnItem", &spawn_self);
+        assert_matches_inventory_golden("drop.SpawnItem.arrivingPeer", "SpawnItem", &spawn_self);
+
+        let status_load = build_self_vitals_and_load_status_update(
+            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11831.0, 109020.0,
+        );
+        assert_matches_inventory_golden(
+            "drop.StatusUpdate.curLoad",
+            "StatusUpdate",
+            &status_load,
+        );
+
+        // Negative control: different selfId or curLoad changes unmasked canonical bytes.
+        let wrong_spawn = encode_spawn_item(5_000_000, 1061, -81432, 243424, -3720, 1, 1);
+        let (_, exp_spawn_hex) = inventory_golden_entry("drop.SpawnItem.self");
+        assert_ne!(canonicalize_packet_hex("SpawnItem", &wrong_spawn), exp_spawn_hex);
+
+        let wrong_load = build_self_vitals_and_load_status_update(
+            2_000_000, 50.0, 126.4, 25.0, 38.4, 50.56, 50.56, 11836.0, 109020.0,
+        );
+        let (_, exp_su_hex) = inventory_golden_entry("drop.StatusUpdate.curLoad");
+        assert_ne!(canonicalize_packet_hex("StatusUpdate", &wrong_load), exp_su_hex);
+    }
+
+    #[test]
+    fn live_inventory_ground_drop_peer_aoi_and_pickup_matches_golden_over_tcp() {
+        use crate::persistence::AddItemSpec;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("inv_ground_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let drop_x = -81432;
+        let drop_y = 243424;
+        let drop_z = -3720;
+
+        // Create base characters (`headless_1` human fighter, `headless_2` dwarf fighter).
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_logout(&mut c1);
+        assert_eq!(c1.recv_until_opcode(0x7e)[0], 0x7e);
+
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "WireDwarf2", 4, 0, 53);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_logout(&mut c2);
+        assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed both characters at dropSpot and grant 5 Lesser Healing Potions (1060) to human fighter.
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireHuman1").unwrap();
+            let d = st.character_by_name("WireDwarf2").unwrap();
+            st.record_location(h.id, drop_x, drop_y, drop_z, 0, true).unwrap();
+            st.record_location(d.id, drop_x, drop_y, drop_z, 0, true).unwrap();
+            st.add_item(
+                h.id,
+                AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 5,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            h.id
+        };
+
+        // Reconnect c1 and enter world.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        assert_eq!(c1.recv_packet()[0], 0x04); // pre UserInfo
+        let il_pkt = c1.recv_packet();
+        assert_eq!(il_pkt[0], 0x1b); // ItemsList
+
+        // Parse ItemsList to find objectId of Lesser Healing Potion (1060).
+        let mut ir = PacketReader::new(&il_pkt);
+        let _popup = ir.read_h().unwrap();
+        let count = ir.read_h().unwrap() as usize;
+        let mut potion_obj_id = None;
+        let mut count_before = 0i32;
+        for _ in 0..count {
+            let _c1 = ir.read_h().unwrap();
+            let obj_id = ir.read_d().unwrap();
+            let self_id = ir.read_d().unwrap();
+            let amount = ir.read_d().unwrap();
+            let _c2 = ir.read_h().unwrap();
+            let _unk1 = ir.read_h().unwrap();
+            let equipped = ir.read_h().unwrap();
+            let _body_part = ir.read_d().unwrap();
+            let _enchant = ir.read_h().unwrap();
+            let _unk2 = ir.read_h().unwrap();
+            if self_id == 1060 && equipped == 0 {
+                potion_obj_id = Some(obj_id);
+                count_before = amount;
+            }
+        }
+        let potion_obj_id = potion_obj_id.expect("potion 1060 in inventory");
+        assert_eq!(count_before, 5);
+
+        let recv_opcode = |client: &mut RawClient, op: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let pkt = client.recv_packet();
+                if pkt.first().copied() == Some(op) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{op:02x}");
+        };
+
+        // Negative guards: bogus item id, zero drop count -> ActionFailed (0x25).
+        let mut bad1 = PacketWriter::new(0x12);
+        bad1.write_d(999_999_999).write_d(1).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(bad1.finish(false));
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        let mut bad2 = PacketWriter::new(0x12);
+        bad2.write_d(potion_obj_id).write_d(0).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(bad2.finish(false));
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        // Drop 1 Lesser Healing Potion -> expect SpawnItem (0x0b) & StatusUpdate (0x0e, curLoad) matching golden.
+        let mut drop_req = PacketWriter::new(0x12);
+        drop_req.write_d(potion_obj_id).write_d(1).write_d(drop_x).write_d(drop_y).write_d(drop_z);
+        c1.send_packet(drop_req.finish(false));
+
+        let mut spawn1 = None;
+        let mut su1 = None;
+        for _ in 0..512 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x0b) => spawn1 = Some(pkt),
+                Some(0x0e) => su1 = Some(pkt),
+                _ => {}
+            }
+            if spawn1.is_some() && su1.is_some() {
+                break;
+            }
+        }
+        let spawn1 = spawn1.expect("expected SpawnItem (0x0b) on drop");
+        let su1 = su1.expect("expected StatusUpdate (0x0e) on drop");
+        assert_matches_inventory_golden("drop.SpawnItem.self", "SpawnItem", &spawn1);
+        assert_matches_inventory_golden("drop.StatusUpdate.curLoad", "StatusUpdate", &su1);
+
+        let mut sr = PacketReader::new(&spawn1);
+        let ground_obj_id = sr.read_d().unwrap();
+        assert!(ground_obj_id > 0);
+        assert_eq!(sr.read_d().unwrap(), 1060);
+
+        // Arriving peer (headless_2) enters world and receives SpawnItem (0x0b) matching golden.
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let spawn2 = recv_opcode(&mut c2, 0x0b);
+        assert_matches_inventory_golden("drop.SpawnItem.arrivingPeer", "SpawnItem", &spawn2);
+        let mut sr2 = PacketReader::new(&spawn2);
+        assert_eq!(sr2.read_d().unwrap(), ground_obj_id);
+
+        // c1 picks up the ground item via Action (0x04) -> receives PickupItem (0x0d) and DeleteObject (0x12).
+        send_action(&mut c1, ground_obj_id, drop_x, drop_y, drop_z);
+        let mut saw_pickup = false;
+        let mut saw_delete = false;
+        for _ in 0..512 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x0d) => saw_pickup = true,
+                Some(0x12) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == ground_obj_id {
+                        saw_delete = true;
+                    }
+                }
+                _ => {}
+            }
+            if saw_pickup && saw_delete {
+                break;
+            }
+        }
+        assert!(saw_pickup, "expected PickupItem (0x0d)");
+        assert!(saw_delete, "expected DeleteObject (0x12)");
+
+        // Refresh ItemsList (0x0f) and verify potion count is conserved (5) in wire and SQLite.
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let il_after = recv_opcode(&mut c1, 0x1b);
+        let mut ir2 = PacketReader::new(&il_after);
+        let _ = ir2.read_h().unwrap();
+        let cnt2 = ir2.read_h().unwrap() as usize;
+        let mut total_after = 0i32;
+        for _ in 0..cnt2 {
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_d().unwrap();
+            let sid = ir2.read_d().unwrap();
+            let amt = ir2.read_d().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_d().unwrap();
+            let _ = ir2.read_h().unwrap();
+            let _ = ir2.read_h().unwrap();
+            if sid == 1060 {
+                total_after += amt;
+            }
+        }
+        assert_eq!(total_after, count_before);
+        assert_eq!(
+            store
+                .lock()
+                .unwrap()
+                .character_by_id(human_id)
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.self_id == 1060)
+                .unwrap()
+                .amount,
+            5
+        );
+
+        send_logout(&mut c2);
+        let _ = recv_opcode(&mut c2, 0x7e);
+        send_logout(&mut c1);
+        let _ = recv_opcode(&mut c1, 0x7e);
+        server.close();
+    }
+
+    const GOLDEN_QUESTS_AND_DIALOGS_JSON: &str =
+        include_str!("../../tests/fixtures/quests_and_dialogs_golden.json");
+
+    fn quests_golden_entry(label: &str) -> (usize, String) {
+        let root =
+            crate::json::parse_json(GOLDEN_QUESTS_AND_DIALOGS_JSON).expect("parse quests golden");
+        let arr = root.as_array().expect("quests golden array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn assert_matches_quests_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = quests_golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "{label}: byte length mismatch (actual={}, expected={exp_len})",
+            raw.len()
+        );
+        let actual_hex = canonicalize_packet_hex(name, raw);
+        assert_eq!(
+            actual_hex, exp_hex,
+            "{label}: canonicalHex mismatch\nactual:   {actual_hex}\nexpected: {exp_hex}"
+        );
+    }
+
+    fn send_html_link(client: &mut RawClient, link: &str) {
+        let mut buf = vec![0x21u8];
+        for code_unit in link.encode_utf16() {
+            buf.extend_from_slice(&code_unit.to_le_bytes());
+        }
+        buf.extend_from_slice(&[0u8, 0u8]);
+        client.send_packet(buf);
+    }
+
+    fn send_purchase(client: &mut RawClient, list_id: i32, items: &[(i32, i32)]) {
+        let mut buf = Vec::with_capacity(9 + items.len() * 8);
+        buf.push(0x1f);
+        buf.extend_from_slice(&list_id.to_le_bytes());
+        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+        for &(self_id, amount) in items {
+            buf.extend_from_slice(&self_id.to_le_bytes());
+            buf.extend_from_slice(&amount.to_le_bytes());
+        }
+        client.send_packet(buf);
+    }
+
+    fn send_sell(client: &mut RawClient, items: &[(i32, i32, i32)]) {
+        let mut buf = Vec::with_capacity(9 + items.len() * 12);
+        buf.push(0x1e);
+        buf.extend_from_slice(&0i32.to_le_bytes());
+        buf.extend_from_slice(&(items.len() as i32).to_le_bytes());
+        for &(obj_id, self_id, amount) in items {
+            buf.extend_from_slice(&obj_id.to_le_bytes());
+            buf.extend_from_slice(&self_id.to_le_bytes());
+            buf.extend_from_slice(&amount.to_le_bytes());
+        }
+        client.send_packet(buf);
+    }
+
+    #[test]
+    fn quests_and_dialogs_packets_match_golden_byte_for_byte() {
+        use l2_c4_protocol::economy_responses::{encode_purchase_list, encode_sell_list};
+        use l2_c4_protocol::social_responses::{encode_npc_html, encode_quest_list};
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+
+        // 1. lector.NpcHtml
+        let lector_html = world_data.html_pages.get("7001").expect("7001.html");
+        let npc_html_pkt = encode_npc_html(1_000_000, lector_html);
+        assert_matches_quests_golden("lector.NpcHtml", "NpcHtml", &npc_html_pkt);
+        let (_, exp_html_hex) = quests_golden_entry("lector.NpcHtml");
+        assert_ne!(
+            canonicalize_packet_hex("NpcHtml", &encode_npc_html(1_000_000, "<html><body>x</body></html>")),
+            exp_html_hex
+        );
+
+        // 2. shop.PurchaseList (Lector 7001, adena=55747, listId=1)
+        let entries = l2_items_core::npc_shop_buy_lists::fetch_for_npc(7001);
+        let mut buy_rows = Vec::new();
+        for (idx, e) in entries.iter().enumerate() {
+            let sid = e.self_id as u32;
+            let w = world_data.item_wire.get(&sid).expect("shop item wire");
+            let bp = if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                f64::from(1u32 << w.slot)
+            } else {
+                0.0
+            };
+            let price = e.base_price.unwrap_or(w.price).round().max(1.0);
+            buy_rows.extend_from_slice(&[
+                f64::from(w.class1),
+                10_000_000.0 + (idx as f64),
+                f64::from(w.self_id),
+                0.0,
+                f64::from(w.class2),
+                bp,
+                0.0,
+                price,
+            ]);
+        }
+        let purchase_pkt = encode_purchase_list(55747.0, 1.0, &buy_rows);
+        assert_matches_quests_golden("shop.PurchaseList", "PurchaseList", &purchase_pkt);
+
+        // 3. shop.SellList (adena=54864, items 10, 129, 955, 1060x14, 1835x1000, 1)
+        let sell_specs: [(u32, i64, i64); 6] = [
+            (10, 1, 69),
+            (129, 1, 700_000),
+            (955, 1, 25_000),
+            (1060, 14, 45),
+            (1835, 1000, 3),
+            (1, 1, 384),
+        ];
+        let mut sell_rows = Vec::new();
+        for (idx, &(sid, amt, price)) in sell_specs.iter().enumerate() {
+            let w = world_data.item_wire.get(&sid).expect("sell item wire");
+            let bp = if (w.class1 == 0 || w.class1 == 1) && w.slot < 31 {
+                f64::from(1u32 << w.slot)
+            } else {
+                0.0
+            };
+            sell_rows.extend_from_slice(&[
+                f64::from(w.class1),
+                4_000_000.0 + (idx as f64),
+                f64::from(w.self_id),
+                amt as f64,
+                f64::from(w.class2),
+                bp,
+                price as f64,
+            ]);
+        }
+        let sell_pkt = encode_sell_list(54864.0, &sell_rows);
+        assert_matches_quests_golden("shop.SellList", "SellList", &sell_pkt);
+
+        // 4. quest.QuestList.active258 & quest.QuestList.afterAbort
+        let ql_active = encode_quest_list(&[258, 1]);
+        assert_matches_quests_golden("quest.QuestList.active258", "QuestList", &ql_active);
+        let (_, exp_ql_hex) = quests_golden_entry("quest.QuestList.active258");
+        assert_ne!(canonicalize_packet_hex("QuestList", &encode_quest_list(&[258, 2])), exp_ql_hex);
+
+        let ql_after = encode_quest_list(&[]);
+        assert_matches_quests_golden("quest.QuestList.afterAbort", "QuestList", &ql_after);
+    }
+
+    #[test]
+    fn live_quests_and_dialogs_matches_golden_over_tcp() {
+        use crate::persistence::AddItemSpec;
+
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("quests_dialogs_tcp");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let lector_x = -86385;
+        let lector_y = 243267;
+        let lector_z = -3717;
+        let near_x = lector_x + 25;
+
+        // Create base character WireHuman1 via live wire.
+        let mut c0 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c0, 656);
+        assert_eq!(c0.recv_packet()[0], 0x00);
+        send_auth_login(&mut c0, "headless_1", 0, 0);
+        assert_eq!(c0.recv_packet()[0], 0x13);
+        send_create_char(&mut c0, "WireHuman1", 0, 0, 0);
+        assert_eq!(c0.recv_packet()[0], 0x19);
+        assert_eq!(c0.recv_packet()[0], 0x13);
+        send_logout(&mut c0);
+        assert_eq!(c0.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Seed character near Lector (level 5) with pre-suite inventory matching golden fixture.
+        let human_id = {
+            let mut st = store.lock().unwrap();
+            let h = st.character_by_name("WireHuman1").unwrap();
+            st.record_location(h.id, near_x, lector_y, lector_z, 0, true).unwrap();
+            st.record_experience(h.id, 5, 0, 0, true).unwrap();
+            for (sid, name, amt, stackable) in [
+                (57u32, "Adena", 55747i64, true),
+                (129, "Sword of Revolution", 1, false),
+                (955, "Scroll: Enchant Weapon (D)", 1, true),
+                (1060, "Lesser Healing Potion", 14, true),
+            ] {
+                st.add_item(
+                    h.id,
+                    AddItemSpec {
+                        self_id: sid,
+                        name: name.to_string(),
+                        amount: amt,
+                        enchant: 0,
+                        slot: 0,
+                        stackable,
+                    },
+                )
+                .unwrap();
+            }
+            h.id
+        };
+
+        let recv_opcode = |client: &mut RawClient, op: u8| -> Vec<u8> {
+            for _ in 0..512 {
+                let pkt = client.recv_packet();
+                if pkt.first().copied() == Some(op) {
+                    return pkt;
+                }
+            }
+            panic!("did not receive opcode 0x{op:02x}");
+        };
+
+        let parse_items = |pkt: &[u8]| -> (i32, Vec<(i32, i32, i32, bool)>) {
+            let mut r = PacketReader::new(pkt);
+            let _popup = r.read_h().unwrap();
+            let count = r.read_h().unwrap() as usize;
+            let mut adena = 0i32;
+            let mut out = Vec::with_capacity(count);
+            for _ in 0..count {
+                let _c1 = r.read_h().unwrap();
+                let obj_id = r.read_d().unwrap();
+                let self_id = r.read_d().unwrap();
+                let amount = r.read_d().unwrap();
+                let _c2 = r.read_h().unwrap();
+                let _u1 = r.read_h().unwrap();
+                let equipped = r.read_h().unwrap() != 0;
+                let _bp = r.read_d().unwrap();
+                let _enc = r.read_h().unwrap();
+                let _u2 = r.read_h().unwrap();
+                if self_id == 57 {
+                    adena += amount;
+                }
+                out.push((obj_id, self_id, amount, equipped));
+            }
+            (adena, out)
+        };
+
+        // Reconnect and EnterWorld.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+
+        let mut lector_info: Option<(i32, i32, i32, i32)> = None;
+        let mut adena0 = 0i32;
+        for _ in 0..256 {
+            let pkt = c1.recv_packet();
+            match pkt.first().copied() {
+                Some(0x1b) => {
+                    adena0 = parse_items(&pkt).0;
+                }
+                Some(0x16) => {
+                    let mut r = PacketReader::new(&pkt);
+                    let id = r.read_d().unwrap();
+                    let disp_id = r.read_d().unwrap();
+                    let _attackable = r.read_d().unwrap();
+                    let x = r.read_d().unwrap();
+                    let y = r.read_d().unwrap();
+                    let z = r.read_d().unwrap();
+                    if disp_id == 1_007_001 {
+                        lector_info = Some((id, x, y, z));
+                    }
+                }
+                _ => {}
+            }
+            if lector_info.is_some() && adena0 > 0 {
+                break;
+            }
+        }
+        let (lector_obj_id, lx, ly, lz) = lector_info.expect("Lector (7001) NpcInfo");
+        assert_eq!(adena0, 55747);
+
+        // Talk to Lector: first click selects, second click opens NpcHtml matching golden.
+        send_action(&mut c1, lector_obj_id, lx, ly, lz);
+        let _ = recv_opcode(&mut c1, 0xa6);
+        let _ = recv_opcode(&mut c1, 0x0e);
+        send_action(&mut c1, lector_obj_id, lx, ly, lz);
+        let lector_html_pkt = recv_opcode(&mut c1, 0x0f);
+        assert_matches_quests_golden("lector.NpcHtml", "NpcHtml", &lector_html_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        // A. BuyShop -> PurchaseList (0x11) matching golden
+        send_html_link(&mut c1, "buy-shop npc");
+        let buy_list_pkt = recv_opcode(&mut c1, 0x11);
+        assert_matches_quests_golden("shop.PurchaseList", "PurchaseList", &buy_list_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        let mut pr = PacketReader::new(&buy_list_pkt);
+        let _buy_adena = pr.read_d().unwrap();
+        let list_id = pr.read_d().unwrap();
+        let buy_cnt = pr.read_h().unwrap() as usize;
+        assert_eq!(buy_cnt, 29);
+        let mut cheap_self_id = 0i32;
+        let mut cheap_price = i32::MAX;
+        for _ in 0..buy_cnt {
+            let _c1 = pr.read_h().unwrap();
+            let _obj = pr.read_d().unwrap();
+            let sid = pr.read_d().unwrap();
+            let _amt = pr.read_d().unwrap();
+            let _c2 = pr.read_h().unwrap();
+            let _u1 = pr.read_h().unwrap();
+            let _bp = pr.read_d().unwrap();
+            let _enc = pr.read_h().unwrap();
+            let _u2 = pr.read_h().unwrap();
+            let _u3 = pr.read_h().unwrap();
+            let price = pr.read_d().unwrap();
+            if price > 0 && price < cheap_price {
+                cheap_price = price;
+                cheap_self_id = sid;
+            }
+        }
+        assert_eq!(cheap_self_id, 1);
+        assert_eq!(cheap_price, 883);
+
+        // Negative buy guard (invalid listId) -> ActionFailed (0x25)
+        send_purchase(&mut c1, 999_999, &[(cheap_self_id, 1)]);
+        assert_eq!(recv_opcode(&mut c1, 0x25)[0], 0x25);
+
+        // Positive buy -> ItemsList (0x1b), Adena delta = 883, Short Sword in inventory
+        send_purchase(&mut c1, list_id, &[(cheap_self_id, 1)]);
+        let _ = recv_opcode(&mut c1, 0x1b);
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let inv_after_buy_pkt = recv_opcode(&mut c1, 0x1b);
+        let (adena_after_buy, inv_after_buy) = parse_items(&inv_after_buy_pkt);
+        assert_eq!(adena0 - adena_after_buy, cheap_price);
+        let bought = inv_after_buy
+            .iter()
+            .find(|&&(_, sid, _, eq)| sid == cheap_self_id && !eq)
+            .copied()
+            .expect("bought Short Sword in inventory");
+
+        // B. SellShop -> SellList (0x10) matching golden, then Sell (0x1e)
+        send_html_link(&mut c1, "sell-shop");
+        let sell_list_pkt = recv_opcode(&mut c1, 0x10);
+        assert_matches_quests_golden("shop.SellList", "SellList", &sell_list_pkt);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        send_sell(&mut c1, &[(bought.0, bought.1, 1)]);
+        let _ = recv_opcode(&mut c1, 0x1b);
+        c1.send_packet(PacketWriter::new(0x0f).finish(false));
+        let inv_after_sell_pkt = recv_opcode(&mut c1, 0x1b);
+        let (adena_after_sell, _) = parse_items(&inv_after_sell_pkt);
+        assert_eq!(adena_after_sell - adena_after_buy, 384);
+
+        // C. Quest Q258 accept -> QuestList (0x80) -> QuestAbort (0x64) -> QuestList (0x80)
+        send_html_link(&mut c1, "html 7001-quest");
+        let q_html_pkt = recv_opcode(&mut c1, 0x0f);
+        let _ = recv_opcode(&mut c1, 0x25);
+        let mut qr = PacketReader::new(&q_html_pkt);
+        let _ = qr.read_d().unwrap();
+        let q_html = qr.read_s().unwrap();
+        assert!(q_html.contains("bypass -h quest 258 start"));
+
+        send_html_link(&mut c1, "quest 258 start");
+        let _ = recv_opcode(&mut c1, 0x80);
+        let _ = recv_opcode(&mut c1, 0x0f);
+        let _ = recv_opcode(&mut c1, 0x25);
+
+        c1.send_packet(vec![0x63]);
+        let ql1_pkt = recv_opcode(&mut c1, 0x80);
+        assert_matches_quests_golden("quest.QuestList.active258", "QuestList", &ql1_pkt);
+
+        let mut abort_buf = Vec::with_capacity(5);
+        abort_buf.push(0x64);
+        abort_buf.extend_from_slice(&258i32.to_le_bytes());
+        c1.send_packet(abort_buf);
+        let ql2_pkt = recv_opcode(&mut c1, 0x80);
+        assert_matches_quests_golden("quest.QuestList.afterAbort", "QuestList", &ql2_pkt);
+
+        let db_rows = store.lock().unwrap().quests_for_character(human_id).unwrap();
+        assert_eq!(db_rows[0].quest_id, 258);
+        assert_eq!(db_rows[0].state, "created");
+
+        send_logout(&mut c1);
+        let _ = recv_opcode(&mut c1, 0x7e);
+        server.close();
+    }
+}

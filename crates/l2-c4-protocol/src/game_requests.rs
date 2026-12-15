@@ -1121,5 +1121,35 @@ mod tests {
                 "registered no-payload opcode 0x{op:02x} must decode cleanly"
             );
         }
+
+        // Enchant & Craft single-dword requests (0x58, 0xac, 0xae, 0xaf).
+        let mut ench = PacketWriter::new(0x58);
+        ench.write_d(4201);
+        assert_eq!(
+            decode_game_request(&ench.finish(false)).unwrap(),
+            GameRequest::EnchantItem { object_id: 4201 }
+        );
+        let mut book = PacketWriter::new(0xac);
+        book.write_d(0);
+        assert_eq!(
+            decode_game_request(&book.finish(false)).unwrap(),
+            GameRequest::RecipeBookOpen { book_type: 0 }
+        );
+        let mut make_info = PacketWriter::new(0xae);
+        make_info.write_d(1);
+        assert_eq!(
+            decode_game_request(&make_info.finish(false)).unwrap(),
+            GameRequest::RecipeItemMakeInfo { recipe_id: 1 }
+        );
+        let mut make_self = PacketWriter::new(0xaf);
+        make_self.write_d(1);
+        assert_eq!(
+            decode_game_request(&make_self.finish(false)).unwrap(),
+            GameRequest::RecipeItemMakeSelf { recipe_id: 1 }
+        );
+        // Truncated 0x58/0xac/0xae/0xaf must error cleanly.
+        for op in [0x58u8, 0xac, 0xae, 0xaf] {
+            assert!(decode_game_request(&[op, 1, 0]).is_err());
+        }
     }
 }

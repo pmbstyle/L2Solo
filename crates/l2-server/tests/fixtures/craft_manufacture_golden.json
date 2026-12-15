@@ -1,0 +1,23 @@
+[
+  {
+    "label": "craft.RecipeBookItemList",
+    "name": "RecipeBookItemList",
+    "opcode": 214,
+    "byteLen": 32,
+    "canonicalHex": "d6000000006a0000000100000001000000010000000000000000000000000000"
+  },
+  {
+    "label": "craft.RecipeItemMakeInfo.preview",
+    "name": "RecipeItemMakeInfo",
+    "opcode": 215,
+    "byteLen": 32,
+    "canonicalHex": "d701000000000000006a0000006a000000ffffffff0000000000000000000000"
+  },
+  {
+    "label": "craft.RecipeItemMakeInfo.success",
+    "name": "RecipeItemMakeInfo",
+    "opcode": 215,
+    "byteLen": 32,
+    "canonicalHex": "d701000000000000004c0000006a000000010000000000000000000000000000"
+  }
+]

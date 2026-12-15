@@ -1,0 +1,474 @@
+//! Pure-safe Chronicle 4 effect stacking, slot limits, abnormal mask, and stat modifiers.
+//!
+//! Mirrors `src/GameServer/Effects/EffectStore.js`,
+//! `src/GameServer/Actor/Generics/CalculateStats.js`, and
+//! `src/GameServer/Npc/Npc.js::effectAdjusted`.
+
+use crate::js_round;
+
+pub const BUFF_LIMIT: usize = 20;
+pub const DEBUFF_RESERVED_SLOTS: usize = 10;
+pub const SELF_PACKET_LIMIT: usize = 30;
+pub const PARTY_PACKET_LIMIT: usize = 20;
+
+pub const ABNORMAL_MASK_BLEED: u32 = 0x0001;
+pub const ABNORMAL_MASK_POISON: u32 = 0x0002;
+pub const ABNORMAL_MASK_STUN: u32 = 0x0040;
+pub const ABNORMAL_MASK_SLEEP: u32 = 0x0080;
+pub const ABNORMAL_MASK_SILENCE: u32 = 0x0100;
+pub const ABNORMAL_MASK_ROOT: u32 = 0x0200;
+pub const ABNORMAL_MASK_PARALYZE: u32 = 0x0400;
+pub const ABNORMAL_MASK_PETRIFICATION: u32 = 0x0800;
+
+/// Effect classification matching `EffectStore.js`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectKind {
+    Buff,
+    Debuff,
+    ItemPassive,
+}
+
+/// Lightweight stack metadata for C4 `CancelLesserEffect` displacement & slot limits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectStackMeta<'a> {
+    pub key: &'a str,
+    pub id: u32,
+    pub level: i32,
+    pub kind: EffectKind,
+    pub toggle: bool,
+    pub stack_family: Option<&'a str>,
+    pub stack_order: f64,
+    pub sequence: u64,
+}
+
+/// Accumulated C4 stat modifiers from active effects.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EffectStatModifiers {
+    pub str_add: f64,
+    pub dex_add: f64,
+    pub con_add: f64,
+    pub int_add: f64,
+    pub wit_add: f64,
+    pub men_add: f64,
+    pub str_mul: f64,
+    pub dex_mul: f64,
+    pub con_mul: f64,
+    pub int_mul: f64,
+    pub wit_mul: f64,
+    pub men_mul: f64,
+    pub p_atk_mul: f64,
+    pub p_atk_add: f64,
+    pub m_atk_mul: f64,
+    pub m_atk_add: f64,
+    pub p_def_mul: f64,
+    pub p_def_add: f64,
+    pub m_def_mul: f64,
+    pub m_def_add: f64,
+    pub max_hp_mul: f64,
+    pub max_hp_add: f64,
+    pub max_mp_mul: f64,
+    pub max_mp_add: f64,
+    pub max_cp_mul: f64,
+    pub max_cp_add: f64,
+    pub p_atk_spd_mul: f64,
+    pub cast_spd_mul: f64,
+    pub p_accuracy_combat_add: f64,
+    pub p_evasion_rate_add: f64,
+    pub p_evasion_mul: f64,
+    pub p_crit_rate_mul: f64,
+    pub p_crit_rate_add: f64,
+    pub m_crit_rate_mul: f64,
+    pub m_crit_rate_add: f64,
+    pub max_load_mul: f64,
+    pub max_load_add: f64,
+    pub run_spd_add: f64,
+    pub run_spd_mul: f64,
+    pub reg_hp_mul: f64,
+    pub reg_hp_add: f64,
+    pub reg_mp_mul: f64,
+    pub reg_mp_add: f64,
+    pub reg_cp_mul: f64,
+    pub p_crit_damage_mul: f64,
+    pub p_crit_damage_add: f64,
+    pub s_def_mul: f64,
+    pub s_def_add: f64,
+    pub r_shld_mul: f64,
+    pub reflect_dam: f64,
+    pub m_reuse_mul: f64,
+    pub m_reuse_div: f64,
+    pub p_reuse_mul: f64,
+    pub p_reuse_div: f64,
+    pub magic_mp_consume_mul: f64,
+    pub physical_mp_consume_mul: f64,
+}
+
+impl Default for EffectStatModifiers {
+    fn default() -> Self {
+        Self {
+            str_add: 0.0,
+            dex_add: 0.0,
+            con_add: 0.0,
+            int_add: 0.0,
+            wit_add: 0.0,
+            men_add: 0.0,
+            str_mul: 1.0,
+            dex_mul: 1.0,
+            con_mul: 1.0,
+            int_mul: 1.0,
+            wit_mul: 1.0,
+            men_mul: 1.0,
+            p_atk_mul: 1.0,
+            p_atk_add: 0.0,
+            m_atk_mul: 1.0,
+            m_atk_add: 0.0,
+            p_def_mul: 1.0,
+            p_def_add: 0.0,
+            m_def_mul: 1.0,
+            m_def_add: 0.0,
+            max_hp_mul: 1.0,
+            max_hp_add: 0.0,
+            max_mp_mul: 1.0,
+            max_mp_add: 0.0,
+            max_cp_mul: 1.0,
+            max_cp_add: 0.0,
+            p_atk_spd_mul: 1.0,
+            cast_spd_mul: 1.0,
+            p_accuracy_combat_add: 0.0,
+            p_evasion_rate_add: 0.0,
+            p_evasion_mul: 1.0,
+            p_crit_rate_mul: 1.0,
+            p_crit_rate_add: 0.0,
+            m_crit_rate_mul: 1.0,
+            m_crit_rate_add: 0.0,
+            max_load_mul: 1.0,
+            max_load_add: 0.0,
+            run_spd_add: 0.0,
+            run_spd_mul: 1.0,
+            reg_hp_mul: 1.0,
+            reg_hp_add: 0.0,
+            reg_mp_mul: 1.0,
+            reg_mp_add: 0.0,
+            reg_cp_mul: 1.0,
+            p_crit_damage_mul: 1.0,
+            p_crit_damage_add: 0.0,
+            s_def_mul: 1.0,
+            s_def_add: 0.0,
+            r_shld_mul: 1.0,
+            reflect_dam: 0.0,
+            m_reuse_mul: 1.0,
+            m_reuse_div: 1.0,
+            p_reuse_mul: 1.0,
+            p_reuse_div: 1.0,
+            magic_mp_consume_mul: 1.0,
+            physical_mp_consume_mul: 1.0,
+        }
+    }
+}
+
+impl EffectStatModifiers {
+    /// Accumulates a single C4 effect stat key/value into these modifiers.
+    pub fn apply_stat(&mut self, key: &str, value: f64) {
+        if !value.is_finite() {
+            return;
+        }
+        match key {
+            "STR" => self.str_add += value,
+            "DEX" => self.dex_add += value,
+            "CON" => self.con_add += value,
+            "INT" => self.int_add += value,
+            "WIT" => self.wit_add += value,
+            "MEN" => self.men_add += value,
+            "STRMul" => self.str_mul *= value,
+            "DEXMul" => self.dex_mul *= value,
+            "CONMul" => self.con_mul *= value,
+            "INTMul" => self.int_mul *= value,
+            "WITMul" => self.wit_mul *= value,
+            "MENMul" => self.men_mul *= value,
+            "pAtkMul" => self.p_atk_mul *= value,
+            "pAtkAdd" => self.p_atk_add += value,
+            "mAtkMul" => self.m_atk_mul *= value,
+            "mAtkAdd" => self.m_atk_add += value,
+            "pDefMul" => self.p_def_mul *= value,
+            "pDefAdd" => self.p_def_add += value,
+            "mDefMul" => self.m_def_mul *= value,
+            "mDefAdd" => self.m_def_add += value,
+            "maxHpMul" => self.max_hp_mul *= value,
+            "maxHpAdd" => self.max_hp_add += value,
+            "maxMpMul" => self.max_mp_mul *= value,
+            "maxMpAdd" => self.max_mp_add += value,
+            "maxCpMul" => self.max_cp_mul *= value,
+            "maxCpAdd" => self.max_cp_add += value,
+            "pAtkSpdMul" => self.p_atk_spd_mul *= value,
+            "castSpdMul" => self.cast_spd_mul *= value,
+            "pAccuracyCombatAdd" => self.p_accuracy_combat_add += value,
+            "pEvasionRateAdd" => self.p_evasion_rate_add += value,
+            "pEvasionMul" => self.p_evasion_mul *= value,
+            "pCritRateMul" => self.p_crit_rate_mul *= value,
+            "pCritRateAdd" => self.p_crit_rate_add += value,
+            "mCritRateMul" => self.m_crit_rate_mul *= value,
+            "mCritRateAdd" => self.m_crit_rate_add += value,
+            "maxLoadMul" => self.max_load_mul *= value,
+            "maxLoad" => self.max_load_add += value,
+            "runSpdAdd" => self.run_spd_add += value,
+            "runSpdMul" => self.run_spd_mul *= value,
+            "regHp" => self.reg_hp_mul *= value,
+            "regHpAdd" => self.reg_hp_add += value,
+            "regMp" => self.reg_mp_mul *= value,
+            "regMpAdd" => self.reg_mp_add += value,
+            "regCp" => self.reg_cp_mul *= value,
+            "pCritDamageMul" => self.p_crit_damage_mul *= value,
+            "pCritDamageAdd" => self.p_crit_damage_add += value,
+            "sDefMul" => self.s_def_mul *= value,
+            "sDefAdd" => self.s_def_add += value,
+            "rShldMul" => self.r_shld_mul *= value,
+            "reflectDam" => self.reflect_dam += value,
+            "mReuseMul" => self.m_reuse_mul *= value,
+            "mReuseDiv" => self.m_reuse_div *= value,
+            "pReuseMul" => self.p_reuse_mul *= value,
+            "pReuseDiv" => self.p_reuse_div *= value,
+            "magicalMpConsumeMul" => self.magic_mp_consume_mul *= value,
+            "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
+            _ => {}
+        }
+    }
+}
+
+/// Applies base stat modifiers (`Math.max(1, Math.round((base + add) * mul))`, `EffectStats.baseStat`).
+#[inline]
+pub fn apply_base_stat_mod(base: i32, add: f64, mul: f64) -> i32 {
+    let eff_add = if add.is_finite() { add } else { 0.0 };
+    let eff_mul = if mul.is_finite() { mul } else { 1.0 };
+    let v = js_round((f64::from(base) + eff_add) * eff_mul);
+    (v.max(1.0).min(f64::from(i32::MAX))) as i32
+}
+
+/// Computes an NPC/Summon effect-adjusted stat (`Npc.js::effectAdjusted`).
+#[inline]
+pub fn npc_effect_adjusted(base: f64, add: f64, mul: f64, speed: bool) -> f64 {
+    let b = if base.is_finite() { base } else { 0.0 };
+    let a = if add.is_finite() { add } else { 0.0 };
+    let m = if mul.is_finite() { mul } else { 1.0 };
+    let adjusted = if speed { (b + a) * m } else { (b * m) + a };
+    js_round(adjusted).max(1.0)
+}
+
+/// Resolves C4 abnormal visual mask bit for an effect key or category (`EffectStore.js::ABNORMAL_MASKS`).
+#[inline]
+pub fn abnormal_mask_for_key(key_or_category: &str) -> u32 {
+    match key_or_category {
+        "bleed" => ABNORMAL_MASK_BLEED,
+        "poison" => ABNORMAL_MASK_POISON,
+        "stun" => ABNORMAL_MASK_STUN,
+        "sleep" => ABNORMAL_MASK_SLEEP,
+        "silence" => ABNORMAL_MASK_SILENCE,
+        "root" => ABNORMAL_MASK_ROOT,
+        "paralyze" => ABNORMAL_MASK_PARALYZE,
+        "petrification" => ABNORMAL_MASK_PETRIFICATION,
+        _ => 0,
+    }
+}
+
+/// Resolves C4 stack order for an effect (`EffectStore.js::resolveStackOrder`).
+pub fn resolve_effect_stack_order(
+    explicit_order: Option<f64>,
+    stack_family: Option<&str>,
+    stats: &[(&str, f64)],
+    level: i32,
+) -> f64 {
+    let find_stat = |name: &str| -> f64 {
+        stats
+            .iter()
+            .rev()
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| if v.is_finite() { *v } else { 0.0 })
+            .unwrap_or(0.0)
+    };
+    if stack_family == Some("HP_REGEN_UP") {
+        return find_stat("regHp");
+    }
+    if let Some(exp) = explicit_order.filter(|v| v.is_finite()) {
+        return exp;
+    }
+    match stack_family {
+        Some("SpeedUp") => find_stat("runSpdAdd"),
+        Some("pAtk") => find_stat("pAtkMul"),
+        Some("pDef") => find_stat("pDefMul"),
+        Some("pAtkSpeedUp") => find_stat("pAtkSpdMul"),
+        Some("mAtkSpeedUp") => find_stat("castSpdMul"),
+        Some("mAtk") => find_stat("mAtkMul"),
+        _ => f64::from(level.max(1)),
+    }
+}
+
+/// Checks C4 stack displacement (`EffectStore.js::displacedBy`).
+///
+/// Returns `None` if `incoming` is blocked by a stronger (or equal debuff) existing effect.
+/// Returns `Some(indices)` of existing effects displaced by `incoming`.
+pub fn check_effect_displacement(
+    existing: &[EffectStackMeta<'_>],
+    incoming: &EffectStackMeta<'_>,
+) -> Option<Vec<usize>> {
+    if let Some(fam) = incoming.stack_family {
+        let mut displaced = Vec::new();
+        for (idx, entry) in existing.iter().enumerate() {
+            if entry.stack_family != Some(fam) {
+                continue;
+            }
+            if entry.stack_order > incoming.stack_order {
+                return None;
+            }
+            if incoming.kind == EffectKind::Debuff
+                && entry.kind == EffectKind::Debuff
+                && entry.stack_order == incoming.stack_order
+            {
+                return None;
+            }
+            displaced.push(idx);
+        }
+        return Some(displaced);
+    }
+
+    for (idx, entry) in existing.iter().enumerate() {
+        if entry.key == incoming.key {
+            if incoming.kind == EffectKind::Debuff && entry.level >= incoming.level {
+                return None;
+            }
+            if incoming.kind != EffectKind::Debuff && entry.level > incoming.level {
+                return None;
+            }
+            return Some(vec![idx]);
+        }
+    }
+
+    Some(Vec::new())
+}
+
+/// Returns `true` when an effect counts toward the 20-buff slot cap (`EffectStore.js::includedInBuffCount`).
+#[inline]
+pub fn included_in_buff_count(meta: &EffectStackMeta<'_>) -> bool {
+    meta.kind == EffectKind::Buff
+        && !meta.toggle
+        && !matches!(meta.stack_family, Some("hp_recover" | "life_force_orc"))
+}
+
+/// Orders effect indices by category (`commonBuffs`, `specialBuffs`, `debuffs`), each sorted by `sequence`
+/// (`EffectStore.js::orderedEffects`).
+pub fn ordered_effect_indices(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
+    let mut common = Vec::new();
+    let mut special = Vec::new();
+    let mut debuffs = Vec::new();
+    for (idx, e) in effects.iter().enumerate() {
+        if e.kind == EffectKind::Debuff {
+            debuffs.push((e.sequence, idx));
+        } else if e.toggle || (e.id > 4360 && e.id < 4367) {
+            special.push((e.sequence, idx));
+        } else {
+            common.push((e.sequence, idx));
+        }
+    }
+    common.sort_by_key(|&(seq, _)| seq);
+    special.sort_by_key(|&(seq, _)| seq);
+    debuffs.sort_by_key(|&(seq, _)| seq);
+
+    let mut out = Vec::with_capacity(effects.len());
+    out.extend(common.into_iter().map(|(_, idx)| idx));
+    out.extend(special.into_iter().map(|(_, idx)| idx));
+    out.extend(debuffs.into_iter().map(|(_, idx)| idx));
+    out
+}
+
+/// Selects oldest buff indices to evict to satisfy `BUFF_LIMIT` and `DEBUFF_RESERVED_SLOTS`
+/// (`EffectStore.js::enforceSlotLimits`).
+pub fn select_slot_evictions(effects: &[EffectStackMeta<'_>]) -> Vec<usize> {
+    let ordered = ordered_effect_indices(effects);
+    let debuff_count = ordered
+        .iter()
+        .filter(|&&idx| effects[idx].kind == EffectKind::Debuff)
+        .count();
+    let allowed_buffs = BUFF_LIMIT.saturating_sub(debuff_count.saturating_sub(DEBUFF_RESERVED_SLOTS));
+    let counted: Vec<usize> = ordered
+        .into_iter()
+        .filter(|&idx| included_in_buff_count(&effects[idx]))
+        .collect();
+    let excess = counted.len().saturating_sub(allowed_buffs);
+    counted.into_iter().take(excess).collect()
+}
+
+/// Limits packet-visible effects to `capacity` via circular overwrite (`EffectStore.js::limitPacketEffects`).
+pub fn limit_packet_effects<T: Clone>(effects: &[T], capacity: usize) -> Vec<T> {
+    if capacity == 0 {
+        return Vec::new();
+    }
+    if effects.len() <= capacity {
+        return effects.to_vec();
+    }
+    let mut visible = effects[..capacity].to_vec();
+    for (i, item) in effects[capacity..].iter().enumerate() {
+        visible[i % capacity] = item.clone();
+    }
+    visible
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stack_displacement_enforces_cancel_lesser_effect_and_slot_limits() {
+        let m1 = EffectStackMeta {
+            key: "might",
+            id: 1068,
+            level: 1,
+            kind: EffectKind::Buff,
+            toggle: false,
+            stack_family: Some("pAtk"),
+            stack_order: 1.08,
+            sequence: 1,
+        };
+        let m3 = EffectStackMeta {
+            key: "might",
+            id: 1068,
+            level: 3,
+            kind: EffectKind::Buff,
+            toggle: false,
+            stack_family: Some("pAtk"),
+            stack_order: 1.15,
+            sequence: 2,
+        };
+        // Stronger replaces weaker
+        assert_eq!(check_effect_displacement(&[m1.clone()], &m3), Some(vec![0]));
+        // Negative control: weaker cannot displace stronger
+        assert_eq!(check_effect_displacement(&[m3.clone()], &m1), None);
+
+        // Slot limit: 21 counted buffs evicts oldest (index 0)
+        let mut buffs = Vec::new();
+        for i in 0..21u32 {
+            buffs.push(EffectStackMeta {
+                key: "b",
+                id: 1000 + i,
+                level: 1,
+                kind: EffectKind::Buff,
+                toggle: false,
+                stack_family: None,
+                stack_order: 1.0,
+                sequence: u64::from(i + 1),
+            });
+        }
+        assert_eq!(select_slot_evictions(&buffs), vec![0]);
+    }
+
+    #[test]
+    fn stat_modifiers_and_npc_effect_adjusted_match_js() {
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("pAtkMul", 1.08);
+        mods.apply_stat("pDefMul", 1.08);
+        mods.apply_stat("runSpdAdd", 20.0);
+        assert!((mods.p_atk_mul - 1.08).abs() < 1e-12);
+        assert!((mods.p_def_mul - 1.08).abs() < 1e-12);
+        assert_eq!(mods.run_spd_add, 20.0);
+
+        // Cat The Cat A: base pAtk=53.4233694157268 * 1.08 = 57.6972... -> 58
+        assert_eq!(npc_effect_adjusted(53.4233694157268, 0.0, 1.08, false), 58.0);
+        assert_eq!(npc_effect_adjusted(120.0, 20.0, 1.0, true), 140.0);
+    }
+}

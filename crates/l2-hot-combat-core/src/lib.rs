@@ -1,0 +1,1467 @@
+#![forbid(unsafe_code)]
+//! Pure-safe, zero-external-dependency Chronicle 4 hot-world combat formulas.
+//!
+//! Mirrors `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`,
+//! `src/GameServer/Actor/AttackRange.js`, `src/GameServer/Actor/Attack.js`,
+//! `src/GameServer/Actor/Generics/CalculateStats.js`, and `src/GameServer/Automation.js`.
+//! Reuses `l2-c4-rules-core` (`base_stat_mod`, stat clamps) and `l2-combat-verified`
+//! (`clamp_hit_chance_permille`, `melee_reflection_split`) without duplication.
+
+use l2_c4_rules_core::{
+    base_stat_mod, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd, clamp_run_spd,
+    magic_resist_outcome, MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_MAGIC_CRIT_PERMILLE,
+    STAT_DEX, STAT_MEN, STAT_STR, STAT_WIT,
+};
+use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
+
+pub mod effects;
+pub use effects::{
+    abnormal_mask_for_key, apply_base_stat_mod, check_effect_displacement, included_in_buff_count,
+    limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
+    select_slot_evictions, EffectKind, EffectStackMeta, EffectStatModifiers,
+    ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE, ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON,
+    ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE, ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN,
+    BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT, SELF_PACKET_LIMIT,
+};
+
+pub const BOW_ATTACK_RANGE: f64 = 700.0;
+pub const MELEE_ATTACK_RANGE: f64 = 40.0;
+pub const POLEARM_ATTACK_RANGE: f64 = 66.0;
+pub const TALK_RANGE: f64 = 36.0;
+
+pub const SHIELD_DEFENSE_FAILED: u8 = 0;
+pub const SHIELD_DEFENSE_SUCCEED: u8 = 1;
+pub const SHIELD_DEFENSE_PERFECT_BLOCK: u8 = 2;
+pub const DEFAULT_SHIELD_RATE: f64 = 20.0;
+pub const DEFAULT_SHIELD_DEFENCE_ANGLE: f64 = 120.0;
+pub const DEFAULT_PERFECT_SHIELD_BLOCK_RATE: f64 = 5.0;
+
+pub const HITFLAG_USESS: u8 = 0x10;
+pub const HITFLAG_CRIT: u8 = 0x20;
+pub const HITFLAG_SHLD: u8 = 0x40;
+pub const HITFLAG_MISS: u8 = 0x80;
+
+/// Weapon category parsed from C4 item template `kind` strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WeaponKind {
+    #[default]
+    Unarmed,
+    Sword,
+    BigSword,
+    Blunt,
+    BigBlunt,
+    Knife,
+    Bow,
+    Pole,
+    Dual,
+    DualFist,
+    Fist,
+    Etc,
+    Other,
+}
+
+impl WeaponKind {
+    /// Parses a C4 item `template.kind` value (e.g. `"Weapon.Sword"`).
+    pub fn from_kind_str(kind: &str) -> Self {
+        match kind {
+            "" => Self::Unarmed,
+            "Weapon.Sword" => Self::Sword,
+            "Weapon.BigSword" => Self::BigSword,
+            "Weapon.Blunt" => Self::Blunt,
+            "Weapon.BigBlunt" => Self::BigBlunt,
+            "Weapon.Knife" => Self::Knife,
+            "Weapon.Bow" => Self::Bow,
+            "Weapon.Pole" => Self::Pole,
+            "Weapon.Dual" => Self::Dual,
+            "Weapon.DualFist" => Self::DualFist,
+            "Weapon.Fist" => Self::Fist,
+            "Weapon.Etc" => Self::Etc,
+            _ if kind.starts_with("Weapon.") => Self::Other,
+            _ => Self::Unarmed,
+        }
+    }
+
+    #[inline]
+    pub fn is_armed(self) -> bool {
+        !matches!(self, Self::Unarmed)
+    }
+
+    #[inline]
+    pub fn is_bow(self) -> bool {
+        matches!(self, Self::Bow)
+    }
+
+    #[inline]
+    pub fn is_polearm(self) -> bool {
+        matches!(self, Self::Pole)
+    }
+}
+
+/// Normal attack range for a weapon kind (`AttackRange.kindRange`).
+#[inline]
+pub fn weapon_kind_range(kind: WeaponKind, bow_range_add: f64) -> f64 {
+    match kind {
+        WeaponKind::Bow => BOW_ATTACK_RANGE + finite_or_zero(bow_range_add),
+        WeaponKind::Pole => POLEARM_ATTACK_RANGE,
+        WeaponKind::Unarmed => 0.0,
+        _ => MELEE_ATTACK_RANGE,
+    }
+}
+
+/// Resolves normal attack range from weapon `attack_range`, `kind`, and bow range bonus
+/// (`AttackRange.fetchNormalAttackRange`).
+#[inline]
+pub fn normal_attack_range(explicit_weapon_range: f64, kind: WeaponKind, bow_range_add: f64) -> f64 {
+    if explicit_weapon_range.is_finite() && explicit_weapon_range > 0.0 {
+        explicit_weapon_range
+    } else {
+        weapon_kind_range(kind, bow_range_add)
+    }
+}
+
+/// 2D Euclidean distance between `(x1, y1)` and `(x2, y2)` (`AttackRange.distance2d`).
+#[inline]
+pub fn distance_2d(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Effective collision-aware attack range (`AttackRange.effectiveRange`).
+#[inline]
+pub fn effective_range(src_radius: f64, dst_radius: f64, attack_range: f64) -> f64 {
+    finite_or_zero(attack_range).max(0.0)
+        + finite_or_zero(src_radius).max(0.0)
+        + finite_or_zero(dst_radius).max(0.0)
+}
+
+/// Returns `true` when 2D distance is within `effective_range` (`AttackRange.isWithinRange`).
+#[inline]
+pub fn is_within_range(
+    x1: f64,
+    y1: f64,
+    r1: f64,
+    x2: f64,
+    y2: f64,
+    r2: f64,
+    attack_range: f64,
+) -> bool {
+    distance_2d(x1, y1, x2, y2) <= effective_range(r1, r2, attack_range)
+}
+
+/// Approach stop radius inset inside legal hit range (`Automation.js:401-402`).
+#[inline]
+pub fn movement_stop_radius(action_range: f64) -> f64 {
+    let r = finite_or_zero(action_range).max(0.0);
+    (r - (r / 4.0).clamp(1.0, 10.0)).max(0.0)
+}
+
+/// Computes approach destination coordinates stopping `stop_radius` short of `(dst_x, dst_y, dst_z)`
+/// (`Automation.actionStopCoords`).
+pub fn action_stop_coords(
+    src_x: f64,
+    src_y: f64,
+    src_z: f64,
+    dst_x: f64,
+    dst_y: f64,
+    dst_z: f64,
+    stop_radius: f64,
+    horizontal: bool,
+) -> (i32, i32, i32) {
+    let eff_dst_z = if horizontal { src_z } else { dst_z };
+    let stop_r = finite_or_zero(stop_radius).max(0.0);
+    if stop_r <= 0.0 {
+        return (
+            js_round_i32(dst_x),
+            js_round_i32(dst_y),
+            js_round_i32(eff_dst_z),
+        );
+    }
+    let dx = dst_x - src_x;
+    let dy = dst_y - src_y;
+    let dz = eff_dst_z - src_z;
+    let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+    if dist <= stop_r || dist == 0.0 {
+        return (js_round_i32(src_x), js_round_i32(src_y), js_round_i32(src_z));
+    }
+    let ratio = (dist - stop_r) / dist;
+    (
+        js_round_i32(src_x + dx * ratio),
+        js_round_i32(src_y + dy * ratio),
+        js_round_i32(src_z + dz * ratio),
+    )
+}
+
+/// Returns `true` when `attacker` lies within `degrees` cone in front of `target`
+/// (`Attack.isFacing`).
+pub fn is_facing(
+    target_x: f64,
+    target_y: f64,
+    target_head: i32,
+    attacker_x: f64,
+    attacker_y: f64,
+    degrees: f64,
+) -> bool {
+    if degrees >= 360.0 {
+        return true;
+    }
+    let dx = attacker_x - target_x;
+    let dy = attacker_y - target_y;
+    if dx == 0.0 && dy == 0.0 {
+        return true;
+    }
+    let heading = f64::from(target_head);
+    let facing_rad = (heading / 65535.0) * std::f64::consts::PI * 2.0;
+    let target_rad = dy.atan2(dx);
+    let two_pi = std::f64::consts::PI * 2.0;
+    let mut diff = (facing_rad - target_rad).abs() % two_pi;
+    if diff > std::f64::consts::PI {
+        diff = two_pi - diff;
+    }
+    diff <= (degrees / 2.0) * (std::f64::consts::PI / 180.0)
+}
+
+/// Returns `true` when `attacker` is behind `target` (`Attack.isBehindTarget`).
+#[inline]
+pub fn is_behind_target(
+    attacker_x: f64,
+    attacker_y: f64,
+    target_x: f64,
+    target_y: f64,
+    target_head: i32,
+) -> bool {
+    !is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 60.0)
+        && !is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 240.0)
+}
+
+/// Positional and day/night context for hit chance (`Attack.positionContext`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PositionContext {
+    pub behind: bool,
+    pub front: bool,
+    pub night: bool,
+}
+
+/// Computes `PositionContext` from attacker and target positions/heading.
+#[inline]
+pub fn position_context(
+    attacker_x: f64,
+    attacker_y: f64,
+    target_x: f64,
+    target_y: f64,
+    target_head: i32,
+    night: bool,
+) -> PositionContext {
+    let behind = is_behind_target(attacker_x, attacker_y, target_x, target_y, target_head);
+    let front = is_facing(target_x, target_y, target_head, attacker_x, attacker_y, 120.0);
+    PositionContext {
+        behind,
+        front,
+        night,
+    }
+}
+
+/// Canonical JS-compatible `Math.round` for finite IEEE-754 doubles.
+#[inline]
+pub fn js_round(x: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 || x.abs() >= 4503599627370496.0 {
+        return x;
+    }
+    let f = x.floor();
+    if x - f >= 0.5 {
+        f + 1.0
+    } else {
+        f
+    }
+}
+
+#[inline]
+fn js_round_i32(x: f64) -> i32 {
+    if !x.is_finite() {
+        return 0;
+    }
+    js_round(x).clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+#[inline]
+fn finite_or_zero(v: f64) -> f64 {
+    if v.is_finite() {
+        v
+    } else {
+        0.0
+    }
+}
+
+#[inline]
+pub fn calc_level_mod(level: f64) -> f64 {
+    (level + 89.0) / 100.0
+}
+
+#[inline]
+pub fn calc_p_atk(level: f64, str_stat: i32, weapon_p_atk: f64) -> f64 {
+    calc_level_mod(level) * base_stat_mod(STAT_STR, str_stat) * weapon_p_atk
+}
+
+#[inline]
+pub fn calc_p_def(level: f64, armor_p_def: f64) -> f64 {
+    calc_level_mod(level) * (armor_p_def + 4.0)
+}
+
+#[inline]
+pub fn calc_m_def(level: f64, men_stat: i32, armor_m_def: f64) -> f64 {
+    calc_level_mod(level) * base_stat_mod(STAT_MEN, men_stat) * armor_m_def
+}
+
+#[inline]
+pub fn calc_accur(level: f64, dex_stat: i32, weapon_accur: f64) -> f64 {
+    f64::from(dex_stat.max(0)).sqrt() * 6.0 + level + weapon_accur
+}
+
+#[inline]
+pub fn calc_evasion(level: f64, dex_stat: i32, armor_evasion: f64) -> f64 {
+    f64::from(dex_stat.max(0)).sqrt() * 6.0 + level + armor_evasion
+}
+
+#[inline]
+pub fn calc_critical(dex_stat: i32, weapon_crit: f64) -> f64 {
+    base_stat_mod(STAT_DEX, dex_stat) * weapon_crit
+}
+
+#[inline]
+pub fn calc_atk_spd(dex_stat: i32, weapon_atk_spd: f64) -> f64 {
+    base_stat_mod(STAT_DEX, dex_stat) * weapon_atk_spd
+}
+
+#[inline]
+pub fn calc_atk_spd_multiplier(base_atk_spd: f64, collective_atk_spd: f64) -> f64 {
+    if !base_atk_spd.is_finite() || base_atk_spd <= 0.0 {
+        return 1.1;
+    }
+    (1.1 * collective_atk_spd) / base_atk_spd
+}
+
+#[inline]
+pub fn calc_cast_spd(wit_stat: i32) -> f64 {
+    333.0 * base_stat_mod(STAT_WIT, wit_stat)
+}
+
+#[inline]
+pub fn calc_speed(dex_stat: i32, base_speed: f64) -> f64 {
+    base_stat_mod(STAT_DEX, dex_stat) * base_speed
+}
+
+/// NPC collective accuracy (`Npc.fetchCollectiveAccur`).
+#[inline]
+pub fn npc_collective_accur(level: f64, dex_stat: i32, base_accur: f64) -> f64 {
+    calc_accur(level, dex_stat, base_accur)
+}
+
+/// NPC collective evasion (`Npc.fetchCollectiveEvasion`).
+#[inline]
+pub fn npc_collective_evasion(level: f64, dex_stat: i32, base_evasion: f64) -> f64 {
+    calc_evasion(level, dex_stat, base_evasion)
+}
+
+/// Base + equipped gear inputs needed to compute a player's C4 combat stats.
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerGearInputs {
+    pub level: i32,
+    pub is_spellcaster: bool,
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_con: i32,
+    pub base_int: i32,
+    pub base_wit: i32,
+    pub base_men: i32,
+    pub tmpl_p_atk: f64,
+    pub tmpl_m_atk: f64,
+    pub tmpl_p_def: f64,
+    pub tmpl_m_def: f64,
+    pub tmpl_crit: f64,
+    pub tmpl_atk_spd: f64,
+    pub tmpl_walk_spd: i32,
+    pub tmpl_run_spd: i32,
+    pub tmpl_swim_spd: i32,
+    pub weapon_equipped: bool,
+    pub weapon_kind: WeaponKind,
+    pub weapon_p_atk: f64,
+    pub weapon_p_atk_rnd: f64,
+    pub weapon_m_atk: f64,
+    pub weapon_atk_spd: f64,
+    pub weapon_crit: f64,
+    pub weapon_accur: f64,
+    pub weapon_attack_range: f64,
+    pub weapon_reuse_delay: f64,
+    pub head_p_def: Option<f64>,
+    pub chest_p_def: Option<f64>,
+    pub pants_p_def: Option<f64>,
+    pub full_armor_p_def: Option<f64>,
+    pub hands_p_def: Option<f64>,
+    pub feet_p_def: Option<f64>,
+    pub underwear_p_def: Option<f64>,
+    pub cloak_p_def: Option<f64>,
+    pub shield_p_def: f64,
+    pub shield_rate: f64,
+    pub neck_m_def: Option<f64>,
+    pub ear_r_m_def: Option<f64>,
+    pub ear_l_m_def: Option<f64>,
+    pub ring_r_m_def: Option<f64>,
+    pub ring_l_m_def: Option<f64>,
+    pub armor_evasion: f64,
+}
+
+/// Computed player C4 combat stats matching `CalculateStats.js` and `Backpack.js`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayerCombatStats {
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub m_atk: f64,
+    pub p_def: f64,
+    pub m_def: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub crit_rate: f64,
+    pub atk_spd: i32,
+    pub cast_spd: i32,
+    pub walk_speed: i32,
+    pub run_speed: i32,
+    pub swim_speed: i32,
+    pub atk_spd_mult: f64,
+    pub weapon_kind: WeaponKind,
+    pub attack_range: f64,
+    pub reuse_delay: f64,
+    pub shield_p_def: f64,
+    pub shield_rate: f64,
+    pub dex: i32,
+    pub wit: i32,
+}
+
+/// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
+/// with zero active effect modifiers.
+pub fn compute_player_combat_stats(input: &PlayerGearInputs) -> PlayerCombatStats {
+    compute_player_combat_stats_with_effects(input, &EffectStatModifiers::default())
+}
+
+/// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
+/// with active [`EffectStatModifiers`] applied.
+pub fn compute_player_combat_stats_with_effects(
+    input: &PlayerGearInputs,
+    mods: &EffectStatModifiers,
+) -> PlayerCombatStats {
+    let lv = f64::from(input.level.max(1));
+    let eff_str = apply_base_stat_mod(input.base_str, mods.str_add, mods.str_mul);
+    let eff_dex = apply_base_stat_mod(input.base_dex, mods.dex_add, mods.dex_mul);
+    let eff_int = apply_base_stat_mod(input.base_int, mods.int_add, mods.int_mul);
+    let eff_wit = apply_base_stat_mod(input.base_wit, mods.wit_add, mods.wit_mul);
+    let eff_men = apply_base_stat_mod(input.base_men, mods.men_add, mods.men_mul);
+
+    let wpn_patk = if input.weapon_equipped {
+        input.weapon_p_atk
+    } else {
+        input.tmpl_p_atk
+    };
+    let wpn_matk = if input.weapon_equipped {
+        input.weapon_m_atk
+    } else {
+        input.tmpl_m_atk
+    };
+    let wpn_atk_spd = if input.weapon_equipped && input.weapon_atk_spd > 0.0 {
+        input.weapon_atk_spd
+    } else {
+        input.tmpl_atk_spd
+    };
+    let wpn_crit = if input.weapon_equipped && input.weapon_crit > 0.0 {
+        input.weapon_crit
+    } else {
+        input.tmpl_crit
+    };
+    let wpn_accur = if input.weapon_equipped {
+        input.weapon_accur
+    } else {
+        0.0
+    };
+
+    let torso_p_def = if let Some(full) = input.full_armor_p_def {
+        full
+    } else {
+        let def_chest = if input.is_spellcaster { 15.0 } else { 31.0 };
+        let def_pants = if input.is_spellcaster { 8.0 } else { 18.0 };
+        input.chest_p_def.unwrap_or(def_chest) + input.pants_p_def.unwrap_or(def_pants)
+    };
+    let armor_p_def = input.underwear_p_def.unwrap_or(0.0)
+        + input.head_p_def.unwrap_or(12.0)
+        + torso_p_def
+        + input.hands_p_def.unwrap_or(8.0)
+        + input.feet_p_def.unwrap_or(7.0)
+        + input.cloak_p_def.unwrap_or(0.0);
+
+    let armor_m_def = input.neck_m_def.unwrap_or(13.0)
+        + input.ear_r_m_def.unwrap_or(9.0)
+        + input.ear_l_m_def.unwrap_or(9.0)
+        + input.ring_r_m_def.unwrap_or(5.0)
+        + input.ring_l_m_def.unwrap_or(5.0);
+
+    let p_atk = js_round(js_round(calc_p_atk(lv, eff_str, wpn_patk)) * mods.p_atk_mul)
+        + mods.p_atk_add;
+    let int_mod = base_stat_mod(l2_c4_rules_core::STAT_INT, eff_int);
+    let lv_mod = calc_level_mod(lv);
+    let m_atk = js_round(js_round(lv_mod * lv_mod * int_mod * int_mod * wpn_matk) * mods.m_atk_mul)
+        + mods.m_atk_add;
+    let p_def = js_round(js_round(calc_p_def(lv, armor_p_def)) * mods.p_def_mul) + mods.p_def_add;
+    let m_def =
+        js_round(js_round(calc_m_def(lv, eff_men, armor_m_def)) * mods.m_def_mul) + mods.m_def_add;
+    let accur = calc_accur(lv, eff_dex, wpn_accur) + mods.p_accuracy_combat_add;
+    let evasion = js_round(
+        (calc_evasion(lv, eff_dex, input.armor_evasion) + mods.p_evasion_rate_add)
+            * mods.p_evasion_mul,
+    );
+    let crit_raw = calc_critical(eff_dex, wpn_crit) * mods.p_crit_rate_mul + mods.p_crit_rate_add;
+    let crit_rate = f64::from(clamp_crit_rate(js_round_i32(crit_raw)));
+    let atk_spd_raw = js_round_i32(calc_atk_spd(eff_dex, wpn_atk_spd) * mods.p_atk_spd_mul);
+    let atk_spd = clamp_patk_spd(atk_spd_raw);
+    let cast_spd_raw = js_round_i32(calc_cast_spd(eff_wit) * mods.cast_spd_mul);
+    let cast_spd = clamp_cast_spd(cast_spd_raw);
+    let mut walk_raw =
+        calc_speed(eff_dex, f64::from(input.tmpl_walk_spd.max(1))) + mods.run_spd_add;
+    if mods.run_spd_mul != 1.0 {
+        walk_raw = js_round(walk_raw * mods.run_spd_mul);
+    }
+    let walk_speed = clamp_run_spd(js_round_i32(walk_raw));
+    let mut run_raw = calc_speed(eff_dex, f64::from(input.tmpl_run_spd.max(1))) + mods.run_spd_add;
+    if mods.run_spd_mul != 1.0 {
+        run_raw = js_round(run_raw * mods.run_spd_mul);
+    }
+    let run_speed = clamp_run_spd(js_round_i32(run_raw));
+    let swim_speed = input.tmpl_swim_spd.max(1);
+    let atk_spd_mult = calc_atk_spd_multiplier(input.tmpl_atk_spd, f64::from(atk_spd));
+    let attack_range = normal_attack_range(
+        if input.weapon_equipped {
+            input.weapon_attack_range
+        } else {
+            0.0
+        },
+        input.weapon_kind,
+        0.0,
+    );
+
+    PlayerCombatStats {
+        p_atk,
+        p_atk_rnd: if input.weapon_equipped {
+            input.weapon_p_atk_rnd
+        } else {
+            0.0
+        },
+        m_atk,
+        p_def,
+        m_def,
+        accur,
+        evasion,
+        crit_rate,
+        atk_spd,
+        cast_spd,
+        walk_speed,
+        run_speed,
+        swim_speed,
+        atk_spd_mult,
+        weapon_kind: input.weapon_kind,
+        attack_range,
+        reuse_delay: if input.weapon_equipped && input.weapon_reuse_delay > 0.0 {
+            input.weapon_reuse_delay
+        } else {
+            1500.0
+        },
+        shield_p_def: if input.shield_p_def > 0.0 {
+            (input.shield_p_def * mods.s_def_mul + mods.s_def_add).max(0.0)
+        } else {
+            0.0
+        },
+        shield_rate: if input.shield_rate > 0.0 {
+            (input.shield_rate * mods.r_shld_mul).max(0.0)
+        } else {
+            0.0
+        },
+        dex: eff_dex,
+        wit: eff_wit,
+    }
+}
+
+/// Swing draw and full cycle durations in milliseconds (`Formulas.attackTimes`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttackTimes {
+    pub draw_ms: f64,
+    pub cycle_ms: f64,
+}
+
+/// Normal melee swing time in ms (`Formulas.calcMeleeAtkTime`).
+#[inline]
+pub fn calc_melee_atk_time(atk_spd: f64) -> f64 {
+    let rate = finite_or_zero(atk_spd);
+    if rate < 2.0 {
+        2700.0
+    } else {
+        470000.0 / rate
+    }
+}
+
+/// Bow draw, reuse, and total cycle times in ms (`Formulas.calcBowAttackTimes`).
+#[inline]
+pub fn calc_bow_attack_times(atk_spd: f64, reuse_delay: f64, reuse_mul: f64) -> (f64, f64, f64) {
+    let rate = finite_or_zero(atk_spd);
+    if rate < 2.0 {
+        return (2700.0, 2700.0, 5400.0);
+    }
+    let draw_ms = (1500.0 * 345.0) / rate;
+    let base_reuse = finite_or_zero(reuse_delay).max(0.0);
+    let modifier = if reuse_mul.is_finite() {
+        reuse_mul.max(0.0)
+    } else {
+        1.0
+    };
+    let reuse_ms = (base_reuse * modifier * 345.0) / rate;
+    (draw_ms, reuse_ms, draw_ms + reuse_ms)
+}
+
+/// Returns `(draw_ms, cycle_ms)` for a normal melee or bow attack (`Formulas.attackTimes`).
+#[inline]
+pub fn attack_times(atk_spd: f64, bow: bool, reuse_delay: f64, reuse_mul: f64) -> AttackTimes {
+    if bow {
+        let (draw_ms, _, cycle_ms) = calc_bow_attack_times(atk_spd, reuse_delay, reuse_mul);
+        AttackTimes { draw_ms, cycle_ms }
+    } else {
+        let cycle_ms = calc_melee_atk_time(atk_spd);
+        AttackTimes {
+            draw_ms: cycle_ms * 0.644,
+            cycle_ms,
+        }
+    }
+}
+
+/// Hit probability in `[0.2, 0.98]` (`Formulas.hitChance`).
+pub fn hit_chance(accuracy: f64, evasion: f64, context: PositionContext, z_diff: f64) -> f64 {
+    let mut modifier: f64 = 100.0;
+    if z_diff > 50.0 {
+        modifier += 3.0;
+    } else if z_diff < -50.0 {
+        modifier -= 3.0;
+    }
+    if context.behind {
+        modifier += 10.0;
+    } else if !context.front {
+        modifier += 5.0;
+    }
+    if context.night {
+        modifier -= 10.0;
+    }
+    let raw_permille = (80.0 + 2.0 * (finite_or_zero(accuracy) - finite_or_zero(evasion)))
+        * 10.0
+        * modifier
+        / 100.0;
+    if raw_permille <= 0.0 {
+        return f64::from(clamp_hit_chance_permille(0) as u32) / 1000.0;
+    }
+    let whole = raw_permille.floor();
+    let frac = raw_permille - whole;
+    if frac == 0.0 && whole <= (u64::MAX as f64) {
+        (clamp_hit_chance_permille(whole as u64) as f64) / 1000.0
+    } else {
+        raw_permille.clamp(200.0, 980.0) / 1000.0
+    }
+}
+
+/// Rolls critical hit (`Formulas.rollCritical`), where `roll` is in `[0, 1)`.
+#[inline]
+pub fn roll_critical(critical: f64, roll: f64) -> bool {
+    finite_or_zero(critical) > finite_or_zero(roll) * 1000.0
+}
+
+/// Shield block percentage (`Formulas.shieldBlockRate`).
+#[inline]
+pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) -> f64 {
+    let sr = finite_or_zero(shield_rate);
+    if sr <= 0.0 || !facing {
+        return 0.0;
+    }
+    let rate = sr * base_stat_mod(STAT_DEX, dex.clamp(0, 99));
+    if bow {
+        rate * 1.3
+    } else {
+        rate
+    }
+}
+
+/// Rolls shield defense outcome (`Formulas.rollShieldUse`).
+#[inline]
+pub fn roll_shield_use(
+    shield_rate: f64,
+    dex: i32,
+    facing: bool,
+    bow: bool,
+    roll_perfect: f64,
+    roll_block: f64,
+) -> u8 {
+    let rate = shield_block_rate(shield_rate, dex, facing, bow);
+    if rate <= 0.0 {
+        return SHIELD_DEFENSE_FAILED;
+    }
+    if 100.0 - DEFAULT_PERFECT_SHIELD_BLOCK_RATE < finite_or_zero(roll_perfect) * 100.0 {
+        return SHIELD_DEFENSE_PERFECT_BLOCK;
+    }
+    if rate > finite_or_zero(roll_block) * 100.0 {
+        SHIELD_DEFENSE_SUCCEED
+    } else {
+        SHIELD_DEFENSE_FAILED
+    }
+}
+
+/// Raw melee damage formula (`Formulas.calcMeleeDamage`), before rounding.
+#[allow(clippy::too_many_arguments)]
+pub fn calc_melee_damage(
+    p_atk: f64,
+    p_atk_rnd: f64,
+    p_def: f64,
+    critical: bool,
+    soulshot: bool,
+    skill_power: f64,
+    crit_damage_mul: f64,
+    crit_damage_add: f64,
+    spread_roll: f64,
+) -> f64 {
+    let rnd = finite_or_zero(p_atk_rnd).max(0.0);
+    let r = finite_or_zero(spread_roll).clamp(0.0, 0.999999999999);
+    let variation = (r * (2.0 * rnd + 1.0)).floor() - rnd;
+    let p_atk_rnd_mul = 1.0 + variation / 100.0;
+    let safe_pdef = if p_def.is_finite() && p_def > 0.0 {
+        p_def
+    } else {
+        1.0
+    };
+    let mut damage = (finite_or_zero(p_atk) * if soulshot { 2.0 } else { 1.0 })
+        + finite_or_zero(skill_power);
+    if critical {
+        let mul = if crit_damage_mul.is_finite() && crit_damage_mul > 0.0 {
+            crit_damage_mul
+        } else {
+            1.0
+        };
+        damage = 2.0 * mul * (70.0 * damage / safe_pdef)
+            + (finite_or_zero(crit_damage_add) * 70.0) / safe_pdef;
+    } else {
+        damage = 70.0 * damage / safe_pdef;
+    }
+    damage * p_atk_rnd_mul
+}
+
+/// Attacker stats for resolving a single normal melee hit (`HitRules.melee`).
+#[derive(Debug, Clone, Copy)]
+pub struct MeleeAttacker {
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub accur: f64,
+    pub crit_rate: f64,
+    pub crit_damage_mul: f64,
+    pub crit_damage_add: f64,
+    pub bow: bool,
+    pub soulshot: bool,
+    pub soulshot_grade_flag: u8,
+}
+
+/// Defender stats for resolving a single normal melee hit (`HitRules.melee`).
+#[derive(Debug, Clone, Copy)]
+pub struct MeleeDefender {
+    pub p_def: f64,
+    pub evasion: f64,
+    pub shield_p_def: f64,
+    pub shield_rate: f64,
+    pub dex: i32,
+    pub max_hp: f64,
+    pub reflect_pct: f64,
+}
+
+/// Resolved melee swing outcome ready for `Attack (0x05)` packet and delayed `apply_damage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MeleeHitOutcome {
+    pub landed: bool,
+    pub damage: i32,
+    pub reflected: i32,
+    pub critical: bool,
+    pub shield: u8,
+    pub flags: u8,
+}
+
+/// Deterministic fast SplitMix64 PRNG for zero-dependency combat rolls.
+#[derive(Debug, Clone, Copy)]
+pub struct CombatRng {
+    state: u64,
+}
+
+impl CombatRng {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            state: if seed == 0 {
+                0x9E37_79B9_7F4A_7C15
+            } else {
+                seed
+            },
+        }
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// Returns a uniform `f64` in `[0.0, 1.0)`.
+    pub fn next_f64(&mut self) -> f64 {
+        let bits = self.next_u64() >> 11;
+        (bits as f64) * (1.0 / ((1u64 << 53) as f64))
+    }
+}
+
+/// Resolves a normal melee hit (hit roll, shield roll, crit roll, damage, reflect split, wire flags)
+/// mirroring `Formulas.calcHitChance` + `HitRules.melee` + `Attack.prepareMeleeHit`.
+pub fn resolve_melee_hit(
+    attacker: &MeleeAttacker,
+    defender: &MeleeDefender,
+    context: PositionContext,
+    z_diff: f64,
+    facing: bool,
+    modifier: f64,
+    rng: &mut CombatRng,
+) -> MeleeHitOutcome {
+    let chance = hit_chance(attacker.accur, defender.evasion, context, z_diff);
+    let landed = chance >= rng.next_f64();
+    if !landed {
+        return MeleeHitOutcome {
+            landed: false,
+            damage: 0,
+            reflected: 0,
+            critical: false,
+            shield: SHIELD_DEFENSE_FAILED,
+            flags: HITFLAG_MISS,
+        };
+    }
+
+    let r_perfect = rng.next_f64();
+    let r_block = rng.next_f64();
+    let shield = roll_shield_use(
+        defender.shield_rate,
+        defender.dex,
+        facing,
+        attacker.bow,
+        r_perfect,
+        r_block,
+    );
+    let critical = roll_critical(attacker.crit_rate, rng.next_f64());
+    let spread_roll = rng.next_f64();
+
+    let raw_damage = if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
+        1
+    } else {
+        let eff_p_def = defender.p_def
+            + if shield == SHIELD_DEFENSE_SUCCEED {
+                defender.shield_p_def
+            } else {
+                0.0
+            };
+        let raw = calc_melee_damage(
+            attacker.p_atk,
+            attacker.p_atk_rnd,
+            eff_p_def,
+            critical,
+            attacker.soulshot,
+            0.0,
+            attacker.crit_damage_mul,
+            attacker.crit_damage_add,
+            spread_roll,
+        ) * finite_or_zero(modifier).max(0.0);
+        js_round_i32(raw).max(0)
+    };
+
+    let (damage, reflected) = if !attacker.bow && raw_damage > 0 && defender.reflect_pct > 0.0 {
+        let split = melee_reflection_split(
+            raw_damage as u64,
+            js_round_i32(defender.reflect_pct).max(0) as u64,
+            js_round_i32(defender.max_hp).max(0) as u64,
+            false,
+        );
+        (
+            split.out_damage.min(i32::MAX as u64) as i32,
+            split.reflected.min(i32::MAX as u64) as i32,
+        )
+    } else {
+        (raw_damage, 0)
+    };
+
+    let mut flags = if attacker.soulshot {
+        HITFLAG_USESS | attacker.soulshot_grade_flag
+    } else {
+        0
+    };
+    if critical {
+        flags |= HITFLAG_CRIT;
+    }
+    if shield > SHIELD_DEFENSE_FAILED {
+        flags |= HITFLAG_SHLD;
+    }
+
+    MeleeHitOutcome {
+        landed: true,
+        damage,
+        reflected,
+        critical,
+        shield,
+        flags,
+    }
+}
+
+/// Raw skill cast time scaling (`Formulas.calcRemoteAtkTime`).
+///
+/// Preserves JS evaluation order `(time / cast_spd) * 333.0` so wire truncation
+/// matches C4 JS (`3999.9999999999995 -> 3999` for 4000 ms at 333 cast speed).
+#[inline]
+pub fn calc_remote_atk_time(time_ms: f64, cast_spd: f64) -> f64 {
+    let speed = if cast_spd.is_finite() && cast_spd > 0.0 {
+        cast_spd
+    } else {
+        333.0
+    };
+    (finite_or_zero(time_ms) / speed) * 333.0
+}
+
+/// Skill hit time in ms (`Formulas.calcSkillHitTime`).
+#[inline]
+pub fn calc_skill_hit_time(
+    base_hit_time: f64,
+    speed: f64,
+    magic: bool,
+    spiritshot: bool,
+    static_hit_time: bool,
+) -> f64 {
+    let base = finite_or_zero(base_hit_time).max(0.0);
+    if static_hit_time {
+        return base;
+    }
+    let mut hit_time = calc_remote_atk_time(base, speed);
+    if magic && spiritshot {
+        hit_time = (hit_time * 0.70).floor();
+    }
+    if base >= 500.0 {
+        hit_time.max(500.0)
+    } else {
+        hit_time
+    }
+}
+
+/// Skill reuse delay in ms (`Actor.markSkillReuse`).
+#[inline]
+pub fn calc_skill_reuse_ms(
+    base_reuse_ms: f64,
+    speed: f64,
+    static_reuse: bool,
+    reuse_mul: f64,
+    reuse_div: f64,
+) -> u64 {
+    let mut reuse = finite_or_zero(base_reuse_ms).max(0.0);
+    if !static_reuse {
+        let mul = if reuse_mul.is_finite() && reuse_mul >= 0.0 {
+            reuse_mul
+        } else {
+            1.0
+        };
+        let div = if reuse_div.is_finite() && reuse_div > 0.0 {
+            reuse_div
+        } else {
+            1.0
+        };
+        let s = if speed.is_finite() && speed > 0.0 {
+            speed
+        } else {
+            333.0
+        };
+        reuse *= mul;
+        reuse /= div;
+        reuse *= 333.0 / s;
+    }
+    js_round(reuse).max(0.0) as u64
+}
+
+/// Skill MP consumption (`Attack.skillMpCost`).
+#[inline]
+pub fn calc_skill_mp_cost(base_mp: f64, mp_consume_mul: f64, mp_consume_rate_mul: f64) -> f64 {
+    let cost = finite_or_zero(base_mp).max(0.0);
+    let mul1 = if mp_consume_mul.is_finite() && mp_consume_mul >= 0.0 {
+        mp_consume_mul
+    } else {
+        1.0
+    };
+    let mul2 = if mp_consume_rate_mul.is_finite() && mp_consume_rate_mul >= 0.0 {
+        mp_consume_rate_mul
+    } else {
+        1.0
+    };
+    (cost * mul1 * mul2 + 1e-9).floor().max(0.0)
+}
+
+/// Magic critical rate in per mille (`Formulas.magicCriticalRate`, capped at 300).
+#[inline]
+pub fn magic_critical_rate(multiplier: f64, add: f64, wit: i32, weapon: bool) -> f64 {
+    let wit_bonus = if weapon {
+        base_stat_mod(STAT_WIT, wit)
+    } else {
+        1.0
+    };
+    let mul = if multiplier.is_finite() {
+        multiplier
+    } else {
+        1.0
+    };
+    ((8.0 * wit_bonus * mul) + finite_or_zero(add)).clamp(0.0, MAX_MAGIC_CRIT_PERMILLE as f64)
+}
+
+/// Raw magic skill damage before rounding (`Formulas.calcMagicDamage`).
+#[inline]
+pub fn calc_magic_damage(
+    m_atk: f64,
+    power: f64,
+    m_def: f64,
+    spiritshot: bool,
+    blessed_spiritshot: bool,
+    magic_critical: bool,
+) -> f64 {
+    let mut boosted = finite_or_zero(m_atk).max(0.0);
+    if blessed_spiritshot {
+        boosted *= 4.0;
+    } else if spiritshot {
+        boosted *= 2.0;
+    }
+    let safe_mdef = if m_def.is_finite() && m_def > 0.0 {
+        m_def
+    } else {
+        1.0
+    };
+    let mut damage = (91.0 * boosted.sqrt() * finite_or_zero(power).max(0.0)) / safe_mdef;
+    if magic_critical {
+        damage *= 4.0;
+    }
+    damage
+}
+
+/// Death Link effective skill power (`Formulas.calcDeathLinkPower`).
+#[inline]
+pub fn calc_death_link_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let hp_ratio = if max_hp.is_finite() && max_hp > 0.0 {
+        finite_or_zero(current_hp) / max_hp
+    } else {
+        1.0
+    };
+    finite_or_zero(power) * (1.7165 - hp_ratio).powi(2) * 0.577
+}
+
+/// Fatal Strike / skill power scaling (`Formulas.calcFatalPower`).
+#[inline]
+pub fn calc_fatal_power(power: f64, current_hp: f64, max_hp: f64) -> f64 {
+    let hp_ratio = if max_hp.is_finite() && max_hp > 0.0 {
+        (finite_or_zero(current_hp) / max_hp).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    finite_or_zero(power) * 3.5 * (1.0 - hp_ratio)
+}
+
+/// Attacker inputs for resolving a single offensive magic skill hit.
+#[derive(Debug, Clone, Copy)]
+pub struct MagicSkillAttacker {
+    pub level: i32,
+    pub m_atk: f64,
+    pub m_crit_rate: f64,
+    pub spiritshot: bool,
+    pub blessed_spiritshot: bool,
+}
+
+/// Defender inputs for resolving a single offensive magic skill hit.
+#[derive(Debug, Clone, Copy)]
+pub struct MagicSkillDefender {
+    pub level: i32,
+    pub m_def: f64,
+}
+
+/// Resolved magic skill hit outcome (`C4SkillEffects.execute` + `HitRules.magicSkill`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MagicHitOutcome {
+    pub damage: i32,
+    pub critical: bool,
+    pub resisted: bool,
+    pub half_resisted: bool,
+}
+
+/// Resolves an offensive magic skill hit (magic-level resist roll + magic crit + damage).
+pub fn resolve_magic_skill_hit(
+    attacker: &MagicSkillAttacker,
+    defender: &MagicSkillDefender,
+    power: f64,
+    magic_level: f64,
+    level_depend: f64,
+    rolls_magic_level: bool,
+    modifier: f64,
+    rng: &mut CombatRng,
+) -> MagicHitOutcome {
+    let mut half_resisted = false;
+    if rolls_magic_level {
+        let r1 = rng.next_f64();
+        let r2 = rng.next_f64();
+        let outcome = magic_resist_outcome(
+            f64::from(attacker.level.max(1)),
+            f64::from(defender.level.max(1)),
+            magic_level,
+            level_depend,
+            r1,
+            r2,
+        );
+        if outcome == MAGIC_OUTCOME_RESISTED {
+            return MagicHitOutcome {
+                damage: 0,
+                critical: false,
+                resisted: true,
+                half_resisted: false,
+            };
+        }
+        if outcome == MAGIC_OUTCOME_HALF {
+            half_resisted = true;
+        }
+    }
+
+    let critical = roll_critical(attacker.m_crit_rate, rng.next_f64());
+    let eff_mod = if modifier.is_finite() && modifier >= 0.0 {
+        modifier
+    } else {
+        1.0
+    };
+    let raw = calc_magic_damage(
+        attacker.m_atk,
+        power,
+        defender.m_def,
+        attacker.spiritshot,
+        attacker.blessed_spiritshot,
+        critical,
+    ) * eff_mod;
+    let mut damage = js_round_i32(raw).max(0);
+    if half_resisted && damage > 0 {
+        damage = js_round_i32(f64::from(damage) * 0.5).max(1);
+    }
+
+    MagicHitOutcome {
+        damage,
+        critical,
+        resisted: false,
+        half_resisted,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hit_chance_respects_bounds_and_context_modifiers() {
+        let neutral = PositionContext {
+            behind: false,
+            front: true,
+            night: false,
+        };
+        assert!((hit_chance(20.0, 20.0, neutral, 0.0) - 0.80).abs() < 1e-12);
+        assert!((hit_chance(200.0, 10.0, neutral, 0.0) - 0.98).abs() < 1e-12);
+        assert!((hit_chance(1.0, 200.0, neutral, 0.0) - 0.20).abs() < 1e-12);
+
+        // Positive control: behind + high ground boosts hit chance over neutral
+        let behind = PositionContext {
+            behind: true,
+            front: false,
+            night: false,
+        };
+        assert!((hit_chance(20.0, 20.0, behind, 60.0) - 0.904).abs() < 1e-12);
+
+        // Negative control: night lowers hit chance
+        let night = PositionContext {
+            behind: false,
+            front: true,
+            night: true,
+        };
+        assert!((hit_chance(20.0, 20.0, night, 0.0) - 0.72).abs() < 1e-12);
+    }
+
+    #[test]
+    fn melee_damage_crit_soulshot_and_spread_match_js_formulas() {
+        // Non-crit, no soulshot, mean spread (variation = 0)
+        let dmg = calc_melee_damage(8.0, 10.0, 39.0, false, false, 0.0, 1.0, 0.0, 0.5);
+        assert!((dmg - (70.0 * 8.0 / 39.0)).abs() < 1e-12);
+
+        // Positive control: crit doubles damage and soulshot doubles pAtk
+        let crit_ss = calc_melee_damage(8.0, 10.0, 39.0, true, true, 0.0, 1.0, 0.0, 0.5);
+        assert!((crit_ss - (2.0 * 70.0 * 16.0 / 39.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn attack_times_match_js_melee_and_bow_timings() {
+        let melee = attack_times(413.0, false, 1500.0, 1.0);
+        assert!((melee.cycle_ms - (470000.0 / 413.0)).abs() < 1e-9);
+        assert!((melee.draw_ms - melee.cycle_ms * 0.644).abs() < 1e-9);
+
+        let slow = attack_times(1.0, false, 1500.0, 1.0);
+        assert_eq!(slow.cycle_ms, 2700.0);
+
+        let bow = attack_times(345.0, true, 1500.0, 1.0);
+        assert!((bow.draw_ms - 1500.0).abs() < 1e-9);
+        assert!((bow.cycle_ms - 3000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn human_fighter_vs_gremlin_stats_and_resolve_hit_work() {
+        let stats = compute_player_combat_stats(&PlayerGearInputs {
+            level: 1,
+            is_spellcaster: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 11,
+            base_men: 25,
+            tmpl_p_atk: 4.0,
+            tmpl_m_atk: 6.0,
+            tmpl_p_def: 80.0,
+            tmpl_m_def: 41.0,
+            tmpl_crit: 40.0,
+            tmpl_atk_spd: 300.0,
+            tmpl_walk_spd: 80,
+            tmpl_run_spd: 115,
+            tmpl_swim_spd: 50,
+            weapon_equipped: true,
+            weapon_kind: WeaponKind::Sword,
+            weapon_p_atk: 6.0,
+            weapon_p_atk_rnd: 10.0,
+            weapon_m_atk: 5.0,
+            weapon_atk_spd: 379.0,
+            weapon_crit: 80.0,
+            weapon_accur: 0.0,
+            weapon_attack_range: 0.0,
+            weapon_reuse_delay: 1500.0,
+            head_p_def: None,
+            chest_p_def: Some(33.0),
+            pants_p_def: Some(20.0),
+            full_armor_p_def: None,
+            hands_p_def: None,
+            feet_p_def: None,
+            underwear_p_def: None,
+            cloak_p_def: None,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            neck_m_def: None,
+            ear_r_m_def: None,
+            ear_l_m_def: None,
+            ring_r_m_def: None,
+            ring_l_m_def: None,
+            armor_evasion: 0.0,
+        });
+
+        // STR 40 -> 1.19, Lv1 -> 0.90, Sword 6 -> round(6.426) = 6
+        assert_eq!(stats.p_atk, 6.0);
+        // DEX 30 -> 1.10, 115 * 1.10 = 126.5 -> 127
+        assert_eq!(stats.run_speed, 127);
+        assert_eq!(stats.attack_range, MELEE_ATTACK_RANGE);
+        assert!(stats.atk_spd > 400);
+
+        let attacker = MeleeAttacker {
+            p_atk: stats.p_atk,
+            p_atk_rnd: stats.p_atk_rnd,
+            accur: stats.accur,
+            crit_rate: stats.crit_rate,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            bow: false,
+            soulshot: false,
+            soulshot_grade_flag: 0,
+        };
+        let gremlin = MeleeDefender {
+            p_def: 39.0,
+            evasion: npc_collective_evasion(1.0, 30, 0.0),
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            dex: 30,
+            max_hp: 62.0,
+            reflect_pct: 0.0,
+        };
+
+        let mut rng = CombatRng::new(42);
+        let mut landed_hits = 0;
+        let mut misses = 0;
+        for _ in 0..50 {
+            let res = resolve_melee_hit(
+                &attacker,
+                &gremlin,
+                PositionContext {
+                    behind: false,
+                    front: true,
+                    night: false,
+                },
+                0.0,
+                true,
+                1.0,
+                &mut rng,
+            );
+            if res.landed {
+                landed_hits += 1;
+                assert!(res.damage > 0);
+                assert_eq!(res.flags & HITFLAG_MISS, 0);
+            } else {
+                misses += 1;
+                assert_eq!(res.damage, 0);
+                assert_eq!(res.flags, HITFLAG_MISS);
+            }
+        }
+        assert!(landed_hits > 25);
+        assert!(misses > 0);
+    }
+
+    #[test]
+    fn facing_behind_and_approach_coords_behave_accurately() {
+        // Target at (0,0) facing +X (head = 0)
+        assert!(is_facing(0.0, 0.0, 0, 100.0, 0.0, 120.0));
+        assert!(!is_behind_target(100.0, 0.0, 0.0, 0.0, 0));
+        assert!(is_behind_target(-100.0, 0.0, 0.0, 0.0, 0));
+
+        let stop = action_stop_coords(0.0, 0.0, -3104.0, 100.0, 0.0, -2948.0, 49.0, true);
+        assert_eq!(stop, (51, 0, -3104));
+        assert_eq!(movement_stop_radius(59.0), 49.0);
+    }
+
+    #[test]
+    fn shield_block_and_reflection_split_positive_and_negative_controls() {
+        let mut rng = CombatRng::new(99);
+        let attacker = MeleeAttacker {
+            p_atk: 100.0,
+            p_atk_rnd: 0.0,
+            accur: 200.0,
+            crit_rate: 0.0,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            bow: false,
+            soulshot: false,
+            soulshot_grade_flag: 0,
+        };
+        let shielded = MeleeDefender {
+            p_def: 100.0,
+            evasion: 0.0,
+            shield_p_def: 50.0,
+            shield_rate: 80.0,
+            dex: 30,
+            max_hp: 500.0,
+            reflect_pct: 20.0,
+        };
+        // Facing = true -> shield can block and reflection applies
+        let mut blocked = 0;
+        let mut reflected_seen = false;
+        for _ in 0..30 {
+            let res = resolve_melee_hit(
+                &attacker,
+                &shielded,
+                PositionContext::default(),
+                0.0,
+                true,
+                1.0,
+                &mut rng,
+            );
+            if res.shield > SHIELD_DEFENSE_FAILED {
+                blocked += 1;
+                assert_ne!(res.flags & HITFLAG_SHLD, 0);
+            }
+            if res.reflected > 0 {
+                reflected_seen = true;
+            }
+        }
+        assert!(blocked > 0);
+        assert!(reflected_seen);
+
+        // Negative control: facing = false -> shield never blocks
+        for _ in 0..20 {
+            let res = resolve_melee_hit(
+                &attacker,
+                &shielded,
+                PositionContext::default(),
+                0.0,
+                false,
+                1.0,
+                &mut rng,
+            );
+            assert_eq!(res.shield, SHIELD_DEFENSE_FAILED);
+            assert_eq!(res.flags & HITFLAG_SHLD, 0);
+        }
+    }
+
+    #[test]
+    fn magic_cast_time_reuse_mp_cost_and_damage_match_js() {
+        // Human Mystic (WIT=20 -> castSpd=333) casting Wind Strike Lv1 (hitTime=4000, reuse=6000, power=12, mp=9)
+        let cast_spd = calc_cast_spd(20);
+        assert_eq!(cast_spd, 333.0);
+        let hit_time = calc_skill_hit_time(4000.0, cast_spd, true, false, false);
+        assert_eq!(hit_time.trunc() as i32, 3999);
+        assert_eq!(calc_skill_reuse_ms(6000.0, cast_spd, false, 1.0, 1.0), 6000);
+        assert_eq!(calc_skill_mp_cost(9.0, 1.0, 1.0), 9.0);
+
+        // Positive control: Spiritshot reduces magic cast time to 70% floored; static keeps exact time
+        let ss_hit = calc_skill_hit_time(4000.0, 333.0, true, true, false);
+        assert_eq!(ss_hit, 2799.0);
+        let fast_clamp = calc_skill_hit_time(500.0, 1000.0, true, false, false);
+        assert_eq!(fast_clamp, 500.0);
+        assert_eq!(calc_skill_hit_time(1200.0, 1000.0, true, true, true), 1200.0);
+
+        // Magic damage positive & negative controls
+        let base_dmg = calc_magic_damage(16.0, 12.0, 32.0, false, false, false);
+        // 91 * sqrt(16) * 12 / 32 = 91 * 4 * 12 / 32 = 136.5
+        assert!((base_dmg - 136.5).abs() < 1e-12);
+        let bss_crit = calc_magic_damage(16.0, 12.0, 32.0, true, true, true);
+        // 91 * sqrt(64) * 12 / 32 * 4 = 91 * 8 * 12 / 32 * 4 = 1092.0
+        assert!((bss_crit - 1092.0).abs() < 1e-12);
+
+        // Magic crit rate: armed WIT 20 -> 8 * 1.0 = 8.0; unarmed -> 8.0; high WIT -> capped <= 300
+        assert!((magic_critical_rate(1.0, 0.0, 20, true) - 8.0).abs() < 1e-12);
+        assert_eq!(magic_critical_rate(100.0, 0.0, 30, true), 300.0);
+    }
+
+    #[test]
+    fn resolve_magic_skill_hit_handles_resist_and_damage_controls() {
+        let mut rng = CombatRng::new(123);
+        let caster = MagicSkillAttacker {
+            level: 1,
+            m_atk: 16.0,
+            m_crit_rate: 8.0,
+            spiritshot: false,
+            blessed_spiritshot: false,
+        };
+        let equal_mob = MagicSkillDefender {
+            level: 1,
+            m_def: 32.0,
+        };
+        // Equal level target lands cleanly
+        let hit = resolve_magic_skill_hit(&caster, &equal_mob, 12.0, 0.0, 0.0, true, 1.0, &mut rng);
+        assert!(!hit.resisted);
+        assert!(hit.damage >= 136);
+
+        // Negative control: very high-level mob resists at least once across rolls
+        let boss = MagicSkillDefender {
+            level: 50,
+            m_def: 32.0,
+        };
+        let mut resisted_count = 0;
+        for _ in 0..30 {
+            let res = resolve_magic_skill_hit(&caster, &boss, 12.0, 1.0, 0.0, true, 1.0, &mut rng);
+            if res.resisted {
+                assert_eq!(res.damage, 0);
+                assert!(!res.critical);
+                resisted_count += 1;
+            }
+        }
+        assert!(resisted_count > 10);
+    }
+}

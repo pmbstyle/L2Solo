@@ -1,0 +1,16 @@
+[
+  {
+    "label": "enchant.ChooseInventoryItem",
+    "name": "ChooseInventoryItem",
+    "opcode": 111,
+    "byteLen": 16,
+    "canonicalHex": "6fbb0300000000000000000000000000"
+  },
+  {
+    "label": "enchant.EnchantResult.success",
+    "name": "EnchantResult",
+    "opcode": 129,
+    "byteLen": 16,
+    "canonicalHex": "81000000000000000000000000000000"
+  }
+]

@@ -5,12 +5,13 @@
 //! starter inventories, and item catalogs from `data/` using [`crate::json`]
 //! and populates an [`Arc<StaticWorldData>`] alongside spawn/starter/wire metadata.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, ExperienceTable, ItemTemplate, ItemTextMeta, RevitalizeTable,
     StaticWorldData, ADENA_ITEM_ID, ITEM_FLAG_CONSUMABLE, ITEM_FLAG_QUEST, ITEM_FLAG_STACKABLE,
@@ -55,17 +56,108 @@ pub struct StarterItemSpec {
     pub equipped: bool,
 }
 
-/// Movement, carry-weight, and collision metadata for a character class.
+/// Movement, carry-weight, template vitals, and collision metadata for a character class.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassMotionMeta {
     pub class_name: String,
     pub walk_speed: i32,
     pub run_speed: i32,
     pub swim_speed: i32,
+    pub max_hp: f64,
+    pub max_mp: f64,
     pub max_load: f64,
     pub radius: f64,
     pub size: f64,
     pub is_crafter: bool,
+}
+
+/// Per-level numeric attributes for a skill (`data/Skills/*/*.json`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SkillLevelDef {
+    pub level: i32,
+    pub power: f64,
+    pub mp: f64,
+    pub hp: f64,
+    pub item_id: i32,
+    pub item_count: i32,
+    pub item_count_ot: i32,
+    pub npc_id: u32,
+    pub reuse: Option<i32>,
+}
+
+/// Skill definition metadata loaded from `data/Skills/{Active,Passive,Switch}`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SkillDef {
+    pub self_id: u32,
+    pub name: String,
+    pub passive: bool,
+    pub spell: bool,
+    pub distance: i32,
+    pub hit_time: i32,
+    pub reuse: i32,
+    pub buff: i32,
+    pub summon_total_life_time: u64,
+    pub summon_time_lost_idle: u64,
+    pub summon_time_lost_active: u64,
+    pub summon_item_id_ot: i32,
+    pub summon_item_consume_steps: u32,
+    pub summon_is_cubic: bool,
+    pub levels: Vec<i32>,
+    pub level_defs: Vec<SkillLevelDef>,
+}
+
+impl SkillDef {
+    /// Resolve the exact matching level or greatest defined level `<= requested`
+    /// (mirrors `SkillRankIndex.findOrLastEligible`).
+    pub fn resolve_level(&self, requested: i32) -> Option<i32> {
+        self.levels
+            .iter()
+            .copied()
+            .filter(|&lv| lv <= requested)
+            .max()
+    }
+
+    /// Resolve the full level definition for the exact matching level or greatest
+    /// defined level `<= requested`.
+    pub fn resolve_level_def(&self, requested: i32) -> Option<&SkillLevelDef> {
+        self.level_defs
+            .iter()
+            .filter(|lv| lv.level <= requested)
+            .max_by_key(|lv| lv.level)
+    }
+}
+
+/// Single level entry inside a class skill tree (`data/Skills/Tree/tree.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkillTreeLevel {
+    pub level: i32,
+    pub p_level: i32,
+}
+
+/// Skill entry for a class in `data/Skills/Tree/tree.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillTreeEntry {
+    pub self_id: u32,
+    pub name: String,
+    pub levels: Vec<SkillTreeLevel>,
+}
+
+/// Starter hotbar shortcut template (`data/Templates/Shortcuts/shortcuts.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortcutTemplate {
+    pub id: i32,
+    pub kind: i32,
+    pub slot: i32,
+    pub unknown: i32,
+}
+
+/// Provisioned level-1 skill row computed from class skill tree + skill definitions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StarterSkillSpec {
+    pub self_id: u32,
+    pub name: String,
+    pub passive: bool,
+    pub level: i32,
 }
 
 /// Item protocol/wire metadata retained alongside [`ItemTemplate`].
@@ -79,6 +171,119 @@ pub struct ItemWireMeta {
     pub stackable: bool,
     pub mass: f64,
     pub price: f64,
+}
+
+/// Shared Chronicle 4 NPC template loaded from `data/Npcs/*.json` (`Arc`-shared across spawns).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcTemplate {
+    pub self_id: u32,
+    pub display_id: Option<u32>,
+    pub kind: String,
+    pub name: String,
+    pub title: String,
+    pub level: i32,
+    pub hostile: bool,
+    pub raid_boss: bool,
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_con: i32,
+    pub base_int: i32,
+    pub base_wit: i32,
+    pub base_men: i32,
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub p_def: f64,
+    pub m_atk: f64,
+    pub m_def: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub crit: f64,
+    pub atk_spd: i32,
+    pub cast_spd: i32,
+    pub atk_radius: i32,
+    pub walk_spd: i32,
+    pub run_spd: i32,
+    pub max_hp: f64,
+    pub max_mp: f64,
+    pub rev_hp: f64,
+    pub rev_mp: f64,
+    pub corpse_time_ms: u64,
+    pub radius: f64,
+    pub size: f64,
+    pub weapon: i32,
+    pub shield: i32,
+    pub armor: i32,
+    pub reuse_time: i32,
+    pub exp: f64,
+    pub sp: i64,
+    pub undead: bool,
+}
+
+impl NpcTemplate {
+    /// Returns `true` when the NPC is attackable (`Monster` or `Boss`), matching `Model/Npc.js::fetchAttackable`.
+    #[inline]
+    pub fn is_attackable(&self) -> bool {
+        self.kind == "Monster" || self.kind == "Boss"
+    }
+
+    /// Returns `true` when the NPC can die (`Monster`, `Boss`, or `Summon`), matching `Model/Npc.js::fetchIsKillable`.
+    #[inline]
+    pub fn is_killable(&self) -> bool {
+        self.is_attackable() || self.kind == "Summon"
+    }
+
+    /// C4 client display template ID (`(displayId ?? selfId) + 1_000_000`).
+    #[inline]
+    pub fn disp_self_id(&self) -> i32 {
+        (self.display_id.unwrap_or(self.self_id) as i32).wrapping_add(1_000_000)
+    }
+}
+
+/// Explicit spawn coordinate from `data/Npcs/Spawns/*.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcSpawnCoord {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+}
+
+/// Polygon vertex and vertical range for territory-bounded NPC spawns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcTerritoryBound {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+}
+
+/// Day/night spawn period from `data/Npcs/Spawns/*.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpawnPeriod {
+    #[default]
+    Always,
+    Day,
+    Night,
+}
+
+/// Single NPC spawn rule within a territory (`data/Npcs/Spawns/*.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcSpawnDef {
+    pub self_id: u32,
+    pub name: String,
+    pub coords: Vec<NpcSpawnCoord>,
+    pub total: u32,
+    pub respawn_sec: u32,
+    pub bias_sec: u32,
+    pub period: SpawnPeriod,
+}
+
+/// Territory spawn area containing bounds and one or more spawn rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcSpawnArea {
+    pub self_id: String,
+    pub bounds: Vec<NpcTerritoryBound>,
+    pub spawns: Vec<NpcSpawnDef>,
 }
 
 /// Error returned while loading static C4 world data from disk.
@@ -112,8 +317,16 @@ pub struct LoadedWorldData {
     pub static_world: Arc<StaticWorldData>,
     pub class_spawns: HashMap<u32, Vec<SpawnPoint>>,
     pub starter_items: HashMap<u32, Vec<StarterItemSpec>>,
+    pub starter_shortcuts: HashMap<u32, Vec<ShortcutTemplate>>,
+    pub skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
+    pub skill_defs: HashMap<u32, SkillDef>,
     pub class_motion: HashMap<u32, ClassMotionMeta>,
     pub item_wire: HashMap<u32, ItemWireMeta>,
+    pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
+    pub npc_spawns: Vec<NpcSpawnArea>,
+    pub html_pages: HashMap<String, String>,
+    pub recipes_by_id: HashMap<i32, RecipeEntry>,
+    pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -124,6 +337,11 @@ impl fmt::Debug for LoadedWorldData {
             .field("class_vitals_len", &self.static_world.class_vitals_len())
             .field("class_spawns_len", &self.class_spawns.len())
             .field("starter_items_len", &self.starter_items.len())
+            .field("starter_shortcuts_len", &self.starter_shortcuts.len())
+            .field("skill_trees_len", &self.skill_trees.len())
+            .field("skill_defs_len", &self.skill_defs.len())
+            .field("npc_templates_len", &self.npc_templates.len())
+            .field("npc_spawns_len", &self.npc_spawns.len())
             .finish_non_exhaustive()
     }
 }
@@ -143,6 +361,11 @@ impl LoadedWorldData {
             .join("revitalize.json");
         let spawns_path = data_dir.join("Templates").join("Spawns").join("spawns.json");
         let starter_items_path = data_dir.join("Templates").join("Items").join("items.json");
+        let shortcuts_path = data_dir
+            .join("Templates")
+            .join("Shortcuts")
+            .join("shortcuts.json");
+        let skill_tree_path = data_dir.join("Skills").join("Tree").join("tree.json");
 
         let (class_templates, class_motion) = load_templates(&templates_path)?;
         let class_vitals = load_class_vitals(&vitals_path)?;
@@ -150,6 +373,9 @@ impl LoadedWorldData {
         let revitalize = load_revitalize(&rev_path)?;
         let class_spawns = load_spawns(&spawns_path)?;
         let starter_items = load_starter_items(&starter_items_path)?;
+        let starter_shortcuts = load_starter_shortcuts(&shortcuts_path)?;
+        let skill_trees = load_skill_trees(&skill_tree_path)?;
+        let skill_defs = load_skill_defs(data_dir)?;
 
         let mut items: HashMap<u32, ItemTemplate> = HashMap::with_capacity(8192);
         let mut item_meta: HashMap<u32, ItemTextMeta> = HashMap::with_capacity(8192);
@@ -161,6 +387,11 @@ impl LoadedWorldData {
                 load_item_directory(&dir, &mut items, &mut item_meta, &mut item_wire)?;
             }
         }
+
+        let npc_templates = load_npc_templates(data_dir)?;
+        let npc_spawns = load_npc_spawns(data_dir)?;
+        let html_pages = load_html_pages(data_dir)?;
+        let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -188,8 +419,16 @@ impl LoadedWorldData {
             static_world,
             class_spawns,
             starter_items,
+            starter_shortcuts,
+            skill_trees,
+            skill_defs,
             class_motion,
             item_wire,
+            npc_templates,
+            npc_spawns,
+            html_pages,
+            recipes_by_id,
+            recipes_by_item_id,
         })
     }
 
@@ -367,6 +606,8 @@ impl LoadedWorldData {
                     walk_speed: c.speed[0],
                     run_speed: c.speed[1],
                     swim_speed: c.speed[2],
+                    max_hp: c.lv1_vitals[0],
+                    max_mp: c.lv1_vitals[1],
                     max_load: c.max_load,
                     radius: c.collision[0],
                     size: c.collision[1],
@@ -482,6 +723,11 @@ impl LoadedWorldData {
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 10.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 10.0, shots: 0,
             },
             BuiltinItem {
+                id: 1060, name: "Lesser Healing Potion", kind: "Other.Potion",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 5.0, price: 90.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
                 id: 1146, name: "Squire's Shirt", kind: "Armor.Leather",
                 class1: 1, class2: 1, slot: 10, stackable: false, mass: 3301.0, price: 26.0,
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 33.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
@@ -490,6 +736,26 @@ impl LoadedWorldData {
                 id: 1147, name: "Squire's Pants", kind: "Armor.Leather",
                 class1: 1, class2: 1, slot: 11, stackable: false, mass: 1750.0, price: 6.0,
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 20.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 1835, name: "Soulshot: No Grade", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 4.0, price: 7.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 2509, name: "Spiritshot: No Grade", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 5.0, price: 15.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 5789, name: "Soulshot: No Grade for Beginners", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 1.0, price: 0.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 5790, name: "Spiritshot: No Grade for Beginners", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 1.0, price: 0.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
             },
             BuiltinItem {
                 id: 2368, name: "Training Gloves", kind: "Weapon.DualFist",
@@ -569,6 +835,44 @@ impl LoadedWorldData {
             );
         }
 
+        // Jewelry fixture: C4 jewelry rows carry class1 == 0 like weapons but are armor kinds.
+        items.insert(
+            112,
+            ItemTemplate {
+                self_id: 112,
+                price: 0.0,
+                mass: 150.0,
+                p_atk: 0.0,
+                p_atk_rnd: 0.0,
+                m_atk: 0.0,
+                p_def: 0.0,
+                m_def: 21.0,
+                crit: 0.0,
+                atk_spd: 0.0,
+                accur: 0.0,
+                evasion: 0.0,
+                attack_range: 0.0,
+                reuse_delay: 0.0,
+                shield_rate: 0.0,
+                max_mp: 0.0,
+                bow_mp: 0.0,
+                cristals: 0,
+                slot: 1,
+                rank_code: ITEM_RANK_NONE,
+                soulshots: 0,
+                spiritshots: 0,
+                flags: ITEM_FLAG_STACKABLE,
+            },
+        );
+        item_meta.insert(
+            112,
+            ItemTextMeta {
+                name: "Apprentice's Earring".to_string(),
+                kind: "Armor.Jewel".to_string(),
+                rank: "none".to_string(),
+            },
+        );
+
         let experience = ExperienceTable::new(vec![
             0, 68, 363, 1168, 2884, 6038, 11287, 19423, 31378, 48229, 71201, 101676, 141192,
             191452, 254327, 331864, 426284, 539995, 675590, 835854, 1023775, 1242536, 1495531,
@@ -604,13 +908,103 @@ impl LoadedWorldData {
             HashMap::new(),
         ));
 
+        let (starter_shortcuts, skill_trees, skill_defs) = builtin_skills_and_shortcuts();
+
+        let mut html_pages = HashMap::new();
+        html_pages.insert(
+            "noquest".to_string(),
+            "<html><body>\n    You are either not on a quest that involves this NPC, or you don't meet this NPC's minimum quest requirements.<br>\n</body></html>".to_string(),
+        );
+
         Self {
             static_world,
             class_spawns,
             starter_items,
+            starter_shortcuts,
+            skill_trees,
+            skill_defs,
             class_motion,
             item_wire,
+            npc_templates: HashMap::new(),
+            npc_spawns: Vec::new(),
+            html_pages,
+            recipes_by_id: HashMap::new(),
+            recipes_by_item_id: HashMap::new(),
         }
+    }
+
+    #[inline]
+    pub fn recipe_by_id(&self, recipe_id: i32) -> Option<&RecipeEntry> {
+        self.recipes_by_id.get(&recipe_id)
+    }
+
+    #[inline]
+    pub fn recipe_by_item_id(&self, self_id: u32) -> Option<&RecipeEntry> {
+        i32::try_from(self_id)
+            .ok()
+            .and_then(|id| self.recipes_by_item_id.get(&id))
+    }
+
+    /// Return the template vitals `(max_hp, max_mp)` for `class_id` from `templates.json`.
+    pub fn template_vitals_for(&self, class_id: u32) -> (f64, f64) {
+        self.class_motion
+            .get(&class_id)
+            .or_else(|| self.class_motion.get(&0))
+            .map(|m| (m.max_hp, m.max_mp))
+            .unwrap_or((80.0, 30.0))
+    }
+
+    /// Return the starter shortcuts for `class_id` (empty slice if none).
+    pub fn starter_shortcuts_for_class(&self, class_id: u32) -> &[ShortcutTemplate] {
+        self.starter_shortcuts
+            .get(&class_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Compute level-1 starter skills for `class_id` mirroring `CreateNewChar.awardBaseSkills`.
+    pub fn base_skills_for_class(&self, class_id: u32) -> Vec<StarterSkillSpec> {
+        let Some(entries) = self.skill_trees.get(&class_id) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let Some(lv1) = entry.levels.iter().find(|lv| lv.p_level == 1) else {
+                continue;
+            };
+            let Some(def) = self.skill_defs.get(&entry.self_id) else {
+                continue;
+            };
+            out.push(StarterSkillSpec {
+                self_id: entry.self_id,
+                name: entry.name.clone(),
+                passive: def.passive,
+                level: lv1.level,
+            });
+        }
+        out
+    }
+
+    /// Return the skill definition for `self_id`, if loaded.
+    pub fn skill_def(&self, self_id: u32) -> Option<&SkillDef> {
+        self.skill_defs.get(&self_id)
+    }
+
+    /// Registers an NPC template and spawn area on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_npc(&mut self, template: NpcTemplate, area: NpcSpawnArea) {
+        let id = template.self_id;
+        self.npc_templates.insert(id, Arc::new(template));
+        self.npc_spawns.push(area);
+    }
+
+    /// Registers a skill definition on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_skill(&mut self, def: SkillDef) {
+        self.skill_defs.insert(def.self_id, def);
+    }
+
+    /// Registers an item wire metadata entry on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_item_wire(&mut self, wire: ItemWireMeta) {
+        self.item_wire.insert(wire.self_id, wire);
     }
 
     /// Return the default starter spawn point for `class_id` (falling back to
@@ -670,6 +1064,50 @@ impl LoadedWorldData {
         let max_mp = (base_mp * men_mod).max(1.0);
         let max_cp = (base_cp * con_mod).max(0.0);
         (max_hp, max_mp, max_cp)
+    }
+
+    /// Compute Chronicle 4 CON-scaled carrying capacity (`Formulas.calcMaxLoad`).
+    pub fn max_load_for(&self, class_id: u32) -> f64 {
+        let base_con = self
+            .static_world
+            .get_class_template(class_id)
+            .or_else(|| self.static_world.get_class_template(0))
+            .map(|t| t.base_con)
+            .unwrap_or(43.0);
+        base_stat_mod(&CON_BONUS_PCT, base_con) * 69000.0
+    }
+
+    /// Compute Chronicle 4 carrying capacity for an effective `CON` value.
+    pub fn max_load_for_con(&self, eff_con: i32) -> f64 {
+        base_stat_mod(&CON_BONUS_PCT, f64::from(eff_con)) * 69000.0
+    }
+
+    /// Compute Chronicle 4 CON/MEN-scaled `(max_hp, max_mp, max_cp)` with effective CON/MEN.
+    pub fn vitals_for_stats(
+        &self,
+        class_id: u32,
+        level: u32,
+        eff_con: i32,
+        eff_men: i32,
+    ) -> (f64, f64, f64) {
+        let vitals = self
+            .static_world
+            .get_class_vitals(class_id)
+            .or_else(|| self.static_world.get_class_vitals(0));
+        let con_mod = base_stat_mod(&CON_BONUS_PCT, f64::from(eff_con));
+        let men_mod = base_stat_mod(&MEN_BONUS_PCT, f64::from(eff_men));
+        let Some(v) = vitals else {
+            return (80.0 * con_mod, 30.0 * men_mod, 32.0 * con_mod);
+        };
+        let idx = level.saturating_sub(1) as usize;
+        let base_hp = sample_vital(&v.hp, idx, 80.0);
+        let base_mp = sample_vital(&v.mp, idx, 30.0);
+        let base_cp = sample_vital(&v.cp, idx, 32.0);
+        (
+            (base_hp * con_mod).max(1.0),
+            (base_mp * men_mod).max(1.0),
+            (base_cp * con_mod).max(0.0),
+        )
     }
 
     /// Return `true` iff `(class_id, race)` is a valid Chronicle 4 starting class.
@@ -807,6 +1245,12 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
             walk_speed,
             run_speed,
             swim_speed,
+            max_hp: vitals
+                .map(|v| get_f64_or(v, "maxHp", 80.0))
+                .unwrap_or(80.0),
+            max_mp: vitals
+                .map(|v| get_f64_or(v, "maxMp", 30.0))
+                .unwrap_or(30.0),
             max_load: vitals
                 .map(|v| get_f64_or(v, "maxLoad", 69000.0))
                 .unwrap_or(69000.0),
@@ -818,6 +1262,37 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
                 .unwrap_or(23.0),
             is_crafter,
         });
+    }
+
+    for route in l2_quest_core::third_profession::ROUTES {
+        let Ok(third_id) = u32::try_from(route.class_id) else {
+            continue;
+        };
+        let Ok(parent_id) = u32::try_from(route.parent_class_id) else {
+            continue;
+        };
+        if !templates.contains_key(&third_id) {
+            if let Some(parent_tmpl) = templates.get(&parent_id).cloned() {
+                templates.insert(
+                    third_id,
+                    ClassTemplate {
+                        class_id: third_id,
+                        ..parent_tmpl
+                    },
+                );
+            }
+        }
+        if !motion.contains_key(&third_id) {
+            if let Some(parent_motion) = motion.get(&parent_id).cloned() {
+                motion.insert(
+                    third_id,
+                    ClassMotionMeta {
+                        class_name: route.class_name.to_string(),
+                        ..parent_motion
+                    },
+                );
+            }
+        }
     }
 
     Ok((templates, motion))
@@ -961,6 +1436,362 @@ fn load_starter_items(path: &Path) -> Result<HashMap<u32, Vec<StarterItemSpec>>,
         out.entry(class_id).or_insert(specs);
     }
     Ok(out)
+}
+
+fn load_starter_shortcuts(path: &Path) -> Result<HashMap<u32, Vec<ShortcutTemplate>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of starter shortcuts".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(shortcuts_arr) = entry.get("shortcuts").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut specs = Vec::with_capacity(shortcuts_arr.len());
+        for sc in shortcuts_arr {
+            let Some(id) = sc.get("id").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(kind) = sc.get("kind").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(slot) = sc.get("slot").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let unknown = sc.get("unknown").and_then(JsonValue::as_i64).unwrap_or(1);
+            specs.push(ShortcutTemplate {
+                id: id as i32,
+                kind: kind as i32,
+                slot: slot as i32,
+                unknown: unknown as i32,
+            });
+        }
+        out.entry(class_id).or_insert(specs);
+    }
+    Ok(out)
+}
+
+fn load_skill_trees(path: &Path) -> Result<HashMap<u32, Vec<SkillTreeEntry>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of class skill trees".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(skills_arr) = entry.get("skills").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut skills = Vec::with_capacity(skills_arr.len());
+        for sk in skills_arr {
+            let Some(self_id) = sk.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let name = sk
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let levels = sk
+                .get("levels")
+                .and_then(JsonValue::as_array)
+                .map(|lv_arr| {
+                    lv_arr
+                        .iter()
+                        .filter_map(|lv| {
+                            let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
+                            let p_level = lv.get("pLevel").and_then(JsonValue::as_i64)? as i32;
+                            Some(SkillTreeLevel { level, p_level })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            skills.push(SkillTreeEntry {
+                self_id,
+                name,
+                levels,
+            });
+        }
+        out.entry(class_id).or_insert(skills);
+    }
+    Ok(out)
+}
+
+fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadError> {
+    let files = [
+        data_dir.join("Skills").join("Active").join("active.json"),
+        data_dir.join("Skills").join("Passive").join("passive.json"),
+        data_dir.join("Skills").join("Switch").join("switch.json"),
+    ];
+    let mut defs = HashMap::with_capacity(1024);
+    for file_path in &files {
+        let root = read_json_file(file_path)?;
+        let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+            path: file_path.to_path_buf(),
+            message: "expected top-level array of skills".to_string(),
+        })?;
+        for raw in arr {
+            let Some(self_id) = raw.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            if defs.contains_key(&self_id) {
+                continue;
+            }
+            let tmpl = raw.get("template");
+            let name = tmpl
+                .and_then(|t| t.get("name"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let passive = tmpl
+                .and_then(|t| t.get("passive"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let spell = tmpl
+                .and_then(|t| t.get("spell"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let distance = tmpl
+                .and_then(|t| t.get("distance"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(-1) as i32;
+            let time = raw.get("time");
+            let hit_time = time
+                .and_then(|t| t.get("hitTime"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let reuse = time
+                .and_then(|t| t.get("reuse"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let buff = time
+                .and_then(|t| t.get("buff"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let summon = raw.get("summon");
+            let summon_total_life_time = summon
+                .and_then(|s| s.get("totalLifeTime"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_time_lost_idle = summon
+                .and_then(|s| s.get("timeLostIdle"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_time_lost_active = summon
+                .and_then(|s| s.get("timeLostActive"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_item_id_ot = summon
+                .and_then(|s| s.get("itemIdOT"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let summon_item_consume_steps = summon
+                .and_then(|s| s.get("itemConsumeSteps"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u32;
+            let summon_is_cubic = summon
+                .and_then(|s| s.get("isCubic"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let level_defs: Vec<SkillLevelDef> = raw
+                .get("levels")
+                .and_then(JsonValue::as_array)
+                .map(|lv_arr| {
+                    lv_arr
+                        .iter()
+                        .filter_map(|lv| {
+                            let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
+                            Some(SkillLevelDef {
+                                level,
+                                power: lv.get("power").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                mp: lv.get("mp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                hp: lv.get("hp").and_then(JsonValue::as_f64).unwrap_or(0.0),
+                                item_id: lv.get("itemId").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                item_count: lv.get("itemCount").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                item_count_ot: lv.get("itemCountOT").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                npc_id: lv.get("npcId").and_then(JsonValue::as_u32).unwrap_or(0),
+                                reuse: lv.get("reuse").and_then(JsonValue::as_i64).map(|v| v as i32),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let levels = level_defs.iter().map(|d| d.level).collect();
+            defs.insert(
+                self_id,
+                SkillDef {
+                    self_id,
+                    name,
+                    passive,
+                    spell,
+                    distance,
+                    hit_time,
+                    reuse,
+                    buff,
+                    summon_total_life_time,
+                    summon_time_lost_idle,
+                    summon_time_lost_active,
+                    summon_item_id_ot,
+                    summon_item_consume_steps,
+                    summon_is_cubic,
+                    levels,
+                    level_defs,
+                },
+            );
+        }
+    }
+    Ok(defs)
+}
+
+fn builtin_skills_and_shortcuts() -> (
+    HashMap<u32, Vec<ShortcutTemplate>>,
+    HashMap<u32, Vec<SkillTreeEntry>>,
+    HashMap<u32, SkillDef>,
+) {
+    let mut skill_defs = HashMap::new();
+    let builtin_defs: &[(u32, &str, bool, bool, i32, i32, i32, i32, &[i32])] = &[
+        (118, "Magician's Movement", true, false, -1, 0, 0, 0, &[1]),
+        (134, "Toughness", true, false, -1, 0, 0, 0, &[1]),
+        (163, "Spellcraft", true, false, -1, 0, 0, 0, &[1]),
+        (194, "Lucky", true, false, -1, 0, 0, 0, &[1]),
+        (214, "Mana Recovery", true, false, -1, 0, 0, 0, &[1]),
+        (1001, "Soul Cry", false, false, -1, 0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        (1177, "Wind Strike", false, true, 600, 4000, 6000, 0, &[1, 2, 3, 4, 5]),
+        (1216, "Self Heal", false, true, -1, 5000, 10000, 0, &[1]),
+        (1320, "Create Common Item", true, false, -1, 0, 0, 0, &[1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        (1321, "Dwarven Craft", false, false, -1, 0, 0, 0, &[1]),
+        (1322, "Common Craft", false, false, -1, 0, 0, 0, &[1]),
+    ];
+    for &(self_id, name, passive, spell, distance, hit_time, reuse, buff, levels) in builtin_defs {
+        let level_defs = levels
+            .iter()
+            .map(|&lv| match (self_id, lv) {
+                (1177, 1) => SkillLevelDef { level: 1, power: 12.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 2) => SkillLevelDef { level: 2, power: 13.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 3) => SkillLevelDef { level: 3, power: 15.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 4) => SkillLevelDef { level: 4, power: 18.0, mp: 14.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 5) => SkillLevelDef { level: 5, power: 21.0, mp: 15.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1216, 1) => SkillLevelDef { level: 1, power: 42.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                _ => SkillLevelDef { level: lv, power: 1.0, mp: 0.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+            })
+            .collect();
+        skill_defs.insert(
+            self_id,
+            SkillDef {
+                self_id,
+                name: name.to_string(),
+                passive,
+                spell,
+                distance,
+                hit_time,
+                reuse,
+                buff,
+                summon_total_life_time: 0,
+                summon_time_lost_idle: 0,
+                summon_time_lost_active: 0,
+                summon_item_id_ot: 0,
+                summon_item_consume_steps: 0,
+                summon_is_cubic: false,
+                levels: levels.to_vec(),
+                level_defs,
+            },
+        );
+    }
+
+    let tree_entry = |self_id: u32, name: &str| SkillTreeEntry {
+        self_id,
+        name: name.to_string(),
+        levels: vec![SkillTreeLevel { level: 1, p_level: 1 }],
+    };
+
+    let fighter_base = vec![
+        tree_entry(194, "Lucky"),
+        tree_entry(1322, "Common Craft"),
+    ];
+    let mystic_base = vec![
+        tree_entry(118, "Magicians Movement"),
+        tree_entry(163, "Spellcraft"),
+        tree_entry(194, "Lucky"),
+        tree_entry(214, "Mana Recovery"),
+        tree_entry(1177, "Wind Strike"),
+        tree_entry(1216, "Self Heal"),
+        tree_entry(1322, "Common Craft"),
+    ];
+    let mut skill_trees = HashMap::new();
+    for cid in [0, 18, 31] {
+        skill_trees.insert(cid, fighter_base.clone());
+    }
+    for cid in [10, 25, 38] {
+        skill_trees.insert(cid, mystic_base.clone());
+    }
+    skill_trees.insert(
+        44,
+        vec![
+            tree_entry(134, "Toughness"),
+            tree_entry(194, "Lucky"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+    skill_trees.insert(
+        49,
+        vec![
+            tree_entry(118, "Magicians Movement"),
+            tree_entry(134, "Toughness"),
+            tree_entry(163, "Spellcraft"),
+            tree_entry(194, "Lucky"),
+            tree_entry(214, "Mana Recovery"),
+            tree_entry(1001, "Soul Cry"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+    skill_trees.insert(
+        53,
+        vec![
+            tree_entry(1321, "Dwarven Craft"),
+            tree_entry(194, "Lucky"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+
+    let sc = |id: i32, slot: i32, kind: i32| ShortcutTemplate {
+        id,
+        kind,
+        slot,
+        unknown: 1,
+    };
+    let fighter_sc = vec![sc(2, 0, 3), sc(5, 3, 3), sc(0, 9, 3)];
+    let mystic_sc = vec![
+        sc(2, 0, 3),
+        sc(1177, 1, 2),
+        sc(5, 3, 3),
+        sc(1216, 8, 2),
+        sc(0, 9, 3),
+    ];
+    let mut starter_shortcuts = HashMap::new();
+    for cid in [0, 18, 31, 44, 53] {
+        starter_shortcuts.insert(cid, fighter_sc.clone());
+    }
+    for cid in [10, 25, 38] {
+        starter_shortcuts.insert(cid, mystic_sc.clone());
+    }
+    starter_shortcuts.insert(
+        49,
+        vec![sc(2, 0, 3), sc(1001, 1, 2), sc(5, 3, 3), sc(0, 9, 3)],
+    );
+
+    (starter_shortcuts, skill_trees, skill_defs)
 }
 
 fn load_item_directory(
@@ -1159,6 +1990,679 @@ fn load_item_directory(
     Ok(())
 }
 
+fn load_recipes(
+    data_dir: &Path,
+) -> Result<(HashMap<i32, RecipeEntry>, HashMap<i32, RecipeEntry>), DataLoadError> {
+    let mut by_id = HashMap::new();
+    let mut by_item_id = HashMap::new();
+    let csv_path = data_dir.join("Recipes").join("recipes.csv");
+    if !csv_path.exists() {
+        return Ok((by_id, by_item_id));
+    }
+    let raw = fs::read_to_string(&csv_path).map_err(|err| DataLoadError::Io {
+        path: csv_path.clone(),
+        message: err.to_string(),
+    })?;
+    for recipe in parse_recipes_csv(&raw) {
+        if recipe.recipe_item_id > 0 {
+            by_item_id
+                .entry(recipe.recipe_item_id)
+                .or_insert_with(|| recipe.clone());
+        }
+        if recipe.recipe_id > 0 {
+            by_id.entry(recipe.recipe_id).or_insert(recipe);
+        }
+    }
+    Ok((by_id, by_item_id))
+}
+
+fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
+    let self_id = raw.get("selfId").and_then(JsonValue::as_u32)?;
+    let tmpl = raw.get("template")?;
+    let base = raw.get("base");
+    let stats = raw.get("stats");
+    let speed = raw.get("speed");
+    let vitals = raw.get("vitals");
+    let collision = raw.get("collision");
+    let equip = raw.get("equipment");
+    let rewards = raw.get("rewards");
+    let traits = raw.get("traits");
+
+    let display_id = tmpl.get("displayId").and_then(JsonValue::as_u32);
+    let kind = tmpl
+        .get("kind")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("Npc")
+        .to_string();
+    let name = tmpl
+        .get("name")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let title = tmpl
+        .get("title")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let level = tmpl.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
+    let hostile = tmpl
+        .get("hostile")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let raid_boss = tmpl
+        .get("raidBoss")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+
+    Some(NpcTemplate {
+        self_id,
+        display_id,
+        kind,
+        name,
+        title,
+        level,
+        hostile,
+        raid_boss,
+        base_str: base.and_then(|b| b.get("str")).and_then(JsonValue::as_i64).unwrap_or(40) as i32,
+        base_dex: base.and_then(|b| b.get("dex")).and_then(JsonValue::as_i64).unwrap_or(30) as i32,
+        base_con: base.and_then(|b| b.get("con")).and_then(JsonValue::as_i64).unwrap_or(43) as i32,
+        base_int: base.and_then(|b| b.get("int")).and_then(JsonValue::as_i64).unwrap_or(21) as i32,
+        base_wit: base.and_then(|b| b.get("wit")).and_then(JsonValue::as_i64).unwrap_or(20) as i32,
+        base_men: base.and_then(|b| b.get("men")).and_then(JsonValue::as_i64).unwrap_or(10) as i32,
+        p_atk: stats.map(|s| get_f64_or(s, "pAtk", 4.0)).unwrap_or(4.0),
+        p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 10.0)).unwrap_or(10.0),
+        p_def: stats.map(|s| get_f64_or(s, "pDef", 40.0)).unwrap_or(40.0),
+        m_atk: stats.map(|s| get_f64_or(s, "mAtk", 3.0)).unwrap_or(3.0),
+        m_def: stats.map(|s| get_f64_or(s, "mDef", 30.0)).unwrap_or(30.0),
+        accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
+        evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
+        crit: stats.map(|s| get_f64_or(s, "crit", 40.0)).unwrap_or(40.0),
+        atk_spd: stats
+            .and_then(|s| s.get("atkSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(253) as i32,
+        cast_spd: stats
+            .and_then(|s| s.get("castSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(333) as i32,
+        atk_radius: stats
+            .and_then(|s| s.get("atkRadius"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(40) as i32,
+        walk_spd: speed
+            .and_then(|s| s.get("walk"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(20)
+            .max(1) as i32,
+        run_spd: speed
+            .and_then(|s| s.get("run"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(50)
+            .max(1) as i32,
+        max_hp: vitals.map(|v| get_f64_or(v, "maxHp", 50.0)).unwrap_or(50.0).max(1.0),
+        max_mp: vitals.map(|v| get_f64_or(v, "maxMp", 30.0)).unwrap_or(30.0).max(0.0),
+        rev_hp: vitals.map(|v| get_f64_or(v, "revHp", 2.0)).unwrap_or(2.0).max(0.0),
+        rev_mp: vitals.map(|v| get_f64_or(v, "revMp", 0.9)).unwrap_or(0.9).max(0.0),
+        corpse_time_ms: vitals
+            .and_then(|v| v.get("corpseTime"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(7000)
+            .max(0) as u64,
+        radius: collision.map(|c| get_f64_or(c, "radius", 8.0)).unwrap_or(8.0),
+        size: collision.map(|c| get_f64_or(c, "size", 16.0)).unwrap_or(16.0),
+        weapon: equip
+            .and_then(|e| e.get("weapon"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        shield: equip
+            .and_then(|e| e.get("shield"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        armor: equip
+            .and_then(|e| e.get("armor"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        reuse_time: equip
+            .and_then(|e| e.get("reuseTime"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        exp: rewards.map(|r| get_f64_or(r, "exp", 0.0)).unwrap_or(0.0),
+        sp: rewards
+            .and_then(|r| r.get("sp"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0),
+        undead: traits
+            .and_then(|t| t.get("undead"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false),
+    })
+}
+
+fn insert_npc_array(
+    arr: &[JsonValue],
+    out: &mut HashMap<u32, Arc<NpcTemplate>>,
+    skip_ids: Option<&HashSet<u32>>,
+    skip_135: bool,
+) {
+    for raw in arr {
+        let Some(tmpl) = parse_npc_template(raw) else {
+            continue;
+        };
+        if skip_135 && tmpl.self_id == 135 {
+            continue;
+        }
+        if let Some(skip) = skip_ids {
+            if skip.contains(&tmpl.self_id) {
+                continue;
+            }
+        }
+        out.entry(tmpl.self_id).or_insert_with(|| Arc::new(tmpl));
+    }
+}
+
+fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>, DataLoadError> {
+    let npcs_dir = data_dir.join("Npcs");
+    let mut out: HashMap<u32, Arc<NpcTemplate>> = HashMap::with_capacity(8192);
+    if !npcs_dir.exists() {
+        return Ok(out);
+    }
+
+    let legacy_path = npcs_dir.join("c4_legacy_monsters.json");
+    let legacy_arr = if legacy_path.exists() {
+        read_json_file(&legacy_path)?
+            .as_array()
+            .map(|a| a.to_vec())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let legacy_ids: HashSet<u32> = legacy_arr
+        .iter()
+        .filter_map(|v| v.get("selfId").and_then(JsonValue::as_u32))
+        .collect();
+
+    for name in [
+        "c4_christmas.json",
+        "c4_heine.json",
+        "c4_goddard_rune.json",
+        "c4_symbol_makers.json",
+    ] {
+        let p = npcs_dir.join(name);
+        if p.exists() {
+            if let Some(arr) = read_json_file(&p)?.as_array() {
+                insert_npc_array(arr, &mut out, None, false);
+            }
+        }
+    }
+
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = root.get("npcs").and_then(JsonValue::as_array) {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    let npcs_base = npcs_dir.join("npcs.json");
+    if npcs_base.exists() {
+        if let Some(arr) = read_json_file(&npcs_base)?.as_array() {
+            insert_npc_array(arr, &mut out, Some(&legacy_ids), true);
+        }
+    }
+
+    if !legacy_arr.is_empty() {
+        insert_npc_array(&legacy_arr, &mut out, None, false);
+    }
+
+    let summons_path = npcs_dir.join("summons.json");
+    if summons_path.exists() {
+        if let Some(arr) = read_json_file(&summons_path)?.as_array() {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    let mut extra_c4_files = Vec::new();
+    let entries = fs::read_dir(&npcs_dir).map_err(|err| DataLoadError::Io {
+        path: npcs_dir.clone(),
+        message: err.to_string(),
+    })?;
+    for entry_res in entries {
+        let entry = entry_res.map_err(|err| DataLoadError::Io {
+            path: npcs_dir.clone(),
+            message: err.to_string(),
+        })?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !fname.starts_with("c4_") || !fname.ends_with(".json") {
+            continue;
+        }
+        if matches!(
+            fname,
+            "c4_christmas.json"
+                | "c4_heine.json"
+                | "c4_goddard_rune.json"
+                | "c4_symbol_makers.json"
+                | "c4_legacy_monsters.json"
+                | "c4_mobius_monsters.json"
+                | "c4_heine_shops.json"
+                | "c4_goddard_rune_shops.json"
+                | "c4_goddard_rune_source.json"
+        ) {
+            continue;
+        }
+        extra_c4_files.push(path);
+    }
+    extra_c4_files.sort();
+    for path in extra_c4_files {
+        if let Some(arr) = read_json_file(&path)?.as_array() {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    for tail_name in ["c4_mobius_monsters.json", "clan_halls.json"] {
+        let p = npcs_dir.join(tail_name);
+        if p.exists() {
+            if let Some(arr) = read_json_file(&p)?.as_array() {
+                insert_npc_array(arr, &mut out, None, false);
+            }
+        }
+    }
+
+    append_synthetic_gatekeeper_templates(&mut out);
+
+    Ok(out)
+}
+
+fn synthetic_town_npc_template(
+    self_id: u32,
+    name: &str,
+    title: &str,
+    kind: &str,
+) -> NpcTemplate {
+    NpcTemplate {
+        self_id,
+        display_id: None,
+        kind: kind.to_string(),
+        name: name.to_string(),
+        title: title.to_string(),
+        level: 70,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 10,
+        p_atk: 688.863725587608,
+        p_atk_rnd: 30.0,
+        p_def: 295.91597408024,
+        m_atk: 470.404627426724,
+        m_def: 216.538467292763,
+        accur: 4.75,
+        evasion: 0.0,
+        crit: 0.0,
+        atk_spd: 253,
+        cast_spd: 333,
+        atk_radius: 40,
+        walk_spd: 80,
+        run_spd: 120,
+        max_hp: 2444.46818899627,
+        max_mp: 1345.8,
+        rev_hp: 7.5,
+        rev_mp: 2.7,
+        corpse_time_ms: 7000,
+        radius: 8.0,
+        size: 25.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 0.1,
+        sp: 10,
+        undead: false,
+    }
+}
+
+fn synthetic_ziggurat_template(self_id: u32) -> NpcTemplate {
+    NpcTemplate {
+        self_id,
+        display_id: None,
+        kind: "Teleporter".to_string(),
+        name: "Gatekeeper Ziggurat".to_string(),
+        title: String::new(),
+        level: 70,
+        hostile: false,
+        raid_boss: false,
+        base_str: 40,
+        base_dex: 30,
+        base_con: 43,
+        base_int: 21,
+        base_wit: 20,
+        base_men: 10,
+        p_atk: 1314.0,
+        p_atk_rnd: 30.0,
+        p_def: 470.0,
+        m_atk: 780.0,
+        m_def: 382.0,
+        accur: 4.75,
+        evasion: 0.0,
+        crit: 0.0,
+        atk_spd: 278,
+        cast_spd: 253,
+        atk_radius: 40,
+        walk_spd: 55,
+        run_spd: 132,
+        max_hp: 3862.0,
+        max_mp: 1493.0,
+        rev_hp: 11.85,
+        rev_mp: 2.78,
+        corpse_time_ms: 7000,
+        radius: 7.0,
+        size: 15.0,
+        weapon: 0,
+        shield: 0,
+        armor: 0,
+        reuse_time: 0,
+        exp: 0.0,
+        sp: 0,
+        undead: false,
+    }
+}
+
+const LATE_TOWN_NPC_SPAWNS: &[(u32, &str, &str, &str, i32, i32, i32, i32)] = &[
+    (8275, "Tatiana", "Gatekeeper", "Teleporter", 147966, -55228, -2728, 48000),
+    (8320, "Ilyana", "Gatekeeper", "Teleporter", 43824, -47664, -792, 50000),
+    (8256, "Leon", "Trader", "Merchant", 148832, -58960, -2968, 22000),
+    (8300, "Drumond", "Trader", "Merchant", 44692, -47312, -792, 0),
+];
+
+const ZIGGURAT_SPAWNS: &[(u32, i32, i32, i32, i32)] = &[
+    (8095, -41564, 209356, -5088, 8192),
+    (8103, -41571, 210126, -5080, 18318),
+    (8096, 45248, 124352, -5408, 16500),
+    (8104, 45280, 123504, -5408, 49000),
+    (8097, 110848, 174016, -5432, 16384),
+    (8105, 111600, 174016, -5432, 16500),
+    (8098, -22224, 77376, -5168, 32500),
+    (8106, -21392, 77376, -5168, 16500),
+    (8099, -52784, 79104, -4736, 33000),
+    (8107, -51920, 79104, -4736, 0),
+    (8100, 117872, 132800, -4824, 32500),
+    (8108, 118640, 132800, -4824, 16500),
+    (8101, 82688, 209216, -5432, 32500),
+    (8109, 83440, 209216, -5432, 16500),
+    (8102, 171936, -17600, -4896, 48457),
+    (8110, 172649, -17599, -4896, 32768),
+    (8114, 42590, 143933, -5376, 16384),
+    (8120, 43375, 143937, -5376, 16384),
+    (8115, 45800, 170296, -4976, 0),
+    (8121, 46578, 170304, -4976, 134),
+    (8116, 77250, 78388, -5120, 60891),
+    (8122, 78055, 78405, -5120, 30488),
+    (8117, 140052, 79682, -5424, 16384),
+    (8123, 140771, 79682, -5424, 16384),
+    (8118, -19847, 13500, -4896, 624),
+    (8124, -19085, 13504, -4896, 64238),
+    (8119, 113505, 84534, -6536, 64055),
+    (8125, 114286, 84543, -6536, 946),
+];
+
+fn append_synthetic_gatekeeper_templates(out: &mut HashMap<u32, Arc<NpcTemplate>>) {
+    for &(id, name, title, kind, _, _, _, _) in LATE_TOWN_NPC_SPAWNS {
+        out.entry(id)
+            .or_insert_with(|| Arc::new(synthetic_town_npc_template(id, name, title, kind)));
+    }
+    for &(id, _, _, _, _) in ZIGGURAT_SPAWNS {
+        out.entry(id)
+            .or_insert_with(|| Arc::new(synthetic_ziggurat_template(id)));
+    }
+}
+
+fn append_synthetic_gatekeeper_spawns(out: &mut Vec<NpcSpawnArea>) {
+    let late_spawns = LATE_TOWN_NPC_SPAWNS
+        .iter()
+        .map(|&(self_id, name, _, _, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
+            self_id,
+            name: name.to_string(),
+            coords: vec![NpcSpawnCoord {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            }],
+            total: 1,
+            respawn_sec: 60,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+        })
+        .collect();
+    out.push(NpcSpawnArea {
+        self_id: "c4_late_town_gatekeepers".to_string(),
+        bounds: vec![NpcTerritoryBound {
+            loc_x: 43700,
+            loc_y: -55300,
+            min_z: -2800,
+            max_z: -700,
+        }],
+        spawns: late_spawns,
+    });
+
+    let ziggurat_spawns = ZIGGURAT_SPAWNS
+        .iter()
+        .map(|&(self_id, loc_x, loc_y, loc_z, head)| NpcSpawnDef {
+            self_id,
+            name: "Gatekeeper Ziggurat".to_string(),
+            coords: vec![NpcSpawnCoord {
+                loc_x,
+                loc_y,
+                loc_z,
+                head,
+            }],
+            total: 1,
+            respawn_sec: 15,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+        })
+        .collect();
+    out.push(NpcSpawnArea {
+        self_id: "c4-seven-signs-gatekeeper-ziggurats".to_string(),
+        bounds: Vec::new(),
+        spawns: ziggurat_spawns,
+    });
+}
+
+fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
+    for area in arr {
+        let self_id = area
+            .get("selfId")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let bounds = area
+            .get("bounds")
+            .and_then(JsonValue::as_array)
+            .map(|b_arr| {
+                b_arr
+                    .iter()
+                    .filter_map(|b| {
+                        Some(NpcTerritoryBound {
+                            loc_x: b.get("locX").and_then(JsonValue::as_i64)? as i32,
+                            loc_y: b.get("locY").and_then(JsonValue::as_i64)? as i32,
+                            min_z: b.get("minZ").and_then(JsonValue::as_i64).unwrap_or(-32768)
+                                as i32,
+                            max_z: b.get("maxZ").and_then(JsonValue::as_i64).unwrap_or(32767)
+                                as i32,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let Some(spawns_arr) = area.get("spawns").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut spawns = Vec::with_capacity(spawns_arr.len());
+        for s in spawns_arr {
+            let Some(npc_self_id) = s.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let name = s
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let coords = s
+                .get("coords")
+                .and_then(JsonValue::as_array)
+                .map(|c_arr| {
+                    c_arr
+                        .iter()
+                        .filter_map(|c| {
+                            Some(NpcSpawnCoord {
+                                loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
+                                loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
+                                loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
+                                head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let total = s.get("total").and_then(JsonValue::as_u32).unwrap_or(1);
+            let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(0);
+            let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
+            let period = match s.get("period").and_then(JsonValue::as_str) {
+                Some("day") => SpawnPeriod::Day,
+                Some("night") => SpawnPeriod::Night,
+                _ => SpawnPeriod::Always,
+            };
+            spawns.push(NpcSpawnDef {
+                self_id: npc_self_id,
+                name,
+                coords,
+                total,
+                respawn_sec,
+                bias_sec,
+                period,
+            });
+        }
+        if !spawns.is_empty() {
+            out.push(NpcSpawnArea {
+                self_id,
+                bounds,
+                spawns,
+            });
+        }
+    }
+}
+
+fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let mut out = Vec::with_capacity(4096);
+    if spawns_dir.exists() {
+        for fname in [
+            "spawns.json",
+            "c4_mobius_monsters.json",
+            "c4_low_level_raid_bosses.json",
+            "c4_raid_bosses.json",
+            "c4_quest_content.json",
+            "clan_halls.json",
+            "c4_heine.json",
+            "c4_goddard_rune.json",
+            "c4_symbol_makers.json",
+        ] {
+            let p = spawns_dir.join(fname);
+            if p.exists() {
+                if let Some(arr) = read_json_file(&p)?.as_array() {
+                    parse_spawn_areas(arr, &mut out);
+                }
+            }
+        }
+    }
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = root.get("spawns").and_then(JsonValue::as_array) {
+            parse_spawn_areas(arr, &mut out);
+        }
+    }
+    append_synthetic_gatekeeper_spawns(&mut out);
+    Ok(out)
+}
+
+fn collect_html_dir(
+    root_real: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut HashMap<String, String>,
+) -> Result<(), DataLoadError> {
+    let entries = fs::read_dir(dir).map_err(|err| DataLoadError::Io {
+        path: dir.to_path_buf(),
+        message: err.to_string(),
+    })?;
+    for entry_res in entries {
+        let entry = entry_res.map_err(|err| DataLoadError::Io {
+            path: dir.to_path_buf(),
+            message: err.to_string(),
+        })?;
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(real_path) = fs::canonicalize(&path) else {
+            continue;
+        };
+        if !real_path.starts_with(root_real) {
+            continue;
+        }
+        if real_path.is_dir() {
+            let next_prefix = if prefix.is_empty() {
+                name.to_string()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            collect_html_dir(root_real, &real_path, &next_prefix, out)?;
+        } else if real_path.is_file() {
+            if let Some(stem) = name.strip_suffix(".html") {
+                let key = if prefix.is_empty() {
+                    stem.to_string()
+                } else {
+                    format!("{prefix}/{stem}")
+                };
+                let contents = fs::read_to_string(&real_path).map_err(|err| DataLoadError::Io {
+                    path: real_path,
+                    message: err.to_string(),
+                })?;
+                out.insert(key, contents);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn load_html_pages(data_dir: &Path) -> Result<HashMap<String, String>, DataLoadError> {
+    let html_dir = data_dir.join("Html");
+    let mut out = HashMap::new();
+    if !html_dir.exists() {
+        return Ok(out);
+    }
+    let root_real = fs::canonicalize(&html_dir).map_err(|err| DataLoadError::Io {
+        path: html_dir.clone(),
+        message: err.to_string(),
+    })?;
+    collect_html_dir(&root_real, &root_real, "", &mut out)?;
+    Ok(out)
+}
+
 fn compute_fingerprint(
     items_len: usize,
     templates_len: usize,
@@ -1209,6 +2713,24 @@ mod tests {
         assert_eq!(sword.p_atk, 6.0);
         assert_eq!(sword.slot, 7);
 
+        // Verify NPC templates & spawns (incl. Talking Island Gremlin 5198 with territory bounds)
+        assert!(world.npc_templates.len() > 3000);
+        assert!(world.npc_spawns.len() > 2000);
+        assert!(world.html_pages.contains_key("7001"));
+        assert!(world.html_pages.contains_key("noquest"));
+        assert!(world.html_pages.contains_key("Admin/main"));
+        let gremlin = world.npc_templates.get(&5198).expect("Gremlin template");
+        assert_eq!(gremlin.name, "Gremlin");
+        assert!(gremlin.is_attackable());
+        assert_eq!(gremlin.max_hp, 62.0);
+        let gremlin_area = world
+            .npc_spawns
+            .iter()
+            .find(|a| a.self_id == "mobius:Others/Gremlins#gludio32_qm1725_00")
+            .expect("Gremlin spawn area");
+        assert_eq!(gremlin_area.bounds.len(), 4);
+        assert_eq!(gremlin_area.spawns[0].total, 10);
+
         // Verify CON/MEN-scaled vitals at level 1 for Human Fighter (base HP=80, CON=43 -> 1.58x)
         let (hp, mp, cp) = world.vitals_for(0, 1);
         assert!((hp - 80.0 * 1.58).abs() < 1e-6);
@@ -1227,6 +2749,39 @@ mod tests {
         assert!(LoadedWorldData::is_starting_class(53, 4));
         assert!(!LoadedWorldData::is_starting_class(1, 0));
         assert!(!LoadedWorldData::is_starting_class(0, 1));
+
+        // Verify skill trees, skill definitions, shortcuts, and template vitals
+        assert_eq!(world.template_vitals_for(0), (80.0, 30.0));
+        assert_eq!(world.template_vitals_for(10), (101.0, 40.0));
+        assert_eq!(world.template_vitals_for(53), (80.0, 30.0));
+        assert_eq!(
+            world
+                .base_skills_for_class(0)
+                .iter()
+                .map(|s| (s.self_id, s.level, s.passive))
+                .collect::<Vec<_>>(),
+            vec![(194, 1, true), (1322, 1, false)]
+        );
+        assert_eq!(world.base_skills_for_class(10).len(), 7);
+        assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
+        assert_eq!(world.starter_shortcuts_for_class(10).len(), 5);
+        assert_eq!(world.skill_def(1320).and_then(|d| d.resolve_level(3)), Some(3));
+        assert_eq!(world.skill_def(1322).map(|d| d.passive), Some(false));
+        let ws = world.skill_def(1177).expect("Wind Strike skill_def");
+        assert!(ws.spell);
+        assert_eq!(ws.distance, 600);
+        assert_eq!(ws.hit_time, 4000);
+        assert_eq!(ws.reuse, 6000);
+        let ws_lv1 = ws.resolve_level_def(1).expect("Wind Strike lv1");
+        assert_eq!(ws_lv1.power, 12.0);
+        assert_eq!(ws_lv1.mp, 9.0);
+
+        let arrow_rec = world.recipe_by_id(1).expect("Wooden Arrow recipe");
+        assert_eq!(arrow_rec.recipe_type, "dwarven");
+        assert_eq!(arrow_rec.recipe_item_id, 1666);
+        assert_eq!(arrow_rec.product_id, 17);
+        assert_eq!(arrow_rec.product_count, 500);
+        assert_eq!(world.recipe_by_item_id(1666).map(|r| r.recipe_id), Some(1));
     }
 
     #[test]
@@ -1246,9 +2801,13 @@ mod tests {
             assert!(cp > 10.0);
         }
 
-        for item_id in [10u32, 1146, 1147, 2369, 6, 425, 461, 2368, 2370, ADENA_ITEM_ID] {
+        for item_id in [10u32, 1146, 1147, 2369, 6, 425, 461, 2368, 2370, 1835, 2509, ADENA_ITEM_ID] {
             assert!(world.static_world.get_item(item_id).is_some());
             assert!(world.item_wire.contains_key(&item_id));
         }
+        assert_eq!(world.base_skills_for_class(0).len(), 2);
+        assert_eq!(world.base_skills_for_class(10).len(), 7);
+        assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
+        assert!(world.skill_def(1320).is_some());
     }
 }

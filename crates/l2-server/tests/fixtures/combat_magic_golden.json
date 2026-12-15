@@ -1,0 +1,14 @@
+{
+  "magic.SkillStarted.1177": {
+    "name": "SkillStarted",
+    "opcode": 72,
+    "byteLen": 48,
+    "canonicalHex": "4882841e00eeeeeeee99040000010000009f0f000070170000eeeeeeeeeeeeeeeeeeeeeeee0000000000000000000000"
+  },
+  "magic.MagicSkillLaunched.1177": {
+    "name": "MagicSkillLaunched",
+    "opcode": 118,
+    "byteLen": 32,
+    "canonicalHex": "7682841e00990400000100000001000000eeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+}

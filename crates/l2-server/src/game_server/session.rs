@@ -1,0 +1,151 @@
+//! Session send/despawn helpers.
+
+use super::*;
+
+pub(super) fn queue_send(
+    sessions: &mut HashMap<u64, ConnSession>,
+    conn_id: u64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(session) = sessions.get_mut(&conn_id) {
+        if let Some(framed) = session.frame_outbound(payload) {
+            outbound.push(OutboundCmd::Send(conn_id, framed));
+        }
+    }
+}
+
+pub(super) fn queue_end(
+    sessions: &mut HashMap<u64, ConnSession>,
+    conn_id: u64,
+    payload: Option<&[u8]>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let framed = match (payload, sessions.get_mut(&conn_id)) {
+        (Some(raw), Some(session)) => session.frame_outbound(raw),
+        _ => None,
+    };
+    outbound.push(OutboundCmd::End(conn_id, framed));
+}
+
+pub(super) fn despawn_session_actor(
+    state: &mut WorldState,
+    store: &Arc<Mutex<WorldStore>>,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    if session.phase != ConnPhase::InWorld {
+        session.actor = None;
+        session.target_id = None;
+        session.active_npc_talk = None;
+        session.active_admin_panel = false;
+        session.active_npc_shop = None;
+        session.active_npc_sell_shop = None;
+        session.active_warehouse = None;
+        session.private_store = None;
+        session.active_merchant_trade = None;
+        session.quest_states.clear();
+        session.quest_states_loaded = false;
+        session.login_max_item_id = 0;
+        session.known_actors.clear();
+        session.known_npcs.clear();
+        session.known_ground_items.clear();
+        session.known_skills.clear();
+        session.dwarven_recipes.clear();
+        session.common_recipes.clear();
+        session.player_approach = None;
+        session.skill_approach = None;
+        session.pickup_approach = None;
+        session.active_enchant_item = None;
+        session.effects.clear();
+        session.next_effect_expiry_ms = None;
+        session.pending_death_effect_recompute = false;
+        session.combat.reset();
+        return;
+    }
+
+    let Some(actor) = session.actor.take() else {
+        session.phase = ConnPhase::Lobby;
+        return;
+    };
+
+    let char_id = actor.char_id;
+    let entity_id = char_id as u32;
+    let neighbors: Vec<i64> = session.known_actors.drain().collect();
+    let now_ms = state.wall_clock.now_ms();
+    let effects_json = super::effects::serialize_effects_json(&session.effects, now_ms);
+    session.effects.clear();
+    session.next_effect_expiry_ms = None;
+    session.pending_death_effect_recompute = false;
+    session.known_npcs.clear();
+    session.known_ground_items.clear();
+    session.known_skills.clear();
+    session.dwarven_recipes.clear();
+    session.common_recipes.clear();
+    session.player_approach = None;
+    session.skill_approach = None;
+    session.pickup_approach = None;
+    session.active_enchant_item = None;
+    session.combat.reset();
+    session.target_id = None;
+    session.active_npc_talk = None;
+    session.active_admin_panel = false;
+    session.active_npc_shop = None;
+    session.active_npc_sell_shop = None;
+    session.active_warehouse = None;
+    session.private_store = None;
+    session.active_merchant_trade = None;
+    session.quest_states.clear();
+    session.quest_states_loaded = false;
+    session.login_max_item_id = 0;
+    session.phase = ConnPhase::Lobby;
+
+    let live_state = state.hot_world.get_entity(entity_id).map(|snap| {
+        (
+            f64_to_i32(f64::from(snap.x)),
+            f64_to_i32(f64::from(snap.y)),
+            f64_to_i32(f64::from(snap.z)),
+            f64::from(snap.hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.mp),
+            f64::from(snap.max_mp),
+        )
+    });
+
+    state.hot_world.remove_entity(entity_id);
+    state.aoi_grid.remove(entity_id);
+    super::summon::unsummon_for_owner(state, char_id, outbound);
+    if state.char_to_conn.get(&char_id).copied() == Some(conn_id) {
+        state.char_to_conn.remove(&char_id);
+    }
+    state.last_committed_pos.remove(&char_id);
+    super::private_store::clear_viewer_windows(state, char_id);
+
+    if let Some((lx, ly, lz, hp, max_hp, mp, max_mp)) = live_state {
+        if let Ok(mut st) = store.lock() {
+            let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
+            let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, true);
+            let _ = st.save_character_effects(char_id, &effects_json);
+        }
+    } else if let Ok(mut st) = store.lock() {
+        let _ = st.save_character_effects(char_id, &effects_json);
+    }
+
+    let del_pkt = encode_delete_ob(char_id as i32);
+    for other_char_id in neighbors {
+        let Some(&other_conn_id) = state.char_to_conn.get(&other_char_id) else {
+            continue;
+        };
+        if let Some(other) = state.sessions.get_mut(&other_conn_id) {
+            if other.known_actors.remove(&char_id) {
+                if let Some(framed) = other.frame_outbound(&del_pkt) {
+                    outbound.push(OutboundCmd::Send(other_conn_id, framed));
+                }
+            }
+        }
+    }
+}
+

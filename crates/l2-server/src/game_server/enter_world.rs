@@ -1,0 +1,269 @@
+//! EnterWorld handler.
+
+use super::*;
+
+const COMMON_CRAFT_SKILL_ID: u32 = 1322;
+const CREATE_COMMON_ITEM_SKILL_ID: u32 = 1320;
+const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
+const CREATE_COMMON_REQUIRED_LEVELS: [i32; 9] = [5, 20, 28, 36, 43, 49, 55, 62, 70];
+
+pub(super) fn common_craft_level(character_level: i32) -> i32 {
+    CREATE_COMMON_REQUIRED_LEVELS
+        .iter()
+        .filter(|&&req| character_level >= req)
+        .count() as i32
+}
+
+/// Mirror `Skillset.reconcileAutomaticSkills` / `CommonCraftSkills.automaticSkills(level)`.
+fn reconcile_automatic_skills(
+    store: &mut WorldStore,
+    world_data: &LoadedWorldData,
+    character_id: i64,
+    character_level: i32,
+) -> Vec<(i32, i32, bool)> {
+    let owned = store.skills_for_character(character_id);
+    let craft_level = common_craft_level(character_level);
+    let mut desired = Vec::with_capacity(2);
+    desired.push((COMMON_CRAFT_SKILL_ID, 1));
+    if craft_level > 0 {
+        desired.push((CREATE_COMMON_ITEM_SKILL_ID, craft_level));
+    }
+
+    let mut missing = Vec::new();
+    for (self_id, req_level) in desired {
+        let already_known = owned
+            .iter()
+            .find(|&&(id, _, _)| id == self_id as i32)
+            .is_some_and(|&(_, lv, _)| lv >= req_level);
+        if already_known {
+            continue;
+        }
+        let Some(def) = world_data.skill_def(self_id) else {
+            continue;
+        };
+        let Some(resolved_level) = def.resolve_level(req_level) else {
+            continue;
+        };
+        missing.push(NewSkillSpec {
+            self_id,
+            name: def.name.clone(),
+            passive: def.passive,
+            level: resolved_level,
+        });
+    }
+
+    if missing.is_empty() {
+        return owned;
+    }
+    if store.upsert_skills(character_id, &missing).is_ok() {
+        store.skills_for_character(character_id)
+    } else {
+        owned
+    }
+}
+
+impl GameRuntime {
+    pub(super) fn on_enter_world(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let (username, char_id) = match state.sessions.get(&conn_id) {
+            Some(s) if s.phase == ConnPhase::Lobby => match (s.username.clone(), s.selected_char_id) {
+                (Some(u), Some(cid)) => (u, cid),
+                _ => return,
+            },
+            _ => return,
+        };
+
+        let ch_opt = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            st.character_by_id(char_id)
+                .filter(|c| c.username.eq_ignore_ascii_case(&username))
+        };
+        let Some(ch) = ch_opt else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+
+        if let Some(&prev_conn) = state.char_to_conn.get(&ch.id) {
+            if prev_conn != conn_id {
+                despawn_session_actor(state, &self.store, prev_conn, outbound);
+            }
+        }
+
+        let (skills, recipes, skills_pkt, shortcut_pkt, expand_inv_level, effects_json) = {
+            let Ok(mut st) = self.store.lock() else {
+                return;
+            };
+            let skills = reconcile_automatic_skills(&mut st, &self.world_data, ch.id, ch.level);
+            let recipes = st.fetch_character_recipes(ch.id);
+            let shortcuts = st.shortcuts_for_character(ch.id);
+            let effects_json = st.fetch_character_effects(ch.id);
+            let expand_inv = skills
+                .iter()
+                .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
+                .map_or(0, |&(_, lv, _)| lv);
+            let mut flat = Vec::with_capacity(skills.len() * 3);
+            for &(self_id, level, passive) in &skills {
+                flat.extend_from_slice(&[i32::from(passive), level, self_id]);
+            }
+            let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
+            (
+                skills,
+                recipes,
+                encode_skills_list(&flat),
+                sc_pkt,
+                expand_inv,
+                effects_json,
+            )
+        };
+
+        let now_ms = state.wall_clock.now_ms();
+        let mut next_seq = state.npc_world.next_effect_seq;
+        let restored_effects =
+            super::effects::restore_effects_from_json(&effects_json, now_ms, &mut next_seq);
+        state.npc_world.next_effect_seq = next_seq;
+        let mods = super::effects::compute_modifiers(&restored_effects, now_ms);
+        let abnormal_mask = super::effects::compute_abnormal_mask(&restored_effects, now_ms);
+        let has_restored_effects = !restored_effects.is_empty();
+        let abn_pkt = if has_restored_effects {
+            Some(super::effects::build_abnormal_status_update_packet(
+                &restored_effects,
+                now_ms,
+            ))
+        } else {
+            None
+        };
+        let short_buff_pkt = if has_restored_effects {
+            Some(super::effects::build_short_buff_status_update_packet(
+                &restored_effects,
+                now_ms,
+            ))
+        } else {
+            None
+        };
+
+        let (user_info_pre_pkt, _) =
+            build_user_info_and_view_with_stats(&ch, &self.world_data, expand_inv_level, false);
+        let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
+            build_user_info_and_view_with_effects(
+                &ch,
+                &self.world_data,
+                expand_inv_level,
+                true,
+                0,
+                false,
+                &mods,
+                abnormal_mask,
+            );
+        let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
+        let items_pkt = build_items_list_sorted_packet(false, &ch.items);
+        let skill_cool_time_pkt = encode_skill_cool_time(&[]);
+
+        let entity_id = ch.id as u32;
+        let is_dead = ch.hp <= 0.0;
+        let flags = if is_dead {
+            FLAG_REAL_PLAYER
+        } else {
+            FLAG_ALIVE | FLAG_REAL_PLAYER
+        };
+        let clamped_hp = if is_dead { 0.0 } else { ch.hp.min(calc_max_hp) };
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id,
+            flags,
+            hp: clamped_hp as f32,
+            max_hp: calc_max_hp as f32,
+            mp: ch.mp.min(calc_max_mp) as f32,
+            max_mp: calc_max_mp as f32,
+            cp: ch.cp.min(eff_max_cp) as f32,
+            max_cp: eff_max_cp as f32,
+            hp_regen: 2.0,
+            mp_regen: 1.0,
+            cp_regen: 1.0,
+            x: ch.loc_x as f32,
+            y: ch.loc_y as f32,
+            z: ch.loc_z as f32,
+            move_speed: view.run_speed as f32,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        state
+            .aoi_grid
+            .upsert(entity_id, f64::from(ch.loc_x), f64::from(ch.loc_y));
+        state
+            .last_committed_pos
+            .insert(ch.id, (ch.loc_x, ch.loc_y, ch.loc_z));
+        state.char_to_conn.insert(ch.id, conn_id);
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.phase = ConnPhase::InWorld;
+            session.target_id = None;
+            session.active_npc_talk = None;
+            session.active_admin_panel = false;
+            session.active_npc_shop = None;
+            session.active_npc_sell_shop = None;
+            session.active_warehouse = None;
+            session.private_store = None;
+            session.active_merchant_trade = None;
+            session.quest_states.clear();
+            session.quest_states_loaded = false;
+            session.login_max_item_id = login_max_item_id;
+            session.known_actors.clear();
+            session.known_npcs.clear();
+            session.known_ground_items.clear();
+            session.known_skills.clear();
+            for (self_id, level, passive) in skills {
+                session.known_skills.insert(self_id, (level, passive));
+            }
+            session.dwarven_recipes.clear();
+            session.common_recipes.clear();
+            for (recipe_id, recipe_type) in recipes {
+                if recipe_type == "dwarven" {
+                    session.dwarven_recipes.push(recipe_id);
+                } else {
+                    session.common_recipes.push(recipe_id);
+                }
+            }
+            session.active_enchant_item = None;
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
+            session.effects = restored_effects;
+            session.pending_death_effect_recompute = false;
+            session.combat.reset();
+            session.actor = Some(view);
+        }
+
+        queue_send(&mut state.sessions, conn_id, &user_info_pre_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &shortcut_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &user_info_post_pkt, outbound);
+        if let Some(pkt) = abn_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        if let Some(pkt) = short_buff_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+
+        refresh_all_aoi(
+            state,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            outbound,
+        );
+
+        if is_dead {
+            let die_pkt = encode_die(entity_id as i32, false, false, false, false);
+            broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
+        }
+    }
+}
