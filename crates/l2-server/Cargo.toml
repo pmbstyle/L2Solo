@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 l2-c4-protocol = { path = "../l2-c4-protocol" }
+l2-c4-rules-core = { path = "../l2-c4-rules-core" }
+l2-hot-combat-core = { path = "../l2-hot-combat-core" }
 l2-hot-world-core = { path = "../l2-hot-world-core" }
 l2-net-tokio = { path = "../l2-net-tokio" }
 l2-quest-core = { path = "../l2-quest-core" }

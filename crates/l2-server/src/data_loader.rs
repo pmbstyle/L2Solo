@@ -5,7 +5,7 @@
 //! starter inventories, and item catalogs from `data/` using [`crate::json`]
 //! and populates an [`Arc<StaticWorldData>`] alongside spawn/starter/wire metadata.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -81,6 +81,119 @@ pub struct ItemWireMeta {
     pub price: f64,
 }
 
+/// Shared Chronicle 4 NPC template loaded from `data/Npcs/*.json` (`Arc`-shared across spawns).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcTemplate {
+    pub self_id: u32,
+    pub display_id: Option<u32>,
+    pub kind: String,
+    pub name: String,
+    pub title: String,
+    pub level: i32,
+    pub hostile: bool,
+    pub raid_boss: bool,
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_con: i32,
+    pub base_int: i32,
+    pub base_wit: i32,
+    pub base_men: i32,
+    pub p_atk: f64,
+    pub p_atk_rnd: f64,
+    pub p_def: f64,
+    pub m_atk: f64,
+    pub m_def: f64,
+    pub accur: f64,
+    pub evasion: f64,
+    pub crit: f64,
+    pub atk_spd: i32,
+    pub cast_spd: i32,
+    pub atk_radius: i32,
+    pub walk_spd: i32,
+    pub run_spd: i32,
+    pub max_hp: f64,
+    pub max_mp: f64,
+    pub rev_hp: f64,
+    pub rev_mp: f64,
+    pub corpse_time_ms: u64,
+    pub radius: f64,
+    pub size: f64,
+    pub weapon: i32,
+    pub shield: i32,
+    pub armor: i32,
+    pub reuse_time: i32,
+    pub exp: f64,
+    pub sp: i64,
+    pub undead: bool,
+}
+
+impl NpcTemplate {
+    /// Returns `true` when the NPC is attackable (`Monster` or `Boss`), matching `Model/Npc.js::fetchAttackable`.
+    #[inline]
+    pub fn is_attackable(&self) -> bool {
+        self.kind == "Monster" || self.kind == "Boss"
+    }
+
+    /// Returns `true` when the NPC can die (`Monster`, `Boss`, or `Summon`), matching `Model/Npc.js::fetchIsKillable`.
+    #[inline]
+    pub fn is_killable(&self) -> bool {
+        self.is_attackable() || self.kind == "Summon"
+    }
+
+    /// C4 client display template ID (`(displayId ?? selfId) + 1_000_000`).
+    #[inline]
+    pub fn disp_self_id(&self) -> i32 {
+        (self.display_id.unwrap_or(self.self_id) as i32).wrapping_add(1_000_000)
+    }
+}
+
+/// Explicit spawn coordinate from `data/Npcs/Spawns/*.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcSpawnCoord {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+}
+
+/// Polygon vertex and vertical range for territory-bounded NPC spawns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcTerritoryBound {
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+}
+
+/// Day/night spawn period from `data/Npcs/Spawns/*.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpawnPeriod {
+    #[default]
+    Always,
+    Day,
+    Night,
+}
+
+/// Single NPC spawn rule within a territory (`data/Npcs/Spawns/*.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcSpawnDef {
+    pub self_id: u32,
+    pub name: String,
+    pub coords: Vec<NpcSpawnCoord>,
+    pub total: u32,
+    pub respawn_sec: u32,
+    pub bias_sec: u32,
+    pub period: SpawnPeriod,
+}
+
+/// Territory spawn area containing bounds and one or more spawn rules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcSpawnArea {
+    pub self_id: String,
+    pub bounds: Vec<NpcTerritoryBound>,
+    pub spawns: Vec<NpcSpawnDef>,
+}
+
 /// Error returned while loading static C4 world data from disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DataLoadError {
@@ -114,6 +227,8 @@ pub struct LoadedWorldData {
     pub starter_items: HashMap<u32, Vec<StarterItemSpec>>,
     pub class_motion: HashMap<u32, ClassMotionMeta>,
     pub item_wire: HashMap<u32, ItemWireMeta>,
+    pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
+    pub npc_spawns: Vec<NpcSpawnArea>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -124,6 +239,8 @@ impl fmt::Debug for LoadedWorldData {
             .field("class_vitals_len", &self.static_world.class_vitals_len())
             .field("class_spawns_len", &self.class_spawns.len())
             .field("starter_items_len", &self.starter_items.len())
+            .field("npc_templates_len", &self.npc_templates.len())
+            .field("npc_spawns_len", &self.npc_spawns.len())
             .finish_non_exhaustive()
     }
 }
@@ -162,6 +279,9 @@ impl LoadedWorldData {
             }
         }
 
+        let npc_templates = load_npc_templates(data_dir)?;
+        let npc_spawns = load_npc_spawns(data_dir)?;
+
         let fingerprint = compute_fingerprint(
             items.len(),
             class_templates.len(),
@@ -190,6 +310,8 @@ impl LoadedWorldData {
             starter_items,
             class_motion,
             item_wire,
+            npc_templates,
+            npc_spawns,
         })
     }
 
@@ -610,7 +732,16 @@ impl LoadedWorldData {
             starter_items,
             class_motion,
             item_wire,
+            npc_templates: HashMap::new(),
+            npc_spawns: Vec::new(),
         }
+    }
+
+    /// Registers an NPC template and spawn area on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_npc(&mut self, template: NpcTemplate, area: NpcSpawnArea) {
+        let id = template.self_id;
+        self.npc_templates.insert(id, Arc::new(template));
+        self.npc_spawns.push(area);
     }
 
     /// Return the default starter spawn point for `class_id` (falling back to
@@ -1159,6 +1290,384 @@ fn load_item_directory(
     Ok(())
 }
 
+fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
+    let self_id = raw.get("selfId").and_then(JsonValue::as_u32)?;
+    let tmpl = raw.get("template")?;
+    let base = raw.get("base");
+    let stats = raw.get("stats");
+    let speed = raw.get("speed");
+    let vitals = raw.get("vitals");
+    let collision = raw.get("collision");
+    let equip = raw.get("equipment");
+    let rewards = raw.get("rewards");
+    let traits = raw.get("traits");
+
+    let display_id = tmpl.get("displayId").and_then(JsonValue::as_u32);
+    let kind = tmpl
+        .get("kind")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("Npc")
+        .to_string();
+    let name = tmpl
+        .get("name")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let title = tmpl
+        .get("title")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let level = tmpl.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
+    let hostile = tmpl
+        .get("hostile")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let raid_boss = tmpl
+        .get("raidBoss")
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+
+    Some(NpcTemplate {
+        self_id,
+        display_id,
+        kind,
+        name,
+        title,
+        level,
+        hostile,
+        raid_boss,
+        base_str: base.and_then(|b| b.get("str")).and_then(JsonValue::as_i64).unwrap_or(40) as i32,
+        base_dex: base.and_then(|b| b.get("dex")).and_then(JsonValue::as_i64).unwrap_or(30) as i32,
+        base_con: base.and_then(|b| b.get("con")).and_then(JsonValue::as_i64).unwrap_or(43) as i32,
+        base_int: base.and_then(|b| b.get("int")).and_then(JsonValue::as_i64).unwrap_or(21) as i32,
+        base_wit: base.and_then(|b| b.get("wit")).and_then(JsonValue::as_i64).unwrap_or(20) as i32,
+        base_men: base.and_then(|b| b.get("men")).and_then(JsonValue::as_i64).unwrap_or(10) as i32,
+        p_atk: stats.map(|s| get_f64_or(s, "pAtk", 4.0)).unwrap_or(4.0),
+        p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 10.0)).unwrap_or(10.0),
+        p_def: stats.map(|s| get_f64_or(s, "pDef", 40.0)).unwrap_or(40.0),
+        m_atk: stats.map(|s| get_f64_or(s, "mAtk", 3.0)).unwrap_or(3.0),
+        m_def: stats.map(|s| get_f64_or(s, "mDef", 30.0)).unwrap_or(30.0),
+        accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
+        evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
+        crit: stats.map(|s| get_f64_or(s, "crit", 40.0)).unwrap_or(40.0),
+        atk_spd: stats
+            .and_then(|s| s.get("atkSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(253) as i32,
+        cast_spd: stats
+            .and_then(|s| s.get("castSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(333) as i32,
+        atk_radius: stats
+            .and_then(|s| s.get("atkRadius"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(40) as i32,
+        walk_spd: speed
+            .and_then(|s| s.get("walk"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(20)
+            .max(1) as i32,
+        run_spd: speed
+            .and_then(|s| s.get("run"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(50)
+            .max(1) as i32,
+        max_hp: vitals.map(|v| get_f64_or(v, "maxHp", 50.0)).unwrap_or(50.0).max(1.0),
+        max_mp: vitals.map(|v| get_f64_or(v, "maxMp", 30.0)).unwrap_or(30.0).max(0.0),
+        rev_hp: vitals.map(|v| get_f64_or(v, "revHp", 2.0)).unwrap_or(2.0).max(0.0),
+        rev_mp: vitals.map(|v| get_f64_or(v, "revMp", 0.9)).unwrap_or(0.9).max(0.0),
+        corpse_time_ms: vitals
+            .and_then(|v| v.get("corpseTime"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(7000)
+            .max(0) as u64,
+        radius: collision.map(|c| get_f64_or(c, "radius", 8.0)).unwrap_or(8.0),
+        size: collision.map(|c| get_f64_or(c, "size", 16.0)).unwrap_or(16.0),
+        weapon: equip
+            .and_then(|e| e.get("weapon"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        shield: equip
+            .and_then(|e| e.get("shield"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        armor: equip
+            .and_then(|e| e.get("armor"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        reuse_time: equip
+            .and_then(|e| e.get("reuseTime"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        exp: rewards.map(|r| get_f64_or(r, "exp", 0.0)).unwrap_or(0.0),
+        sp: rewards
+            .and_then(|r| r.get("sp"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0),
+        undead: traits
+            .and_then(|t| t.get("undead"))
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false),
+    })
+}
+
+fn insert_npc_array(
+    arr: &[JsonValue],
+    out: &mut HashMap<u32, Arc<NpcTemplate>>,
+    skip_ids: Option<&HashSet<u32>>,
+    skip_135: bool,
+) {
+    for raw in arr {
+        let Some(tmpl) = parse_npc_template(raw) else {
+            continue;
+        };
+        if skip_135 && tmpl.self_id == 135 {
+            continue;
+        }
+        if let Some(skip) = skip_ids {
+            if skip.contains(&tmpl.self_id) {
+                continue;
+            }
+        }
+        out.entry(tmpl.self_id).or_insert_with(|| Arc::new(tmpl));
+    }
+}
+
+fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>, DataLoadError> {
+    let npcs_dir = data_dir.join("Npcs");
+    let mut out: HashMap<u32, Arc<NpcTemplate>> = HashMap::with_capacity(8192);
+    if !npcs_dir.exists() {
+        return Ok(out);
+    }
+
+    let legacy_path = npcs_dir.join("c4_legacy_monsters.json");
+    let legacy_arr = if legacy_path.exists() {
+        read_json_file(&legacy_path)?
+            .as_array()
+            .map(|a| a.to_vec())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let legacy_ids: HashSet<u32> = legacy_arr
+        .iter()
+        .filter_map(|v| v.get("selfId").and_then(JsonValue::as_u32))
+        .collect();
+
+    for name in [
+        "c4_christmas.json",
+        "c4_heine.json",
+        "c4_goddard_rune.json",
+        "c4_symbol_makers.json",
+    ] {
+        let p = npcs_dir.join(name);
+        if p.exists() {
+            if let Some(arr) = read_json_file(&p)?.as_array() {
+                insert_npc_array(arr, &mut out, None, false);
+            }
+        }
+    }
+
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = root.get("npcs").and_then(JsonValue::as_array) {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    let npcs_base = npcs_dir.join("npcs.json");
+    if npcs_base.exists() {
+        if let Some(arr) = read_json_file(&npcs_base)?.as_array() {
+            insert_npc_array(arr, &mut out, Some(&legacy_ids), true);
+        }
+    }
+
+    if !legacy_arr.is_empty() {
+        insert_npc_array(&legacy_arr, &mut out, None, false);
+    }
+
+    let summons_path = npcs_dir.join("summons.json");
+    if summons_path.exists() {
+        if let Some(arr) = read_json_file(&summons_path)?.as_array() {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    let mut extra_c4_files = Vec::new();
+    let entries = fs::read_dir(&npcs_dir).map_err(|err| DataLoadError::Io {
+        path: npcs_dir.clone(),
+        message: err.to_string(),
+    })?;
+    for entry_res in entries {
+        let entry = entry_res.map_err(|err| DataLoadError::Io {
+            path: npcs_dir.clone(),
+            message: err.to_string(),
+        })?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !fname.starts_with("c4_") || !fname.ends_with(".json") {
+            continue;
+        }
+        if matches!(
+            fname,
+            "c4_christmas.json"
+                | "c4_heine.json"
+                | "c4_goddard_rune.json"
+                | "c4_symbol_makers.json"
+                | "c4_legacy_monsters.json"
+                | "c4_mobius_monsters.json"
+                | "c4_heine_shops.json"
+                | "c4_goddard_rune_shops.json"
+                | "c4_goddard_rune_source.json"
+        ) {
+            continue;
+        }
+        extra_c4_files.push(path);
+    }
+    extra_c4_files.sort();
+    for path in extra_c4_files {
+        if let Some(arr) = read_json_file(&path)?.as_array() {
+            insert_npc_array(arr, &mut out, None, false);
+        }
+    }
+
+    for tail_name in ["c4_mobius_monsters.json", "clan_halls.json"] {
+        let p = npcs_dir.join(tail_name);
+        if p.exists() {
+            if let Some(arr) = read_json_file(&p)?.as_array() {
+                insert_npc_array(arr, &mut out, None, false);
+            }
+        }
+    }
+
+    Ok(out)
+}
+
+fn parse_spawn_areas(arr: &[JsonValue], out: &mut Vec<NpcSpawnArea>) {
+    for area in arr {
+        let self_id = area
+            .get("selfId")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let bounds = area
+            .get("bounds")
+            .and_then(JsonValue::as_array)
+            .map(|b_arr| {
+                b_arr
+                    .iter()
+                    .filter_map(|b| {
+                        Some(NpcTerritoryBound {
+                            loc_x: b.get("locX").and_then(JsonValue::as_i64)? as i32,
+                            loc_y: b.get("locY").and_then(JsonValue::as_i64)? as i32,
+                            min_z: b.get("minZ").and_then(JsonValue::as_i64).unwrap_or(-32768)
+                                as i32,
+                            max_z: b.get("maxZ").and_then(JsonValue::as_i64).unwrap_or(32767)
+                                as i32,
+                        })
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        let Some(spawns_arr) = area.get("spawns").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut spawns = Vec::with_capacity(spawns_arr.len());
+        for s in spawns_arr {
+            let Some(npc_self_id) = s.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let name = s
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let coords = s
+                .get("coords")
+                .and_then(JsonValue::as_array)
+                .map(|c_arr| {
+                    c_arr
+                        .iter()
+                        .filter_map(|c| {
+                            Some(NpcSpawnCoord {
+                                loc_x: c.get("locX").and_then(JsonValue::as_i64)? as i32,
+                                loc_y: c.get("locY").and_then(JsonValue::as_i64)? as i32,
+                                loc_z: c.get("locZ").and_then(JsonValue::as_i64)? as i32,
+                                head: c.get("head").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let total = s.get("total").and_then(JsonValue::as_u32).unwrap_or(1);
+            let respawn_sec = s.get("respawn").and_then(JsonValue::as_u32).unwrap_or(0);
+            let bias_sec = s.get("bias").and_then(JsonValue::as_u32).unwrap_or(0);
+            let period = match s.get("period").and_then(JsonValue::as_str) {
+                Some("day") => SpawnPeriod::Day,
+                Some("night") => SpawnPeriod::Night,
+                _ => SpawnPeriod::Always,
+            };
+            spawns.push(NpcSpawnDef {
+                self_id: npc_self_id,
+                name,
+                coords,
+                total,
+                respawn_sec,
+                bias_sec,
+                period,
+            });
+        }
+        if !spawns.is_empty() {
+            out.push(NpcSpawnArea {
+                self_id,
+                bounds,
+                spawns,
+            });
+        }
+    }
+}
+
+fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> {
+    let spawns_dir = data_dir.join("Npcs").join("Spawns");
+    let mut out = Vec::with_capacity(4096);
+    if spawns_dir.exists() {
+        for fname in [
+            "spawns.json",
+            "c4_mobius_monsters.json",
+            "c4_low_level_raid_bosses.json",
+            "c4_raid_bosses.json",
+            "c4_quest_content.json",
+            "clan_halls.json",
+            "c4_heine.json",
+            "c4_goddard_rune.json",
+            "c4_symbol_makers.json",
+        ] {
+            let p = spawns_dir.join(fname);
+            if p.exists() {
+                if let Some(arr) = read_json_file(&p)?.as_array() {
+                    parse_spawn_areas(arr, &mut out);
+                }
+            }
+        }
+    }
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(arr) = root.get("spawns").and_then(JsonValue::as_array) {
+            parse_spawn_areas(arr, &mut out);
+        }
+    }
+    Ok(out)
+}
+
 fn compute_fingerprint(
     items_len: usize,
     templates_len: usize,
@@ -1208,6 +1717,21 @@ mod tests {
         let sword = world.static_world.get_item(2369).expect("Squire's Sword");
         assert_eq!(sword.p_atk, 6.0);
         assert_eq!(sword.slot, 7);
+
+        // Verify NPC templates & spawns (incl. Talking Island Gremlin 5198 with territory bounds)
+        assert!(world.npc_templates.len() > 3000);
+        assert!(world.npc_spawns.len() > 2000);
+        let gremlin = world.npc_templates.get(&5198).expect("Gremlin template");
+        assert_eq!(gremlin.name, "Gremlin");
+        assert!(gremlin.is_attackable());
+        assert_eq!(gremlin.max_hp, 62.0);
+        let gremlin_area = world
+            .npc_spawns
+            .iter()
+            .find(|a| a.self_id == "mobius:Others/Gremlins#gludio32_qm1725_00")
+            .expect("Gremlin spawn area");
+        assert_eq!(gremlin_area.bounds.len(), 4);
+        assert_eq!(gremlin_area.spawns[0].total, 10);
 
         // Verify CON/MEN-scaled vitals at level 1 for Human Fighter (base HP=80, CON=43 -> 1.58x)
         let (hp, mp, cp) = world.vitals_for(0, 1);
