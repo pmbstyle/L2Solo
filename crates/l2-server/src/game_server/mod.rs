@@ -10,9 +10,10 @@ use std::time::{Duration, Instant};
 
 use l2_c4_protocol::economy_responses::{encode_items_list, ITEM_LIST_F64_STRIDE};
 use l2_c4_protocol::entity_responses::{
-    encode_char_info, encode_char_select_info, encode_char_selected, encode_user_info,
-    CHAR_INFO_F64S_LEN, CHAR_INFO_INTS_LEN, CHAR_SELECT_F64_STRIDE, CHAR_SELECT_INT_STRIDE,
-    CHAR_SELECTED_INTS_LEN, USER_INFO_F64S_LEN, USER_INFO_INTS_LEN,
+    encode_char_info, encode_char_select_info, encode_char_selected, encode_npc_info,
+    encode_user_info, CHAR_INFO_F64S_LEN, CHAR_INFO_INTS_LEN, CHAR_SELECT_F64_STRIDE,
+    CHAR_SELECT_INT_STRIDE, CHAR_SELECTED_INTS_LEN, NPC_INFO_F64S_LEN, NPC_INFO_INTS_LEN,
+    USER_INFO_F64S_LEN, USER_INFO_INTS_LEN,
 };
 use l2_c4_protocol::game_requests::{decode_game_request, GameRequest, RequestDecodeError};
 use l2_c4_protocol::game_responses::{
@@ -37,14 +38,18 @@ use crate::persistence::{CharacterRecord, CreateCharError, NewCharacterSpec, New
 use crate::rsa_raw::is_valid_account_name;
 
 mod aoi;
+mod combat;
 mod enter_world;
 mod interaction;
 mod lobby;
 mod movement;
+mod npc_world;
 mod packets;
 mod session;
 
 use aoi::*;
+use combat::*;
+use npc_world::*;
 use packets::*;
 use session::*;
 
@@ -83,6 +88,7 @@ pub struct GameServerOptions {
     pub tick_hz: u32,
     pub aoi_radius: f64,
     pub checkpoint_interval_ms: u64,
+    pub show_monster_level: bool,
 }
 
 impl Default for GameServerOptions {
@@ -97,6 +103,7 @@ impl Default for GameServerOptions {
             tick_hz: BASE_HZ,
             aoi_radius: DEFAULT_AOI_RADIUS,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         }
     }
 }
@@ -147,6 +154,7 @@ struct PlayerActorView {
     radius: f64,
     size: f64,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
+    combat: l2_hot_combat_core::PlayerCombatStats,
 }
 
 struct ConnSession {
@@ -156,6 +164,9 @@ struct ConnSession {
     target_id: Option<i32>,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
+    known_npcs: HashSet<u32>,
+    player_approach: Option<PlayerApproachState>,
+    combat: PlayerCombatState,
     actor: Option<PlayerActorView>,
 }
 
@@ -168,6 +179,9 @@ impl ConnSession {
             target_id: None,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
+            known_npcs: HashSet::new(),
+            player_approach: None,
+            combat: PlayerCombatState::default(),
             actor: None,
         }
     }
@@ -194,12 +208,22 @@ struct WorldState {
     char_to_conn: HashMap<i64, u64>,
     hot_world: HotWorldEngine,
     aoi_grid: SpatialGrid2D,
+    npc_world: NpcWorld,
     clock: MultiRateClock,
     wall_clock: WallClock,
     tick_count: u64,
     last_committed_pos: HashMap<i64, (i32, i32, i32)>,
     last_checkpoint_ms: u64,
     closing: bool,
+    scratch_combat_conns: Vec<u64>,
+    aoi_online_scratch: Vec<(u64, i64, f64, f64)>,
+    aoi_scratch_ids: Vec<u32>,
+    aoi_desired_actors: HashSet<i64>,
+    aoi_desired_npcs: HashSet<u32>,
+    aoi_arrived_actors: Vec<i64>,
+    aoi_departed_actors: Vec<i64>,
+    aoi_arrived_npcs: Vec<u32>,
+    aoi_departed_npcs: Vec<u32>,
 }
 
 struct GameRuntime {
@@ -435,6 +459,9 @@ impl GameRuntime {
             GameRequest::Action { id, .. } => {
                 self.on_action(state, conn_id, id, outbound);
             }
+            GameRequest::Attack { id, action_id, .. } => {
+                self.on_attack_request(state, conn_id, id, action_id == 1, outbound);
+            }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);
             }
@@ -530,12 +557,26 @@ impl GameRuntime {
             }
         }
 
+        let now_ms = state.wall_clock.now_ms();
+        tick_combat(&mut state, now_ms, &mut outbound);
+        tick_npc_lifecycle(
+            &mut state,
+            now_ms,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            &mut outbound,
+        );
+
         if any_moved {
-            refresh_all_aoi(&mut state, self.opts.aoi_radius, &mut outbound);
+            refresh_all_aoi(
+                &mut state,
+                self.opts.aoi_radius,
+                self.opts.show_monster_level,
+                &mut outbound,
+            );
         }
 
         if self.opts.checkpoint_interval_ms > 0 {
-            let now_ms = state.wall_clock.now_ms();
             if now_ms.saturating_sub(state.last_checkpoint_ms) >= self.opts.checkpoint_interval_ms {
                 if let Ok(mut st) = self.store.lock() {
                     let _ = st.checkpoint();
@@ -565,9 +606,9 @@ impl GameServer {
         admissions: SessionAdmissionBook,
     ) -> io::Result<Self> {
         let cell_size = DEFAULT_SPATIAL_CELL_SIZE;
-        let hot_world = HotWorldEngine::new(cell_size)
+        let mut hot_world = HotWorldEngine::new(cell_size)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
-        let aoi_grid = SpatialGrid2D::new(cell_size)
+        let mut aoi_grid = SpatialGrid2D::new(cell_size)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
 
         let tick_hz = opts.tick_hz.max(1);
@@ -583,6 +624,16 @@ impl GameServer {
 
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
+        let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
+        let npc_count = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        if npc_count > 0 || !world_data.npc_templates.is_empty() {
+            eprintln!(
+                "l2-server: spawned {} NPCs ({} shared templates)",
+                npc_count,
+                world_data.npc_templates.len()
+            );
+        }
+
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
             world_data,
@@ -593,12 +644,22 @@ impl GameServer {
                 char_to_conn: HashMap::new(),
                 hot_world,
                 aoi_grid,
+                npc_world,
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
                 last_committed_pos: HashMap::new(),
                 last_checkpoint_ms: start_ms,
                 closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
             }),
             tcp: Mutex::new(None),
             tick_stop: (Mutex::new(false), Condvar::new()),
@@ -729,6 +790,7 @@ impl GameServer {
             }
             state.sessions.clear();
             state.char_to_conn.clear();
+            state.npc_world.clear();
             state.hot_world.clear();
             state.aoi_grid.clear();
             state.last_committed_pos.clear();
@@ -1082,6 +1144,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(
@@ -1268,6 +1331,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
@@ -1318,6 +1382,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
@@ -1496,6 +1561,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
@@ -1589,6 +1655,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();
@@ -1628,6 +1695,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, Arc::clone(&store), admissions).unwrap();
@@ -1743,6 +1811,7 @@ mod tests {
             tick_hz: 32,
             aoi_radius: 3200.0,
             checkpoint_interval_ms: 5000,
+            show_monster_level: true,
         };
 
         let mut server = GameServer::start(opts, world_data, store, admissions).unwrap();

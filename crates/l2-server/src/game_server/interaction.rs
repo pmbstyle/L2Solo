@@ -90,15 +90,19 @@ impl GameRuntime {
         target_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((self_char_id, self_level, knows_target)) = state
+        let Some((self_char_id, self_level, prev_target, knows_actor, knows_npc)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
             .and_then(|s| {
                 s.actor.as_ref().map(|a| {
                     let target_i64 = i64::from(target_id);
-                    let knows = target_i64 == a.char_id || s.known_actors.contains(&target_i64);
-                    (a.char_id, a.level, knows)
+                    let knows_actor =
+                        target_i64 == a.char_id || s.known_actors.contains(&target_i64);
+                    let knows_npc = u32::try_from(target_id)
+                        .ok()
+                        .is_some_and(|tid| s.known_npcs.contains(&tid));
+                    (a.char_id, a.level, s.target_id, knows_actor, knows_npc)
                 })
             })
         else {
@@ -106,8 +110,59 @@ impl GameRuntime {
         };
 
         let target_i64 = i64::from(target_id);
+        if knows_npc {
+            let Ok(npc_u32) = u32::try_from(target_id) else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let Some((npc_level, npc_hp, npc_max_hp, npc_mp, npc_max_mp)) = state
+                .npc_world
+                .npcs
+                .get(&npc_u32)
+                .and_then(|npc| {
+                    let snap = state.hot_world.get_entity(npc_u32)?;
+                    Some((
+                        npc.template.level,
+                        f64::from(snap.hp),
+                        f64::from(snap.max_hp),
+                        f64::from(snap.mp),
+                        f64::from(snap.max_mp),
+                    ))
+                })
+            else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+
+            if prev_target != Some(target_id) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.target_id = Some(target_id);
+                    session.player_approach = None;
+                }
+                let lvl_diff = (i64::from(self_level) - i64::from(npc_level))
+                    .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+                let sel_pkt = encode_dest_selected(target_id, lvl_diff);
+                let status_pkt = build_vitals_status_update(
+                    target_id,
+                    npc_hp,
+                    npc_max_hp,
+                    npc_mp,
+                    npc_max_mp,
+                    0.0,
+                    0.0,
+                );
+                queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+                queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+            } else {
+                self.on_attack_request(state, conn_id, target_id, false, outbound);
+            }
+            return;
+        }
+
         let target_conn = state.char_to_conn.get(&target_i64).copied();
-        let target_info = if knows_target {
+        let target_info = if knows_actor {
             target_conn.and_then(|tc| {
                 let target_actor = state.sessions.get(&tc)?.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(target_i64 as u32)?;
