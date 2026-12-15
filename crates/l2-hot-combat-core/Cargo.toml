@@ -1,0 +1,13 @@
+[package]
+name = "l2-hot-combat-core"
+version = "0.1.0"
+edition = "2021"
+description = "Pure safe Chronicle 4 hot-world combat, range, timing, and melee hit formulas for L2Solo"
+
+[lib]
+name = "l2_hot_combat_core"
+path = "src/lib.rs"
+
+[dependencies]
+l2-c4-rules-core = { path = "../l2-c4-rules-core" }
+l2-combat-verified = { path = "../l2-combat-verified" }
