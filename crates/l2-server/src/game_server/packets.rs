@@ -213,26 +213,163 @@ pub(super) fn build_user_info_and_view(
     let crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
     let atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
     let cast_spd = tmpl.map(|t| t.cast_spd).unwrap_or(333.0);
+    let base_p_atk = tmpl.map(|t| t.p_atk).unwrap_or(4.0);
+    let base_m_atk = tmpl.map(|t| t.m_atk).unwrap_or(6.0);
+    let base_p_def = tmpl.map(|t| t.p_def).unwrap_or(80.0);
+    let base_m_def = tmpl.map(|t| t.m_def).unwrap_or(41.0);
+    let base_crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
+    let base_atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
 
     let mut total_load = 0.0f64;
+    let mut weapon_equipped = false;
+    let mut weapon_kind = l2_hot_combat_core::WeaponKind::Unarmed;
+    let mut weapon_p_atk = 0.0;
+    let mut weapon_p_atk_rnd = 0.0;
+    let mut weapon_m_atk = 0.0;
+    let mut weapon_atk_spd = 0.0;
+    let mut weapon_crit = 0.0;
+    let mut weapon_accur = 0.0;
+    let mut weapon_attack_range = 0.0;
+    let mut weapon_reuse_delay = 1500.0;
+    let mut head_p_def = None;
+    let mut chest_p_def = None;
+    let mut pants_p_def = None;
+    let mut full_armor_p_def = None;
+    let mut hands_p_def = None;
+    let mut feet_p_def = None;
+    let mut underwear_p_def = None;
+    let mut cloak_p_def = None;
+    let mut shield_p_def = 0.0;
+    let mut shield_rate = 0.0;
+    let mut neck_m_def = None;
+    let mut ear_r_m_def = None;
+    let mut ear_l_m_def = None;
+    let mut ring_r_m_def = None;
+    let mut ring_l_m_def = None;
+    let mut armor_evasion = 0.0;
+
     for item in &ch.items {
         if let Some(wire) = world_data.item_wire.get(&item.self_id) {
             if item.amount > 0 && wire.mass.is_finite() && wire.mass > 0.0 {
                 total_load += (item.amount as f64) * wire.mass;
             }
         }
+        if item.equipped {
+            if let Some(it) = world_data.static_world.get_item(item.self_id) {
+                let kind_str = world_data
+                    .static_world
+                    .get_item_meta(item.self_id)
+                    .map(|m| m.kind.as_str())
+                    .unwrap_or("");
+                if item.class1 == 0 || item.slot == 7 || item.slot == 14 {
+                    weapon_equipped = true;
+                    weapon_kind = l2_hot_combat_core::WeaponKind::from_kind_str(kind_str);
+                    weapon_p_atk = it.p_atk;
+                    weapon_p_atk_rnd = it.p_atk_rnd;
+                    weapon_m_atk = it.m_atk;
+                    weapon_atk_spd = it.atk_spd;
+                    weapon_crit = it.crit;
+                    weapon_accur = it.accur;
+                    weapon_attack_range = it.attack_range;
+                    if it.reuse_delay > 0.0 {
+                        weapon_reuse_delay = it.reuse_delay;
+                    }
+                } else {
+                    armor_evasion += it.evasion;
+                    match item.slot {
+                        0 => underwear_p_def = Some(it.p_def),
+                        1 => ear_r_m_def = Some(it.m_def),
+                        2 => ear_l_m_def = Some(it.m_def),
+                        3 => neck_m_def = Some(it.m_def),
+                        4 => ring_r_m_def = Some(it.m_def),
+                        5 => ring_l_m_def = Some(it.m_def),
+                        6 => head_p_def = Some(it.p_def),
+                        8 => {
+                            shield_p_def = it.p_def;
+                            shield_rate = if it.shield_rate > 0.0 {
+                                it.shield_rate
+                            } else {
+                                l2_hot_combat_core::DEFAULT_SHIELD_RATE
+                            };
+                        }
+                        9 => hands_p_def = Some(it.p_def),
+                        10 => chest_p_def = Some(it.p_def),
+                        11 => pants_p_def = Some(it.p_def),
+                        12 => feet_p_def = Some(it.p_def),
+                        13 => cloak_p_def = Some(it.p_def),
+                        15 => full_armor_p_def = Some(it.p_def),
+                        _ => {}
+                    }
+                }
+            }
+        }
     }
 
-    let run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
-    let walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
-    let swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
+    let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
+    let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
+    let tmpl_swim_speed = motion.map(|m| m.swim_speed).unwrap_or(50).max(1);
     let max_load = motion.map(|m| m.max_load).unwrap_or(69000.0);
     let radius = motion.map(|m| m.radius).unwrap_or(9.0);
     let size = motion.map(|m| m.size).unwrap_or(23.0);
     let is_crafter = i32::from(motion.map(|m| m.is_crafter).unwrap_or(false));
+    let is_spellcaster = matches!(ch.class_id, 10..=17 | 25..=30 | 38..=43 | 49..=52);
 
-    let cast_spd_i32 = f64_to_i32(cast_spd);
-    let atk_spd_i32 = f64_to_i32(atk_spd);
+    let combat = l2_hot_combat_core::compute_player_combat_stats(
+        &l2_hot_combat_core::PlayerGearInputs {
+            level: ch.level,
+            is_spellcaster,
+            base_str,
+            base_dex,
+            base_con,
+            base_int,
+            base_wit,
+            base_men,
+            tmpl_p_atk: base_p_atk,
+            tmpl_m_atk: base_m_atk,
+            tmpl_p_def: base_p_def,
+            tmpl_m_def: base_m_def,
+            tmpl_crit: base_crit,
+            tmpl_atk_spd: base_atk_spd,
+            tmpl_walk_spd: tmpl_walk_speed,
+            tmpl_run_spd: tmpl_run_speed,
+            tmpl_swim_spd: tmpl_swim_speed,
+            weapon_equipped,
+            weapon_kind,
+            weapon_p_atk,
+            weapon_p_atk_rnd,
+            weapon_m_atk,
+            weapon_atk_spd,
+            weapon_crit,
+            weapon_accur,
+            weapon_attack_range,
+            weapon_reuse_delay,
+            head_p_def,
+            chest_p_def,
+            pants_p_def,
+            full_armor_p_def,
+            hands_p_def,
+            feet_p_def,
+            underwear_p_def,
+            cloak_p_def,
+            shield_p_def,
+            shield_rate,
+            neck_m_def,
+            ear_r_m_def,
+            ear_l_m_def,
+            ring_r_m_def,
+            ring_l_m_def,
+            armor_evasion,
+        },
+    );
+
+    let run_speed = combat.run_speed;
+    let walk_speed = combat.walk_speed;
+    let swim_speed = combat.swim_speed;
+    let cast_spd_i32 = combat.cast_spd;
+    let atk_spd_i32 = combat.atk_spd;
+    // The initial EnterWorld UserInfo carries pre-CalculateStats template values.
+    let ui_atk_spd = f64_to_i32(atk_spd);
+    let ui_cast_spd = f64_to_i32(cast_spd);
 
     let mut ints = [0i32; USER_INFO_INTS_LEN];
     ints[0] = ch.loc_x;
@@ -271,20 +408,20 @@ pub(super) fn build_user_info_and_view(
     ints[52] = paperdoll[16].self_id;
 
     ints[53] = f64_to_i32(p_atk);
-    ints[54] = atk_spd_i32;
+    ints[54] = ui_atk_spd;
     ints[55] = f64_to_i32(p_def);
     ints[56] = 0; // evasion (CreatureModel before CalculateStats)
     ints[57] = 0; // accuracy (CreatureModel before CalculateStats)
     ints[58] = f64_to_i32(crit);
     ints[59] = f64_to_i32(m_atk);
-    ints[60] = cast_spd_i32;
+    ints[60] = ui_cast_spd;
     ints[61] = f64_to_i32(m_def);
     ints[62] = 0; // pvp_flag
     ints[63] = ch.karma;
-    ints[64] = run_speed;
-    ints[65] = walk_speed;
-    ints[66] = swim_speed;
-    ints[67] = swim_speed;
+    ints[64] = tmpl_run_speed;
+    ints[65] = tmpl_walk_speed;
+    ints[66] = tmpl_swim_speed;
+    ints[67] = tmpl_swim_speed;
     ints[68] = ch.hair;
     ints[69] = ch.hair_color;
     ints[70] = ch.face;
@@ -331,6 +468,7 @@ pub(super) fn build_user_info_and_view(
         radius,
         size,
         paperdoll,
+        combat,
     };
 
     (packet, view)
@@ -425,4 +563,67 @@ pub(super) fn build_items_list_sorted_packet(
     sorted.sort_by_key(|it| (it.self_id, it.id));
     build_items_list_packet(popup, &sorted)
 }
+
+/// Builds an `NpcInfo` (0x16) packet matching `Response/index.js::npcInfo`.
+pub(super) fn build_npc_info_packet(
+    npc: &super::npc_world::NpcInstance,
+    snap: &l2_hot_world_core::EntitySnapshot,
+    show_monster_level: bool,
+) -> Vec<u8> {
+    let tmpl = &npc.template;
+    let attackable = tmpl.is_attackable();
+    let title_buf;
+    let title: &str = if show_monster_level && attackable && tmpl.title.is_empty() {
+        title_buf = if tmpl.hostile {
+            format!("Lv {} @", tmpl.level)
+        } else {
+            format!("Lv {}", tmpl.level)
+        };
+        &title_buf
+    } else {
+        &tmpl.title
+    };
+
+    let mut ints = [0i32; NPC_INFO_INTS_LEN];
+    ints[0] = npc.id as i32;
+    ints[1] = tmpl.disp_self_id();
+    ints[2] = i32::from(attackable);
+    ints[3] = f64_to_i32(f64::from(snap.x));
+    ints[4] = f64_to_i32(f64::from(snap.y));
+    ints[5] = f64_to_i32(f64::from(snap.z));
+    ints[6] = npc.head;
+    ints[7] = tmpl.cast_spd;
+    ints[8] = tmpl.atk_spd;
+    ints[9] = tmpl.run_spd;
+    ints[10] = tmpl.walk_spd;
+    ints[11] = tmpl.weapon;
+    ints[12] = tmpl.armor;
+    ints[13] = tmpl.shield;
+    ints[14] = i32::from(npc.state_run);
+    ints[15] = i32::from(npc.state_attack);
+    ints[16] = i32::from(npc.dead);
+    ints[17] = 0; // state_invisible
+    ints[18] = 0; // abnormal_mask
+
+    let f64s: [f64; NPC_INFO_F64S_LEN] = [1.1, tmpl.radius, tmpl.size];
+    encode_npc_info(&ints, &f64s, &tmpl.name, title)
+}
+
+/// Builds a `StatusUpdate` (0x0e) packet carrying HP/MP/CP vitals (`Actor.vitalsPacket`).
+pub(super) fn build_vitals_status_update(
+    id: i32,
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    max_mp: f64,
+    cp: f64,
+    max_cp: f64,
+) -> Vec<u8> {
+    encode_status_update(
+        id,
+        &[0x09, 0x0a, 0x0b, 0x0c, 0x21, 0x22],
+        &[hp, max_hp, mp, max_mp, cp, max_cp],
+    )
+}
+
 

@@ -140,6 +140,8 @@ pub struct GeneralConfig {
     pub spoil_rate: f64,
     /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
     pub newbie_reward_policy: String,
+    /// `[General] showMonsterLevel`: appends `Lv <n> [@]` to untitled attackable NPCs.
+    pub show_monster_level: bool,
 }
 
 impl Default for GeneralConfig {
@@ -153,6 +155,7 @@ impl Default for GeneralConfig {
             drop_rate: 1.0,
             spoil_rate: 1.0,
             newbie_reward_policy: "strict".to_string(),
+            show_monster_level: true,
         }
     }
 }
@@ -564,6 +567,9 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "spoilRate") {
         cfg.general.spoil_rate = parse_nonneg_f64("General", "spoilRate", v)?;
+    }
+    if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
+        cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
     }
 
     // [Database]

@@ -1,4 +1,4 @@
-//! Area-of-interest refresh helpers.
+//! Area-of-interest refresh and visibility broadcast helpers (players and NPCs).
 
 use super::*;
 
@@ -23,39 +23,70 @@ pub(super) fn live_char_info_for_session(
 pub(super) fn refresh_all_aoi(
     state: &mut WorldState,
     aoi_radius: f64,
+    show_monster_level: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let online: Vec<(u64, i64, f64, f64)> = state
-        .char_to_conn
-        .iter()
-        .filter_map(|(&char_id, &conn_id)| {
-            let snap = state.hot_world.get_entity(char_id as u32)?;
-            Some((conn_id, char_id, f64::from(snap.x), f64::from(snap.y)))
-        })
-        .collect();
+    state.aoi_online_scratch.clear();
+    for (&char_id, &conn_id) in &state.char_to_conn {
+        if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+            state.aoi_online_scratch.push((
+                conn_id,
+                char_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+            ));
+        }
+    }
 
-    let mut scratch = Vec::new();
-    for (conn_id, char_id, x, y) in online {
-        state.aoi_grid.query_radius_into(x, y, aoi_radius, &mut scratch);
-        let mut desired: HashSet<i64> = HashSet::with_capacity(scratch.len());
-        for &eid in &scratch {
-            let other_id = i64::from(eid);
-            if other_id != char_id && state.char_to_conn.contains_key(&other_id) {
-                desired.insert(other_id);
+    let online_len = state.aoi_online_scratch.len();
+    for idx in 0..online_len {
+        let (conn_id, char_id, x, y) = state.aoi_online_scratch[idx];
+        state.aoi_scratch_ids.clear();
+        state
+            .aoi_grid
+            .query_radius_into(x, y, aoi_radius, &mut state.aoi_scratch_ids);
+
+        state.aoi_desired_actors.clear();
+        state.aoi_desired_npcs.clear();
+        for &eid in &state.aoi_scratch_ids {
+            let id_i64 = i64::from(eid);
+            if id_i64 != char_id && state.char_to_conn.contains_key(&id_i64) {
+                state.aoi_desired_actors.insert(id_i64);
+            } else if state.npc_world.npcs.get(&eid).is_some_and(|n| !n.dead) {
+                state.aoi_desired_npcs.insert(eid);
             }
         }
 
-        let prev: HashSet<i64> = state
-            .sessions
-            .get(&conn_id)
-            .map(|s| s.known_actors.clone())
-            .unwrap_or_default();
-
-        // Newly visible neighbors
-        for &other_id in &desired {
-            if prev.contains(&other_id) {
-                continue;
+        // Newly visible actors & NPCs (collect only new arrivals into small scratch vecs)
+        state.aoi_arrived_actors.clear();
+        state.aoi_departed_actors.clear();
+        state.aoi_arrived_npcs.clear();
+        state.aoi_departed_npcs.clear();
+        if let Some(session) = state.sessions.get(&conn_id) {
+            for &other_id in &state.aoi_desired_actors {
+                if !session.known_actors.contains(&other_id) {
+                    state.aoi_arrived_actors.push(other_id);
+                }
             }
+            for &other_id in &session.known_actors {
+                if !state.aoi_desired_actors.contains(&other_id) {
+                    state.aoi_departed_actors.push(other_id);
+                }
+            }
+            for &npc_id in &state.aoi_desired_npcs {
+                if !session.known_npcs.contains(&npc_id) {
+                    state.aoi_arrived_npcs.push(npc_id);
+                }
+            }
+            for &npc_id in &session.known_npcs {
+                if !state.aoi_desired_npcs.contains(&npc_id) {
+                    state.aoi_departed_npcs.push(npc_id);
+                }
+            }
+        }
+
+        for i in 0..state.aoi_arrived_actors.len() {
+            let other_id = state.aoi_arrived_actors[i];
             let Some(&other_conn) = state.char_to_conn.get(&other_id) else {
                 continue;
             };
@@ -80,11 +111,8 @@ pub(super) fn refresh_all_aoi(
             }
         }
 
-        // Departed neighbors
-        for &other_id in &prev {
-            if desired.contains(&other_id) {
-                continue;
-            }
+        for i in 0..state.aoi_departed_actors.len() {
+            let other_id = state.aoi_departed_actors[i];
             let del_other = encode_delete_ob(other_id as i32);
             queue_send(&mut state.sessions, conn_id, &del_other, outbound);
             if let Some(session) = state.sessions.get_mut(&conn_id) {
@@ -101,6 +129,128 @@ pub(super) fn refresh_all_aoi(
                     queue_send(&mut state.sessions, other_conn, &del_self, outbound);
                 }
             }
+        }
+
+        for i in 0..state.aoi_arrived_npcs.len() {
+            let npc_id = state.aoi_arrived_npcs[i];
+            let pkt = state
+                .npc_world
+                .npcs
+                .get(&npc_id)
+                .and_then(|npc| {
+                    let snap = state.hot_world.get_entity(npc_id)?;
+                    Some(build_npc_info_packet(npc, &snap, show_monster_level))
+                });
+            if let Some(npc_pkt) = pkt {
+                queue_send(&mut state.sessions, conn_id, &npc_pkt, outbound);
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.known_npcs.insert(npc_id);
+                }
+            }
+        }
+
+        for i in 0..state.aoi_departed_npcs.len() {
+            let npc_id = state.aoi_departed_npcs[i];
+            let del_npc = encode_delete_ob(npc_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_npc, outbound);
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.known_npcs.remove(&npc_id);
+                if session.target_id == Some(npc_id as i32) {
+                    session.target_id = None;
+                }
+            }
+        }
+    }
+}
+
+/// Sends `NpcInfo` to every online player within `aoi_radius` when an NPC (re)spawns.
+pub(super) fn notify_npc_spawned_to_nearby(
+    state: &mut WorldState,
+    npc_id: u32,
+    npc_x: f64,
+    npc_y: f64,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(pkt) = state.npc_world.npcs.get(&npc_id).and_then(|npc| {
+        let snap = state.hot_world.get_entity(npc_id)?;
+        Some(build_npc_info_packet(npc, &snap, show_monster_level))
+    }) else {
+        return;
+    };
+
+    let radius_sq = aoi_radius * aoi_radius;
+    state.aoi_scratch_ids.clear();
+    for (&char_id, _) in &state.char_to_conn {
+        if let Some(psnap) = state.hot_world.get_entity(char_id as u32) {
+            let dx = f64::from(psnap.x) - npc_x;
+            let dy = f64::from(psnap.y) - npc_y;
+            if dx * dx + dy * dy <= radius_sq {
+                state.aoi_scratch_ids.push(char_id as u32);
+            }
+        }
+    }
+
+    for i in 0..state.aoi_scratch_ids.len() {
+        let cid = i64::from(state.aoi_scratch_ids[i]);
+        let Some(&conn_id) = state.char_to_conn.get(&cid) else {
+            continue;
+        };
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.known_npcs.insert(npc_id);
+        }
+    }
+}
+
+/// Broadcasts `payload` to every online player whose `known_npcs` includes `npc_id`
+/// (plus `extra_player_id` if online and not yet in `known_npcs`).
+pub(super) fn broadcast_to_npc_viewers(
+    state: &mut WorldState,
+    npc_id: u32,
+    extra_player_id: Option<u32>,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let extra_conn = extra_player_id.and_then(|pid| state.char_to_conn.get(&i64::from(pid)).copied());
+    let mut sent_extra = false;
+    for (&conn_id, session) in state.sessions.iter_mut() {
+        if session.phase != ConnPhase::InWorld {
+            continue;
+        }
+        let is_extra = extra_conn == Some(conn_id);
+        if session.known_npcs.contains(&npc_id) || is_extra {
+            if is_extra {
+                sent_extra = true;
+            }
+            if let Some(framed) = session.frame_outbound(payload) {
+                outbound.push(OutboundCmd::Send(conn_id, framed));
+            }
+        }
+    }
+    let _ = sent_extra;
+}
+
+/// Broadcasts `payload` to the session at `conn_id` and all players in `known_actors`.
+pub(super) fn broadcast_to_player_and_viewers(
+    state: &mut WorldState,
+    conn_id: u64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    queue_send(&mut state.sessions, conn_id, payload, outbound);
+    let neighbors_len = if let Some(s) = state.sessions.get(&conn_id) {
+        state.aoi_arrived_actors.clear();
+        state.aoi_arrived_actors.extend(s.known_actors.iter().copied());
+        state.aoi_arrived_actors.len()
+    } else {
+        0
+    };
+    for i in 0..neighbors_len {
+        let other_id = state.aoi_arrived_actors[i];
+        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            queue_send(&mut state.sessions, other_conn, payload, outbound);
         }
     }
 }

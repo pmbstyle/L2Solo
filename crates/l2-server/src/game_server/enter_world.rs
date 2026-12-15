@@ -151,6 +151,9 @@ impl GameRuntime {
             session.phase = ConnPhase::InWorld;
             session.target_id = None;
             session.known_actors.clear();
+            session.known_npcs.clear();
+            session.player_approach = None;
+            session.combat.reset();
             session.actor = Some(view);
         }
 
@@ -158,6 +161,11 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
 
-        refresh_all_aoi(state, self.opts.aoi_radius, outbound);
+        refresh_all_aoi(
+            state,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            outbound,
+        );
     }
 }

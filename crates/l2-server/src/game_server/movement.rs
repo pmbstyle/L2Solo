@@ -52,6 +52,7 @@ impl GameRuntime {
         if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
             actor.head = new_head;
         }
+        cancel_player_attack_and_approach(state, conn_id);
 
         let _ = state.hot_world.set_destination(
             entity_id,
@@ -159,7 +160,12 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, other_conn, &stop_pkt, outbound);
             }
         }
-        refresh_all_aoi(state, self.opts.aoi_radius, outbound);
+        refresh_all_aoi(
+            state,
+            self.opts.aoi_radius,
+            self.opts.show_monster_level,
+            outbound,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]

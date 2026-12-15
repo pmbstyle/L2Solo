@@ -208,6 +208,7 @@ impl ServerRuntime {
             tick_hz: config.runtime.tick_hz,
             aoi_radius: DEFAULT_AOI_RADIUS,
             checkpoint_interval_ms: config.storage.checkpoint_interval_ms,
+            show_monster_level: config.general.show_monster_level,
         };
         let mut game_server = match GameServer::start(
             game_opts,
