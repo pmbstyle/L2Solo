@@ -2306,6 +2306,16 @@ mod tests {
                 mask_range(&mut buf, 1, 5);
                 mask_range(&mut buf, 13, 29);
             }
+            Some(0x48) if buf.len() >= 37 => {
+                // SkillStarted: mask targetId (5..9) and x, y, z (25..37)
+                mask_range(&mut buf, 5, 9);
+                mask_range(&mut buf, 25, 37);
+            }
+            Some(0x76) if buf.len() >= 17 => {
+                // MagicSkillLaunched: mask targetId(s) + tail (17..end)
+                let end = buf.len();
+                mask_range(&mut buf, 17, end);
+            }
             _ => {}
         }
         buf
@@ -2761,6 +2771,350 @@ mod tests {
         }
         assert!(saw_delete, "expected DeleteObject (0x12) after corpse decay");
         assert!(saw_respawn, "expected NpcInfo (0x16) for respawned Gremlin");
+
+        server.close();
+    }
+
+    #[test]
+    fn magic_packets_match_golden_canonical_bytes() {
+        use l2_c4_protocol::game_responses::{encode_magic_skill_launched, encode_skill_started};
+        use l2_c4_protocol::wire::js_num_to_wire_i32;
+        use l2_hot_combat_core::{calc_cast_spd, calc_skill_hit_time, calc_skill_reuse_ms};
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_magic_golden.json");
+        let raw = std::fs::read_to_string(&fixture_path).expect("read combat_magic_golden.json");
+        let json = crate::json::parse_json(&raw).expect("parse combat_magic_golden.json");
+
+        let cast_spd = calc_cast_spd(20);
+        let hit_time_wire =
+            js_num_to_wire_i32(calc_skill_hit_time(4000.0, cast_spd, true, false, false));
+        let reuse_wire = calc_skill_reuse_ms(6000.0, cast_spd, false, 1.0, 1.0) as i32;
+
+        let started_golden = json
+            .get("magic.SkillStarted.1177")
+            .expect("magic.SkillStarted.1177 fixture");
+        let started_pkt = encode_skill_started(
+            2_000_002,
+            1_030_790,
+            1177,
+            1,
+            hit_time_wire,
+            reuse_wire,
+            -90600,
+            248250,
+            -3568,
+        );
+        assert_eq!(
+            started_pkt.len(),
+            started_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&started_pkt)),
+            started_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+
+        let launched_golden = json
+            .get("magic.MagicSkillLaunched.1177")
+            .expect("magic.MagicSkillLaunched.1177 fixture");
+        let launched_pkt = encode_magic_skill_launched(2_000_002, 1177, 1, &[1_030_790]);
+        assert_eq!(
+            launched_pkt.len(),
+            launched_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&launched_pkt)),
+            launched_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+
+        // Negative control: wrong skill ID or caster ID fails canonical match.
+        let wrong_skill = encode_skill_started(
+            2_000_002,
+            1_030_790,
+            1216,
+            1,
+            hit_time_wire,
+            reuse_wire,
+            -90600,
+            248250,
+            -3568,
+        );
+        assert_ne!(
+            bytes_to_hex(&canonicalize_combat_packet(&wrong_skill)),
+            started_golden
+                .get("canonicalHex")
+                .and_then(|v| v.as_str())
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn player_casts_wind_strike_over_tcp_and_matches_golden() {
+        use crate::data_loader::{
+            NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SpawnPeriod,
+        };
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_magic_golden.json");
+        let fixture_json =
+            crate::json::parse_json(&std::fs::read_to_string(fixture_path).unwrap()).unwrap();
+        let golden_started_hex = fixture_json
+            .get("magic.SkillStarted.1177")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+        let golden_launched_hex = fixture_json
+            .get("magic.MagicSkillLaunched.1177")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+
+        let temp = TempDirGuard::new("magic_cast");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let mob_tmpl = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 62.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        world_data.add_test_npc(
+            mob_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_mystic_gremlin".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -90400,
+                        loc_y: 248250,
+                        loc_z: -3568,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+
+        // Provision headless_1, headless_2, then headless_3 so Mystic char_id == 2_000_002 (82841e00).
+        for (idx, (acc, name, class_id)) in [
+            ("headless_1", "WireChar1", 0),
+            ("headless_2", "WireChar2", 53),
+            ("headless_3", "WireMystic3", 10),
+        ]
+        .iter()
+        .enumerate()
+        {
+            store.ensure_account(acc, "").unwrap();
+            let skills = if *class_id == 10 {
+                vec![NewSkillSpec {
+                    self_id: 1177,
+                    name: "Wind Strike".to_string(),
+                    passive: false,
+                    level: 1,
+                }]
+            } else {
+                Vec::new()
+            };
+            let items = if *class_id == 10 {
+                vec![NewItemSpec {
+                    self_id: 6,
+                    name: "Apprentice's Wand".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }]
+            } else {
+                Vec::new()
+            };
+            let created = store
+                .create_character(NewCharacterSpec {
+                    username: (*acc).to_string(),
+                    name: (*name).to_string(),
+                    class_id: *class_id,
+                    race: if *class_id == 53 { 4 } else { 0 },
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 159.58,
+                    max_hp: 159.58,
+                    mp: 58.4,
+                    max_mp: 58.4,
+                    cp: 63.83,
+                    max_cp: 63.83,
+                    loc_x: -90600,
+                    loc_y: 248250,
+                    loc_z: -3568,
+                    starter_skills: skills,
+                    starter_shortcuts: Vec::new(),
+                    starter_items: items,
+                })
+                .unwrap();
+            assert_eq!(created.id, 2_000_000 + idx as i64);
+        }
+
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("headless_3".to_string(), 333, 444, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions)
+                .unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        let cipher_init = client.recv_packet();
+        assert_eq!(cipher_init[0], 0x00);
+        send_auth_login(&mut client, "headless_3", 333, 444);
+        let _char_select = client.recv_until_opcode(0x13);
+        send_char_selected(&mut client, 0);
+        let _char_selected = client.recv_until_opcode(0x15);
+        send_enter_world(&mut client);
+
+        let mut mob_info: Option<(i32, i32, i32, i32)> = None;
+        for _ in 0..16 {
+            let pkt = client.recv_packet();
+            if pkt.first().copied() == Some(0x16) {
+                let mut r = PacketReader::new(&pkt);
+                let id = r.read_d().unwrap();
+                let disp_id = r.read_d().unwrap();
+                let attackable = r.read_d().unwrap();
+                let x = r.read_d().unwrap();
+                let y = r.read_d().unwrap();
+                let z = r.read_d().unwrap();
+                if disp_id == 1_005_198 && attackable == 1 {
+                    mob_info = Some((id, x, y, z));
+                    break;
+                }
+            }
+        }
+        let (mob_id, mob_x, mob_y, mob_z) = mob_info.expect("attackable Gremlin NpcInfo");
+
+        // Select Gremlin -> DestSelected (0xa6) + StatusUpdate (0x0e)
+        send_action(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let sel_pkt = client.recv_until_opcode(0xa6);
+        assert_eq!(PacketReader::new(&sel_pkt).read_d().unwrap(), mob_id);
+        let _target_status = client.recv_until_opcode(0x0e);
+
+        // Cast Wind Strike (1177) -> SkillStarted (0x48), MagicSkillLaunched (0x76), StatusUpdate (0x0e), Die (0x06)
+        send_skill_use(&mut client, 1177);
+        let mut saw_started = false;
+        let mut saw_launched = false;
+        let mut saw_mp_update = false;
+        let mut saw_die = false;
+        let deadline = Instant::now() + Duration::from_secs(7);
+        while Instant::now() < deadline && !(saw_started && saw_launched && saw_mp_update && saw_die) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x48) => {
+                    assert_eq!(pkt.len(), 48);
+                    assert_eq!(
+                        bytes_to_hex(&canonicalize_combat_packet(&pkt)),
+                        golden_started_hex
+                    );
+                    saw_started = true;
+                }
+                Some(0x76) => {
+                    assert_eq!(pkt.len(), 32);
+                    assert_eq!(
+                        bytes_to_hex(&canonicalize_combat_packet(&pkt)),
+                        golden_launched_hex
+                    );
+                    saw_launched = true;
+                }
+                Some(0x0e) => {
+                    let mut r = PacketReader::new(&pkt);
+                    if r.read_d().unwrap() == 2_000_002 {
+                        saw_mp_update = true;
+                    }
+                }
+                Some(0x06) => {
+                    let mut r = PacketReader::new(&pkt);
+                    if r.read_d().unwrap() == mob_id {
+                        saw_die = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_started, "expected SkillStarted (0x48) matching golden bytes");
+        assert!(saw_launched, "expected MagicSkillLaunched (0x76) matching golden bytes");
+        assert!(saw_mp_update, "expected player MP StatusUpdate (0x0e)");
+        assert!(saw_die, "expected Die (0x06) for slain Gremlin");
 
         server.close();
     }

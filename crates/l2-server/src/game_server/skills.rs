@@ -954,3 +954,299 @@ fn finish_skill_cast(
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_loader::{
+        NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SpawnPeriod,
+    };
+    use crate::persistence::{ItemRecord, NewCharacterSpec, NewSkillSpec, WorldStore};
+    use l2_c4_protocol::wire::PacketReader;
+    use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn mystic_test_world(mob_hp: f64, mob_x: i32) -> (LoadedWorldData, Arc<Mutex<WorldStore>>, WorldState, u32, u32) {
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let mob_tmpl = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: mob_hp,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        world_data.add_test_npc(
+            mob_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_mystic_mob".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: mob_x,
+                        loc_y: 248250,
+                        loc_z: -3568,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut npc_world = NpcWorld::new(11);
+        assert_eq!(
+            spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid),
+            1
+        );
+        let mob_id = *npc_world.npcs.keys().next().unwrap();
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let db_path = std::env::temp_dir().join(format!(
+            "l2_skills_unit_{}_{nanos}.sqlite",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&db_path);
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        let _ = std::fs::remove_file(&db_path);
+
+        store.ensure_account("headless_3", "").unwrap();
+        let ch = store
+            .create_character(NewCharacterSpec {
+                username: "headless_3".to_string(),
+                name: "WireMystic3".to_string(),
+                class_id: 10,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 159.58,
+                max_hp: 159.58,
+                mp: 58.4,
+                max_mp: 58.4,
+                cp: 63.83,
+                max_cp: 63.83,
+                loc_x: -90600,
+                loc_y: 248250,
+                loc_z: -3568,
+                starter_items: Vec::new(),
+                starter_skills: vec![NewSkillSpec {
+                    self_id: 1177,
+                    name: "Wind Strike".to_string(),
+                    passive: false,
+                    level: 1,
+                }],
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let player_id = ch.id as u32;
+        let mut ch_rec = store.character_by_id(ch.id).unwrap();
+        ch_rec.items.push(ItemRecord {
+            id: 4_000_001,
+            self_id: 6,
+            name: "Apprentice's Wand".to_string(),
+            amount: 1,
+            equipped: true,
+            slot: 7,
+            enchant: 0,
+            class1: 0,
+            class2: 0,
+        });
+        let (_, view) = build_user_info_and_view(&ch_rec, &world_data, 0);
+
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 159.58,
+                max_hp: 159.58,
+                mp: 58.4,
+                max_mp: 58.4,
+                cp: 63.83,
+                max_cp: 63.83,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: -90600.0,
+                y: 248250.0,
+                z: -3568.0,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(player_id, -90600.0, 248250.0);
+
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.known_npcs.insert(mob_id);
+        session.target_id = Some(mob_id as i32);
+
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(ch.id, 1u64);
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+        };
+
+        (world_data, Arc::new(Mutex::new(store)), state, player_id, mob_id)
+    }
+
+    fn packets_of(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn skill_use_checks_mp_reuse_launch_damage_and_kill() {
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
+
+        // 1. Unknown skill ID is ignored silently (no disconnect, no SkillStarted)
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 99_999, false, &mut out);
+        assert!(out.is_empty());
+
+        // 2. Negative control: depleted MP sends ConsoleText(24) and does not start cast
+        state.hot_world.set_vitals(player_id, 159.58, 159.58, 5.0, 58.4, 63.83, 63.83);
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        let pkts = packets_of(&out);
+        assert_eq!(pkts.len(), 1);
+        assert_eq!(pkts[0][0], 0x64);
+        assert_eq!(PacketReader::new(&pkts[0]).read_d().unwrap(), CONSOLE_DEPLETED_MP);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+
+        // 3. Sufficient MP starts Wind Strike cast: SkillStarted (0x48), SkillDurationBar (0x6d), ConsoleText(46)
+        state.hot_world.set_vitals(player_id, 159.58, 159.58, 58.4, 58.4, 63.83, 63.83);
+        out.clear();
+        let t0 = state.wall_clock.now_ms();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        let pkts = packets_of(&out);
+        let ops: Vec<u8> = pkts.iter().map(|p| p[0]).collect();
+        assert_eq!(ops, vec![0x48, 0x6d, 0x64]);
+        let mut sr = PacketReader::new(&pkts[0]);
+        assert_eq!(sr.read_d().unwrap(), player_id as i32);
+        assert_eq!(sr.read_d().unwrap(), mob_id as i32);
+        assert_eq!(sr.read_d().unwrap(), 1177);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 3999);
+        assert_eq!(sr.read_d().unwrap(), 6000);
+
+        // 4. Negative control: reuse blocks immediate recast with ActionFailed (0x25)
+        out.clear();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        assert_eq!(packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
+
+        // 5. At hitTime - 400 ms (3600 ms): MagicSkillLaunched (0x76) is emitted
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, t0 + 3600, &mut out);
+        let launch_pkts = packets_of(&out);
+        assert!(launch_pkts.iter().any(|p| p[0] == 0x76));
+
+        // 6. At hitTime (4000 ms): MP consumed (58.4 - 9 = 49.4), StatusUpdate emitted, damage kills mob (Die 0x06)
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
+        let land_pkts = packets_of(&out);
+        let land_ops: Vec<u8> = land_pkts.iter().map(|p| p[0]).collect();
+        assert!(land_ops.contains(&0x0e)); // StatusUpdate for MP + target HP
+        assert!(land_ops.contains(&0x06)); // Die for slain mob
+        assert!(land_ops.contains(&0x2b)); // AutoAttackStart combat stance
+        assert!((state.hot_world.get_entity(player_id).unwrap().mp - 49.4).abs() < 0.05);
+        assert!(state.npc_world.npcs.get(&mob_id).unwrap().dead);
+    }
+
+    #[test]
+    fn out_of_range_skill_triggers_approach_then_casts_in_range() {
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -89500);
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        let pkts = packets_of(&out);
+        assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x60]); // MoveToPawn
+        assert!(state.sessions.get(&1).unwrap().skill_approach.is_some());
+
+        // Move player into 600 range and tick -> starts cast
+        state.hot_world.set_position(player_id, -90000.0, 248250.0, -3568.0);
+        out.clear();
+        let t = state.wall_clock.now_ms() + 100;
+        tick_combat(&world_data, &store, &mut state, t, &mut out);
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(ops.contains(&0x48)); // SkillStarted
+        assert!(state.sessions.get(&1).unwrap().skill_approach.is_none());
+        assert_eq!(state.sessions.get(&1).unwrap().combat.active_cast.unwrap().target_id, mob_id);
+    }
+}
