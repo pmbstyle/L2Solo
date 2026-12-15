@@ -164,6 +164,7 @@ impl GameRuntime {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.phase = ConnPhase::InWorld;
             session.target_id = None;
+            session.active_npc_talk = None;
             session.known_actors.clear();
             session.known_npcs.clear();
             session.known_ground_items.clear();

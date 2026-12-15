@@ -314,6 +314,7 @@ pub struct LoadedWorldData {
     pub item_wire: HashMap<u32, ItemWireMeta>,
     pub npc_templates: HashMap<u32, Arc<NpcTemplate>>,
     pub npc_spawns: Vec<NpcSpawnArea>,
+    pub html_pages: HashMap<String, String>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -377,6 +378,7 @@ impl LoadedWorldData {
 
         let npc_templates = load_npc_templates(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
+        let html_pages = load_html_pages(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -411,6 +413,7 @@ impl LoadedWorldData {
             item_wire,
             npc_templates,
             npc_spawns,
+            html_pages,
         })
     }
 
@@ -892,6 +895,12 @@ impl LoadedWorldData {
 
         let (starter_shortcuts, skill_trees, skill_defs) = builtin_skills_and_shortcuts();
 
+        let mut html_pages = HashMap::new();
+        html_pages.insert(
+            "noquest".to_string(),
+            "<html><body>\n    You are either not on a quest that involves this NPC, or you don't meet this NPC's minimum quest requirements.<br>\n</body></html>".to_string(),
+        );
+
         Self {
             static_world,
             class_spawns,
@@ -903,6 +912,7 @@ impl LoadedWorldData {
             item_wire,
             npc_templates: HashMap::new(),
             npc_spawns: Vec::new(),
+            html_pages,
         }
     }
 
@@ -2211,6 +2221,73 @@ fn load_npc_spawns(data_dir: &Path) -> Result<Vec<NpcSpawnArea>, DataLoadError> 
     Ok(out)
 }
 
+fn collect_html_dir(
+    root_real: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut HashMap<String, String>,
+) -> Result<(), DataLoadError> {
+    let entries = fs::read_dir(dir).map_err(|err| DataLoadError::Io {
+        path: dir.to_path_buf(),
+        message: err.to_string(),
+    })?;
+    for entry_res in entries {
+        let entry = entry_res.map_err(|err| DataLoadError::Io {
+            path: dir.to_path_buf(),
+            message: err.to_string(),
+        })?;
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(real_path) = fs::canonicalize(&path) else {
+            continue;
+        };
+        if !real_path.starts_with(root_real) {
+            continue;
+        }
+        if real_path.is_dir() {
+            let next_prefix = if prefix.is_empty() {
+                name.to_string()
+            } else {
+                format!("{prefix}/{name}")
+            };
+            collect_html_dir(root_real, &real_path, &next_prefix, out)?;
+        } else if real_path.is_file() {
+            if let Some(stem) = name.strip_suffix(".html") {
+                let key = if prefix.is_empty() {
+                    stem.to_string()
+                } else {
+                    format!("{prefix}/{stem}")
+                };
+                let contents = fs::read_to_string(&real_path).map_err(|err| DataLoadError::Io {
+                    path: real_path,
+                    message: err.to_string(),
+                })?;
+                out.insert(key, contents);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn load_html_pages(data_dir: &Path) -> Result<HashMap<String, String>, DataLoadError> {
+    let html_dir = data_dir.join("Html");
+    let mut out = HashMap::new();
+    if !html_dir.exists() {
+        return Ok(out);
+    }
+    let root_real = fs::canonicalize(&html_dir).map_err(|err| DataLoadError::Io {
+        path: html_dir.clone(),
+        message: err.to_string(),
+    })?;
+    collect_html_dir(&root_real, &root_real, "", &mut out)?;
+    Ok(out)
+}
+
 fn compute_fingerprint(
     items_len: usize,
     templates_len: usize,
@@ -2264,6 +2341,9 @@ mod tests {
         // Verify NPC templates & spawns (incl. Talking Island Gremlin 5198 with territory bounds)
         assert!(world.npc_templates.len() > 3000);
         assert!(world.npc_spawns.len() > 2000);
+        assert!(world.html_pages.contains_key("7001"));
+        assert!(world.html_pages.contains_key("noquest"));
+        assert!(world.html_pages.contains_key("Admin/main"));
         let gremlin = world.npc_templates.get(&5198).expect("Gremlin template");
         assert_eq!(gremlin.name, "Gremlin");
         assert!(gremlin.is_attackable());

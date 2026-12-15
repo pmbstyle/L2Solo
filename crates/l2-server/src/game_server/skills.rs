@@ -1175,7 +1175,7 @@ mod tests {
 
     #[test]
     fn skill_use_checks_mp_reuse_launch_damage_and_kill() {
-        let (world_data, _store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
 
         // 1. Unknown skill ID is ignored silently (no disconnect, no SkillStarted)
         let mut out = Vec::new();
@@ -1214,13 +1214,13 @@ mod tests {
 
         // 5. At hitTime - 400 ms (3600 ms): MagicSkillLaunched (0x76) is emitted
         out.clear();
-        tick_combat(&world_data, &mut state, t0 + 3600, &mut out);
+        tick_combat(&world_data, &store, &mut state, t0 + 3600, &mut out);
         let launch_pkts = packets_of(&out);
         assert!(launch_pkts.iter().any(|p| p[0] == 0x76));
 
         // 6. At hitTime (4000 ms): MP consumed (58.4 - 9 = 49.4), StatusUpdate emitted, damage kills mob (Die 0x06)
         out.clear();
-        tick_combat(&world_data, &mut state, t0 + 4000, &mut out);
+        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
         let land_pkts = packets_of(&out);
         let land_ops: Vec<u8> = land_pkts.iter().map(|p| p[0]).collect();
         assert!(land_ops.contains(&0x0e)); // StatusUpdate for MP + target HP
@@ -1232,7 +1232,7 @@ mod tests {
 
     #[test]
     fn out_of_range_skill_triggers_approach_then_casts_in_range() {
-        let (world_data, _store, mut state, player_id, mob_id) = mystic_test_world(62.0, -89500);
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -89500);
         let mut out = Vec::new();
         handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
         let pkts = packets_of(&out);
@@ -1243,7 +1243,7 @@ mod tests {
         state.hot_world.set_position(player_id, -90000.0, 248250.0, -3568.0);
         out.clear();
         let t = state.wall_clock.now_ms() + 100;
-        tick_combat(&world_data, &mut state, t, &mut out);
+        tick_combat(&world_data, &store, &mut state, t, &mut out);
         let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
         assert!(ops.contains(&0x48)); // SkillStarted
         assert!(state.sessions.get(&1).unwrap().skill_approach.is_none());

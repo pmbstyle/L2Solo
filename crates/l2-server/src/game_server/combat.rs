@@ -28,6 +28,7 @@ pub(super) const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
 pub(super) struct PlayerApproachState {
     pub target_id: u32,
     pub attack_range: f64,
+    pub talk: bool,
     pub next_repath_ms: u64,
 }
 
@@ -482,11 +483,17 @@ impl GameRuntime {
             return;
         };
 
-        if npc_dead || (!npc_attackable && !ctrl) {
+        if npc_dead {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
+        let talk_only = !npc_attackable && !ctrl;
+        let required_range = if talk_only {
+            npc_dialog::TALK_RANGE
+        } else {
+            attack_range
+        };
 
         let Some(psnap) = state.hot_world.get_entity(player_id) else {
             return;
@@ -502,7 +509,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            if session.combat.swing_end_ms > now_ms {
+            if !talk_only && session.combat.swing_end_ms > now_ms {
                 session.combat.repeat_target_id = Some(target_u32);
                 session.combat.queued_move = None;
                 return;
@@ -512,22 +519,44 @@ impl GameRuntime {
             session.combat.queued_move = None;
         }
 
-        if !is_within_range(px, py, player_radius, tx, ty, npc_radius, attack_range) {
-            begin_player_approach(state, conn_id, player_id, target_u32, attack_range, now_ms, outbound);
+        if !is_within_range(px, py, player_radius, tx, ty, npc_radius, required_range) {
+            begin_player_approach(
+                state,
+                conn_id,
+                player_id,
+                target_u32,
+                required_range,
+                talk_only,
+                now_ms,
+                outbound,
+            );
             return;
         }
 
         let _ = state.hot_world.stop_movement(player_id);
-        start_player_melee_swing(state, conn_id, player_id, target_u32, now_ms, outbound);
+        if talk_only {
+            npc_dialog::on_npc_talk(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                target_u32,
+                outbound,
+            );
+        } else {
+            start_player_melee_swing(state, conn_id, player_id, target_u32, now_ms, outbound);
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn begin_player_approach(
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
     target_id: u32,
     attack_range: f64,
+    talk: bool,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
@@ -573,6 +602,7 @@ fn begin_player_approach(
         session.player_approach = Some(PlayerApproachState {
             target_id,
             attack_range,
+            talk,
             next_repath_ms: now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS),
         });
     }
@@ -710,6 +740,7 @@ fn start_player_melee_swing(
 /// Advances player melee approaches/swings/casts/stances and NPC retaliation combat at 32 Hz.
 pub(super) fn tick_combat(
     world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -728,7 +759,7 @@ pub(super) fn tick_combat(
     let conn_count = state.scratch_combat_conns.len();
     for idx in 0..conn_count {
         let conn_id = state.scratch_combat_conns[idx];
-        tick_player_combat(world_data, state, conn_id, now_ms, outbound);
+        tick_player_combat(world_data, store, state, conn_id, now_ms, outbound);
     }
 
     tick_npc_combat(state, now_ms, outbound);
@@ -736,6 +767,7 @@ pub(super) fn tick_combat(
 
 fn tick_player_combat(
     world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     now_ms: u64,
@@ -826,14 +858,25 @@ fn tick_player_combat(
                         s.player_approach = None;
                     }
                     let _ = state.hot_world.stop_movement(player_id);
-                    start_player_melee_swing(
-                        state,
-                        conn_id,
-                        player_id,
-                        approach.target_id,
-                        now_ms,
-                        outbound,
-                    );
+                    if approach.talk {
+                        npc_dialog::on_npc_talk(
+                            world_data,
+                            store,
+                            state,
+                            conn_id,
+                            approach.target_id,
+                            outbound,
+                        );
+                    } else {
+                        start_player_melee_swing(
+                            state,
+                            conn_id,
+                            player_id,
+                            approach.target_id,
+                            now_ms,
+                            outbound,
+                        );
+                    }
                     return;
                 } else if now_ms >= approach.next_repath_ms {
                     approach.next_repath_ms = now_ms.saturating_add(APPROACH_REPATH_INTERVAL_MS);
@@ -843,6 +886,7 @@ fn tick_player_combat(
                         player_id,
                         approach.target_id,
                         approach.attack_range,
+                        approach.talk,
                         now_ms,
                         outbound,
                     );
@@ -963,6 +1007,7 @@ fn tick_player_combat(
                                 player_id,
                                 next_target_id,
                                 attack_range,
+                                false,
                                 now_ms,
                                 outbound,
                             );

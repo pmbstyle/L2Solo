@@ -51,6 +51,7 @@ mod interaction;
 mod items;
 mod lobby;
 mod movement;
+mod npc_dialog;
 mod npc_world;
 mod packets;
 mod session;
@@ -59,6 +60,7 @@ mod skills;
 use aoi::*;
 use combat::*;
 use ground_items::*;
+use npc_dialog::*;
 use npc_world::*;
 use packets::*;
 use session::*;
@@ -189,6 +191,7 @@ struct ConnSession {
     username: Option<String>,
     selected_char_id: Option<i64>,
     target_id: Option<i32>,
+    active_npc_talk: Option<ActiveNpcTalk>,
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
@@ -209,6 +212,7 @@ impl ConnSession {
             username: None,
             selected_char_id: None,
             target_id: None,
+            active_npc_talk: None,
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
@@ -500,6 +504,9 @@ impl GameRuntime {
             GameRequest::Action { id, .. } => {
                 self.on_action(state, conn_id, id, outbound);
             }
+            GameRequest::HtmlLink { link } => {
+                self.on_html_link(state, conn_id, &link, outbound);
+            }
             GameRequest::Attack { id, action_id, .. } => {
                 self.on_attack_request(state, conn_id, id, action_id == 1, outbound);
             }
@@ -628,7 +635,7 @@ impl GameRuntime {
 
         let now_ms = state.wall_clock.now_ms();
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
-        tick_combat(&self.world_data, &mut state, now_ms, &mut outbound);
+        tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_npc_lifecycle(
             &mut state,
             now_ms,
