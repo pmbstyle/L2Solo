@@ -421,7 +421,7 @@ pub(super) fn dialog_html(
 }
 
 fn now_ms(state: &WorldState) -> i64 {
-    state.wall_clock.now_ms() as i64
+    state.epoch_now_ms()
 }
 
 pub(super) fn seven_signs_npc_talk(

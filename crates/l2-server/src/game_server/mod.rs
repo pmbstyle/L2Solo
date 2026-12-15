@@ -348,6 +348,16 @@ struct WorldState {
     aoi_departed_ground_items: Vec<u32>,
 }
 
+impl WorldState {
+    /// Wall-clock epoch milliseconds: the simulation's monotonic `WallClock`
+    /// offset by the epoch at startup, for persisted/scheduled/observer timestamps.
+    fn epoch_now_ms(&self) -> i64 {
+        self.sim
+            .epoch_origin_ms
+            .saturating_add(self.wall_clock.now_ms() as i64)
+    }
+}
+
 struct GameRuntime {
     opts: GameServerOptions,
     world_data: Arc<LoadedWorldData>,
@@ -468,7 +478,7 @@ impl GameRuntime {
                 let players = observer_bridge::build_players(
                     &state,
                     &self.world_data,
-                    state.wall_clock.now_ms(),
+                    state.epoch_now_ms() as u64,
                 );
                 observer.update_players(players);
             }
@@ -821,10 +831,13 @@ impl GameRuntime {
             &mut outbound,
         );
 
-        // Native living world: one scheduler pass per second.
+        // Native living world: one scheduler pass per second. The living world
+        // and observer use wall-clock epoch milliseconds so persisted rows,
+        // siege schedules and observer timestamps match the JS server/DB.
         let now_i64 = now_ms as i64;
+        let epoch_now_i64 = state.epoch_now_ms();
         let living_due = !state.sim.living.initialized
-            || now_i64.saturating_sub(state.sim.living.last_tick_ms) >= 1_000;
+            || epoch_now_i64.saturating_sub(state.sim.living.last_tick_ms) >= 1_000;
         if living_due {
             let players: Vec<(i64, f64, f64)> = state
                 .char_to_conn
@@ -837,12 +850,17 @@ impl GameRuntime {
                 })
                 .collect();
             let WorldSim { config, living, .. } = &mut state.sim;
-            living.tick(&self.world_data, config, &self.store, now_i64, &players);
+            living.tick(&self.world_data, config, &self.store, epoch_now_i64, &players);
         }
         let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
         if observer_due {
             if let Some(observer) = state.sim.config.observer.clone() {
-                let live = observer_bridge::build_live(&state, &self.world_data, now_ms, &self.store);
+                let live = observer_bridge::build_live(
+                    &state,
+                    &self.world_data,
+                    epoch_now_i64 as u64,
+                    &self.store,
+                );
                 observer.set_live(live);
             }
             state.sim.last_observer_publish_ms = now_i64;

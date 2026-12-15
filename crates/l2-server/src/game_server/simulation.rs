@@ -95,15 +95,23 @@ pub(super) struct WorldSim {
     pub seven_signs: SevenSignsState,
     pub living: LivingWorld,
     pub last_observer_publish_ms: i64,
+    /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
+    /// wall-clock timestamps add this origin.
+    pub epoch_origin_ms: i64,
 }
 
 impl WorldSim {
     pub(super) fn new(config: SimulationConfig) -> Self {
+        let epoch_origin_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
         Self {
             config,
             seven_signs: SevenSignsState::default(),
             living: LivingWorld::default(),
             last_observer_publish_ms: 0,
+            epoch_origin_ms,
         }
     }
 }

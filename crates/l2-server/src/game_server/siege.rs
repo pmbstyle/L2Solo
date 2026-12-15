@@ -316,7 +316,7 @@ pub(super) fn siege_npc_talk(
     let Some(castle_id) = herald_castle_id(npc_self_id) else {
         return false;
     };
-    let now = state.wall_clock.now_ms() as i64;
+    let now = state.epoch_now_ms();
     let view = build_view(store, state, castle_id, conn_id);
     let html = render_herald_html(&cfg, castle_id, now, "", &view);
     send_npc_html(&mut state.sessions, conn_id, npc_object_id, &html, outbound);
@@ -344,7 +344,7 @@ pub(super) fn siege_bypass(
     let Some(castle_id) = herald_castle_id(npc_self) else {
         return;
     };
-    let now = state.wall_clock.now_ms() as i64;
+    let now = state.epoch_now_ms();
     let action = parts.get(1).copied().unwrap_or("status");
     let view = build_view(&runtime.store, state, castle_id, conn_id);
     let mut message = String::new();
