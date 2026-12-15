@@ -1809,4 +1809,390 @@ mod tests {
 
         server.close();
     }
+
+    const GOLDEN_AUTH_AND_ENTER_JSON: &str =
+        include_str!("../../tests/fixtures/auth_and_enter_golden.json");
+
+    fn golden_entry(label: &str) -> (usize, String) {
+        let root = crate::json::parse_json(GOLDEN_AUTH_AND_ENTER_JSON).expect("parse golden json");
+        let arr = root.as_array().expect("golden top-level array");
+        let entry = arr
+            .iter()
+            .find(|e| e.get("label").and_then(|v| v.as_str()) == Some(label))
+            .unwrap_or_else(|| panic!("missing golden label {label}"));
+        let byte_len = entry
+            .get("byteLen")
+            .and_then(|v| v.as_i64())
+            .expect("golden byteLen") as usize;
+        let canonical_hex = entry
+            .get("canonicalHex")
+            .and_then(|v| v.as_str())
+            .expect("golden canonicalHex")
+            .to_string();
+        (byte_len, canonical_hex)
+    }
+
+    fn mask_range(buf: &mut [u8], start: usize, end: usize) {
+        let s = start.min(buf.len());
+        let e = end.min(buf.len());
+        buf[s..e].fill(0xee);
+    }
+
+    /// Mirror `scripts/wire-suite.js::canonicalizePacket`.
+    fn canonicalize_packet_hex(name: &str, raw: &[u8]) -> String {
+        let mut buf = raw.to_vec();
+        match name {
+            "CipherInit" => mask_range(&mut buf, 2, 10),
+            "CharSelected" if buf.len() > 60 => {
+                let mut off = 1usize;
+                while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                    off += 2;
+                }
+                off += 2 + 4;
+                while off + 1 < buf.len() && !(buf[off] == 0 && buf[off + 1] == 0) {
+                    off += 2;
+                }
+                off += 2 + 28;
+                mask_range(&mut buf, off, off + 12);
+                mask_range(&mut buf, off + 200, off + 204);
+            }
+            "UserInfo" if buf.len() >= 13 => mask_range(&mut buf, 1, 13),
+            "MoveToLocation" if buf.len() >= 29 => mask_range(&mut buf, 5, 29),
+            "ItemsList" if buf.len() >= 5 => {
+                let count = u16::from_le_bytes([buf[3], buf[4]]) as usize;
+                for i in 0..count {
+                    let base = 5 + i * 28;
+                    if base + 28 > buf.len() {
+                        break;
+                    }
+                    mask_range(&mut buf, base + 2, base + 6);
+                }
+            }
+            _ => {}
+        }
+        let mut hex = String::with_capacity(buf.len() * 2);
+        for b in buf {
+            use std::fmt::Write as _;
+            let _ = write!(&mut hex, "{b:02x}");
+        }
+        hex
+    }
+
+    fn assert_matches_golden(label: &str, name: &str, raw: &[u8]) {
+        let (exp_len, exp_hex) = golden_entry(label);
+        assert_eq!(
+            raw.len(),
+            exp_len,
+            "{label}: byte length mismatch (actual={}, expected={exp_len})",
+            raw.len()
+        );
+        let actual_hex = canonicalize_packet_hex(name, raw);
+        assert_eq!(
+            actual_hex, exp_hex,
+            "{label}: canonicalHex mismatch\nactual:   {actual_hex}\nexpected: {exp_hex}"
+        );
+    }
+
+    #[test]
+    fn unit_packets_match_golden_auth_and_enter_byte_for_byte() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+
+        let temp = TempDirGuard::new("golden_unit");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        store.ensure_account("headless_2", "").unwrap();
+
+        // Empty CharSelectInfo
+        let empty_select = build_char_select_packet("headless_1", &store);
+        assert_matches_golden("human.CharSelectInfo.empty", "CharSelectInfo", &empty_select);
+
+        let make_items = |class_id: u32, shot_id: u32| -> Vec<NewItemSpec> {
+            let mut list: Vec<NewItemSpec> = world_data
+                .starter_items_for_class(class_id)
+                .iter()
+                .map(|sp| {
+                    let w = world_data.item_wire.get(&sp.self_id).unwrap();
+                    NewItemSpec {
+                        self_id: sp.self_id,
+                        name: w.name.clone(),
+                        amount: sp.amount,
+                        equipped: sp.equipped,
+                        slot: w.slot as i32,
+                        class1: w.class1,
+                        class2: w.class2,
+                    }
+                })
+                .collect();
+            let sw = world_data.item_wire.get(&shot_id).unwrap();
+            list.push(NewItemSpec {
+                self_id: shot_id,
+                name: sw.name.clone(),
+                amount: STARTER_SHOT_AMOUNT,
+                equipped: false,
+                slot: 0,
+                class1: sw.class1,
+                class2: sw.class2,
+            });
+            list
+        };
+
+        let make_skills = |class_id: u32| -> Vec<NewSkillSpec> {
+            world_data
+                .base_skills_for_class(class_id)
+                .into_iter()
+                .map(|sk| NewSkillSpec {
+                    self_id: sk.self_id,
+                    name: sk.name,
+                    passive: sk.passive,
+                    level: sk.level,
+                })
+                .collect()
+        };
+
+        let (hf_hp, hf_mp) = world_data.template_vitals_for(0);
+        let hf_spawn = world_data.default_spawn_for_class(0);
+        let human = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "WireHuman1".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: DEFAULT_START_HP,
+                max_hp: hf_hp,
+                mp: DEFAULT_START_MP,
+                max_mp: hf_mp,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: hf_spawn.loc_x,
+                loc_y: hf_spawn.loc_y,
+                loc_z: hf_spawn.loc_z,
+                starter_items: make_items(0, 1835),
+                starter_skills: make_skills(0),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+
+        let (df_hp, df_mp) = world_data.template_vitals_for(53);
+        let df_spawn = world_data.default_spawn_for_class(53);
+        let dwarf = store
+            .create_character(NewCharacterSpec {
+                username: "headless_2".to_string(),
+                name: "WireDwarf2".to_string(),
+                class_id: 53,
+                race: 4,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: DEFAULT_START_HP,
+                max_hp: df_hp,
+                mp: DEFAULT_START_MP,
+                max_mp: df_mp,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: df_spawn.loc_x,
+                loc_y: df_spawn.loc_y,
+                loc_z: df_spawn.loc_z,
+                starter_items: make_items(53, 1835),
+                starter_skills: make_skills(53),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+
+        let cs_human = build_char_selected_packet(&human, &world_data, 30_000);
+        assert_matches_golden("human.CharSelected", "CharSelected", &cs_human);
+
+        let (ui_human, _) = build_user_info_and_view(&human, &world_data, 0);
+        assert_matches_golden("human.UserInfo", "UserInfo", &ui_human);
+
+        let il_human = build_items_list_sorted_packet(false, &human.items);
+        assert_matches_golden("human.ItemsList", "ItemsList", &il_human);
+
+        let mut hf_flat = Vec::new();
+        for (self_id, level, passive) in store.skills_for_character(human.id) {
+            hf_flat.extend_from_slice(&[i32::from(passive), level, self_id]);
+        }
+        let sl_human = encode_skills_list(&hf_flat);
+        assert_matches_golden("human.SkillsList", "SkillsList", &sl_human);
+
+        let (ui_dwarf, _) = build_user_info_and_view(&dwarf, &world_data, 0);
+        assert_matches_golden("dwarf.UserInfo", "UserInfo", &ui_dwarf);
+
+        let mut hm_flat = Vec::new();
+        for sk in make_skills(10) {
+            hm_flat.extend_from_slice(&[i32::from(sk.passive), sk.level, sk.self_id as i32]);
+        }
+        let sl_mystic = encode_skills_list(&hm_flat);
+        assert_matches_golden("mystic.SkillsList", "SkillsList", &sl_mystic);
+    }
+
+    #[test]
+    fn live_auth_and_enter_flow_matches_golden_and_reconciles_auto_skills() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("golden_live");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+        };
+        let mut server = GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        // Human Fighter (WireHuman1)
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_matches_golden("human.CipherInit", "CipherInit", &c1.recv_packet());
+        send_auth_login(&mut c1, "headless_1", 0, 0);
+        assert_matches_golden("human.CharSelectInfo.empty", "CharSelectInfo", &c1.recv_packet());
+
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_matches_golden("human.CharCreateSuccess", "CharCreateSuccess", &c1.recv_packet());
+        let select_after = c1.recv_packet();
+        assert_eq!(select_after[0], 0x13);
+
+        // Duplicate name fail
+        send_create_char(&mut c1, "WireHuman1", 0, 0, 0);
+        assert_matches_golden("human.CharCreateFail.dup", "CharCreateFail", &c1.recv_packet());
+
+        send_char_selected(&mut c1, 0);
+        assert_matches_golden("human.CharSelected", "CharSelected", &c1.recv_packet());
+
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_matches_golden("human.UserInfo", "UserInfo", &ui1);
+        assert_matches_golden("human.ItemsList", "ItemsList", &c1.recv_packet());
+        assert_matches_golden("human.SkillsList", "SkillsList", &c1.recv_packet());
+
+        let mut uir = PacketReader::new(&ui1);
+        let sx = uir.read_d().unwrap();
+        let sy = uir.read_d().unwrap();
+        let sz = uir.read_d().unwrap();
+        send_move_to_location(&mut c1, sx + 40, sy + 20, sz, sx, sy, sz);
+        assert_matches_golden("human.MoveToLocation", "MoveToLocation", &c1.recv_until_opcode(0x01));
+
+        send_logout(&mut c1);
+        assert_matches_golden("human.LogoutSuccess", "LogoutSuccess", &c1.recv_until_opcode(0x7e));
+
+        // Verify shortcuts were persisted for WireHuman1
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_name("WireHuman1").unwrap();
+            assert_eq!(st.shortcuts_for_character(ch.id).len(), 3);
+        }
+
+        // Dwarf Fighter (WireDwarf2)
+        let mut c2 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_2", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_create_char(&mut c2, "WireDwarf2", 4, 0, 53);
+        assert_eq!(c2.recv_packet()[0], 0x19);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        assert_matches_golden("dwarf.UserInfo", "UserInfo", &c2.recv_packet());
+        assert_eq!(c2.recv_packet()[0], 0x1b);
+        assert_eq!(c2.recv_packet()[0], 0x58);
+        send_logout(&mut c2);
+        assert_eq!(c2.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Human Mystic (WireMystic3)
+        let mut c3 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c3, 656);
+        assert_eq!(c3.recv_packet()[0], 0x00);
+        send_auth_login(&mut c3, "headless_3", 0, 0);
+        assert_eq!(c3.recv_packet()[0], 0x13);
+        send_create_char(&mut c3, "WireMystic3", 0, 0, 10);
+        assert_eq!(c3.recv_packet()[0], 0x19);
+        assert_eq!(c3.recv_packet()[0], 0x13);
+        send_char_selected(&mut c3, 0);
+        assert_eq!(c3.recv_packet()[0], 0x15);
+        send_enter_world(&mut c3);
+        assert_eq!(c3.recv_packet()[0], 0x04);
+        assert_eq!(c3.recv_packet()[0], 0x1b);
+        assert_matches_golden("mystic.SkillsList", "SkillsList", &c3.recv_packet());
+        send_logout(&mut c3);
+        assert_eq!(c3.recv_until_opcode(0x7e)[0], 0x7e);
+
+        // Verify EnterWorld automatic skill reconciliation on a level-5 char missing 1322 and 1320.
+        let bare_id = {
+            let mut st = store.lock().unwrap();
+            st.ensure_account("headless_auto", "").unwrap();
+            let created = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_auto".to_string(),
+                    name: "AutoSkillHero".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 50.0,
+                    max_hp: 80.0,
+                    mp: 25.0,
+                    max_mp: 30.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: -72662,
+                    loc_y: 258431,
+                    loc_z: -3104,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            assert!(st.skills_for_character(created.id).is_empty());
+            created.id
+        };
+        let mut c4 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c4, 656);
+        assert_eq!(c4.recv_packet()[0], 0x00);
+        send_auth_login(&mut c4, "headless_auto", 0, 0);
+        assert_eq!(c4.recv_packet()[0], 0x13);
+        send_char_selected(&mut c4, 0);
+        assert_eq!(c4.recv_packet()[0], 0x15);
+        send_enter_world(&mut c4);
+        assert_eq!(c4.recv_packet()[0], 0x04);
+        assert_eq!(c4.recv_packet()[0], 0x1b);
+        let sl4 = c4.recv_packet();
+        assert_eq!(sl4[0], 0x58);
+        let mut slr = PacketReader::new(&sl4);
+        assert_eq!(slr.read_d().unwrap(), 2);
+        // 1320 (passive=1, level=1), then 1322 (passive=0, level=1)
+        assert_eq!((slr.read_d().unwrap(), slr.read_d().unwrap(), slr.read_d().unwrap()), (1, 1, 1320));
+        assert_eq!((slr.read_d().unwrap(), slr.read_d().unwrap(), slr.read_d().unwrap()), (0, 1, 1322));
+        {
+            let st = store.lock().unwrap();
+            assert_eq!(
+                st.skills_for_character(bare_id),
+                vec![(1320, 1, true), (1322, 1, false)]
+            );
+        }
+
+        server.close();
+    }
 }
