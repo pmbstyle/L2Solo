@@ -137,6 +137,10 @@ where
                 let val = take_flag_value(flag, inline_val, &mut iter)?;
                 overrides.ready_file = Some(PathBuf::from(val));
             }
+            "--status-file" => {
+                let val = take_flag_value(flag, inline_val, &mut iter)?;
+                overrides.status_file = Some(PathBuf::from(val));
+            }
             _ => return Err(format!("unknown argument: {arg}")),
         }
     }
@@ -311,6 +315,8 @@ mod tests {
             "false",
             "--ready-file",
             "tmp/ready.json",
+            "--status-file",
+            "tmp/launcher-status.json",
             "--exit-on-stdin-eof",
         ])
         .expect("valid CLI flags");
@@ -332,6 +338,7 @@ mod tests {
                     allow_direct_zero_auth: None,
                     exit_on_stdin_eof: Some(true),
                     ready_file: Some(PathBuf::from("tmp/ready.json")),
+                    status_file: Some(PathBuf::from("tmp/launcher-status.json")),
                 },
             }
         );

@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { DatabaseSync } = require('node:sqlite');
-const HistoryStore = require('../src/HistoryStore');
+const HistoryStore = require('./lib/HistoryStore');
 
 const rootDir = path.resolve(__dirname, '..');
 const scopes = new Set(['bots', 'players', 'all']);

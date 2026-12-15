@@ -10,14 +10,20 @@ async function main() {
     const options = JSON.parse(process.argv[4] || '{}');
     const databasePath = path.resolve(options.databasePath);
     const savesDir = path.join(root, 'tmp/saves');
-    const supported = ['scripts/saved-games.js', 'scripts/world-wipe.js', 'scripts/database-access.js', 'src/HistoryStore.js']
-        .every(file => fs.existsSync(path.join(root, file)));
-    if (!supported) {
+    const common = ['scripts/saved-games.js', 'scripts/world-wipe.js', 'scripts/database-access.js'];
+    const layouts = [
+        [...common, 'scripts/lib/HistoryStore.js', 'scripts/lib/DatabaseRestore.js', 'scripts/lib/DatabaseStatements.js'],
+        // Legacy JS-server trees (before the native cutover) keep the history
+        // helpers under src/ and their saved-games script requires that layout.
+        [...common, 'src/HistoryStore.js', 'src/DatabaseRestore.js', 'src/DatabaseStatements.js']
+    ];
+    const layout = layouts.find(files => files.every(file => fs.existsSync(path.join(root, file))));
+    if (!layout) {
         if (action !== 'list') throw new Error('Update this server to enable backups and world management.');
         return { supported: false, databaseExists: fs.existsSync(databasePath), backups: [] };
     }
+    const HistoryStore = require(path.join(root, layout.find(file => file.endsWith('HistoryStore.js'))));
     const SavedGames = require(path.join(root, 'scripts/saved-games.js'));
-    const HistoryStore = require(path.join(root, 'src/HistoryStore.js'));
     const historyPath = HistoryStore.pathFor(databasePath, options.historyPath || '', root);
     const info = async () => ({ supported: true, databaseExists: fs.existsSync(databasePath),
         backups: await SavedGames.list(savesDir) });

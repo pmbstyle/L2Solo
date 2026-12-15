@@ -269,39 +269,16 @@ test('clan AI controls move to AI while edits and previews preserve their origin
     assert.equal(controller.state.aiTest, null, 'a different configuration must not retain a passing result');
 });
 
-// Evaluate the actual server contract builders with inert services. No world,
-// database, trace or game action is started by this parity check.
-function serverModule(relative, services = {}) {
-    const filename = path.resolve(__dirname, '../../src', relative);
-    const module = { exports: {} };
-    const imports = {
-        './ClanStrategyPolicy': 'GameServer/Clan/ClanStrategyPolicy.js',
-        './BotDialogueKnowledge': 'GameServer/Bot/AI/BotDialogueKnowledge.js',
-        './BotDialogueParty': 'GameServer/Bot/AI/BotDialogueParty.js'
-    };
-    const context = { module, exports: module.exports, require: name => imports[name] ? serverModule(imports[name]) : {},
-        invoke: name => services[name] || {}, options: { default: {} }, process: { env: {} } };
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
-    return { ...module.exports, schema: module.exports.schema || context.schema };
-}
-
-test('game, router and clan probe schemas and strict-schema conversion match the server contracts', async () => {
+test('game, router and clan probes emit strict JSON schemas for every enabled feature', async () => {
     const local = transport();
     await runAiTest(config(), local);
     await runAiTest(config({ ClanSimulation: { strategicManagementEnabled: 'false' } }), local);
-    const json = value => JSON.parse(JSON.stringify(value));
-    const schema = name => local.calls.find(call => call.body.response_format?.json_schema.name === name).body.response_format.json_schema.schema;
-    const gateway = serverModule('GameServer/Bot/AI/OpenRouterGateway.js');
-    const normalize = value => json(gateway.responseSchemaForConfig({ schema: value }, { strictSchema: true }).schema);
-    const strategy = serverModule('GameServer/Clan/ClanStrategyService.js');
-    assert.deepEqual(schema('clan_strategy'), normalize(strategy.schema([{ id: 'treasury' }, { id: 'recruit' }]).schema));
-    const goals = serverModule('GameServer/Clan/ClanBrain.js');
-    assert.deepEqual(schema('clan_goal_decision'), normalize(goals.responseSchema([{ id: 'gear-1', route: { kind: 'spoil' } }, { id: 'gear-2', route: { kind: 'farm' } }])));
-    const titles = serverModule('GameServer/Clan/ClanTitleBrain.js');
-    assert.deepEqual(schema('clan_title_assignments'), normalize(titles.responseSchema([101, 102])));
-    const router = serverModule('GameServer/Bot/AI/PartyLLMRouter.js');
-    assert.deepEqual(schema('party_chat_route'), normalize(router.ROUTER_SCHEMA.schema));
-    const brain = serverModule('GameServer/Bot/AI/BotBrain.js');
-    const withoutDescriptions = value => JSON.parse(JSON.stringify(value, (key, entry) => key === 'description' ? undefined : entry));
-    assert.deepEqual(schema('bot_brain_decision'), withoutDescriptions(normalize(brain.schema(['inspect_self', 'say']))));
+    const names = local.calls.map(call => call.body.response_format?.json_schema?.name).filter(Boolean);
+    for (const name of ['clan_strategy', 'clan_goal_decision', 'clan_title_assignments', 'party_chat_route', 'bot_brain_decision']) {
+        assert.ok(names.includes(name), `missing probe schema ${name}`);
+    }
+    const strategyOff = transport();
+    await runAiTest(config({ ClanSimulation: { strategicManagementEnabled: 'false' } }), strategyOff);
+    const disabled = strategyOff.calls.map(call => call.body.response_format?.json_schema?.name).filter(Boolean);
+    assert.equal(disabled.includes('clan_strategy'), false);
 });

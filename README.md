@@ -207,13 +207,12 @@ npm ci
 npm start
 ```
 
-Open the browser launcher at `http://127.0.0.1:8090` and click **Start**. For desktop launcher development, see the [launcher setup](launcher/README.md#development).
+`npm start` bootstraps geodata and launches the native Rust `l2-server` binary (`bin/l2-server.<platform>-<arch>`, or `target/release/l2-server` in a source checkout). For the desktop launcher, see the [launcher setup](launcher/README.md#development).
 
 Before opening the game server, L2Solo verifies `data/Geodata`, downloads and unpacks it if needed.
 
 ```bash
 npm run geodata
-npm run test:geodata
 ```
 Manual download links:
 
@@ -224,11 +223,9 @@ or
 https://drive.google.com/file/d/1nIsV6wthb_hO6o1lPGGK8GVZf7GFlC0h/view?usp=sharing
 
 
-**Rebuilding bot tables**
+**Checking bot tables**
 
-Run `npm run tables -- --jobs=4 --force` after installing geodata to regenerate all bot tables before a release (without `--force`, already-valid tables are skipped). The command splits town routes and hunt simulations between workers, then builds the spot table with the updated gear. It finishes with `node scripts/check-tables.js --strict`. To measure how much the committed spot table has drifted from live cold combat before deciding whether to rebuild, run `node scripts/check-tables.js --drift`. Each route worker loads the map, so use fewer jobs on machines with limited RAM.
-
-If interrupted, run the same command again. Completed spot tasks in `tmp/spot-cache` can be reused with a different worker count. A changed simulation, catalogue, equipment table, Node version or calculation settings starts a separate cache. The cache is local and can be removed after a successful build.
+The committed bot tables under `data/Bots/` are shipped with the server. `npm run check` validates them (`node scripts/check-tables.js --strict`) and syntax-checks the remaining launcher/helper JavaScript. Table generation tools moved with the removed JavaScript server.
 
 **Configuration**
 

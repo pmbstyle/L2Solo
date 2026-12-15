@@ -43,7 +43,7 @@ function managedPath(name) {
         || name.split('/').some(part => /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
         throw new Error(`Unsafe release path: ${name}`);
     }
-    const allowed = /^(src|scripts|database|node_modules)\//.test(name)
+    const allowed = /^(src|scripts|database|node_modules|bin)\//.test(name)
         || (/^data\//.test(name) && !/^data\/([.]|geodata(?:[/.]|$))/i.test(name))
         || ['config/default.ini', 'config/local.example.ini', 'package.json', 'package-lock.json', 'LICENSE', 'README.md'].includes(name);
     if (!allowed || /\.(sqlite(?:-wal|-shm)?|db|DS_Store)$/i.test(name)) {

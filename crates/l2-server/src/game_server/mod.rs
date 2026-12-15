@@ -358,6 +358,34 @@ impl WorldState {
     }
 }
 
+/// Publish the launcher's population counters through an atomic status file, so
+/// the desktop wrapper does not depend on the WorldObserver HTTP server.
+fn write_launcher_status_file(
+    path: &std::path::Path,
+    bots: usize,
+    players: usize,
+    capacity: usize,
+    now_ms: u64,
+) {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(format!(".tmp.{}", std::process::id()));
+    let tmp_path = std::path::PathBuf::from(tmp);
+    let payload = format!(
+        "{{\"bots\":{},\"players\":{},\"capacity\":{},\"updatedAt\":{}}}\n",
+        bots, players, capacity, now_ms
+    );
+    if std::fs::write(&tmp_path, payload.as_bytes()).is_ok() {
+        if std::fs::rename(&tmp_path, path).is_err() {
+            let _ = std::fs::remove_file(&tmp_path);
+        }
+    }
+}
+
 struct GameRuntime {
     opts: GameServerOptions,
     world_data: Arc<LoadedWorldData>,
@@ -864,6 +892,25 @@ impl GameRuntime {
                 observer.set_live(live);
             }
             state.sim.last_observer_publish_ms = now_i64;
+        }
+        if let Some(status_path) = state.sim.config.status_file.clone() {
+            if epoch_now_i64.saturating_sub(state.sim.last_status_write_ms) >= 2_000 {
+                state.sim.last_status_write_ms = epoch_now_i64;
+                let bots = state.sim.living.bots.len();
+                let players = state.char_to_conn.len();
+                let capacity = if state.sim.config.bot_population.enabled {
+                    state.sim.config.bot_population.max_playing_population.max(0) as usize
+                } else {
+                    0
+                };
+                write_launcher_status_file(
+                    &status_path,
+                    bots,
+                    players,
+                    capacity,
+                    epoch_now_i64 as u64,
+                );
+            }
         }
 
         if any_moved {

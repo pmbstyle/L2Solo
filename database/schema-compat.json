@@ -1,0 +1,20 @@
+{
+ "databaseSchemaVersion": 83,
+ "databaseMigrationNames": [
+  "c4-grand-boss-respawn-windows",
+  "drop-unused-bot-life-indexes",
+  "bot-items-synced",
+  "bot-economy-intents",
+  "drop-capacity-backoffs-and-solo-avoid",
+  "drop-revenge-and-conflict-windows",
+  "drop-kit-targets",
+  "drop-war-supply-tickets",
+  "drop-bot-goal-state",
+  "character-party-presets",
+  "gludio-castle-siege",
+  "castle-tax-income",
+  "castle-autonomous-finances",
+  "player-autopilot-goals",
+  "seven-signs-c4"
+ ]
+}

@@ -1,4 +1,4 @@
--- History database (src/HistoryStore.js): finished events and analytics.
+-- History database (scripts/lib/HistoryStore.js): finished events and analytics.
 -- Written only by the history thread (src/HistoryWorker.js), which moves the
 -- world's history_outbox rows here in batches. No foreign keys: the parents
 -- (characters, clans, shops) live in the world database.

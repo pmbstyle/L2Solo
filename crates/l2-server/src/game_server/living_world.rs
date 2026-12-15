@@ -936,7 +936,7 @@ impl LivingWorld {
         }
         // Off-tick geodata loading/pathfinding for siege attackers.
         if self.geodata_tx.is_none() && config.sieges.enabled {
-            let geodata_dir = config.data_dir.join("Geodata");
+            let geodata_dir = config.geodata_dir.clone();
             if geodata_dir.is_dir() {
                 let (req_tx, req_rx) = std::sync::mpsc::channel::<GeodataRequest>();
                 let (res_tx, res_rx) = std::sync::mpsc::channel::<GeodataResult>();

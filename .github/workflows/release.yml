@@ -35,8 +35,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
 
-  server-native:
-    name: Build native addon (${{ matrix.target }})
+  server-binary:
+    name: Build native l2-server (${{ matrix.target }})
     needs: plan
     if: needs.plan.outputs.component == 'server'
     timeout-minutes: 25
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ needs.plan.outputs.runtime }}
+          node-version: '22.23.0'
       - name: Ensure Rust toolchain
         shell: bash
         run: |
@@ -69,45 +69,26 @@ jobs:
           cargo --version
       - uses: Swatinem/rust-cache@v2
       - name: Run Rust workspace tests
-        run: cargo test --workspace
-      - name: Build & verify native addon
-        run: node scripts/build-native.js --out-dir=dist-native
+        run: cargo test --workspace --locked
+      - name: Build native server binary
+        run: cargo build --release -p l2-server --locked
+      - name: Stage native server binary
+        shell: bash
+        run: |
+          mkdir -p dist-server
+          exe=""
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=".exe"; fi
+          cp "target/release/l2-server${exe}" "dist-server/l2-server.${{ matrix.target }}${exe}"
+          chmod +x "dist-server/l2-server.${{ matrix.target }}${exe}" || true
       - uses: actions/upload-artifact@v4
         with:
-          name: server-native-${{ matrix.target }}
-          path: dist-native/l2_napi.${{ matrix.target }}.node
+          name: server-binary-${{ matrix.target }}
+          path: dist-server/l2-server.${{ matrix.target }}*
           retention-days: 7
           if-no-files-found: error
 
-  server-tests:
-    needs: [plan, server-native]
-    if: needs.plan.outputs.component == 'server'
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: ${{ needs.plan.outputs.runtime }}
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: server-native-linux-x64
-          path: src/native
-      - run: node scripts/ensure-native.js --check --required
-      - run: npm run check
-        if: matrix.shard == 1
-      - run: npm test -- --keep-going --shard=${{ matrix.shard }}/12
-        env:
-          L2NODE_TEST_TIMEOUT_MS: 180000
-
   server:
-    needs: [plan, server-native]
+    needs: [plan, server-binary]
     if: needs.plan.outputs.component == 'server'
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -115,13 +96,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ needs.plan.outputs.runtime }}
+          node-version: '22.23.0'
           cache: npm
           cache-dependency-path: launcher/package-lock.json
       - uses: actions/download-artifact@v4
         with:
-          pattern: server-native-*
-          path: native-artifacts
+          pattern: server-binary-*
+          path: server-binaries
           merge-multiple: true
       - run: npm ci
         working-directory: launcher
@@ -132,8 +113,8 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_SOURCE_SHA: ${{ github.sha }}
-          L2SOLO_NATIVE_DIR: ${{ github.workspace }}/native-artifacts
-          L2SOLO_REQUIRE_ALL_NATIVE: '1'
+          L2SOLO_BINARY_DIR: ${{ github.workspace }}/server-binaries
+          L2SOLO_REQUIRE_ALL_BINARIES: '1'
       - uses: actions/upload-artifact@v4
         with:
           name: server-release
@@ -207,11 +188,10 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [plan, server-native, server-tests, server, desktop]
+    needs: [plan, server-binary, server, desktop]
     if: >-
       always() && needs.plan.result == 'success' &&
-      (needs.server-native.result == 'success' || needs.server-native.result == 'skipped') &&
-      (needs.server-tests.result == 'success' || needs.server-tests.result == 'skipped') &&
+      (needs.server-binary.result == 'success' || needs.server-binary.result == 'skipped') &&
       (needs.server.result == 'success' || needs.server.result == 'skipped') &&
       (needs.desktop.result == 'success' || needs.desktop.result == 'skipped')
     runs-on: ubuntu-22.04
