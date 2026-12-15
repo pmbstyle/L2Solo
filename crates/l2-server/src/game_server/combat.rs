@@ -85,7 +85,6 @@ impl PlayerCombatState {
 /// active combat/approaches targeting the dead entity).
 ///
 /// Returns the actual HP damage dealt (`0` if target is missing, dead, or protected at 1 HP).
-#[cfg(test)]
 pub(super) fn apply_damage(
     state: &mut WorldState,
     attacker_id: u32,
@@ -131,6 +130,11 @@ fn apply_damage_inner(
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
 ) -> i32 {
+    if super::bot_visibility::is_bot_id(state, target_id) {
+        return super::bot_visibility::apply_damage_to_bot(
+            state, attacker_id, target_id, damage, now_ms, outbound,
+        );
+    }
     if state.npc_world.npcs.contains_key(&target_id) {
         return apply_damage_to_npc(state, attacker_id, target_id, damage, now_ms, outbound);
     }
@@ -539,34 +543,46 @@ impl GameRuntime {
             return;
         }
 
-        // Validate target exists as a visible, living, attackable NPC (or ignore/reject bogus IDs).
-        let Some((npc_attackable, npc_dead, npc_radius, tx, ty, _tz)) = (|| {
-            let session = state.sessions.get(&conn_id)?;
-            if !session.known_npcs.contains(&target_u32) {
-                return None;
-            }
-            let npc = state.npc_world.npcs.get(&target_u32)?;
-            let tsnap = state.hot_world.get_entity(target_u32)?;
-            Some((
-                npc.template.is_attackable(),
-                npc.dead,
-                npc.template.radius,
-                f64::from(tsnap.x),
-                f64::from(tsnap.y),
-                f64::from(tsnap.z),
-            ))
-        })() else {
+        // A visible hot bot target: attackable, never "talk-only".
+        let target_is_bot = state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.known_bots.contains(&i64::from(target_id)))
+            && super::bot_visibility::is_bot_id(state, target_u32);
+        // Validate target exists as a visible, living, attackable NPC or bot.
+        let target_info = if target_is_bot {
+            super::bot_visibility::bot_attack_target(state, target_u32)
+                .map(|(dead, radius, x, y, z)| (true, dead, radius, x, y, z))
+        } else {
+            (|| {
+                let session = state.sessions.get(&conn_id)?;
+                if !session.known_npcs.contains(&target_u32) {
+                    return None;
+                }
+                let npc = state.npc_world.npcs.get(&target_u32)?;
+                let tsnap = state.hot_world.get_entity(target_u32)?;
+                Some((
+                    npc.template.is_attackable(),
+                    npc.dead,
+                    npc.template.radius,
+                    f64::from(tsnap.x),
+                    f64::from(tsnap.y),
+                    f64::from(tsnap.z),
+                ))
+            })()
+        };
+        let Some((target_attackable, target_dead, target_radius, tx, ty, _tz)) = target_info else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
 
-        if npc_dead {
+        if target_dead {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let talk_only = !npc_attackable && !ctrl;
+        let talk_only = !target_attackable && !ctrl;
         let required_range = if talk_only {
             npc_dialog::TALK_RANGE
         } else {
@@ -597,7 +613,7 @@ impl GameRuntime {
             session.combat.queued_move = None;
         }
 
-        if !is_within_range(px, py, player_radius, tx, ty, npc_radius, required_range) {
+        if !is_within_range(px, py, player_radius, tx, ty, target_radius, required_range) {
             begin_player_approach(
                 state,
                 conn_id,
@@ -655,12 +671,7 @@ fn begin_player_approach(
     else {
         return;
     };
-    let Some(target_radius) = state
-        .npc_world
-        .npcs
-        .get(&target_id)
-        .map(|n| n.template.radius)
-    else {
+    let Some(target_radius) = super::bot_visibility::approach_target_radius(state, target_id) else {
         return;
     };
 
@@ -732,16 +743,45 @@ fn start_player_melee_swing(
     else {
         return;
     };
-    let Some((npc_dead, npc_tmpl, npc_head)) = state
-        .npc_world
-        .npcs
-        .get(&target_id)
-        .map(|n| (n.dead, Arc::clone(&n.template), n.head))
-    else {
+    // Resolve either a bot target (real cached gear stats) or an NPC template.
+    let target_def = if let Some(bot) = super::bot_visibility::bot_melee_target(state, target_id) {
+        (
+            bot.dead,
+            bot.head,
+            MeleeDefender {
+                p_def: bot.p_def,
+                evasion: bot.evasion,
+                shield_p_def: bot.shield_p_def,
+                shield_rate: bot.shield_rate,
+                dex: bot.dex,
+                max_hp: f64::from(tsnap.max_hp),
+                reflect_pct: 0.0,
+            },
+        )
+    } else if let Some(npc) = state.npc_world.npcs.get(&target_id) {
+        (
+            npc.dead,
+            npc.head,
+            MeleeDefender {
+                p_def: npc.template.p_def,
+                evasion: npc_collective_evasion(
+                    f64::from(npc.template.level),
+                    npc.template.base_dex,
+                    npc.template.evasion,
+                ),
+                shield_p_def: 0.0,
+                shield_rate: 0.0,
+                dex: npc.template.base_dex,
+                max_hp: f64::from(tsnap.max_hp),
+                reflect_pct: 0.0,
+            },
+        )
+    } else {
         return;
     };
+    let (target_dead, target_head, defender) = target_def;
 
-    if npc_dead || (psnap.flags & FLAG_ALIVE) == 0 {
+    if target_dead || (psnap.flags & FLAG_ALIVE) == 0 {
         return;
     }
 
@@ -759,8 +799,15 @@ fn start_player_melee_swing(
         1.0,
     );
 
-    let pos_ctx = position_context(px, py, tx, ty, npc_head, false);
-    let facing = is_facing(tx, ty, npc_head, px, py, l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE);
+    let pos_ctx = position_context(px, py, tx, ty, target_head, false);
+    let facing = is_facing(
+        tx,
+        ty,
+        target_head,
+        px,
+        py,
+        l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+    );
     let attacker = MeleeAttacker {
         p_atk: combat_stats.p_atk,
         p_atk_rnd: combat_stats.p_atk_rnd,
@@ -772,16 +819,6 @@ fn start_player_melee_swing(
         soulshot: false,
         soulshot_grade_flag: 0,
     };
-    let defender = MeleeDefender {
-        p_def: npc_tmpl.p_def,
-        evasion: npc_collective_evasion(f64::from(npc_tmpl.level), npc_tmpl.base_dex, npc_tmpl.evasion),
-        shield_p_def: 0.0,
-        shield_rate: 0.0,
-        dex: npc_tmpl.base_dex,
-        max_hp: f64::from(tsnap.max_hp),
-        reflect_pct: 0.0,
-    };
-
     let outcome = resolve_melee_hit(
         &attacker,
         &defender,
@@ -906,11 +943,16 @@ fn tick_player_combat(
             if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.player_approach = None;
             }
-        } else if let Some((tsnap, t_dead, t_radius)) = state
-            .npc_world
-            .npcs
-            .get(&approach.target_id)
-            .and_then(|n| Some((state.hot_world.get_entity(approach.target_id)?, n.dead, n.template.radius)))
+        } else if let Some((tsnap, t_dead, t_radius)) =
+            super::bot_visibility::approach_target_info(state, approach.target_id).or_else(|| {
+                state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
+                    Some((
+                        state.hot_world.get_entity(approach.target_id)?,
+                        n.dead,
+                        n.template.radius,
+                    ))
+                })
+            })
         {
             if t_dead {
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -990,6 +1032,7 @@ fn tick_player_combat(
             if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.combat.pending_hit = None;
             }
+            let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
             let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
                 let d = distance_2d(
                     f64::from(psnap.x),
@@ -998,7 +1041,11 @@ fn tick_player_combat(
                     f64::from(ts.y),
                 );
                 d < WORLD_CLIENT_VIEW_RADIUS
-                    && state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
+                    && if target_is_bot_hit {
+                        super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
+                    } else {
+                        state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
+                    }
             });
             if player_alive && target_ok {
                 if hit.landed && hit.damage > 0 {
@@ -1015,6 +1062,9 @@ fn tick_player_combat(
                     if dealt > 0 {
                         enter_player_combat_stance(state, conn_id, now_ms, outbound);
                     }
+                } else if target_is_bot_hit {
+                    // A missed/0-dmg swing still pulls the bot into retaliation.
+                    super::bot_visibility::notify_bot_attacked(state, hit.target_id, player_id);
                 } else if state
                     .npc_world
                     .npcs
@@ -1066,12 +1116,18 @@ fn tick_player_combat(
                     outbound,
                 );
             } else if let Some(next_target_id) = next_target_opt {
-                if let Some((tsnap, false, t_radius)) = state
-                    .npc_world
-                    .npcs
-                    .get(&next_target_id)
-                    .and_then(|n| Some((state.hot_world.get_entity(next_target_id)?, n.dead, n.template.radius)))
-                {
+                let next_target_info = if super::bot_visibility::is_bot_id(state, next_target_id) {
+                    super::bot_visibility::approach_target_info(state, next_target_id)
+                } else {
+                    state.npc_world.npcs.get(&next_target_id).and_then(|n| {
+                        Some((
+                            state.hot_world.get_entity(next_target_id)?,
+                            n.dead,
+                            n.template.radius,
+                        ))
+                    })
+                };
+                if let Some((tsnap, false, t_radius)) = next_target_info {
                     let cur_psnap = state.hot_world.get_entity(player_id).unwrap_or(psnap);
                     let px = f64::from(cur_psnap.x);
                     let py = f64::from(cur_psnap.y);

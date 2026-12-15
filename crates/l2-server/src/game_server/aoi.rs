@@ -1,5 +1,6 @@
 //! Area-of-interest refresh and visibility broadcast helpers (players and NPCs).
 
+use super::bot_visibility::{clear_bot_target_refs, queue_bot_arrival};
 use super::*;
 
 pub(super) fn live_char_info_for_session(
@@ -49,10 +50,23 @@ pub(super) fn refresh_all_aoi(
         state.aoi_desired_actors.clear();
         state.aoi_desired_npcs.clear();
         state.aoi_desired_ground_items.clear();
+        state
+            .sim
+            .living
+            .bot_visibility
+            .scratch_desired_bots
+            .clear();
         for &eid in &state.aoi_scratch_ids {
             let id_i64 = i64::from(eid);
             if id_i64 != char_id && state.char_to_conn.contains_key(&id_i64) {
                 state.aoi_desired_actors.insert(id_i64);
+            } else if state.sim.living.bot_visibility.is_tracked(id_i64) {
+                state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .scratch_desired_bots
+                    .insert(id_i64);
             } else if state.npc_world.npcs.contains_key(&eid) {
                 state.aoi_desired_npcs.insert(eid);
             } else if state.ground_items.contains(eid) {
@@ -67,6 +81,23 @@ pub(super) fn refresh_all_aoi(
         state.aoi_departed_npcs.clear();
         state.aoi_arrived_ground_items.clear();
         state.aoi_departed_ground_items.clear();
+        {
+            let bv = &mut state.sim.living.bot_visibility;
+            bv.scratch_arrived_bots.clear();
+            bv.scratch_departed_bots.clear();
+            if let Some(session) = state.sessions.get(&conn_id) {
+                for &bot_id in &bv.scratch_desired_bots {
+                    if !session.known_bots.contains(&bot_id) {
+                        bv.scratch_arrived_bots.push(bot_id);
+                    }
+                }
+                for &bot_id in &session.known_bots {
+                    if !bv.scratch_desired_bots.contains(&bot_id) {
+                        bv.scratch_departed_bots.push(bot_id);
+                    }
+                }
+            }
+        }
         if let Some(session) = state.sessions.get(&conn_id) {
             for &other_id in &state.aoi_desired_actors {
                 if !session.known_actors.contains(&other_id) {
@@ -143,6 +174,41 @@ pub(super) fn refresh_all_aoi(
                     let del_self = encode_delete_ob(char_id as i32);
                     queue_send(&mut state.sessions, other_conn, &del_self, outbound);
                 }
+            }
+        }
+
+        // Bot arrivals: CharInfo + status + relation + store message + move.
+        let arrived_bots_len = state.sim.living.bot_visibility.scratch_arrived_bots.len();
+        for i in 0..arrived_bots_len {
+            let bot_id = state.sim.living.bot_visibility.scratch_arrived_bots[i];
+            let Some(entity) = u32::try_from(bot_id).ok() else {
+                continue;
+            };
+            if state.hot_world.get_entity(entity).is_none() {
+                continue;
+            }
+            queue_bot_arrival(state, conn_id, bot_id, outbound);
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.known_bots.insert(bot_id);
+            }
+        }
+        // Bot departures: DeleteObject and clear any target/approach reference.
+        let departed_bots_len = state.sim.living.bot_visibility.scratch_departed_bots.len();
+        for i in 0..departed_bots_len {
+            let bot_id = state.sim.living.bot_visibility.scratch_departed_bots[i];
+            // The bot character became a live player: keep the actor entity and
+            // target intact, only drop the stale bot bookkeeping/DeleteOb.
+            if state.char_to_conn.contains_key(&bot_id) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.known_bots.remove(&bot_id);
+                }
+                continue;
+            }
+            let del_bot = encode_delete_ob(bot_id as i32);
+            queue_send(&mut state.sessions, conn_id, &del_bot, outbound);
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.known_bots.remove(&bot_id);
+                clear_bot_target_refs(session, bot_id);
             }
         }
 

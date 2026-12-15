@@ -233,6 +233,7 @@ impl GameRuntime {
             session.quest_states_loaded = false;
             session.login_max_item_id = login_max_item_id;
             session.known_actors.clear();
+            session.known_bots.clear();
             session.known_npcs.clear();
             session.known_ground_items.clear();
             session.known_skills.clear();
@@ -307,6 +308,17 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &henna_pkt, outbound);
         self.send_macro_list(state, conn_id, &macros, outbound);
         queue_send(&mut state.sessions, conn_id, &etc_status_pkt, outbound);
+        // Emit already-hot bots around the entering player immediately instead
+        // of waiting for the next living-world activation scan.
+        let epoch_now = state.epoch_now_ms().max(0) as u64;
+        super::bot_visibility::sync_visible_bots(
+            &self.world_data,
+            &self.store,
+            state,
+            epoch_now,
+            self.opts.aoi_radius,
+            outbound,
+        );
         refresh_all_aoi(
             state,
             self.opts.aoi_radius,
@@ -341,6 +353,7 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &skill_cool_time_pkt, outbound);
         self.on_quest_list(state, conn_id, outbound);
 
+
         // Final self CharInfo + RelationChanged to other real players (EnterWorld.js:66-67).
         if let Some((_, char_info_pkt)) = live_char_info_for_session(state, conn_id) {
             let neighbors: Vec<i64> = state
@@ -355,6 +368,7 @@ impl GameRuntime {
             }
         }
         broadcast_relation_changed_for(
+
             state,
             conn_id,
             ch.clan_id,

@@ -1,0 +1,3972 @@
+//! Hot living-world bot visibility: cached bot actor views, AoI sync, and
+//! player-facing bot broadcasts (movement, stores, combat, death/revive).
+
+use std::collections::HashMap;
+
+use l2_c4_protocol::economy_responses::{encode_private_store_list_sell, PS_LIST_SELL_F64_STRIDE};
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_attack, encode_console_text, encode_die, encode_join_party,
+    encode_magic_skill_launched, encode_move_to_location, encode_private_store_msg, encode_revive,
+    encode_skill_started, encode_social_action, encode_speak, encode_stop_move, ConsoleParam,
+};
+use l2_c4_protocol::social_responses::encode_relation_changed;
+use l2_c4_protocol::wire::js_num_to_wire_i32;
+use l2_hot_combat_core::{
+    attack_times, calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
+    is_facing, is_within_range, magic_critical_rate, position_context, resolve_magic_skill_hit,
+    resolve_melee_hit, MagicSkillAttacker, MagicSkillDefender, MeleeAttacker, MeleeDefender,
+};
+use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_BOT};
+use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
+use l2_spot_eval_core::town_ways::flat_dist;
+use l2_world_data::ADENA_ITEM_ID;
+
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::{AddItemSpec, CharacterRecord, ItemRecord, WorldStore};
+
+use super::living_world::{BotState, LivingWorld, SimClan};
+use super::*;
+
+/// Extra distance beyond the AoI radius where a bot is kept hot, so a player
+/// walking toward a bot receives its CharInfo the moment it enters the view.
+pub(super) const BOT_AOI_MARGIN: f64 = 768.0;
+/// How long a slain bot stays down before reviving in place.
+const BOT_REVIVE_MS: u64 = 8_000;
+/// Delay between taking damage and the bot retaliating swing.
+const BOT_RETALIATE_DELAY_MS: u64 = 250;
+/// Stop retaliating when no damage has landed for this long.
+const BOT_RETALIATE_IDLE_MS: u64 = 12_000;
+/// Re-check interval while a bot target is out of attack range.
+const BOT_RETALIATE_RECHECK_MS: u64 = 350;
+/// Maximum distance for opening or buying from a bot merchant window
+/// (matches the 150-unit player store interaction range).
+const BOT_STORE_INTERACT_RANGE: f64 = 150.0;
+/// `SystemMessage` text id used for player-facing trade notifications.
+const SYSMSG_S1_S2: i32 = 614;
+
+/// What a player `Action` click on a visible bot should do next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BotClick {
+    Selected,
+    Attack,
+    StoreOpened,
+    Rejected,
+}
+
+/// Visibility state owned by `LivingWorld` so no existing `WorldState`
+/// construction sites (tests included) need new fields.
+#[derive(Default)]
+pub(super) struct BotVisibility {
+    /// Bots currently registered in `hot_world` + `aoi_grid` because a player
+    /// is near them. This map is the authoritative tracked-bot set.
+    tracked: HashMap<i64, BotTrack>,
+    /// Cached per-bot actor view built from the persisted `CharacterRecord`
+    /// (real equipment, title, clan, speeds). Rebuilt only when level or clan
+    /// changes, never per tick or per packet.
+    views: HashMap<i64, BotActorView>,
+    /// Bots that recently took player damage and are retaliating.
+    retaliation: HashMap<i64, BotRetaliation>,
+    /// Scratch set reused by `refresh_all_aoi` to avoid per-refresh allocs.
+    pub(super) scratch_desired_bots: std::collections::HashSet<i64>,
+    pub(super) scratch_arrived_bots: Vec<i64>,
+    pub(super) scratch_departed_bots: Vec<i64>,
+}
+
+impl BotVisibility {
+    pub(super) fn is_tracked(&self, bot_id: i64) -> bool {
+        self.tracked.contains_key(&bot_id)
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.tracked.clear();
+        self.views.clear();
+        self.retaliation.clear();
+        self.scratch_desired_bots.clear();
+        self.scratch_arrived_bots.clear();
+        self.scratch_departed_bots.clear();
+    }
+}
+
+struct BotTrack {
+    /// Last destination sent as `MoveToLocation`; `None` while stopped.
+    last_target: Option<(i32, i32, i32)>,
+    last_pos: Option<(i32, i32, i32)>,
+    last_store: Option<(u8, String)>,
+    was_dead: bool,
+    head: i32,
+    cp: f64,
+    max_cp: f64,
+}
+
+/// One bot's persisted inputs fetched in a single locked batch for view rebuild.
+struct BotViewSource {
+    idx: usize,
+    character: Option<CharacterRecord>,
+    skills: Vec<(i32, i32, bool)>,
+}
+
+#[derive(Clone)]
+struct BotActorView {
+    view: PlayerActorView,
+    skill: Option<BotCombatSkill>,
+}
+
+#[derive(Clone)]
+struct BotCombatSkill {
+    skill_id: u32,
+    level: i32,
+    magic: bool,
+    power: f64,
+    magic_level: f64,
+    level_depend: f64,
+    rolls_magic: bool,
+    base_hit_time: f64,
+    static_hit_time: bool,
+    base_reuse: f64,
+    static_reuse: bool,
+    mp_cost: f64,
+    range: f64,
+}
+
+#[derive(Clone)]
+struct BotPendingSkill {
+    /// Snapshotted caster target id, name and defensive stats at cast start so
+    /// a second attacker cannot retarget the launch or damage mid-cast.
+    target_id: u32,
+    attacker_char_id: i64,
+    attacker_name: String,
+    target_level: i32,
+    target_m_def: f64,
+    land_at_ms: u64,
+    skill_id: u32,
+    level: i32,
+    power: f64,
+    magic_level: f64,
+    level_depend: f64,
+    rolls_magic: bool,
+}
+
+struct BotRetaliation {
+    attacker_char_id: i64,
+    next_action_ms: u64,
+    expires_at_ms: u64,
+    pending: Option<BotPendingSkill>,
+}
+
+/// Melee defender view of a bot target for the player combat path.
+#[derive(Clone, Copy)]
+pub(super) struct BotMeleeTarget {
+    pub dead: bool,
+    pub p_def: f64,
+    pub evasion: f64,
+    pub shield_p_def: f64,
+    pub shield_rate: f64,
+    pub dex: i32,
+    pub head: i32,
+}
+
+fn store_type_for_bot(bot: &BotState) -> u8 {
+    // Every bot merchant runs a native sell store (type 1); type-3 buy stores
+    // are not advertised until the PrivateStoreSell (0x96) flow exists.
+    u8::from(bot_store_state(bot).is_some())
+}
+
+fn bot_store_state(bot: &BotState) -> Option<(u8, String)> {
+    let title = bot.merchant_title.as_ref()?;
+    if super::living_world::market_stock_for_bot(bot) <= 0 {
+        return None;
+    }
+    Some((1, title.clone()))
+}
+
+fn bot_wants_move(bot: &BotState) -> bool {
+    !bot.dead
+        && bot.activity != "merchant"
+        && (bot.loc_x, bot.loc_y) != (bot.target_x, bot.target_y)
+}
+
+/// Leg a bot is actively walking, or `None` when it stands at its target.
+/// `LivingWorld` walks to within 64 units of the target and keeps its leg
+/// timer alive, so treat that stop radius as arrived and close with StopMove.
+fn bot_move_leg(bot: &BotState) -> Option<(i32, i32, i32)> {
+    if !bot_wants_move(bot) {
+        return None;
+    }
+    if bot.route.is_empty()
+        && flat_dist(
+            f64::from(bot.loc_x),
+            f64::from(bot.loc_y),
+            f64::from(bot.target_x),
+            f64::from(bot.target_y),
+        ) <= 64.0
+    {
+        return None;
+    }
+    Some((bot.target_x, bot.target_y, bot.target_z))
+}
+
+/// Re-implementation of the private `skills` helper: magic level rolls apply
+/// to offensive non-blow magic skills.
+fn rolls_magic_level(semantic: &SkillSemantic, magic: bool) -> bool {
+    let offensive = semantic.target != "self" && semantic.effect_type.as_deref() != Some("buff");
+    magic
+        && offensive
+        && semantic.skill_type != "blow"
+        && !matches!(
+            semantic.skill_type.as_str(),
+            "effect" | "damageEffect" | "cancel" | "bane" | "aggroRemove" | "aggroReduceChar"
+        )
+}
+
+fn starter_fallback_items(world: &LoadedWorldData, class_id: u32) -> Vec<ItemRecord> {
+    let specs = world.starter_items_for_class(class_id);
+    if specs.is_empty() {
+        return Vec::new();
+    }
+    let has_two_handed = specs.iter().any(|spec| {
+        spec.equipped
+            && world
+                .item_wire
+                .get(&spec.self_id)
+                .is_some_and(|w| w.slot == 14)
+            && world
+                .static_world
+                .get_item_meta(spec.self_id)
+                .is_some_and(|m| m.kind.starts_with("Weapon."))
+    });
+    let mut items = Vec::new();
+    for (idx, spec) in specs.iter().enumerate() {
+        if !spec.equipped {
+            continue;
+        }
+        let wire = world.item_wire.get(&spec.self_id);
+        let slot = wire.map(|w| w.slot as i32).unwrap_or(0);
+        if has_two_handed && slot == 8 {
+            continue;
+        }
+        items.push(ItemRecord {
+            id: (idx as i64) + 1,
+            self_id: spec.self_id,
+            name: spec.name.clone(),
+            amount: 1,
+            enchant: 0,
+            equipped: true,
+            slot,
+            class1: wire.map(|w| w.class1).unwrap_or(0),
+            class2: wire.map(|w| w.class2).unwrap_or(0),
+        });
+    }
+    items
+}
+
+fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecord {
+    let passive_skills = world
+        .base_skills_for_class(bot.class_id)
+        .into_iter()
+        .filter(|skill| skill.passive)
+        .map(|skill| (skill.self_id, skill.level))
+        .collect();
+    CharacterRecord {
+        id: bot.id,
+        username: bot.account.clone(),
+        name: bot.name.clone(),
+        title: String::new(),
+        class_id: bot.class_id as i32,
+        race: bot.race,
+        sex: bot.sex,
+        face: 0,
+        hair: 0,
+        hair_color: 0,
+        level: bot.level.max(1),
+        exp: bot.exp,
+        sp: bot.sp,
+        hp: bot.hp,
+        max_hp: bot.max_hp,
+        mp: bot.mp,
+        max_mp: bot.max_mp,
+        cp: 0.0,
+        max_cp: 0.0,
+        loc_x: bot.loc_x,
+        loc_y: bot.loc_y,
+        loc_z: bot.loc_z,
+        head: 0,
+        pvp: 0,
+        pk: 0,
+        karma: 0,
+        clan_id: bot.clan_id,
+        clan_privileges: 0,
+        items: starter_fallback_items(world, bot.class_id),
+        passive_skills,
+    }
+}
+
+/// Builds a bot combat skill from one known/eligible skill id and level.
+fn offensive_skill_from(
+    world: &LoadedWorldData,
+    self_id: i32,
+    level: i32,
+) -> Option<BotCombatSkill> {
+    let skill_id = u32::try_from(self_id).ok()?;
+    let def = world.skill_def(skill_id)?;
+    if def.passive {
+        return None;
+    }
+    let level_def = def.resolve_level_def(level)?;
+    let semantic = resolve_rule(
+        self_id,
+        level_def.level,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    if semantic.target != "enemy"
+        || !matches!(
+            semantic.skill_type.as_str(),
+            "damage" | "damageEffect" | "deathLink" | "fatal"
+        )
+    {
+        return None;
+    }
+    let magic = semantic.is_magic.unwrap_or(def.spell);
+    let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
+    let base_reuse = semantic
+        .reuse_time
+        .or_else(|| level_def.reuse.map(f64::from))
+        .unwrap_or(f64::from(def.reuse));
+    let mp_cost = calc_skill_mp_cost(semantic.mp_consume.unwrap_or(level_def.mp), 1.0, 1.0);
+    let range = semantic
+        .cast_range
+        .unwrap_or(f64::from(def.distance))
+        .max(0.0);
+    Some(BotCombatSkill {
+        skill_id,
+        level: level_def.level,
+        magic,
+        power: semantic.power.unwrap_or(level_def.power),
+        magic_level: semantic.magic_level.unwrap_or(0.0),
+        level_depend: semantic.level_depend,
+        rolls_magic: rolls_magic_level(&semantic, magic),
+        base_hit_time,
+        static_hit_time: semantic.static_hit_time,
+        base_reuse,
+        static_reuse: semantic.static_reuse,
+        mp_cost,
+        range,
+    })
+}
+
+/// Derives the best class-tree offensive skill up to the bot's level. Native
+/// bot characters have no persisted `skills` rows, so this keeps mage bots
+/// able to cast MagicSkillUse instead of only swinging melee.
+fn class_offensive_skill(
+    world: &LoadedWorldData,
+    class_id: u32,
+    level: i32,
+) -> Option<BotCombatSkill> {
+    let entries = world.skill_trees.get(&class_id)?;
+    let mut best: Option<BotCombatSkill> = None;
+    for entry in entries {
+        let Some(tree_level) = entry
+            .levels
+            .iter()
+            .filter(|lv| lv.p_level <= level.max(1))
+            .max_by_key(|lv| lv.level)
+        else {
+            continue;
+        };
+        let Some(skill) = offensive_skill_from(world, entry.self_id as i32, tree_level.level)
+        else {
+            continue;
+        };
+        let is_magic = skill.magic;
+        let better = best.as_ref().is_none_or(|current| {
+            is_magic && !current.magic || (is_magic == current.magic && skill.level > current.level)
+        });
+        if better {
+            best = Some(skill);
+        }
+        if is_magic {
+            // Prefer the first class-tree magic attack (e.g. Wind Strike).
+            return best;
+        }
+    }
+    best
+}
+
+fn pick_bot_combat_skill(
+    world: &LoadedWorldData,
+    skills: &[(i32, i32, bool)],
+    bot: &BotState,
+) -> Option<BotCombatSkill> {
+    for &(self_id, level, passive) in skills {
+        if passive {
+            continue;
+        }
+        if let Some(skill) = offensive_skill_from(world, self_id, level) {
+            return Some(skill);
+        }
+    }
+    class_offensive_skill(world, bot.class_id, bot.level)
+}
+
+fn build_bot_view_from(
+    bot: &BotState,
+    world: &LoadedWorldData,
+    db_char: Option<CharacterRecord>,
+    skills: &[(i32, i32, bool)],
+) -> BotActorView {
+    let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
+    ch.level = bot.level.max(1);
+    ch.clan_id = bot.clan_id;
+    // Native-created bots without persisted equipment fall back to the class
+    // starter display gear so the client still renders a real C4 character.
+    if !ch.items.iter().any(|it| it.equipped) {
+        ch.items = starter_fallback_items(world, bot.class_id);
+    }
+    let (_, mut view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
+    view.private_store_type = 0;
+    view.seated = false;
+    view.abnormal_mask = 0;
+    let skill = pick_bot_combat_skill(world, skills, bot);
+    BotActorView { view, skill }
+}
+
+#[cfg(test)]
+fn build_bot_view(bot: &BotState, world: &LoadedWorldData, store: &WorldStore) -> BotActorView {
+    let db_char = store.character_by_id(bot.id);
+    let skills = store.skills_for_character(bot.id);
+    build_bot_view_from(bot, world, db_char, &skills)
+}
+
+fn build_bot_view_no_store(bot: &BotState, world: &LoadedWorldData) -> BotActorView {
+    build_bot_view_from(bot, world, None, &[])
+}
+
+fn bot_target_radius(state: &WorldState, bot_id: i64) -> f64 {
+    state
+        .sim
+        .living
+        .bot_visibility
+        .views
+        .get(&bot_id)
+        .map(|v| v.view.radius)
+        .unwrap_or(9.0)
+}
+
+fn bot_entity(bot_id: i64) -> Option<u32> {
+    u32::try_from(bot_id).ok()
+}
+
+pub(super) fn is_bot_id(state: &WorldState, entity_id: u32) -> bool {
+    let id = i64::from(entity_id);
+    // A bot-account character that logged into the game is a live real player:
+    // never treat it as a bot actor (avoids overwriting its entity/CharInfo).
+    state.sim.living.by_id.contains_key(&id) && !state.char_to_conn.contains_key(&id)
+}
+
+/// Sends `payload` to every in-world player whose `known_bots` includes `bot_id`.
+pub(super) fn broadcast_bot_packet(
+    sessions: &mut HashMap<u64, ConnSession>,
+    bot_id: i64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    for (&conn_id, session) in sessions.iter_mut() {
+        if session.phase != ConnPhase::InWorld || !session.known_bots.contains(&bot_id) {
+            continue;
+        }
+        if let Some(framed) = session.frame_outbound(payload) {
+            outbound.push(OutboundCmd::Send(conn_id, framed));
+        }
+    }
+}
+
+fn broadcast_bot_packet_in_state(
+    state: &mut WorldState,
+    bot_id: i64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    broadcast_bot_packet(&mut state.sessions, bot_id, payload, outbound);
+}
+
+/// Drops every combat/target reference a session holds for `bot_id`.
+pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
+    if session.target_id == Some(bot_id as i32) {
+        session.target_id = None;
+    }
+    let Some(entity) = bot_entity(bot_id) else {
+        return;
+    };
+    if session
+        .player_approach
+        .is_some_and(|a| a.target_id == entity)
+    {
+        session.player_approach = None;
+    }
+    if session
+        .skill_approach
+        .is_some_and(|a| a.target_id == entity)
+    {
+        session.skill_approach = None;
+    }
+    if session.combat.auto_target_id == Some(entity) {
+        session.combat.auto_target_id = None;
+    }
+    if session.combat.repeat_target_id == Some(entity) {
+        session.combat.repeat_target_id = None;
+    }
+    if session
+        .combat
+        .pending_hit
+        .is_some_and(|h| h.target_id == entity)
+    {
+        session.combat.pending_hit = None;
+    }
+}
+
+fn relation_changed_from(
+    clans: &[SimClan],
+    bots: &[BotState],
+    by_id: &HashMap<i64, usize>,
+    views: &HashMap<i64, BotActorView>,
+    viewer_clan_id: i64,
+    bot_id: i64,
+) -> Vec<u8> {
+    let Some(&idx) = by_id.get(&bot_id) else {
+        return encode_relation_changed(bot_id as i32, 0, 0, 0, 0);
+    };
+    let bot = &bots[idx];
+    let bot_karma = views.get(&bot_id).map(|v| v.view.karma).unwrap_or(0);
+    let mut relation = 0i32;
+    if bot.clan_id != 0 {
+        relation |= 0x40; // clan member
+        if clans
+            .iter()
+            .find(|c| c.id == bot.clan_id)
+            .is_some_and(|c| c.leader_id == bot_id)
+        {
+            relation |= 0x80; // clan leader
+        }
+        if viewer_clan_id != 0
+            && viewer_clan_id != bot.clan_id
+            && clans
+                .iter()
+                .find(|c| c.id == bot.clan_id)
+                .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
+        {
+            // Declared clan war: keep the viewer declaration bit for mutual war.
+            relation |= 0x8000 | 0x10000;
+        }
+    }
+    let auto_attackable = i32::from(bot_karma > 0 || (relation & 0x18000) != 0);
+    encode_relation_changed(bot_id as i32, relation, auto_attackable, bot_karma, 0)
+}
+
+fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64) -> Vec<u8> {
+    let living = &state.sim.living;
+    relation_changed_from(
+        &living.clans,
+        &living.bots,
+        &living.by_id,
+        &living.bot_visibility.views,
+        viewer_clan_id,
+        bot_id,
+    )
+}
+
+fn bot_char_info_from(
+    bots: &[BotState],
+    by_id: &HashMap<i64, usize>,
+    views: &HashMap<i64, BotActorView>,
+    hot_world: &l2_hot_world_core::HotWorldEngine,
+    bot_id: i64,
+) -> Option<Vec<u8>> {
+    let &idx = by_id.get(&bot_id)?;
+    let bot = &bots[idx];
+    let cached = views.get(&bot_id)?;
+    let mut view = cached.view.clone();
+    view.clan_id = bot.clan_id;
+    view.private_store_type = store_type_for_bot(bot);
+    view.seated = bot_store_state(bot).is_some();
+    view.abnormal_mask = 0;
+    let entity = bot_entity(bot_id)?;
+    let snap = hot_world.get_entity(entity);
+    let (x, y, z) = snap
+        .map(|s| {
+            (
+                f64_to_i32(f64::from(s.x)),
+                f64_to_i32(f64::from(s.y)),
+                f64_to_i32(f64::from(s.z)),
+            )
+        })
+        .unwrap_or((bot.loc_x, bot.loc_y, bot.loc_z));
+    let is_dead = bot.dead || snap.is_some_and(|s| (s.flags & FLAG_ALIVE) == 0) || bot.hp <= 0.0;
+    Some(build_char_info_packet(&view, x, y, z, is_dead))
+}
+
+/// Builds bot `CharInfo (0x03)` from the cached equipment/title/clan view plus
+/// live position and dead state.
+pub(super) fn bot_char_info_packet(state: &WorldState, bot_id: i64) -> Option<Vec<u8>> {
+    let living = &state.sim.living;
+    bot_char_info_from(
+        &living.bots,
+        &living.by_id,
+        &living.bot_visibility.views,
+        &state.hot_world,
+        bot_id,
+    )
+}
+
+/// Sends a refreshed `CharInfo` (and per-viewer `RelationChanged`) to every
+/// player who currently knows `bot_id`: used after a bot's cached view is
+/// rebuilt (clan/level change) or its merchant state closes.
+fn broadcast_bot_refresh(state: &mut WorldState, bot_id: i64, outbound: &mut Vec<OutboundCmd>) {
+    let Some(char_info) = bot_char_info_packet(state, bot_id) else {
+        return;
+    };
+    let viewers: Vec<(u64, i64)> = state
+        .sessions
+        .iter()
+        .filter_map(|(&conn_id, session)| {
+            if session.phase != ConnPhase::InWorld || !session.known_bots.contains(&bot_id) {
+                return None;
+            }
+            session.actor.as_ref().map(|actor| (conn_id, actor.clan_id))
+        })
+        .collect();
+    for (conn_id, viewer_clan) in viewers {
+        let relation = relation_changed_packet(state, viewer_clan, bot_id);
+        queue_send(&mut state.sessions, conn_id, &char_info, outbound);
+        queue_send(&mut state.sessions, conn_id, &relation, outbound);
+    }
+}
+
+/// Builds the full-vitals `StatusUpdate (0x0e)` for a bot actor.
+pub(super) fn bot_vitals_packet(state: &WorldState, bot_id: i64) -> Option<Vec<u8>> {
+    let living = &state.sim.living;
+    let &idx = living.by_id.get(&bot_id)?;
+    let bot = &living.bots[idx];
+    let entity = bot_entity(bot_id)?;
+    let snap = state.hot_world.get_entity(entity);
+    let (hp, max_hp, mp, max_mp) = snap
+        .map(|s| {
+            (
+                f64::from(s.hp),
+                f64::from(s.max_hp),
+                f64::from(s.mp),
+                f64::from(s.max_mp),
+            )
+        })
+        .unwrap_or((bot.hp, bot.max_hp, bot.mp, bot.max_mp));
+    let (cp, max_cp) = living
+        .bot_visibility
+        .tracked
+        .get(&bot_id)
+        .map(|t| (t.cp, t.max_cp))
+        .unwrap_or((0.0, 0.0));
+    Some(build_vitals_status_update(
+        bot_id as i32,
+        hp,
+        max_hp,
+        mp,
+        max_mp,
+        cp,
+        max_cp,
+    ))
+}
+
+/// Packets a newly visible bot sends to one player, in C4 order:
+/// `CharInfo`, vitals `StatusUpdate`, `RelationChanged`, private store message,
+/// then `MoveToLocation` when the bot is already walking.
+pub(super) fn queue_bot_arrival(
+    state: &mut WorldState,
+    conn_id: u64,
+    bot_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(char_info) = bot_char_info_packet(state, bot_id) else {
+        return;
+    };
+    let Some(vitals) = bot_vitals_packet(state, bot_id) else {
+        return;
+    };
+    let viewer_clan = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+        .unwrap_or(0);
+    let relation = relation_changed_packet(state, viewer_clan, bot_id);
+    let store_pkt = {
+        let living = &state.sim.living;
+        living.by_id.get(&bot_id).and_then(|&idx| {
+            let bot = &living.bots[idx];
+            bot_store_state(bot).map(|(_, title)| encode_private_store_msg(bot_id as i32, &title))
+        })
+    };
+    let move_pkt = {
+        let living = &state.sim.living;
+        living.by_id.get(&bot_id).and_then(|&idx| {
+            let bot = &living.bots[idx];
+            bot_move_leg(bot).map(|target| {
+                encode_move_to_location(
+                    bot_id as i32,
+                    target.0,
+                    target.1,
+                    target.2,
+                    bot.loc_x,
+                    bot.loc_y,
+                    bot.loc_z,
+                )
+            })
+        })
+    };
+    queue_send(&mut state.sessions, conn_id, &char_info, outbound);
+    queue_send(&mut state.sessions, conn_id, &vitals, outbound);
+    queue_send(&mut state.sessions, conn_id, &relation, outbound);
+    if let Some(pkt) = store_pkt {
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+    if let Some(pkt) = move_pkt {
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}
+
+struct BotAliveSnapshot {
+    x: f64,
+    y: f64,
+    z: f64,
+    radius: f64,
+    dead: bool,
+}
+
+fn bot_alive_snapshot(state: &WorldState, bot_id: i64) -> Option<BotAliveSnapshot> {
+    if state.char_to_conn.contains_key(&bot_id) {
+        return None;
+    }
+    let living = &state.sim.living;
+    let &idx = living.by_id.get(&bot_id)?;
+    let bot = &living.bots[idx];
+    let entity = bot_entity(bot_id)?;
+    let snap = state.hot_world.get_entity(entity)?;
+    Some(BotAliveSnapshot {
+        x: f64::from(snap.x),
+        y: f64::from(snap.y),
+        z: f64::from(snap.z),
+        radius: bot_target_radius(state, bot_id),
+        dead: bot.dead || (snap.flags & FLAG_ALIVE) == 0,
+    })
+}
+
+/// `(dead, radius, x, y, z)` for a tracked bot attack target.
+pub(super) fn bot_attack_target(
+    state: &WorldState,
+    bot_id: u32,
+) -> Option<(bool, f64, f64, f64, f64)> {
+    let snap = bot_alive_snapshot(state, i64::from(bot_id))?;
+    Some((snap.dead, snap.radius, snap.x, snap.y, snap.z))
+}
+
+/// Target radius for approach logic (bot first, then NPC).
+pub(super) fn approach_target_radius(state: &WorldState, target_id: u32) -> Option<f64> {
+    let target_i64 = i64::from(target_id);
+    if is_bot_id(state, target_id) {
+        Some(bot_target_radius(state, target_i64))
+    } else {
+        state
+            .npc_world
+            .npcs
+            .get(&target_id)
+            .map(|n| n.template.radius)
+    }
+}
+
+/// `(snapshot, dead, radius)` for combat approach / chained auto-attack lookups.
+pub(super) fn approach_target_info(
+    state: &WorldState,
+    target_id: u32,
+) -> Option<(l2_hot_world_core::EntitySnapshot, bool, f64)> {
+    let bot_id = i64::from(target_id);
+    if let Some(&idx) = state.sim.living.by_id.get(&bot_id) {
+        let snap = state.hot_world.get_entity(target_id)?;
+        let dead = state.sim.living.bots[idx].dead || (snap.flags & FLAG_ALIVE) == 0;
+        Some((snap, dead, bot_target_radius(state, bot_id)))
+    } else {
+        None
+    }
+}
+
+/// Melee defender metadata for a bot target (player melee swing path).
+pub(super) fn bot_melee_target(state: &WorldState, bot_id: u32) -> Option<BotMeleeTarget> {
+    let bot_i64 = i64::from(bot_id);
+    if state.char_to_conn.contains_key(&bot_i64) {
+        return None;
+    }
+    let living = &state.sim.living;
+    let &idx = living.by_id.get(&bot_i64)?;
+    let cached = living.bot_visibility.views.get(&bot_i64)?;
+    let snap = state.hot_world.get_entity(bot_id)?;
+    let dead = living.bots[idx].dead || (snap.flags & FLAG_ALIVE) == 0;
+    let head = living
+        .bot_visibility
+        .tracked
+        .get(&bot_i64)
+        .map(|t| t.head)
+        .unwrap_or(0);
+    Some(BotMeleeTarget {
+        dead,
+        p_def: cached.view.combat.p_def,
+        evasion: cached.view.combat.evasion,
+        shield_p_def: cached.view.combat.shield_p_def,
+        shield_rate: cached.view.combat.shield_rate,
+        dex: cached.view.combat.dex,
+        head,
+    })
+}
+
+pub(super) fn bot_alive_for_combat(state: &WorldState, bot_id: u32) -> bool {
+    bot_alive_snapshot(state, i64::from(bot_id)).is_some_and(|s| !s.dead)
+}
+
+/// `(x, y, z, radius)` for a live bot targeted by a player skill.
+pub(super) fn bot_skill_target(state: &WorldState, bot_id: u32) -> Option<(f64, f64, f64, f64)> {
+    let snap = bot_alive_snapshot(state, i64::from(bot_id))?;
+    if snap.dead {
+        return None;
+    }
+    Some((snap.x, snap.y, snap.z, snap.radius))
+}
+
+/// `(level, m_def, p_def)` for a live bot targeted by a player skill, read from
+/// the cached real-gear actor view.
+pub(super) fn bot_skill_defender(state: &WorldState, bot_id: u32) -> Option<(i32, f64, f64)> {
+    let bot_i64 = i64::from(bot_id);
+    if state.char_to_conn.contains_key(&bot_i64) {
+        return None;
+    }
+    let living = &state.sim.living;
+    let &idx = living.by_id.get(&bot_i64)?;
+    let cached = living.bot_visibility.views.get(&bot_i64)?;
+    Some((
+        living.bots[idx].level,
+        cached.view.combat.m_def,
+        cached.view.combat.p_def,
+    ))
+}
+
+/// Applies player (or other actor) damage to a bot, broadcasts vitals/death,
+/// and records retaliation against a real player attacker.
+pub(super) fn apply_damage_to_bot(
+    state: &mut WorldState,
+    attacker_id: u32,
+    bot_id: u32,
+    damage: i32,
+    _now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    let bot_i64 = i64::from(bot_id);
+    if state.char_to_conn.contains_key(&bot_i64) {
+        return 0;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_i64) else {
+        return 0;
+    };
+    if state.sim.living.bots[idx].dead {
+        return 0;
+    }
+    let Some(snap) = state.hot_world.get_entity(bot_id) else {
+        return 0;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0 {
+        return 0;
+    }
+    let epoch_now = state.epoch_now_ms().max(0) as u64;
+    let dmg = f64::from(damage.max(0));
+    let attacker_playable =
+        attacker_id != bot_id && state.char_to_conn.contains_key(&i64::from(attacker_id));
+    let (cp_now, max_cp) = state
+        .sim
+        .living
+        .bot_visibility
+        .tracked
+        .get(&bot_i64)
+        .map(|t| (t.cp, t.max_cp))
+        .unwrap_or((f64::from(snap.cp), f64::from(snap.max_cp)));
+    let cp_absorbed = if attacker_playable && cp_now > 0.0 {
+        dmg.min(cp_now)
+    } else {
+        0.0
+    };
+    let new_cp = (cp_now - cp_absorbed).max(0.0);
+    let hp_dmg = (dmg - cp_absorbed).max(0.0);
+    let old_hp = f64::from(snap.hp);
+    let new_hp = (old_hp - hp_dmg).max(0.0);
+    let hp_lost = (old_hp - new_hp).max(0.0).round() as i32;
+    if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+        bot.hp = new_hp.min(bot.max_hp);
+    }
+    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_i64) {
+        track.cp = new_cp;
+    }
+    let _ = state.hot_world.set_vitals(
+        bot_id,
+        new_hp as f32,
+        snap.max_hp,
+        snap.mp,
+        snap.max_mp,
+        new_cp as f32,
+        max_cp as f32,
+    );
+    let status_pkt = build_vitals_status_update(
+        bot_id as i32,
+        new_hp,
+        f64::from(snap.max_hp),
+        f64::from(snap.mp),
+        f64::from(snap.max_mp),
+        new_cp,
+        max_cp,
+    );
+    broadcast_bot_packet_in_state(state, bot_i64, &status_pkt, outbound);
+    if new_hp <= 0.0 {
+        let respawn_at = epoch_now.saturating_add(BOT_REVIVE_MS);
+        if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+            bot.dead = true;
+            bot.respawn_at_ms = respawn_at as i64;
+            bot.hp = 0.0;
+            bot.deaths = bot.deaths.saturating_add(1);
+            // Do not let cold resolution catch up on the dead period.
+            super::living_world::reset_bot_resolve_window(bot, epoch_now as i64);
+        }
+        let _ = state.hot_world.set_flags(
+            bot_id,
+            snap.flags & !(FLAG_ALIVE | l2_hot_world_core::FLAG_COMBAT),
+        );
+        let _ = state.hot_world.set_vitals(
+            bot_id,
+            0.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            0.0,
+            max_cp as f32,
+        );
+        if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_i64) {
+            track.cp = 0.0;
+            track.was_dead = true;
+            track.last_target = None;
+        }
+        state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
+        for session in state.sessions.values_mut() {
+            clear_bot_target_refs(session, bot_i64);
+        }
+        let die_pkt = encode_die(bot_id as i32, false, false, false, false);
+        broadcast_bot_packet_in_state(state, bot_i64, &die_pkt, outbound);
+        return hp_lost;
+    }
+    if attacker_playable {
+        notify_bot_attacked(state, bot_id, attacker_id);
+    }
+    hp_lost
+}
+
+/// Marks a bot as fighting back against a real player attacker.
+pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
+    let bot_i64 = i64::from(bot_id);
+    let attacker_i64 = i64::from(attacker_player_id);
+    if attacker_i64 == bot_i64
+        || state.char_to_conn.contains_key(&bot_i64)
+        || !state.char_to_conn.contains_key(&attacker_i64)
+    {
+        return;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_i64) else {
+        return;
+    };
+    let bot_dead = state.sim.living.bots[idx].dead;
+    let is_merchant = state.sim.living.bots[idx].merchant_title.is_some();
+    if bot_dead
+        || is_merchant
+        || !state
+            .sim
+            .living
+            .bot_visibility
+            .tracked
+            .contains_key(&bot_i64)
+    {
+        return;
+    }
+    let epoch_now = state.epoch_now_ms().max(0) as u64;
+    let entry = state
+        .sim
+        .living
+        .bot_visibility
+        .retaliation
+        .entry(bot_i64)
+        .or_insert_with(|| BotRetaliation {
+            attacker_char_id: attacker_i64,
+            next_action_ms: epoch_now.saturating_add(BOT_RETALIATE_DELAY_MS),
+            expires_at_ms: epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS),
+            pending: None,
+        });
+    entry.attacker_char_id = attacker_i64;
+    entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+}
+
+/// Advances bot retaliations every tick. Bounded by the number of bots that
+/// recently took player damage (`retaliation` map), never by total bot count.
+#[cfg(test)]
+pub(super) fn tick_bot_combat(state: &mut WorldState, outbound: &mut Vec<OutboundCmd>) {
+    tick_bot_combat_inner(None, state, outbound);
+}
+
+/// Production entry point: bot retaliation damage goes through the
+/// stats-aware player damage path so HP-percent conditional stats refresh
+/// when a hit crosses a threshold.
+pub(super) fn tick_bot_combat_with_stats(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    tick_bot_combat_inner(Some((world_data, store)), state, outbound);
+}
+
+fn tick_bot_combat_inner(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if state.sim.living.bot_visibility.retaliation.is_empty() {
+        return;
+    }
+    let epoch_now = state.epoch_now_ms().max(0) as u64;
+    let wall_now = state.wall_clock.now_ms();
+    let bot_ids: Vec<i64> = state
+        .sim
+        .living
+        .bot_visibility
+        .retaliation
+        .keys()
+        .copied()
+        .collect();
+    for bot_id in bot_ids {
+        tick_single_bot_retaliation(refresh, state, bot_id, epoch_now, wall_now, outbound);
+    }
+}
+
+fn apply_bot_damage(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    target_id: u32,
+    damage: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    if let Some((world_data, store)) = refresh {
+        super::combat::apply_damage_with_stats(
+            world_data,
+            store,
+            state,
+            attacker_id,
+            target_id,
+            damage,
+            now_ms,
+            outbound,
+        )
+    } else {
+        super::combat::apply_damage(state, attacker_id, target_id, damage, now_ms, outbound)
+    }
+}
+
+fn drop_retaliation(state: &mut WorldState, bot_id: i64) {
+    state.sim.living.bot_visibility.retaliation.remove(&bot_id);
+}
+
+fn tick_single_bot_retaliation(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    state: &mut WorldState,
+    bot_id: i64,
+    epoch_now: u64,
+    wall_now: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(entry) = state.sim.living.bot_visibility.retaliation.get(&bot_id) else {
+        return;
+    };
+    let attacker_i64 = entry.attacker_char_id;
+    let next_action_ms = entry.next_action_ms;
+    let expires_at_ms = entry.expires_at_ms;
+    let pending = entry.pending.clone();
+    if epoch_now >= expires_at_ms {
+        drop_retaliation(state, bot_id);
+        return;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    if state.sim.living.bots[idx].dead
+        || state.char_to_conn.contains_key(&bot_id)
+        || !state
+            .sim
+            .living
+            .bot_visibility
+            .tracked
+            .contains_key(&bot_id)
+    {
+        drop_retaliation(state, bot_id);
+        return;
+    }
+    let Some(entity) = bot_entity(bot_id) else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    let Some(bot_snap) = state.hot_world.get_entity(entity) else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    if (bot_snap.flags & FLAG_ALIVE) == 0 {
+        drop_retaliation(state, bot_id);
+        return;
+    }
+    // Pending magic skill launch. Resolve the snapshotted caster and target
+    // stats captured at cast start; another attacker hitting the bot mid-cast
+    // only changes who the *next* swing targets.
+    if let Some(pending) = pending {
+        if epoch_now < pending.land_at_ms {
+            return;
+        }
+        let target_valid = state
+            .char_to_conn
+            .get(&pending.attacker_char_id)
+            .copied()
+            .is_some_and(|conn| {
+                state.sessions.get(&conn).is_some_and(|s| {
+                    s.phase == ConnPhase::InWorld
+                        && s.known_bots.contains(&bot_id)
+                        && s.actor.as_ref().is_some_and(|a| {
+                            a.char_id == pending.attacker_char_id && a.name == pending.attacker_name
+                        })
+                })
+            })
+            && state
+                .hot_world
+                .get_entity(pending.target_id)
+                .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+        if !target_valid {
+            if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+                entry.pending = None;
+                entry.next_action_ms = entry
+                    .next_action_ms
+                    .max(epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS));
+                entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+            }
+            return;
+        }
+        let Some(cached) = state.sim.living.bot_visibility.views.get(&bot_id).cloned() else {
+            drop_retaliation(state, bot_id);
+            return;
+        };
+        let m_crit_rate = magic_critical_rate(
+            1.0,
+            0.0,
+            cached.view.combat.wit,
+            cached.view.combat.weapon_kind.is_armed(),
+        );
+        let outcome = resolve_magic_skill_hit(
+            &MagicSkillAttacker {
+                level: cached.view.level,
+                m_atk: cached.view.combat.m_atk,
+                m_crit_rate,
+                spiritshot: false,
+                blessed_spiritshot: false,
+            },
+            &MagicSkillDefender {
+                level: pending.target_level,
+                m_def: pending.target_m_def,
+            },
+            pending.power,
+            pending.magic_level,
+            pending.level_depend,
+            pending.rolls_magic,
+            1.0,
+            &mut state.npc_world.rng,
+        );
+        let launched_pkt = encode_magic_skill_launched(
+            bot_id as i32,
+            pending.skill_id as i32,
+            pending.level,
+            &[pending.target_id as i32],
+        );
+        broadcast_bot_packet_in_state(state, bot_id, &launched_pkt, outbound);
+        if outcome.damage > 0 {
+            apply_bot_damage(
+                refresh,
+                state,
+                entity,
+                pending.target_id,
+                outcome.damage,
+                wall_now,
+                outbound,
+            );
+        }
+        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+            entry.pending = None;
+            entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+        }
+        return;
+    }
+    let Some(&attacker_conn) = state.char_to_conn.get(&attacker_i64) else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    let attacker_info = state.sessions.get(&attacker_conn).and_then(|s| {
+        if s.phase != ConnPhase::InWorld || !s.known_bots.contains(&bot_id) {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            return None;
+        }
+        Some((
+            actor.char_id as u32,
+            actor.name.clone(),
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+            actor.head,
+            actor.radius,
+            actor.level,
+            actor.combat.p_def,
+            actor.combat.evasion,
+            actor.combat.shield_p_def,
+            actor.combat.shield_rate,
+            actor.combat.dex,
+            actor.combat.m_def,
+            f64::from(snap.max_hp),
+        ))
+    });
+    let Some((
+        attacker_id,
+        attacker_name,
+        ax,
+        ay,
+        az,
+        attacker_head,
+        attacker_radius,
+        attacker_level,
+        attacker_p_def,
+        attacker_evasion,
+        attacker_shield_p_def,
+        attacker_shield_rate,
+        attacker_dex,
+        attacker_m_def,
+        attacker_max_hp,
+    )) = attacker_info
+    else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    if epoch_now < next_action_ms {
+        return;
+    }
+    let Some(cached) = state.sim.living.bot_visibility.views.get(&bot_id).cloned() else {
+        drop_retaliation(state, bot_id);
+        return;
+    };
+    let bx = f64::from(bot_snap.x);
+    let by = f64::from(bot_snap.y);
+    let bz = f64::from(bot_snap.z);
+    let bot_radius = cached.view.radius;
+    let dist = distance_2d(bx, by, ax, ay);
+    // Magic skill cast when the bot has an offensive spell and enough MP.
+    if let Some(skill) = cached.skill.clone() {
+        if skill.magic
+            && dist <= skill.range.max(0.0) + 1.0
+            && f64::from(bot_snap.mp) >= skill.mp_cost
+        {
+            let speed = f64::from(cached.view.cast_spd);
+            let hit_time = calc_skill_hit_time(
+                skill.base_hit_time,
+                speed,
+                true,
+                false,
+                skill.static_hit_time,
+            );
+            let reuse_ms =
+                calc_skill_reuse_ms(skill.base_reuse, speed, skill.static_reuse, 1.0, 1.0);
+            let hit_time_wire = js_num_to_wire_i32(hit_time);
+            let reuse_wire = reuse_ms.min(i32::MAX as u64) as i32;
+            let started_pkt = encode_skill_started(
+                bot_id as i32,
+                attacker_id as i32,
+                skill.skill_id as i32,
+                skill.level,
+                hit_time_wire,
+                reuse_wire,
+                f64_to_i32(bx),
+                f64_to_i32(by),
+                f64_to_i32(bz),
+            );
+            broadcast_bot_packet_in_state(state, bot_id, &started_pkt, outbound);
+            let hit_time_ms = hit_time.round().max(0.0) as u64;
+            let new_mp = (f64::from(bot_snap.mp) - skill.mp_cost).max(0.0);
+            if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+                bot.mp = new_mp.min(bot.max_mp);
+            }
+            let _ = state.hot_world.set_vitals(
+                entity,
+                bot_snap.hp,
+                bot_snap.max_hp,
+                new_mp as f32,
+                bot_snap.max_mp,
+                bot_snap.cp,
+                bot_snap.max_cp,
+            );
+            let land_at_ms = epoch_now.saturating_add(hit_time_ms);
+            // Reuse delay runs from cast start and may outlast the hit time.
+            let next_action_ms = land_at_ms.max(epoch_now.saturating_add(reuse_ms));
+            if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+                entry.pending = Some(BotPendingSkill {
+                    target_id: attacker_id,
+                    attacker_char_id: i64::from(attacker_id),
+                    attacker_name,
+                    target_level: attacker_level,
+                    target_m_def: attacker_m_def,
+                    land_at_ms,
+                    skill_id: skill.skill_id,
+                    level: skill.level,
+                    power: skill.power,
+                    magic_level: skill.magic_level,
+                    level_depend: skill.level_depend,
+                    rolls_magic: skill.rolls_magic,
+                });
+                entry.next_action_ms = next_action_ms;
+                entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+            }
+            return;
+        }
+    }
+    if !is_within_range(
+        bx,
+        by,
+        bot_radius,
+        ax,
+        ay,
+        attacker_radius,
+        cached.view.combat.attack_range,
+    ) {
+        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+            entry.next_action_ms = epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS);
+            entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+        }
+        return;
+    }
+    // Melee retaliation swing.
+    let head = compute_l2_heading(ax - bx, ay - by, 0);
+    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_id) {
+        track.head = head;
+    }
+    let timing = attack_times(
+        f64::from(cached.view.combat.atk_spd),
+        cached.view.combat.weapon_kind.is_bow(),
+        cached.view.combat.reuse_delay,
+        1.0,
+    );
+    let pos_ctx = position_context(bx, by, ax, ay, attacker_head, false);
+    let facing = is_facing(
+        ax,
+        ay,
+        attacker_head,
+        bx,
+        by,
+        l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+    );
+    let attacker = MeleeAttacker {
+        p_atk: cached.view.combat.p_atk,
+        p_atk_rnd: cached.view.combat.p_atk_rnd,
+        accur: cached.view.combat.accur,
+        crit_rate: cached.view.combat.crit_rate,
+        crit_damage_mul: 1.0,
+        crit_damage_add: 0.0,
+        bow: cached.view.combat.weapon_kind.is_bow(),
+        soulshot: false,
+        soulshot_grade_flag: 0,
+    };
+    let defender = MeleeDefender {
+        p_def: attacker_p_def,
+        evasion: attacker_evasion,
+        shield_p_def: attacker_shield_p_def,
+        shield_rate: attacker_shield_rate,
+        dex: attacker_dex,
+        max_hp: attacker_max_hp,
+        reflect_pct: 0.0,
+    };
+    let outcome = resolve_melee_hit(
+        &attacker,
+        &defender,
+        pos_ctx,
+        bz - az,
+        facing,
+        1.0,
+        &mut state.npc_world.rng,
+    );
+    let atk_pkt = encode_attack(
+        bot_id as i32,
+        attacker_id as i32,
+        outcome.damage,
+        outcome.flags,
+        f64_to_i32(bx),
+        f64_to_i32(by),
+        f64_to_i32(bz),
+        &[],
+    );
+    broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
+    if outcome.landed && outcome.damage > 0 {
+        apply_bot_damage(
+            refresh,
+            state,
+            entity,
+            attacker_id,
+            outcome.damage,
+            wall_now,
+            outbound,
+        );
+    }
+    let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
+    if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+        entry.next_action_ms = epoch_now.saturating_add(cycle_ms);
+        entry.expires_at_ms = epoch_now.saturating_add(BOT_RETALIATE_IDLE_MS);
+    }
+}
+
+fn should_track_bot(bot: &BotState, players: &[(f64, f64)], watch_sq: f64, aoi_sq: f64) -> bool {
+    if players.is_empty() {
+        return false;
+    }
+    let bx = f64::from(bot.loc_x);
+    let by = f64::from(bot.loc_y);
+    let mut nearest_sq = f64::INFINITY;
+    for &(px, py) in players {
+        let dx = bx - px;
+        let dy = by - py;
+        let sq = dx * dx + dy * dy;
+        if sq < nearest_sq {
+            nearest_sq = sq;
+        }
+    }
+    // Bots inside the client view are always eligible; bots in the approach
+    // margin are only kept hot when the living-world flashlight already did.
+    nearest_sq <= watch_sq && (bot.phase == "hot" || nearest_sq <= aoi_sq)
+}
+
+/// Synchronizes hot bots near online players into `hot_world` + `aoi_grid`
+/// and emits movement/store/revive packets. Returns `true` when the tracked
+/// set or a tracked position changed (the caller then refreshes AoI).
+pub(super) fn sync_visible_bots(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    _now_epoch_ms: u64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let mut players: Vec<(f64, f64)> = Vec::with_capacity(state.char_to_conn.len());
+    for &conn_id in state.char_to_conn.values() {
+        let Some(session) = state.sessions.get(&conn_id) else {
+            continue;
+        };
+        let Some(actor) = session.actor.as_ref() else {
+            continue;
+        };
+        if let Some(snap) = state.hot_world.get_entity(actor.char_id as u32) {
+            players.push((f64::from(snap.x), f64::from(snap.y)));
+        }
+    }
+    let WorldState {
+        sim,
+        hot_world,
+        aoi_grid,
+        sessions,
+        char_to_conn,
+        ..
+    } = state;
+    let LivingWorld {
+        bots,
+        by_id,
+        clans,
+        bot_visibility,
+        ..
+    } = &mut sim.living;
+    let watch_radius = aoi_radius.max(0.0) + BOT_AOI_MARGIN;
+    let watch_sq = watch_radius * watch_radius;
+    let aoi_sq = aoi_radius.max(0.0) * aoi_radius.max(0.0);
+    // Never mirror a bot-account character that is currently a live player.
+    let decisions: Vec<bool> = bots
+        .iter()
+        .map(|bot| {
+            !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
+        })
+        .collect();
+    // Rebuild actor views only for newly tracked or level/clan-changed bots.
+    let mut rebuild: Vec<usize> = Vec::new();
+    for (idx, bot) in bots.iter().enumerate() {
+        if !decisions[idx] {
+            continue;
+        }
+        let needs_view = match bot_visibility.views.get(&bot.id) {
+            Some(cached) => cached.view.level != bot.level || cached.view.clan_id != bot.clan_id,
+            None => true,
+        };
+        if needs_view {
+            rebuild.push(idx);
+        }
+    }
+    // Bots already known to viewers whose view is rebuilt (clan/level change)
+    // get a fresh CharInfo + RelationChanged after the rebuild.
+    let mut updated_views: Vec<i64> = Vec::new();
+    for &idx in &rebuild {
+        let bot = &bots[idx];
+        if bot_visibility.tracked.contains_key(&bot.id) {
+            updated_views.push(bot.id);
+        }
+    }
+    if !rebuild.is_empty() {
+        // Fetch character records + skills in one locked batch, then build the
+        // views after releasing the store lock (no per-bot store lock in sync).
+        let fetched: Option<Vec<BotViewSource>> = store.lock().ok().map(|st| {
+            rebuild
+                .iter()
+                .map(|&idx| {
+                    let bot = &bots[idx];
+                    BotViewSource {
+                        idx,
+                        character: st.character_by_id(bot.id),
+                        skills: st.skills_for_character(bot.id),
+                    }
+                })
+                .collect()
+        });
+        match fetched {
+            Some(rows) => {
+                for source in rows {
+                    let bot = &bots[source.idx];
+                    let view =
+                        build_bot_view_from(bot, world_data, source.character, &source.skills);
+                    bot_visibility.views.insert(bot.id, view);
+                }
+            }
+            None => {
+                for &idx in &rebuild {
+                    let bot = &bots[idx];
+                    let view = build_bot_view_no_store(bot, world_data);
+                    bot_visibility.views.insert(bot.id, view);
+                }
+            }
+        }
+    }
+    let mut changed = false;
+    for (idx, bot) in bots.iter().enumerate() {
+        let should = decisions[idx];
+        let bot_id = bot.id;
+        let Ok(entity) = u32::try_from(bot_id) else {
+            continue;
+        };
+        if !should {
+            if bot_visibility.tracked.remove(&bot_id).is_some() {
+                bot_visibility.retaliation.remove(&bot_id);
+                // A live player (bot account logged in) owns the hot entity and
+                // AoI entry; only remove entities that this layer created.
+                if !char_to_conn.contains_key(&bot_id) {
+                    hot_world.remove_entity(entity);
+                    aoi_grid.remove(entity);
+                }
+                changed = true;
+            }
+            continue;
+        }
+        let (_, _, max_cp) = world_data.vitals_for(bot.class_id, bot.level.max(1) as u32);
+        let pos = (bot.loc_x, bot.loc_y, bot.loc_z);
+        if let std::collections::hash_map::Entry::Vacant(entry) =
+            bot_visibility.tracked.entry(bot_id)
+        {
+            let alive = !bot.dead;
+            let flags = FLAG_BOT | if alive { FLAG_ALIVE } else { 0 };
+            let spec = EntitySpec {
+                entity_id: entity,
+                flags,
+                hp: bot.hp.max(0.0) as f32,
+                max_hp: bot.max_hp.max(1.0) as f32,
+                mp: bot.mp.max(0.0) as f32,
+                max_mp: bot.max_mp.max(1.0) as f32,
+                cp: if alive { max_cp as f32 } else { 0.0 },
+                max_cp: max_cp as f32,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: bot.loc_x as f32,
+                y: bot.loc_y as f32,
+                z: bot.loc_z as f32,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            };
+            if hot_world.upsert_entity(spec).is_err() {
+                continue;
+            }
+            aoi_grid.upsert(entity, f64::from(bot.loc_x), f64::from(bot.loc_y));
+            let head = compute_l2_heading(
+                f64::from(bot.target_x - bot.loc_x),
+                f64::from(bot.target_y - bot.loc_y),
+                0,
+            );
+            let store_state = bot_store_state(bot);
+            // The arrival packet already carries MoveToLocation for a walking
+            // bot, so remember the leg to avoid a duplicate broadcast.
+            let initial_target = bot_move_leg(bot);
+            entry.insert(BotTrack {
+                last_target: initial_target,
+                last_pos: Some(pos),
+                last_store: store_state,
+                was_dead: bot.dead,
+                head,
+                cp: if alive { max_cp } else { 0.0 },
+                max_cp,
+            });
+            changed = true;
+            continue;
+        }
+        // Existing tracked bot: refresh position, vitals, flags and events.
+        let (last_target, last_pos, last_store, was_dead, mut head, mut cp, mut max_cp_tracked) = {
+            let track = &bot_visibility.tracked[&bot_id];
+            (
+                track.last_target,
+                track.last_pos,
+                track.last_store.clone(),
+                track.was_dead,
+                track.head,
+                track.cp,
+                track.max_cp,
+            )
+        };
+        // Track max CP changes (level-up/class change) so the StatusUpdate and
+        // hot entity stay in sync; full CP follows a raised cap.
+        if (max_cp - max_cp_tracked).abs() > f64::EPSILON {
+            let was_full = (cp - max_cp_tracked).abs() <= f64::EPSILON;
+            max_cp_tracked = max_cp;
+            cp = if was_full { max_cp } else { cp.min(max_cp) };
+        }
+        let snap = hot_world.get_entity(entity);
+        let alive = !bot.dead;
+        let reviving = was_dead && alive;
+        let want_flags = FLAG_BOT | if alive { FLAG_ALIVE } else { 0 };
+        if let Some(snap) = snap {
+            if (snap.flags & (FLAG_ALIVE | FLAG_BOT)) != (want_flags & (FLAG_ALIVE | FLAG_BOT)) {
+                let _ = hot_world.set_flags(entity, want_flags);
+            }
+            if last_pos != Some(pos) {
+                let _ = hot_world.set_position(
+                    entity,
+                    bot.loc_x as f32,
+                    bot.loc_y as f32,
+                    bot.loc_z as f32,
+                );
+                aoi_grid.upsert(entity, f64::from(bot.loc_x), f64::from(bot.loc_y));
+                changed = true;
+            }
+            let want_hp = if alive {
+                bot.hp.max(0.0).min(bot.max_hp) as f32
+            } else {
+                0.0
+            };
+            let want_mp = bot.mp.max(0.0).min(bot.max_mp) as f32;
+            let want_cp = if alive {
+                if reviving {
+                    max_cp_tracked as f32
+                } else {
+                    cp.min(max_cp_tracked) as f32
+                }
+            } else {
+                0.0
+            };
+            if snap.hp != want_hp
+                || snap.mp != want_mp
+                || snap.cp != want_cp
+                || snap.max_hp != bot.max_hp.max(1.0) as f32
+                || snap.max_mp != bot.max_mp.max(1.0) as f32
+            {
+                let _ = hot_world.set_vitals(
+                    entity,
+                    want_hp,
+                    bot.max_hp.max(1.0) as f32,
+                    want_mp,
+                    bot.max_mp.max(1.0) as f32,
+                    want_cp,
+                    max_cp_tracked as f32,
+                );
+            }
+        }
+        // Revive transition observed from living-world state.
+        if was_dead && alive {
+            let revive_pkt = encode_revive(bot_id as i32);
+            let social_pkt = encode_social_action(bot_id as i32, 9);
+            let vitals_pkt = build_vitals_status_update(
+                bot_id as i32,
+                bot.hp.min(bot.max_hp),
+                bot.max_hp,
+                bot.mp.min(bot.max_mp),
+                bot.max_mp,
+                max_cp_tracked,
+                max_cp_tracked,
+            );
+            broadcast_bot_packet(sessions, bot_id, &revive_pkt, outbound);
+            broadcast_bot_packet(sessions, bot_id, &social_pkt, outbound);
+            broadcast_bot_packet(sessions, bot_id, &vitals_pkt, outbound);
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_target = None;
+                track.was_dead = false;
+                track.cp = track.max_cp;
+            }
+            cp = max_cp_tracked;
+            changed = true;
+        }
+        // Movement leg changes (MoveToLocation / StopMove).
+        let leg = bot_move_leg(bot);
+        if let Some(target) = leg.filter(|target| last_target != Some(*target)) {
+            let pkt = encode_move_to_location(
+                bot_id as i32,
+                target.0,
+                target.1,
+                target.2,
+                bot.loc_x,
+                bot.loc_y,
+                bot.loc_z,
+            );
+            broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            head = compute_l2_heading(
+                f64::from(target.0 - bot.loc_x),
+                f64::from(target.1 - bot.loc_y),
+                head,
+            );
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_target = Some(target);
+                track.head = head;
+            }
+        } else if leg.is_none() && last_target.is_some() {
+            if !bot.dead {
+                // Close at the exact target when the bot reached it; otherwise
+                // stop where it stands (e.g. a merchant that never walks).
+                let at_target = bot.activity != "merchant"
+                    && bot.route.is_empty()
+                    && flat_dist(
+                        f64::from(bot.loc_x),
+                        f64::from(bot.loc_y),
+                        f64::from(bot.target_x),
+                        f64::from(bot.target_y),
+                    ) <= 64.0;
+                let (stop_x, stop_y, stop_z) = if at_target {
+                    (bot.target_x, bot.target_y, bot.target_z)
+                } else {
+                    (bot.loc_x, bot.loc_y, bot.loc_z)
+                };
+                let pkt = encode_stop_move(bot_id as i32, stop_x, stop_y, stop_z, head);
+                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            }
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_target = None;
+            }
+        }
+        // Private store title/type changes.
+        let store_state = bot_store_state(bot);
+        if last_store != store_state {
+            if let Some((_, title)) = &store_state {
+                let pkt = encode_private_store_msg(bot_id as i32, title);
+                broadcast_bot_packet(sessions, bot_id, &pkt, outbound);
+            }
+            if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+                track.last_store = store_state;
+            }
+        }
+        if updated_views.contains(&bot_id) {
+            if let Some(ci) =
+                bot_char_info_from(bots, by_id, &bot_visibility.views, hot_world, bot_id)
+            {
+                let viewers: Vec<(u64, i64)> = sessions
+                    .iter()
+                    .filter_map(|(&viewer_conn, session)| {
+                        if session.phase != ConnPhase::InWorld
+                            || !session.known_bots.contains(&bot_id)
+                        {
+                            return None;
+                        }
+                        session
+                            .actor
+                            .as_ref()
+                            .map(|actor| (viewer_conn, actor.clan_id))
+                    })
+                    .collect();
+                for (viewer_conn, viewer_clan) in viewers {
+                    let relation = relation_changed_from(
+                        clans,
+                        bots,
+                        by_id,
+                        &bot_visibility.views,
+                        viewer_clan,
+                        bot_id,
+                    );
+                    queue_send(sessions, viewer_conn, &ci, outbound);
+                    queue_send(sessions, viewer_conn, &relation, outbound);
+                }
+            }
+            changed = true;
+        }
+        if let Some(track) = bot_visibility.tracked.get_mut(&bot_id) {
+            track.last_pos = Some(pos);
+            track.max_cp = max_cp_tracked;
+            if alive {
+                track.cp = cp;
+            }
+        }
+    }
+    {
+        let tracked = &bot_visibility.tracked;
+        bot_visibility
+            .retaliation
+            .retain(|id, _| tracked.contains_key(id));
+    }
+    changed
+}
+
+pub(super) fn find_known_bot_by_name(state: &WorldState, conn_id: u64, name: &str) -> Option<i64> {
+    let session = state.sessions.get(&conn_id)?;
+    let living = &state.sim.living;
+    for &bot_id in &session.known_bots {
+        if let Some(&idx) = living.by_id.get(&bot_id) {
+            if living.bots[idx].name.eq_ignore_ascii_case(name.trim()) {
+                return Some(bot_id);
+            }
+        }
+    }
+    None
+}
+
+fn total_adena(items: &[ItemRecord]) -> i64 {
+    items
+        .iter()
+        .filter(|it| it.self_id == ADENA_ITEM_ID && !it.equipped && it.amount > 0)
+        .map(|it| it.amount)
+        .fold(0i64, i64::saturating_add)
+}
+
+fn clear_bot_trade(state: &mut WorldState, conn_id: u64) {
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.active_merchant_trade = None;
+    }
+}
+
+/// Clears bot-store trade windows that went stale: the bot left AoI, died,
+/// closed its store (sold out / revision bump), or the buyer walked out of the
+/// 150-unit range. Bounded by the number of open trades.
+pub(super) fn tick_bot_trades(state: &mut WorldState) {
+    let mut stale: Vec<u64> = Vec::new();
+    for (&conn_id, session) in &state.sessions {
+        let Some(trade) = session.active_merchant_trade else {
+            continue;
+        };
+        let seller_id = trade.merchant_char_id;
+        if !state.sim.living.by_id.contains_key(&seller_id)
+            || state.char_to_conn.contains_key(&seller_id)
+        {
+            // Real-player seller trade: handled by the player store path.
+            continue;
+        }
+        let is_stale = match session.actor.as_ref() {
+            None => true,
+            Some(actor) => {
+                !session.known_bots.contains(&seller_id)
+                    || !state.sim.living.bot_visibility.is_tracked(seller_id)
+                    || state.sim.living.by_id.get(&seller_id).is_none_or(|&idx| {
+                        let bot = &state.sim.living.bots[idx];
+                        let Some((store_type, _)) = bot_store_state(bot) else {
+                            return true;
+                        };
+                        store_type != 1
+                            || bot.dead
+                            || trade.package_sale
+                            || trade.revision != bot.market_revision.max(1)
+                    })
+                    || state
+                        .hot_world
+                        .get_entity(actor.char_id as u32)
+                        .is_none_or(|snap| (snap.flags & FLAG_ALIVE) == 0)
+                    || state
+                        .hot_world
+                        .get_entity(seller_id as u32)
+                        .is_none_or(|snap| (snap.flags & FLAG_ALIVE) == 0)
+                    || match (
+                        state.hot_world.get_entity(actor.char_id as u32),
+                        state.hot_world.get_entity(seller_id as u32),
+                    ) {
+                        (Some(bsnap), Some(ssnap)) => {
+                            let dx = f64::from(bsnap.x) - f64::from(ssnap.x);
+                            let dy = f64::from(bsnap.y) - f64::from(ssnap.y);
+                            let dz = f64::from(bsnap.z) - f64::from(ssnap.z);
+                            (dx * dx + dy * dy + dz * dz)
+                                > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE)
+                        }
+                        _ => true,
+                    }
+            }
+        };
+        if is_stale {
+            stale.push(conn_id);
+        }
+    }
+    for conn_id in stale {
+        clear_bot_trade(state, conn_id);
+    }
+}
+
+/// Opens a bot merchant native sell-store window for a player second-click.
+fn open_bot_store(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    bot_id: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let fail = encode_action_failed();
+    let Some((buyer_id, buyer_store_type)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.char_id, a.private_store_type))
+    }) else {
+        return false;
+    };
+    if buyer_store_type != super::private_store::PRIVATE_STORE_NONE {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    let Some(buyer_entity) = bot_entity(buyer_id) else {
+        return false;
+    };
+    let Some(bsnap) = state.hot_world.get_entity(buyer_entity) else {
+        return false;
+    };
+    if (bsnap.flags & FLAG_ALIVE) == 0 {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    let Some(&idx) = state.sim.living.by_id.get(&bot_id) else {
+        return false;
+    };
+    let bot = state.sim.living.bots[idx].clone();
+    let Some((store_type, title)) = bot_store_state(&bot) else {
+        return false;
+    };
+    if store_type != 1 {
+        return false;
+    }
+    let Some(bot_entity_id) = bot_entity(bot_id) else {
+        return false;
+    };
+    let Some(ssnap) = state.hot_world.get_entity(bot_entity_id) else {
+        return false;
+    };
+    if (ssnap.flags & FLAG_ALIVE) == 0 || bot.dead {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    let dx = f64::from(bsnap.x) - f64::from(ssnap.x);
+    let dy = f64::from(bsnap.y) - f64::from(ssnap.y);
+    let dz = f64::from(bsnap.z) - f64::from(ssnap.z);
+    if (dx * dx + dy * dy + dz * dz) > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE) {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return true;
+    }
+    let Some(listing) = super::living_world::market_listing_for_bot(world_data, &bot) else {
+        return false;
+    };
+    if listing.count <= 0 {
+        return false;
+    }
+    let wire = world_data.item_wire.get(&listing.self_id);
+    let class2 = wire.map(|w| w.class2).unwrap_or(0);
+    let ref_price = wire.map(|w| w.price).unwrap_or(0.0);
+    let object_id = listing.id;
+    let rows = {
+        let mut rows = Vec::with_capacity(PS_LIST_SELL_F64_STRIDE);
+        rows.push(f64::from(class2));
+        rows.push(object_id as f64);
+        rows.push(f64::from(listing.self_id));
+        rows.push(listing.count as f64);
+        rows.push(0.0);
+        rows.push(0.0);
+        rows.push(listing.price as f64);
+        rows.push(ref_price);
+        rows
+    };
+    let buyer_adena = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(buyer_id))
+        .map(|ch| total_adena(&ch.items))
+        .unwrap_or(0);
+    let msg_pkt = encode_private_store_msg(bot_id as i32, &title);
+    let revision = bot.market_revision.max(1);
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.active_npc_shop = None;
+        session.active_npc_sell_shop = None;
+        session.active_merchant_trade = Some(super::private_store::ActiveMerchantTrade {
+            merchant_char_id: bot_id,
+            revision,
+            package_sale: false,
+        });
+    }
+    queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+    let list_pkt = encode_private_store_list_sell(bot_id as i32, false, buyer_adena as f64, &rows);
+    queue_send(&mut state.sessions, conn_id, &list_pkt, outbound);
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    true
+}
+
+/// Settles a player purchase from a bot merchant sell store (type 1): validates
+/// listing/revision/range, debits buyer Adena and adds the item atomically
+/// through `WorldStore`, credits bot Adena and decrements its store stock.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_bot_private_store_buy(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    buyer_id: i64,
+    buyer_max_load: f64,
+    seller_id: i64,
+    trade: &super::private_store::ActiveMerchantTrade,
+    rows_flat: &[i32],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let fail = encode_action_failed();
+    let reject = |state: &mut WorldState, outbound: &mut Vec<OutboundCmd>| {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    };
+    let Some(&idx) = state.sim.living.by_id.get(&seller_id) else {
+        reject(state, outbound);
+        return;
+    };
+    let bot = state.sim.living.bots[idx].clone();
+    let Some((store_type, _)) = bot_store_state(&bot) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    if store_type != 1
+        || bot.dead
+        || !state.sim.living.bot_visibility.is_tracked(seller_id)
+        || trade.merchant_char_id != seller_id
+        || trade.revision != bot.market_revision.max(1)
+        || trade.package_sale
+        || !state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| s.known_bots.contains(&seller_id))
+    {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let Some(listing) = super::living_world::market_listing_for_bot(world_data, &bot) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    if rows_flat.len() != 3 {
+        reject(state, outbound);
+        return;
+    }
+    let object_id = i64::from(rows_flat[0]);
+    let amount = i64::from(rows_flat[1]);
+    let unit_price = i64::from(rows_flat[2]);
+    if amount < 1 || unit_price < 0 {
+        reject(state, outbound);
+        return;
+    }
+    // Listing changed (object/price/stock) since the window opened: stale trade.
+    if object_id != listing.id || unit_price != listing.price || amount > listing.count {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let Some(total) = amount
+        .checked_mul(unit_price)
+        .filter(|&v| v > 0 && v <= i64::from(i32::MAX))
+    else {
+        reject(state, outbound);
+        return;
+    };
+    let Some(buyer_entity) = bot_entity(buyer_id) else {
+        reject(state, outbound);
+        return;
+    };
+    let Some(ssnap) = state.hot_world.get_entity(seller_id as u32) else {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    };
+    let Some(bsnap) = state.hot_world.get_entity(buyer_entity) else {
+        reject(state, outbound);
+        return;
+    };
+    if (bsnap.flags & FLAG_ALIVE) == 0 {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    if (ssnap.flags & FLAG_ALIVE) == 0 {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let dx = f64::from(bsnap.x) - f64::from(ssnap.x);
+    let dy = f64::from(bsnap.y) - f64::from(ssnap.y);
+    let dz = f64::from(bsnap.z) - f64::from(ssnap.z);
+    if (dx * dx + dy * dy + dz * dz) > (BOT_STORE_INTERACT_RANGE * BOT_STORE_INTERACT_RANGE) {
+        clear_bot_trade(state, conn_id);
+        reject(state, outbound);
+        return;
+    }
+    let wire = world_data.item_wire.get(&listing.self_id);
+    let stackable = wire.is_some_and(|w| w.stackable);
+    let item_name = wire
+        .map(|w| w.name.clone())
+        .unwrap_or_else(|| listing.name.clone());
+    let added_mass = wire
+        .map(|w| w.mass)
+        .filter(|m| m.is_finite() && *m > 0.0)
+        .unwrap_or(0.0)
+        * (amount as f64);
+    // Validate funds and load, then settle Adena debit + item credit atomically
+    // enough for the bounded store flow (refund Adena if the item add fails).
+    let settlement = {
+        let Ok(mut guard) = store.lock() else {
+            reject(state, outbound);
+            return;
+        };
+        let Some(buyer_ch) = guard.character_by_id(buyer_id) else {
+            reject(state, outbound);
+            return;
+        };
+        if total_adena(&buyer_ch.items) < total {
+            reject(state, outbound);
+            return;
+        }
+        let current_load: f64 = buyer_ch
+            .items
+            .iter()
+            .map(|it| {
+                let mass = world_data
+                    .item_wire
+                    .get(&it.self_id)
+                    .map(|w| w.mass)
+                    .filter(|m| m.is_finite() && *m > 0.0)
+                    .unwrap_or(0.0);
+                mass * (it.amount as f64)
+            })
+            .sum();
+        if current_load + added_mass > buyer_max_load + f64::EPSILON {
+            reject(state, outbound);
+            return;
+        }
+        let adena_rows: Vec<(i64, i64)> = buyer_ch
+            .items
+            .iter()
+            .filter(|it| it.self_id == ADENA_ITEM_ID && !it.equipped && it.amount > 0)
+            .map(|it| (it.id, it.amount))
+            .collect();
+        let mut remaining = total;
+        let mut debited: i64 = 0;
+        for (row_id, row_amount) in &adena_rows {
+            if remaining <= 0 {
+                break;
+            }
+            let take = remaining.min(*row_amount);
+            if guard.consume_item(buyer_id, *row_id, take, true).is_err() {
+                if debited > 0 {
+                    let _ = guard.add_item(
+                        buyer_id,
+                        AddItemSpec {
+                            self_id: ADENA_ITEM_ID,
+                            name: "Adena".to_string(),
+                            amount: debited,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: true,
+                        },
+                    );
+                }
+                reject(state, outbound);
+                return;
+            }
+            remaining -= take;
+            debited += take;
+        }
+        if remaining > 0 {
+            if debited > 0 {
+                let _ = guard.add_item(
+                    buyer_id,
+                    AddItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: debited,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: true,
+                    },
+                );
+            }
+            reject(state, outbound);
+            return;
+        }
+        if guard
+            .add_item(
+                buyer_id,
+                AddItemSpec {
+                    self_id: listing.self_id,
+                    name: item_name,
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .is_err()
+        {
+            let _ = guard.add_item(
+                buyer_id,
+                AddItemSpec {
+                    self_id: ADENA_ITEM_ID,
+                    name: "Adena".to_string(),
+                    amount: total,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            );
+            reject(state, outbound);
+            return;
+        }
+        true
+    };
+    if !settlement {
+        return;
+    }
+    let remaining_stock = listing.count - amount;
+    let sold_out = remaining_stock <= 0;
+    if let Some(bot_state) = state.sim.living.bots.get_mut(idx) {
+        bot_state.adena = bot_state.adena.saturating_add(total);
+        bot_state.market_stock = Some(remaining_stock);
+        if sold_out {
+            bot_state.market_revision = bot_state.market_revision.saturating_add(1);
+        }
+    }
+    super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, false, true, outbound,
+    );
+    let text = format!(
+        "Bought {}x {} from {} for {} Adena.",
+        amount, listing.name, bot.name, total
+    );
+    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+    if sold_out {
+        // Clear every viewer's stale window and refresh the merchant's visible
+        // actor state (store closed, standing up).
+        super::private_store::clear_viewer_windows(state, seller_id);
+        broadcast_bot_refresh(state, seller_id, outbound);
+    }
+}
+
+/// Handles a player `Action (0x04)` click whose target is a visible bot.
+pub(super) fn handle_bot_click(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    target_id: i32,
+    prev_target: Option<i32>,
+    outbound: &mut Vec<OutboundCmd>,
+) -> BotClick {
+    let fail = encode_action_failed();
+    let bot_id = i64::from(target_id);
+    let Some((player_level, viewer_clan, knows_bot)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let a = s.actor.as_ref()?;
+        Some((a.level, a.clan_id, s.known_bots.contains(&bot_id)))
+    }) else {
+        return BotClick::Rejected;
+    };
+    if !knows_bot || !state.sim.living.bot_visibility.is_tracked(bot_id) {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return BotClick::Rejected;
+    }
+    let Some(entity) = bot_entity(bot_id) else {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return BotClick::Rejected;
+    };
+    let bot_info = state.sim.living.by_id.get(&bot_id).map(|&idx| {
+        let bot = &state.sim.living.bots[idx];
+        // A merchant whose store sold out still opens/answers as a merchant
+        // (ActionFailed), rather than falling through to an attack.
+        (bot.dead, bot.level, bot.merchant_title.is_some())
+    });
+    let Some((bot_dead, bot_level, is_merchant)) = bot_info else {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return BotClick::Rejected;
+    };
+    let snap = state.hot_world.get_entity(entity);
+    let dead = bot_dead || snap.is_some_and(|s| (s.flags & FLAG_ALIVE) == 0);
+    if dead {
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return BotClick::Rejected;
+    }
+    if prev_target != Some(target_id) {
+        let lvl_diff = (i64::from(player_level) - i64::from(bot_level))
+            .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+        let sel_pkt = encode_dest_selected(target_id, lvl_diff);
+        let relation = relation_changed_packet(state, viewer_clan, bot_id);
+        let status_pkt = bot_vitals_packet(state, bot_id);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.target_id = Some(target_id);
+            session.player_approach = None;
+            session.skill_approach = None;
+        }
+        queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+        if let Some(pkt) = status_pkt {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        queue_send(&mut state.sessions, conn_id, &relation, outbound);
+        return BotClick::Selected;
+    }
+    if is_merchant {
+        if open_bot_store(world_data, store, state, conn_id, bot_id, outbound) {
+            return BotClick::StoreOpened;
+        }
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return BotClick::Rejected;
+    }
+    BotClick::Attack
+}
+
+/// Echoes a whisper to a visible bot (bots have no client socket, so the
+/// sender sees the delivered `->BotName` echo, matching player whispers).
+pub(super) fn whisper_to_visible_bot(
+    state: &mut WorldState,
+    conn_id: u64,
+    speaker_id: i32,
+    target_name: &str,
+    text: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(bot_id) = find_known_bot_by_name(state, conn_id, target_name) else {
+        return false;
+    };
+    let name = state
+        .sim
+        .living
+        .by_id
+        .get(&bot_id)
+        .map(|&idx| state.sim.living.bots[idx].name.clone())
+        .unwrap_or_else(|| target_name.to_string());
+    let echo = encode_speak(speaker_id, CHAT_TELL, &format!("->{name}"), text);
+    queue_send(&mut state.sessions, conn_id, &echo, outbound);
+    true
+}
+
+/// Bot answer to a player party invite: native has no player party state, so
+/// the bot declines with `JoinParty(0)` plus a whisper (native C4 feedback).
+pub(super) fn on_bot_ask_for_team_up(
+    state: &mut WorldState,
+    conn_id: u64,
+    name: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(bot_id) = find_known_bot_by_name(state, conn_id, name) else {
+        return false;
+    };
+    let Some((bot_name, requester_name)) = state.sessions.get(&conn_id).and_then(|s| {
+        let requester = s.actor.as_ref()?.name.clone();
+        let living = &state.sim.living;
+        let bot_name = living
+            .by_id
+            .get(&bot_id)
+            .map(|&idx| living.bots[idx].name.clone())?;
+        Some((bot_name, requester))
+    }) else {
+        return false;
+    };
+    let decline = encode_join_party(0);
+    queue_send(&mut state.sessions, conn_id, &decline, outbound);
+    let tell = encode_speak(
+        bot_id as i32,
+        CHAT_TELL,
+        &format!("->{requester_name}"),
+        "I can't join a party right now.",
+    );
+    queue_send(&mut state.sessions, conn_id, &tell, outbound);
+    let _ = bot_name;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use l2_c4_protocol::wire::PacketReader;
+    use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
+    use l2_hot_world_core::FLAG_REAL_PLAYER;
+    use l2_sim_clock::WallClock;
+    use l2_spatial_core::SpatialGrid2D;
+    use std::collections::HashSet;
+    use std::sync::{Arc, Mutex};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use crate::persistence::{NewCharacterSpec, NewItemSpec};
+
+    const PLAYER_ID: i64 = 2_100_000;
+    const SECOND_PLAYER_ID: i64 = 2_100_001;
+    const BOT_ID: i64 = 2_000_000;
+
+    fn player_view_at(
+        world: &LoadedWorldData,
+        id: i64,
+        name: &str,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> PlayerActorView {
+        let ch = CharacterRecord {
+            id,
+            username: "headless_1".to_string(),
+            name: name.to_string(),
+            title: String::new(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 5,
+            exp: 0,
+            sp: 0,
+            hp: 500.0,
+            max_hp: 500.0,
+            mp: 200.0,
+            max_mp: 200.0,
+            cp: 100.0,
+            max_cp: 100.0,
+            loc_x: x,
+            loc_y: y,
+            loc_z: z,
+            head: 0,
+            pvp: 0,
+            pk: 0,
+            karma: 0,
+            clan_id: 0,
+            clan_privileges: 0,
+            items: Vec::new(),
+            passive_skills: Vec::new(),
+        };
+        let (_, view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
+        view
+    }
+
+    fn player_view(world: &LoadedWorldData, id: i64, name: &str) -> PlayerActorView {
+        player_view_at(world, id, name, -71338, 258271, -3104)
+    }
+
+    fn temp_store(tag: &str) -> (std::path::PathBuf, Arc<Mutex<WorldStore>>) {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("l2_bot_vis_{tag}_{}_{nanos}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let (store, _) = WorldStore::open(&dir.join("world.sqlite")).unwrap();
+        (dir, Arc::new(Mutex::new(store)))
+    }
+
+    /// Adds a second live player session (for two-attacker combat tests).
+    #[allow(clippy::too_many_arguments)]
+    fn add_live_player(
+        state: &mut WorldState,
+        world: &LoadedWorldData,
+        char_id: i64,
+        conn_id: u64,
+        name: &str,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> PlayerActorView {
+        let view = player_view_at(world, char_id, name, x, y, z);
+        let entity = char_id as u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: entity,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: x as f32,
+                y: y as f32,
+                z: z as f32,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(entity, f64::from(x), f64::from(y));
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view.clone());
+        state.sessions.insert(conn_id, session);
+        state.char_to_conn.insert(char_id, conn_id);
+        view
+    }
+
+    fn empty_state(world: &LoadedWorldData) -> WorldState {
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let player_entity = PLAYER_ID as u32;
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_entity,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 200.0,
+                max_mp: 200.0,
+                cp: 100.0,
+                max_cp: 100.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: -71338.0,
+                y: 258271.0,
+                z: -3104.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(player_entity, -71338.0, 258271.0);
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(player_view(world, PLAYER_ID, "Tester"));
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(PLAYER_ID, 1u64);
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        state.sim.epoch_origin_ms = 1_000_000;
+        state
+    }
+
+    fn add_tracked_bot(
+        state: &mut WorldState,
+        world: &LoadedWorldData,
+        x: i32,
+        y: i32,
+        z: i32,
+        skill: Option<BotCombatSkill>,
+    ) {
+        add_tracked_bot_class(state, world, x, y, z, 0, skill);
+    }
+
+    fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
+        let (max_hp, max_mp, _) = world.vitals_for(class_id, 5);
+        BotState {
+            id: BOT_ID,
+            account: "bot_pop_test".to_string(),
+            name: "TestBot".to_string(),
+            class_id,
+            race: 0,
+            sex: 0,
+            level: 5,
+            exp: 0,
+            sp: 0,
+            adena: 0,
+            hp: max_hp,
+            max_hp,
+            mp: max_mp,
+            max_mp,
+            home_region: "human".to_string(),
+            current_region: "Talking Island".to_string(),
+            spot_id: String::new(),
+            spot_x: x,
+            spot_y: y,
+            spot_z: z,
+            mob_id: 0,
+            mob_name: String::new(),
+            mob_level: 1.0,
+            mob_exp: 0.0,
+            mob_sp: 0.0,
+            mob_max_hp: 1.0,
+            activity: "hunting".to_string(),
+            phase: "hot".to_string(),
+            role: "fighter".to_string(),
+            loc_x: x,
+            loc_y: y,
+            loc_z: z,
+            target_x: x,
+            target_y: y,
+            target_z: z,
+            kill_progress: 0.0,
+            next_resolve_ms: 0,
+            last_resolved_ms: 0,
+            clan_id: 0,
+            party_id: None,
+            dead: false,
+            respawn_at_ms: 0,
+            kills: 0,
+            deaths: 0,
+            town: "Talking Island".to_string(),
+            merchant_title: None,
+            market_stock: None,
+            market_revision: 1,
+            move_started_ms: 0,
+            move_ends_ms: 0,
+            move_from: (x, y, z),
+            observing_raid: None,
+            route: Vec::new(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_tracked_bot_class(
+        state: &mut WorldState,
+        world: &LoadedWorldData,
+        x: i32,
+        y: i32,
+        z: i32,
+        class_id: u32,
+        skill: Option<BotCombatSkill>,
+    ) {
+        let bot = make_test_bot(world, class_id, x, y, z);
+        let (max_hp, max_mp, max_cp) = (
+            bot.max_hp,
+            bot.max_mp,
+            world.vitals_for(class_id, 5).2.max(0.0),
+        );
+        let mut view = build_bot_view_no_store(&bot, world);
+        if skill.is_some() {
+            view.skill = skill;
+        }
+        let entity = BOT_ID as u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: entity,
+                flags: FLAG_ALIVE | FLAG_BOT,
+                hp: max_hp as f32,
+                max_hp: max_hp as f32,
+                mp: max_mp as f32,
+                max_mp: max_mp as f32,
+                cp: max_cp as f32,
+                max_cp: max_cp as f32,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: x as f32,
+                y: y as f32,
+                z: z as f32,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(entity, f64::from(x), f64::from(y));
+        state.sim.living.by_id.insert(BOT_ID, 0);
+        state.sim.living.bots.push(bot);
+        state.sim.living.bot_visibility.views.insert(BOT_ID, view);
+        state.sim.living.bot_visibility.tracked.insert(
+            BOT_ID,
+            BotTrack {
+                last_target: None,
+                last_pos: Some((x, y, z)),
+                last_store: None,
+                was_dead: false,
+                head: 0,
+                cp: max_cp,
+                max_cp,
+            },
+        );
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_bots
+            .insert(BOT_ID);
+    }
+
+    fn packets(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bot_retaliation_melee_attack_damage_death_and_revive_broadcast() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        // Fast-forward the retaliation delay.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let pkts = packets(&out);
+        let atk = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x05))
+            .expect("bot retaliation Attack (0x05)");
+        let mut r = PacketReader::new(atk);
+        assert_eq!(r.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+
+        // Player lands the killing blow: StatusUpdate + Die (0x06) to bot viewers.
+        let mut out2 = Vec::new();
+        let dealt = super::super::combat::apply_damage(
+            &mut state,
+            PLAYER_ID as u32,
+            BOT_ID as u32,
+            1_000_000,
+            0,
+            &mut out2,
+        );
+        assert!(dealt > 0);
+        let pkts2 = packets(&out2);
+        assert!(pkts2.iter().any(|p| p.first().copied() == Some(0x0e)
+            && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)));
+        assert!(pkts2.iter().any(|p| p.first().copied() == Some(0x06)
+            && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)));
+        assert!(state.sim.living.bots[0].dead);
+        assert_eq!(state.sim.living.bots[0].deaths, 1);
+        {
+            let bot = &state.sim.living.bots[0];
+            assert!(
+                bot.last_resolved_ms >= 1_000_000
+                    && bot.next_resolve_ms
+                        == bot.last_resolved_ms + super::super::living_world::RESOLVE_MS,
+                "death must reset the cold resolve window: last {} next {}",
+                bot.last_resolved_ms,
+                bot.next_resolve_ms
+            );
+        }
+
+        // Living-world revive sets dead=false; the next visibility sync emits
+        // Revive (0x07), stand-up SocialAction (0x2d) and refreshed vitals.
+        let bot = &mut state.sim.living.bots[0];
+        bot.dead = false;
+        bot.hp = bot.max_hp;
+        bot.mp = bot.max_mp;
+        let temp = std::env::temp_dir().join(format!(
+            "l2_bot_vis_test_{}_{}",
+            std::process::id(),
+            state.wall_clock.now_ms()
+        ));
+        let _ = std::fs::create_dir_all(&temp);
+        let (mut store, _) = WorldStore::open(&temp.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+        let store = Arc::new(Mutex::new(store));
+        let mut out3 = Vec::new();
+        let changed = sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out3);
+        assert!(changed || out3.iter().any(|c| matches!(c, OutboundCmd::Send(_, _))));
+        let pkts3 = packets(&out3);
+        assert!(pkts3.iter().any(|p| p.first().copied() == Some(0x07)
+            && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)));
+        assert!(pkts3.iter().any(|p| p.first().copied() == Some(0x2d)
+            && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)));
+        assert!(pkts3.iter().any(|p| p.first().copied() == Some(0x0e)));
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn bot_retaliation_magic_skill_use_and_launched_damage() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        let skill = BotCombatSkill {
+            skill_id: 1177,
+            level: 1,
+            magic: true,
+            power: 200.0,
+            magic_level: 0.0,
+            level_depend: 1.0,
+            rolls_magic: false,
+            base_hit_time: 100.0,
+            static_hit_time: true,
+            base_reuse: 1000.0,
+            static_reuse: true,
+            mp_cost: 5.0,
+            range: 600.0,
+        };
+        add_tracked_bot(&mut state, &world, -71338 + 50, 258271, -3104, Some(skill));
+        let initial_mp = state.hot_world.get_entity(BOT_ID as u32).unwrap().mp;
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let pkts = packets(&out);
+        let started = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x48))
+            .expect("bot MagicSkillUse (0x48)");
+        let mut r = PacketReader::new(started);
+        assert_eq!(r.read_d().unwrap(), BOT_ID as i32); // actor
+        assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32); // target
+        assert_eq!(r.read_d().unwrap(), 1177); // skill id
+        let pending = state.sim.living.bot_visibility.retaliation[&BOT_ID]
+            .pending
+            .clone()
+            .expect("pending magic launch");
+        assert!(state.hot_world.get_entity(BOT_ID as u32).unwrap().mp < initial_mp);
+
+        // Launch due: MagicSkillLaunched (0x76) + damage StatusUpdate for the player.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .pending
+            .as_mut()
+            .unwrap()
+            .land_at_ms = 0;
+        let _ = pending;
+        let mut out2 = Vec::new();
+        tick_bot_combat(&mut state, &mut out2);
+        let pkts2 = packets(&out2);
+        let launched = pkts2
+            .iter()
+            .find(|p| p.first().copied() == Some(0x76))
+            .expect("bot MagicSkillLaunched (0x76)");
+        let mut lr = PacketReader::new(launched);
+        assert_eq!(lr.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(lr.read_d().unwrap(), 1177);
+        assert!(state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get(&BOT_ID)
+            .is_some_and(|entry| entry.pending.is_none()));
+        assert!(pkts2.iter().any(|p| p.first().copied() == Some(0x0e)
+            && PacketReader::new(p).read_d() == Ok(PLAYER_ID as i32)));
+    }
+
+    #[test]
+    fn aoi_refresh_emits_bot_charinfo_and_deleteob_when_bot_leaves_aoi() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 100, 258271, -3104, None);
+        state.sessions.get_mut(&1).unwrap().known_bots.clear();
+        let mut out = Vec::new();
+        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out);
+        let pkts = packets(&out);
+        let ci = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x03))
+            .expect("CharInfo for bot arriving in AoI");
+        let mut cr = PacketReader::new(ci);
+        assert_eq!(cr.read_d().unwrap(), -71338 + 100); // x
+        assert_eq!(cr.read_d().unwrap(), 258271); // y
+        assert_eq!(cr.read_d().unwrap(), -3104); // z
+        cr.read_d().unwrap(); // boat
+        assert_eq!(cr.read_d().unwrap(), BOT_ID as i32); // actor
+        assert!(state.sessions[&1].known_bots.contains(&BOT_ID));
+
+        // The bot walks out of AoI: moving its hot entity/grid position far
+        // away and refreshing must emit DeleteOb and clear target/known state.
+        let far_x = -71338 + 6000;
+        state
+            .hot_world
+            .set_position(BOT_ID as u32, far_x as f32, 258271.0, -3104.0);
+        state.aoi_grid.upsert(BOT_ID as u32, far_x as f64, 258271.0);
+        state.sim.living.bots[0].loc_x = far_x;
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        let mut out2 = Vec::new();
+        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
+        let pkts2 = packets(&out2);
+        assert!(pkts2.iter().any(|p| {
+            p.first().copied() == Some(0x12) && PacketReader::new(p).read_d() == Ok(BOT_ID as i32)
+        }));
+        assert!(!state.sessions[&1].known_bots.contains(&BOT_ID));
+        assert_eq!(state.sessions[&1].target_id, None);
+    }
+
+    #[test]
+    fn bot_movement_dedupes_legs_and_closes_arrival_with_stop_move() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        let x = -71338 + 20;
+        let y = 258271;
+        let z = -3104;
+        add_tracked_bot(&mut state, &world, x, y, z, None);
+        let temp = std::env::temp_dir().join(format!("l2_bot_move_test_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&temp);
+        let (mut store, _) = WorldStore::open(&temp.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+        let store = Arc::new(Mutex::new(store));
+
+        // A walking bot whose leg was already announced as MoveToLocation does
+        // not emit a duplicate while the same leg continues.
+        let far = (x + 500, y, z);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = far.0;
+            bot.target_y = far.1;
+            bot.target_z = far.2;
+        }
+        state
+            .sim
+            .living
+            .bot_visibility
+            .tracked
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .last_target = Some(far);
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out);
+        let pkts = packets(&out);
+        assert!(
+            pkts.iter().all(|p| p.first().copied() != Some(0x01)),
+            "no duplicate MoveToLocation for an unchanged leg"
+        );
+        assert!(pkts.iter().all(|p| p.first().copied() != Some(0x47)));
+
+        // Reaching the stop radius closes the leg with StopMove at the target.
+        let near_target = (x + 10, y, z);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = near_target.0;
+            bot.target_y = near_target.1;
+            bot.target_z = near_target.2;
+        }
+        state
+            .sim
+            .living
+            .bot_visibility
+            .tracked
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .last_target = Some(near_target);
+        let mut out2 = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out2);
+        let pkts2 = packets(&out2);
+        let stop = pkts2
+            .iter()
+            .find(|p| p.first().copied() == Some(0x47))
+            .expect("StopMove (0x47) when the bot reaches its target");
+        let mut sr = PacketReader::new(stop);
+        assert_eq!(sr.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(sr.read_d().unwrap(), near_target.0);
+        assert_eq!(sr.read_d().unwrap(), near_target.1);
+        assert_eq!(sr.read_d().unwrap(), near_target.2);
+        assert!(state.sim.living.bot_visibility.tracked[&BOT_ID]
+            .last_target
+            .is_none());
+
+        // A new target after arriving starts a new leg with MoveToLocation.
+        let next = (x + 300, y + 100, z);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.target_x = next.0;
+            bot.target_y = next.1;
+            bot.target_z = next.2;
+        }
+        let mut out3 = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out3);
+        let pkts3 = packets(&out3);
+        let mv = pkts3
+            .iter()
+            .find(|p| p.first().copied() == Some(0x01))
+            .expect("MoveToLocation (0x01) for a new leg");
+        let mut mr = PacketReader::new(mv);
+        assert_eq!(mr.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(mr.read_d().unwrap(), next.0);
+        assert_eq!(mr.read_d().unwrap(), next.1);
+        assert_eq!(mr.read_d().unwrap(), next.2);
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn bot_whisper_and_party_invite_return_player_feedback() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+        let mut out = Vec::new();
+        assert!(whisper_to_visible_bot(
+            &mut state,
+            1,
+            PLAYER_ID as i32,
+            "TestBot",
+            "hello bot",
+            &mut out
+        ));
+        let pkts = packets(&out);
+        let speak = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x4a))
+            .expect("whisper echo Speak (0x4a)");
+        let mut r = PacketReader::new(speak);
+        assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+        assert_eq!(r.read_d().unwrap(), CHAT_TELL);
+        assert_eq!(r.read_s().unwrap(), "->TestBot");
+        assert_eq!(r.read_s().unwrap(), "hello bot");
+
+        let mut out2 = Vec::new();
+        assert!(on_bot_ask_for_team_up(&mut state, 1, "TestBot", &mut out2));
+        let pkts2 = packets(&out2);
+        let join = pkts2
+            .iter()
+            .find(|p| p.first().copied() == Some(0x3a))
+            .expect("JoinParty (0x3a)");
+        let mut jr = PacketReader::new(join);
+        assert_eq!(jr.read_d().unwrap(), 0, "bot declines party invite");
+        let tell = pkts2
+            .iter()
+            .find(|p| p.first().copied() == Some(0x4a))
+            .expect("bot refusal whisper (0x4a)");
+        let mut tr = PacketReader::new(tell);
+        assert_eq!(tr.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(tr.read_d().unwrap(), CHAT_TELL);
+        assert_eq!(tr.read_s().unwrap(), "->Tester");
+    }
+
+    fn synthetic_magic_skill(power: f64, base_reuse: f64, base_hit_time: f64) -> BotCombatSkill {
+        BotCombatSkill {
+            skill_id: 1177,
+            level: 1,
+            magic: true,
+            power,
+            magic_level: 0.0,
+            level_depend: 1.0,
+            rolls_magic: false,
+            base_hit_time,
+            static_hit_time: true,
+            base_reuse,
+            static_reuse: true,
+            mp_cost: 5.0,
+            range: 600.0,
+        }
+    }
+
+    // Native bots have no persisted skills, so mage bots must derive an
+    // offensive class-tree spell and actually emit MagicSkillUse (0x48).
+    #[test]
+    fn native_mage_bot_without_db_skills_derives_class_magic_skill_and_casts() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("m2");
+        let bot = make_test_bot(&world, 10, -71318, 258271, -3104);
+        let view = {
+            let guard = store.lock().unwrap();
+            build_bot_view(&bot, &world, &guard)
+        };
+        let skill = view.skill.expect("class-tree fallback combat skill");
+        assert!(skill.magic, "class 10 fallback should be a magic attack");
+        assert_eq!(skill.skill_id, 1177, "expected Wind Strike fallback");
+
+        let mut state = empty_state(&world);
+        add_tracked_bot_class(&mut state, &world, -71318, 258271, -3104, 10, None);
+        assert!(
+            state.sim.living.bot_visibility.views[&BOT_ID]
+                .skill
+                .as_ref()
+                .is_some_and(|s| s.magic),
+            "tracked native mage bot should hold a derived magic skill"
+        );
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let pkts = packets(&out);
+        let started = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x48))
+            .expect("native mage bot should emit MagicSkillUse (0x48)");
+        let mut r = PacketReader::new(started);
+        assert_eq!(r.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+        assert_eq!(r.read_d().unwrap(), 1177);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // next_action_ms = max(land_at, cast_start + reuse) and no immediate recast.
+    #[test]
+    fn bot_magic_reuse_delay_blocks_immediate_recasi() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(
+            &mut state,
+            &world,
+            -71318,
+            258271,
+            -3104,
+            Some(synthetic_magic_skill(100.0, 1000.0, 100.0)),
+        );
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let cast_epoch = state.epoch_now_ms().max(0) as u64;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let entry = state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get(&BOT_ID)
+            .unwrap();
+        let pending = entry.pending.clone().expect("magic cast pending");
+        assert!(
+            pending.land_at_ms <= cast_epoch + 400,
+            "100ms static hit time lands quickly (land {}, cast {})",
+            pending.land_at_ms,
+            cast_epoch
+        );
+        assert!(
+            entry.next_action_ms >= pending.land_at_ms + 500,
+            "reuse delay must outlast hit time: next {} land {}",
+            entry.next_action_ms,
+            pending.land_at_ms
+        );
+        let next_after_launch = entry.next_action_ms;
+
+        // Deliver the pending spell.
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .pending
+            .as_mut()
+            .unwrap()
+            .land_at_ms = 0;
+        let mut out2 = Vec::new();
+        tick_bot_combat(&mut state, &mut out2);
+        assert!(
+            packets(&out2)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x76)),
+            "expected MagicSkillLaunched (0x76)"
+        );
+        let entry2 = state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get(&BOT_ID)
+            .unwrap();
+        assert!(entry2.pending.is_none());
+        assert_eq!(
+            entry2.next_action_ms, next_after_launch,
+            "launch must not shorten the reuse cooldown"
+        );
+
+        // Still inside reuse: no second MagicSkillUse.
+        let mut out3 = Vec::new();
+        tick_bot_combat(&mut state, &mut out3);
+        assert!(
+            packets(&out3)
+                .iter()
+                .all(|p| p.first().copied() != Some(0x48)),
+            "reuse delay must block an immediate recast"
+        );
+    }
+
+    // Snapshot the pending caster + target stats at cast start so a second
+    // attacker cannot make MagicSkillLaunched target A while damage lands on B.
+    #[test]
+    fn bot_pending_magic_snapshot_keeps_original_caster_after_second_attacker() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        let _ = state
+            .hot_world
+            .set_vitals(PLAYER_ID as u32, 500.0, 500.0, 200.0, 200.0, 0.0, 0.0);
+        add_tracked_bot_class(
+            &mut state,
+            &world,
+            -71318,
+            258271,
+            -3104,
+            10,
+            Some(synthetic_magic_skill(1000.0, 1000.0, 100.0)),
+        );
+        let _second = add_live_player(
+            &mut state,
+            &world,
+            SECOND_PLAYER_ID,
+            2,
+            "Second",
+            -71330,
+            258271,
+            -3104,
+        );
+        state
+            .sessions
+            .get_mut(&2)
+            .unwrap()
+            .known_bots
+            .insert(BOT_ID);
+
+        // Player A starts the cast.
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        assert!(
+            packets(&out)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x48)),
+            "expected MagicSkillUse (0x48) targeting A"
+        );
+        let pending = state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get(&BOT_ID)
+            .unwrap()
+            .pending
+            .clone()
+            .expect("pending magic cast");
+        assert_eq!(pending.attacker_char_id, PLAYER_ID);
+        assert_eq!(pending.attacker_name, "Tester");
+        assert_eq!(pending.target_level, 5);
+        assert!(pending.target_m_def > 0.0, "snapshotted target MDEF");
+
+        // Player B steals aggro before the spell lands.
+        notify_bot_attacked(&mut state, BOT_ID as u32, SECOND_PLAYER_ID as u32);
+        {
+            let entry = state
+                .sim
+                .living
+                .bot_visibility
+                .retaliation
+                .get(&BOT_ID)
+                .unwrap();
+            assert_eq!(entry.attacker_char_id, SECOND_PLAYER_ID);
+            assert_eq!(
+                entry.pending.as_ref().unwrap().attacker_char_id,
+                PLAYER_ID,
+                "pending cast keeps its snapshotted caster"
+            );
+        }
+
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .pending
+            .as_mut()
+            .unwrap()
+            .land_at_ms = 0;
+        let mut out2 = Vec::new();
+        tick_bot_combat(&mut state, &mut out2);
+        let pkts2 = packets(&out2);
+        let launched = pkts2
+            .iter()
+            .find(|p| p.first().copied() == Some(0x76))
+            .expect("MagicSkillLaunched (0x76)");
+        let mut lr = PacketReader::new(launched);
+        assert_eq!(lr.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(lr.read_d().unwrap(), 1177);
+        let _level = lr.read_d().unwrap();
+        assert_eq!(lr.read_d().unwrap(), 1, "single launched target");
+        assert_eq!(
+            lr.read_d().unwrap(),
+            PLAYER_ID as i32,
+            "MagicSkillLaunched must target snapshot caster A"
+        );
+        let a_hp = f64::from(state.hot_world.get_entity(PLAYER_ID as u32).unwrap().hp);
+        let b_hp = f64::from(
+            state
+                .hot_world
+                .get_entity(SECOND_PLAYER_ID as u32)
+                .unwrap()
+                .hp,
+        );
+        assert!(a_hp < 500.0, "snapshot caster A takes the spell: {a_hp}");
+        assert_eq!(b_hp, 500.0, "second attacker B must not take the spell");
+        assert!(state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get(&BOT_ID)
+            .unwrap()
+            .pending
+            .is_none());
+    }
+
+    // A rebuilt view broadcasts CharInfo + RelationChanged to viewers
+    // and refreshes tracked max CP (full CP follows a raised cap).
+    #[test]
+    fn view_rebuild_broadcasts_charinfo_relation_and_updates_max_cp() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        let (dir, store) = temp_store("m5");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        let mut warm = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut warm);
+        let old_max_cp = state.sim.living.bot_visibility.tracked[&BOT_ID].max_cp;
+        let new_max_cp = world.vitals_for(0, 20).2;
+        assert!(
+            new_max_cp > old_max_cp + 1.0,
+            "level 20 should raise class-0 max CP (old {old_max_cp}, new {new_max_cp})"
+        );
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.level = 20;
+            let (max_hp, max_mp, _) = world.vitals_for(0, 20);
+            bot.max_hp = max_hp;
+            bot.hp = max_hp;
+            bot.max_mp = max_mp;
+            bot.mp = max_mp;
+            bot.clan_id = 6_000_001;
+        }
+        state.sim.living.clans.push(SimClan {
+            id: 6_000_001,
+            name: "Wave3Clan".to_string(),
+            level: 1,
+            leader_id: BOT_ID,
+            members: vec![BOT_ID],
+            founded_at: 0,
+            at_war_with: Vec::new(),
+        });
+        let mut out = Vec::new();
+        let changed = sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out);
+        assert!(changed, "view rebuild should mark visibility changed");
+        let pkts = packets(&out);
+        let ci_pos = pkts
+            .iter()
+            .position(|p| {
+                p.first().copied() == Some(0x03) && {
+                    let mut r = PacketReader::new(p);
+                    let _ = (r.read_d(), r.read_d(), r.read_d(), r.read_d());
+                    r.read_d() == Ok(BOT_ID as i32)
+                }
+            })
+            .expect("expected refreshed CharInfo (0x03) for rebuilt bot");
+        let rel_pos = pkts
+            .iter()
+            .position(|p| {
+                p.first().copied() == Some(0xce) && {
+                    let mut r = PacketReader::new(p);
+                    r.read_d() == Ok(BOT_ID as i32) && {
+                        let bits = r.read_d().unwrap_or(0);
+                        (bits & 0xC0) == 0xC0
+                    }
+                }
+            })
+            .expect("expected refreshed RelationChanged (0xce) with leader bits");
+        assert!(
+            ci_pos < rel_pos,
+            "CharInfo must precede RelationChanged on refresh"
+        );
+        let track = &state.sim.living.bot_visibility.tracked[&BOT_ID];
+        assert!(
+            (track.max_cp - new_max_cp).abs() < 0.01,
+            "tracked max CP updated: {} vs {new_max_cp}",
+            track.max_cp
+        );
+        assert!(
+            (track.cp - new_max_cp).abs() < 0.01,
+            "full CP follows raised cap: {} vs {new_max_cp}",
+            track.cp
+        );
+        assert_eq!(
+            state.sim.living.bot_visibility.views[&BOT_ID].view.level,
+            20
+        );
+        let snap = state.hot_world.get_entity(BOT_ID as u32).unwrap();
+        assert!(
+            (f64::from(snap.max_cp) - new_max_cp).abs() < 0.1,
+            "hot entity max CP refreshed"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // A bot-account character logged in as a live player must never be
+    // mirrored/overwritten as a bot actor or deleted from AoI.
+    #[test]
+    fn live_player_with_bot_character_id_is_never_mirrored_as_bot() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("m6");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_actors
+            .insert(BOT_ID);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        // The bot character logs in as a real player (overwrites hot entity).
+        add_live_player(
+            &mut state,
+            &world,
+            BOT_ID,
+            2,
+            "NearbyBot",
+            -71318,
+            258271,
+            -3104,
+        );
+        let mut out = Vec::new();
+        let changed = sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out);
+        assert!(changed, "untracking the live player should mark change");
+        assert!(
+            !state.sim.living.bot_visibility.is_tracked(BOT_ID),
+            "live player must not be tracked as a bot"
+        );
+        let snap = state
+            .hot_world
+            .get_entity(BOT_ID as u32)
+            .expect("live player entity remains");
+        assert!(
+            (snap.flags & FLAG_REAL_PLAYER) != 0 && (snap.flags & FLAG_BOT) == 0,
+            "hot entity must stay a real player: flags {}",
+            snap.flags
+        );
+        assert!(!is_bot_id(&state, BOT_ID as u32));
+        assert!(
+            packets(&out)
+                .iter()
+                .all(|p| p.first().copied() != Some(0x03)),
+            "sync must not emit bot CharInfo for the live player"
+        );
+
+        // AoI refresh drops stale bot bookkeeping without DeleteOb or target clear.
+        let mut out2 = Vec::new();
+        super::super::aoi::refresh_all_aoi(&mut state, 2000.0, true, &mut out2);
+        let pkts2 = packets(&out2);
+        assert!(
+            pkts2.iter().all(|p| !(p.first().copied() == Some(0x12)
+                && PacketReader::new(p).read_d() == Ok(BOT_ID as i32))),
+            "AoI must not DeleteOb the live player"
+        );
+        let s1 = state.sessions.get(&1).unwrap();
+        assert!(!s1.known_bots.contains(&BOT_ID));
+        assert!(s1.known_actors.contains(&BOT_ID));
+        assert_eq!(s1.target_id, Some(BOT_ID as i32));
+
+        // Combat damage routes to the live player, not the dormant bot body.
+        let bot_hp_before = state.sim.living.bots[0].hp;
+        let mut out3 = Vec::new();
+        let dealt = super::super::combat::apply_damage(
+            &mut state,
+            PLAYER_ID as u32,
+            BOT_ID as u32,
+            50,
+            0,
+            &mut out3,
+        );
+        assert!(dealt > 0, "damage should land on the live player");
+        assert_eq!(
+            state.sim.living.bots[0].hp, bot_hp_before,
+            "dormant bot state must not be damaged"
+        );
+        let live_hp = f64::from(state.hot_world.get_entity(BOT_ID as u32).unwrap().hp);
+        assert!(live_hp < 500.0, "live player HP reduced: {live_hp}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Stale bot trades are cleared on range/revision/store-close changes.
+    #[test]
+    fn bot_trade_clears_when_out_of_range_revision_changes_or_sold_out() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.merchant_title = Some("WTS".to_string());
+            bot.activity = "merchant".to_string();
+        }
+        let make_trade = || super::super::private_store::ActiveMerchantTrade {
+            merchant_char_id: BOT_ID,
+            revision: 1,
+            package_sale: false,
+        };
+        state.sessions.get_mut(&1).unwrap().active_merchant_trade = Some(make_trade());
+        tick_bot_trades(&mut state);
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .active_merchant_trade
+                .is_some(),
+            "in-range trade stays open"
+        );
+
+        // Out of the 150-unit range.
+        let far_x = -71338 + 1000;
+        state
+            .hot_world
+            .set_position(BOT_ID as u32, far_x as f32, 258271.0, -3104.0);
+        state.sim.living.bots[0].loc_x = far_x;
+        tick_bot_trades(&mut state);
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .active_merchant_trade
+                .is_none(),
+            "out-of-range bot trade must clear"
+        );
+
+        // Back in range with a stale revision.
+        state
+            .hot_world
+            .set_position(BOT_ID as u32, -71318.0, 258271.0, -3104.0);
+        state.sim.living.bots[0].loc_x = -71318;
+        state.sessions.get_mut(&1).unwrap().active_merchant_trade =
+            Some(super::super::private_store::ActiveMerchantTrade {
+                merchant_char_id: BOT_ID,
+                revision: 2,
+                package_sale: false,
+            });
+        tick_bot_trades(&mut state);
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .active_merchant_trade
+                .is_none(),
+            "stale revision must clear trade"
+        );
+
+        // Sold-out store closes the window even at the same spot.
+        state.sessions.get_mut(&1).unwrap().active_merchant_trade = Some(make_trade());
+        state.sim.living.bots[0].market_stock = Some(0);
+        tick_bot_trades(&mut state);
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .active_merchant_trade
+                .is_none(),
+            "sold-out bot store must clear trade"
+        );
+    }
+
+    // Player offensive skills can target bots; invalid targets must not
+    // cancel an existing approach; a landed skill kills the bot.
+    #[test]
+    fn player_skill_targets_bot_keeps_approach_on_invalid_target_and_kills_bot() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("m1");
+        let mut state = empty_state(&world);
+        add_tracked_bot_class(&mut state, &world, -71318, 258271, -3104, 10, None);
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            session.known_skills.insert(1177, (1, false));
+            session.player_approach = Some(super::super::combat::PlayerApproachState {
+                target_id: BOT_ID as u32,
+                attack_range: 40.0,
+                talk: false,
+                next_repath_ms: 0,
+            });
+            session.target_id = Some(999_999);
+        }
+        let mut out = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world, &store, &mut state, 1, 1177, false, &mut out,
+        );
+        assert!(
+            packets(&out)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x25)),
+            "invalid target should yield ActionFailed"
+        );
+        let session = state.sessions.get(&1).unwrap();
+        assert!(
+            session.player_approach.is_some(),
+            "invalid skill target must not cancel the existing approach"
+        );
+        assert_eq!(session.target_id, Some(999_999));
+
+        // Valid bot target starts the cast (0x48).
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            session.target_id = Some(BOT_ID as i32);
+            session.player_approach = None;
+        }
+        let mut out2 = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world, &store, &mut state, 1, 1177, false, &mut out2,
+        );
+        assert!(
+            packets(&out2)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x48)),
+            "offensive skill on a known bot should start the cast"
+        );
+
+        // Deterministic landed hit kills a low-HP bot.
+        state.sim.living.bots[0].hp = 1.0;
+        let _ = state.hot_world.set_vitals(
+            BOT_ID as u32,
+            1.0,
+            state.hot_world.get_entity(BOT_ID as u32).unwrap().max_hp,
+            state.hot_world.get_entity(BOT_ID as u32).unwrap().mp,
+            state.hot_world.get_entity(BOT_ID as u32).unwrap().max_mp,
+            state.hot_world.get_entity(BOT_ID as u32).unwrap().cp,
+            state.hot_world.get_entity(BOT_ID as u32).unwrap().max_cp,
+        );
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            session.combat.active_cast = Some(super::super::skills::PlayerActiveCast {
+                skill_id: 1177,
+                skill_level: 1,
+                target_id: BOT_ID as u32,
+                magic_skill: true,
+                mp_cost: 0.0,
+                hp_cost: 0.0,
+                power: 500.0,
+                magic_level: 0.0,
+                level_depend: 1.0,
+                rolls_magic_level: false,
+                is_enemy_target: true,
+                is_damage_skill: true,
+                is_effect_skill: false,
+                is_summon_skill: false,
+                summon_npc_template_id: 0,
+                summon_item_id: 0,
+                summon_item_count: 0,
+                is_corpse_target: false,
+                launch_at_ms: None,
+                launched: true,
+                land_at_ms: 0,
+                cool_end_ms: 0,
+                landed: false,
+            });
+        }
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out3 = Vec::new();
+        super::super::skills::tick_player_skill_cast(
+            &world,
+            &store,
+            &mut state,
+            1,
+            PLAYER_ID as u32,
+            true,
+            now_ms,
+            &mut out3,
+        );
+        let pkts3 = packets(&out3);
+        assert!(
+            state.sim.living.bots[0].dead,
+            "landed offensive skill should kill the 1-HP bot"
+        );
+        assert!(
+            pkts3.iter().any(|p| p.first().copied() == Some(0x06)),
+            "expected Die (0x06) broadcast for the bot"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Bot-store settlement debits buyer Adena, adds the item, credits the
+    // bot ledger and decrements stock; buying out the stock closes the window.
+    #[test]
+    fn bot_store_purchase_settles_buyer_and_bot_ledgers() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("h1-settle");
+        let buyer_id = {
+            let mut guard = store.lock().unwrap();
+            guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+            guard.ensure_account("headless_1", "pw").unwrap();
+            guard
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "Buyer".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 500.0,
+                    max_hp: 500.0,
+                    mp: 200.0,
+                    max_mp: 200.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    loc_x: -71338,
+                    loc_y: 258271,
+                    loc_z: -3104,
+                    starter_items: vec![NewItemSpec {
+                        self_id: ADENA_ITEM_ID,
+                        name: "Adena".to_string(),
+                        amount: 10_000_000,
+                        equipped: false,
+                        slot: 0,
+                        class1: 0,
+                        class2: 0,
+                    }],
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap()
+                .id
+        };
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.merchant_title = Some("WTS".to_string());
+            bot.activity = "merchant".to_string();
+        }
+        let listing =
+            super::super::living_world::market_listing_for_bot(&world, &state.sim.living.bots[0])
+                .expect("bot merchant listing");
+        let _buyer = add_live_player(
+            &mut state, &world, buyer_id, 9, "Buyer", -71338, 258271, -3104,
+        );
+        state
+            .sessions
+            .get_mut(&9)
+            .unwrap()
+            .known_bots
+            .insert(BOT_ID);
+        state.sessions.get_mut(&9).unwrap().active_merchant_trade =
+            Some(super::super::private_store::ActiveMerchantTrade {
+                merchant_char_id: BOT_ID,
+                revision: 1,
+                package_sale: false,
+            });
+        let trade = state
+            .sessions
+            .get(&9)
+            .unwrap()
+            .active_merchant_trade
+            .unwrap();
+
+        // Buy 1 unit.
+        let mut out = Vec::new();
+        on_bot_private_store_buy(
+            &world,
+            &store,
+            &mut state,
+            9,
+            buyer_id,
+            100_000.0,
+            BOT_ID,
+            &trade,
+            &[BOT_ID as i32, 1, listing.price as i32],
+            &mut out,
+        );
+        let pkts = packets(&out);
+        assert!(
+            pkts.iter().any(|p| p.first().copied() == Some(0x04)),
+            "UserInfo refresh"
+        );
+        assert!(
+            pkts.iter().any(|p| p.first().copied() == Some(0x1b)),
+            "ItemsList refresh"
+        );
+        assert!(
+            pkts.iter().any(|p| p.first().copied() == Some(0x64)),
+            "SystemMessage"
+        );
+        assert_eq!(state.sim.living.bots[0].adena, listing.price);
+        assert_eq!(
+            state.sim.living.bots[0].market_stock,
+            Some(listing.count - 1)
+        );
+        assert!(
+            state
+                .sessions
+                .get(&9)
+                .unwrap()
+                .active_merchant_trade
+                .is_some(),
+            "trade stays open while stock remains"
+        );
+        {
+            let guard = store.lock().unwrap();
+            let ch = guard.character_by_id(buyer_id).unwrap();
+            let adena: i64 = ch
+                .items
+                .iter()
+                .filter(|it| it.self_id == ADENA_ITEM_ID)
+                .map(|it| it.amount)
+                .sum();
+            assert_eq!(adena, 10_000_000 - listing.price);
+            let qty: i64 = ch
+                .items
+                .iter()
+                .filter(|it| it.self_id == listing.self_id)
+                .map(|it| it.amount)
+                .sum();
+            assert_eq!(qty, 1, "bought item inserted");
+        }
+
+        // Buy out the remaining stock: bot credited, revision bump, window closed.
+        let remaining = listing.count - 1;
+        let total2 = remaining * listing.price;
+        let trade = state
+            .sessions
+            .get(&9)
+            .unwrap()
+            .active_merchant_trade
+            .unwrap();
+        let mut out2 = Vec::new();
+        on_bot_private_store_buy(
+            &world,
+            &store,
+            &mut state,
+            9,
+            buyer_id,
+            100_000.0,
+            BOT_ID,
+            &trade,
+            &[BOT_ID as i32, remaining as i32, listing.price as i32],
+            &mut out2,
+        );
+        assert_eq!(state.sim.living.bots[0].adena, listing.price + total2);
+        assert_eq!(state.sim.living.bots[0].market_stock, Some(0));
+        assert_eq!(state.sim.living.bots[0].market_revision, 2);
+        assert!(
+            state
+                .sessions
+                .get(&9)
+                .unwrap()
+                .active_merchant_trade
+                .is_none(),
+            "sold-out must clear the viewer trade"
+        );
+        {
+            let guard = store.lock().unwrap();
+            let ch = guard.character_by_id(buyer_id).unwrap();
+            let adena: i64 = ch
+                .items
+                .iter()
+                .filter(|it| it.self_id == ADENA_ITEM_ID)
+                .map(|it| it.amount)
+                .sum();
+            assert_eq!(adena, 10_000_000 - listing.price - total2);
+            let qty: i64 = ch
+                .items
+                .iter()
+                .filter(|it| it.self_id == listing.self_id)
+                .map(|it| it.amount)
+                .sum();
+            assert_eq!(qty, listing.count, "all bought units in inventory");
+        }
+        assert!(
+            packets(&out2)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x03)),
+            "sold-out refreshes CharInfo for viewers"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

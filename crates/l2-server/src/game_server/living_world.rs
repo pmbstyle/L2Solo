@@ -32,13 +32,14 @@ use rayon::prelude::*;
 use serde_json::{json, Value};
 
 use crate::data_loader::LoadedWorldData;
-use crate::persistence::{BotLifeRow, WorldStore};
+use crate::persistence::{AddItemSpec, BotLifeRow, EquipStateChange, WorldStore};
 
+use super::bot_visibility::BotVisibility;
 use super::geodata::NativeGeodata;
 use super::SimulationConfig;
 
 const REGIONS: [&str; 5] = ["human", "elf", "dark_elf", "orc", "dwarf"];
-const RESOLVE_MS: i64 = 5_000;
+pub(super) const RESOLVE_MS: i64 = 5_000;
 const PERSIST_INTERVAL_MS: i64 = 15_000;
 const MAX_DT_MS: i64 = 300_000;
 const MARKET_ITEMS: [(u32, &str); 4] = [
@@ -104,10 +105,18 @@ pub(super) struct BotState {
     pub last_resolved_ms: i64,
     pub clan_id: i64,
     pub party_id: Option<String>,
+    /// Slain by a player; stays visible as a corpse until `respawn_at_ms`.
+    pub dead: bool,
+    /// Epoch-ms timestamp when a dead bot revives in place.
+    pub respawn_at_ms: i64,
     pub kills: u64,
     pub deaths: u64,
     pub town: String,
     pub merchant_title: Option<String>,
+    /// Remaining AFK store stock (`None` = deterministic per-bot default).
+    pub market_stock: Option<i64>,
+    /// Store revision bumped when the listing becomes stale (e.g. sold out).
+    pub market_revision: u64,
     pub move_started_ms: i64,
     pub move_ends_ms: i64,
     pub move_from: (i32, i32, i32),
@@ -234,6 +243,8 @@ pub(super) struct LivingWorld {
     pub initialized: bool,
     pub started_ms: i64,
     pub bots: Vec<BotState>,
+    /// Bot actor visibility/AoI state (hot bots, cached views, retaliation).
+    pub bot_visibility: BotVisibility,
     pub by_id: HashMap<i64, usize>,
     pub spots: Vec<BotSpot>,
     pub clans: Vec<SimClan>,
@@ -496,10 +507,14 @@ fn make_bot(
         last_resolved_ms: now_ms,
         clan_id: 0,
         party_id: None,
+        dead: false,
+        respawn_at_ms: 0,
         kills: 0,
         deaths: 0,
         town: town.clone(),
         merchant_title: None,
+        market_stock: None,
+        market_revision: 1,
         move_started_ms: now_ms,
         move_ends_ms: now_ms,
         move_from: spawn,
@@ -549,7 +564,128 @@ fn make_bot(
     });
     let id = created?;
     bot.id = id;
+    // Native-created bots get the class starter equipment persisted so their
+    // CharInfo carries real C4 display gear like migrated JS-era bots.
+    provision_bot_starter_gear(world, store, id, bot.class_id);
     Some(bot)
+}
+
+/// Persists a bot's class starter gear (equipped where the starter set says so),
+/// mirroring the player character creation equipment rules.
+fn provision_bot_starter_gear(
+    world: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    character_id: i64,
+    class_id: u32,
+) {
+    let specs = world.starter_items_for_class(class_id);
+    if specs.is_empty() {
+        return;
+    }
+    let has_two_handed = specs.iter().any(|spec| {
+        spec.equipped
+            && world
+                .item_wire
+                .get(&spec.self_id)
+                .is_some_and(|w| w.slot == 14)
+            && world
+                .static_world
+                .get_item_meta(spec.self_id)
+                .is_some_and(|m| m.kind.starts_with("Weapon."))
+    });
+    let Ok(mut st) = store.lock() else {
+        return;
+    };
+    let mut equip: Vec<EquipStateChange> = Vec::new();
+    for spec in specs {
+        let wire = world.item_wire.get(&spec.self_id);
+        let slot = wire.map(|w| w.slot as i32).unwrap_or(0);
+        let stackable = wire.map(|w| w.stackable).unwrap_or(false);
+        let name = wire
+            .map(|w| w.name.clone())
+            .unwrap_or_else(|| spec.name.clone());
+        let Ok(created) = st.add_item(
+            character_id,
+            AddItemSpec {
+                self_id: spec.self_id,
+                name,
+                amount: spec.amount,
+                enchant: 0,
+                slot: 0,
+                stackable,
+            },
+        ) else {
+            continue;
+        };
+        if spec.equipped && !(has_two_handed && slot == 8) {
+            if let Some(item) = created.first() {
+                equip.push(EquipStateChange {
+                    item_id: item.id,
+                    equipped: true,
+                    slot,
+                });
+            }
+        }
+    }
+    if !equip.is_empty() {
+        let _ = st.apply_equip_changes(character_id, &equip);
+    }
+}
+
+/// Remaining AFK store stock for a merchant bot: the mutable remaining count
+/// once a sale happened, otherwise the deterministic per-bot opening stock.
+pub(super) fn market_stock_for_bot(bot: &BotState) -> i64 {
+    bot.market_stock
+        .unwrap_or_else(|| 20 + (hash64(bot.id as u64 ^ 0x1234) % 80) as i64)
+        .max(0)
+}
+
+/// Resets a bot's cold-resolution window so dead time never catches up in one
+/// burst after a death/revive transition.
+pub(super) fn reset_bot_resolve_window(bot: &mut BotState, now_ms: i64) {
+    bot.last_resolved_ms = now_ms;
+    bot.next_resolve_ms = now_ms.saturating_add(RESOLVE_MS);
+}
+
+/// Deterministic AFK market listing for a merchant bot, shared by the
+/// periodic market rebuild and the player-facing bot store window.
+pub(super) fn market_listing_for_bot(
+    world: &LoadedWorldData,
+    bot: &BotState,
+) -> Option<MarketListing> {
+    bot.merchant_title.as_ref()?;
+    let stock = market_stock_for_bot(bot);
+    if stock <= 0 {
+        return None;
+    }
+    let (self_id, name) = MARKET_ITEMS[(hash64(bot.id as u64) % MARKET_ITEMS.len() as u64) as usize];
+    let base_price = world
+        .static_world
+        .get_item(self_id)
+        .map(|it| it.price)
+        .unwrap_or(100.0)
+        .max(1.0);
+    let jitter = 0.9 + (hash64(bot.id as u64 ^ 0x5A5A) % 21) as f64 / 100.0;
+    let price = (npc_buy_price(base_price * jitter).round() as i64).max(1);
+    let town = if is_valid_town(&bot.town) {
+        bot.town.clone()
+    } else {
+        "Giran".to_string()
+    };
+    Some(MarketListing {
+        id: bot.id,
+        owner_id: bot.id,
+        owner_name: bot.name.clone(),
+        self_id,
+        name: name.to_string(),
+        count: stock,
+        price,
+        town,
+        store_type: 1,
+        loc_x: bot.loc_x,
+        loc_y: bot.loc_y,
+        loc_z: bot.loc_z,
+    })
 }
 
 fn build_castles(config: &SimulationConfig, now_ms: i64) -> Vec<CastleState> {
@@ -745,7 +881,9 @@ impl LivingWorld {
         self.next_party_ms = now_ms + 10_000;
         self.next_siege_tick_ms = now_ms + 1_000;
         self.next_raid_review_ms = now_ms + 30_000;
-        self.next_market_ms = now_ms + 5_000;
+        // Populate AFK merchant listings on the first living tick so players
+        // logging in immediately see store titles and open-store windows.
+        self.next_market_ms = now_ms;
         self.next_persist_ms = now_ms + PERSIST_INTERVAL_MS;
 
         if !config.bot_population.enabled {
@@ -804,7 +942,15 @@ impl LivingWorld {
                 exp: row.exp,
                 sp: row.sp,
                 adena: row.adena,
-                hp: if row.max_hp > 0.0 { row.hp.min(max_hp) } else { max_hp },
+                // A bot that died just before shutdown has hp 0 persisted; revive it
+                // at full health on load instead of restoring an alive 0-HP corpse.
+                hp: if row.hp <= 0.0 {
+                    max_hp
+                } else if row.max_hp > 0.0 {
+                    row.hp.min(max_hp)
+                } else {
+                    max_hp
+                },
                 max_hp,
                 mp: if row.max_mp > 0.0 { row.mp.min(max_mp) } else { max_mp },
                 max_mp,
@@ -834,6 +980,8 @@ impl LivingWorld {
                 last_resolved_ms: now_ms,
                 clan_id: bot_clan_ids.get(&row.character_id).copied().unwrap_or(0),
                 party_id: row.party_id,
+                dead: false,
+                respawn_at_ms: 0,
                 kills: 0,
                 deaths: 0,
                 town: restored_town,
@@ -842,6 +990,8 @@ impl LivingWorld {
                 } else {
                     None
                 },
+                market_stock: None,
+                market_revision: 1,
                 move_started_ms: now_ms,
                 move_ends_ms: now_ms,
                 move_from: (row.loc_x, row.loc_y, row.loc_z),
@@ -1083,7 +1233,7 @@ impl LivingWorld {
             .bots
             .iter()
             .enumerate()
-            .filter_map(|(i, b)| (now_ms >= b.next_resolve_ms).then_some(i))
+            .filter_map(|(i, b)| (!b.dead && now_ms >= b.next_resolve_ms).then_some(i))
             .collect();
         if !due_indices.is_empty() {
             let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
@@ -1138,7 +1288,7 @@ impl LivingWorld {
         // Hot bots (and siege attackers on a geodata route) move using the
         // travel core's run timing.
         for bot in &mut self.bots {
-            if bot.activity == "merchant" {
+            if bot.dead || bot.activity == "merchant" {
                 continue;
             }
             if bot.phase != "hot" && bot.activity != "siege" {
@@ -1186,6 +1336,22 @@ impl LivingWorld {
                     bot.move_started_ms = now_ms;
                     bot.move_ends_ms = now_ms + run_ms as i64;
                 }
+            }
+        }
+
+        // Slain bots revive in place once the respawn delay elapses; the
+        // visibility layer detects the dead -> alive transition on its next
+        // sync and broadcasts Revive/SocialAction/StatusUpdate to viewers.
+        for bot in &mut self.bots {
+            if bot.dead && now_ms >= bot.respawn_at_ms {
+                bot.dead = false;
+                bot.hp = bot.max_hp;
+                bot.mp = bot.max_mp;
+                bot.move_from = (bot.loc_x, bot.loc_y, bot.loc_z);
+                bot.move_started_ms = now_ms;
+                bot.move_ends_ms = now_ms;
+                bot.route.clear();
+                reset_bot_resolve_window(bot, now_ms);
             }
         }
 
@@ -1909,38 +2075,9 @@ impl LivingWorld {
         // Rebuild AFK listings from merchant bots deterministically.
         self.market.clear();
         for bot in &self.bots {
-            let Some(title) = &bot.merchant_title else {
-                continue;
-            };
-            let (self_id, name) = MARKET_ITEMS[(hash64(bot.id as u64) % MARKET_ITEMS.len() as u64) as usize];
-            let base_price = world
-                .static_world
-                .get_item(self_id)
-                .map(|it| it.price)
-                .unwrap_or(100.0)
-                .max(1.0);
-            let jitter = 0.9 + (hash64(bot.id as u64 ^ 0x5A5A) % 21) as f64 / 100.0;
-            let price = (npc_buy_price(base_price * jitter).round() as i64).max(1);
-            let town = if is_valid_town(&bot.town) {
-                bot.town.clone()
-            } else {
-                "Giran".to_string()
-            };
-            self.market.push(MarketListing {
-                id: bot.id,
-                owner_id: bot.id,
-                owner_name: bot.name.clone(),
-                self_id,
-                name: name.to_string(),
-                count: 20 + (hash64(bot.id as u64 ^ 0x1234) % 80) as i64,
-                price,
-                town,
-                store_type: if bot.id % 7 == 0 { 3 } else { 1 },
-                loc_x: bot.loc_x,
-                loc_y: bot.loc_y,
-                loc_z: bot.loc_z,
-            });
-            let _ = title;
+            if let Some(listing) = market_listing_for_bot(world, bot) {
+                self.market.push(listing);
+            }
         }
         // Sort the board deterministically with the trade-core comparator.
         let line = |l: &MarketListing| BoardLine {
@@ -2235,4 +2372,56 @@ mod tests {
         assert!(!living.market.is_empty(), "merchant bots list AFK stores");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // Reviving a bot resets its cold-resolution window so dead time is not
+    // resolved in one catch-up burst.
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn revive_resets_bot_resolve_window() {
+        let (dir, store, world) = temp_dir("revive-window");
+        let mut config = SimulationConfig::default();
+        config.bot_population = BotPopulationConfig {
+            enabled: true,
+            starter_bots_per_race: 1,
+            max_playing_population: 10,
+            max_bots: 10,
+            generated_cold_batch_size: 2,
+            generated_cold_seed_delay_ms: 600_000,
+            ..BotPopulationConfig::default()
+        };
+        config.seven_signs = SevenSignsConfig {
+            enabled: false,
+            ..SevenSignsConfig::default()
+        };
+        config.clan_simulation = ClanSimulationConfig {
+            enabled: false,
+            ..ClanSimulationConfig::default()
+        };
+        config.sieges = SiegesConfig {
+            enabled: false,
+            ..SiegesConfig::default()
+        };
+
+        let mut living = LivingWorld::default();
+        let now = 2_000_000i64;
+        living.initialize(&world, &config, &store, now);
+        living.tick(&world, &config, &store, now + 100, &[]);
+        assert!(!living.bots.is_empty(), "starter bots spawned");
+        let revive_at = now + 10_000;
+        {
+            let bot = &mut living.bots[0];
+            bot.dead = true;
+            bot.hp = 0.0;
+            bot.respawn_at_ms = revive_at - 1_000;
+            bot.last_resolved_ms = now - 60_000;
+            bot.next_resolve_ms = now - 60_000;
+        }
+        living.tick(&world, &config, &store, revive_at, &[]);
+        let bot = &living.bots[0];
+        assert!(!bot.dead, "bot should revive at respawn time");
+        assert_eq!(bot.last_resolved_ms, revive_at);
+        assert_eq!(bot.next_resolve_ms, revive_at + RESOLVE_MS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }
