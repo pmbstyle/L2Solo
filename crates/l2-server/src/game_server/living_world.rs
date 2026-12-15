@@ -1711,6 +1711,20 @@ impl LivingWorld {
             return;
         }
         // Advance castle schedules and resolve active battles.
+        // Clans already assaulting (or holding) another castle are not picked
+        // again, so concurrent sieges get distinct attackers like the JS
+        // BotSiege selector; if too few clans are eligible we fall back.
+        let mut engaged: Vec<i64> = self
+            .sieges
+            .iter()
+            .filter(|c| c.active)
+            .filter_map(|c| c.attacker_clan_id)
+            .collect();
+        let mut owners: Vec<i64> = self
+            .sieges
+            .iter()
+            .filter_map(|c| c.owner_clan_id)
+            .collect();
         for index in 0..self.sieges.len() {
             let (active, starts, ends, id) = {
                 let c = &self.sieges[index];
@@ -1737,16 +1751,25 @@ impl LivingWorld {
                 self.sieges[index].active = true;
                 self.sieges[index].score = 0.0;
                 if config.sieges.bot_sieges {
-                    let candidates: Vec<(i64, i32, usize)> = self
-                        .clans
-                        .iter()
-                        .filter(|c| Some(c.id) != self.sieges[index].owner_clan_id && c.level >= 4)
-                        .map(|c| (c.id, c.level, c.members.len()))
-                        .collect();
-                    let attacker = candidates
-                        .into_iter()
-                        .max_by_key(|&(id, level, members)| (level, members, id))
-                        .map(|(id, _, _)| id);
+                    let owner = self.sieges[index].owner_clan_id;
+                    let pick = |skip: &[i64]| -> Option<i64> {
+                        self.clans
+                            .iter()
+                            .filter(|c| Some(c.id) != owner && c.level >= 4 && !skip.contains(&c.id))
+                            .filter(|c| !owners.contains(&c.id))
+                            .map(|c| (c.id, c.level, c.members.len()))
+                            .max_by_key(|&(id, level, members)| (level, members, id))
+                            .map(|(id, _, _)| id)
+                    };
+                    let attacker = pick(&engaged).or_else(|| pick(&[]));
+                    if let Some(clan_id) = attacker {
+                        if !engaged.contains(&clan_id) {
+                            engaged.push(clan_id);
+                        }
+                        if !owners.contains(&clan_id) {
+                            owners.push(clan_id);
+                        }
+                    }
                     self.sieges[index].attacker_clan_id = attacker;
                     if let Some(clan_id) = attacker {
                         if !self.sieges[index]
