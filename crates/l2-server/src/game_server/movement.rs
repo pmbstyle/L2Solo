@@ -2,6 +2,78 @@
 
 use super::*;
 
+pub(super) fn start_player_move_to(
+    state: &mut WorldState,
+    conn_id: u64,
+    dst_x: i32,
+    dst_y: i32,
+    dst_z: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, run_speed, prev_head, neighbors)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            s.actor.as_ref().map(|a| {
+                (
+                    a.char_id,
+                    a.run_speed,
+                    a.head,
+                    s.known_actors.iter().copied().collect::<Vec<_>>(),
+                )
+            })
+        })
+    else {
+        return;
+    };
+
+    let entity_id = char_id as u32;
+    let Some(snap) = state.hot_world.get_entity(entity_id) else {
+        return;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0 {
+        return;
+    }
+    let cur_x = f64_to_i32(f64::from(snap.x));
+    let cur_y = f64_to_i32(f64::from(snap.y));
+    let cur_z = f64_to_i32(f64::from(snap.z));
+
+    let new_head = compute_l2_heading(
+        f64::from(dst_x) - f64::from(cur_x),
+        f64::from(dst_y) - f64::from(cur_y),
+        prev_head,
+    );
+    if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+        actor.head = new_head;
+    }
+    cancel_player_attack_and_approach(state, conn_id);
+
+    let _ = state.hot_world.set_destination(
+        entity_id,
+        dst_x as f32,
+        dst_y as f32,
+        dst_z as f32,
+        run_speed as f32,
+    );
+
+    let move_pkt = encode_move_to_location(
+        char_id as i32,
+        dst_x,
+        dst_y,
+        dst_z,
+        cur_x,
+        cur_y,
+        cur_z,
+    );
+    queue_send(&mut state.sessions, conn_id, &move_pkt, outbound);
+    for other_id in neighbors {
+        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            queue_send(&mut state.sessions, other_conn, &move_pkt, outbound);
+        }
+    }
+}
+
 impl GameRuntime {
     pub(super) fn on_move_to_location(
         &self,
@@ -12,19 +84,15 @@ impl GameRuntime {
         dst_z: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((char_id, run_speed, prev_head, neighbors)) = state
+        let now_ms = state.wall_clock.now_ms();
+        let Some((char_id, is_blocked)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
             .and_then(|s| {
-                s.actor.as_ref().map(|a| {
-                    (
-                        a.char_id,
-                        a.run_speed,
-                        a.head,
-                        s.known_actors.iter().copied().collect::<Vec<_>>(),
-                    )
-                })
+                let a = s.actor.as_ref()?;
+                let blocked = s.combat.active_cast.is_some() || s.combat.swing_end_ms > now_ms;
+                Some((a.char_id, blocked))
             })
         else {
             return;
@@ -45,43 +113,19 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let cur_x = f64_to_i32(f64::from(snap.x));
-        let cur_y = f64_to_i32(f64::from(snap.y));
-        let cur_z = f64_to_i32(f64::from(snap.z));
 
-        let new_head = compute_l2_heading(
-            f64::from(dst_x) - f64::from(cur_x),
-            f64::from(dst_y) - f64::from(cur_y),
-            prev_head,
-        );
-        if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
-            actor.head = new_head;
-        }
-        cancel_player_attack_and_approach(state, conn_id);
-
-        let _ = state.hot_world.set_destination(
-            entity_id,
-            dst_x as f32,
-            dst_y as f32,
-            dst_z as f32,
-            run_speed as f32,
-        );
-
-        let move_pkt = encode_move_to_location(
-            char_id as i32,
-            dst_x,
-            dst_y,
-            dst_z,
-            cur_x,
-            cur_y,
-            cur_z,
-        );
-        queue_send(&mut state.sessions, conn_id, &move_pkt, outbound);
-        for other_id in neighbors {
-            if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
-                queue_send(&mut state.sessions, other_conn, &move_pkt, outbound);
+        if is_blocked {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.combat.repeat_target_id = None;
+                session.combat.queued_skill = None;
+                session.combat.queued_move = Some((dst_x, dst_y, dst_z));
             }
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
         }
+
+        start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
     }
 
     #[allow(clippy::too_many_arguments)]

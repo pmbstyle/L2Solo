@@ -47,6 +47,7 @@ pub(super) struct PlayerCombatState {
     pub pending_hit: Option<PlayerPendingHit>,
     pub active_cast: Option<PlayerActiveCast>,
     pub queued_skill: Option<(i32, bool)>,
+    pub queued_move: Option<(i32, i32, i32)>,
     pub in_stance: bool,
     pub stance_expires_at_ms: u64,
 }
@@ -59,6 +60,7 @@ impl PlayerCombatState {
         self.pending_hit = None;
         self.active_cast = None;
         self.queued_skill = None;
+        self.queued_move = None;
         self.in_stance = false;
         self.stance_expires_at_ms = 0;
     }
@@ -400,6 +402,7 @@ pub(super) fn cancel_player_attack_and_approach(
         session.combat.auto_target_id = None;
         session.combat.repeat_target_id = None;
         session.combat.queued_skill = None;
+        session.combat.queued_move = None;
     }
 }
 
@@ -500,10 +503,12 @@ impl GameRuntime {
             }
             if session.combat.swing_end_ms > now_ms {
                 session.combat.repeat_target_id = Some(target_u32);
+                session.combat.queued_move = None;
                 return;
             }
             session.player_approach = None;
             session.skill_approach = None;
+            session.combat.queued_move = None;
         }
 
         if !is_within_range(px, py, player_radius, tx, ty, npc_radius, attack_range) {
@@ -892,26 +897,34 @@ fn tick_player_combat(
         }
     }
 
-    // 3. Complete swing cycle at `cycle_ms` and chain next auto-attack swing or queued skill
+    // 3. Complete swing cycle at `cycle_ms` and chain next auto-attack swing or queued action
     if swing_end_ms > 0 && now_ms >= swing_end_ms {
-        let (queued_skill, next_target_opt) = state
+        let (queued_move, queued_skill, next_target_opt) = state
             .sessions
             .get_mut(&conn_id)
             .map(|s| {
                 s.combat.swing_end_ms = 0;
-                let qs = s.combat.queued_skill.take();
-                let nt = if qs.is_some() {
+                let qm = s.combat.queued_move.take();
+                let qs = if qm.is_some() {
+                    s.combat.queued_skill = None;
+                    None
+                } else {
+                    s.combat.queued_skill.take()
+                };
+                let nt = if qm.is_some() || qs.is_some() {
                     s.combat.auto_target_id = None;
                     s.combat.repeat_target_id = None;
                     None
                 } else {
                     s.combat.repeat_target_id.take().or(s.combat.auto_target_id)
                 };
-                (qs, nt)
+                (qm, qs, nt)
             })
-            .unwrap_or((None, None));
+            .unwrap_or((None, None, None));
         if player_alive {
-            if let Some((next_skill_id, next_ctrl)) = queued_skill {
+            if let Some((dst_x, dst_y, dst_z)) = queued_move {
+                super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+            } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
                 handle_skill_use_request(
                     world_data,
                     state,
@@ -1482,7 +1495,8 @@ mod tests {
         assert!(!state.npc_world.npcs.get(&helper_id).unwrap().dead);
         assert!(!opcodes_of(&out).contains(&0x06));
 
-        // 3. Lethal hit on Gremlin emits Die (0x06), clears player auto_target, schedules decay+respawn
+        // 3. Lethal hit on Gremlin emits Die (0x06), clears player auto_target, schedules decay+respawn.
+        // Dead NPC stays in AOI known_npcs until decay (M4).
         out.clear();
         let lethal = apply_damage(&mut state, player_id, gremlin_id, 100, t0 + 100, &mut out);
         assert_eq!(lethal, 42);
@@ -1490,6 +1504,14 @@ mod tests {
         assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().dead);
         assert_eq!(state.sessions.get(&1).unwrap().combat.auto_target_id, None);
         assert!(opcodes_of(&out).contains(&0x06));
+
+        out.clear();
+        refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(
+            !opcodes_of(&out).contains(&0x12),
+            "dead corpse must stay in AOI without DeleteObject before decay"
+        );
+        assert!(state.sessions.get(&1).unwrap().known_npcs.contains(&gremlin_id));
 
         // 4. Further damage to a dead corpse is a no-op
         out.clear();

@@ -2600,7 +2600,7 @@ mod tests {
             max_mp: 44.0,
             rev_hp: 3.16,
             rev_mp: 0.91,
-            corpse_time_ms: 250,
+            corpse_time_ms: 400,
             radius: 10.0,
             size: 15.0,
             weapon: 0,
@@ -2728,6 +2728,10 @@ mod tests {
         let mut client = RawClient::connect(port, [0u8; 8]);
         client
             .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        client
+            .stream
             .set_read_timeout(Some(Duration::from_secs(15)))
             .unwrap();
         send_protocol_version(&mut client, 656);
@@ -2813,8 +2817,12 @@ mod tests {
         assert!(saw_attack, "expected Attack (0x05) matching golden bytes");
         assert!(saw_stance, "expected AutoAttackStart (0x2b) matching golden bytes");
         assert!(saw_die, "expected Die (0x06) for slain Gremlin within 15s");
+        let died_at = Instant::now();
 
-        // Verify corpse decays (DeleteObject 0x12) and Gremlin respawns (NpcInfo 0x16 with new id)
+        // Trigger AOI refresh immediately after Die via a small move; corpse must remain until decay.
+        send_move_to_location(&mut client, mob_x, mob_y, mob_z, mob_x, mob_y, mob_z);
+
+        // Verify corpse decays (DeleteObject 0x12) only after corpse time and Gremlin respawns (NpcInfo 0x16)
         let mut saw_delete = false;
         let mut saw_respawn = false;
         let respawn_deadline = Instant::now() + Duration::from_secs(5);
@@ -2824,6 +2832,11 @@ mod tests {
                 Some(0x12) => {
                     let mut dr = PacketReader::new(&pkt);
                     if dr.read_d().unwrap() == mob_id {
+                        assert!(
+                            died_at.elapsed() >= Duration::from_millis(250),
+                            "DeleteObject (0x12) arrived too early ({:?}) before corpse decay",
+                            died_at.elapsed()
+                        );
                         saw_delete = true;
                     }
                 }
@@ -3105,6 +3118,10 @@ mod tests {
             .stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
         send_protocol_version(&mut client, 656);
         let cipher_init = client.recv_packet();
         assert_eq!(cipher_init[0], 0x00);
@@ -3326,6 +3343,163 @@ mod tests {
         // 8. Positive control: revived player can now move
         send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
         assert_eq!(c2.recv_until_opcode(0x01)[0], 0x01);
+
+        server.close();
+    }
+
+    #[test]
+    fn move_during_cast_or_swing_queues_until_action_finishes() {
+        let temp = TempDirGuard::new("m6_move_queue");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let gremlin = crate::data_loader::NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 500.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        let mystic_spawn = world_data.default_spawn_for_class(10);
+        world_data.add_test_npc(
+            gremlin,
+            crate::data_loader::NpcSpawnArea {
+                self_id: "m6_mob".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![crate::data_loader::NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![crate::data_loader::NpcSpawnCoord {
+                        loc_x: mystic_spawn.loc_x + 20,
+                        loc_y: mystic_spawn.loc_y,
+                        loc_z: mystic_spawn.loc_z,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: crate::data_loader::SpawnPeriod::Always,
+                }],
+            },
+        );
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        assert_eq!(client.recv_packet()[0], 0x00);
+        send_auth_login(&mut client, "headless_m6", 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_create_char(&mut client, "MoveQueueHero", 0, 0, 10);
+        assert_eq!(client.recv_packet()[0], 0x19);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_char_selected(&mut client, 0);
+        assert_eq!(client.recv_packet()[0], 0x15);
+        send_enter_world(&mut client);
+        let ui = client.recv_packet();
+        let mut ur = PacketReader::new(&ui);
+        let sx = ur.read_d().unwrap();
+        let sy = ur.read_d().unwrap();
+        let sz = ur.read_d().unwrap();
+        let _ = ur.read_d().unwrap();
+        let player_id = ur.read_d().unwrap();
+        let mob_pkt = client.recv_until_opcode(0x16);
+        let mob_id = PacketReader::new(&mob_pkt).read_d().unwrap();
+
+        send_action(&mut client, mob_id, mystic_spawn.loc_x + 20, mystic_spawn.loc_y, mystic_spawn.loc_z);
+        assert_eq!(client.recv_until_opcode(0xa6)[0], 0xa6);
+        assert_eq!(client.recv_until_opcode(0x0e)[0], 0x0e);
+
+        // 1. Mid-cast MoveToLocation is blocked with ActionFailed, queues move, lets cast finish, then moves.
+        send_skill_use(&mut client, 1177);
+        assert_eq!(client.recv_until_opcode(0x48)[0], 0x48); // SkillStarted
+        send_move_to_location(&mut client, sx + 100, sy + 50, sz, sx, sy, sz);
+        assert_eq!(client.recv_until_opcode(0x25)[0], 0x25); // ActionFailed while casting
+        {
+            let st = server.runtime.state.lock().unwrap();
+            let psnap = st.hot_world.get_entity(player_id as u32).unwrap();
+            assert_eq!(
+                psnap.flags & l2_hot_world_core::FLAG_MOVING,
+                0,
+                "player must not start moving while casting"
+            );
+        }
+
+        // Wait for cast to land (0x76) and queued MoveToLocation (0x01) to fire after cast finishes.
+        assert_eq!(client.recv_until_opcode(0x76)[0], 0x76);
+        let move_pkt = client.recv_until_opcode(0x01);
+        let mut mr = PacketReader::new(&move_pkt);
+        assert_eq!(mr.read_d().unwrap(), player_id);
+        assert_eq!(mr.read_d().unwrap(), sx + 100);
+        assert_eq!(mr.read_d().unwrap(), sy + 50);
+
+        // 2. Mid-swing MoveToLocation is blocked with ActionFailed, queues move, lets swing finish, then moves & cancels auto-attack.
+        send_attack(&mut client, mob_id, mystic_spawn.loc_x + 20, mystic_spawn.loc_y, mystic_spawn.loc_z);
+        assert_eq!(client.recv_until_opcode(0x05)[0], 0x05); // Attack swing started
+        send_move_to_location(&mut client, sx + 200, sy + 80, sz, sx, sy, sz);
+        assert_eq!(client.recv_until_opcode(0x25)[0], 0x25); // ActionFailed while swinging
+        let move2_pkt = client.recv_until_opcode(0x01);
+        let mut mr2 = PacketReader::new(&move2_pkt);
+        assert_eq!(mr2.read_d().unwrap(), player_id);
+        assert_eq!(mr2.read_d().unwrap(), sx + 200);
+        assert_eq!(mr2.read_d().unwrap(), sy + 80);
 
         server.close();
     }

@@ -506,6 +506,7 @@ pub(super) fn handle_skill_use_request(
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.combat.queued_move = None;
             session.combat.queued_skill = Some((skill_id, ctrl));
         }
         return;
@@ -924,14 +925,20 @@ fn finish_skill_cast(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let queued = state.sessions.get_mut(&conn_id).and_then(|s| {
-        s.combat.active_cast = None;
-        s.combat.queued_skill.take()
-    });
+    let (queued_skill, queued_move) = state
+        .sessions
+        .get_mut(&conn_id)
+        .map(|s| {
+            s.combat.active_cast = None;
+            (s.combat.queued_skill.take(), s.combat.queued_move.take())
+        })
+        .unwrap_or((None, None));
     if cast.is_enemy_target {
         enter_player_combat_stance(state, conn_id, now_ms, outbound);
     }
-    if let Some((next_skill_id, next_ctrl)) = queued {
+    if let Some((dst_x, dst_y, dst_z)) = queued_move {
+        super::movement::start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+    } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
         handle_skill_use_request(
             world_data,
             state,

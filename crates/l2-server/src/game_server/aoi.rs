@@ -52,7 +52,7 @@ pub(super) fn refresh_all_aoi(
             let id_i64 = i64::from(eid);
             if id_i64 != char_id && state.char_to_conn.contains_key(&id_i64) {
                 state.aoi_desired_actors.insert(id_i64);
-            } else if state.npc_world.npcs.get(&eid).is_some_and(|n| !n.dead) {
+            } else if state.npc_world.npcs.contains_key(&eid) {
                 state.aoi_desired_npcs.insert(eid);
             }
         }
