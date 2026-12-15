@@ -160,6 +160,11 @@ fn apply_damage_to_npc(
             npc.combat = None;
         }
         state.npc_world.npc_effects.remove(&npc_id);
+        if let Some(s) = state.npc_world.summons.remove(&npc_id) {
+            if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
+                state.npc_world.owner_to_summon.remove(&s.owner_char_id);
+            }
+        }
         let _ = state
             .hot_world
             .set_flags(npc_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
@@ -284,6 +289,7 @@ fn apply_damage_to_player(
         }
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
+        super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
         return hp_lost;
     }
 
@@ -813,6 +819,7 @@ fn tick_player_combat(
     // 0. Skill approach and active cast progression
     tick_player_skill_approach(
         world_data,
+        store,
         state,
         conn_id,
         player_id,
@@ -987,6 +994,7 @@ fn tick_player_combat(
             } else if let Some((next_skill_id, next_ctrl)) = queued_skill {
                 handle_skill_use_request(
                     world_data,
+                    store,
                     state,
                     conn_id,
                     next_skill_id,

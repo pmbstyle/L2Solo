@@ -172,6 +172,8 @@ impl GameRuntime {
                 );
                 queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
                 queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+            } else if state.npc_world.is_owned_summon(npc_u32, self_char_id) {
+                super::summon::show_status_window(state, conn_id, npc_u32, outbound);
             } else {
                 self.on_attack_request(state, conn_id, target_id, false, outbound);
             }

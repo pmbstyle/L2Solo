@@ -80,6 +80,9 @@ pub struct SkillLevelDef {
     pub hp: f64,
     pub item_id: i32,
     pub item_count: i32,
+    pub item_count_ot: i32,
+    pub npc_id: u32,
+    pub reuse: Option<i32>,
 }
 
 /// Skill definition metadata loaded from `data/Skills/{Active,Passive,Switch}`.
@@ -93,6 +96,12 @@ pub struct SkillDef {
     pub hit_time: i32,
     pub reuse: i32,
     pub buff: i32,
+    pub summon_total_life_time: u64,
+    pub summon_time_lost_idle: u64,
+    pub summon_time_lost_active: u64,
+    pub summon_item_id_ot: i32,
+    pub summon_item_consume_steps: u32,
+    pub summon_is_cubic: bool,
     pub levels: Vec<i32>,
     pub level_defs: Vec<SkillLevelDef>,
 }
@@ -993,6 +1002,11 @@ impl LoadedWorldData {
         self.skill_defs.insert(def.self_id, def);
     }
 
+    /// Registers an item wire metadata entry on an existing dataset (for isolated unit/TCP tests).
+    pub fn add_test_item_wire(&mut self, wire: ItemWireMeta) {
+        self.item_wire.insert(wire.self_id, wire);
+    }
+
     /// Return the default starter spawn point for `class_id` (falling back to
     /// Human Fighter's Talking Island spawn if the class has no explicit spawns).
     pub fn default_spawn_for_class(&self, class_id: u32) -> SpawnPoint {
@@ -1531,6 +1545,35 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                 .and_then(|t| t.get("buff"))
                 .and_then(JsonValue::as_i64)
                 .unwrap_or(0) as i32;
+            let summon = raw.get("summon");
+            let summon_total_life_time = summon
+                .and_then(|s| s.get("totalLifeTime"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_time_lost_idle = summon
+                .and_then(|s| s.get("timeLostIdle"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_time_lost_active = summon
+                .and_then(|s| s.get("timeLostActive"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u64;
+            let summon_item_id_ot = summon
+                .and_then(|s| s.get("itemIdOT"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0) as i32;
+            let summon_item_consume_steps = summon
+                .and_then(|s| s.get("itemConsumeSteps"))
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(0)
+                .max(0) as u32;
+            let summon_is_cubic = summon
+                .and_then(|s| s.get("isCubic"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
             let level_defs: Vec<SkillLevelDef> = raw
                 .get("levels")
                 .and_then(JsonValue::as_array)
@@ -1546,6 +1589,9 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                                 hp: lv.get("hp").and_then(JsonValue::as_f64).unwrap_or(0.0),
                                 item_id: lv.get("itemId").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
                                 item_count: lv.get("itemCount").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                item_count_ot: lv.get("itemCountOT").and_then(JsonValue::as_i64).unwrap_or(0) as i32,
+                                npc_id: lv.get("npcId").and_then(JsonValue::as_u32).unwrap_or(0),
+                                reuse: lv.get("reuse").and_then(JsonValue::as_i64).map(|v| v as i32),
                             })
                         })
                         .collect()
@@ -1563,6 +1609,12 @@ fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadEr
                     hit_time,
                     reuse,
                     buff,
+                    summon_total_life_time,
+                    summon_time_lost_idle,
+                    summon_time_lost_active,
+                    summon_item_id_ot,
+                    summon_item_consume_steps,
+                    summon_is_cubic,
                     levels,
                     level_defs,
                 },
@@ -1595,13 +1647,13 @@ fn builtin_skills_and_shortcuts() -> (
         let level_defs = levels
             .iter()
             .map(|&lv| match (self_id, lv) {
-                (1177, 1) => SkillLevelDef { level: 1, power: 12.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0 },
-                (1177, 2) => SkillLevelDef { level: 2, power: 13.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0 },
-                (1177, 3) => SkillLevelDef { level: 3, power: 15.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
-                (1177, 4) => SkillLevelDef { level: 4, power: 18.0, mp: 14.0, hp: 0.0, item_id: 0, item_count: 0 },
-                (1177, 5) => SkillLevelDef { level: 5, power: 21.0, mp: 15.0, hp: 0.0, item_id: 0, item_count: 0 },
-                (1216, 1) => SkillLevelDef { level: 1, power: 42.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
-                _ => SkillLevelDef { level: lv, power: 1.0, mp: 0.0, hp: 0.0, item_id: 0, item_count: 0 },
+                (1177, 1) => SkillLevelDef { level: 1, power: 12.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 2) => SkillLevelDef { level: 2, power: 13.0, mp: 9.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 3) => SkillLevelDef { level: 3, power: 15.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 4) => SkillLevelDef { level: 4, power: 18.0, mp: 14.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1177, 5) => SkillLevelDef { level: 5, power: 21.0, mp: 15.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                (1216, 1) => SkillLevelDef { level: 1, power: 42.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                _ => SkillLevelDef { level: lv, power: 1.0, mp: 0.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
             })
             .collect();
         skill_defs.insert(
@@ -1615,6 +1667,12 @@ fn builtin_skills_and_shortcuts() -> (
                 hit_time,
                 reuse,
                 buff,
+                summon_total_life_time: 0,
+                summon_time_lost_idle: 0,
+                summon_time_lost_active: 0,
+                summon_item_id_ot: 0,
+                summon_item_consume_steps: 0,
+                summon_is_cubic: false,
                 levels: levels.to_vec(),
                 level_defs,
             },

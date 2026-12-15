@@ -62,6 +62,7 @@ mod quests;
 mod session;
 mod shop;
 mod skills;
+mod summon;
 mod warehouse;
 
 use aoi::*;
@@ -75,6 +76,7 @@ use private_store::*;
 use session::*;
 use shop::*;
 use skills::*;
+use summon::*;
 use warehouse::*;
 
 
@@ -577,12 +579,16 @@ impl GameRuntime {
             GameRequest::SkillUse { skill_id, ctrl, .. } => {
                 handle_skill_use_request(
                     &self.world_data,
+                    &self.store,
                     state,
                     conn_id,
                     skill_id,
                     ctrl != 0,
                     outbound,
                 );
+            }
+            GameRequest::ActionUse { action_id, .. } => {
+                on_action_use(state, conn_id, action_id, outbound);
             }
             GameRequest::DestCancel { .. } => {
                 self.on_dest_cancel(state, conn_id, outbound);
@@ -727,6 +733,7 @@ impl GameRuntime {
         let now_ms = state.wall_clock.now_ms();
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,
             &self.store,
@@ -802,6 +809,7 @@ impl GameServer {
         let start_ms = wall_clock.now_ms();
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;
+        npc_world.aoi_radius = normalized_opts.aoi_radius;
         let npc_count = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
         if npc_count > 0 || !world_data.npc_templates.is_empty() {
             eprintln!(

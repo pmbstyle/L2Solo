@@ -119,6 +119,8 @@ pub(super) struct NpcWorld {
     pub next_npc_id: u32,
     pub npcs: HashMap<u32, NpcInstance>,
     pub npc_effects: HashMap<u32, Vec<super::effects::ActiveEffect>>,
+    pub summons: HashMap<u32, super::summon::SummonState>,
+    pub owner_to_summon: HashMap<i64, u32>,
     pub active_combat_npcs: Vec<u32>,
     pub active_combat_set: HashSet<u32>,
     pub pending_decays: BinaryHeap<Reverse<ScheduledDecay>>,
@@ -127,6 +129,7 @@ pub(super) struct NpcWorld {
     pub respawn_seq: u64,
     pub next_effect_seq: u64,
     pub show_monster_level: bool,
+    pub aoi_radius: f64,
     pub rng: CombatRng,
 }
 
@@ -136,6 +139,8 @@ impl NpcWorld {
             next_npc_id: INITIAL_NPC_OBJECT_ID,
             npcs: HashMap::new(),
             npc_effects: HashMap::new(),
+            summons: HashMap::new(),
+            owner_to_summon: HashMap::new(),
             active_combat_npcs: Vec::new(),
             active_combat_set: HashSet::new(),
             pending_decays: BinaryHeap::new(),
@@ -144,6 +149,7 @@ impl NpcWorld {
             respawn_seq: 0,
             next_effect_seq: 0,
             show_monster_level: true,
+            aoi_radius: DEFAULT_AOI_RADIUS,
             rng: CombatRng::new(seed),
         }
     }
@@ -151,11 +157,28 @@ impl NpcWorld {
     pub(super) fn clear(&mut self) {
         self.npcs.clear();
         self.npc_effects.clear();
+        self.summons.clear();
+        self.owner_to_summon.clear();
         self.active_combat_npcs.clear();
         self.active_combat_set.clear();
         self.pending_decays.clear();
         self.pending_effect_expiries.clear();
         self.pending_respawns.clear();
+    }
+
+    pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
+        let npc_id = *self.owner_to_summon.get(&owner_char_id)?;
+        if self.npcs.get(&npc_id).is_some_and(|n| !n.dead) {
+            Some(npc_id)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn is_owned_summon(&self, npc_id: u32, owner_char_id: i64) -> bool {
+        self.summons
+            .get(&npc_id)
+            .is_some_and(|s| s.owner_char_id == owner_char_id)
     }
 
     pub(super) fn schedule_effect_expiry(&mut self, npc_id: u32, next_ms: Option<u64>) {

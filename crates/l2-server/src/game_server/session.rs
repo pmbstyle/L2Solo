@@ -115,6 +115,7 @@ pub(super) fn despawn_session_actor(
 
     state.hot_world.remove_entity(entity_id);
     state.aoi_grid.remove(entity_id);
+    super::summon::unsummon_for_owner(state, char_id, outbound);
     if state.char_to_conn.get(&char_id).copied() == Some(conn_id) {
         state.char_to_conn.remove(&char_id);
     }

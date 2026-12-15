@@ -696,6 +696,9 @@ pub(super) fn apply_skill_effect_to_target(
             let npc_pkt =
                 build_npc_info_packet_with_effects(npc, &snap, show_monster_level, effs, now_ms);
             broadcast_to_npc_viewers(state, target_id, Some(caster_id), &npc_pkt, outbound);
+            if state.npc_world.summons.contains_key(&target_id) {
+                super::summon::send_summon_status_to_owner(state, target_id, now_ms, outbound);
+            }
         }
         return true;
     }
@@ -815,6 +818,9 @@ pub(super) fn tick_effects(
             let npc_pkt =
                 build_npc_info_packet_with_effects(npc, &snap, show_monster_level, effs, now_ms);
             broadcast_to_npc_viewers(state, npc_id, None, &npc_pkt, outbound);
+            if state.npc_world.summons.contains_key(&npc_id) {
+                super::summon::send_summon_status_to_owner(state, npc_id, now_ms, outbound);
+            }
         }
     }
 }
@@ -839,11 +845,17 @@ mod tests {
             hit_time: 4000,
             reuse: 6000,
             buff: 1_200_000,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
-                SkillLevelDef { level: 1, power: 1.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
-                SkillLevelDef { level: 2, power: 1.0, mp: 23.0, hp: 0.0, item_id: 0, item_count: 0 },
-                SkillLevelDef { level: 3, power: 1.0, mp: 39.0, hp: 0.0, item_id: 0, item_count: 0 },
+                SkillLevelDef { level: 1, power: 1.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                SkillLevelDef { level: 2, power: 1.0, mp: 23.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                SkillLevelDef { level: 3, power: 1.0, mp: 39.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
             ],
         });
         world_data.add_test_skill(SkillDef {
@@ -855,11 +867,17 @@ mod tests {
             hit_time: 4000,
             reuse: 6000,
             buff: 1_200_000,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
             levels: vec![1, 2, 3],
             level_defs: vec![
-                SkillLevelDef { level: 1, power: 1.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0 },
-                SkillLevelDef { level: 2, power: 1.0, mp: 20.0, hp: 0.0, item_id: 0, item_count: 0 },
-                SkillLevelDef { level: 3, power: 1.0, mp: 35.0, hp: 0.0, item_id: 0, item_count: 0 },
+                SkillLevelDef { level: 1, power: 1.0, mp: 10.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                SkillLevelDef { level: 2, power: 1.0, mp: 20.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
+                SkillLevelDef { level: 3, power: 1.0, mp: 35.0, hp: 0.0, item_id: 0, item_count: 0, item_count_ot: 0, npc_id: 0, reuse: None },
             ],
         });
 
@@ -1005,7 +1023,7 @@ mod tests {
 
         // 1. Cast Shield Lv1 (1040) on self via handle_skill_use_request + tick_combat
         let mut out = Vec::new();
-        handle_skill_use_request(&world_data, &mut state, 1, 1040, false, &mut out);
+        handle_skill_use_request(&world_data, &store, &mut state, 1, 1040, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48)); // SkillStarted
         out.clear();
         tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
