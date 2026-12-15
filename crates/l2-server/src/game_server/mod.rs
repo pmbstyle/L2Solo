@@ -1860,4 +1860,484 @@ mod tests {
 
         server.close();
     }
+
+    fn canonicalize_combat_packet(pkt: &[u8]) -> Vec<u8> {
+        let mut buf = pkt.to_vec();
+        let mask_range = |b: &mut Vec<u8>, start: usize, end: usize| {
+            let s = start.min(b.len());
+            let e = end.min(b.len());
+            for byte in &mut b[s..e] {
+                *byte = 0xee;
+            }
+        };
+        match buf.first().copied() {
+            Some(0x05) if buf.len() >= 26 => {
+                // Attack: mask targetId, damage, flags, x, y, z, hitCount? No, wire-suite masks 5..26!
+                mask_range(&mut buf, 5, 26);
+            }
+            Some(0x2b) if buf.len() >= 5 => {
+                // AutoAttackStart: mask targetObjId (1..5)
+                mask_range(&mut buf, 1, 5);
+            }
+            Some(0x16) if buf.len() >= 29 => {
+                // NpcInfo: mask objId (1..5) and x, y, z, head (13..29)
+                mask_range(&mut buf, 1, 5);
+                mask_range(&mut buf, 13, 29);
+            }
+            _ => {}
+        }
+        buf
+    }
+
+    fn bytes_to_hex(bytes: &[u8]) -> String {
+        let mut s = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            use std::fmt::Write;
+            let _ = write!(s, "{b:02x}");
+        }
+        s
+    }
+
+    fn send_attack(client: &mut RawClient, id: i32, x: i32, y: i32, z: i32) {
+        let mut w = PacketWriter::new(0x0a);
+        w.write_d(id)
+            .write_d(x)
+            .write_d(y)
+            .write_d(z)
+            .write_c(0);
+        client.send_packet(w.finish(false));
+    }
+
+    fn send_skill_use(client: &mut RawClient, skill_id: i32) {
+        let mut w = PacketWriter::new(0x2f);
+        w.write_d(skill_id).write_d(0).write_c(0);
+        client.send_packet(w.finish(false));
+    }
+
+    #[test]
+    fn melee_packets_match_golden_canonical_bytes() {
+        use l2_c4_protocol::game_responses::{encode_attack, encode_auto_attack_start};
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_melee_golden.json");
+        let raw = std::fs::read_to_string(&fixture_path).expect("read combat_melee_golden.json");
+        let json = crate::json::parse_json(&raw).expect("parse combat_melee_golden.json");
+
+        let atk_golden = json.get("melee.Attack").expect("melee.Attack fixture");
+        let atk_pkt = encode_attack(2_000_000, 1_030_781, 10, 0, -71359, 258422, -3104, &[]);
+        assert_eq!(
+            atk_pkt.len(),
+            atk_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&atk_pkt)),
+            atk_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        let stance_golden = json
+            .get("melee.AutoAttackStart")
+            .expect("melee.AutoAttackStart fixture");
+        let stance_pkt = encode_auto_attack_start(1_030_781);
+        assert_eq!(
+            stance_pkt.len(),
+            stance_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&stance_pkt)),
+            stance_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        // Negative control: wrong attacker ID or extra hit changes unmasked bytes.
+        let wrong_src = encode_attack(2_000_001, 1_030_781, 10, 0, -71359, 258422, -3104, &[]);
+        assert_ne!(
+            bytes_to_hex(&canonicalize_combat_packet(&wrong_src)),
+            atk_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+
+        // Verify NpcInfo (0x16) canonical bytes against golden summon.NpcInfo.12006.
+        let npc_golden = json
+            .get("summon.NpcInfo.12006")
+            .expect("summon.NpcInfo.12006 fixture");
+        let cat_tmpl = crate::data_loader::NpcTemplate {
+            self_id: 12006,
+            display_id: None,
+            kind: "Summon".to_string(),
+            name: "Cat The Cat A".to_string(),
+            title: "WireMystic3".to_string(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 10.0,
+            p_atk_rnd: 10.0,
+            p_def: 40.0,
+            m_atk: 10.0,
+            m_def: 30.0,
+            accur: 0.0,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 257,
+            cast_spd: 333,
+            atk_radius: 40,
+            walk_spd: 80,
+            run_spd: 120,
+            max_hp: 100.0,
+            max_mp: 50.0,
+            rev_hp: 2.0,
+            rev_mp: 1.0,
+            corpse_time_ms: 7000,
+            radius: 9.0,
+            size: 16.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 0.0,
+            sp: 0,
+            undead: false,
+        };
+        let cat_npc = NpcInstance {
+            id: 1_033_995,
+            template: Arc::new(cat_tmpl),
+            blueprint: None,
+            head: 0,
+            dead: false,
+            state_run: false,
+            state_attack: false,
+            combat: None,
+        };
+        let cat_snap = l2_hot_world_core::EntitySnapshot {
+            entity_id: 1_033_995,
+            flags: FLAG_ALIVE,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 50.0,
+            max_mp: 50.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            x: -80000.0,
+            y: 240000.0,
+            z: -3500.0,
+            dest_x: -80000.0,
+            dest_y: 240000.0,
+            dest_z: -3500.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            lod_tier: 0,
+        };
+        let npc_pkt = build_npc_info_packet(&cat_npc, &cat_snap, true);
+        assert_eq!(
+            npc_pkt.len(),
+            npc_golden.get("byteLen").and_then(|v| v.as_i64()).unwrap() as usize
+        );
+        assert_eq!(
+            bytes_to_hex(&canonicalize_combat_packet(&npc_pkt)),
+            npc_golden.get("canonicalHex").and_then(|v| v.as_str()).unwrap()
+        );
+    }
+
+    #[test]
+    fn player_selects_and_kills_gremlin_over_tcp_and_ignores_bogus_requests() {
+        use crate::data_loader::{
+            NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod,
+        };
+
+        let fixture_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/combat_melee_golden.json");
+        let fixture_json =
+            crate::json::parse_json(&std::fs::read_to_string(fixture_path).unwrap()).unwrap();
+        let golden_atk_hex = fixture_json
+            .get("melee.Attack")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+        let golden_stance_hex = fixture_json
+            .get("melee.AutoAttackStart")
+            .and_then(|v| v.get("canonicalHex"))
+            .and_then(|v| v.as_str())
+            .unwrap()
+            .to_string();
+
+        let temp = TempDirGuard::new("melee_kill");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let gremlin_tmpl = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: 62.0,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 250,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        let helper_tmpl = NpcTemplate {
+            self_id: 7009,
+            kind: "Npc".to_string(),
+            name: "Newbie Helper".to_string(),
+            max_hp: 100.0,
+            ..gremlin_tmpl.clone()
+        };
+        world_data.add_test_npc(
+            gremlin_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_gremlin".to_string(),
+                bounds: vec![NpcTerritoryBound {
+                    loc_x: -71100,
+                    loc_y: 258271,
+                    min_z: -3148,
+                    max_z: -3104,
+                }],
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71100,
+                        loc_y: 258271,
+                        loc_z: -3104,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+        world_data.add_test_npc(
+            helper_tmpl,
+            NpcSpawnArea {
+                self_id: "ti_helper".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 7009,
+                    name: "Newbie Helper".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71126,
+                        loc_y: 258428,
+                        loc_z: -3104,
+                        head: 32768,
+                    }],
+                    total: 1,
+                    respawn_sec: 60,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let world_data = Arc::new(world_data);
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "").unwrap();
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "MeleeHero".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 126.4,
+                max_hp: 126.4,
+                mp: 38.4,
+                max_mp: 38.4,
+                cp: 50.56,
+                max_cp: 50.56,
+                loc_x: -71338,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_items: vec![NewItemSpec {
+                    self_id: 2369,
+                    name: "Squire's Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+            })
+            .unwrap();
+        assert_eq!(created.id, 2_000_000);
+
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        admissions.register("headless_1".to_string(), 111, 222, 1);
+
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions)
+                .unwrap();
+        let port = server.local_port();
+
+        let mut client = RawClient::connect(port, [0u8; 8]);
+        client
+            .stream
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        send_protocol_version(&mut client, 656);
+        let cipher_init = client.recv_packet();
+        assert_eq!(cipher_init[0], 0x00);
+        send_auth_login(&mut client, "headless_1", 111, 222);
+        let _char_select = client.recv_until_opcode(0x13);
+        send_char_selected(&mut client, 0);
+        let _char_selected = client.recv_until_opcode(0x15);
+        send_enter_world(&mut client);
+
+        // Expect UserInfo (0x04), ItemsList (0x1b), SkillsList (0x58), and 2 NpcInfo (0x16) packets.
+        let mut gremlin_info: Option<(i32, i32, i32, i32)> = None;
+        let mut saw_non_attackable = false;
+        for _ in 0..16 {
+            let pkt = client.recv_packet();
+            if pkt.first().copied() == Some(0x16) {
+                let mut r = PacketReader::new(&pkt);
+                let id = r.read_d().unwrap();
+                let disp_id = r.read_d().unwrap();
+                let attackable = r.read_d().unwrap();
+                let x = r.read_d().unwrap();
+                let y = r.read_d().unwrap();
+                let z = r.read_d().unwrap();
+                if disp_id == 1_005_198 && attackable == 1 {
+                    gremlin_info = Some((id, x, y, z));
+                } else if disp_id == 1_007_009 && attackable == 0 {
+                    saw_non_attackable = true;
+                }
+                if gremlin_info.is_some() && saw_non_attackable {
+                    break;
+                }
+            }
+        }
+        let (mob_id, mob_x, mob_y, mob_z) = gremlin_info.expect("attackable Gremlin NpcInfo");
+        assert!(saw_non_attackable, "expected non-attackable Newbie Helper NpcInfo");
+
+        // Bogus Attack + bogus SkillUse must be handled gracefully without disconnect.
+        send_attack(&mut client, 999_999_999, -71338, 258271, -3104);
+        let fail_pkt = client.recv_until_opcode(0x25);
+        assert_eq!(fail_pkt[0], 0x25);
+        send_skill_use(&mut client, 99_999);
+
+        // Select Gremlin -> DestSelected (0xa6) + StatusUpdate (0x0e)
+        send_action(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let sel_pkt = client.recv_until_opcode(0xa6);
+        let mut sr = PacketReader::new(&sel_pkt);
+        assert_eq!(sr.read_d().unwrap(), mob_id);
+        let _status = client.recv_until_opcode(0x0e);
+
+        // Attack Gremlin -> approach (MoveToPawn 0x60), then Attack (0x05), AutoAttackStart (0x2b), Die (0x06)
+        send_attack(&mut client, mob_id, mob_x, mob_y, mob_z);
+        let mut saw_attack = false;
+        let mut saw_stance = false;
+        let mut saw_die = false;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline && !(saw_attack && saw_stance && saw_die) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x05) => {
+                    if !saw_attack {
+                        assert_eq!(pkt.len(), 32);
+                        assert_eq!(bytes_to_hex(&canonicalize_combat_packet(&pkt)), golden_atk_hex);
+                        saw_attack = true;
+                    }
+                }
+                Some(0x2b) => {
+                    if !saw_stance {
+                        assert_eq!(pkt.len(), 16);
+                        assert_eq!(bytes_to_hex(&canonicalize_combat_packet(&pkt)), golden_stance_hex);
+                        saw_stance = true;
+                    }
+                }
+                Some(0x06) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == mob_id {
+                        saw_die = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_attack, "expected Attack (0x05) matching golden bytes");
+        assert!(saw_stance, "expected AutoAttackStart (0x2b) matching golden bytes");
+        assert!(saw_die, "expected Die (0x06) for slain Gremlin within 15s");
+
+        // Verify corpse decays (DeleteObject 0x12) and Gremlin respawns (NpcInfo 0x16 with new id)
+        let mut saw_delete = false;
+        let mut saw_respawn = false;
+        let respawn_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < respawn_deadline && !(saw_delete && saw_respawn) {
+            let pkt = client.recv_packet();
+            match pkt.first().copied() {
+                Some(0x12) => {
+                    let mut dr = PacketReader::new(&pkt);
+                    if dr.read_d().unwrap() == mob_id {
+                        saw_delete = true;
+                    }
+                }
+                Some(0x16) => {
+                    let mut nr = PacketReader::new(&pkt);
+                    let new_id = nr.read_d().unwrap();
+                    let disp_id = nr.read_d().unwrap();
+                    if disp_id == 1_005_198 && new_id != mob_id {
+                        saw_respawn = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(saw_delete, "expected DeleteObject (0x12) after corpse decay");
+        assert!(saw_respawn, "expected NpcInfo (0x16) for respawned Gremlin");
+
+        server.close();
+    }
 }

@@ -1121,3 +1121,316 @@ fn tick_single_npc_combat(
 
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_loader::{NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod};
+    use crate::persistence::{ItemRecord, WorldStore};
+    use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_world_state(gremlin_hp: f64) -> (WorldState, u32, u32, u32) {
+        let mut world_data = LoadedWorldData::minimal_builtin();
+        let gremlin = NpcTemplate {
+            self_id: 5198,
+            display_id: None,
+            kind: "Monster".to_string(),
+            name: "Gremlin".to_string(),
+            title: String::new(),
+            level: 1,
+            hostile: false,
+            raid_boss: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 20,
+            base_men: 10,
+            p_atk: 9.0,
+            p_atk_rnd: 30.0,
+            p_def: 39.0,
+            m_atk: 3.0,
+            m_def: 32.0,
+            accur: 4.75,
+            evasion: 0.0,
+            crit: 40.0,
+            atk_spd: 278,
+            cast_spd: 253,
+            atk_radius: 40,
+            walk_spd: 22,
+            run_spd: 55,
+            max_hp: gremlin_hp,
+            max_mp: 44.0,
+            rev_hp: 3.16,
+            rev_mp: 0.91,
+            corpse_time_ms: 500,
+            radius: 10.0,
+            size: 15.0,
+            weapon: 0,
+            shield: 0,
+            armor: 0,
+            reuse_time: 0,
+            exp: 29.0,
+            sp: 2,
+            undead: false,
+        };
+        let town_npc = NpcTemplate {
+            self_id: 7009,
+            kind: "Npc".to_string(),
+            name: "Newbie Helper".to_string(),
+            max_hp: 100.0,
+            ..gremlin.clone()
+        };
+        world_data.add_test_npc(
+            gremlin,
+            crate::data_loader::NpcSpawnArea {
+                self_id: "test_gremlin".to_string(),
+                bounds: vec![NpcTerritoryBound {
+                    loc_x: -71300,
+                    loc_y: 258271,
+                    min_z: -3148,
+                    max_z: -3104,
+                }],
+                spawns: vec![NpcSpawnDef {
+                    self_id: 5198,
+                    name: "Gremlin".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71300,
+                        loc_y: 258271,
+                        loc_z: -3104,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+        world_data.add_test_npc(
+            town_npc,
+            crate::data_loader::NpcSpawnArea {
+                self_id: "test_helper".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: 7009,
+                    name: "Newbie Helper".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71280,
+                        loc_y: 258271,
+                        loc_z: -3104,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut npc_world = NpcWorld::new(7);
+        let spawned = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        assert_eq!(spawned, 2);
+
+        let gremlin_id = npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 5198)
+            .unwrap()
+            .id;
+        let helper_id = npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 7009)
+            .unwrap()
+            .id;
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let db_path = std::env::temp_dir().join(format!("l2_combat_unit_{nanos}.sqlite"));
+        let _ = std::fs::remove_file(&db_path);
+        let (store, _) = WorldStore::open(&db_path).unwrap();
+        let _ = std::fs::remove_file(&db_path);
+        let _ = store;
+
+        let player_id = 2_000_000u32;
+        let ch = crate::persistence::CharacterRecord {
+            id: i64::from(player_id),
+            username: "headless_1".to_string(),
+            name: "Fighter".to_string(),
+            title: String::new(),
+            class_id: 0,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level: 1,
+            exp: 0,
+            sp: 0,
+            hp: 126.0,
+            max_hp: 126.0,
+            mp: 38.0,
+            max_mp: 38.0,
+            cp: 50.0,
+            max_cp: 50.0,
+            loc_x: -71338,
+            loc_y: 258271,
+            loc_z: -3104,
+            head: 0,
+            pvp: 0,
+            pk: 0,
+            karma: 0,
+            items: vec![ItemRecord {
+                id: 4_000_001,
+                self_id: 2369,
+                name: "Squire's Sword".to_string(),
+                amount: 1,
+                equipped: true,
+                slot: 7,
+                enchant: 0,
+                class1: 0,
+                class2: 0,
+            }],
+        };
+        let (_, view) = build_user_info_and_view(&ch, &world_data);
+
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 126.0,
+                max_hp: 126.0,
+                mp: 38.0,
+                max_mp: 38.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: -71338.0,
+                y: 258271.0,
+                z: -3104.0,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(player_id, -71338.0, 258271.0);
+
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.actor = Some(view);
+        session.known_npcs.insert(gremlin_id);
+        session.known_npcs.insert(helper_id);
+        session.combat.auto_target_id = Some(gremlin_id);
+
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(i64::from(player_id), 1u64);
+
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+        };
+
+        let _unused = PathBuf::new();
+        (state, player_id, gremlin_id, helper_id)
+    }
+
+    fn opcodes_of(outbound: &[OutboundCmd]) -> Vec<u8> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => l2_c4_protocol::unframe_body(frame)
+                    .ok()
+                    .and_then(|b| b.first().copied()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn apply_damage_handles_retaliation_immortal_floor_death_decay_and_respawn() {
+        let (mut state, player_id, gremlin_id, helper_id) = test_world_state(62.0);
+        let t0 = 10_000u64;
+
+        // 1. Non-lethal hit on Gremlin reduces HP, emits StatusUpdate + WalkAndRun + AutoAttackStart
+        let mut out = Vec::new();
+        let dealt = apply_damage(&mut state, player_id, gremlin_id, 20, t0, &mut out);
+        assert_eq!(dealt, 20);
+        assert_eq!(state.hot_world.get_entity(gremlin_id).unwrap().hp, 42.0);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
+        let ops = opcodes_of(&out);
+        assert!(ops.contains(&0x0e)); // StatusUpdate
+        assert!(ops.contains(&0x2b)); // AutoAttackStart for NPC
+
+        // 2. Negative control: immortal town NPC clamps at 1 HP and never dies
+        out.clear();
+        let helper_dealt = apply_damage(&mut state, player_id, helper_id, 500, t0, &mut out);
+        assert_eq!(helper_dealt, 99);
+        assert_eq!(state.hot_world.get_entity(helper_id).unwrap().hp, 1.0);
+        assert!(!state.npc_world.npcs.get(&helper_id).unwrap().dead);
+        assert!(!opcodes_of(&out).contains(&0x06));
+
+        // 3. Lethal hit on Gremlin emits Die (0x06), clears player auto_target, schedules decay+respawn
+        out.clear();
+        let lethal = apply_damage(&mut state, player_id, gremlin_id, 100, t0 + 100, &mut out);
+        assert_eq!(lethal, 42);
+        assert_eq!(state.hot_world.get_entity(gremlin_id).unwrap().hp, 0.0);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().dead);
+        assert_eq!(state.sessions.get(&1).unwrap().combat.auto_target_id, None);
+        assert!(opcodes_of(&out).contains(&0x06));
+
+        // 4. Further damage to a dead corpse is a no-op
+        out.clear();
+        assert_eq!(apply_damage(&mut state, player_id, gremlin_id, 10, t0 + 150, &mut out), 0);
+        assert!(out.is_empty());
+
+        // 5. Decay at t0 + 600 removes corpse and sends DeleteObject (0x12)
+        out.clear();
+        tick_npc_lifecycle(&mut state, t0 + 600, 3200.0, true, &mut out);
+        assert!(!state.npc_world.npcs.contains_key(&gremlin_id));
+        assert!(opcodes_of(&out).contains(&0x12));
+
+        // 6. Respawn at t0 + 1200 spawns a fresh Gremlin and sends NpcInfo (0x16)
+        out.clear();
+        tick_npc_lifecycle(&mut state, t0 + 1200, 3200.0, true, &mut out);
+        assert!(state
+            .npc_world
+            .npcs
+            .values()
+            .any(|n| n.template.self_id == 5198 && n.id != gremlin_id && !n.dead));
+        assert!(opcodes_of(&out).contains(&0x16));
+    }
+}
+

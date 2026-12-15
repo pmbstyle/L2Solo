@@ -300,8 +300,8 @@ fn spawn_instance_from_blueprint(
         max_mp: tmpl.max_mp as f32,
         cp: 0.0,
         max_cp: 0.0,
-        hp_regen: tmpl.rev_hp as f32,
-        mp_regen: tmpl.rev_mp as f32,
+        hp_regen: (tmpl.rev_hp / 3.0) as f32,
+        mp_regen: (tmpl.rev_mp / 3.0) as f32,
         cp_regen: 0.0,
         x: loc_x as f32,
         y: loc_y as f32,
@@ -505,5 +505,41 @@ pub(super) fn tick_npc_lifecycle(
                 outbound,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
+    use std::path::Path;
+
+    #[test]
+    fn real_datapack_spawns_all_npcs_including_talking_island_gremlins() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut npc_world = NpcWorld::new(12345);
+
+        let count =
+            spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        assert!(count > 25_000, "expected >25k spawned NPCs, got {count}");
+        assert_eq!(hot_world.len(), count);
+
+        let nearby = aoi_grid.query_radius(-71338.0, 258271.0, 600.0);
+        let gremlins: Vec<u32> = nearby
+            .into_iter()
+            .filter(|id| {
+                npc_world
+                    .npcs
+                    .get(id)
+                    .is_some_and(|n| n.template.self_id == 5198 && n.template.is_attackable())
+            })
+            .collect();
+        assert!(
+            !gremlins.is_empty(),
+            "expected at least one attackable Gremlin within 600u of Talking Island spawn"
+        );
     }
 }
