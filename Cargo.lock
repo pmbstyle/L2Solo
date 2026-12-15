@@ -257,6 +257,14 @@ name = "l2-geodata-verified"
 version = "0.1.0"
 
 [[package]]
+name = "l2-hot-combat-core"
+version = "0.1.0"
+dependencies = [
+ "l2-c4-rules-core",
+ "l2-combat-verified",
+]
+
+[[package]]
 name = "l2-hot-world-core"
 version = "0.1.0"
 dependencies = [
@@ -361,6 +369,8 @@ name = "l2-server"
 version = "0.1.0"
 dependencies = [
  "l2-c4-protocol",
+ "l2-c4-rules-core",
+ "l2-hot-combat-core",
  "l2-hot-world-core",
  "l2-net-tokio",
  "l2-quest-core",
