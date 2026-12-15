@@ -375,6 +375,7 @@ dependencies = [
  "l2-net-tokio",
  "l2-quest-core",
  "l2-sim-clock",
+ "l2-skills-core",
  "l2-spatial-core",
  "l2-world-data",
  "rusqlite",
