@@ -559,6 +559,21 @@ impl WorldStore {
         Ok(out)
     }
 
+    /// `(self_id, level, passive)` rows of the `skills` table, ordered by skill id.
+    pub fn skills_for_character(&self, character_id: i64) -> Vec<(i32, i32, bool)> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT selfId, level, passive FROM skills WHERE characterId = ?1 ORDER BY selfId",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok((r.get::<_, i32>(0)?, r.get::<_, i32>(1)?, r.get::<_, i64>(2)? != 0))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
+    }
+
     pub fn account_exists(&self, username: &str) -> bool {
         self.conn
             .query_row(
@@ -1106,6 +1121,27 @@ mod tests {
                 },
             ],
         }
+    }
+
+    #[test]
+    fn skills_are_read_from_the_skills_table() {
+        let dir = TempDirGuard::new("skills");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let a = s.create_character(spec("alice", "Hero")).unwrap();
+        let b = s.create_character(spec("alice", "Other")).unwrap();
+        assert!(s.skills_for_character(a.id).is_empty());
+        {
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute(
+                    "INSERT INTO skills(selfId, name, passive, level, characterId) VALUES (1322, 'Contract', 0, 1, ?1), (194, 'Lucky', 1, 1, ?1)",
+                    params![a.id],
+                )
+                .unwrap();
+        }
+        assert_eq!(s.skills_for_character(a.id), vec![(194, 1, true), (1322, 1, false)]);
+        assert!(s.skills_for_character(b.id).is_empty());
     }
 
     #[test]

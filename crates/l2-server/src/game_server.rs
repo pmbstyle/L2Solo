@@ -21,7 +21,7 @@ use l2_c4_protocol::game_responses::{
     encode_logout_success, encode_move_to_location, encode_restart, encode_speak,
     encode_status_update, encode_stop_move, encode_validate_location,
 };
-use l2_c4_protocol::social_responses::encode_relation_changed;
+use l2_c4_protocol::social_responses::{encode_relation_changed, encode_skills_list};
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
@@ -1381,6 +1381,16 @@ impl GameRuntime {
 
         let (user_info_pkt, view) = build_user_info_and_view(&ch, &self.world_data);
         let items_pkt = build_items_list_packet(false, &ch.items);
+        let skills_pkt = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let mut flat = Vec::new();
+            for (self_id, level, passive) in st.skills_for_character(ch.id) {
+                flat.extend_from_slice(&[i32::from(passive), level, self_id]);
+            }
+            encode_skills_list(&flat)
+        };
 
         let entity_id = ch.id as u32;
         let _ = state.hot_world.upsert_entity(EntitySpec {
@@ -1420,6 +1430,7 @@ impl GameRuntime {
 
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
 
         refresh_all_aoi(state, self.opts.aoi_radius, outbound);
     }
