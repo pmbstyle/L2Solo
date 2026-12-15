@@ -766,6 +766,10 @@ impl LivingWorld {
                     .collect()
             })
             .unwrap_or_default();
+        let bot_clan_ids = store
+            .lock()
+            .map(|st| st.bot_clan_ids())
+            .unwrap_or_default();
         let spots = &self.spots;
         for row in rows {
             let Some((name, class_id, race, sex)) = basics.get(&row.character_id).cloned() else {
@@ -828,7 +832,7 @@ impl LivingWorld {
                 kill_progress: 0.0,
                 next_resolve_ms: now_ms + (hash64(row.character_id as u64) % 5_000) as i64,
                 last_resolved_ms: now_ms,
-                clan_id: 0,
+                clan_id: bot_clan_ids.get(&row.character_id).copied().unwrap_or(0),
                 party_id: row.party_id,
                 kills: 0,
                 deaths: 0,
@@ -1409,11 +1413,22 @@ impl LivingWorld {
                 continue;
             };
             let extra_members: Vec<i64> = members.iter().skip(1).copied().collect();
-            if let Ok(mut st) = store.lock() {
-                let _ = st.add_clan_members_batch(clan_id, &extra_members);
-            }
+            let results = store
+                .lock()
+                .ok()
+                .and_then(|mut st| st.add_clan_members_batch(clan_id, &extra_members).ok())
+                .unwrap_or_default();
+            let applied_members: Vec<i64> = std::iter::once(leader_id)
+                .chain(
+                    extra_members
+                        .iter()
+                        .zip(results.iter())
+                        .filter(|(_, ok)| **ok)
+                        .map(|(member, _)| *member),
+                )
+                .collect();
             founded_this_review += 1;
-            for member in &members {
+            for member in &applied_members {
                 if let Some(&idx) = self.by_id.get(member) {
                     self.bots[idx].clan_id = clan_id;
                 }
@@ -1423,7 +1438,7 @@ impl LivingWorld {
                 name: clan_name.clone(),
                 level: 0,
                 leader_id,
-                members,
+                members: applied_members,
                 founded_at: now_ms,
                 at_war_with: Vec::new(),
             });
@@ -1483,13 +1498,15 @@ impl LivingWorld {
                     .iter()
                     .map(|&(_, _, bot_id, clan_id)| (bot_id, clan_id))
                     .collect();
-                let applied = store
+                let results = store
                     .lock()
                     .ok()
-                    .map(|mut st| st.assign_clan_members_batch(&assignments).is_ok())
-                    .unwrap_or(false);
-                if applied {
-                    for (clan_index, pop_idx, bot_id, clan_id) in planned {
+                    .and_then(|mut st| st.assign_clan_members_batch(&assignments).ok())
+                    .unwrap_or_default();
+                for ((clan_index, pop_idx, bot_id, clan_id), ok) in
+                    planned.into_iter().zip(results.into_iter())
+                {
+                    if ok {
                         self.bots[pop_idx].clan_id = clan_id;
                         self.clans[clan_index].members.push(bot_id);
                     }
@@ -1705,13 +1722,14 @@ impl LivingWorld {
                 let interval = self.sieges[index].interval_ms.max(1);
                 let lead = self.sieges[index].lead_ms;
                 let duration = self.sieges[index].duration_ms.max(1);
-                let next = next_start_at(ends as f64, now_ms as f64, interval as f64, lead as f64)
+                let next = next_start_at(starts as f64, now_ms as f64, interval as f64, lead as f64)
                     as i64;
                 let c = &mut self.sieges[index];
                 c.starts_at = next;
                 c.ends_at = next + duration;
                 c.route = None;
                 c.route_requested = false;
+                c.registrations.clear();
                 continue;
             }
             if !active && now_ms >= starts && now_ms < ends {
@@ -1820,7 +1838,7 @@ impl LivingWorld {
                 let lead = self.sieges[index].lead_ms;
                 let duration = self.sieges[index].duration_ms.max(1);
                 let next = next_start_at(
-                    ends as f64,
+                    starts as f64,
                     now_ms as f64,
                     interval as f64,
                     lead as f64,

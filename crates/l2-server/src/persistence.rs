@@ -961,16 +961,17 @@ impl WorldStore {
         })
     }
 
-    /// Assigns many `(character_id, clan_id)` pairs to unclanned characters in one transaction.
-    pub fn assign_clan_members_batch(&mut self, assignments: &[(i64, i64)]) -> io::Result<usize> {
+    /// Assigns many `(character_id, clan_id)` pairs to unclanned characters in one
+    /// transaction. Returns one success flag per requested assignment.
+    pub fn assign_clan_members_batch(&mut self, assignments: &[(i64, i64)]) -> io::Result<Vec<bool>> {
         if assignments.is_empty() {
-            return Ok(0);
+            return Ok(Vec::new());
         }
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
-        let mut changed = 0usize;
+        let mut results = Vec::with_capacity(assignments.len());
         {
             let mut stmt = tx
                 .prepare_cached(
@@ -980,27 +981,29 @@ impl WorldStore {
                 )
                 .map_err(sql_err)?;
             for (character_id, clan_id) in assignments {
-                changed += stmt.execute(params![clan_id, character_id]).map_err(sql_err)?;
+                let changed = stmt.execute(params![clan_id, character_id]).map_err(sql_err)?;
+                results.push(changed > 0);
             }
         }
         tx.commit().map_err(sql_err)?;
-        Ok(changed)
+        Ok(results)
     }
 
     /// Adds several unclanned characters to `clan_id` in one transaction.
+    /// Returns one success flag per requested id.
     pub fn add_clan_members_batch(
         &mut self,
         clan_id: i64,
         member_ids: &[i64],
-    ) -> io::Result<usize> {
+    ) -> io::Result<Vec<bool>> {
         if member_ids.is_empty() {
-            return Ok(0);
+            return Ok(Vec::new());
         }
         let tx = self
             .conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(sql_err)?;
-        let mut changed = 0usize;
+        let mut results = Vec::with_capacity(member_ids.len());
         {
             let mut stmt = tx
                 .prepare_cached(
@@ -1010,11 +1013,26 @@ impl WorldStore {
                 )
                 .map_err(sql_err)?;
             for id in member_ids {
-                changed += stmt.execute(params![clan_id, id]).map_err(sql_err)?;
+                let changed = stmt.execute(params![clan_id, id]).map_err(sql_err)?;
+                results.push(changed > 0);
             }
         }
         tx.commit().map_err(sql_err)?;
-        Ok(changed)
+        Ok(results)
+    }
+
+    /// `(character_id, clan_id)` for bot characters that already belong to a clan.
+    pub fn bot_clan_ids(&self) -> HashMap<i64, i64> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, clanId FROM characters \
+             WHERE username LIKE 'bot\\_%' ESCAPE '\\' AND clanId != 0",
+        ) else {
+            return HashMap::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))) else {
+            return HashMap::new();
+        };
+        rows.filter_map(Result::ok).collect()
     }
 
     /// Adds `character_id` to `clan_id` with the given privileges.
