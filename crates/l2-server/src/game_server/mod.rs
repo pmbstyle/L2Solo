@@ -1229,7 +1229,10 @@ impl GameServer {
         normalized_opts.tick_hz = tick_hz;
         normalized_opts.aoi_radius = aoi_radius;
 
-        let wall_clock = WallClock::new();
+        // Bounded world time acceleration (1.0x default / off): accelerated living-world
+        // runs advance the simulation/observer epoch clock while the hot-world tick cadence
+        // stays at real time.
+        let wall_clock = WallClock::with_scale(sim_config.world_time_scale);
         let start_ms = wall_clock.now_ms();
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;

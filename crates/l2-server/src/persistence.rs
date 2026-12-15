@@ -134,6 +134,10 @@ pub struct BotLifeRow {
     pub account_name: String,
     pub character_name: String,
     pub level: i32,
+    /// Current character classId. Mirrored into `characters.classId` by
+    /// `upsert_bot_life_states` so promotions survive restarts without adding a
+    /// column to `bot_life_state`.
+    pub class_id: i32,
     pub exp: i64,
     pub sp: i64,
     pub adena: i64,
@@ -1633,9 +1637,11 @@ impl WorldStore {
     /// Loads all persisted native bot life rows ordered by character id.
     pub fn load_bot_life_states(&self) -> Vec<BotLifeRow> {
         let Ok(mut stmt) = self.conn.prepare_cached(
-            "SELECT characterId, accountName, characterName, level, exp, sp, adena, homeRegion, \
-             currentRegion, spotId, activity, phase, locX, locY, locZ, hp, maxHp, mp, maxMp, \
-             partyId, statsJson, updatedAt FROM bot_life_state ORDER BY characterId",
+            "SELECT l.characterId, l.accountName, l.characterName, l.level, l.exp, l.sp, l.adena, \
+             l.homeRegion, l.currentRegion, l.spotId, l.activity, l.phase, l.locX, l.locY, l.locZ, \
+             l.hp, l.maxHp, l.mp, l.maxMp, l.partyId, l.statsJson, l.updatedAt, \
+             COALESCE(c.classId, 0) FROM bot_life_state l \
+             LEFT JOIN characters c ON c.id = l.characterId ORDER BY l.characterId",
         ) else {
             return Vec::new();
         };
@@ -1645,6 +1651,7 @@ impl WorldStore {
                 account_name: r.get(1)?,
                 character_name: r.get(2)?,
                 level: r.get(3)?,
+                class_id: r.get(22)?,
                 exp: r.get(4)?,
                 sp: r.get(5)?,
                 adena: r.get(6)?,
@@ -1724,6 +1731,19 @@ impl WorldStore {
                     row.updated_at,
                 ])
                 .map_err(sql_err)?;
+            }
+            // Mirror promoted class ids into characters.classId in the same
+            // transaction (no bot_life_state schema change). The WHERE guard
+            // keeps unchanged rows cheap.
+            let mut class_stmt = tx
+                .prepare_cached(
+                    "UPDATE characters SET classId = ?1 WHERE id = ?2 AND classId <> ?1",
+                )
+                .map_err(sql_err)?;
+            for row in rows {
+                class_stmt
+                    .execute(params![row.class_id, row.character_id])
+                    .map_err(sql_err)?;
             }
         }
         tx.commit().map_err(sql_err)?;
@@ -7285,6 +7305,7 @@ mod native_persistence_tests {
             account_name: "bot_pop_2".to_string(),
             character_name: "MemberBot".to_string(),
             level: 5,
+            class_id: 53,
             exp: 100,
             sp: 20,
             adena: 1234,
@@ -7308,13 +7329,19 @@ mod native_persistence_tests {
         let loaded = store.load_bot_life_states();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].adena, 1234);
+        assert_eq!(loaded[0].class_id, 53);
+        assert_eq!(store.character_by_id(member).unwrap().class_id, 53);
         let mut updated = row.clone();
         updated.level = 7;
         updated.adena = 4321;
+        // A bot-life batch carrying a promoted class mirrors it into characters.classId.
+        updated.class_id = 56;
         store.upsert_bot_life_states(&[updated]).unwrap();
         let loaded = store.load_bot_life_states();
         assert_eq!(loaded[0].level, 7);
         assert_eq!(loaded[0].adena, 4321);
+        assert_eq!(loaded[0].class_id, 56);
+        assert_eq!(store.character_by_id(member).unwrap().class_id, 56);
         let _ = fs::remove_file(&db);
     }
 }

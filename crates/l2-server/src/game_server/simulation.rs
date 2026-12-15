@@ -31,6 +31,10 @@ pub struct SimulationConfig {
     pub geodata_dir: PathBuf,
     /// Optional launcher status file refreshed by the game loop.
     pub status_file: Option<PathBuf>,
+    /// Bounded world time acceleration factor (`1.0` = real time / off).
+    /// Wired into `WallClock` so accelerated QA runs advance living-world time
+    /// without changing the default real-time behavior.
+    pub world_time_scale: f64,
 }
 
 impl std::fmt::Debug for SimulationConfig {
@@ -43,6 +47,7 @@ impl std::fmt::Debug for SimulationConfig {
             .field("sieges", &self.sieges)
             .field("clan_wars", &self.clan_wars)
             .field("observer", &self.observer.is_some())
+            .field("world_time_scale", &self.world_time_scale)
             .finish()
     }
 }
@@ -75,6 +80,7 @@ impl Default for SimulationConfig {
             data_dir: PathBuf::from("data"),
             geodata_dir: PathBuf::from("data/Geodata"),
             status_file: None,
+            world_time_scale: l2_sim_clock::MIN_WALL_TIME_SCALE,
         }
     }
 }
@@ -96,6 +102,7 @@ impl SimulationConfig {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| config.runtime.data_dir.join("Geodata")),
             status_file: config.runtime.status_file.clone(),
+            world_time_scale: config.runtime.world_time_scale,
         }
     }
 }

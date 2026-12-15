@@ -1468,6 +1468,7 @@ fn seed_bot(
             account_name: account.to_string(),
             character_name: name.to_string(),
             level,
+            class_id: 0,
             exp: 0,
             sp: 0,
             adena: 0,
