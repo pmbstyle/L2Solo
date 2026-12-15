@@ -702,7 +702,6 @@ fn start_player_melee_swing(
 /// Advances player melee approaches/swings/casts/stances and NPC retaliation combat at 32 Hz.
 pub(super) fn tick_combat(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -721,7 +720,7 @@ pub(super) fn tick_combat(
     let conn_count = state.scratch_combat_conns.len();
     for idx in 0..conn_count {
         let conn_id = state.scratch_combat_conns[idx];
-        tick_player_combat(world_data, store, state, conn_id, now_ms, outbound);
+        tick_player_combat(world_data, state, conn_id, now_ms, outbound);
     }
 
     tick_npc_combat(state, now_ms, outbound);
@@ -729,7 +728,6 @@ pub(super) fn tick_combat(
 
 fn tick_player_combat(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     now_ms: u64,
@@ -761,7 +759,6 @@ fn tick_player_combat(
     // 0. Skill approach and active cast progression
     tick_player_skill_approach(
         world_data,
-        store,
         state,
         conn_id,
         player_id,
@@ -771,7 +768,6 @@ fn tick_player_combat(
     );
     tick_player_skill_cast(
         world_data,
-        store,
         state,
         conn_id,
         player_id,
@@ -916,7 +912,6 @@ fn tick_player_combat(
             if let Some((next_skill_id, next_ctrl)) = queued_skill {
                 handle_skill_use_request(
                     world_data,
-                    store,
                     state,
                     conn_id,
                     next_skill_id,

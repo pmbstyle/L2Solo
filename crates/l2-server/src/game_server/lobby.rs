@@ -115,6 +115,7 @@ impl GameRuntime {
             session.selected_char_id = None;
             session.target_id = None;
             session.known_actors.clear();
+            session.known_skills.clear();
             session.actor = None;
             session.phase = ConnPhase::Lobby;
         }

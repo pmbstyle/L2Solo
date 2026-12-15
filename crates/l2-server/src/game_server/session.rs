@@ -42,6 +42,7 @@ pub(super) fn despawn_session_actor(
         session.target_id = None;
         session.known_actors.clear();
         session.known_npcs.clear();
+        session.known_skills.clear();
         session.player_approach = None;
         session.skill_approach = None;
         session.combat.reset();
@@ -57,6 +58,7 @@ pub(super) fn despawn_session_actor(
     let entity_id = char_id as u32;
     let neighbors: Vec<i64> = session.known_actors.drain().collect();
     session.known_npcs.clear();
+    session.known_skills.clear();
     session.player_approach = None;
     session.skill_approach = None;
     session.combat.reset();

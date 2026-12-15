@@ -96,7 +96,7 @@ impl GameRuntime {
             }
         }
 
-        let (skills_pkt, shortcut_pkt, expand_inv_level) = {
+        let (skills, skills_pkt, shortcut_pkt, expand_inv_level) = {
             let Ok(mut st) = self.store.lock() else {
                 return;
             };
@@ -111,7 +111,7 @@ impl GameRuntime {
                 flat.extend_from_slice(&[i32::from(passive), level, self_id]);
             }
             let sc_pkt = build_shortcut_init_packet(&shortcuts, &skills);
-            (encode_skills_list(&flat), sc_pkt, expand_inv)
+            (skills, encode_skills_list(&flat), sc_pkt, expand_inv)
         };
 
         let (user_info_pre_pkt, _) =
@@ -159,6 +159,10 @@ impl GameRuntime {
             session.target_id = None;
             session.known_actors.clear();
             session.known_npcs.clear();
+            session.known_skills.clear();
+            for (self_id, level, passive) in skills {
+                session.known_skills.insert(self_id, (level, passive));
+            }
             session.player_approach = None;
             session.skill_approach = None;
             session.combat.reset();

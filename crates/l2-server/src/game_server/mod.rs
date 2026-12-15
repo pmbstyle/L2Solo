@@ -185,6 +185,7 @@ struct ConnSession {
     cipher: C4XorCipher,
     known_actors: HashSet<i64>,
     known_npcs: HashSet<u32>,
+    known_skills: HashMap<i32, (i32, bool)>,
     player_approach: Option<PlayerApproachState>,
     skill_approach: Option<PlayerSkillApproach>,
     skill_reuse_until: HashMap<u32, u64>,
@@ -202,6 +203,7 @@ impl ConnSession {
             cipher: C4XorCipher::new(xor_key),
             known_actors: HashSet::new(),
             known_npcs: HashSet::new(),
+            known_skills: HashMap::new(),
             player_approach: None,
             skill_approach: None,
             skill_reuse_until: HashMap::new(),
@@ -489,7 +491,6 @@ impl GameRuntime {
             GameRequest::SkillUse { skill_id, ctrl, .. } => {
                 handle_skill_use_request(
                     &self.world_data,
-                    &self.store,
                     state,
                     conn_id,
                     skill_id,
@@ -593,7 +594,7 @@ impl GameRuntime {
         }
 
         let now_ms = state.wall_clock.now_ms();
-        tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
+        tick_combat(&self.world_data, &mut state, now_ms, &mut outbound);
         tick_npc_lifecycle(
             &mut state,
             now_ms,

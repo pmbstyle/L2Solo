@@ -110,20 +110,18 @@ fn effective_skill_power(
     }
 }
 
-fn resolve_known_skill(
-    world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
-    char_id: i64,
+fn resolve_known_skill<'a>(
+    world_data: &'a LoadedWorldData,
+    session: &ConnSession,
     skill_id: i32,
-) -> Option<(i32, crate::data_loader::SkillDef, crate::data_loader::SkillLevelDef, SkillSemantic)> {
+) -> Option<(i32, &'a crate::data_loader::SkillDef, &'a crate::data_loader::SkillLevelDef, SkillSemantic)> {
     let skill_u32 = u32::try_from(skill_id).ok()?;
-    let owned_skills = store.lock().ok()?.skills_for_character(char_id);
-    let &(_, level, db_passive) = owned_skills.iter().find(|&&(id, _, _)| id == skill_id)?;
-    let def = world_data.skill_def(skill_u32)?.clone();
+    let &(level, db_passive) = session.known_skills.get(&skill_id)?;
+    let def = world_data.skill_def(skill_u32)?;
     if db_passive || def.passive {
         return None;
     }
-    let level_def = *def.resolve_level_def(level)?;
+    let level_def = def.resolve_level_def(level)?;
     let semantic = resolve_rule(
         skill_id,
         level_def.level,
@@ -145,6 +143,11 @@ fn target_is_valid(
     ctrl: bool,
 ) -> Result<(f64, f64, f64, f64), Option<i32>> {
     if target_id == player_id {
+        if (semantic.target == "enemy" && semantic.source_target.as_deref() != Some("aura"))
+            || is_corpse_target_kind(&semantic.target)
+        {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         let Some(psnap) = state.hot_world.get_entity(player_id) else {
             return Err(None);
         };
@@ -189,6 +192,9 @@ fn target_is_valid(
 
     let target_i64 = i64::from(target_id);
     if session.known_actors.contains(&target_i64) {
+        if semantic.target == "enemy" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         let Some(tsnap) = state.hot_world.get_entity(target_id) else {
             return Err(None);
         };
@@ -437,7 +443,6 @@ fn begin_skill_cast(
 
 pub(super) fn handle_skill_use_request(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     skill_id: i32,
@@ -445,33 +450,23 @@ pub(super) fn handle_skill_use_request(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let now_ms = state.wall_clock.now_ms();
-    let Some((char_id, player_id, is_alive, is_moving, target_sel, is_blocked, reuse_until)) =
-        state
-            .sessions
-            .get(&conn_id)
-            .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| {
-                let actor = s.actor.as_ref()?;
-                let pid = actor.char_id as u32;
-                let psnap = state.hot_world.get_entity(pid)?;
-                let alive = (psnap.flags & FLAG_ALIVE) != 0;
-                let moving = (psnap.flags & FLAG_MOVING) != 0;
-                let blocked =
-                    s.combat.active_cast.is_some() || s.combat.swing_end_ms > now_ms;
-                let reuse_until = u32::try_from(skill_id)
-                    .ok()
-                    .and_then(|sid| s.skill_reuse_until.get(&sid).copied())
-                    .unwrap_or(0);
-                Some((
-                    actor.char_id,
-                    pid,
-                    alive,
-                    moving,
-                    s.target_id,
-                    blocked,
-                    reuse_until,
-                ))
-            })
+    let Some((player_id, is_alive, is_moving, target_sel, is_blocked, reuse_until)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            let pid = actor.char_id as u32;
+            let psnap = state.hot_world.get_entity(pid)?;
+            let alive = (psnap.flags & FLAG_ALIVE) != 0;
+            let moving = (psnap.flags & FLAG_MOVING) != 0;
+            let blocked = s.combat.active_cast.is_some() || s.combat.swing_end_ms > now_ms;
+            let reuse_until = u32::try_from(skill_id)
+                .ok()
+                .and_then(|sid| s.skill_reuse_until.get(&sid).copied())
+                .unwrap_or(0);
+            Some((pid, alive, moving, s.target_id, blocked, reuse_until))
+        })
     else {
         return;
     };
@@ -482,8 +477,10 @@ pub(super) fn handle_skill_use_request(
         return;
     }
 
-    let Some((skill_level, def, level_def, semantic)) =
-        resolve_known_skill(world_data, store, char_id, skill_id)
+    let Some((skill_level, def, level_def, semantic)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| resolve_known_skill(world_data, s, skill_id))
     else {
         return;
     };
@@ -592,8 +589,8 @@ pub(super) fn handle_skill_use_request(
         skill_u32,
         skill_level,
         target_u32,
-        &def,
-        &level_def,
+        def,
+        level_def,
         &semantic,
         now_ms,
         outbound,
@@ -602,7 +599,6 @@ pub(super) fn handle_skill_use_request(
 
 pub(super) fn tick_player_skill_approach(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -620,15 +616,10 @@ pub(super) fn tick_player_skill_approach(
         return;
     }
 
-    let Some(char_id) = state
+    let Some((skill_level, def, level_def, semantic)) = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
-    else {
-        return;
-    };
-    let Some((skill_level, def, level_def, semantic)) =
-        resolve_known_skill(world_data, store, char_id, approach.skill_id)
+        .and_then(|s| resolve_known_skill(world_data, s, approach.skill_id))
     else {
         if let Some(s) = state.sessions.get_mut(&conn_id) {
             s.skill_approach = None;
@@ -678,8 +669,8 @@ pub(super) fn tick_player_skill_approach(
             approach.skill_id as u32,
             skill_level,
             approach.target_id,
-            &def,
-            &level_def,
+            def,
+            level_def,
             &semantic,
             now_ms,
             outbound,
@@ -702,7 +693,6 @@ pub(super) fn tick_player_skill_approach(
 
 pub(super) fn tick_player_skill_cast(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -828,10 +818,10 @@ pub(super) fn tick_player_skill_cast(
                 return;
             }
 
-            finish_skill_cast(world_data, store, state, conn_id, &cast, now_ms, outbound);
+            finish_skill_cast(world_data, state, conn_id, &cast, now_ms, outbound);
         }
     } else if now_ms >= cast.cool_end_ms {
-        finish_skill_cast(world_data, store, state, conn_id, &cast, now_ms, outbound);
+        finish_skill_cast(world_data, state, conn_id, &cast, now_ms, outbound);
     }
 }
 
@@ -928,7 +918,6 @@ fn apply_skill_damage(
 
 fn finish_skill_cast(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     cast: &PlayerActiveCast,
@@ -945,7 +934,6 @@ fn finish_skill_cast(
     if let Some((next_skill_id, next_ctrl)) = queued {
         handle_skill_use_request(
             world_data,
-            store,
             state,
             conn_id,
             next_skill_id,
@@ -1128,6 +1116,7 @@ mod tests {
         session.phase = ConnPhase::InWorld;
         session.actor = Some(view);
         session.known_npcs.insert(mob_id);
+        session.known_skills.insert(1177, (1, false));
         session.target_id = Some(mob_id as i32);
 
         let mut sessions = HashMap::new();
@@ -1175,16 +1164,16 @@ mod tests {
 
     #[test]
     fn skill_use_checks_mp_reuse_launch_damage_and_kill() {
-        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
+        let (world_data, _store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
 
         // 1. Unknown skill ID is ignored silently (no disconnect, no SkillStarted)
         let mut out = Vec::new();
-        handle_skill_use_request(&world_data, &store, &mut state, 1, 99_999, false, &mut out);
+        handle_skill_use_request(&world_data, &mut state, 1, 99_999, false, &mut out);
         assert!(out.is_empty());
 
         // 2. Negative control: depleted MP sends ConsoleText(24) and does not start cast
         state.hot_world.set_vitals(player_id, 159.58, 159.58, 5.0, 58.4, 63.83, 63.83);
-        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
         let pkts = packets_of(&out);
         assert_eq!(pkts.len(), 1);
         assert_eq!(pkts[0][0], 0x64);
@@ -1195,7 +1184,7 @@ mod tests {
         state.hot_world.set_vitals(player_id, 159.58, 159.58, 58.4, 58.4, 63.83, 63.83);
         out.clear();
         let t0 = state.wall_clock.now_ms();
-        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
         let pkts = packets_of(&out);
         let ops: Vec<u8> = pkts.iter().map(|p| p[0]).collect();
         assert_eq!(ops, vec![0x48, 0x6d, 0x64]);
@@ -1209,18 +1198,18 @@ mod tests {
 
         // 4. Negative control: reuse blocks immediate recast with ActionFailed (0x25)
         out.clear();
-        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
         assert_eq!(packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
 
         // 5. At hitTime - 400 ms (3600 ms): MagicSkillLaunched (0x76) is emitted
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 3600, &mut out);
+        tick_combat(&world_data, &mut state, t0 + 3600, &mut out);
         let launch_pkts = packets_of(&out);
         assert!(launch_pkts.iter().any(|p| p[0] == 0x76));
 
         // 6. At hitTime (4000 ms): MP consumed (58.4 - 9 = 49.4), StatusUpdate emitted, damage kills mob (Die 0x06)
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
+        tick_combat(&world_data, &mut state, t0 + 4000, &mut out);
         let land_pkts = packets_of(&out);
         let land_ops: Vec<u8> = land_pkts.iter().map(|p| p[0]).collect();
         assert!(land_ops.contains(&0x0e)); // StatusUpdate for MP + target HP
@@ -1232,9 +1221,9 @@ mod tests {
 
     #[test]
     fn out_of_range_skill_triggers_approach_then_casts_in_range() {
-        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(62.0, -89500);
+        let (world_data, _store, mut state, player_id, mob_id) = mystic_test_world(62.0, -89500);
         let mut out = Vec::new();
-        handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
         let pkts = packets_of(&out);
         assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x60]); // MoveToPawn
         assert!(state.sessions.get(&1).unwrap().skill_approach.is_some());
@@ -1243,10 +1232,64 @@ mod tests {
         state.hot_world.set_position(player_id, -90000.0, 248250.0, -3568.0);
         out.clear();
         let t = state.wall_clock.now_ms() + 100;
-        tick_combat(&world_data, &store, &mut state, t, &mut out);
+        tick_combat(&world_data, &mut state, t, &mut out);
         let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
         assert!(ops.contains(&0x48)); // SkillStarted
         assert!(state.sessions.get(&1).unwrap().skill_approach.is_none());
         assert_eq!(state.sessions.get(&1).unwrap().combat.active_cast.unwrap().target_id, mob_id);
+    }
+
+    #[test]
+    fn enemy_skill_rejects_self_and_other_players_and_uses_session_skill_cache() {
+        let (world_data, _store, mut state, player_id, _) = mystic_test_world(62.0, -90400);
+        let other_player_id = player_id + 1;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: other_player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: -90500.0,
+                y: 248250.0,
+                z: -3568.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.char_to_conn.insert(i64::from(other_player_id), 2);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_actors
+            .insert(i64::from(other_player_id));
+
+        // 1. Enemy skill targeting self is rejected with ConsoleText(109) + ActionFailed(0x25)
+        state.sessions.get_mut(&1).unwrap().target_id = Some(player_id as i32);
+        let mut out = Vec::new();
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, false, &mut out);
+        let pkts = packets_of(&out);
+        assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x64, 0x25]);
+        assert_eq!(PacketReader::new(&pkts[0]).read_d().unwrap(), CONSOLE_INCORRECT_TARGET);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+
+        // 2. Enemy skill targeting another player is rejected (even with ctrl = true)
+        state.sessions.get_mut(&1).unwrap().target_id = Some(other_player_id as i32);
+        out.clear();
+        handle_skill_use_request(&world_data, &mut state, 1, 1177, true, &mut out);
+        let pkts = packets_of(&out);
+        assert_eq!(pkts.iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x64, 0x25]);
+        assert_eq!(PacketReader::new(&pkts[0]).read_d().unwrap(), CONSOLE_INCORRECT_TARGET);
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
     }
 }
