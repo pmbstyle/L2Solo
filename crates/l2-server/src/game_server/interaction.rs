@@ -36,6 +36,11 @@ impl GameRuntime {
         let text: String = raw_text.chars().take(MAX_SPEAK_CHARS).collect();
         let actor_id = char_id as i32;
 
+        if kind == CHAT_ALL && text == ".admin" {
+            super::admin::open_admin_panel(&self.world_data, state, conn_id, outbound);
+            return;
+        }
+
         if kind == CHAT_TELL {
             let target_name = target.as_deref().map(str::trim).unwrap_or("");
             if target_name.is_empty() || text.trim().is_empty() {

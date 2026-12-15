@@ -30,6 +30,7 @@ pub(super) struct ActiveNpcShop {
     pub npc_self_id: u32,
     pub npc_object_id: u32,
     pub prices: HashMap<u32, i64>,
+    pub is_admin: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -49,7 +50,7 @@ fn scale_npc_price(base_price: f64) -> i64 {
 }
 
 #[inline]
-fn wire_body_part(wire: &ItemWireMeta) -> f64 {
+pub(super) fn wire_body_part(wire: &ItemWireMeta) -> f64 {
     if (wire.class1 == 0 || wire.class1 == 1) && wire.slot < 31 {
         f64::from(1u32 << wire.slot)
     } else {
@@ -62,7 +63,7 @@ fn is_merchant_npc_self_id(self_id: u32) -> bool {
     !npc_shop_buy_lists::fetch_for_npc(self_id as i32).is_empty()
 }
 
-fn total_adena_of(items: &[ItemRecord]) -> (i64, bool) {
+pub(super) fn total_adena_of(items: &[ItemRecord]) -> (i64, bool) {
     let mut sum: i64 = 0;
     let mut has_row = false;
     for it in items {
@@ -266,6 +267,7 @@ pub(super) fn handle_bypass_buy_shop(
         npc_self_id: talk_ref.self_id,
         npc_object_id: talk_ref.object_id,
         prices,
+        is_admin: false,
     });
 
     let list_pkt = encode_purchase_list(adena as f64, f64::from(list_id), &rows);
@@ -371,7 +373,9 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        if !is_nearby_npc_talk(state, conn_id, shop.npc_self_id, shop.npc_object_id, true) {
+        if !shop.is_admin
+            && !is_nearby_npc_talk(state, conn_id, shop.npc_self_id, shop.npc_object_id, true)
+        {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -459,7 +463,8 @@ impl GameRuntime {
                 let Some(&unit_price) = shop.prices.get(&self_id) else {
                     return;
                 };
-                if unit_price < 1 || unit_price > i64::from(i32::MAX) {
+                let min_price = if shop.is_admin { 0 } else { 1 };
+                if unit_price < min_price || unit_price > i64::from(i32::MAX) {
                     let fail = encode_action_failed();
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
@@ -519,11 +524,11 @@ impl GameRuntime {
 
             if added_mass > 0.0 && max_load > 0.0 && current_load + added_mass > max_load {
                 Err(RejectKind::ActionFailed)
-            } else if total_cost <= 0 {
+            } else if !shop.is_admin && total_cost <= 0 {
                 Err(RejectKind::ActionFailed)
-            } else if !has_adena_row {
+            } else if !shop.is_admin && !has_adena_row {
                 Err(RejectKind::NoAdena)
-            } else if total_adena < total_cost {
+            } else if !shop.is_admin && total_adena < total_cost {
                 Err(RejectKind::InsufficientAdena {
                     required: total_cost,
                     available: total_adena,

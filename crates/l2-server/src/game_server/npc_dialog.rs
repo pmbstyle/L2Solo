@@ -95,6 +95,32 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
         "seven-signs-dungeon-teleport",
         super::teleport::handle_bypass_seven_signs_dungeon_teleport,
     ),
+    (
+        "admin-set-level",
+        super::admin::handle_bypass_admin_set_level,
+    ),
+    (
+        "admin-give-adena",
+        super::admin::handle_bypass_admin_give_adena,
+    ),
+    (
+        "admin-teleport",
+        super::admin::handle_bypass_admin_teleport,
+    ),
+    (
+        "admin-teleport-random",
+        super::admin::handle_bypass_admin_teleport_random,
+    ),
+    (
+        "admin-saved-locations",
+        super::admin::handle_bypass_admin_saved_locations,
+    ),
+    ("admin-shop", super::admin::handle_bypass_admin_shop),
+    (
+        "admin-full-buff",
+        super::admin::handle_bypass_admin_full_buff,
+    ),
+    ("change-class", super::admin::handle_bypass_change_class),
 ];
 
 #[inline]
@@ -253,6 +279,7 @@ pub(super) fn send_npc_html(
 }
 
 fn clear_active_windows(session: &mut ConnSession) {
+    session.active_admin_panel = false;
     session.active_npc_shop = None;
     session.active_npc_sell_shop = None;
     session.active_warehouse = None;

@@ -139,6 +139,17 @@ pub struct NewSkillSpec {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedLocationRecord {
+    pub id: i64,
+    pub character_id: i64,
+    pub name: String,
+    pub loc_x: i32,
+    pub loc_y: i32,
+    pub loc_z: i32,
+    pub head: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewShortcutSpec {
     pub id: i32,
     pub kind: i32,
@@ -260,6 +271,20 @@ impl WorldStore {
         if !has_accounts {
             conn.execute_batch(BASE_SCHEMA_SQL).map_err(sql_err)?;
         }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS character_saved_locations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                characterId INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                locX INTEGER NOT NULL,
+                locY INTEGER NOT NULL,
+                locZ INTEGER NOT NULL,
+                head INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS character_saved_locations_owner
+                ON character_saved_locations(characterId, id);",
+        )
+        .map_err(sql_err)?;
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
             .map_err(sql_err)?;
@@ -966,6 +991,109 @@ impl WorldStore {
         } else {
             Ok(self.flush_seq)
         }
+    }
+
+    /// Updates `characters.classId` inside an `IMMEDIATE` transaction (`Database.updateCharacterClassId`).
+    pub fn update_class_id(&mut self, character_id: i64, class_id: i32) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        tx.execute(
+            "UPDATE characters SET classId = ?1 WHERE id = ?2",
+            params![class_id, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(())
+    }
+
+    pub fn fetch_saved_locations(&self, character_id: i64) -> io::Result<Vec<SavedLocationRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, characterId, name, locX, locY, locZ, head \
+                 FROM character_saved_locations WHERE characterId = ?1 ORDER BY id DESC",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| {
+                Ok(SavedLocationRecord {
+                    id: r.get(0)?,
+                    character_id: r.get(1)?,
+                    name: r.get(2)?,
+                    loc_x: r.get(3)?,
+                    loc_y: r.get(4)?,
+                    loc_z: r.get(5)?,
+                    head: r.get(6)?,
+                })
+            })
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(sql_err)?);
+        }
+        Ok(out)
+    }
+
+    pub fn save_location(
+        &mut self,
+        character_id: i64,
+        name: &str,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+    ) -> io::Result<i64> {
+        self.require_character(character_id)?;
+        self.conn
+            .execute(
+                "INSERT INTO character_saved_locations (characterId, name, locX, locY, locZ, head) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![character_id, name, loc_x, loc_y, loc_z, head],
+            )
+            .map_err(sql_err)?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn fetch_saved_location(
+        &self,
+        character_id: i64,
+        id: i64,
+    ) -> io::Result<Option<SavedLocationRecord>> {
+        self.conn
+            .query_row(
+                "SELECT id, characterId, name, locX, locY, locZ, head \
+                 FROM character_saved_locations WHERE characterId = ?1 AND id = ?2",
+                params![character_id, id],
+                |r| {
+                    Ok(SavedLocationRecord {
+                        id: r.get(0)?,
+                        character_id: r.get(1)?,
+                        name: r.get(2)?,
+                        loc_x: r.get(3)?,
+                        loc_y: r.get(4)?,
+                        loc_z: r.get(5)?,
+                        head: r.get(6)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
+    }
+
+    pub fn delete_saved_location(&mut self, character_id: i64, id: i64) -> io::Result<bool> {
+        let affected = self
+            .conn
+            .execute(
+                "DELETE FROM character_saved_locations WHERE characterId = ?1 AND id = ?2",
+                params![character_id, id],
+            )
+            .map_err(sql_err)?;
+        Ok(affected > 0)
     }
 
     pub fn record_location(

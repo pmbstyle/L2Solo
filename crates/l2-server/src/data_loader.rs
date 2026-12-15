@@ -1212,6 +1212,37 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
         });
     }
 
+    for route in l2_quest_core::third_profession::ROUTES {
+        let Ok(third_id) = u32::try_from(route.class_id) else {
+            continue;
+        };
+        let Ok(parent_id) = u32::try_from(route.parent_class_id) else {
+            continue;
+        };
+        if !templates.contains_key(&third_id) {
+            if let Some(parent_tmpl) = templates.get(&parent_id).cloned() {
+                templates.insert(
+                    third_id,
+                    ClassTemplate {
+                        class_id: third_id,
+                        ..parent_tmpl
+                    },
+                );
+            }
+        }
+        if !motion.contains_key(&third_id) {
+            if let Some(parent_motion) = motion.get(&parent_id).cloned() {
+                motion.insert(
+                    third_id,
+                    ClassMotionMeta {
+                        class_name: route.class_name.to_string(),
+                        ..parent_motion
+                    },
+                );
+            }
+        }
+    }
+
     Ok((templates, motion))
 }
 
