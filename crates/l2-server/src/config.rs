@@ -138,6 +138,8 @@ pub struct GeneralConfig {
     pub adena_rate: f64,
     pub drop_rate: f64,
     pub spoil_rate: f64,
+    /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
+    pub newbie_reward_policy: String,
 }
 
 impl Default for GeneralConfig {
@@ -150,6 +152,7 @@ impl Default for GeneralConfig {
             adena_rate: 1.0,
             drop_rate: 1.0,
             spoil_rate: 1.0,
+            newbie_reward_policy: "strict".to_string(),
         }
     }
 }
@@ -538,6 +541,9 @@ fn build_server_config(
             });
         }
         cfg.general.max_level = lv;
+    }
+    if let Some(v) = get_opt(ini, "General", "newbieRewardPolicy") {
+        cfg.general.newbie_reward_policy = v.trim().to_ascii_lowercase();
     }
     if let Some(v) = get_opt(ini, "General", "progressionPreset") {
         cfg.general.progression_preset = v.to_string();

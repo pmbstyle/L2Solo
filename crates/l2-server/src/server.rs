@@ -190,6 +190,9 @@ impl ServerRuntime {
 
         let (mut store, recovery) = WorldStore::open(&config.storage.db_path)?;
         store.set_world_data(Arc::clone(&world_data));
+        store.set_newbie_policy(l2_quest_core::beginner_reward::NewbiePolicy::parse(
+            &config.general.newbie_reward_policy,
+        ));
         let store = Arc::new(Mutex::new(store));
         let admissions = SessionAdmissionBook::new();
 
