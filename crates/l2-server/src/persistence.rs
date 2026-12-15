@@ -1,152 +1,42 @@
 #![forbid(unsafe_code)]
 
-//! Crash-safe, SIGKILL-recoverable persistence store (`WorldStore`) for `l2-server`
-//! backed by `l2-persist-core`.
+//! SQLite-backed persistence store (`WorldStore`) for `l2-server`.
 //!
-//! Layout inside `persist_dir`:
-//! - `catalog.snap`: atomic CRC32-verified snapshot of accounts, characters, items,
-//!   monotonic ID counters, world token, and the projected `hot_wal` sequence watermark.
-//! - `catalog.wal`: append-only (`sync_data`) binary WAL for low-frequency structural
-//!   mutations (`UpsertAccount`, `CreateCharacter`, `DeleteCharacter`, `UpdateItemAmount`)
-//!   with torn-tail truncation on recovery.
-//! - `hot_wal/`: high-frequency coalesced binary WAL managed by
-//!   `l2_persist_core::HotCharacterJournal` for location, vitals, experience, and
-//!   stackable item-amount updates.
+//! The database file uses exactly the schema of the JS server (`database/sql/sqlite.sql`
+//! baseline plus whatever migrations the JS server has applied), so a `nodel2.sqlite`
+//! written by either server can be opened by the other. `l2-server` only touches the
+//! `accounts`, `characters`, `items` and `skills` tables; every other table is left alone.
+//!
+//! Hot fields (location, vitals, experience, item amounts) are coalesced in memory and
+//! written to SQLite in a single transaction by [`WorldStore::flush_hot_wal`] (called from
+//! the game tick) or immediately when `wait_durable` is requested. Reads overlay the pending
+//! hot values, and always hit SQLite, so rows changed externally between two logins are
+//! visible on the next load. WAL journaling makes a `SIGKILL` lose at most the not-yet-flushed
+//! hot updates; committed rows are never corrupted.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use l2_persist_core::{
-    crc32_hash, recover_hot_wal_dir, FieldFloat, FieldInt, HotCharacterJournal,
-};
+use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
-const CATALOG_SNAP_MAGIC: [u8; 4] = *b"L2CS";
-const CATALOG_SNAP_VERSION: u16 = 1;
-const CATALOG_WAL_MAGIC: [u8; 4] = *b"L2CW";
-const DEFAULT_WORLD_TOKEN: &str = "l2-server-world-v1";
+use crate::data_loader::LoadedWorldData;
 
-const INITIAL_CHAR_ID: i64 = 2_000_000;
-const INITIAL_ITEM_ID: i64 = 4_000_000;
+/// Baseline schema shared with the JS server.
+const BASE_SCHEMA_SQL: &str = include_str!("../../../database/sql/sqlite.sql");
+
 const MAX_CHARACTERS_PER_ACCOUNT: usize = 7;
-
-const MAX_CATALOG_WAL_PAYLOAD: usize = 16 * 1024 * 1024;
-const MAX_SNAPSHOT_ACCOUNTS: usize = 1_000_000;
-const MAX_SNAPSHOT_CHARACTERS: usize = 1_000_000;
-const MAX_ITEMS_PER_CHAR: usize = 16_384;
-
-const WAL_OP_UPSERT_ACCOUNT: u8 = 1;
-const WAL_OP_CREATE_CHARACTER: u8 = 2;
-const WAL_OP_DELETE_CHARACTER: u8 = 3;
-const WAL_OP_UPDATE_ITEM_AMOUNT: u8 = 4;
-
-const CATALOG_SNAP_FILE: &str = "catalog.snap";
-const CATALOG_SNAP_TMP_PREFIX: &str = "catalog.snap.tmp.";
-const CATALOG_WAL_FILE: &str = "catalog.wal";
-const HOT_WAL_DIR: &str = "hot_wal";
-const RENAME_RETRY_MAX_ATTEMPTS: usize = 5;
-const RENAME_RETRY_DELAY_MS: u64 = 5;
-
-#[cfg(unix)]
-fn sync_parent_dir(dir: &Path) -> io::Result<()> {
-    let target = if dir.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        dir
-    };
-    let d = File::open(target)?;
-    d.sync_all()
-}
-
-#[cfg(not(unix))]
-fn sync_parent_dir(_dir: &Path) -> io::Result<()> {
-    Ok(())
-}
-
-/// Computes a pure-Rust RFC 6234 SHA-256 digest encoded as 64 lowercase hex characters.
-pub fn sha256_hex(data: &[u8]) -> String {
-    const K: [u32; 64] = [
-        0x428a_2f98, 0x7137_4491, 0xb5c0_fbcf, 0xe9b5_dba5, 0x3956_c25b, 0x59f1_11f1, 0x923f_82a4,
-        0xab1c_5ed5, 0xd807_aa98, 0x1283_5b01, 0x2431_85be, 0x550c_7dc3, 0x72be_5d74, 0x80de_b1fe,
-        0x9bdc_06a7, 0xc19b_f174, 0xe49b_69c1, 0xefbe_4786, 0x0fc1_9dc6, 0x240c_a1cc, 0x2de9_2c6f,
-        0x4a74_84aa, 0x5cb0_a9dc, 0x76f9_88da, 0x983e_5152, 0xa831_c66d, 0xb003_27c8, 0xbf59_7fc7,
-        0xc6e0_0bf3, 0xd5a7_9147, 0x06ca_6351, 0x1429_2967, 0x27b7_0a85, 0x2e1b_2138, 0x4d2c_6dfc,
-        0x5338_0d13, 0x650a_7354, 0x766a_0abb, 0x81c2_c92e, 0x9272_2c85, 0xa2bf_e8a1, 0xa81a_664b,
-        0xc24b_8b70, 0xc76c_51a3, 0xd192_e819, 0xd699_0624, 0xf40e_3585, 0x106a_a070, 0x19a4_c116,
-        0x1e37_6c08, 0x2748_774c, 0x34b0_bcb5, 0x391c_0cb3, 0x4ed8_aa4a, 0x5b9c_ca4f, 0x682e_6ff3,
-        0x748f_82ee, 0x78a5_636f, 0x84c8_7814, 0x8cc7_0208, 0x90be_fffa, 0xa450_6ceb, 0xbef9_a3f7,
-        0xc671_78f2,
-    ];
-    let mut state: [u32; 8] = [
-        0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a, 0x510e_527f, 0x9b05_688c, 0x1f83_d9ab,
-        0x5be0_cd19,
-    ];
-    let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut padded = Vec::with_capacity((data.len() + 9 + 63) & !63);
-    padded.extend_from_slice(data);
-    padded.push(0x80);
-    while (padded.len() + 8) % 64 != 0 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_len.to_be_bytes());
-    for block in padded.as_chunks::<64>().0 {
-        let mut w = [0u32; 64];
-        for (slot, chunk) in w[..16].iter_mut().zip(block.as_chunks::<4>().0) {
-            *slot = u32::from_be_bytes(*chunk);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ ((!e) & g);
-            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
-        }
-        for (s, v) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-            *s = s.wrapping_add(v);
-        }
-    }
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut hex = String::with_capacity(64);
-    for word in state {
-        for byte in word.to_be_bytes() {
-            hex.push(char::from(HEX[(byte >> 4) as usize]));
-            hex.push(char::from(HEX[(byte & 0x0f) as usize]));
-        }
-    }
-    hex
-}
-
-fn hash_account_password(lower_username: &str, password: &str) -> String {
-    let mut input = Vec::with_capacity(lower_username.len() + 1 + password.len());
-    input.extend_from_slice(lower_username.as_bytes());
-    input.push(b':');
-    input.extend_from_slice(password.as_bytes());
-    sha256_hex(&input)
-}
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }
     let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
+    for (x, y) in a.iter().zip(b.iter()) {
         diff |= x ^ y;
     }
     diff == 0
@@ -155,7 +45,7 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountRecord {
     pub username: String,
-    pub password_hash: String,
+    pub password: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -289,954 +179,292 @@ impl From<io::Error> for CreateCharError {
     }
 }
 
+/// Counts of rows found when the database was opened.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StoreRecoveryStats {
+    /// `true` when the database file already existed (and therefore was recovered by SQLite).
     pub snapshot_loaded: bool,
-    pub catalog_wal_ops: usize,
-    pub catalog_wal_torn_tail: bool,
-    pub hot_wal_frames: usize,
-    pub hot_wal_applied_ops: usize,
-    pub hot_wal_torn_tails: usize,
     pub accounts: usize,
     pub characters: usize,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-enum CatalogWalOp {
-    UpsertAccount(AccountRecord),
-    CreateCharacter(CharacterRecord),
-    DeleteCharacter {
-        character_id: i64,
-    },
-    UpdateItemAmount {
-        character_id: i64,
-        item_id: i64,
-        amount: i64,
-    },
-}
-
-struct SnapshotData {
-    snapshot_hot_wal_seq: u64,
-    snapshot_catalog_wal_seq: u64,
-    world_token: String,
-    next_char_id: i64,
-    next_item_id: i64,
-    accounts: Vec<AccountRecord>,
-    characters: Vec<CharacterRecord>,
-}
-
-struct BinReader<'a> {
-    buf: &'a [u8],
-    pos: usize,
-}
-
-impl<'a> BinReader<'a> {
-    fn new(buf: &'a [u8]) -> Self {
-        Self { buf, pos: 0 }
-    }
-
-    fn read_exact<const N: usize>(&mut self) -> io::Result<[u8; N]> {
-        let end = self
-            .pos
-            .checked_add(N)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cursor overflow"))?;
-        if end > self.buf.len() {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "unexpected eof in binary record",
-            ));
-        }
-        let mut out = [0u8; N];
-        out.copy_from_slice(&self.buf[self.pos..end]);
-        self.pos = end;
-        Ok(out)
-    }
-
-    fn read_u8(&mut self) -> io::Result<u8> {
-        Ok(self.read_exact::<1>()?[0])
-    }
-
-    fn read_u16(&mut self) -> io::Result<u16> {
-        Ok(u16::from_le_bytes(self.read_exact::<2>()?))
-    }
-
-    fn read_u32(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.read_exact::<4>()?))
-    }
-
-    fn read_u64(&mut self) -> io::Result<u64> {
-        Ok(u64::from_le_bytes(self.read_exact::<8>()?))
-    }
-
-    fn read_i16(&mut self) -> io::Result<i16> {
-        Ok(i16::from_le_bytes(self.read_exact::<2>()?))
-    }
-
-    fn read_i32(&mut self) -> io::Result<i32> {
-        Ok(i32::from_le_bytes(self.read_exact::<4>()?))
-    }
-
-    fn read_i64(&mut self) -> io::Result<i64> {
-        Ok(i64::from_le_bytes(self.read_exact::<8>()?))
-    }
-
-    fn read_f64(&mut self) -> io::Result<f64> {
-        let val = f64::from_le_bytes(self.read_exact::<8>()?);
-        if !val.is_finite() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "non-finite float in binary record",
-            ));
-        }
-        Ok(val)
-    }
-
-    fn read_str(&mut self) -> io::Result<String> {
-        let len = usize::from(self.read_u16()?);
-        let end = self
-            .pos
-            .checked_add(len)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "string len overflow"))?;
-        if end > self.buf.len() {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "unexpected eof reading string",
-            ));
-        }
-        let s = std::str::from_utf8(&self.buf[self.pos..end])
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid utf8 string"))?
-            .to_owned();
-        self.pos = end;
-        Ok(s)
-    }
-
-    fn is_eof(&self) -> bool {
-        self.pos == self.buf.len()
-    }
-}
-
-fn write_str(out: &mut Vec<u8>, s: &str) -> io::Result<()> {
-    let bytes = s.as_bytes();
-    let len = u16::try_from(bytes.len()).map_err(|_| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "string exceeds u16 length limit",
-        )
-    })?;
-    out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(bytes);
-    Ok(())
-}
-
-fn write_account(out: &mut Vec<u8>, acc: &AccountRecord) -> io::Result<()> {
-    write_str(out, &acc.username)?;
-    write_str(out, &acc.password_hash)?;
-    Ok(())
-}
-
-fn read_account(r: &mut BinReader<'_>) -> io::Result<AccountRecord> {
-    let username = r.read_str()?;
-    let password_hash = r.read_str()?;
-    Ok(AccountRecord {
-        username,
-        password_hash,
-    })
-}
-
-fn write_item(out: &mut Vec<u8>, item: &ItemRecord) -> io::Result<()> {
-    out.extend_from_slice(&item.id.to_le_bytes());
-    out.extend_from_slice(&item.self_id.to_le_bytes());
-    write_str(out, &item.name)?;
-    out.extend_from_slice(&item.amount.to_le_bytes());
-    out.extend_from_slice(&item.enchant.to_le_bytes());
-    out.push(u8::from(item.equipped));
-    out.extend_from_slice(&item.slot.to_le_bytes());
-    out.extend_from_slice(&item.class1.to_le_bytes());
-    out.extend_from_slice(&item.class2.to_le_bytes());
-    Ok(())
-}
-
-fn read_item(r: &mut BinReader<'_>) -> io::Result<ItemRecord> {
-    let id = r.read_i64()?;
-    let self_id = r.read_u32()?;
-    let name = r.read_str()?;
-    let amount = r.read_i64()?;
-    let enchant = r.read_i16()?;
-    let equipped_byte = r.read_u8()?;
-    let equipped = match equipped_byte {
-        0 => false,
-        1 => true,
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid bool byte in item record",
-            ))
-        }
-    };
-    let slot = r.read_i32()?;
-    let class1 = r.read_i16()?;
-    let class2 = r.read_i16()?;
-    Ok(ItemRecord {
-        id,
-        self_id,
-        name,
-        amount,
-        enchant,
-        equipped,
-        slot,
-        class1,
-        class2,
-    })
-}
-
-fn write_finite_f64(out: &mut Vec<u8>, v: f64) -> io::Result<()> {
-    if !v.is_finite() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "non-finite float in character record",
-        ));
-    }
-    out.extend_from_slice(&v.to_le_bytes());
-    Ok(())
-}
-
-fn write_character(out: &mut Vec<u8>, ch: &CharacterRecord) -> io::Result<()> {
-    out.extend_from_slice(&ch.id.to_le_bytes());
-    write_str(out, &ch.username)?;
-    write_str(out, &ch.name)?;
-    write_str(out, &ch.title)?;
-    out.extend_from_slice(&ch.class_id.to_le_bytes());
-    out.extend_from_slice(&ch.race.to_le_bytes());
-    out.extend_from_slice(&ch.sex.to_le_bytes());
-    out.extend_from_slice(&ch.face.to_le_bytes());
-    out.extend_from_slice(&ch.hair.to_le_bytes());
-    out.extend_from_slice(&ch.hair_color.to_le_bytes());
-    out.extend_from_slice(&ch.level.to_le_bytes());
-    out.extend_from_slice(&ch.exp.to_le_bytes());
-    out.extend_from_slice(&ch.sp.to_le_bytes());
-    write_finite_f64(out, ch.hp)?;
-    write_finite_f64(out, ch.max_hp)?;
-    write_finite_f64(out, ch.mp)?;
-    write_finite_f64(out, ch.max_mp)?;
-    write_finite_f64(out, ch.cp)?;
-    write_finite_f64(out, ch.max_cp)?;
-    out.extend_from_slice(&ch.loc_x.to_le_bytes());
-    out.extend_from_slice(&ch.loc_y.to_le_bytes());
-    out.extend_from_slice(&ch.loc_z.to_le_bytes());
-    out.extend_from_slice(&ch.head.to_le_bytes());
-    out.extend_from_slice(&ch.pvp.to_le_bytes());
-    out.extend_from_slice(&ch.pk.to_le_bytes());
-    out.extend_from_slice(&ch.karma.to_le_bytes());
-    if ch.items.len() > MAX_ITEMS_PER_CHAR {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "character item count exceeds limit",
-        ));
-    }
-    let item_count = u32::try_from(ch.items.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "item count overflow"))?;
-    out.extend_from_slice(&item_count.to_le_bytes());
-    for item in &ch.items {
-        write_item(out, item)?;
-    }
-    Ok(())
-}
-
-fn read_character(r: &mut BinReader<'_>) -> io::Result<CharacterRecord> {
-    let id = r.read_i64()?;
-    let username = r.read_str()?;
-    let name = r.read_str()?;
-    let title = r.read_str()?;
-    let class_id = r.read_i32()?;
-    let race = r.read_i32()?;
-    let sex = r.read_i32()?;
-    let face = r.read_i32()?;
-    let hair = r.read_i32()?;
-    let hair_color = r.read_i32()?;
-    let level = r.read_i32()?;
-    let exp = r.read_i64()?;
-    let sp = r.read_i64()?;
-    let hp = r.read_f64()?;
-    let max_hp = r.read_f64()?;
-    let mp = r.read_f64()?;
-    let max_mp = r.read_f64()?;
-    let cp = r.read_f64()?;
-    let max_cp = r.read_f64()?;
-    let loc_x = r.read_i32()?;
-    let loc_y = r.read_i32()?;
-    let loc_z = r.read_i32()?;
-    let head = r.read_i32()?;
-    let pvp = r.read_i32()?;
-    let pk = r.read_i32()?;
-    let karma = r.read_i32()?;
-    let item_count = r.read_u32()? as usize;
-    if item_count > MAX_ITEMS_PER_CHAR {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "character item count exceeds limit",
-        ));
-    }
-    let mut items = Vec::with_capacity(item_count.min(256));
-    for _ in 0..item_count {
-        items.push(read_item(r)?);
-    }
-    Ok(CharacterRecord {
-        id,
-        username,
-        name,
-        title,
-        class_id,
-        race,
-        sex,
-        face,
-        hair,
-        hair_color,
-        level,
-        exp,
-        sp,
-        hp,
-        max_hp,
-        mp,
-        max_mp,
-        cp,
-        max_cp,
-        loc_x,
-        loc_y,
-        loc_z,
-        head,
-        pvp,
-        pk,
-        karma,
-        items,
-    })
-}
-
-fn encode_snapshot(snap: &SnapshotData) -> io::Result<Vec<u8>> {
-    let mut out = Vec::with_capacity(256 + snap.accounts.len() * 80 + snap.characters.len() * 256);
-    out.extend_from_slice(&CATALOG_SNAP_MAGIC);
-    out.extend_from_slice(&CATALOG_SNAP_VERSION.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&snap.snapshot_hot_wal_seq.to_le_bytes());
-    out.extend_from_slice(&snap.snapshot_catalog_wal_seq.to_le_bytes());
-    write_str(&mut out, &snap.world_token)?;
-    out.extend_from_slice(&snap.next_char_id.to_le_bytes());
-    out.extend_from_slice(&snap.next_item_id.to_le_bytes());
-
-    let acc_count = u32::try_from(snap.accounts.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "account count overflow"))?;
-    out.extend_from_slice(&acc_count.to_le_bytes());
-    for acc in &snap.accounts {
-        write_account(&mut out, acc)?;
-    }
-
-    let char_count = u32::try_from(snap.characters.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "character count overflow"))?;
-    out.extend_from_slice(&char_count.to_le_bytes());
-    for ch in &snap.characters {
-        write_character(&mut out, ch)?;
-    }
-
-    let crc = crc32_hash(&out);
-    out.extend_from_slice(&crc.to_le_bytes());
-    Ok(out)
-}
-
-fn decode_snapshot(data: &[u8]) -> io::Result<SnapshotData> {
-    if data.len() < 12 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "catalog snapshot too small",
-        ));
-    }
-    let payload_end = data.len() - 4;
-    let expected_crc = u32::from_le_bytes([
-        data[payload_end],
-        data[payload_end + 1],
-        data[payload_end + 2],
-        data[payload_end + 3],
-    ]);
-    if crc32_hash(&data[..payload_end]) != expected_crc {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "catalog snapshot crc mismatch",
-        ));
-    }
-
-    let mut r = BinReader::new(&data[..payload_end]);
-    if r.read_exact::<4>()? != CATALOG_SNAP_MAGIC {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "catalog snapshot bad magic",
-        ));
-    }
-    let version = r.read_u16()?;
-    let flags = r.read_u16()?;
-    if version != CATALOG_SNAP_VERSION || flags != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "unsupported catalog snapshot version",
-        ));
-    }
-    let snapshot_hot_wal_seq = r.read_u64()?;
-    let snapshot_catalog_wal_seq = r.read_u64()?;
-    let world_token = r.read_str()?;
-    if world_token.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "empty world token in catalog snapshot",
-        ));
-    }
-    let next_char_id = r.read_i64()?;
-    let next_item_id = r.read_i64()?;
-
-    let acc_count = r.read_u32()? as usize;
-    if acc_count > MAX_SNAPSHOT_ACCOUNTS {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "catalog snapshot account count exceeds limit",
-        ));
-    }
-    let mut accounts = Vec::with_capacity(acc_count.min(1024));
-    for _ in 0..acc_count {
-        accounts.push(read_account(&mut r)?);
-    }
-
-    let char_count = r.read_u32()? as usize;
-    if char_count > MAX_SNAPSHOT_CHARACTERS {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "catalog snapshot character count exceeds limit",
-        ));
-    }
-    let mut characters = Vec::with_capacity(char_count.min(1024));
-    for _ in 0..char_count {
-        characters.push(read_character(&mut r)?);
-    }
-
-    if !r.is_eof() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "trailing bytes in catalog snapshot",
-        ));
-    }
-
-    Ok(SnapshotData {
-        snapshot_hot_wal_seq,
-        snapshot_catalog_wal_seq,
-        world_token,
-        next_char_id,
-        next_item_id,
-        accounts,
-        characters,
-    })
-}
-
-fn encode_catalog_wal_record(seq: u64, op: &CatalogWalOp) -> io::Result<Vec<u8>> {
-    let mut payload = Vec::with_capacity(72);
-    payload.extend_from_slice(&seq.to_le_bytes());
-    match op {
-        CatalogWalOp::UpsertAccount(acc) => {
-            payload.push(WAL_OP_UPSERT_ACCOUNT);
-            write_account(&mut payload, acc)?;
-        }
-        CatalogWalOp::CreateCharacter(ch) => {
-            payload.push(WAL_OP_CREATE_CHARACTER);
-            write_character(&mut payload, ch)?;
-        }
-        CatalogWalOp::DeleteCharacter { character_id } => {
-            payload.push(WAL_OP_DELETE_CHARACTER);
-            payload.extend_from_slice(&character_id.to_le_bytes());
-        }
-        CatalogWalOp::UpdateItemAmount {
-            character_id,
-            item_id,
-            amount,
-        } => {
-            payload.push(WAL_OP_UPDATE_ITEM_AMOUNT);
-            payload.extend_from_slice(&character_id.to_le_bytes());
-            payload.extend_from_slice(&item_id.to_le_bytes());
-            payload.extend_from_slice(&amount.to_le_bytes());
-        }
-    }
-
-    if payload.len() > MAX_CATALOG_WAL_PAYLOAD {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "catalog wal record exceeds size limit",
-        ));
-    }
-    let payload_len = u32::try_from(payload.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "catalog wal length overflow"))?;
-
-    let mut rec = Vec::with_capacity(8 + payload.len() + 4);
-    rec.extend_from_slice(&CATALOG_WAL_MAGIC);
-    rec.extend_from_slice(&payload_len.to_le_bytes());
-    rec.extend_from_slice(&payload);
-    let crc = crc32_hash(&rec);
-    rec.extend_from_slice(&crc.to_le_bytes());
-    Ok(rec)
-}
-
-fn decode_catalog_wal_op(payload: &[u8]) -> io::Result<(u64, CatalogWalOp)> {
-    let mut r = BinReader::new(payload);
-    let seq = r.read_u64()?;
-    if seq == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "zero catalog wal seq",
-        ));
-    }
-    let op = match r.read_u8()? {
-        WAL_OP_UPSERT_ACCOUNT => CatalogWalOp::UpsertAccount(read_account(&mut r)?),
-        WAL_OP_CREATE_CHARACTER => CatalogWalOp::CreateCharacter(read_character(&mut r)?),
-        WAL_OP_DELETE_CHARACTER => CatalogWalOp::DeleteCharacter {
-            character_id: r.read_i64()?,
-        },
-        WAL_OP_UPDATE_ITEM_AMOUNT => CatalogWalOp::UpdateItemAmount {
-            character_id: r.read_i64()?,
-            item_id: r.read_i64()?,
-            amount: r.read_i64()?,
-        },
-        _ => {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "unknown catalog wal op tag",
-            ))
-        }
-    };
-    if !r.is_eof() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "trailing bytes in catalog wal op",
-        ));
-    }
-    Ok((seq, op))
-}
-
-fn parse_catalog_wal_stream(data: &[u8]) -> (Vec<(u64, CatalogWalOp)>, usize, bool) {
-    let mut ops = Vec::new();
-    let mut pos = 0usize;
-    let mut had_torn = false;
-
-    while pos < data.len() {
-        if data.len().saturating_sub(pos) < 12 {
-            had_torn = true;
-            break;
-        }
-        if data[pos..pos + 4] != CATALOG_WAL_MAGIC {
-            had_torn = true;
-            break;
-        }
-        let payload_len = u32::from_le_bytes([
-            data[pos + 4],
-            data[pos + 5],
-            data[pos + 6],
-            data[pos + 7],
-        ]) as usize;
-        if payload_len == 0 || payload_len > MAX_CATALOG_WAL_PAYLOAD {
-            had_torn = true;
-            break;
-        }
-        let Some(payload_end) = pos.checked_add(8).and_then(|v| v.checked_add(payload_len)) else {
-            had_torn = true;
-            break;
-        };
-        let Some(record_end) = payload_end.checked_add(4) else {
-            had_torn = true;
-            break;
-        };
-        if record_end > data.len() {
-            had_torn = true;
-            break;
-        }
-        let expected_crc = u32::from_le_bytes([
-            data[payload_end],
-            data[payload_end + 1],
-            data[payload_end + 2],
-            data[payload_end + 3],
-        ]);
-        if crc32_hash(&data[pos..payload_end]) != expected_crc {
-            had_torn = true;
-            break;
-        }
-        match decode_catalog_wal_op(&data[pos + 8..payload_end]) {
-            Ok((seq, op)) => {
-                ops.push((seq, op));
-                pos = record_end;
-            }
-            Err(_) => {
-                had_torn = true;
-                break;
-            }
-        }
-    }
-
-    (ops, pos, had_torn)
-}
-
-fn rename_with_retry<F>(tmp_path: &Path, snap_path: &Path, mut rename_fn: F) -> io::Result<()>
-where
-    F: FnMut(&Path, &Path) -> io::Result<()>,
-{
-    let mut attempt = 0usize;
-    loop {
-        match rename_fn(tmp_path, snap_path) {
-            Ok(()) => return Ok(()),
-            Err(err)
-                if err.kind() == io::ErrorKind::PermissionDenied
-                    && attempt + 1 < RENAME_RETRY_MAX_ATTEMPTS =>
-            {
-                attempt += 1;
-                std::thread::sleep(std::time::Duration::from_millis(RENAME_RETRY_DELAY_MS));
-            }
-            Err(err) => {
-                let _ = fs::remove_file(tmp_path);
-                return Err(err);
-            }
-        }
-    }
-}
-
-fn write_atomic_snapshot(persist_dir: &Path, snap: &SnapshotData) -> io::Result<()> {
-    let encoded = encode_snapshot(snap)?;
-    let tmp_path = persist_dir.join(format!("{CATALOG_SNAP_TMP_PREFIX}{}", std::process::id()));
-    let snap_path = persist_dir.join(CATALOG_SNAP_FILE);
-    let write_res = (|| {
-        let mut f = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(&tmp_path)?;
-        f.write_all(&encoded)?;
-        f.sync_all()
-    })();
-    if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-    rename_with_retry(&tmp_path, &snap_path, |src, dst| fs::rename(src, dst))?;
-    sync_parent_dir(persist_dir)?;
-    Ok(())
+fn sql_err(err: rusqlite::Error) -> io::Error {
+    io::Error::other(format!("sqlite: {err}"))
 }
 
 fn is_valid_character_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 16 && name.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+#[derive(Clone, Debug, Default)]
+struct PendingHot {
+    location: Option<(i32, i32, i32, i32)>,
+    vitals: Option<(f64, f64, f64, f64)>,
+    experience: Option<(i32, i64, i64)>,
+    item_amounts: HashMap<i64, i64>,
+}
+
 pub struct WorldStore {
-    persist_dir: PathBuf,
-    world_token: String,
-    snapshot_hot_wal_seq: u64,
-    snapshot_catalog_wal_seq: u64,
-    next_catalog_wal_seq: u64,
-    next_char_id: i64,
-    next_item_id: i64,
-    accounts: BTreeMap<String, AccountRecord>,
-    characters: BTreeMap<i64, CharacterRecord>,
-    char_name_index: HashMap<String, i64>,
-    catalog_wal_file: Option<File>,
-    journal: HotCharacterJournal,
+    conn: Connection,
+    db_path: PathBuf,
+    world_data: Option<Arc<LoadedWorldData>>,
+    newbie_policy: NewbiePolicy,
+    pending: HashMap<i64, PendingHot>,
+    flush_seq: u64,
 }
 
 impl WorldStore {
-    pub fn open(persist_dir: &Path) -> io::Result<(Self, StoreRecoveryStats)> {
-        fs::create_dir_all(persist_dir)?;
-        let hot_wal_dir = persist_dir.join(HOT_WAL_DIR);
-        fs::create_dir_all(&hot_wal_dir)?;
-
-        let snap_path = persist_dir.join(CATALOG_SNAP_FILE);
-        if let Ok(entries) = fs::read_dir(persist_dir) {
-            for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str() {
-                    if name == "catalog.snap.tmp" || name.starts_with(CATALOG_SNAP_TMP_PREFIX) {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
+    /// Opens (creating when absent) the SQLite database at `db_path`.
+    pub fn open(db_path: &Path) -> io::Result<(Self, StoreRecoveryStats)> {
+        if let Some(parent) = db_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
             }
         }
-
-        let (snapshot_loaded, snap_data) = if snap_path.exists() {
-            let raw = fs::read(&snap_path)?;
-            (true, decode_snapshot(&raw)?)
-        } else {
-            (
-                false,
-                SnapshotData {
-                    snapshot_hot_wal_seq: 0,
-                    snapshot_catalog_wal_seq: 0,
-                    world_token: DEFAULT_WORLD_TOKEN.to_owned(),
-                    next_char_id: INITIAL_CHAR_ID,
-                    next_item_id: INITIAL_ITEM_ID,
-                    accounts: Vec::new(),
-                    characters: Vec::new(),
-                },
+        let existed = db_path.exists();
+        let conn = Connection::open(db_path).map_err(sql_err)?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; \
+             PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;",
+        )
+        .map_err(sql_err)?;
+        let has_accounts: bool = conn
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'",
+                [],
+                |_| Ok(true),
             )
-        };
-
-        let mut store = Self {
-            persist_dir: persist_dir.to_path_buf(),
-            world_token: snap_data.world_token,
-            snapshot_hot_wal_seq: snap_data.snapshot_hot_wal_seq,
-            snapshot_catalog_wal_seq: snap_data.snapshot_catalog_wal_seq,
-            next_catalog_wal_seq: snap_data.snapshot_catalog_wal_seq.saturating_add(1),
-            next_char_id: snap_data.next_char_id.max(INITIAL_CHAR_ID),
-            next_item_id: snap_data.next_item_id.max(INITIAL_ITEM_ID),
-            accounts: BTreeMap::new(),
-            characters: BTreeMap::new(),
-            char_name_index: HashMap::new(),
-            catalog_wal_file: None,
-            journal: HotCharacterJournal::new(),
-        };
-
-        for acc in snap_data.accounts {
-            let key = acc.username.to_ascii_lowercase();
-            store.accounts.insert(key, acc);
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if !has_accounts {
+            conn.execute_batch(BASE_SCHEMA_SQL).map_err(sql_err)?;
         }
-        for ch in snap_data.characters {
-            store.insert_character_in_memory(ch);
-        }
-
-        let wal_path = persist_dir.join(CATALOG_WAL_FILE);
-        let mut catalog_wal_ops = 0usize;
-        let mut catalog_wal_torn_tail = false;
-        let mut max_replayed_seq = 0u64;
-        if wal_path.exists() {
-            let raw_wal = fs::read(&wal_path)?;
-            if !raw_wal.is_empty() {
-                let (ops, valid_end, had_torn) = parse_catalog_wal_stream(&raw_wal);
-                catalog_wal_torn_tail = had_torn;
-                if had_torn {
-                    let f = OpenOptions::new().write(true).open(&wal_path)?;
-                    f.set_len(valid_end as u64)?;
-                    f.sync_data()?;
-                }
-                for (seq, op) in ops {
-                    max_replayed_seq = max_replayed_seq.max(seq);
-                    if seq <= store.snapshot_catalog_wal_seq {
-                        continue;
-                    }
-                    store.apply_catalog_wal_op(op);
-                    catalog_wal_ops += 1;
-                }
-            }
-        }
-        let latest_catalog_seq = store.snapshot_catalog_wal_seq.max(max_replayed_seq);
-        store.next_catalog_wal_seq = latest_catalog_seq.saturating_add(1);
-
-        // Persist an initial snapshot on a fresh store BEFORE attaching HotCharacterJournal
-        // so a SIGKILL before the first clean checkpoint/shutdown retains matching world_token.
-        if !snapshot_loaded {
-            store.snapshot_catalog_wal_seq = latest_catalog_seq;
-            store.write_current_snapshot(
-                store.snapshot_hot_wal_seq,
-                store.snapshot_catalog_wal_seq,
-            )?;
-        }
-
-        let empty_watermarks = HashMap::new();
-        let hot_report = recover_hot_wal_dir(
-            &hot_wal_dir,
-            &store.world_token,
-            store.snapshot_hot_wal_seq,
-            &empty_watermarks,
-        )?;
-        for delta in &hot_report.deltas {
-            store.apply_hot_delta(delta);
-        }
-
-        let start_seq = store.snapshot_hot_wal_seq.max(hot_report.max_seq);
-        store
-            .journal
-            .attach_wal(&hot_wal_dir, &store.world_token, start_seq)?;
-
-        let wal_file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&wal_path)?;
-        store.catalog_wal_file = Some(wal_file);
-
+        let accounts: i64 = conn
+            .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
+            .map_err(sql_err)?;
+        let characters: i64 = conn
+            .query_row("SELECT COUNT(*) FROM characters", [], |r| r.get(0))
+            .map_err(sql_err)?;
         let stats = StoreRecoveryStats {
-            snapshot_loaded,
-            catalog_wal_ops,
-            catalog_wal_torn_tail,
-            hot_wal_frames: hot_report.replayed_frames,
-            hot_wal_applied_ops: hot_report.applied_ops,
-            hot_wal_torn_tails: hot_report.torn_tails_trimmed,
-            accounts: store.accounts.len(),
-            characters: store.characters.len(),
+            snapshot_loaded: existed && has_accounts,
+            accounts: accounts.max(0) as usize,
+            characters: characters.max(0) as usize,
         };
-
-        Ok((store, stats))
+        Ok((
+            Self {
+                conn,
+                db_path: db_path.to_path_buf(),
+                world_data: None,
+                newbie_policy: NewbiePolicy::Strict,
+                pending: HashMap::new(),
+                flush_seq: 0,
+            },
+            stats,
+        ))
     }
 
-    fn insert_character_in_memory(&mut self, ch: CharacterRecord) {
-        if ch.id >= self.next_char_id {
-            self.next_char_id = ch.id.saturating_add(1);
-        }
-        for item in &ch.items {
-            if item.id >= self.next_item_id {
-                self.next_item_id = item.id.saturating_add(1);
-            }
-        }
-        if let Some(prev) = self.characters.remove(&ch.id) {
-            self.char_name_index.remove(&prev.name.to_ascii_lowercase());
-        }
-        self.char_name_index
-            .insert(ch.name.to_ascii_lowercase(), ch.id);
-        self.characters.insert(ch.id, ch);
+    /// Supplies static item/vitals data used to fill fields the SQL schema does not store.
+    pub fn set_world_data(&mut self, world_data: Arc<LoadedWorldData>) {
+        self.world_data = Some(world_data);
     }
 
-    fn remove_character_in_memory(&mut self, character_id: i64) {
-        if let Some(prev) = self.characters.remove(&character_id) {
-            self.char_name_index.remove(&prev.name.to_ascii_lowercase());
-        }
+    pub fn set_newbie_policy(&mut self, policy: NewbiePolicy) {
+        self.newbie_policy = policy;
     }
 
-    fn apply_catalog_wal_op(&mut self, op: CatalogWalOp) {
-        match op {
-            CatalogWalOp::UpsertAccount(acc) => {
-                let key = acc.username.to_ascii_lowercase();
-                self.accounts.insert(key, acc);
-            }
-            CatalogWalOp::CreateCharacter(ch) => {
-                self.insert_character_in_memory(ch);
-            }
-            CatalogWalOp::DeleteCharacter { character_id } => {
-                self.remove_character_in_memory(character_id);
-            }
-            CatalogWalOp::UpdateItemAmount {
-                character_id,
-                item_id,
+    pub fn db_path(&self) -> &Path {
+        &self.db_path
+    }
+
+    fn item_classes(&self, self_id: u32) -> (i16, i16) {
+        self.world_data
+            .as_ref()
+            .and_then(|wd| wd.item_wire.get(&self_id))
+            .map(|w| (w.class1, w.class2))
+            .unwrap_or((0, 0))
+    }
+
+    fn load_items(&self, character_id: i64) -> io::Result<Vec<ItemRecord>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached(
+                "SELECT id, selfId, name, amount, enchant, equipped, slot FROM items \
+                 WHERE characterId = ?1 ORDER BY id",
+            )
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map(params![character_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(sql_err)?;
+        let mut items = Vec::new();
+        for row in rows {
+            let (id, self_id, name, amount, enchant, equipped, slot) = row.map_err(sql_err)?;
+            let self_id = u32::try_from(self_id).unwrap_or(0);
+            let (class1, class2) = self.item_classes(self_id);
+            items.push(ItemRecord {
+                id,
+                self_id,
+                name,
                 amount,
-            } => {
-                if let Some(ch) = self.characters.get_mut(&character_id) {
-                    if let Some(item) = ch.items.iter_mut().find(|i| i.id == item_id) {
-                        item.amount = amount;
-                    }
-                }
-            }
+                enchant: enchant.clamp(0, i64::from(i16::MAX)) as i16,
+                equipped: equipped != 0,
+                slot: slot.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                class1,
+                class2,
+            });
         }
+        Ok(items)
     }
 
-    fn apply_hot_delta(&mut self, delta: &l2_persist_core::HotCharacterDelta) {
-        let Some(ch) = self.characters.get_mut(&delta.character_id) else {
+    fn character_from_row(&self, r: &rusqlite::Row<'_>) -> rusqlite::Result<CharacterRecord> {
+        let class_id: i32 = r.get(4)?;
+        let level: i32 = r.get(10)?;
+        let cp: Option<f64> = r.get(15)?;
+        let cp = cp.unwrap_or(0.0);
+        let max_cp = self
+            .world_data
+            .as_ref()
+            .map(|wd| wd.vitals_for(class_id.max(0) as u32, level.max(1) as u32).2)
+            .unwrap_or(cp)
+            .max(cp);
+        Ok(CharacterRecord {
+            id: r.get(0)?,
+            username: r.get(1)?,
+            name: r.get(2)?,
+            title: r.get(3)?,
+            class_id,
+            race: r.get(5)?,
+            sex: r.get(6)?,
+            face: r.get(7)?,
+            hair: r.get(8)?,
+            hair_color: r.get(9)?,
+            level,
+            exp: r.get(11)?,
+            sp: r.get(12)?,
+            hp: r.get(13)?,
+            max_hp: r.get(14)?,
+            mp: r.get(16)?,
+            max_mp: r.get(17)?,
+            cp,
+            max_cp,
+            loc_x: r.get(18)?,
+            loc_y: r.get(19)?,
+            loc_z: r.get(20)?,
+            head: r.get(21)?,
+            pvp: r.get(22)?,
+            pk: r.get(23)?,
+            karma: r.get(24)?,
+            items: Vec::new(),
+        })
+    }
+
+    const CHARACTER_COLUMNS: &'static str = "id, username, name, title, classId, race, sex, face, \
+        hair, hairColor, level, exp, sp, hp, maxHp, cp, mp, maxMp, locX, locY, locZ, head, pvp, \
+        pk, karma";
+
+    fn apply_pending(&self, ch: &mut CharacterRecord) {
+        let Some(p) = self.pending.get(&ch.id) else {
             return;
         };
-        let f = &delta.fields;
-        if let Some(FieldInt::Valid(v)) = f.level {
-            if let Ok(lv) = i32::try_from(v) {
-                ch.level = lv;
-            }
+        if let Some((x, y, z, head)) = p.location {
+            ch.loc_x = x;
+            ch.loc_y = y;
+            ch.loc_z = z;
+            ch.head = head;
         }
-        if let Some(FieldInt::Valid(v)) = f.exp {
-            ch.exp = v;
+        if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+            ch.hp = hp;
+            ch.max_hp = max_hp;
+            ch.mp = mp;
+            ch.max_mp = max_mp;
         }
-        if let Some(FieldInt::Valid(v)) = f.sp {
-            ch.sp = v;
+        if let Some((level, exp, sp)) = p.experience {
+            ch.level = level;
+            ch.exp = exp;
+            ch.sp = sp;
         }
-        if let Some(FieldFloat::Valid(v)) = f.hp {
-            if v.is_finite() {
-                ch.hp = v;
-            }
-        }
-        if let Some(FieldFloat::Valid(v)) = f.max_hp {
-            if v.is_finite() {
-                ch.max_hp = v;
-            }
-        }
-        if let Some(FieldFloat::Valid(v)) = f.mp {
-            if v.is_finite() {
-                ch.mp = v;
-            }
-        }
-        if let Some(FieldFloat::Valid(v)) = f.max_mp {
-            if v.is_finite() {
-                ch.max_mp = v;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.loc_x {
-            if let Ok(x) = i32::try_from(v) {
-                ch.loc_x = x;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.loc_y {
-            if let Ok(y) = i32::try_from(v) {
-                ch.loc_y = y;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.loc_z {
-            if let Ok(z) = i32::try_from(v) {
-                ch.loc_z = z;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.head {
-            if let Ok(h) = i32::try_from(v) {
-                ch.head = h;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.pvp {
-            if let Ok(pvp) = i32::try_from(v) {
-                ch.pvp = pvp;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.pk {
-            if let Ok(pk) = i32::try_from(v) {
-                ch.pk = pk;
-            }
-        }
-        if let Some(FieldInt::Valid(v)) = f.karma {
-            if let Ok(karma) = i32::try_from(v) {
-                ch.karma = karma;
-            }
-        }
-        for (&item_id, &val) in &delta.items {
-            if let FieldInt::Valid(amount) = val {
-                if let Some(item) = ch.items.iter_mut().find(|i| i.id == item_id) {
-                    item.amount = amount;
-                }
+        for item in &mut ch.items {
+            if let Some(amount) = p.item_amounts.get(&item.id) {
+                item.amount = *amount;
             }
         }
     }
 
-    fn append_catalog_wal(&mut self, op: &CatalogWalOp) -> io::Result<()> {
-        let seq = self.next_catalog_wal_seq;
-        let encoded = encode_catalog_wal_record(seq, op)?;
-        let file = match self.catalog_wal_file.as_mut() {
-            Some(file) => file,
-            None => {
-                let wal_path = self.persist_dir.join(CATALOG_WAL_FILE);
-                let file = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&wal_path)?;
-                self.catalog_wal_file.insert(file)
-            }
-        };
-        file.write_all(&encoded)?;
-        file.sync_data()?;
-        self.next_catalog_wal_seq = seq.saturating_add(1);
-        Ok(())
-    }
-
-    fn write_current_snapshot(
+    fn query_characters(
         &self,
-        snapshot_hot_wal_seq: u64,
-        snapshot_catalog_wal_seq: u64,
-    ) -> io::Result<()> {
-        let snap = SnapshotData {
-            snapshot_hot_wal_seq,
-            snapshot_catalog_wal_seq,
-            world_token: self.world_token.clone(),
-            next_char_id: self.next_char_id,
-            next_item_id: self.next_item_id,
-            accounts: self.accounts.values().cloned().collect(),
-            characters: self.characters.values().cloned().collect(),
+        where_clause: &str,
+        param: &dyn rusqlite::ToSql,
+    ) -> io::Result<Vec<CharacterRecord>> {
+        let sql = format!(
+            "SELECT {} FROM characters WHERE {} ORDER BY id",
+            Self::CHARACTER_COLUMNS,
+            where_clause
+        );
+        let mut stmt = self.conn.prepare_cached(&sql).map_err(sql_err)?;
+        let rows = stmt
+            .query_map([param], |r| self.character_from_row(r))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let mut ch = row.map_err(sql_err)?;
+            ch.items = self.load_items(ch.id)?;
+            self.apply_pending(&mut ch);
+            out.push(ch);
+        }
+        Ok(out)
+    }
+
+    /// `(self_id, level, passive)` rows of the `skills` table, ordered by skill id.
+    pub fn skills_for_character(&self, character_id: i64) -> Vec<(i32, i32, bool)> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT selfId, level, passive FROM skills WHERE characterId = ?1 ORDER BY selfId",
+        ) else {
+            return Vec::new();
         };
-        write_atomic_snapshot(&self.persist_dir, &snap)
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok((r.get::<_, i32>(0)?, r.get::<_, i32>(1)?, r.get::<_, i64>(2)? != 0))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten().collect()
     }
 
     pub fn account_exists(&self, username: &str) -> bool {
-        self.accounts.contains_key(&username.to_ascii_lowercase())
+        self.conn
+            .query_row(
+                "SELECT 1 FROM accounts WHERE username = ?1 COLLATE NOCASE",
+                params![username],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|o| o.is_some())
+            .unwrap_or(false)
+    }
+
+    fn fetch_account(&self, username: &str) -> io::Result<Option<AccountRecord>> {
+        self.conn
+            .query_row(
+                "SELECT username, password FROM accounts WHERE username = ?1 COLLATE NOCASE",
+                params![username],
+                |r| {
+                    Ok(AccountRecord {
+                        username: r.get(0)?,
+                        password: r.get(1)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_err)
     }
 
     pub fn authenticate_account(
@@ -1245,70 +473,77 @@ impl WorldStore {
         password: &str,
         auto_create: bool,
     ) -> io::Result<AccountAuthOutcome> {
-        let lower = username.to_ascii_lowercase();
-        let candidate_hash = hash_account_password(&lower, password);
-        if let Some(existing) = self.accounts.get(&lower) {
-            if constant_time_eq(
-                existing.password_hash.as_bytes(),
-                candidate_hash.as_bytes(),
-            ) {
-                return Ok(AccountAuthOutcome::Authenticated(existing.username.clone()));
+        if let Some(existing) = self.fetch_account(username)? {
+            if constant_time_eq(existing.password.as_bytes(), password.as_bytes()) {
+                return Ok(AccountAuthOutcome::Authenticated(existing.username));
             }
             return Ok(AccountAuthOutcome::WrongPassword);
         }
         if !auto_create {
             return Ok(AccountAuthOutcome::NotFound);
         }
+        let lower = username.to_ascii_lowercase();
         if lower.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "username cannot be empty",
             ));
         }
-        let record = AccountRecord {
-            username: lower.clone(),
-            password_hash: candidate_hash,
-        };
-        self.append_catalog_wal(&CatalogWalOp::UpsertAccount(record.clone()))?;
-        self.accounts.insert(lower, record.clone());
-        Ok(AccountAuthOutcome::Authenticated(record.username))
+        self.conn
+            .execute(
+                "INSERT INTO accounts(username, password) VALUES (?1, ?2)",
+                params![lower, password],
+            )
+            .map_err(sql_err)?;
+        Ok(AccountAuthOutcome::Authenticated(lower))
     }
 
     pub fn ensure_account(&mut self, username: &str, password: &str) -> io::Result<()> {
-        let lower = username.to_ascii_lowercase();
-        if self.accounts.contains_key(&lower) {
+        if self.account_exists(username) {
             return Ok(());
         }
+        let lower = username.to_ascii_lowercase();
         if lower.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "username cannot be empty",
             ));
         }
-        let record = AccountRecord {
-            username: lower.clone(),
-            password_hash: hash_account_password(&lower, password),
-        };
-        self.append_catalog_wal(&CatalogWalOp::UpsertAccount(record.clone()))?;
-        self.accounts.insert(lower, record);
+        self.conn
+            .execute(
+                "INSERT INTO accounts(username, password) VALUES (?1, ?2)",
+                params![lower, password],
+            )
+            .map_err(sql_err)?;
         Ok(())
     }
 
     pub fn characters_for_account(&self, username: &str) -> Vec<CharacterRecord> {
-        self.characters
-            .values()
-            .filter(|ch| ch.username.eq_ignore_ascii_case(username))
-            .cloned()
-            .collect()
+        self.query_characters("username = ?1 COLLATE NOCASE", &username)
+            .unwrap_or_else(|err| {
+                eprintln!("l2-server: characters_for_account failed: {err}");
+                Vec::new()
+            })
     }
 
-    pub fn character_by_id(&self, id: i64) -> Option<&CharacterRecord> {
-        self.characters.get(&id)
+    pub fn character_by_id(&self, id: i64) -> Option<CharacterRecord> {
+        match self.query_characters("id = ?1", &id) {
+            Ok(v) => v.into_iter().next(),
+            Err(err) => {
+                eprintln!("l2-server: character_by_id failed: {err}");
+                None
+            }
+        }
     }
 
-    pub fn character_by_name(&self, name: &str) -> Option<&CharacterRecord> {
-        let id = self.char_name_index.get(&name.to_ascii_lowercase())?;
-        self.characters.get(id)
+    pub fn character_by_name(&self, name: &str) -> Option<CharacterRecord> {
+        match self.query_characters("name = ?1 COLLATE NOCASE", &name) {
+            Ok(v) => v.into_iter().next(),
+            Err(err) => {
+                eprintln!("l2-server: character_by_name failed: {err}");
+                None
+            }
+        }
     }
 
     pub fn create_character(
@@ -1318,58 +553,121 @@ impl WorldStore {
         if !is_valid_character_name(&spec.name) {
             return Err(CreateCharError::InvalidName);
         }
-        let char_count = self
-            .characters
-            .values()
-            .filter(|ch| ch.username.eq_ignore_ascii_case(&spec.username))
-            .count();
-        if char_count >= MAX_CHARACTERS_PER_ACCOUNT {
+        for v in [
+            spec.hp,
+            spec.max_hp,
+            spec.mp,
+            spec.max_mp,
+            spec.cp,
+            spec.max_cp,
+        ] {
+            if !v.is_finite() {
+                return Err(CreateCharError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "non-finite character vitals",
+                )));
+            }
+        }
+        let policy = self.newbie_policy;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        let canonical: String = tx
+            .query_row(
+                "SELECT username FROM accounts WHERE username = ?1 COLLATE NOCASE",
+                params![spec.username],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?
+            .ok_or_else(|| {
+                CreateCharError::Io(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "account does not exist",
+                ))
+            })?;
+        let count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM characters WHERE username = ?1 COLLATE NOCASE",
+                params![canonical],
+                |r| r.get(0),
+            )
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        if count as usize >= MAX_CHARACTERS_PER_ACCOUNT {
             return Err(CreateCharError::TooManyCharacters);
         }
-        let lower_name = spec.name.to_ascii_lowercase();
-        if self.char_name_index.contains_key(&lower_name) {
+        let taken: bool = tx
+            .query_row(
+                "SELECT 1 FROM characters WHERE name = ?1 COLLATE NOCASE",
+                params![spec.name],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?
+            .unwrap_or(false);
+        if taken {
             return Err(CreateCharError::NameAlreadyExists);
         }
-        if !spec.hp.is_finite()
-            || !spec.max_hp.is_finite()
-            || !spec.mp.is_finite()
-            || !spec.max_mp.is_finite()
-            || !spec.cp.is_finite()
-            || !spec.max_cp.is_finite()
-        {
-            return Err(CreateCharError::Io(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "non-finite character vitals",
-            )));
-        }
-
-        let char_id = self.next_char_id;
-        let mut next_item_id = self.next_item_id;
+        let newbie = flag_for_new_character(policy, count);
+        tx.execute(
+            "INSERT INTO characters(username, name, race, classId, level, hp, maxHp, mp, maxMp, cp, \
+             sex, face, hair, hairColor, locX, locY, locZ, newbie) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+            params![
+                canonical,
+                spec.name,
+                spec.race,
+                spec.class_id,
+                spec.level,
+                spec.hp,
+                spec.max_hp,
+                spec.mp,
+                spec.max_mp,
+                spec.cp,
+                spec.sex,
+                spec.face,
+                spec.hair,
+                spec.hair_color,
+                spec.loc_x,
+                spec.loc_y,
+                spec.loc_z,
+                newbie
+            ],
+        )
+        .map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        let char_id = tx.last_insert_rowid();
         let mut items = Vec::with_capacity(spec.starter_items.len());
-        for item_spec in spec.starter_items {
-            let item_id = next_item_id;
-            next_item_id = next_item_id.checked_add(1).ok_or_else(|| {
-                CreateCharError::Io(io::Error::other("item id space exhausted"))
-            })?;
+        for item in &spec.starter_items {
+            tx.execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6)",
+                params![
+                    i64::from(item.self_id),
+                    item.name,
+                    item.amount,
+                    i64::from(item.equipped),
+                    item.slot,
+                    char_id
+                ],
+            )
+            .map_err(|e| CreateCharError::Io(sql_err(e)))?;
             items.push(ItemRecord {
-                id: item_id,
-                self_id: item_spec.self_id,
-                name: item_spec.name,
-                amount: item_spec.amount,
+                id: tx.last_insert_rowid(),
+                self_id: item.self_id,
+                name: item.name.clone(),
+                amount: item.amount,
                 enchant: 0,
-                equipped: item_spec.equipped,
-                slot: item_spec.slot,
-                class1: item_spec.class1,
-                class2: item_spec.class2,
+                equipped: item.equipped,
+                slot: item.slot,
+                class1: item.class1,
+                class2: item.class2,
             });
         }
-        let _next_char = char_id
-            .checked_add(1)
-            .ok_or_else(|| CreateCharError::Io(io::Error::other("character id space exhausted")))?;
-
-        let record = CharacterRecord {
+        tx.commit().map_err(|e| CreateCharError::Io(sql_err(e)))?;
+        Ok(CharacterRecord {
             id: char_id,
-            username: spec.username,
+            username: canonical,
             name: spec.name,
             title: String::new(),
             class_id: spec.class_id,
@@ -1395,27 +693,96 @@ impl WorldStore {
             pk: 0,
             karma: 0,
             items,
-        };
-
-        self.append_catalog_wal(&CatalogWalOp::CreateCharacter(record.clone()))?;
-        self.insert_character_in_memory(record.clone());
-        Ok(record)
+        })
     }
 
+    /// Deletes the `slot`-th character (by id) of `username` in one transaction.
+    ///
+    /// Characters that still own rows in the JS trade-meeting tables are refused: the JS
+    /// server settles meeting escrow/refunds before deleting, which this store does not
+    /// replicate.
     pub fn delete_character(&mut self, username: &str, slot: usize) -> io::Result<bool> {
-        let Some(character_id) = self
-            .characters
-            .values()
-            .filter(|ch| ch.username.eq_ignore_ascii_case(username))
-            .nth(slot)
-            .map(|ch| ch.id)
-        else {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let ids: Vec<i64> = {
+            let mut stmt = tx
+                .prepare_cached(
+                    "SELECT id FROM characters WHERE username = ?1 COLLATE NOCASE ORDER BY id",
+                )
+                .map_err(sql_err)?;
+            let rows = stmt
+                .query_map(params![username], |r| r.get::<_, i64>(0))
+                .map_err(sql_err)?;
+            rows.collect::<Result<_, _>>().map_err(sql_err)?
+        };
+        let Some(&character_id) = ids.get(slot) else {
             return Ok(false);
         };
-
-        self.append_catalog_wal(&CatalogWalOp::DeleteCharacter { character_id })?;
-        self.remove_character_in_memory(character_id);
+        let has_board_table: bool = tx
+            .query_row(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'board_trade_participants'",
+                [],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if has_board_table {
+            let in_board: bool = tx
+                .query_row(
+                    "SELECT 1 FROM board_trade_participants WHERE characterId = ?1",
+                    params![character_id],
+                    |_| Ok(true),
+                )
+                .optional()
+                .map_err(sql_err)?
+                .unwrap_or(false);
+            if in_board {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "character has trade-meeting state that must be settled by the JS server",
+                ));
+            }
+        }
+        tx.execute("DELETE FROM characters WHERE id = ?1", params![character_id])
+            .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
         Ok(true)
+    }
+
+    fn require_character(&self, character_id: i64) -> io::Result<()> {
+        let exists = self.pending.contains_key(&character_id)
+            || self
+                .conn
+                .query_row(
+                    "SELECT 1 FROM characters WHERE id = ?1",
+                    params![character_id],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map_err(sql_err)?
+                .is_some();
+        if exists {
+            Ok(())
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ))
+        }
+    }
+
+    /// `wait_durable` flushes immediately (committed to the WAL; `synchronous=NORMAL`
+    /// survives a process kill but not a power loss).
+    fn after_record(&mut self, wait_durable: bool) -> io::Result<u64> {
+        if wait_durable {
+            self.flush_hot_wal()
+        } else {
+            Ok(self.flush_seq)
+        }
     }
 
     pub fn record_location(
@@ -1427,27 +794,9 @@ impl WorldStore {
         head: i32,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        if !self.characters.contains_key(&character_id) {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "character not found",
-            ));
-        }
-        self.journal.record_location(
-            character_id,
-            Some(FieldInt::Valid(i64::from(loc_x))),
-            Some(FieldInt::Valid(i64::from(loc_y))),
-            Some(FieldInt::Valid(i64::from(loc_z))),
-            Some(FieldInt::Valid(i64::from(head))),
-        );
-        let seq = self.journal.commit_wal(wait_durable)?;
-        if let Some(ch) = self.characters.get_mut(&character_id) {
-            ch.loc_x = loc_x;
-            ch.loc_y = loc_y;
-            ch.loc_z = loc_z;
-            ch.head = head;
-        }
-        Ok(seq)
+        self.require_character(character_id)?;
+        self.pending.entry(character_id).or_default().location = Some((loc_x, loc_y, loc_z, head));
+        self.after_record(wait_durable)
     }
 
     pub fn record_vitals(
@@ -1465,27 +814,9 @@ impl WorldStore {
                 "non-finite vitals value",
             ));
         }
-        if !self.characters.contains_key(&character_id) {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "character not found",
-            ));
-        }
-        self.journal.record_vitals(
-            character_id,
-            Some(FieldFloat::Valid(hp)),
-            Some(FieldFloat::Valid(max_hp)),
-            Some(FieldFloat::Valid(mp)),
-            Some(FieldFloat::Valid(max_mp)),
-        );
-        let seq = self.journal.commit_wal(wait_durable)?;
-        if let Some(ch) = self.characters.get_mut(&character_id) {
-            ch.hp = hp;
-            ch.max_hp = max_hp;
-            ch.mp = mp;
-            ch.max_mp = max_mp;
-        }
-        Ok(seq)
+        self.require_character(character_id)?;
+        self.pending.entry(character_id).or_default().vitals = Some((hp, max_hp, mp, max_mp));
+        self.after_record(wait_durable)
     }
 
     pub fn record_experience(
@@ -1496,25 +827,9 @@ impl WorldStore {
         sp: i64,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        if !self.characters.contains_key(&character_id) {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "character not found",
-            ));
-        }
-        self.journal.record_experience(
-            character_id,
-            Some(FieldInt::Valid(i64::from(level))),
-            Some(FieldInt::Valid(exp)),
-            Some(FieldInt::Valid(sp)),
-        );
-        let seq = self.journal.commit_wal(wait_durable)?;
-        if let Some(ch) = self.characters.get_mut(&character_id) {
-            ch.level = level;
-            ch.exp = exp;
-            ch.sp = sp;
-        }
-        Ok(seq)
+        self.require_character(character_id)?;
+        self.pending.entry(character_id).or_default().experience = Some((level, exp, sp));
+        self.after_record(wait_durable)
     }
 
     pub fn record_item_amount(
@@ -1524,83 +839,119 @@ impl WorldStore {
         amount: i64,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        let has_item = self
-            .characters
-            .get(&character_id)
-            .is_some_and(|ch| ch.items.iter().any(|i| i.id == item_id));
-        if !has_item {
+        let owned: bool = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM items WHERE id = ?1 AND characterId = ?2",
+                params![item_id, character_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)?
+            .unwrap_or(false);
+        if !owned {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 "character or item not found",
             ));
         }
-        self.journal
-            .record_item_amount(character_id, item_id, FieldInt::Valid(amount));
-        let seq = self.journal.commit_wal(wait_durable)?;
-        if let Some(ch) = self.characters.get_mut(&character_id) {
-            if let Some(item) = ch.items.iter_mut().find(|i| i.id == item_id) {
-                item.amount = amount;
-            }
+        if amount < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "negative item amount",
+            ));
         }
-        Ok(seq)
+        self.pending
+            .entry(character_id)
+            .or_default()
+            .item_amounts
+            .insert(item_id, amount);
+        self.after_record(wait_durable)
     }
 
+    fn write_pending(
+        tx: &Transaction<'_>,
+        pending: &HashMap<i64, PendingHot>,
+    ) -> rusqlite::Result<()> {
+        for (id, p) in pending {
+            if let Some((x, y, z, head)) = p.location {
+                tx.execute(
+                    "UPDATE characters SET locX = ?1, locY = ?2, locZ = ?3, head = ?4 WHERE id = ?5",
+                    params![x, y, z, head, id],
+                )?;
+            }
+            if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+                tx.execute(
+                    "UPDATE characters SET hp = ?1, maxHp = ?2, mp = ?3, maxMp = ?4 WHERE id = ?5",
+                    params![hp, max_hp, mp, max_mp, id],
+                )?;
+            }
+            if let Some((level, exp, sp)) = p.experience {
+                tx.execute(
+                    "UPDATE characters SET level = ?1, exp = ?2, sp = ?3 WHERE id = ?4",
+                    params![level, exp, sp, id],
+                )?;
+            }
+            for (item_id, amount) in &p.item_amounts {
+                tx.execute(
+                    "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                    params![amount, item_id, id],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes all coalesced hot updates in one transaction; returns a monotonic flush sequence.
     pub fn flush_hot_wal(&mut self) -> io::Result<u64> {
-        self.journal.commit_wal(true)
+        if self.pending.is_empty() {
+            return Ok(self.flush_seq);
+        }
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        Self::write_pending(&tx, &self.pending).map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.clear();
+        self.flush_seq += 1;
+        Ok(self.flush_seq)
     }
 
     pub fn checkpoint(&mut self) -> io::Result<u64> {
-        let committed_seq = self.journal.commit_wal(true)?;
-        let seq = committed_seq.max(self.snapshot_hot_wal_seq);
-        let latest_catalog_seq = self
-            .next_catalog_wal_seq
-            .saturating_sub(1)
-            .max(self.snapshot_catalog_wal_seq);
-
-        self.write_current_snapshot(seq, latest_catalog_seq)?;
-        self.snapshot_hot_wal_seq = seq;
-        self.snapshot_catalog_wal_seq = latest_catalog_seq;
-
-        // Drop the append handle before truncating so truncation works identically on Windows and Unix.
-        drop(self.catalog_wal_file.take());
-        let wal_path = self.persist_dir.join(CATALOG_WAL_FILE);
-        {
-            let truncated = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(&wal_path)?;
-            truncated.sync_data()?;
-        }
-        let reopened = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&wal_path)?;
-        self.catalog_wal_file = Some(reopened);
-
-        if !self.journal.compact_wal(seq, true)? {
-            return Err(io::Error::other("hot wal compaction faulted"));
-        }
-        self.journal.clear_pending();
+        let seq = self.flush_hot_wal()?;
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))
+            .map_err(sql_err)?;
         Ok(seq)
     }
 
     pub fn shutdown(&mut self) -> io::Result<()> {
-        self.checkpoint()?;
-        self.journal.detach_wal(Some(self.snapshot_hot_wal_seq));
+        self.flush_hot_wal()?;
+        self.conn
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            .map_err(sql_err)?;
         Ok(())
     }
 
     pub fn account_count(&self) -> usize {
-        self.accounts.len()
+        self.conn
+            .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get::<_, i64>(0))
+            .map(|n| n.max(0) as usize)
+            .unwrap_or(0)
     }
 
     pub fn character_count(&self) -> usize {
-        self.characters.len()
+        self.conn
+            .query_row("SELECT COUNT(*) FROM characters", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .map(|n| n.max(0) as usize)
+            .unwrap_or(0)
     }
 
     pub fn durable_hot_wal_seq(&self) -> u64 {
-        self.journal.durable_seq()
+        self.flush_seq
     }
 }
 
@@ -1620,16 +971,15 @@ mod tests {
                 .unwrap()
                 .as_nanos();
             let path = std::env::temp_dir().join(format!(
-                "l2_server_persist_{tag}_{}_{nanos}",
+                "l2-server-sql-{tag}-{}-{nanos}",
                 std::process::id()
             ));
-            let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).unwrap();
             Self { path }
         }
 
-        fn path(&self) -> &Path {
-            &self.path
+        fn db(&self) -> PathBuf {
+            self.path.join("world.sqlite")
         }
     }
 
@@ -1639,42 +989,42 @@ mod tests {
         }
     }
 
-    fn sample_spec(username: &str, name: &str) -> NewCharacterSpec {
+    fn spec(user: &str, name: &str) -> NewCharacterSpec {
         NewCharacterSpec {
-            username: username.to_owned(),
-            name: name.to_owned(),
+            username: user.to_string(),
+            name: name.to_string(),
             class_id: 0,
             race: 0,
             sex: 0,
-            face: 1,
-            hair: 2,
-            hair_color: 3,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
             level: 1,
-            hp: 100.0,
-            max_hp: 100.0,
-            mp: 50.0,
-            max_mp: 50.0,
-            cp: 40.0,
-            max_cp: 40.0,
+            hp: 80.0,
+            max_hp: 80.0,
+            mp: 30.0,
+            max_mp: 30.0,
+            cp: 32.0,
+            max_cp: 32.0,
             loc_x: -71338,
             loc_y: 258271,
             loc_z: -3104,
             starter_items: vec![
                 NewItemSpec {
                     self_id: 57,
-                    name: "Adena".to_owned(),
-                    amount: 100,
+                    name: "Adena".to_string(),
+                    amount: 10,
                     equipped: false,
                     slot: 0,
                     class1: 4,
-                    class2: 0,
+                    class2: 4,
                 },
                 NewItemSpec {
                     self_id: 10,
-                    name: "Dagger".to_owned(),
+                    name: "Dagger".to_string(),
                     amount: 1,
                     equipped: true,
-                    slot: 16,
+                    slot: 7,
                     class1: 0,
                     class2: 0,
                 },
@@ -1683,441 +1033,280 @@ mod tests {
     }
 
     #[test]
-    fn sha256_rfc6234_test_vector() {
-        assert_eq!(
-            sha256_hex(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        assert_eq!(
-            sha256_hex(b""),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
+    fn skills_are_read_from_the_skills_table() {
+        let dir = TempDirGuard::new("skills");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let a = s.create_character(spec("alice", "Hero")).unwrap();
+        let b = s.create_character(spec("alice", "Other")).unwrap();
+        assert!(s.skills_for_character(a.id).is_empty());
+        {
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute(
+                    "INSERT INTO skills(selfId, name, passive, level, characterId) VALUES (1322, 'Contract', 0, 1, ?1), (194, 'Lucky', 1, 1, ?1)",
+                    params![a.id],
+                )
+                .unwrap();
+        }
+        assert_eq!(s.skills_for_character(a.id), vec![(194, 1, true), (1322, 1, false)]);
+        assert!(s.skills_for_character(b.id).is_empty());
     }
 
     #[test]
-    fn account_create_auth_wrong_password_and_case_insensitive_lookup() {
-        let dir = TempDirGuard::new("acct_auth");
-        let (mut store, stats) = WorldStore::open(dir.path()).unwrap();
+    fn accounts_authenticate_create_and_reject() {
+        let dir = TempDirGuard::new("auth");
+        let (mut s, stats) = WorldStore::open(&dir.db()).unwrap();
         assert!(!stats.snapshot_loaded);
-        assert_eq!(store.account_count(), 0);
-
         assert_eq!(
-            store.authenticate_account("Missing", "pw", false).unwrap(),
+            s.authenticate_account("Alice", "pw", false).unwrap(),
             AccountAuthOutcome::NotFound
         );
         assert_eq!(
-            store
-                .authenticate_account("Alice", "secret123", true)
-                .unwrap(),
-            AccountAuthOutcome::Authenticated("alice".to_owned())
-        );
-        assert_eq!(store.account_count(), 1);
-
-        assert_eq!(
-            store
-                .authenticate_account("ALICE", "secret123", false)
-                .unwrap(),
-            AccountAuthOutcome::Authenticated("alice".to_owned())
+            s.authenticate_account("Alice", "pw", true).unwrap(),
+            AccountAuthOutcome::Authenticated("alice".to_string())
         );
         assert_eq!(
-            store
-                .authenticate_account("aLiCe", "wrong", false)
-                .unwrap(),
+            s.authenticate_account("ALICE", "pw", false).unwrap(),
+            AccountAuthOutcome::Authenticated("alice".to_string())
+        );
+        assert_eq!(
+            s.authenticate_account("alice", "other", false).unwrap(),
             AccountAuthOutcome::WrongPassword
         );
-
-        // ensure_account must not overwrite existing password hash.
-        store.ensure_account("ALICE", "different").unwrap();
-        assert_eq!(
-            store
-                .authenticate_account("alice", "secret123", false)
-                .unwrap(),
-            AccountAuthOutcome::Authenticated("alice".to_owned())
-        );
-        store.ensure_account("Bob", "bobpw").unwrap();
-        assert_eq!(store.account_count(), 2);
-        assert_eq!(
-            store.authenticate_account("BOB", "bobpw", false).unwrap(),
-            AccountAuthOutcome::Authenticated("bob".to_owned())
-        );
+        assert!(s.ensure_account("bob", "").is_ok());
+        assert!(s.account_exists("BOB"));
+        assert_eq!(s.account_count(), 2);
     }
 
     #[test]
-    fn character_create_limits_duplicate_names_and_delete_by_slot() {
-        let dir = TempDirGuard::new("char_crud");
-        let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-        store.ensure_account("acct1", "pw").unwrap();
-        store.ensure_account("acct2", "pw").unwrap();
-
+    fn character_lifecycle_and_limits() {
+        let dir = TempDirGuard::new("chars");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let created = s.create_character(spec("alice", "Hero")).unwrap();
+        assert!(created.id >= 2_000_000);
+        assert_eq!(created.items.len(), 2);
         assert_eq!(
-            store.create_character(sample_spec("acct1", "Bad_Name")),
-            Err(CreateCharError::InvalidName)
-        );
-        assert_eq!(
-            store.create_character(sample_spec("acct1", "")),
-            Err(CreateCharError::InvalidName)
-        );
-        assert_eq!(
-            store.create_character(sample_spec("acct1", "TooLongCharacter1")),
-            Err(CreateCharError::InvalidName)
-        );
-
-        let c0 = store.create_character(sample_spec("acct1", "HeroOne")).unwrap();
-        assert_eq!(c0.id, INITIAL_CHAR_ID);
-        assert_eq!(c0.items.len(), 2);
-        assert_eq!(c0.items[0].id, INITIAL_ITEM_ID);
-        assert_eq!(c0.items[1].id, INITIAL_ITEM_ID + 1);
-
-        assert_eq!(
-            store.create_character(sample_spec("acct2", "heroone")),
+            s.create_character(spec("alice", "hero")),
             Err(CreateCharError::NameAlreadyExists)
         );
-
-        for i in 1..7 {
-            store
-                .create_character(sample_spec("acct1", &format!("Hero{i}")))
+        assert_eq!(
+            s.create_character(spec("alice", "bad name!")),
+            Err(CreateCharError::InvalidName)
+        );
+        let by_name = s.character_by_name("HERO").unwrap();
+        assert_eq!(by_name.id, created.id);
+        assert_eq!(by_name.items[0].self_id, 57);
+        for i in 0..6 {
+            s.create_character(spec("alice", &format!("Hero{i}")))
                 .unwrap();
         }
-        assert_eq!(store.characters_for_account("ACCT1").len(), 7);
         assert_eq!(
-            store.create_character(sample_spec("acct1", "HeroEight")),
+            s.create_character(spec("alice", "OneTooMany")),
             Err(CreateCharError::TooManyCharacters)
         );
-
-        assert!(store.delete_character("ACCT1", 0).unwrap());
-        assert!(!store.delete_character("acct1", 99).unwrap());
-        let remaining = store.characters_for_account("acct1");
-        assert_eq!(remaining.len(), 6);
-        assert_eq!(remaining[0].name, "Hero1");
-        assert!(store.character_by_name("HeroOne").is_none());
-        assert_eq!(store.character_by_name("hero1").unwrap().id, remaining[0].id);
-    }
-
-    #[test]
-    fn clean_shutdown_reopen_persists_all_state_and_compacts_wals() {
-        let dir = TempDirGuard::new("clean_shutdown");
-        let char_id;
-        let item_id;
-        {
-            let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-            store
-                .authenticate_account("Tester", "pass123", true)
-                .unwrap();
-            let ch = store
-                .create_character(sample_spec("Tester", "Paladin"))
-                .unwrap();
-            char_id = ch.id;
-            item_id = ch.items[0].id;
-
-            store
-                .record_location(char_id, 83400, 147943, -3404, 16384, true)
-                .unwrap();
-            store
-                .record_vitals(char_id, 75.5, 120.0, 30.0, 60.0, true)
-                .unwrap();
-            store
-                .record_experience(char_id, 12, 99_500, 4_200, true)
-                .unwrap();
-            store
-                .record_item_amount(char_id, item_id, 12_345, true)
-                .unwrap();
-            assert!(store.durable_hot_wal_seq() > 0);
-            store.shutdown().unwrap();
-        }
-
-        let wal_len = fs::metadata(dir.path().join(CATALOG_WAL_FILE))
+        // Non-contiguous ids: delete slot 2, then slot 0, and check what remains.
+        let items_before: i64 = Connection::open(dir.db())
             .unwrap()
-            .len();
-        assert_eq!(wal_len, 0);
+            .query_row("SELECT COUNT(*) FROM items WHERE characterId = ?1", params![created.id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(items_before, 2);
+        let before: Vec<i64> = s.characters_for_account("alice").iter().map(|c| c.id).collect();
+        assert!(s.delete_character("alice", 2).unwrap());
+        let after: Vec<i64> = s.characters_for_account("alice").iter().map(|c| c.id).collect();
+        assert_eq!(after.len(), before.len() - 1);
+        assert!(!after.contains(&before[2]) && after.contains(&before[1]));
+        assert!(s.delete_character("alice", 0).unwrap());
+        assert!(s.character_by_id(created.id).is_none());
+        // Deleting a character cascades to its items and skills.
+        let leftover: i64 = Connection::open(dir.db())
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM items WHERE characterId = ?1", params![created.id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(leftover, 0);
+        assert!(!s.delete_character("alice", 99).unwrap());
+        assert_eq!(s.characters_for_account("ALICE").len(), 5);
+    }
 
-        let (mut reopened, stats) = WorldStore::open(dir.path()).unwrap();
+    #[test]
+    fn hot_updates_overlay_then_flush_and_survive_reopen() {
+        let dir = TempDirGuard::new("hot");
+        let id;
+        {
+            let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+            s.ensure_account("alice", "pw").unwrap();
+            let ch = s.create_character(spec("alice", "Hero")).unwrap();
+            id = ch.id;
+            s.record_location(id, 1, 2, 3, 4, false).unwrap();
+            s.record_vitals(id, 10.0, 80.0, 5.0, 30.0, false).unwrap();
+            s.record_experience(id, 2, 500, 40, false).unwrap();
+            s.record_item_amount(id, ch.items[0].id, 77, false).unwrap();
+            // Pending values are visible before the flush.
+            let view = s.character_by_id(id).unwrap();
+            assert_eq!(
+                (view.loc_x, view.loc_y, view.loc_z, view.head),
+                (1, 2, 3, 4)
+            );
+            assert_eq!(view.items[0].amount, 77);
+            assert_eq!(s.durable_hot_wal_seq(), 0);
+            let seq = s.flush_hot_wal().unwrap();
+            assert_eq!(seq, 1);
+            // Positive control: unrelated character data is untouched.
+            assert_eq!(s.character_by_id(id).unwrap().items[1].amount, 1);
+            // Dropping without shutdown simulates a kill after the flush.
+        }
+        let (s, stats) = WorldStore::open(&dir.db()).unwrap();
         assert!(stats.snapshot_loaded);
-        assert_eq!(stats.catalog_wal_ops, 0);
-        assert!(!stats.catalog_wal_torn_tail);
-        assert_eq!(stats.hot_wal_frames, 0);
-        assert_eq!(stats.hot_wal_applied_ops, 0);
-        assert_eq!(stats.accounts, 1);
-        assert_eq!(stats.characters, 1);
+        assert_eq!((stats.accounts, stats.characters), (1, 1));
+        let ch = s.character_by_id(id).unwrap();
+        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z, ch.head), (1, 2, 3, 4));
+        assert_eq!((ch.level, ch.exp, ch.sp), (2, 500, 40));
+        assert_eq!((ch.hp, ch.mp), (10.0, 5.0));
+        assert_eq!(ch.items[0].amount, 77);
+    }
 
-        assert_eq!(
-            reopened
-                .authenticate_account("tester", "pass123", false)
-                .unwrap(),
-            AccountAuthOutcome::Authenticated("tester".to_owned())
-        );
-        let ch = reopened.character_by_id(char_id).unwrap();
-        assert_eq!(ch.loc_x, 83400);
-        assert_eq!(ch.loc_y, 147943);
-        assert_eq!(ch.loc_z, -3404);
-        assert_eq!(ch.head, 16384);
-        assert_eq!(ch.hp, 75.5);
-        assert_eq!(ch.max_hp, 120.0);
-        assert_eq!(ch.mp, 30.0);
-        assert_eq!(ch.max_mp, 60.0);
-        assert_eq!(ch.level, 12);
-        assert_eq!(ch.exp, 99_500);
-        assert_eq!(ch.sp, 4_200);
+    #[test]
+    fn unflushed_hot_updates_are_lost_but_committed_rows_survive() {
+        let dir = TempDirGuard::new("kill");
+        let id;
+        {
+            let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+            s.ensure_account("alice", "pw").unwrap();
+            id = s.create_character(spec("alice", "Hero")).unwrap().id;
+            s.record_location(id, 9, 9, 9, 9, false).unwrap();
+        }
+        let (s, _) = WorldStore::open(&dir.db()).unwrap();
+        let ch = s.character_by_id(id).unwrap();
+        // The unflushed location is lost; the committed creation row survives intact.
+        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z), (-71338, 258271, -3104));
         assert_eq!(ch.items.len(), 2);
-        assert_eq!(ch.items[0].amount, 12_345);
-        assert_eq!(ch.items[1].name, "Dagger");
+        assert_eq!(ch.name, "Hero");
     }
 
     #[test]
-    fn simulated_sigkill_recovery_replays_hot_wal_and_trims_torn_catalog_wal() {
-        let dir = TempDirGuard::new("sigkill_recovery");
-        let created;
+    fn external_row_update_is_visible_on_next_load() {
+        let dir = TempDirGuard::new("external");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let a = s.create_character(spec("alice", "Hero")).unwrap();
+        let b = s.create_character(spec("alice", "Other")).unwrap();
         {
-            let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-            store
-                .authenticate_account("CrashUser", "pw999", true)
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute(
+                    "UPDATE characters SET locX = 123, level = 9 WHERE id = ?1",
+                    params![a.id],
+                )
                 .unwrap();
-            created = store
-                .create_character(sample_spec("CrashUser", "Survivor"))
+            other
+                .execute(
+                    "INSERT INTO items(selfId, name, amount, characterId) VALUES (1060, 'Lesser Healing Potion', 5, ?1)",
+                    params![a.id],
+                )
                 .unwrap();
-            store
-                .record_location(created.id, 11111, 22222, -3333, 9001, true)
-                .unwrap();
-
-            // Simulate a torn catalog.wal tail written right as SIGKILL hits.
-            let mut wal = OpenOptions::new()
-                .append(true)
-                .open(dir.path().join(CATALOG_WAL_FILE))
-                .unwrap();
-            wal.write_all(b"L2CW\x10\x00\x00\x00TORN_GARBAGE").unwrap();
-            wal.sync_data().unwrap();
-            // Drop store WITHOUT calling shutdown().
         }
+        let a2 = s.character_by_id(a.id).unwrap();
+        assert_eq!((a2.loc_x, a2.level, a2.items.len()), (123, 9, 3));
+        let b2 = s.character_by_id(b.id).unwrap();
+        assert_eq!((b2.loc_x, b2.level, b2.items.len()), (-71338, 1, 2));
+    }
 
-        let (mut recovered, stats) = WorldStore::open(dir.path()).unwrap();
+    #[test]
+    fn opens_database_with_js_schema_and_rejects_missing_records() {
+        let dir = TempDirGuard::new("js-schema");
+        {
+            let conn = Connection::open(dir.db()).unwrap();
+            conn.execute_batch(BASE_SCHEMA_SQL).unwrap();
+            conn.execute(
+                "INSERT INTO accounts(username, password) VALUES ('Headless_1', 'pw')",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO characters(username, name, race, classId, maxHp, maxMp, sex, face, hair, hairColor, locX, locY, locZ) \
+                 VALUES ('Headless_1', 'WireHuman1', 0, 0, 100, 50, 0, 0, 0, 0, 10, 20, 30)",
+                [],
+            )
+            .unwrap();
+        }
+        let (mut s, stats) = WorldStore::open(&dir.db()).unwrap();
         assert!(stats.snapshot_loaded);
-        assert!(stats.catalog_wal_torn_tail);
-        assert_eq!(stats.catalog_wal_ops, 2);
-        assert!(stats.hot_wal_applied_ops > 0);
-        assert_eq!(stats.accounts, 1);
-        assert_eq!(stats.characters, 1);
-
+        let chars = s.characters_for_account("headless_1");
+        assert_eq!(chars.len(), 1);
+        assert_eq!(chars[0].username, "Headless_1");
         assert_eq!(
-            recovered
-                .authenticate_account("crashuser", "pw999", false)
-                .unwrap(),
-            AccountAuthOutcome::Authenticated("crashuser".to_owned())
+            (chars[0].loc_x, chars[0].loc_y, chars[0].loc_z),
+            (10, 20, 30)
         );
-        let ch = recovered.character_by_id(created.id).unwrap();
-        assert_eq!(ch.name, "Survivor");
-        assert_eq!(ch.loc_x, 11111);
-        assert_eq!(ch.loc_y, 22222);
-        assert_eq!(ch.loc_z, -3333);
-        assert_eq!(ch.head, 9001);
-        assert_eq!(ch.items, created.items);
-
-        // Verify torn tail was truncated cleanly so a subsequent reopen is clean.
-        recovered.record_location(created.id, 555, 666, -777, 42, true).unwrap();
-        recovered.shutdown().unwrap();
-        let (reopened, clean_stats) = WorldStore::open(dir.path()).unwrap();
-        assert!(!clean_stats.catalog_wal_torn_tail);
-        let ch2 = reopened.character_by_id(created.id).unwrap();
-        assert_eq!(ch2.loc_x, 555);
-        assert_eq!(ch2.loc_y, 666);
-        assert_eq!(ch2.loc_z, -777);
-        assert_eq!(ch2.head, 42);
+        assert_eq!(chars[0].id, 2_000_000);
+        assert_eq!(
+            s.authenticate_account("HEADLESS_1", "pw", false).unwrap(),
+            AccountAuthOutcome::Authenticated("Headless_1".to_string())
+        );
+        assert_eq!(
+            s.record_location(424242, 1, 2, 3, 4, false)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+        assert_eq!(
+            s.record_item_amount(chars[0].id, 424242, 1, false)
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
     }
 
     #[test]
-    fn checkpoint_then_sigkill_preserves_post_checkpoint_hot_deltas_only() {
-        let dir = TempDirGuard::new("checkpoint_sigkill");
-        let char_id;
-        let item_id;
-        {
-            let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-            store.ensure_account("ckptuser", "pw").unwrap();
-            let ch = store
-                .create_character(sample_spec("ckptuser", "CheckpointHero"))
-                .unwrap();
-            char_id = ch.id;
-            item_id = ch.items[0].id;
-            store
-                .record_location(char_id, 10, 20, 30, 40, true)
-                .unwrap();
-            let ckpt_seq = store.checkpoint().unwrap();
-            assert!(ckpt_seq > 0);
-
-            // Post-checkpoint mutations without shutdown().
-            store
-                .record_vitals(char_id, 55.0, 150.0, 25.0, 75.0, true)
-                .unwrap();
-            store
-                .record_experience(char_id, 5, 12_000, 300, true)
-                .unwrap();
-            store
-                .record_item_amount(char_id, item_id, 999_999, true)
-                .unwrap();
-        }
-
-        let (recovered, stats) = WorldStore::open(dir.path()).unwrap();
-        assert!(stats.snapshot_loaded);
-        assert_eq!(stats.catalog_wal_ops, 0);
-        assert!(stats.hot_wal_applied_ops >= 3);
-        let ch = recovered.character_by_id(char_id).unwrap();
-        assert_eq!(ch.loc_x, 10);
-        assert_eq!(ch.hp, 55.0);
-        assert_eq!(ch.max_hp, 150.0);
-        assert_eq!(ch.mp, 25.0);
-        assert_eq!(ch.max_mp, 75.0);
-        assert_eq!(ch.level, 5);
-        assert_eq!(ch.exp, 12_000);
-        assert_eq!(ch.sp, 300);
-        assert_eq!(ch.items[0].amount, 999_999);
-    }
-
-    #[test]
-    fn account_exists_matches_case_insensitively() {
-        let dir = TempDirGuard::new("acct_exists");
-        let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-        assert!(!store.account_exists("PlayerOne"));
-        store.ensure_account("PlayerOne", "pw").unwrap();
-        assert!(store.account_exists("playerone"));
-        assert!(store.account_exists("PLAYERONE"));
-        assert!(!store.account_exists("PlayerTwo"));
-        store.shutdown().unwrap();
-
-        let (reopened, _) = WorldStore::open(dir.path()).unwrap();
-        assert!(reopened.account_exists("PlAyErOnE"));
-        assert!(!reopened.account_exists("missing"));
-    }
-
-    #[test]
-    fn sigkill_between_snapshot_and_catalog_wal_truncate_preserves_moved_location() {
-        let dir = TempDirGuard::new("sigkill_snap_before_wal_truncate");
-        let char_id;
-        {
-            let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-            store.ensure_account("sigkillacct", "pw").unwrap();
-            let ch = store
-                .create_character(sample_spec("sigkillacct", "MovedHero"))
-                .unwrap();
-            char_id = ch.id;
-            assert_ne!((ch.loc_x, ch.loc_y, ch.loc_z), (100, 200, -3000));
-
-            let hot_seq = store
-                .record_location(char_id, 100, 200, -3000, 0, true)
-                .unwrap();
-            let cat_seq = store.next_catalog_wal_seq.saturating_sub(1);
-            assert_eq!(cat_seq, 2);
-
-            // Simulate SIGKILL right after atomic catalog.snap replacement and before
-            // truncating catalog.wal (or calling shutdown()).
-            store.write_current_snapshot(hot_seq, cat_seq).unwrap();
-            assert!(fs::metadata(dir.path().join(CATALOG_WAL_FILE))
+    fn newbie_flag_follows_policy_and_account_character_count() {
+        let dir = TempDirGuard::new("newbie");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("Alice", "pw").unwrap();
+        let first = s.create_character(spec("ALICE", "First")).unwrap();
+        let second = s.create_character(spec("alice", "Second")).unwrap();
+        let conn = Connection::open(dir.db()).unwrap();
+        let flag = |id: i64| -> i64 {
+            conn.query_row("SELECT newbie FROM characters WHERE id = ?1", params![id], |r| r.get(0))
                 .unwrap()
-                .len()
-                > 0);
+        };
+        assert_eq!((flag(first.id), flag(second.id)), (1, 0));
+        assert_eq!(first.username, "alice");
+        s.set_newbie_policy(NewbiePolicy::Always);
+        let third = s.create_character(spec("alice", "Third")).unwrap();
+        assert_eq!(flag(third.id), 1);
+    }
+
+    #[test]
+    fn delete_is_refused_while_trade_meeting_rows_exist() {
+        let dir = TempDirGuard::new("trade-guard");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let ch = s.create_character(spec("alice", "Hero")).unwrap();
+        {
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute_batch(
+                    "CREATE TABLE board_trade_participants (characterId INTEGER PRIMARY KEY, meetingId INTEGER)",
+                )
+                .unwrap();
+            other
+                .execute(
+                    "INSERT INTO board_trade_participants(characterId) VALUES (?1)",
+                    params![ch.id],
+                )
+                .unwrap();
         }
-
-        let (mut recovered, stats) = WorldStore::open(dir.path()).unwrap();
-        assert!(stats.snapshot_loaded);
-        assert_eq!(stats.catalog_wal_ops, 0);
-        assert_eq!(recovered.snapshot_catalog_wal_seq, 2);
-        assert_eq!(recovered.next_catalog_wal_seq, 3);
-
-        let ch = recovered.character_by_id(char_id).unwrap();
-        assert_eq!((ch.loc_x, ch.loc_y, ch.loc_z), (100, 200, -3000));
-
-        // Subsequent catalog and hot mutations must advance sequences and persist cleanly.
-        let second = recovered
-            .create_character(sample_spec("sigkillacct", "SecondHero"))
+        assert_eq!(
+            s.delete_character("alice", 0).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert!(s.character_by_id(ch.id).is_some());
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("DELETE FROM board_trade_participants", [])
             .unwrap();
-        assert_eq!(recovered.next_catalog_wal_seq, 4);
-        recovered
-            .record_location(char_id, 400, 500, -2500, 123, true)
-            .unwrap();
-        recovered.shutdown().unwrap();
-
-        let (reopened, clean_stats) = WorldStore::open(dir.path()).unwrap();
-        assert!(clean_stats.snapshot_loaded);
-        assert_eq!(clean_stats.catalog_wal_ops, 0);
-        assert_eq!(clean_stats.characters, 2);
-        let ch1 = reopened.character_by_id(char_id).unwrap();
-        assert_eq!((ch1.loc_x, ch1.loc_y, ch1.loc_z, ch1.head), (400, 500, -2500, 123));
-        assert!(reopened.character_by_id(second.id).is_some());
-    }
-
-    #[test]
-    fn append_catalog_wal_lazily_reopens_handle_after_partial_checkpoint() {
-        let dir = TempDirGuard::new("lazy_wal_reopen");
-        let (mut store, _) = WorldStore::open(dir.path()).unwrap();
-        store.ensure_account("first", "pw").unwrap();
-        store.checkpoint().unwrap();
-
-        // Simulate a partial checkpoint leaving catalog_wal_file closed.
-        drop(store.catalog_wal_file.take());
-        store.ensure_account("second", "pw").unwrap();
-        let ch = store
-            .create_character(sample_spec("second", "RecoveredChar"))
-            .unwrap();
-        drop(store);
-
-        let (reopened, stats) = WorldStore::open(dir.path()).unwrap();
-        assert_eq!(stats.catalog_wal_ops, 2);
-        assert!(reopened.account_exists("first"));
-        assert!(reopened.account_exists("second"));
-        assert_eq!(reopened.character_by_id(ch.id).unwrap().name, "RecoveredChar");
-    }
-
-    #[test]
-    fn atomic_snapshot_rename_retries_permission_denied_and_cleans_tmp_on_failure() {
-        let dir = TempDirGuard::new("rename_retry");
-        let tmp_path = dir
-            .path()
-            .join(format!("{CATALOG_SNAP_TMP_PREFIX}{}", std::process::id()));
-        let snap_path = dir.path().join(CATALOG_SNAP_FILE);
-
-        // Succeeds after transient PermissionDenied attempts.
-        fs::write(&tmp_path, b"payload").unwrap();
-        let mut attempts = 0usize;
-        rename_with_retry(&tmp_path, &snap_path, |src, dst| {
-            attempts += 1;
-            if attempts < 3 {
-                Err(io::Error::from(io::ErrorKind::PermissionDenied))
-            } else {
-                fs::rename(src, dst)
-            }
-        })
-        .unwrap();
-        assert_eq!(attempts, 3);
-        assert!(!tmp_path.exists());
-        assert_eq!(fs::read(&snap_path).unwrap(), b"payload");
-
-        // Removes temp file when PermissionDenied persists through all attempts.
-        fs::write(&tmp_path, b"stale1").unwrap();
-        let mut exhausted_attempts = 0usize;
-        let err = rename_with_retry(&tmp_path, &snap_path, |_, _| {
-            exhausted_attempts += 1;
-            Err(io::Error::from(io::ErrorKind::PermissionDenied))
-        })
-        .unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(exhausted_attempts, RENAME_RETRY_MAX_ATTEMPTS);
-        assert!(!tmp_path.exists());
-
-        // Does not retry non-PermissionDenied errors and removes temp file.
-        fs::write(&tmp_path, b"stale2").unwrap();
-        let mut other_attempts = 0usize;
-        let err2 = rename_with_retry(&tmp_path, &snap_path, |_, _| {
-            other_attempts += 1;
-            Err(io::Error::from(io::ErrorKind::InvalidInput))
-        })
-        .unwrap_err();
-        assert_eq!(err2.kind(), io::ErrorKind::InvalidInput);
-        assert_eq!(other_attempts, 1);
-        assert!(!tmp_path.exists());
-
-        // Verify stale PID-scoped temp files are cleaned on WorldStore::open.
-        let open_dir = TempDirGuard::new("rename_tmp_cleanup");
-        let stale_pid_tmp = open_dir
-            .path()
-            .join(format!("{CATALOG_SNAP_TMP_PREFIX}999999"));
-        fs::write(&stale_pid_tmp, b"partial").unwrap();
-        let _ = WorldStore::open(open_dir.path()).unwrap();
-        assert!(!stale_pid_tmp.exists());
+        assert!(s.delete_character("alice", 0).unwrap());
+        assert!(s.character_by_id(ch.id).is_none());
     }
 }

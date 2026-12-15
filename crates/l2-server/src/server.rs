@@ -142,13 +142,12 @@ fn write_ready_file(
     let tmp_path = PathBuf::from(tmp_os);
 
     let payload = format!(
-        "{{\"authPort\":{},\"gamePort\":{},\"pid\":{},\"accounts\":{},\"characters\":{},\"hotWalOps\":{}}}\n",
+        "{{\"authPort\":{},\"gamePort\":{},\"pid\":{},\"accounts\":{},\"characters\":{}}}\n",
         auth_port,
         game_port,
         std::process::id(),
         recovery.accounts,
         recovery.characters,
-        recovery.hot_wal_applied_ops,
     );
 
     if let Err(err) = write_file_synced(&tmp_path, payload.as_bytes()) {
@@ -189,7 +188,11 @@ impl ServerRuntime {
             Arc::new(LoadedWorldData::minimal_builtin())
         };
 
-        let (store, recovery) = WorldStore::open(&config.storage.persist_dir)?;
+        let (mut store, recovery) = WorldStore::open(&config.storage.db_path)?;
+        store.set_world_data(Arc::clone(&world_data));
+        store.set_newbie_policy(l2_quest_core::beginner_reward::NewbiePolicy::parse(
+            &config.general.newbie_reward_policy,
+        ));
         let store = Arc::new(Mutex::new(store));
         let admissions = SessionAdmissionBook::new();
 
@@ -377,7 +380,7 @@ mod tests {
     #[test]
     fn store_account_auth_maps_validation_and_credentials() {
         let dir = TempDirGuard::new("auth");
-        let (store, _) = WorldStore::open(dir.path()).unwrap();
+        let (store, _) = WorldStore::open(&dir.path().join("world.sqlite")).unwrap();
         let auth = StoreAccountAuth(Arc::new(Mutex::new(store)));
 
         assert_eq!(
@@ -419,7 +422,7 @@ mod tests {
                 ..GameConfig::default()
             },
             storage: StorageConfig {
-                persist_dir: dir.path().join("persist"),
+                db_path: dir.path().join("persist.sqlite"),
                 ..StorageConfig::default()
             },
             runtime: RuntimeConfig {

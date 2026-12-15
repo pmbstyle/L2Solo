@@ -21,7 +21,7 @@ use l2_c4_protocol::game_responses::{
     encode_logout_success, encode_move_to_location, encode_restart, encode_speak,
     encode_status_update, encode_stop_move, encode_validate_location,
 };
-use l2_c4_protocol::social_responses::encode_relation_changed;
+use l2_c4_protocol::social_responses::{encode_relation_changed, encode_skills_list};
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
@@ -1366,7 +1366,6 @@ impl GameRuntime {
             };
             st.character_by_id(char_id)
                 .filter(|c| c.username.eq_ignore_ascii_case(&username))
-                .cloned()
         };
         let Some(ch) = ch_opt else {
             let fail = encode_action_failed();
@@ -1382,6 +1381,16 @@ impl GameRuntime {
 
         let (user_info_pkt, view) = build_user_info_and_view(&ch, &self.world_data);
         let items_pkt = build_items_list_packet(false, &ch.items);
+        let skills_pkt = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let mut flat = Vec::new();
+            for (self_id, level, passive) in st.skills_for_character(ch.id) {
+                flat.extend_from_slice(&[i32::from(passive), level, self_id]);
+            }
+            encode_skills_list(&flat)
+        };
 
         let entity_id = ch.id as u32;
         let _ = state.hot_world.upsert_entity(EntitySpec {
@@ -1421,6 +1430,7 @@ impl GameRuntime {
 
         queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &items_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &skills_pkt, outbound);
 
         refresh_all_aoi(state, self.opts.aoi_radius, outbound);
     }
@@ -2521,7 +2531,7 @@ mod tests {
     #[test]
     fn full_player_lifecycle_walk_speak_action_aoi_and_logout_over_tcp() {
         let temp = TempDirGuard::new("lifecycle");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2667,7 +2677,7 @@ mod tests {
             let arrived = store
                 .lock()
                 .ok()
-                .and_then(|st| st.character_by_id(i64::from(c1_id)).cloned())
+                .and_then(|st| st.character_by_id(i64::from(c1_id)))
                 .is_some_and(|rec| rec.loc_x == dst_x && rec.loc_y == dst_y && rec.loc_z == start_z);
             if arrived {
                 break;
@@ -2707,7 +2717,7 @@ mod tests {
     #[test]
     fn non_zero_xor_cipher_and_restart_to_lobby_work_end_to_end() {
         let temp = TempDirGuard::new("xor_restart");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2758,7 +2768,7 @@ mod tests {
     #[test]
     fn covers_char_create_errors_delete_stop_validate_whisper_stale_kick_and_bad_protocol() {
         let temp = TempDirGuard::new("edge_cases");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -2936,7 +2946,7 @@ mod tests {
     #[test]
     fn rejects_extreme_i32_bounds_and_clamps_stop_move_teleports_without_panic() {
         let temp = TempDirGuard::new("bounds_and_stop_clamp");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -3026,7 +3036,7 @@ mod tests {
     #[test]
     fn non_auto_create_rejects_unknown_account_and_allows_existing_account() {
         let temp = TempDirGuard::new("no_auto_create");
-        let (mut store_init, _) = WorldStore::open(&temp.path).unwrap();
+        let (mut store_init, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         store_init.ensure_account("known_user", "pw").unwrap();
         let store = Arc::new(Mutex::new(store_init));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
@@ -3068,7 +3078,7 @@ mod tests {
     #[test]
     fn speak_ignores_disallowed_channels_and_char_select_populates_hair_slot() {
         let temp = TempDirGuard::new("speak_and_slot16");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
@@ -3183,7 +3193,7 @@ mod tests {
     #[test]
     fn open_rejects_excess_connections_and_enforces_configured_protocol() {
         let temp = TempDirGuard::new("max_conn_and_proto");
-        let (store, _) = WorldStore::open(&temp.path).unwrap();
+        let (store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         let store = Arc::new(Mutex::new(store));
         let world_data = Arc::new(LoadedWorldData::minimal_builtin());
         let admissions = SessionAdmissionBook::new();
