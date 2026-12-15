@@ -1,0 +1,109 @@
+//! Configuration and state for the native living-world simulation
+//! (Seven Signs, bots, clans, sieges). The player-facing game loop owns one
+//! `WorldSim` inside `WorldState`.
+
+use crate::config::{
+    BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, SevenSignsConfig,
+    SiegesConfig, ServerConfig,
+};
+use crate::observer::ObserverShared;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use super::living_world::LivingWorld;
+use super::seven_signs::SevenSignsState;
+
+/// Simulation options derived from the layered server configuration.
+#[derive(Clone)]
+pub struct SimulationConfig {
+    pub general: GeneralConfig,
+    pub seven_signs: SevenSignsConfig,
+    pub bot_population: BotPopulationConfig,
+    pub clan_simulation: ClanSimulationConfig,
+    pub sieges: SiegesConfig,
+    pub clan_wars: ClanWarsConfig,
+    /// Observer instance (when enabled) that receives the live world projection.
+    pub observer: Option<Arc<ObserverShared>>,
+    /// Data directory (used for on-demand geodata region loading).
+    pub data_dir: PathBuf,
+}
+
+impl std::fmt::Debug for SimulationConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SimulationConfig")
+            .field("general", &self.general)
+            .field("seven_signs", &self.seven_signs)
+            .field("bot_population", &self.bot_population)
+            .field("clan_simulation", &self.clan_simulation)
+            .field("sieges", &self.sieges)
+            .field("clan_wars", &self.clan_wars)
+            .field("observer", &self.observer.is_some())
+            .finish()
+    }
+}
+
+impl Default for SimulationConfig {
+    fn default() -> Self {
+        // Legacy in-process tests boot `GameServer::start` without parsed INI
+        // features; every optional living-world subsystem stays off until the
+        // runtime configuration enables it.
+        Self {
+            general: GeneralConfig::default(),
+            seven_signs: SevenSignsConfig {
+                enabled: false,
+                ..SevenSignsConfig::default()
+            },
+            bot_population: BotPopulationConfig {
+                enabled: false,
+                ..BotPopulationConfig::default()
+            },
+            clan_simulation: ClanSimulationConfig {
+                enabled: false,
+                ..ClanSimulationConfig::default()
+            },
+            sieges: SiegesConfig {
+                enabled: false,
+                ..SiegesConfig::default()
+            },
+            clan_wars: ClanWarsConfig { enabled: false },
+            observer: None,
+            data_dir: PathBuf::from("data"),
+        }
+    }
+}
+
+impl SimulationConfig {
+    /// Build the simulation configuration from the parsed INI configuration.
+    pub fn from_server(config: &ServerConfig) -> Self {
+        Self {
+            general: config.general.clone(),
+            seven_signs: config.seven_signs.clone(),
+            bot_population: config.bot_population.clone(),
+            clan_simulation: config.clan_simulation.clone(),
+            sieges: config.sieges.clone(),
+            clan_wars: config.clan_wars.clone(),
+            observer: None,
+            data_dir: config.runtime.data_dir.clone(),
+        }
+    }
+}
+
+/// Mutable simulation state stored alongside the hot world.
+#[derive(Debug, Default)]
+pub(super) struct WorldSim {
+    pub config: SimulationConfig,
+    pub seven_signs: SevenSignsState,
+    pub living: LivingWorld,
+    pub last_observer_publish_ms: i64,
+}
+
+impl WorldSim {
+    pub(super) fn new(config: SimulationConfig) -> Self {
+        Self {
+            config,
+            seven_signs: SevenSignsState::default(),
+            living: LivingWorld::default(),
+            last_observer_publish_ms: 0,
+        }
+    }
+}

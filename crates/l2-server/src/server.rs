@@ -13,7 +13,8 @@ use crate::auth_server::{
 };
 use crate::config::{ConfigError, ServerConfig};
 use crate::data_loader::{DataLoadError, LoadedWorldData};
-use crate::game_server::{GameServer, GameServerOptions, GameServerStats};
+use crate::game_server::{GameServer, GameServerOptions, GameServerStats, SimulationConfig};
+use crate::observer::{ObserverServer, ObserverShared};
 use crate::persistence::{AccountAuthOutcome, StoreRecoveryStats, WorldStore};
 use crate::rsa_raw::is_valid_account_name;
 
@@ -92,6 +93,7 @@ impl From<io::Error> for ServerError {
 pub struct ServerStartSummary {
     pub auth_port: u16,
     pub game_port: u16,
+    pub observer_port: Option<u16>,
     pub items_loaded: usize,
     pub classes_loaded: usize,
     pub recovery: StoreRecoveryStats,
@@ -105,6 +107,7 @@ pub struct ServerRuntime {
     admissions: SessionAdmissionBook,
     auth_server: Option<AuthServer>,
     game_server: Option<GameServer>,
+    observer_server: Option<ObserverServer>,
     summary: ServerStartSummary,
     shut_down: bool,
 }
@@ -210,11 +213,28 @@ impl ServerRuntime {
             checkpoint_interval_ms: config.storage.checkpoint_interval_ms,
             show_monster_level: config.general.show_monster_level,
         };
-        let mut game_server = match GameServer::start(
+        let observer_start_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let observer_shared: Option<Arc<ObserverShared>> = if config.observer.enabled {
+            Some(ObserverShared::new(
+                Arc::clone(&world_data),
+                Arc::clone(&store),
+                config.observer.clone(),
+                observer_start_ms,
+            ))
+        } else {
+            None
+        };
+        let mut sim_config = SimulationConfig::from_server(&config);
+        sim_config.observer = observer_shared.clone();
+        let mut game_server = match GameServer::start_with_sim(
             game_opts,
             Arc::clone(&world_data),
             Arc::clone(&store),
             admissions.clone(),
+            sim_config,
         ) {
             Ok(gs) => gs,
             Err(err) => {
@@ -223,6 +243,18 @@ impl ServerRuntime {
             }
         };
         let game_port = game_server.local_port();
+        let mut observer_server = match observer_shared {
+            Some(shared) => match ObserverServer::start(shared) {
+                Ok(server) => Some(server),
+                Err(err) => {
+                    game_server.close();
+                    shutdown_store(&store);
+                    return Err(ServerError::Io(err));
+                }
+            },
+            None => None,
+        };
+        let observer_port = observer_server.as_ref().map(ObserverServer::local_port);
 
         let auth_opts = AuthServerOptions {
             hostname: config.auth.hostname.clone(),
@@ -241,6 +273,9 @@ impl ServerRuntime {
             match AuthServer::start(auth_opts, auth_provider, admissions.clone()) {
                 Ok(auth) => auth,
                 Err(err) => {
+                    if let Some(obs) = observer_server.as_mut() {
+                        obs.close();
+                    }
                     game_server.close();
                     shutdown_store(&store);
                     return Err(ServerError::Io(err));
@@ -251,6 +286,9 @@ impl ServerRuntime {
         if let Some(ready_path) = &config.runtime.ready_file {
             if let Err(err) = write_ready_file(ready_path, auth_port, game_port, &recovery) {
                 auth_server.close();
+                if let Some(obs) = observer_server.as_mut() {
+                    obs.close();
+                }
                 game_server.close();
                 shutdown_store(&store);
                 return Err(ServerError::Io(err));
@@ -260,6 +298,7 @@ impl ServerRuntime {
         let summary = ServerStartSummary {
             auth_port,
             game_port,
+            observer_port,
             items_loaded: world_data.static_world.items_len(),
             classes_loaded: world_data.static_world.class_templates_len(),
             recovery,
@@ -272,6 +311,7 @@ impl ServerRuntime {
             admissions,
             auth_server: Some(auth_server),
             game_server: Some(game_server),
+            observer_server,
             summary,
             shut_down: false,
         })
@@ -283,6 +323,10 @@ impl ServerRuntime {
 
     pub fn game_port(&self) -> u16 {
         self.summary.game_port
+    }
+
+    pub fn observer_port(&self) -> Option<u16> {
+        self.summary.observer_port
     }
 
     pub fn summary(&self) -> &ServerStartSummary {
@@ -327,6 +371,9 @@ impl ServerRuntime {
         }
         if let Some(mut game) = self.game_server.take() {
             game.close();
+        }
+        if let Some(mut observer) = self.observer_server.take() {
+            observer.close();
         }
         let mut guard = self
             .store

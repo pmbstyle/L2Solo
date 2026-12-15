@@ -154,7 +154,7 @@ pub(super) fn build_char_selected_packet(
     let game_minute = ((wall_ms / 10_000) % 1440) as i32;
     let mut ints = [0i32; CHAR_SELECTED_INTS_LEN];
     ints[0] = ch.id as i32;
-    ints[1] = 0; // clan_id
+    ints[1] = bounded_i64_to_i32(ch.clan_id); // clan_id
     ints[2] = ch.sex;
     ints[3] = ch.race;
     ints[4] = ch.class_id;
@@ -642,7 +642,8 @@ pub(super) fn build_user_info_and_view_with_effects(
     ints[69] = ch.hair_color;
     ints[70] = ch.face;
     ints[71] = 0; // is_gm
-    ints[72..77].fill(0); // clan/ally/relation
+    ints[72] = bounded_i64_to_i32(ch.clan_id); // clan_id
+    ints[73..77].fill(0); // crest/ally/relation
     ints[77] = 0; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
@@ -686,6 +687,8 @@ pub(super) fn build_user_info_and_view_with_effects(
         cur_load: total_load,
         max_load,
         expand_inventory_level,
+        clan_id: ch.clan_id,
+        clan_privileges: ch.clan_privileges,
         private_store_type,
         seated,
         abnormal_mask,
@@ -737,7 +740,8 @@ pub(super) fn build_char_info_packet(
     ints[24] = view.hair;
     ints[25] = view.hair_color;
     ints[26] = view.face;
-    ints[27..31].fill(0);
+    ints[27] = bounded_i64_to_i32(view.clan_id); // clan_id
+    ints[28..31].fill(0); // crest/ally/ally crest
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = 1; // running gait
     ints[33] = i32::from(is_dead);
@@ -984,6 +988,8 @@ mod tests {
             pvp: 0,
             pk: 0,
             karma: 0,
+            clan_id: 0,
+            clan_privileges: 0,
             items,
         }
     }

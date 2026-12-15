@@ -12,7 +12,7 @@ impl GameRuntime {
         target: Option<String>,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((char_id, speaker_name, neighbors)) = state
+        let Some((char_id, speaker_name, neighbors, clan_id)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
@@ -22,6 +22,7 @@ impl GameRuntime {
                         a.char_id,
                         a.name.clone(),
                         s.known_actors.iter().copied().collect::<Vec<_>>(),
+                        a.clan_id,
                     )
                 })
             })
@@ -29,7 +30,7 @@ impl GameRuntime {
             return;
         };
 
-        if !matches!(kind, CHAT_ALL | CHAT_SHOUT | CHAT_TELL | CHAT_TRADE) {
+        if !matches!(kind, CHAT_ALL | CHAT_SHOUT | CHAT_TELL | CHAT_CLAN | CHAT_TRADE) {
             return;
         }
 
@@ -41,9 +42,29 @@ impl GameRuntime {
             return;
         }
 
+        if kind == CHAT_CLAN {
+            if clan_id == 0 {
+                return;
+            }
+            let pkt = encode_speak(actor_id, CHAT_CLAN, &speaker_name, &text);
+            let clan_conns: Vec<u64> = state
+                .sessions
+                .iter()
+                .filter_map(|(&cid, s)| {
+                    let a = s.actor.as_ref()?;
+                    (s.phase == ConnPhase::InWorld && a.clan_id == clan_id).then_some(cid)
+                })
+                .collect();
+            for dst_conn in clan_conns {
+                queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
+            }
+            return;
+        }
+
         if kind == CHAT_TELL {
             let target_name = target.as_deref().map(str::trim).unwrap_or("");
-            if target_name.is_empty() || text.trim().is_empty() {
+            let trimmed_text = text.trim();
+            if target_name.is_empty() || trimmed_text.is_empty() {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
@@ -64,10 +85,16 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            let pkt = encode_speak(actor_id, CHAT_TELL, &speaker_name, &text);
+            let dst_name = state
+                .sessions
+                .get(&dst_conn)
+                .and_then(|s| s.actor.as_ref().map(|a| a.name.clone()))
+                .unwrap_or_else(|| target_name.to_string());
+            let pkt = encode_speak(actor_id, CHAT_TELL, &speaker_name, trimmed_text);
             queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
             if dst_conn != conn_id {
-                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+                let echo = encode_speak(actor_id, CHAT_TELL, &format!("->{dst_name}"), trimmed_text);
+                queue_send(&mut state.sessions, conn_id, &echo, outbound);
             }
             return;
         }

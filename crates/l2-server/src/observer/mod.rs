@@ -1,0 +1,229 @@
+#![forbid(unsafe_code)]
+//! Standalone WorldObserver HTTP server for the pure-Rust `l2-server`.
+//!
+//! The observer exposes the same JSON API and static front-end as
+//! `src/WorldObserver/WorldObserverServer.js`.  Static front-end assets are
+//! served from `ObserverConfig::static_dir`; database-backed reads go through
+//! the shared `WorldStore`; live game state is published by the runtime with
+//! [`ObserverShared::set_live`] as an [`ObserverLive`] snapshot.
+//!
+//! # Live data contract
+//!
+//! The runtime is expected to fill the fields of [`ObserverLive`] with compact
+//! actor objects / response fragments.  Empty fields fall back to a
+//! schema-compliant idle world (static merchant bot, static market, static
+//! castles, one raid boss), so a freshly started observer never returns
+//! malformed JSON.  Players are represented by the same compact object shape
+//! as `/observer/api/actor/player/:id` plus `party`/`vitals`; bots use the
+//! compact hot/cold actor shape described in the module documentation of
+//! `views.rs`.  The exact keys the observer reads from each value are
+//! documented on the fields below.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock};
+
+use serde_json::Value;
+
+use crate::config::ObserverConfig;
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::WorldStore;
+
+mod actors;
+mod assets;
+mod icons;
+mod kb;
+mod server;
+mod tests;
+mod views;
+
+pub use server::ObserverServer;
+
+/// Live world projection published by the game runtime for the observer.
+///
+/// All fields are optional.  `Default::default()` is a valid, idle world and
+/// still produces the exact JSON schema expected by the WorldObserver
+/// front-end.  The runtime may publish as often as it likes; the observer
+/// swaps the whole value atomically through [`ObserverShared::set_live`].
+#[derive(Clone, Debug, Default)]
+pub struct ObserverLive {
+    /// Observer epoch string advertised in status/bootstrap/changes.  When
+    /// empty the observer uses its process-local epoch.
+    pub epoch: String,
+    /// Monotonic observer revision. Used by `/observer/api/world/changes` and
+    /// advertised as `revision` in bootstrap.
+    pub revision: u64,
+    /// Wall-clock time (milliseconds since the Unix epoch) of this publish.
+    pub updated_at_ms: u64,
+    /// Compact player actor objects.  Expected keys mirror the actor-detail
+    /// response (`id`, `name`, `level`, `classId`, `className`, `raceId`,
+    /// `exp`, `adena`, `equipmentValue`, `loc`, `area`, `vitals`, `online`,
+    /// `intent`, `isPk`, `party`, `phase`, `mode`, `role`, `region`, ...).
+    pub players: Vec<Value>,
+    /// Compact bot actor objects.  Expected keys mirror `compactHotBot` /
+    /// `compactStateBot`: at least `id`, `name`, `phase`, `mode`, `intent`,
+    /// `role`, `level`, `classId`, `className`, `raceId`, `exp`, `adena`,
+    /// `equipmentValue`, `loc`, `area`, `region`, `home`, `vitals`, `target`,
+    /// `party`, `spot`, `movement`, `nearby`, `trade`, `blockers`,
+    /// `staticService`, `isPk`, `updatedAt`.
+    pub bots: Vec<Value>,
+    /// Population count object (`hot`, `active`, `warm`, `cold`, `parties`,
+    /// `merchants`, `services`, `total`, `persisted`, `coldQueue`,
+    /// `targetCombat`, `partyRequests`, `raidSearch`, `marketState`).
+    pub population: Value,
+    /// Raid-boss snapshot `{generatedAt, total, counts, bosses}`.
+    pub raid_bosses: Value,
+    /// Clan overview rows returned by `/observer/api/clans`.
+    pub clans: Vec<Value>,
+    /// Clan totals object (`members`, `bots`, `players`, `online`,
+    /// `autonomous`, `playerManaged`, `levels`).
+    pub clan_totals: Value,
+    /// Clan-war response fields `{enabled, revision, declarations, clans,
+    /// events, campaigns}`.
+    pub clan_wars: Value,
+    /// Clan social state `{enabled}` (only `enabled` is exposed).
+    pub clan_social: Value,
+    /// Castle siege rows `{id, name, startsAt, endsAt, nextSiegeAt, active,
+    /// registrationOpen, owner, taxRate, treasury, taxIncome24h,
+    /// registrations}`.  `name` must be present for each castle.
+    pub sieges: Vec<Value>,
+    /// Market item rows (`/observer/api/market` -> `items`).
+    pub market_items: Vec<Value>,
+    /// Market store rows (`/observer/api/market` -> `stores`).
+    pub market_stores: Vec<Value>,
+    /// Recent market trades (`/observer/api/market` -> `transactions.recent`).
+    pub market_transactions_recent: Vec<Value>,
+    /// Per-item trade totals (`transactions.byItem`).
+    pub market_transactions_by_item: Vec<Value>,
+    /// Per-town trade totals (`transactions.byTown`).
+    pub market_transactions_by_town: Value,
+    /// Market summary numbers (`/observer/api/market` -> `summary`).
+    pub market_summary: Value,
+    /// Optional per-town market summary override; the observer always exposes
+    /// the canonical 15-town key set.
+    pub market_by_town: Value,
+    /// Optional `{counters, adena}` economy projection.
+    pub market_economy: Value,
+    /// Optional `{retentionDays, since, byEvent, byItem, recent}` history.
+    pub market_store_history: Value,
+    /// Optional `{itemId: {from, to, rangeMs, bucketMs, summary, channels,
+    /// buckets, item}}` per-item market history lookup.
+    pub market_history: Value,
+    /// Market history scope string (`persistent_90d` / `server_start`).
+    pub market_history_scope: String,
+    /// Snapshot event rows (`{type, summary, createdAt, weight}`).
+    pub events: Vec<Value>,
+    /// Seven Signs Mammon snapshot `{revision, npcs}`.
+    pub mammon: Value,
+    /// Optional area catalog override for bootstrap/snapshot `areas`.
+    pub areas: Vec<Value>,
+}
+
+/// Shared observer state used by the HTTP handlers and by the game runtime.
+pub struct ObserverShared {
+    pub(crate) world_data: Arc<LoadedWorldData>,
+    pub(crate) store: Arc<Mutex<WorldStore>>,
+    pub(crate) config: ObserverConfig,
+    pub(crate) started_at_ms: u64,
+    pub(crate) epoch: String,
+    pub(crate) live: RwLock<ObserverLive>,
+    pub(crate) knowledge: kb::KnowledgeBase,
+    pub(crate) icons: icons::IconCache,
+}
+
+impl ObserverShared {
+    /// Create the shared observer state.  No knowledge-base or icon files are
+    /// read here; they are parsed lazily on the first request that needs them.
+    pub fn new(
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        config: ObserverConfig,
+        started_at_ms: u64,
+    ) -> Arc<Self> {
+        let started = if started_at_ms == 0 {
+            now_ms()
+        } else {
+            started_at_ms
+        };
+        let epoch = format!("l2-{}-{:x}", std::process::id(), now_ms());
+        let knowledge = kb::KnowledgeBase::new(knowledge_dir(&config.static_dir));
+        let icons = icons::IconCache::new(config.static_dir.clone());
+        Arc::new(Self {
+            world_data,
+            store,
+            config,
+            started_at_ms: started,
+            epoch,
+            live: RwLock::new(ObserverLive::default()),
+            knowledge,
+            icons,
+        })
+    }
+
+    /// Replace only the online player list (cheap update on session changes).
+    pub fn update_players(&self, players: Vec<Value>) {
+        match self.live.write() {
+            Ok(mut guard) => guard.players = players,
+            Err(poisoned) => poisoned.into_inner().players = players,
+        }
+    }
+
+    /// Publish a fresh live projection.  The previous value is replaced
+    /// atomically for HTTP readers.
+    pub fn set_live(&self, live: ObserverLive) {
+        match self.live.write() {
+            Ok(mut guard) => *guard = live,
+            Err(poisoned) => *poisoned.into_inner() = live,
+        }
+    }
+
+    /// Clone of the current live projection.
+    pub fn live_snapshot(&self) -> ObserverLive {
+        match self.live.read() {
+            Ok(guard) => guard.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    /// The configured observer settings.
+    pub fn config(&self) -> &ObserverConfig {
+        &self.config
+    }
+
+    /// Uptime origin in milliseconds since the Unix epoch.
+    pub fn started_at_ms(&self) -> u64 {
+        self.started_at_ms
+    }
+
+    /// Effective observer epoch: live epoch when published, else process epoch.
+    pub(crate) fn epoch_of(&self, live: &ObserverLive) -> String {
+        if live.epoch.trim().is_empty() {
+            self.epoch.clone()
+        } else {
+            live.epoch.clone()
+        }
+    }
+}
+
+pub(crate) fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis().min(u128::from(u64::MAX)) as u64)
+        .unwrap_or(0)
+}
+
+/// Locate `data/KnowledgeBase` relative to the configured static directory.
+/// The canonical layout is `server/src/WorldObserver/public` so
+/// `public/../../../data/KnowledgeBase` is `server/data/KnowledgeBase`.
+fn knowledge_dir(static_dir: &PathBuf) -> PathBuf {
+    let candidates = [
+        static_dir.join("../../../data/KnowledgeBase"),
+        static_dir.join("../../data/KnowledgeBase"),
+        PathBuf::from("data/KnowledgeBase"),
+    ];
+    for candidate in candidates {
+        if candidate.join("items.json").is_file() {
+            return candidate;
+        }
+    }
+    static_dir.join("../../../data/KnowledgeBase")
+}

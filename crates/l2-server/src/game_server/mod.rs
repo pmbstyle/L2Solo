@@ -45,26 +45,35 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod admin;
 mod aoi;
+mod clan;
 mod combat;
 mod craft;
 mod effects;
 mod enchant;
 mod enter_world;
+mod geodata;
 mod ground_items;
 mod interaction;
 mod items;
+mod living_world;
 mod lobby;
 mod movement;
 mod npc_dialog;
 mod npc_world;
+mod observer_bridge;
 mod packets;
 mod private_store;
 mod quests;
 mod session;
+mod seven_signs;
+mod siege;
+mod trade;
 mod shop;
+mod simulation;
 mod skills;
 mod summon;
 mod teleport;
+mod timefmt;
 mod warehouse;
 
 use aoi::*;
@@ -77,6 +86,8 @@ use packets::*;
 use private_store::*;
 use session::*;
 use shop::*;
+pub use simulation::SimulationConfig;
+use simulation::*;
 use skills::*;
 use summon::*;
 use warehouse::*;
@@ -95,6 +106,7 @@ const MAX_GAME_CONNECTIONS: usize = 4096;
 const CHAT_ALL: i32 = 0;
 const CHAT_SHOUT: i32 = 1;
 const CHAT_TELL: i32 = 2;
+const CHAT_CLAN: i32 = 4;
 const CHAT_TRADE: i32 = 8;
 
 const CHAR_CREATE_FAIL_GENERAL: i32 = 0;
@@ -197,11 +209,21 @@ struct PlayerActorView {
     cur_load: f64,
     max_load: f64,
     expand_inventory_level: i32,
+    clan_id: i64,
+    clan_privileges: i32,
     private_store_type: u8,
     seated: bool,
     abnormal_mask: u32,
     paperdoll: [PaperdollSlot; PAPERDOLL_SLOTS],
     combat: l2_hot_combat_core::PlayerCombatStats,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PendingClanInvite {
+    requestor_conn: u64,
+    requestor_char_id: i64,
+    invited_char_id: i64,
+    clan_id: i64,
 }
 
 struct ConnSession {
@@ -216,6 +238,7 @@ struct ConnSession {
     active_warehouse: Option<ActiveWarehouse>,
     private_store: Option<PlayerPrivateStore>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
+    pending_clan_invite: Option<PendingClanInvite>,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
@@ -254,6 +277,7 @@ impl ConnSession {
             active_warehouse: None,
             private_store: None,
             active_merchant_trade: None,
+            pending_clan_invite: None,
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
@@ -306,6 +330,7 @@ struct WorldState {
     clock: MultiRateClock,
     wall_clock: WallClock,
     tick_count: u64,
+    sim: WorldSim,
     last_committed_pos: HashMap<i64, (i32, i32, i32)>,
     last_checkpoint_ms: u64,
     closing: bool,
@@ -432,6 +457,16 @@ impl GameRuntime {
                 despawn_session_actor(&mut state, &self.store, conn_id, &mut outbound);
                 state.sessions.remove(&conn_id);
             }
+        }
+        // Refresh the observer player projection before any logout/despawn packet
+        // leaves the socket, so HTTP readers never see a stale online player.
+        if let Some(observer) = state.sim.config.observer.clone() {
+            let players = observer_bridge::build_players(
+                &state,
+                &self.world_data,
+                state.wall_clock.now_ms(),
+            );
+            observer.update_players(players);
         }
         // Dispatch while holding `state` (global lock order `state -> tcp`) so concurrent
         // threads cannot reorder rolling XOR-encrypted frames onto the wire.
@@ -648,6 +683,33 @@ impl GameRuntime {
             GameRequest::RestartPoint { location } => {
                 self.on_restart_point(state, conn_id, location, outbound);
             }
+            GameRequest::TradeRequest { target_id } => {
+                self.on_trade_request(state, conn_id, target_id, outbound);
+            }
+            GameRequest::TradeDone { response } => {
+                self.on_trade_done(state, conn_id, response, outbound);
+            }
+            GameRequest::AskForTeamUp { name, distribution } => {
+                self.on_ask_for_team_up(state, conn_id, &name, distribution, outbound);
+            }
+            GameRequest::AnswerForTeamUp { answer } => {
+                self.on_answer_for_team_up(state, conn_id, answer, outbound);
+            }
+            GameRequest::RequestJoinPledge { target_id } => {
+                self.on_request_join_pledge(state, conn_id, target_id, outbound);
+            }
+            GameRequest::RequestAnswerJoinPledge { answer } => {
+                self.on_request_answer_join_pledge(state, conn_id, answer, outbound);
+            }
+            GameRequest::RequestPledgeMemberList => {
+                self.on_request_pledge_member_list(state, conn_id, outbound);
+            }
+            GameRequest::RequestWithdrawalPledge => {
+                self.on_request_withdrawal_pledge(state, conn_id, outbound);
+            }
+            GameRequest::RequestSsqStatus { page } => {
+                self.on_request_ssq_status(state, conn_id, page, outbound);
+            }
             _ => {}
         }
     }
@@ -754,6 +816,33 @@ impl GameRuntime {
             &mut outbound,
         );
 
+        // Native living world: one scheduler pass per second.
+        let now_i64 = now_ms as i64;
+        let living_due = !state.sim.living.initialized
+            || now_i64.saturating_sub(state.sim.living.last_tick_ms) >= 1_000;
+        if living_due {
+            let players: Vec<(i64, f64, f64)> = state
+                .char_to_conn
+                .values()
+                .filter_map(|&conn_id| {
+                    let session = state.sessions.get(&conn_id)?;
+                    let actor = session.actor.as_ref()?;
+                    let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                    Some((actor.char_id, f64::from(snap.x), f64::from(snap.y)))
+                })
+                .collect();
+            let WorldSim { config, living, .. } = &mut state.sim;
+            living.tick(&self.world_data, config, &self.store, now_i64, &players);
+        }
+        let observer_due = now_i64.saturating_sub(state.sim.last_observer_publish_ms) >= 500;
+        if observer_due {
+            if let Some(observer) = state.sim.config.observer.clone() {
+                let live = observer_bridge::build_live(&state, &self.world_data, now_ms);
+                observer.set_live(live);
+            }
+            state.sim.last_observer_publish_ms = now_i64;
+        }
+
         if any_moved {
             refresh_all_aoi(
                 &mut state,
@@ -792,6 +881,23 @@ impl GameServer {
         store: Arc<Mutex<WorldStore>>,
         admissions: SessionAdmissionBook,
     ) -> io::Result<Self> {
+        Self::start_with_sim(
+            opts,
+            world_data,
+            store,
+            admissions,
+            SimulationConfig::default(),
+        )
+    }
+
+    /// Starts the game server with an explicit living-world simulation configuration.
+    pub fn start_with_sim(
+        opts: GameServerOptions,
+        world_data: Arc<LoadedWorldData>,
+        store: Arc<Mutex<WorldStore>>,
+        admissions: SessionAdmissionBook,
+        sim_config: SimulationConfig,
+    ) -> io::Result<Self> {
         let cell_size = DEFAULT_SPATIAL_CELL_SIZE;
         let mut hot_world = HotWorldEngine::new(cell_size)
             .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
@@ -814,7 +920,17 @@ impl GameServer {
         let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
         npc_world.show_monster_level = normalized_opts.show_monster_level;
         npc_world.aoi_radius = normalized_opts.aoi_radius;
-        let npc_count = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        let mut npc_count =
+            spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+        if sim_config.seven_signs.enabled {
+            npc_count += spawn_extra_npc_areas(
+                &world_data.seven_signs_npcs,
+                &world_data,
+                &mut npc_world,
+                &mut hot_world,
+                &mut aoi_grid,
+            );
+        }
         if npc_count > 0 || !world_data.npc_templates.is_empty() {
             eprintln!(
                 "l2-server: spawned {} NPCs ({} shared templates)",
@@ -838,6 +954,7 @@ impl GameServer {
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
+                sim: WorldSim::new(sim_config),
                 last_committed_pos: HashMap::new(),
                 last_checkpoint_ms: start_ms,
                 closing: false,
@@ -1278,6 +1395,8 @@ mod tests {
             pvp: 0,
             pk: 0,
             karma: 0,
+            clan_id: 0,
+            clan_privileges: 0,
             items,
         };
 
@@ -3837,6 +3956,7 @@ mod tests {
             }
 
             let mut state = WorldState {
+                sim: WorldSim::default(),
                 sessions,
                 char_to_conn,
                 hot_world,

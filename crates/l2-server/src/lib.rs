@@ -10,6 +10,7 @@ pub mod config;
 pub mod data_loader;
 pub mod game_server;
 pub mod json;
+pub mod observer;
 pub mod persistence;
 pub mod rsa_raw;
 pub mod server;

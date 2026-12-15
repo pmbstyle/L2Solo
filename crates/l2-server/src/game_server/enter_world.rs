@@ -253,6 +253,9 @@ impl GameRuntime {
         if let Some(pkt) = short_buff_pkt {
             queue_send(&mut state.sessions, conn_id, &pkt, outbound);
         }
+        if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {
+            queue_send(&mut state.sessions, conn_id, &sky_pkt, outbound);
+        }
 
         refresh_all_aoi(
             state,
