@@ -94,6 +94,10 @@ pub struct CharacterRecord {
     pub clan_id: i64,
     pub clan_privileges: i32,
     pub items: Vec<ItemRecord>,
+    /// Learned passive skills (`(self_id, level)`, ordered by skill id) loaded
+    /// with the record so stat builders can apply passive skill stats without
+    /// an extra `skills` query in every UserInfo/combat refresh path.
+    pub passive_skills: Vec<(u32, i32)>,
 }
 
 /// One row of the `clans` table.
@@ -675,6 +679,7 @@ impl WorldStore {
             clan_id: r.get(25)?,
             clan_privileges: r.get(26)?,
             items: Vec::new(),
+            passive_skills: Vec::new(),
         })
     }
 
@@ -728,6 +733,12 @@ impl WorldStore {
         for row in rows {
             let mut ch = row.map_err(sql_err)?;
             ch.items = self.load_items(ch.id)?;
+            ch.passive_skills = self
+                .skills_for_character(ch.id)
+                .into_iter()
+                .filter(|row| row.2)
+                .map(|(self_id, level, _)| (self_id.max(0) as u32, level))
+                .collect();
             self.apply_pending(&mut ch);
             out.push(ch);
         }
@@ -1195,6 +1206,12 @@ impl WorldStore {
         for row in rows {
             let Ok(mut ch) = row else { continue };
             ch.items = self.load_items(ch.id).unwrap_or_default();
+            ch.passive_skills = self
+                .skills_for_character(ch.id)
+                .into_iter()
+                .filter(|row| row.2)
+                .map(|(self_id, level, _)| (self_id.max(0) as u32, level))
+                .collect();
             self.apply_pending(&mut ch);
             out.push(ch);
         }
@@ -1885,6 +1902,12 @@ impl WorldStore {
             clan_id: 0,
             clan_privileges: 0,
             items,
+            passive_skills: spec
+                .starter_skills
+                .iter()
+                .filter(|skill| skill.passive)
+                .map(|skill| (skill.self_id, skill.level))
+                .collect(),
         })
     }
 
@@ -5498,6 +5521,57 @@ mod tests {
         assert_eq!(after.clan_id, 0);
         assert_eq!(after.clan_privileges, 0);
         assert_eq!(after.title, "");
+    }
+
+    #[test]
+    fn character_reads_include_passive_skills_only() {
+        let dir = TempDirGuard::new("passive-skills");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let created = s.create_character(spec("alice", "Hero")).unwrap();
+        assert!(created.passive_skills.is_empty());
+        {
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute(
+                    "INSERT INTO skills(selfId, name, passive, level, characterId) \
+                     VALUES (1322, 'Common Craft', 0, 1, ?1), (194, 'Lucky', 1, 1, ?1), \
+                            (217, 'Sword Blunt Mastery', 1, 8, ?1)",
+                    params![created.id],
+                )
+                .unwrap();
+        }
+        let expected = vec![(194u32, 1i32), (217, 8)];
+        // Every character read path used by UserInfo/stat builders carries passives.
+        assert_eq!(s.character_by_id(created.id).unwrap().passive_skills, expected);
+        assert_eq!(s.character_by_name("Hero").unwrap().passive_skills, expected);
+        let account_chars = s.characters_for_account("alice");
+        assert_eq!(account_chars[0].passive_skills, expected);
+        assert_eq!(s.search_characters("Her", 10)[0].passive_skills, expected);
+        // Active skills stay out of passive_skills.
+        assert!(!account_chars[0]
+            .passive_skills
+            .iter()
+            .any(|&(self_id, _)| self_id == 1322));
+
+        // Passive starter skills are exposed immediately from create_character.
+        let mut sp = spec("alice", "Starter");
+        sp.starter_skills = vec![
+            NewSkillSpec {
+                self_id: 217,
+                name: "Sword Blunt Mastery".to_string(),
+                passive: true,
+                level: 8,
+            },
+            NewSkillSpec {
+                self_id: 1322,
+                name: "Common Craft".to_string(),
+                passive: false,
+                level: 1,
+            },
+        ];
+        let starter = s.create_character(sp).unwrap();
+        assert_eq!(starter.passive_skills, vec![(217, 8)]);
     }
 
     #[test]

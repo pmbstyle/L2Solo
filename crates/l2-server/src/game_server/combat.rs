@@ -85,6 +85,7 @@ impl PlayerCombatState {
 /// active combat/approaches targeting the dead entity).
 ///
 /// Returns the actual HP damage dealt (`0` if target is missing, dead, or protected at 1 HP).
+#[cfg(test)]
 pub(super) fn apply_damage(
     state: &mut WorldState,
     attacker_id: u32,
@@ -93,10 +94,49 @@ pub(super) fn apply_damage(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
+    apply_damage_inner(state, attacker_id, target_id, damage, now_ms, outbound, None)
+}
+
+/// `apply_damage` for live paths that hold the runtime's world/store: after a
+/// surviving player's HP changes, refresh HP-percent conditional stats
+/// (Rsk. Evasion, Final Frenzy, ...) so `session.actor.combat` stays current.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_damage_with_stats(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    target_id: u32,
+    damage: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_inner(
+        state,
+        attacker_id,
+        target_id,
+        damage,
+        now_ms,
+        outbound,
+        Some((world_data, store)),
+    )
+}
+
+fn apply_damage_inner(
+    state: &mut WorldState,
+    attacker_id: u32,
+    target_id: u32,
+    damage: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+) -> i32 {
     if state.npc_world.npcs.contains_key(&target_id) {
         return apply_damage_to_npc(state, attacker_id, target_id, damage, now_ms, outbound);
     }
-    apply_damage_to_player(state, attacker_id, target_id, damage, now_ms, outbound)
+    apply_damage_to_player(
+        refresh, state, attacker_id, target_id, damage, now_ms, outbound,
+    )
 }
 
 fn apply_damage_to_npc(
@@ -211,6 +251,7 @@ fn apply_damage_to_npc(
 }
 
 fn apply_damage_to_player(
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     state: &mut WorldState,
     attacker_id: u32,
     player_id: u32,
@@ -291,6 +332,23 @@ fn apply_damage_to_player(
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
         return hp_lost;
+    }
+
+    if let Some((world_data, store)) = refresh {
+        if (snap.hp - new_hp).abs() > f32::EPSILON {
+            super::items::refresh_player_conditional_stats_after_hp_change(
+                world_data,
+                store,
+                state,
+                target_conn,
+                super::items::HpRefreshChange {
+                    old_hp: f64::from(snap.hp),
+                    new_hp: f64::from(new_hp),
+                    send_status_update: false,
+                },
+                outbound,
+            );
+        }
     }
 
     if attacker_id != player_id {
@@ -786,7 +844,7 @@ pub(super) fn tick_combat(
         tick_player_combat(world_data, store, state, conn_id, now_ms, outbound);
     }
 
-    tick_npc_combat(state, now_ms, outbound);
+    tick_npc_combat(world_data, store, state, now_ms, outbound);
 }
 
 fn tick_player_combat(
@@ -944,7 +1002,9 @@ fn tick_player_combat(
             });
             if player_alive && target_ok {
                 if hit.landed && hit.damage > 0 {
-                    let dealt = apply_damage(
+                    let dealt = apply_damage_with_stats(
+                        world_data,
+                        store,
                         state,
                         player_id,
                         hit.target_id,
@@ -1067,6 +1127,8 @@ fn tick_player_combat(
 }
 
 fn tick_npc_combat(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
@@ -1078,7 +1140,7 @@ fn tick_npc_combat(
     let mut i = 0;
     while i < state.npc_world.active_combat_npcs.len() {
         let npc_id = state.npc_world.active_combat_npcs[i];
-        let keep = tick_single_npc_combat(state, npc_id, now_ms, outbound);
+        let keep = tick_single_npc_combat(world_data, store, state, npc_id, now_ms, outbound);
         if keep {
             i += 1;
         } else {
@@ -1089,6 +1151,8 @@ fn tick_npc_combat(
 }
 
 fn tick_single_npc_combat(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     npc_id: u32,
     now_ms: u64,
@@ -1170,7 +1234,16 @@ fn tick_single_npc_combat(
                 }
             }
             if hit.landed && hit.damage > 0 && dist < WORLD_CLIENT_VIEW_RADIUS {
-                apply_damage(state, npc_id, hit.target_id, hit.damage, now_ms, outbound);
+                apply_damage_with_stats(
+                    world_data,
+                    store,
+                    state,
+                    npc_id,
+                    hit.target_id,
+                    hit.damage,
+                    now_ms,
+                    outbound,
+                );
                 // Re-check if target died
                 if state
                     .hot_world
@@ -1468,6 +1541,7 @@ mod tests {
                 class1: 0,
                 class2: 0,
             }],
+            passive_skills: Vec::new(),
         };
         let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
 

@@ -173,6 +173,29 @@ pub struct ItemWireMeta {
     pub price: f64,
 }
 
+/// Passive part of one C4 weapon special ability (`data/Items/weapon_sa.json`).
+///
+/// Mirrors `C4WeaponSA.effect`: the base passive skill stats plus inline
+/// modifiers and conditional blocks (dual-sword +4 bonuses, Rsk. HP thresholds).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WeaponSaDef {
+    pub name: String,
+    pub passive_skill_id: Option<i32>,
+    pub passive_level: Option<i32>,
+    pub stats: Vec<(String, f64)>,
+    pub conditional_stats: Vec<WeaponSaConditionalStat>,
+}
+
+/// One condition-guarded stat block of a weapon SA passive.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WeaponSaConditionalStat {
+    /// Applies while `hp / maxHp * 100 <= hp_at_most`.
+    pub hp_at_most: Option<f64>,
+    /// Enchant threshold for dual-sword bonuses (`minEnchantLevel`).
+    pub min_enchant_level: i32,
+    pub stats: Vec<(String, f64)>,
+}
+
 /// Shared Chronicle 4 NPC template loaded from `data/Npcs/*.json` (`Arc`-shared across spawns).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NpcTemplate {
@@ -329,6 +352,9 @@ pub struct LoadedWorldData {
     pub html_pages: HashMap<String, String>,
     pub recipes_by_id: HashMap<i32, RecipeEntry>,
     pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
+    /// Weapon SA passive definitions keyed by item `selfId` (empty when the
+    /// data directory has no `weapon_sa.json`).
+    pub weapon_sa: HashMap<u32, WeaponSaDef>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -344,6 +370,7 @@ impl fmt::Debug for LoadedWorldData {
             .field("skill_defs_len", &self.skill_defs.len())
             .field("npc_templates_len", &self.npc_templates.len())
             .field("npc_spawns_len", &self.npc_spawns.len())
+            .field("weapon_sa_len", &self.weapon_sa.len())
             .finish_non_exhaustive()
     }
 }
@@ -396,6 +423,7 @@ impl LoadedWorldData {
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
+        let weapon_sa = load_weapon_sa(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -434,6 +462,7 @@ impl LoadedWorldData {
             html_pages,
             recipes_by_id,
             recipes_by_item_id,
+            weapon_sa,
         })
     }
 
@@ -936,6 +965,7 @@ impl LoadedWorldData {
             html_pages,
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
+            weapon_sa: HashMap::new(),
         }
     }
 
@@ -2020,6 +2050,89 @@ fn load_recipes(
         }
     }
     Ok((by_id, by_item_id))
+}
+
+/// Loads the passive part of `data/Items/weapon_sa.json` (`C4WeaponSA.effect`).
+///
+/// Only stats and conditions relevant to stat calculation are retained; proc
+/// definitions (critical/cast triggers, shot cost modifiers) belong to combat.
+fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoadError> {
+    let path = data_dir.join("Items").join("weapon_sa.json");
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(weapons) = root.get("weapons").and_then(JsonValue::as_object) else {
+        return Err(DataLoadError::InvalidSchema {
+            path,
+            message: "expected \"weapons\" object".to_string(),
+        });
+    };
+    let mut out = HashMap::with_capacity(weapons.len());
+    for (key, raw) in weapons {
+        let Ok(self_id) = key.parse::<u32>() else {
+            continue;
+        };
+        let name = raw
+            .get("name")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string();
+        let passive = raw.get("passive");
+        let passive_skill_id = passive
+            .and_then(|p| p.get("skillId"))
+            .and_then(JsonValue::as_i64)
+            .map(|v| v as i32);
+        let passive_level = passive
+            .and_then(|p| p.get("level"))
+            .and_then(JsonValue::as_i64)
+            .map(|v| v as i32);
+        let stats = numeric_stat_pairs(raw.get("stats"));
+        let mut conditional_stats = Vec::new();
+        if let Some(entries) = raw.get("conditionalStats").and_then(JsonValue::as_array) {
+            for entry in entries {
+                let condition = entry.get("condition");
+                let hp_at_most = condition
+                    .and_then(|c| c.get("actorHpPercentAtMost"))
+                    .and_then(JsonValue::as_f64);
+                let min_enchant_level = condition
+                    .and_then(|c| c.get("minEnchantLevel"))
+                    .and_then(JsonValue::as_f64)
+                    .map(|v| v as i32)
+                    .unwrap_or(0);
+                let stats = numeric_stat_pairs(entry.get("stats"));
+                if stats.is_empty() {
+                    continue;
+                }
+                conditional_stats.push(WeaponSaConditionalStat {
+                    hp_at_most,
+                    min_enchant_level,
+                    stats,
+                });
+            }
+        }
+        out.insert(
+            self_id,
+            WeaponSaDef {
+                name,
+                passive_skill_id,
+                passive_level,
+                stats,
+                conditional_stats,
+            },
+        );
+    }
+    Ok(out)
+}
+
+/// Collects finite numeric entries of a JSON stat object as `(key, value)`.
+fn numeric_stat_pairs(raw: Option<&JsonValue>) -> Vec<(String, f64)> {
+    let Some(map) = raw.and_then(JsonValue::as_object) else {
+        return Vec::new();
+    };
+    map.iter()
+        .filter_map(|(key, value)| value.as_f64().map(|v| (key.clone(), v)))
+        .collect()
 }
 
 fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {

@@ -8,9 +8,9 @@
 //! (`clamp_hit_chance_permille`, `melee_reflection_split`) without duplication.
 
 use l2_c4_rules_core::{
-    base_stat_mod, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd, clamp_run_spd,
-    magic_resist_outcome, MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_MAGIC_CRIT_PERMILLE,
-    STAT_DEX, STAT_MEN, STAT_STR, STAT_WIT,
+    base_stat_mod, clamp_cast_spd, clamp_patk_spd, clamp_run_spd, magic_resist_outcome,
+    MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CRIT_RATE, MAX_MAGIC_CRIT_PERMILLE,
+    MAX_RUN_SPD, STAT_DEX, STAT_MEN, STAT_STR, STAT_WIT,
 };
 use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
 
@@ -425,6 +425,12 @@ pub struct PlayerCombatStats {
     pub cast_spd: i32,
     pub walk_speed: i32,
     pub run_speed: i32,
+    /// Pre-round collective walk/run speed used by `CharacterMovementInfo`
+    /// for the UserInfo movement multiplier. Equal to the JS
+    /// `movementSpeed(actor, templateSpeed)` value: the raw product stays a
+    /// float unless a run-speed multiplier rounds it.
+    pub walk_speed_raw: f64,
+    pub run_speed_raw: f64,
     pub swim_speed: i32,
     pub atk_spd_mult: f64,
     pub weapon_kind: WeaponKind,
@@ -505,19 +511,25 @@ pub fn compute_player_combat_stats_with_effects(
         + mods.p_atk_add;
     let int_mod = base_stat_mod(l2_c4_rules_core::STAT_INT, eff_int);
     let lv_mod = calc_level_mod(lv);
-    let m_atk = js_round(js_round(lv_mod * lv_mod * int_mod * int_mod * wpn_matk) * mods.m_atk_mul)
+    // CalculateStats rounds once after applying mAtkMul (no inner rounding).
+    let m_atk = js_round(lv_mod * lv_mod * int_mod * int_mod * wpn_matk * mods.m_atk_mul)
         + mods.m_atk_add;
     let p_def = js_round(js_round(calc_p_def(lv, armor_p_def)) * mods.p_def_mul) + mods.p_def_add;
-    let m_def =
-        js_round(js_round(calc_m_def(lv, eff_men, armor_m_def)) * mods.m_def_mul) + mods.m_def_add;
+    // CalculateStats rounds once after applying mDefMul.
+    let m_def = js_round(calc_m_def(lv, eff_men, armor_m_def) * mods.m_def_mul) + mods.m_def_add;
     let accur = calc_accur(lv, eff_dex, wpn_accur) + mods.p_accuracy_combat_add;
     let evasion = js_round(
         (calc_evasion(lv, eff_dex, input.armor_evasion) + mods.p_evasion_rate_add)
             * mods.p_evasion_mul,
     );
     let crit_raw = calc_critical(eff_dex, wpn_crit) * mods.p_crit_rate_mul + mods.p_crit_rate_add;
-    let crit_rate = f64::from(clamp_crit_rate(js_round_i32(crit_raw)));
-    let atk_spd_raw = js_round_i32(calc_atk_spd(eff_dex, wpn_atk_spd) * mods.p_atk_spd_mul);
+    // CalculateStats keeps the collective critical rate unrounded; the wire
+    // encoder truncates fractional values (JS writeD/writeInt32LE).
+    let crit_rate = crit_raw.clamp(0.0, f64::from(MAX_CRIT_RATE));
+    // CalculateStats rounds the base attack speed, then rounds the multiplier.
+    let atk_spd_raw = js_round_i32(
+        js_round(calc_atk_spd(eff_dex, wpn_atk_spd)) * mods.p_atk_spd_mul,
+    );
     let atk_spd = clamp_patk_spd(atk_spd_raw);
     let cast_spd_raw = js_round_i32(calc_cast_spd(eff_wit) * mods.cast_spd_mul);
     let cast_spd = clamp_cast_spd(cast_spd_raw);
@@ -526,11 +538,15 @@ pub fn compute_player_combat_stats_with_effects(
     if mods.run_spd_mul != 1.0 {
         walk_raw = js_round(walk_raw * mods.run_spd_mul);
     }
+    // Reference JS movementSpeed clamps the collective speed (0..250) before
+    // CharacterMovementInfo derives the UserInfo movement multiplier and swim speed.
+    let walk_raw = walk_raw.clamp(0.0, f64::from(MAX_RUN_SPD));
     let walk_speed = clamp_run_spd(js_round_i32(walk_raw));
     let mut run_raw = calc_speed(eff_dex, f64::from(input.tmpl_run_spd.max(1))) + mods.run_spd_add;
     if mods.run_spd_mul != 1.0 {
         run_raw = js_round(run_raw * mods.run_spd_mul);
     }
+    let run_raw = run_raw.clamp(0.0, f64::from(MAX_RUN_SPD));
     let run_speed = clamp_run_spd(js_round_i32(run_raw));
     let swim_speed = input.tmpl_swim_spd.max(1);
     let atk_spd_mult = calc_atk_spd_multiplier(input.tmpl_atk_spd, f64::from(atk_spd));
@@ -561,6 +577,8 @@ pub fn compute_player_combat_stats_with_effects(
         cast_spd,
         walk_speed,
         run_speed,
+        walk_speed_raw: walk_raw,
+        run_speed_raw: run_raw,
         swim_speed,
         atk_spd_mult,
         weapon_kind: input.weapon_kind,
@@ -1463,5 +1481,68 @@ mod tests {
             }
         }
         assert!(resisted_count > 10);
+    }
+
+    #[test]
+    fn movement_multiplier_uses_clamped_collective_speed() {
+        let input = PlayerGearInputs {
+            level: 60,
+            is_spellcaster: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 11,
+            base_men: 25,
+            tmpl_p_atk: 4.0,
+            tmpl_m_atk: 6.0,
+            tmpl_p_def: 80.0,
+            tmpl_m_def: 41.0,
+            tmpl_crit: 40.0,
+            tmpl_atk_spd: 300.0,
+            tmpl_walk_spd: 80,
+            tmpl_run_spd: 115,
+            tmpl_swim_spd: 50,
+            weapon_equipped: false,
+            weapon_kind: WeaponKind::Unarmed,
+            weapon_p_atk: 0.0,
+            weapon_p_atk_rnd: 0.0,
+            weapon_m_atk: 0.0,
+            weapon_atk_spd: 0.0,
+            weapon_crit: 0.0,
+            weapon_accur: 0.0,
+            weapon_attack_range: 0.0,
+            weapon_reuse_delay: 0.0,
+            head_p_def: None,
+            chest_p_def: None,
+            pants_p_def: None,
+            full_armor_p_def: None,
+            hands_p_def: None,
+            feet_p_def: None,
+            underwear_p_def: None,
+            cloak_p_def: None,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            neck_m_def: None,
+            ear_r_m_def: None,
+            ear_l_m_def: None,
+            ring_r_m_def: None,
+            ring_l_m_def: None,
+            armor_evasion: 0.0,
+        };
+        // Wind Walk + Dash + Song of Wind style additive speed: DEX 30 -> 1.10,
+        // 115 * 1.10 = 126.5 + 200 = 326.5; reference JS movementSpeed clamps to 250.
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("runSpdAdd", 200.0);
+        let fast = compute_player_combat_stats_with_effects(&input, &mods);
+        assert_eq!(fast.run_speed, 250);
+        assert!((fast.run_speed_raw - 250.0).abs() < 1e-9);
+        assert_eq!(fast.walk_speed, 250);
+        assert!((fast.walk_speed_raw - 250.0).abs() < 1e-9);
+        // Negative control: without the buff the raw value stays unrounded 126.5 / 88.0.
+        let plain = compute_player_combat_stats(&input);
+        assert_eq!(plain.run_speed, 127);
+        assert!((plain.run_speed_raw - 126.5).abs() < 1e-9);
+        assert!((plain.walk_speed_raw - 88.0).abs() < 1e-9);
     }
 }

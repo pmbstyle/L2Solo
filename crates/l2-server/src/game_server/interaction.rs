@@ -441,6 +441,18 @@ impl GameRuntime {
             f64::from(snap.max_cp),
         );
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            super::items::HpRefreshChange {
+                old_hp: f64::from(snap.hp),
+                new_hp: f64::from(respawn_hp),
+                send_status_update: false,
+            },
+            outbound,
+        );
 
         let revive_pkt = encode_revive(char_id as i32);
         broadcast_to_player_and_viewers(state, conn_id, &revive_pkt, outbound);

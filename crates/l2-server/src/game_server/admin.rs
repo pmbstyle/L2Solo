@@ -24,8 +24,9 @@ use crate::persistence::{AddItemSpec, NewSkillSpec, WorldStore};
 
 use super::aoi::{broadcast_to_npc_viewers, broadcast_to_player_and_viewers, live_char_info_for_session};
 use super::effects::{
-    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples, next_expiry_ms,
-    refresh_player_after_effect_change, serialize_effects_json, ActiveEffect,
+    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples,
+    compute_abnormal_mask, compute_modifiers, next_expiry_ms, refresh_player_after_effect_change,
+    serialize_effects_json, ActiveEffect,
 };
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::{html_esc, inject_before_body_end, send_npc_html};
@@ -40,6 +41,7 @@ const PET_GEAR_JSON: &str = include_str!("../../../../data/Pets/c4-gear.json");
 
 const SAVED_LOCATIONS_PAGE_SIZE: usize = 8;
 const THIRD_PROFESSION_QUEST_ID: i32 = 1001;
+const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 
 const TEMPLE_PRIEST_IDS: &[u32] = &[
     7022, 7037, 7375, // Gludin
@@ -337,6 +339,114 @@ fn send_full_status_update(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+/// Loads `char_id` from `WorldStore` and overlays the live position/heading from
+/// the session and `hot_world` so admin refresh packets match the actor's current
+/// place in the world. Unlike the generic equipment refresh, stored base vitals
+/// are not overlaid because the caller recomputes effective maxes with effects.
+fn load_admin_actor_record(
+    runtime: &GameRuntime,
+    state: &WorldState,
+    conn_id: u64,
+    char_id: i64,
+) -> Option<crate::persistence::CharacterRecord> {
+    let mut ch = runtime.store.lock().ok()?.character_by_id(char_id)?;
+    let session = state.sessions.get(&conn_id)?;
+    let actor = session.actor.as_ref()?;
+    ch.head = actor.head;
+    if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+        ch.loc_x = f64_to_i32(f64::from(snap.x));
+        ch.loc_y = f64_to_i32(f64::from(snap.y));
+        ch.loc_z = f64_to_i32(f64::from(snap.z));
+    }
+    Some(ch)
+}
+
+/// Builds `UserInfo` with the current session's active effect modifiers and
+/// abnormal mask, matching `refresh_player_after_effect_change`.
+fn build_actor_user_info_with_effects(
+    state: &WorldState,
+    conn_id: u64,
+    world_data: &LoadedWorldData,
+    ch: &crate::persistence::CharacterRecord,
+    now_ms: u64,
+) -> Option<(Vec<u8>, PlayerActorView, f64, f64, f64)> {
+    let session = state.sessions.get(&conn_id)?;
+    let actor = session.actor.as_ref()?;
+    let expand_inv_level = session
+        .known_skills
+        .get(&EXPAND_INVENTORY_SKILL_ID)
+        .map_or(0, |&(lv, _)| lv);
+    let mods = compute_modifiers(&session.effects, now_ms);
+    let abnormal_mask = compute_abnormal_mask(&session.effects, now_ms);
+    Some(build_user_info_and_view_with_effects(
+        ch,
+        world_data,
+        expand_inv_level,
+        true,
+        actor.private_store_type,
+        actor.seated,
+        &mods,
+        abnormal_mask,
+        actor.walking,
+    ))
+}
+
+/// Refreshes an actor after a level/class progression change: computes effective
+/// max HP/MP/CP with the active effects, fills vitals (`fillupVitals`), persists
+/// them, updates `hot_world` caps, and rebuilds `UserInfo`/`PlayerActorView` with
+/// the same effect modifiers and abnormal mask. Everything (UserInfo,
+/// StatusUpdate, CharInfo, session.actor, DB, hot_world) is derived from this
+/// single effective-vitals snapshot so they cannot disagree.
+fn refresh_admin_actor_after_progression_change(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    mut ch: crate::persistence::CharacterRecord,
+) -> Option<(
+    crate::persistence::CharacterRecord,
+    PlayerActorView,
+    Vec<u8>,
+    f64,
+    f64,
+    f64,
+)> {
+    let now_ms = state.wall_clock.now_ms();
+    let char_id = ch.id;
+    let (_, _, max_hp, max_mp, max_cp) =
+        build_actor_user_info_with_effects(state, conn_id, &runtime.world_data, &ch, now_ms)?;
+
+    if let Ok(mut st) = runtime.store.lock() {
+        let _ = st.record_vitals(char_id, max_hp, max_hp, max_mp, max_mp, true);
+    }
+    ch.hp = max_hp;
+    ch.max_hp = max_hp;
+    ch.mp = max_mp;
+    ch.max_mp = max_mp;
+    ch.cp = max_cp;
+    // Keep `ch.max_cp` at the class base value: `build_user_info_and_view_with_effects`
+    // applies the max-CP effect modifiers to it.
+
+    let entity_id = char_id as u32;
+    if state.hot_world.get_entity(entity_id).is_some() {
+        let _ = state.hot_world.set_vitals(
+            entity_id,
+            max_hp as f32,
+            max_hp as f32,
+            max_mp as f32,
+            max_mp as f32,
+            max_cp as f32,
+            max_cp as f32,
+        );
+    }
+
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
+        build_actor_user_info_with_effects(state, conn_id, &runtime.world_data, &ch, now_ms)?;
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.actor = Some(view.clone());
+    }
+    Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
+}
+
 /// Handles `bypass -h admin-set-level <level>` (`AdminSetLevel.js`).
 pub(super) fn handle_bypass_admin_set_level(
     runtime: &GameRuntime,
@@ -373,56 +483,28 @@ pub(super) fn handle_bypass_admin_set_level(
     };
 
     let exp = exp_table.exp_for_level(level as u32).unwrap_or(0) as i64;
-    let (calc_max_hp, calc_max_mp, calc_max_cp) = runtime
-        .world_data
-        .vitals_for(class_id.max(0) as u32, level as u32);
 
-    let (ch, skills) = {
+    let skills = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
         };
         let Some(existing) = st.character_by_id(char_id) else {
             return;
         };
-        if st.record_experience(char_id, level, exp, existing.sp, true).is_err()
-            || st
-                .record_vitals(
-                    char_id,
-                    calc_max_hp,
-                    calc_max_hp,
-                    calc_max_mp,
-                    calc_max_mp,
-                    true,
-                )
-                .is_err()
-        {
+        if st.record_experience(char_id, level, exp, existing.sp, true).is_err() {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        let skills = award_skills_for_class_and_level(
+        award_skills_for_class_and_level(
             &mut st,
             &runtime.world_data,
             char_id,
             class_id,
             level,
-        );
-        let Some(ch) = st.character_by_id(char_id) else {
-            return;
-        };
-        (ch, skills)
+        )
     };
 
-    let entity_id = char_id as u32;
-    let _ = state.hot_world.set_vitals(
-        entity_id,
-        calc_max_hp as f32,
-        calc_max_hp as f32,
-        calc_max_mp as f32,
-        calc_max_mp as f32,
-        calc_max_cp as f32,
-        calc_max_cp as f32,
-    );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.known_skills.clear();
         for &(sid, lv, passive) in &skills {
@@ -430,18 +512,15 @@ pub(super) fn handle_bypass_admin_set_level(
         }
     }
 
-    let Some((_, view)) = refresh_actor_equipment_and_stats(
-        &runtime.world_data,
-        &runtime.store,
-        state,
-        conn_id,
-        true,
-        false,
-        false,
-        outbound,
-    ) else {
+    let Some(ch) = load_admin_actor_record(runtime, state, conn_id, char_id) else {
         return;
     };
+    let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
+        refresh_admin_actor_after_progression_change(runtime, state, conn_id, ch)
+    else {
+        return;
+    };
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 
     if let Ok(st) = runtime.store.lock() {
         send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
@@ -457,12 +536,12 @@ pub(super) fn handle_bypass_admin_set_level(
         conn_id,
         &ch,
         &view,
-        calc_max_hp,
-        calc_max_hp,
-        calc_max_mp,
-        calc_max_mp,
-        calc_max_cp,
-        calc_max_cp,
+        max_hp,
+        max_hp,
+        max_mp,
+        max_mp,
+        max_cp,
+        max_cp,
         true,
         outbound,
     );
@@ -470,10 +549,10 @@ pub(super) fn handle_bypass_admin_set_level(
 
     let msg = format!(
         "Level set to {level}. HP {}/{}, MP {}/{}, skills {}.",
-        calc_max_hp.round() as i64,
-        calc_max_hp.round() as i64,
-        calc_max_mp.round() as i64,
-        calc_max_mp.round() as i64,
+        max_hp.round() as i64,
+        max_hp.round() as i64,
+        max_mp.round() as i64,
+        max_mp.round() as i64,
         skills.len(),
     );
     let speak = encode_speak(char_id as i32, CHAT_ALL, &actor_name, &msg);
@@ -920,8 +999,10 @@ pub(super) fn handle_bypass_admin_saved_locations(
         let lx = f64_to_i32(f64::from(snap.x));
         let ly = f64_to_i32(f64::from(snap.y));
         let lz = f64_to_i32(f64::from(snap.z));
-        let raw_name: String = parts[2..]
-            .join(" ")
+        let raw_name: String = parts
+            .get(2..)
+            .map(|rest| rest.join(" "))
+            .unwrap_or_default()
             .chars()
             .filter(|&c| !c.is_ascii_control())
             .collect();
@@ -1532,11 +1613,11 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
-    let (calc_max_hp, calc_max_mp, calc_max_cp) = runtime
+    let (base_max_hp, base_max_mp, _) = runtime
         .world_data
         .vitals_for(target_class_id.max(0) as u32, current_level.max(1) as u32);
 
-    let (ch, skills) = {
+    let skills = {
         let Ok(mut st) = runtime.store.lock() else {
             return;
         };
@@ -1544,10 +1625,10 @@ pub(super) fn handle_bypass_change_class(
             .update_class_and_vitals(
                 char_id,
                 target_class_id,
-                calc_max_hp,
-                calc_max_hp,
-                calc_max_mp,
-                calc_max_mp,
+                base_max_hp,
+                base_max_hp,
+                base_max_mp,
+                base_max_mp,
             )
             .is_err()
         {
@@ -1561,35 +1642,30 @@ pub(super) fn handle_bypass_change_class(
             );
             return;
         }
-        let skills = award_skills_for_class_and_level(
+        award_skills_for_class_and_level(
             &mut st,
             &runtime.world_data,
             char_id,
             target_class_id,
             current_level,
-        );
-        let Some(ch) = st.character_by_id(char_id) else {
-            return;
-        };
-        (ch, skills)
+        )
     };
 
-    let entity_id = char_id as u32;
-    let _ = state.hot_world.set_vitals(
-        entity_id,
-        calc_max_hp as f32,
-        calc_max_hp as f32,
-        calc_max_mp as f32,
-        calc_max_mp as f32,
-        calc_max_cp as f32,
-        calc_max_cp as f32,
-    );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.known_skills.clear();
         for &(sid, lv, passive) in &skills {
             session.known_skills.insert(sid, (lv, passive));
         }
     }
+
+    let Some(ch) = load_admin_actor_record(runtime, state, conn_id, char_id) else {
+        return;
+    };
+    let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
+        refresh_admin_actor_after_progression_change(runtime, state, conn_id, ch)
+    else {
+        return;
+    };
 
     let social = encode_social_action(char_id as i32, 15);
     broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
@@ -1598,30 +1674,7 @@ pub(super) fn handle_bypass_change_class(
         send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
     }
 
-    let Some((_, view)) = refresh_actor_equipment_and_stats(
-        &runtime.world_data,
-        &runtime.store,
-        state,
-        conn_id,
-        false,
-        false,
-        false,
-        outbound,
-    ) else {
-        return;
-    };
-
     send_ex_storage_max_count(state, conn_id, outbound);
-
-    let (user_info_pkt, _) = build_user_info_and_view_with_posture(
-        &ch,
-        &runtime.world_data,
-        view.expand_inventory_level,
-        true,
-        view.private_store_type,
-        view.seated,
-        view.walking,
-    );
     queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
 
     send_full_status_update(
@@ -1629,18 +1682,18 @@ pub(super) fn handle_bypass_change_class(
         conn_id,
         &ch,
         &view,
-        calc_max_hp,
-        calc_max_hp,
-        calc_max_mp,
-        calc_max_mp,
-        calc_max_cp,
-        calc_max_cp,
+        max_hp,
+        max_hp,
+        max_mp,
+        max_mp,
+        max_cp,
+        max_cp,
         false,
         outbound,
     );
     broadcast_char_info_to_viewers(state, conn_id, outbound);
 
-    let raw_class_name = parts[2..].join(" ");
+    let raw_class_name = parts.get(2..).map(|rest| rest.join(" ")).unwrap_or_default();
     let class_name = if raw_class_name.trim().is_empty() {
         "new profession"
     } else {
@@ -1831,6 +1884,277 @@ mod tests {
         assert_eq!(body[0], 0x0f);
         let mut r = PacketReader::new(body);
         (r.read_d().unwrap(), r.read_s().unwrap())
+    }
+
+    #[derive(Debug, Default)]
+    struct UserInfoProbe {
+        class_id: i32,
+        level: i32,
+        max_hp: i32,
+        hp: i32,
+        max_mp: i32,
+        mp: i32,
+        p_atk: i32,
+        atk_spd: i32,
+        p_def: i32,
+        m_atk: i32,
+        cast_spd: i32,
+        m_def: i32,
+        abnormal_mask: i32,
+        max_cp: i32,
+        cp: i32,
+    }
+
+    fn parse_user_info_probe(body: &[u8]) -> UserInfoProbe {
+        assert_eq!(body[0], 0x04);
+        let mut r = PacketReader::new(body);
+        for _ in 0..5 {
+            let _ = r.read_d().unwrap(); // locX, locY, locZ, boat, actorId
+        }
+        let _ = r.read_s().unwrap(); // name
+        let ints: Vec<i32> = (0..16).map(|_| r.read_d().unwrap()).collect();
+        for _ in 0..3 {
+            let _ = r.read_d().unwrap(); // total_load, max_load, 0x28
+        }
+        for _ in 0..32 {
+            let _ = r.read_d().unwrap(); // paperdoll ids
+        }
+        let p_atk = r.read_d().unwrap();
+        let atk_spd = r.read_d().unwrap();
+        let p_def = r.read_d().unwrap();
+        let _evasion = r.read_d().unwrap();
+        let _accur = r.read_d().unwrap();
+        let _crit = r.read_d().unwrap();
+        let m_atk = r.read_d().unwrap();
+        let cast_spd = r.read_d().unwrap();
+        let _atk_spd_dup = r.read_d().unwrap();
+        let m_def = r.read_d().unwrap();
+        let _pvp_flag = r.read_d().unwrap();
+        let _karma = r.read_d().unwrap();
+        for _ in 0..8 {
+            let _ = r.read_d().unwrap(); // run/walk/swim/floating speeds
+        }
+        for _ in 0..4 {
+            let _ = r.read_f().unwrap(); // move/atk mult, radius, size
+        }
+        for _ in 0..4 {
+            let _ = r.read_d().unwrap(); // hair, hair_color, face, is_gm
+        }
+        let _ = r.read_s().unwrap(); // title
+        for _ in 0..5 {
+            let _ = r.read_d().unwrap(); // clan/crest/ally/ally crest/relation
+        }
+        for _ in 0..3 {
+            let _ = r.read_c().unwrap(); // mount, private store, crafter
+        }
+        for _ in 0..2 {
+            let _ = r.read_d().unwrap(); // pk, pvp
+        }
+        let cubic_count = r.read_h().unwrap();
+        for _ in 0..cubic_count {
+            let _ = r.read_h().unwrap();
+        }
+        let _ = r.read_c().unwrap(); // party matching
+        let abnormal_mask = r.read_d().unwrap();
+        let _ = r.read_c().unwrap();
+        let _ = r.read_d().unwrap(); // clan privileges
+        for _ in 0..7 {
+            let _ = r.read_d().unwrap();
+        }
+        let _ = r.read_h().unwrap(); // rec remain
+        let _ = r.read_h().unwrap(); // eval score
+        let _ = r.read_d().unwrap(); // mount npc id
+        let _ = r.read_h().unwrap(); // inventory limit
+        let class_id = r.read_d().unwrap();
+        let _ = r.read_d().unwrap();
+        let max_cp = r.read_d().unwrap();
+        let cp = r.read_d().unwrap();
+        UserInfoProbe {
+            class_id,
+            level: ints[3],
+            max_hp: ints[11],
+            hp: ints[12],
+            max_mp: ints[13],
+            mp: ints[14],
+            p_atk,
+            atk_spd,
+            p_def,
+            m_atk,
+            cast_spd,
+            m_def,
+            abnormal_mask,
+            max_cp,
+            cp,
+        }
+    }
+
+    fn parse_status_update_probe(body: &[u8]) -> (i32, HashMap<i32, i32>) {
+        assert_eq!(body[0], 0x0e);
+        let mut r = PacketReader::new(body);
+        let target_id = r.read_d().unwrap();
+        let count = r.read_d().unwrap();
+        let mut attrs = HashMap::with_capacity(count.max(0) as usize);
+        for _ in 0..count {
+            let key = r.read_d().unwrap();
+            let value = r.read_d().unwrap();
+            attrs.insert(key, value);
+        }
+        (target_id, attrs)
+    }
+
+    /// C4 `UserInfo` writes raw floats through `writeD` (truncating), while the
+    /// admin `levelStatusParams` path rounds status attributes. The two packets
+    /// can therefore differ by 1 on fractional max HP/MP/CP; assert they agree
+    /// within that wire rounding rather than exact equality.
+    fn assert_su_matches_ui(
+        su: &HashMap<i32, i32>,
+        attr: i32,
+        ui_value: i32,
+        label: &str,
+    ) {
+        let status = su
+            .get(&attr)
+            .copied()
+            .unwrap_or_else(|| panic!("{label}: missing StatusUpdate attr 0x{attr:02x}"));
+        assert!(
+            (status - ui_value).abs() <= 1,
+            "{label}: StatusUpdate 0x{attr:02x}={status} vs UserInfo {ui_value} (rounding/truncation tolerance 1)"
+        );
+    }
+
+    fn parse_abnormal_count(body: &[u8]) -> usize {
+        assert_eq!(body[0], 0x7f);
+        let mut r = PacketReader::new(body);
+        r.read_h().unwrap().max(0) as usize
+    }
+
+    fn parse_char_info_abnormal_mask(body: &[u8]) -> i32 {
+        assert_eq!(body[0], 0x03);
+        let mut r = PacketReader::new(body);
+        for _ in 0..5 {
+            let _ = r.read_d().unwrap();
+        }
+        let _ = r.read_s().unwrap(); // name
+        for _ in 0..3 {
+            let _ = r.read_d().unwrap(); // race, sex, class
+        }
+        for _ in 0..11 {
+            let _ = r.read_d().unwrap(); // hair-all, head..hair slot
+        }
+        for _ in 0..14 {
+            let _ = r.read_d().unwrap(); // pvp/karma/cast/atk/spd copies
+        }
+        for _ in 0..4 {
+            let _ = r.read_f().unwrap(); // move/atk mult, radius, size
+        }
+        for _ in 0..3 {
+            let _ = r.read_d().unwrap(); // hair, hair_color, face
+        }
+        let _ = r.read_s().unwrap(); // title
+        for _ in 0..5 {
+            let _ = r.read_d().unwrap(); // clan/crest/ally/ally crest/relation
+        }
+        for _ in 0..7 {
+            let _ = r.read_c().unwrap(); // standing/running/combat/dead/invisible/mount/store
+        }
+        let cubic_count = r.read_h().unwrap();
+        for _ in 0..cubic_count {
+            let _ = r.read_h().unwrap();
+        }
+        let _ = r.read_c().unwrap(); // party matching
+        r.read_d().unwrap()
+    }
+
+    fn unbuffed_user_info_probe(
+        runtime: &GameRuntime,
+        ch_id: i64,
+        expand_inv_level: i32,
+    ) -> UserInfoProbe {
+        let ch = runtime.store.lock().unwrap().character_by_id(ch_id).unwrap();
+        let (pkt, _) =
+            build_user_info_and_view_with_stats(&ch, &runtime.world_data, expand_inv_level, true);
+        parse_user_info_probe(&pkt)
+    }
+
+    struct PurchaseListProbe {
+        list_id: i32,
+        count: i16,
+    }
+
+    fn parse_purchase_list_probe(body: &[u8]) -> PurchaseListProbe {
+        assert_eq!(body[0], 0x11);
+        let mut r = PacketReader::new(body);
+        let _adena = r.read_d().unwrap();
+        let list_id = r.read_d().unwrap();
+        let count = r.read_h().unwrap();
+        PurchaseListProbe { list_id, count }
+    }
+
+    type TestRawClient = super::super::tests::RawClient;
+
+    fn live_send_bypass(client: &mut TestRawClient, link: &str) {
+        let mut w = l2_c4_protocol::wire::PacketWriter::with_capacity(0x21, 64);
+        w.write_s(link);
+        client.send_packet(w.finish(true));
+    }
+
+    fn live_send_speak(client: &mut TestRawClient, text: &str) {
+        let mut w = l2_c4_protocol::wire::PacketWriter::with_capacity(0x38, 32);
+        w.write_s(text).write_d(0);
+        client.send_packet(w.finish(true));
+    }
+
+    fn live_recv_until(client: &mut TestRawClient, opcode: u8) -> Vec<u8> {
+        for _ in 0..1024 {
+            let pkt = client.recv_packet();
+            if pkt.first().copied() == Some(opcode) {
+                return pkt;
+            }
+        }
+        panic!("did not receive opcode 0x{opcode:02x}");
+    }
+
+    fn live_recv_through(client: &mut TestRawClient, opcode: u8) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        for _ in 0..1024 {
+            let pkt = client.recv_packet();
+            let hit = pkt.first().copied() == Some(opcode);
+            out.push(pkt);
+            if hit {
+                return out;
+            }
+        }
+        panic!("did not receive opcode 0x{opcode:02x}");
+    }
+
+    fn live_enter_world(client: &mut TestRawClient) {
+        super::super::tests::send_protocol_version(client, 656);
+        assert_eq!(client.recv_packet()[0], 0x00);
+        super::super::tests::send_auth_login(client, "headless_1", 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        super::super::tests::send_create_char(client, "WireBtn1", 0, 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x19);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        super::super::tests::send_char_selected(client, 0);
+        assert_eq!(client.recv_packet()[0], 0x15);
+        super::super::tests::send_enter_world(client);
+        let _ = live_recv_until(client, 0x04);
+        let _ = live_recv_until(client, 0x04);
+    }
+
+    fn live_admin_opts() -> GameServerOptions {
+        GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        }
     }
 
     #[test]
@@ -2391,6 +2715,795 @@ mod tests {
 
         send_logout(&mut c1);
         let _ = recv_until(&mut c1, 0x7e);
+        server.close();
+    }
+
+    #[test]
+    fn admin_set_level_and_change_class_preserve_effects_vitals_and_abnormal_mask() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmEffect1",
+            11,
+            40,
+            83400,
+            147943,
+            -3404,
+        );
+        let _p2 = spawn_player(
+            &runtime,
+            &mut state,
+            2,
+            "headless_2",
+            "AdmWatch2",
+            0,
+            1,
+            83450,
+            147943,
+            -3404,
+        );
+        let mut aoi_out = Vec::new();
+        super::super::aoi::refresh_all_aoi(
+            &mut state,
+            runtime.opts.aoi_radius,
+            runtime.opts.show_monster_level,
+            &mut aoi_out,
+        );
+
+        // Open the admin panel and apply the mage full buff.
+        let mut adm_out = Vec::new();
+        runtime.on_speak(&mut state, 1, CHAT_ALL, ".admin".to_string(), None, &mut adm_out);
+        assert!(state.sessions[&1].active_admin_panel);
+        let mut buff_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-full-buff", &mut buff_out);
+        assert_eq!(state.sessions[&1].effects.len(), MAGE_BUFFS.len());
+        let db_effects_before = runtime.store.lock().unwrap().fetch_character_effects(p1);
+        assert!(db_effects_before.starts_with('[') && db_effects_before.len() > 2);
+
+        // A debuff must keep its abnormal mask through both progression handlers.
+        let before_debuff_ms = state.wall_clock.now_ms();
+        state.sessions.get_mut(&1).unwrap().effects.push(ActiveEffect {
+            key: "stun".to_string(),
+            id: 9999,
+            level: 1,
+            name: "Test Stun".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "shock".to_string(),
+            stack_family: None,
+            stack_order: 0.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            expires_at_ms: Some(before_debuff_ms + 60_000),
+            sequence: 9999,
+        });
+        let expected_mask =
+            super::super::effects::compute_abnormal_mask(&state.sessions[&1].effects, before_debuff_ms);
+        assert_ne!(expected_mask, 0, "test stun debuff must set a mask bit");
+
+        // --- Set Level while buffed: effective maxes, filled vitals, same mask ---
+        let mut lvl_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 41", &mut lvl_out);
+        let lvl_pkts = packets_for(&lvl_out, 1);
+        let lvl_ui = parse_user_info_probe(
+            lvl_pkts
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .expect("set-level UserInfo"),
+        );
+        let (_, lvl_su) = parse_status_update_probe(
+            lvl_pkts
+                .iter()
+                .find(|p| p[0] == 0x0e)
+                .expect("set-level StatusUpdate"),
+        );
+        assert_eq!(lvl_ui.level, 41);
+        assert_eq!(lvl_ui.abnormal_mask, expected_mask as i32);
+        assert_eq!(lvl_ui.hp, lvl_ui.max_hp, "set-level must fill effective HP");
+        assert_eq!(lvl_ui.mp, lvl_ui.max_mp, "set-level must fill effective MP");
+        assert_su_matches_ui(&lvl_su, 0x0a, lvl_ui.max_hp, "set-level maxHp");
+        assert_su_matches_ui(&lvl_su, 0x09, lvl_ui.hp, "set-level hp");
+        assert_su_matches_ui(&lvl_su, 0x0c, lvl_ui.max_mp, "set-level maxMp");
+        assert_su_matches_ui(&lvl_su, 0x0b, lvl_ui.mp, "set-level mp");
+        assert_su_matches_ui(&lvl_su, 0x11, lvl_ui.p_atk, "set-level pAtk");
+        assert_su_matches_ui(&lvl_su, 0x12, lvl_ui.atk_spd, "set-level atkSpd");
+        assert_su_matches_ui(&lvl_su, 0x17, lvl_ui.m_atk, "set-level mAtk");
+        assert_su_matches_ui(&lvl_su, 0x18, lvl_ui.cast_spd, "set-level castSpd");
+        assert_su_matches_ui(&lvl_su, 0x19, lvl_ui.m_def, "set-level mDef");
+        assert_su_matches_ui(&lvl_su, 0x21, lvl_ui.cp, "set-level cp");
+        assert_su_matches_ui(&lvl_su, 0x22, lvl_ui.max_cp, "set-level maxCp");
+        let base_lvl_ui = unbuffed_user_info_probe(&runtime, p1, 0);
+        assert!(lvl_ui.max_hp > base_lvl_ui.max_hp, "buffed maxHp must exceed unbuffed");
+        assert!(lvl_ui.m_atk > base_lvl_ui.m_atk, "buffed mAtk must exceed unbuffed");
+        assert!(lvl_ui.cast_spd > base_lvl_ui.cast_spd, "buffed castSpd must exceed unbuffed");
+        assert!(lvl_ui.p_def > base_lvl_ui.p_def, "buffed pDef must exceed unbuffed");
+        {
+            let st = runtime.store.lock().unwrap();
+            let db_ch = st.character_by_id(p1).unwrap();
+            assert_eq!(db_ch.level, 41);
+            assert!((db_ch.max_hp - f64::from(lvl_ui.max_hp)).abs() <= 1.0);
+            assert!((db_ch.hp - f64::from(lvl_ui.hp)).abs() <= 1.0);
+            assert_eq!(st.fetch_character_effects(p1), db_effects_before);
+        }
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!((f64::from(snap.max_hp) - f64::from(lvl_ui.max_hp)).abs() <= 1.0);
+        assert!((f64::from(snap.max_cp) - f64::from(lvl_ui.max_cp)).abs() <= 1.0);
+        let actor = state.sessions[&1].actor.as_ref().unwrap();
+        assert_eq!(actor.abnormal_mask, expected_mask);
+        assert!((f64_to_i32(actor.combat.m_atk) - lvl_ui.m_atk).abs() <= 1);
+        assert!((actor.cast_spd - lvl_ui.cast_spd).abs() <= 1);
+        let viewer_ci = packets_for(&lvl_out, 2)
+            .into_iter()
+            .find(|p| p[0] == 0x03)
+            .expect("viewer CharInfo after set-level");
+        assert_eq!(parse_char_info_abnormal_mask(&viewer_ci), expected_mask as i32);
+
+        // --- Change Profession while buffed: final UserInfo, StatusUpdate, DB and
+        // hot_world must all agree with the active effects and abnormal mask ---
+        let mut cc_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class 12 Sorcerer", &mut cc_out);
+        let cc_pkts = packets_for(&cc_out, 1);
+        let cc_ui = parse_user_info_probe(
+            cc_pkts
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .expect("change-class UserInfo"),
+        );
+        let (_, cc_su) = parse_status_update_probe(
+            cc_pkts
+                .iter()
+                .find(|p| p[0] == 0x0e)
+                .expect("change-class StatusUpdate"),
+        );
+        assert_eq!(cc_ui.class_id, 12);
+        assert_eq!(cc_ui.abnormal_mask, expected_mask as i32);
+        assert_eq!(cc_ui.hp, cc_ui.max_hp, "change-class must fill effective HP");
+        assert_eq!(cc_ui.mp, cc_ui.max_mp, "change-class must fill effective MP");
+        assert_su_matches_ui(&cc_su, 0x0a, cc_ui.max_hp, "change-class maxHp");
+        assert_su_matches_ui(&cc_su, 0x09, cc_ui.hp, "change-class hp");
+        assert_su_matches_ui(&cc_su, 0x0c, cc_ui.max_mp, "change-class maxMp");
+        assert_su_matches_ui(&cc_su, 0x0b, cc_ui.mp, "change-class mp");
+        assert_su_matches_ui(&cc_su, 0x11, cc_ui.p_atk, "change-class pAtk");
+        assert_su_matches_ui(&cc_su, 0x12, cc_ui.atk_spd, "change-class atkSpd");
+        assert_su_matches_ui(&cc_su, 0x17, cc_ui.m_atk, "change-class mAtk");
+        assert_su_matches_ui(&cc_su, 0x18, cc_ui.cast_spd, "change-class castSpd");
+        assert_su_matches_ui(&cc_su, 0x19, cc_ui.m_def, "change-class mDef");
+        let base_cc_ui = unbuffed_user_info_probe(&runtime, p1, 0);
+        assert!(cc_ui.max_hp > base_cc_ui.max_hp, "change-class UserInfo lost buffed maxHp");
+        assert!(cc_ui.m_atk > base_cc_ui.m_atk, "change-class UserInfo lost buffed mAtk");
+        assert!(cc_ui.cast_spd > base_cc_ui.cast_spd, "change-class UserInfo lost buffed castSpd");
+        assert!(cc_ui.p_def > base_cc_ui.p_def, "change-class UserInfo lost buffed pDef");
+        {
+            let st = runtime.store.lock().unwrap();
+            let db_ch = st.character_by_id(p1).unwrap();
+            assert_eq!(db_ch.class_id, 12);
+            assert!((db_ch.max_hp - f64::from(cc_ui.max_hp)).abs() <= 1.0);
+            assert!((db_ch.hp - f64::from(cc_ui.hp)).abs() <= 1.0);
+            assert_eq!(st.fetch_character_effects(p1), db_effects_before);
+        }
+        let snap2 = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!((f64::from(snap2.max_hp) - f64::from(cc_ui.max_hp)).abs() <= 1.0);
+        assert!((f64::from(snap2.max_cp) - f64::from(cc_ui.max_cp)).abs() <= 1.0);
+        let actor2 = state.sessions[&1].actor.as_ref().unwrap();
+        assert_eq!(actor2.class_id, 12);
+        assert_eq!(actor2.abnormal_mask, expected_mask);
+        assert!((f64_to_i32(actor2.combat.m_atk) - cc_ui.m_atk).abs() <= 1);
+        assert_eq!(actor2.cast_spd, cc_ui.cast_spd);
+        let viewer_ci2 = packets_for(&cc_out, 2)
+            .into_iter()
+            .find(|p| p[0] == 0x03)
+            .expect("viewer CharInfo after change-class");
+        assert_eq!(parse_char_info_abnormal_mask(&viewer_ci2), expected_mask as i32);
+    }
+
+    #[test]
+    fn admin_bypass_short_arguments_do_not_panic() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmShort1",
+            0,
+            20,
+            83400,
+            147943,
+            -3404,
+        );
+
+        // `admin-saved-locations save` with no trailing name must use the default
+        // location label instead of slicing `parts[2..]` out of bounds.
+        let mut save_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-saved-locations save", &mut save_out);
+        let save_pkts = packets_for(&save_out, 1);
+        let (_, save_html) = decode_npc_html(save_pkts.iter().find(|p| p[0] == 0x0f).unwrap());
+        assert!(save_html.contains("Location saved."));
+        assert!(save_html.contains("Location 83400, 147943, -3404"));
+        let saved = runtime.store.lock().unwrap().fetch_saved_locations(p1).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].name, "Location 83400, 147943, -3404");
+
+        // `.admin` then `change-class <id>` with no trailing class name must still
+        // complete and fall back to "new profession" instead of panicking.
+        let mut adm_out = Vec::new();
+        runtime.on_speak(&mut state, 1, CHAT_ALL, ".admin".to_string(), None, &mut adm_out);
+        let mut cc_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class 1", &mut cc_out);
+        let cc_pkts = packets_for(&cc_out, 1);
+        assert!(cc_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(cc_pkts.iter().any(|p| p[0] == 0x0e));
+        let (_, cc_html) = decode_npc_html(cc_pkts.iter().find(|p| p[0] == 0x0f).unwrap());
+        assert!(cc_html.contains("new profession"));
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id,
+            1
+        );
+
+        // Malformed/truncated bypass commands must be rejected silently or with
+        // ActionFailed; none may panic while holding the world state lock.
+        for link in [
+            "change-class",
+            "change-class menu",
+            "admin-saved-locations",
+            "admin-saved-locations page -1",
+            "admin-saved-locations go",
+            "admin-set-level",
+            "admin-set-level NaN",
+            "admin-give-adena",
+            "admin-give-adena somebody",
+            "admin-teleport",
+            "admin-teleport 1 2",
+            "admin-shop",
+            "admin-shop unknown-category",
+            "admin-full-buff extra-arg",
+        ] {
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, 1, link, &mut out);
+        }
+        // Truncated negative controls still produce ActionFailed where required.
+        let mut bad = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-teleport 1 2", &mut bad);
+        assert!(packets_for(&bad, 1).iter().any(|p| p[0] == 0x25));
+        let mut bad_lvl = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level NaN", &mut bad_lvl);
+        assert!(packets_for(&bad_lvl, 1).iter().any(|p| p[0] == 0x25));
+    }
+
+    #[test]
+    fn admin_full_buff_profiles_apply_and_restore_persisted_effects() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        let profile_sets: &[(&str, &[i32])] = &[
+            ("tank", &[4, 5, 6, 19, 20, 32, 33]),
+            ("dagger", &[7, 8, 23, 35, 36]),
+            ("archer", &[9, 22, 24, 37]),
+            ("summoner", &[14, 28, 41]),
+            ("mage", &[10, 11, 12, 13, 25, 26, 27, 38, 39, 40]),
+            ("support", &[15, 16, 17, 29, 30, 42, 43, 49, 50, 51, 52]),
+        ];
+        for &(profile, ids) in profile_sets {
+            for &class_id in ids {
+                assert_eq!(full_buff_profile_for_class(class_id).0, profile);
+            }
+        }
+        assert_eq!(full_buff_profile_for_class(0).0, "melee");
+        assert_eq!(full_buff_profile_for_class(57).0, "melee");
+
+        let cases: &[(i32, &str, usize)] = &[
+            (0, "melee", MELEE_BUFFS.len()),
+            (5, "tank", TANK_BUFFS.len()),
+            (8, "dagger", DAGGER_BUFFS.len()),
+            (9, "archer", ARCHER_BUFFS.len()),
+            (12, "mage", MAGE_BUFFS.len()),
+            (14, "summoner", MAGE_BUFFS.len()),
+            (16, "support", SUPPORT_BUFFS.len()),
+        ];
+        for (idx, &(class_id, profile, expected)) in cases.iter().enumerate() {
+            let conn = idx as u64 + 1;
+            let account = format!("headless_{conn}");
+            let name = format!("AdmProf{idx}");
+            let char_id = spawn_player(
+                &runtime,
+                &mut state,
+                conn,
+                &account,
+                &name,
+                class_id,
+                76,
+                83400 + (idx as i32) * 10,
+                147943,
+                -3404,
+            );
+            let mut out = Vec::new();
+            runtime.on_html_link(&mut state, conn, "admin-full-buff", &mut out);
+            let pkts = packets_for(&out, conn);
+            let speak = pkts
+                .iter()
+                .find(|p| p[0] == 0x4a)
+                .map(|p| {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d().unwrap();
+                    let _ = r.read_d().unwrap();
+                    let _ = r.read_s().unwrap();
+                    r.read_s().unwrap()
+                })
+                .expect("full buff Speak");
+            assert_eq!(
+                speak,
+                format!("Admin: {profile} full buff applied ({expected} effects, 20 minutes).")
+            );
+            let abn = pkts.iter().find(|p| p[0] == 0x7f).expect("AbnormalStatusUpdate");
+            let mut ar = PacketReader::new(abn);
+            assert_eq!(ar.read_h().unwrap() as usize, expected);
+            assert_eq!(state.sessions[&conn].effects.len(), expected);
+            let persisted = runtime.store.lock().unwrap().fetch_character_effects(char_id);
+            assert!(persisted.starts_with('[') && persisted.len() > 2);
+            let mut seq = 0u64;
+            let now_ms = state.wall_clock.now_ms();
+            let restored = super::super::effects::restore_effects_from_json(
+                &persisted,
+                now_ms,
+                &mut seq,
+            );
+            assert_eq!(restored.len(), expected, "profile {profile} restore");
+        }
+    }
+
+    #[test]
+    fn admin_change_class_preserves_full_buff_across_all_profiles() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let cases: &[(i32, i32, &str, bool)] = &[
+            (2, 88, "Duelist", false),
+            (5, 90, "Phoenix Knight", false),
+            (8, 93, "Adventurer", false),
+            (9, 92, "Sagittarius", false),
+            (12, 94, "Archmage", true),
+            (14, 96, "Arcana Lord", true),
+            (16, 97, "Cardinal", true),
+        ];
+        for (idx, &(from_class, to_class, target_name, caster)) in cases.iter().enumerate() {
+            let conn = idx as u64 + 1;
+            let account = format!("headless_{conn}");
+            let char_name = format!("AdmAll{idx}");
+            let ch_id = spawn_player(
+                &runtime,
+                &mut state,
+                conn,
+                &account,
+                &char_name,
+                from_class,
+                76,
+                83400 + (idx as i32) * 10,
+                147943,
+                -3404,
+            );
+
+            let mut admin_out = Vec::new();
+            runtime.on_speak(&mut state, conn, CHAT_ALL, ".admin".to_string(), None, &mut admin_out);
+            assert!(state.sessions[&conn].active_admin_panel);
+
+            let mut buff_out = Vec::new();
+            runtime.on_html_link(&mut state, conn, "admin-full-buff", &mut buff_out);
+            let buff_pkts = packets_for(&buff_out, conn);
+            let pre_ui = parse_user_info_probe(
+                buff_pkts
+                    .iter()
+                    .find(|p| p[0] == 0x04)
+                    .expect("pre-change buffed UserInfo"),
+            );
+            let db_effects_before = runtime.store.lock().unwrap().fetch_character_effects(ch_id);
+            assert!(db_effects_before.starts_with('[') && db_effects_before.len() > 2);
+
+            let mut cc_out = Vec::new();
+            runtime.on_html_link(
+                &mut state,
+                conn,
+                &format!("change-class {to_class} {target_name}"),
+                &mut cc_out,
+            );
+            let cc_pkts = packets_for(&cc_out, conn);
+            let cc_ui = parse_user_info_probe(
+                cc_pkts
+                    .iter()
+                    .find(|p| p[0] == 0x04)
+                    .expect("change-class UserInfo"),
+            );
+            let (_, cc_su) = parse_status_update_probe(
+                cc_pkts
+                    .iter()
+                    .find(|p| p[0] == 0x0e)
+                    .expect("change-class StatusUpdate"),
+            );
+            assert_eq!(cc_ui.class_id, to_class, "profile {idx} target class");
+            assert_eq!(cc_ui.max_hp, pre_ui.max_hp, "profile {idx} maxHp changed across upgrade");
+            assert_eq!(cc_ui.hp, cc_ui.max_hp, "profile {idx} fillup HP");
+            assert_eq!(cc_ui.mp, cc_ui.max_mp, "profile {idx} fillup MP");
+            assert_su_matches_ui(&cc_su, 0x0a, cc_ui.max_hp, &format!("profile {idx} maxHp"));
+            assert_su_matches_ui(&cc_su, 0x09, cc_ui.hp, &format!("profile {idx} hp"));
+            assert_su_matches_ui(&cc_su, 0x11, cc_ui.p_atk, &format!("profile {idx} pAtk"));
+            assert_su_matches_ui(&cc_su, 0x12, cc_ui.atk_spd, &format!("profile {idx} atkSpd"));
+            assert_su_matches_ui(&cc_su, 0x13, cc_ui.p_def, &format!("profile {idx} pDef"));
+            assert_su_matches_ui(&cc_su, 0x17, cc_ui.m_atk, &format!("profile {idx} mAtk"));
+            assert_su_matches_ui(&cc_su, 0x18, cc_ui.cast_spd, &format!("profile {idx} castSpd"));
+            assert_su_matches_ui(&cc_su, 0x19, cc_ui.m_def, &format!("profile {idx} mDef"));
+
+            let base_cc = unbuffed_user_info_probe(&runtime, ch_id, 0);
+            assert!(cc_ui.max_hp > base_cc.max_hp, "profile {idx} lost buffed maxHp");
+            assert!(cc_ui.p_def > base_cc.p_def, "profile {idx} lost buffed pDef");
+            if caster {
+                assert!(cc_ui.m_atk > base_cc.m_atk, "profile {idx} lost buffed mAtk");
+                assert!(cc_ui.cast_spd > base_cc.cast_spd, "profile {idx} lost buffed castSpd");
+            } else {
+                assert!(cc_ui.p_atk > base_cc.p_atk, "profile {idx} lost buffed pAtk");
+                assert!(cc_ui.atk_spd > base_cc.atk_spd, "profile {idx} lost buffed atkSpd");
+            }
+            {
+                let st = runtime.store.lock().unwrap();
+                assert_eq!(st.character_by_id(ch_id).unwrap().class_id, to_class);
+                assert_eq!(st.fetch_character_effects(ch_id), db_effects_before);
+            }
+        }
+    }
+
+    #[test]
+    fn live_admin_full_buff_change_class_and_restart_keep_effects_consistent() {
+        use super::super::tests::{send_auth_login, send_char_selected, send_enter_world, send_logout, send_protocol_version, RawClient, TempDirGuard};
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("admin_tcp_effects");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let opts = live_admin_opts();
+        let admissions = SessionAdmissionBook::new();
+
+        let mut server = GameServer::start(
+            opts.clone(),
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions.clone(),
+        )
+        .unwrap();
+        let port = server.local_port();
+
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        live_enter_world(&mut c1);
+
+        live_send_speak(&mut c1, ".admin");
+        let (_, main_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(main_html.contains("L2Solo Admin - Main"));
+        let _ = live_recv_until(&mut c1, 0x25);
+
+        live_send_bypass(&mut c1, "admin-set-level 20");
+        let lvl_pkts = live_recv_through(&mut c1, 0x4a);
+        assert!(lvl_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(lvl_pkts.iter().any(|p| p[0] == 0x0e));
+        assert!(lvl_pkts.iter().any(|p| p[0] == 0x58));
+
+        live_send_bypass(&mut c1, "admin-full-buff");
+        let buff_pkts = live_recv_through(&mut c1, 0x4a);
+        let buff_ui = parse_user_info_probe(
+            buff_pkts
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .expect("full-buff UserInfo"),
+        );
+        let buff_abn = parse_abnormal_count(
+            buff_pkts
+                .iter()
+                .find(|p| p[0] == 0x7f)
+                .expect("full-buff AbnormalStatusUpdate"),
+        );
+        assert_eq!(buff_abn, MELEE_BUFFS.len());
+        assert!(buff_ui.max_hp > 0);
+        let char_id = store.lock().unwrap().character_by_name("WireBtn1").unwrap().id;
+        let persisted_before = store.lock().unwrap().fetch_character_effects(char_id);
+        assert!(persisted_before.starts_with('[') && persisted_before.len() > 2);
+        let db_effects_before = persisted_before.clone();
+
+        live_send_bypass(&mut c1, "change-class 1 Warrior");
+        let cc_pkts = live_recv_through(&mut c1, 0x25);
+        let cc_ui = parse_user_info_probe(
+            cc_pkts
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .expect("change-class UserInfo"),
+        );
+        let (_, cc_su) = parse_status_update_probe(
+            cc_pkts
+                .iter()
+                .find(|p| p[0] == 0x0e)
+                .expect("change-class StatusUpdate"),
+        );
+        assert_eq!(cc_ui.class_id, 1);
+        assert_eq!(cc_ui.abnormal_mask, buff_ui.abnormal_mask);
+        assert_eq!(cc_ui.hp, cc_ui.max_hp, "live change-class must fill effective HP");
+        assert_eq!(cc_ui.mp, cc_ui.max_mp, "live change-class must fill effective MP");
+        assert_su_matches_ui(&cc_su, 0x0a, cc_ui.max_hp, "live change-class maxHp");
+        assert_su_matches_ui(&cc_su, 0x09, cc_ui.hp, "live change-class hp");
+        assert_su_matches_ui(&cc_su, 0x0c, cc_ui.max_mp, "live change-class maxMp");
+        assert_su_matches_ui(&cc_su, 0x0b, cc_ui.mp, "live change-class mp");
+        assert_su_matches_ui(&cc_su, 0x11, cc_ui.p_atk, "live change-class pAtk");
+        assert_su_matches_ui(&cc_su, 0x12, cc_ui.atk_spd, "live change-class atkSpd");
+        assert_su_matches_ui(&cc_su, 0x13, cc_ui.p_def, "live change-class pDef");
+        let base_cc = {
+            let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+            let (pkt, _) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+            parse_user_info_probe(&pkt)
+        };
+        assert!(cc_ui.max_hp > base_cc.max_hp, "live change-class UserInfo lost buffed maxHp: {} vs {}", cc_ui.max_hp, base_cc.max_hp);
+        assert!(cc_ui.p_atk > base_cc.p_atk, "live change-class UserInfo lost buffed pAtk");
+        assert!(cc_ui.p_def > base_cc.p_def, "live change-class UserInfo lost buffed pDef");
+        assert!(cc_ui.atk_spd > base_cc.atk_spd, "live change-class UserInfo lost buffed atkSpd");
+        {
+            let st = store.lock().unwrap();
+            let db_ch = st.character_by_id(char_id).unwrap();
+            assert_eq!(db_ch.class_id, 1);
+            assert!((db_ch.max_hp - f64::from(cc_ui.max_hp)).abs() <= 1.0);
+            assert_eq!(st.fetch_character_effects(char_id), db_effects_before);
+        }
+
+        send_logout(&mut c1);
+        let _ = live_recv_until(&mut c1, 0x7e);
+        drop(c1);
+
+        // Simulate a clean server restart against the same SQLite database.
+        server.close();
+        drop(server);
+        let mut server2 = GameServer::start(
+            opts,
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port2 = server2.local_port();
+        let mut c2 = RawClient::connect(port2, [0u8; 8]);
+        send_protocol_version(&mut c2, 656);
+        assert_eq!(c2.recv_packet()[0], 0x00);
+        send_auth_login(&mut c2, "headless_1", 0, 0);
+        assert_eq!(c2.recv_packet()[0], 0x13);
+        send_char_selected(&mut c2, 0);
+        assert_eq!(c2.recv_packet()[0], 0x15);
+        send_enter_world(&mut c2);
+        let _ = live_recv_until(&mut c2, 0x04); // pre-calc template UserInfo
+        let rel_ui_pkt = live_recv_until(&mut c2, 0x04); // computed UserInfo with restored effects
+        let rel_ui = parse_user_info_probe(&rel_ui_pkt);
+        let rel_abn = parse_abnormal_count(&live_recv_until(&mut c2, 0x7f));
+        assert_eq!(rel_ui.class_id, 1);
+        assert_eq!(rel_ui.max_hp, cc_ui.max_hp, "relogin after restart lost buffed maxHp");
+        assert_eq!(rel_ui.p_atk, cc_ui.p_atk);
+        assert_eq!(rel_ui.p_def, cc_ui.p_def);
+        assert_eq!(rel_ui.atk_spd, cc_ui.atk_spd);
+        assert_eq!(rel_abn, MELEE_BUFFS.len());
+        {
+            let st = store.lock().unwrap();
+            let db_ch = st.character_by_id(char_id).unwrap();
+            assert!((db_ch.max_hp - f64::from(rel_ui.max_hp)).abs() <= 1.0);
+            // Logout re-serializes effects from relative session expiry, so the
+            // absolute `expiresAt` milliseconds can drift slightly; assert the
+            // restored effect set rather than byte equality.
+            let persisted_after = st.fetch_character_effects(char_id);
+            assert!(persisted_after.starts_with('[') && persisted_after.len() > 2);
+            let mut seq = 0u64;
+            let restored =
+                super::super::effects::restore_effects_from_json(&persisted_after, 0, &mut seq);
+            assert_eq!(restored.len(), MELEE_BUFFS.len());
+        }
+
+        send_logout(&mut c2);
+        let _ = live_recv_until(&mut c2, 0x7e);
+        server2.close();
+    }
+
+    #[test]
+    fn live_admin_panel_buttons_matrix_responds() {
+        use super::super::tests::{RawClient, TempDirGuard};
+
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("admin_tcp_buttons");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        let mut server = GameServer::start(
+            live_admin_opts(),
+            Arc::clone(&world_data),
+            Arc::clone(&store),
+            admissions,
+        )
+        .unwrap();
+        let port = server.local_port();
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        live_enter_world(&mut c1);
+
+        // .admin panel
+        live_send_speak(&mut c1, ".admin");
+        let (_, main_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(main_html.contains("L2Solo Admin - Main"));
+        let _ = live_recv_until(&mut c1, 0x25);
+
+        // Users
+        live_send_bypass(&mut c1, "html Admin/users");
+        let (_, users_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(users_html.contains("L2Solo Admin - Users"));
+        let _ = live_recv_until(&mut c1, 0x25);
+
+        // Teleport directory + a city page
+        live_send_bypass(&mut c1, "html Admin/teleport");
+        let (_, tp_dir_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(tp_dir_html.contains("L2Solo Admin - Teleports"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "html Admin/teleport-giran");
+        let (_, giran_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(giran_html.contains("Giran"));
+        let _ = live_recv_until(&mut c1, 0x25);
+
+        // Teleport coordinates
+        live_send_bypass(&mut c1, "admin-teleport 83400 147943 -3406");
+        let tp_pkt = live_recv_until(&mut c1, 0x28);
+        let mut tr = PacketReader::new(&tp_pkt);
+        let _actor = tr.read_d().unwrap();
+        assert_eq!(tr.read_d().unwrap(), 83400);
+        assert_eq!(tr.read_d().unwrap(), 147943);
+        assert_eq!(tr.read_d().unwrap(), -3406);
+        let _ = live_recv_until(&mut c1, 0x04);
+
+        // Surprise me (random teleport)
+        live_send_bypass(&mut c1, "admin-teleport-random");
+        let rnd_pkt = live_recv_until(&mut c1, 0x28);
+        let mut rr = PacketReader::new(&rnd_pkt);
+        let _actor = rr.read_d().unwrap();
+        let rnd_x = rr.read_d().unwrap();
+        let rnd_y = rr.read_d().unwrap();
+        let rnd_z = rr.read_d().unwrap();
+        assert!(
+            (rnd_x, rnd_y, rnd_z) != (83400, 147943, -3406),
+            "admin-teleport-random must move the player"
+        );
+        let _ = live_recv_until(&mut c1, 0x04);
+
+        // Saved Locations: open, save at a known spot, teleport away, go back, delete.
+        live_send_bypass(&mut c1, "admin-teleport 15670 142983 -2705");
+        let _ = live_recv_until(&mut c1, 0x28);
+        let _ = live_recv_until(&mut c1, 0x04);
+        live_send_bypass(&mut c1, "admin-saved-locations");
+        let (_, saved_page) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(saved_page.contains("My Saved Locations"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "admin-saved-locations save LiveSpot");
+        let (_, saved_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(saved_html.contains("Location saved."));
+        assert!(saved_html.contains("LiveSpot"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        let char_id = store.lock().unwrap().character_by_name("WireBtn1").unwrap().id;
+        let loc_id = store.lock().unwrap().fetch_saved_locations(char_id).unwrap()[0].id;
+        live_send_bypass(&mut c1, "admin-teleport 83400 147943 -3406");
+        let _ = live_recv_until(&mut c1, 0x28);
+        let _ = live_recv_until(&mut c1, 0x04);
+        live_send_bypass(&mut c1, &format!("admin-saved-locations go {loc_id} 0"));
+        let go_pkt = live_recv_until(&mut c1, 0x28);
+        let mut gr = PacketReader::new(&go_pkt);
+        let _actor = gr.read_d().unwrap();
+        assert_eq!(gr.read_d().unwrap(), 15670);
+        assert_eq!(gr.read_d().unwrap(), 142983);
+        assert_eq!(gr.read_d().unwrap(), -2705);
+        let _ = live_recv_until(&mut c1, 0x04);
+        live_send_bypass(&mut c1, &format!("admin-saved-locations delete {loc_id} 0"));
+        let (_, del_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(del_html.contains("Location deleted."));
+        let _ = live_recv_until(&mut c1, 0x25);
+        assert!(store.lock().unwrap().fetch_saved_locations(char_id).unwrap().is_empty());
+
+        // Pets page and pet-food shop list
+        live_send_bypass(&mut c1, "html Admin/pets");
+        let (_, pets_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(pets_html.contains("L2Solo Admin - Pets"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "admin-shop pet-food");
+        let pet_list = parse_purchase_list_probe(&live_recv_until(&mut c1, 0x11));
+        assert!(pet_list.count > 0, "pet-food shop must list items");
+
+        // Equipment Shop page + category + free purchase
+        live_send_bypass(&mut c1, "html Admin/shop");
+        let (_, shop_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(shop_html.contains("L2Solo Admin - Shop"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "admin-shop supply-soulshots");
+        let ss_list = parse_purchase_list_probe(&live_recv_until(&mut c1, 0x11));
+        assert!(ss_list.count > 0);
+        let ss_before = {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_name("WireBtn1").unwrap();
+            ch.items
+                .iter()
+                .find(|i| i.self_id == 1835)
+                .map_or(0, |i| i.amount)
+        };
+        // `Purchase` enforces an exact 9 + count*8 byte length, so build the raw
+        // body instead of using `PacketWriter::finish` (which pads to 4 bytes).
+        let mut buy = Vec::with_capacity(17);
+        buy.push(0x1f);
+        buy.extend_from_slice(&ss_list.list_id.to_le_bytes());
+        buy.extend_from_slice(&1i32.to_le_bytes());
+        buy.extend_from_slice(&1835i32.to_le_bytes());
+        buy.extend_from_slice(&10i32.to_le_bytes());
+        c1.send_packet(buy);
+        let first = c1.recv_packet();
+        assert_eq!(first[0], 0x04, "purchase should send UserInfo first (0x25 = rejected)");
+        let _ = live_recv_until(&mut c1, 0x1b); // ItemsList
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_name("WireBtn1").unwrap();
+            assert!(
+                ch.items
+                    .iter()
+                    .any(|i| i.self_id == 1835 && i.amount == ss_before + 10),
+                "items after admin purchase: {:?}",
+                ch.items
+            );
+        }
+        live_send_bypass(&mut c1, "admin-shop does-not-exist");
+        let _ = live_recv_until(&mut c1, 0x25);
+
+        // Set Level
+        live_send_bypass(&mut c1, "admin-set-level 20");
+        let level_pkts = live_recv_through(&mut c1, 0x4a);
+        assert!(level_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(level_pkts.iter().any(|p| p[0] == 0x0e));
+        assert_eq!(store.lock().unwrap().character_by_name("WireBtn1").unwrap().level, 20);
+
+        // Change Profession menu + class transfer
+        live_send_bypass(&mut c1, "html 7070");
+        let (_, profession_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(profession_html.contains("High Priest Sylvain"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "change-class menu human");
+        let (_, race_html) = decode_npc_html(&live_recv_until(&mut c1, 0x0f));
+        assert!(race_html.contains("Human Class Transfer"));
+        let _ = live_recv_until(&mut c1, 0x25);
+        live_send_bypass(&mut c1, "change-class 1 Warrior");
+        let cc_pkts = live_recv_through(&mut c1, 0x25);
+        assert!(cc_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(cc_pkts.iter().any(|p| p[0] == 0x0e));
+        assert!(cc_pkts.iter().any(|p| p[0] == 0xfe));
+        let (_, cc_html) = decode_npc_html(cc_pkts.iter().find(|p| p[0] == 0x0f).unwrap());
+        assert!(cc_html.contains("Warrior"));
+        assert_eq!(store.lock().unwrap().character_by_name("WireBtn1").unwrap().class_id, 1);
+
+        // Give Adena
+        live_send_bypass(&mut c1, "admin-give-adena WireBtn1 2500");
+        let give_pkts = live_recv_through(&mut c1, 0x4a);
+        assert!(give_pkts.iter().any(|p| p[0] == 0x04));
+        assert!(give_pkts.iter().any(|p| p[0] == 0x1b));
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_name("WireBtn1").unwrap();
+            assert_eq!(total_adena_of(&ch.items).0, 2500);
+        }
+
+        // Full Buff
+        live_send_bypass(&mut c1, "admin-full-buff");
+        let buff_pkts = live_recv_through(&mut c1, 0x4a);
+        let abn = parse_abnormal_count(
+            buff_pkts.iter().find(|p| p[0] == 0x7f).expect("full-buff AbnormalStatusUpdate"),
+        );
+        assert_eq!(abn, MELEE_BUFFS.len());
+        let persisted = store.lock().unwrap().fetch_character_effects(char_id);
+        assert!(persisted.starts_with('[') && persisted.len() > 2);
+
+        super::super::tests::send_logout(&mut c1);
+        let _ = live_recv_until(&mut c1, 0x7e);
         server.close();
     }
 }

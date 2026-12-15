@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// JS `SendPacket.writeD` truncates fractional numbers toward zero
+/// (`Buffer.writeInt32LE`). `UserInfo` writes several unrounded collective
+/// stats directly, so match that conversion when packing wire ints.
+fn js_wire_d_i32(value: f64) -> i32 {
+    if !value.is_finite() {
+        return 0;
+    }
+    value.trunc().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
 pub(super) fn rules_weapon_kind_id(kind: &str) -> u8 {
     let lower = kind.trim().to_ascii_lowercase();
     match lower.as_str() {
@@ -256,6 +266,25 @@ pub(super) fn build_user_info_and_view_with_effects(
         .get(&class_u32)
         .or_else(|| world_data.class_motion.get(&0));
 
+    // Everything that feeds the collective stats beyond active effects:
+    // passive skills, armor sets, equipment item skills, weapon SAs and the
+    // Expertise grade penalty (CalculateStats.js + EffectStats.js).
+    let (additions, hp_condition_thresholds) = if use_computed_stats {
+        let resolved = super::stat_sources::resolve_stat_additions(world_data, ch, mods, seated);
+        let thresholds =
+            super::stat_sources::hp_condition_thresholds(world_data, ch, &resolved.situation);
+        (resolved.additions, thresholds)
+    } else {
+        (
+            super::stat_sources::StatSourceAdditions {
+                mods: *mods,
+                armor_bonus_mp: 0.0,
+            },
+            Vec::new(),
+        )
+    };
+    let mods = &additions.mods;
+
     let paperdoll = build_paperdoll(&ch.items);
     let weapon_id = if paperdoll[7].id != 0 {
         paperdoll[7].id
@@ -492,8 +521,10 @@ pub(super) fn build_user_info_and_view_with_effects(
         eff_men,
     );
     let calc_max_hp = (base_calc_max_hp * mods.max_hp_mul + mods.max_hp_add).max(1.0);
-    let calc_max_mp = (base_calc_max_mp * mods.max_mp_mul + mods.max_mp_add).max(1.0);
-    let eff_max_cp = (ch.max_cp.max(base_calc_max_cp) * mods.max_cp_mul + mods.max_cp_add).max(0.0);
+    let calc_max_mp =
+        ((base_calc_max_mp + additions.armor_bonus_mp) * mods.max_mp_mul + mods.max_mp_add)
+            .max(1.0);
+    let eff_max_cp = (base_calc_max_cp * mods.max_cp_mul + mods.max_cp_add).max(0.0);
 
     let (
         ui_str,
@@ -521,14 +552,16 @@ pub(super) fn build_user_info_and_view_with_effects(
         move_mult,
         atk_spd_mult,
     ) = if use_computed_stats {
-        // C4 CharacterMovementInfo: the active gait's collective speed divided by
-        // its base template speed; both UserInfo and CharInfo carry this multiplier.
+        // C4 CharacterMovementInfo: template speeds go on the wire, while the
+        // multiplier comes from the active gait's clamped collective speed
+        // (0..250) divided by its base template speed; UserInfo and CharInfo
+        // carry the same multiplier.
         let (active_collective, active_base) = if walking {
-            (f64::from(combat.walk_speed), f64::from(tmpl_walk_speed))
+            (combat.walk_speed_raw, f64::from(tmpl_walk_speed))
         } else {
-            (f64::from(combat.run_speed), f64::from(tmpl_run_speed))
+            (combat.run_speed_raw, f64::from(tmpl_run_speed))
         };
-        let raw_mult = if active_base > 0.0 {
+        let raw_mult = if active_base > 0.0 && active_collective > 0.0 {
             active_collective / active_base
         } else {
             1.0
@@ -538,7 +571,7 @@ pub(super) fn build_user_info_and_view_with_effects(
         } else {
             1.0
         };
-        let swim_wire = if mult > 0.0 {
+        let swim_wire = if tmpl_swim_speed > 0 && mult > 0.0 {
             f64_to_i32(f64::from(tmpl_swim_speed) / mult)
         } else {
             tmpl_swim_speed
@@ -550,21 +583,21 @@ pub(super) fn build_user_info_and_view_with_effects(
             eff_int,
             eff_wit,
             eff_men,
-            f64_to_i32(calc_max_hp),
-            f64_to_i32(ch.hp.min(calc_max_hp)),
-            f64_to_i32(calc_max_mp),
-            f64_to_i32(ch.mp.min(calc_max_mp)),
-            f64_to_i32(eff_max_cp),
-            f64_to_i32(ch.cp.min(eff_max_cp)),
-            f64_to_i32(combat.p_atk),
+            js_wire_d_i32(calc_max_hp),
+            js_wire_d_i32(ch.hp.min(calc_max_hp)),
+            js_wire_d_i32(calc_max_mp),
+            js_wire_d_i32(ch.mp.min(calc_max_mp)),
+            js_wire_d_i32(eff_max_cp),
+            js_wire_d_i32(ch.cp.min(eff_max_cp)),
+            js_wire_d_i32(combat.p_atk),
             combat.atk_spd,
-            f64_to_i32(combat.p_def),
-            f64_to_i32(combat.evasion),
-            f64_to_i32(combat.accur),
-            f64_to_i32(combat.crit_rate),
-            f64_to_i32(combat.m_atk),
+            js_wire_d_i32(combat.p_def),
+            js_wire_d_i32(combat.evasion),
+            js_wire_d_i32(combat.accur),
+            js_wire_d_i32(combat.crit_rate),
+            js_wire_d_i32(combat.m_atk),
             combat.cast_spd,
-            f64_to_i32(combat.m_def),
+            js_wire_d_i32(combat.m_def),
             swim_wire,
             mult,
             combat.atk_spd_mult,
@@ -723,6 +756,7 @@ pub(super) fn build_user_info_and_view_with_effects(
         abnormal_mask,
         paperdoll,
         combat,
+        hp_condition_thresholds,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
@@ -1093,6 +1127,7 @@ mod tests {
             clan_id: 0,
             clan_privileges: 0,
             items,
+            passive_skills: Vec::new(),
         }
     }
 
@@ -1158,6 +1193,7 @@ mod tests {
         assert_eq!(weapon_enchant_effect(&enchanted.paperdoll), 4);
     }
 
+
     #[test]
     fn walking_and_running_movement_multipliers_match_between_user_info_and_char_info() {
         let world = LoadedWorldData::minimal_builtin();
@@ -1195,9 +1231,11 @@ mod tests {
         assert_eq!((walk_ci_run, walk_ci_walk), (run_ui_run, run_ui_walk));
 
         // Own UserInfo and public CharInfo carry the same movement/attack multipliers.
-        let expected_run = f64::from(running_view.run_speed) / f64::from(running_view.base_run_speed);
+        // Multipliers use the clamped raw collective speed while the view keeps
+        // the integer wire speed for packets.
+        let expected_run = running_view.combat.run_speed_raw / f64::from(running_view.base_run_speed);
         let expected_walk =
-            f64::from(walking_view.walk_speed) / f64::from(walking_view.base_walk_speed);
+            walking_view.combat.walk_speed_raw / f64::from(walking_view.base_walk_speed);
         assert!((run_ui_mult - expected_run).abs() < 1e-9);
         assert!((walk_ui_mult - expected_walk).abs() < 1e-9);
         assert!((run_ci_mult - run_ui_mult).abs() < 1e-9);
@@ -1212,5 +1250,57 @@ mod tests {
         assert!((walk_ui_mult - run_ui_mult).abs() > 1e-6);
         assert!((walk_ui_mult - 1.0).abs() > 1e-6);
         assert!((run_ui_mult - 1.0).abs() > 1e-6);
+    }
+
+
+    /// `(run, walk, swimRun, moveMult)` from a UserInfo body.
+    fn user_info_movement(body: &[u8]) -> (i32, i32, i32, f64) {
+        let mut off = 21usize;
+        while off + 1 < body.len() && !(body[off] == 0 && body[off + 1] == 0) {
+            off += 2;
+        }
+        off += 2 + 16 * 4 + 12 + 32 * 4 + 11 * 4 + 4;
+        let read = |at: usize| -> i32 {
+            i32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]])
+        };
+        let run = read(off);
+        let walk = read(off + 4);
+        let swim_run = read(off + 8);
+        let mut mult_bytes = [0u8; 8];
+        mult_bytes.copy_from_slice(&body[off + 32..off + 40]);
+        (run, walk, swim_run, f64::from_le_bytes(mult_bytes))
+    }
+
+    /// UserInfo move_mult and swim speed derive from the clamped (0..250)
+    /// collective run speed, not the unclamped raw value.
+    #[test]
+    fn user_info_movement_multiplier_uses_clamped_collective_speed() {
+        let world = LoadedWorldData::minimal_builtin();
+        let ch = fighter_with(vec![]);
+        let default_mods = l2_hot_combat_core::EffectStatModifiers::default();
+        let (plain_pkt, ..) = build_user_info_and_view_with_effects(
+            &ch, &world, 0, true, 0, false, &default_mods, 0, false,
+        );
+        let (plain_run, plain_walk, plain_swim, plain_mult) = user_info_movement(&plain_pkt);
+        // Template swim 50 / DEX ratio 1.10 = 45.45 -> 45.
+        assert_eq!((plain_run, plain_walk, plain_swim), (115, 80, 45));
+        assert!((plain_mult - 1.1).abs() < 1e-9, "plain mult {plain_mult}");
+
+        // Wind Walk + Dash + Song of Wind style additive speed: 115*1.10 + 300 = 426.5.
+        let mut mods = l2_hot_combat_core::EffectStatModifiers::default();
+        mods.apply_stat("runSpdAdd", 300.0);
+        let (buffed_pkt, view, _, _, _) =
+            build_user_info_and_view_with_effects(&ch, &world, 0, true, 0, false, &mods, 0, false);
+        let (run, walk, swim, mult) = user_info_movement(&buffed_pkt);
+        assert_eq!((run, walk), (115, 80), "template speeds stay on the wire");
+        assert_eq!(view.run_speed, 250);
+        let expected_mult = 250.0 / 115.0;
+        assert!(
+            (mult - expected_mult).abs() < 1e-9,
+            "move_mult should be 250/115, got {mult}"
+        );
+        assert_eq!(swim, (50.0 / expected_mult).round() as i32, "swim speed from clamped ratio");
+        assert_eq!(swim, 23);
+
     }
 }
