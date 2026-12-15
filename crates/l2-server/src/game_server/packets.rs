@@ -166,6 +166,7 @@ pub(super) fn inventory_limit(race: i32, expand_inventory_level: i32) -> i32 {
     base + expand_inventory_level.clamp(0, 8) * 6
 }
 
+#[cfg(test)]
 pub(super) fn build_user_info_and_view(
     ch: &CharacterRecord,
     world_data: &LoadedWorldData,

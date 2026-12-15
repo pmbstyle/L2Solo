@@ -3503,4 +3503,186 @@ mod tests {
 
         server.close();
     }
+
+    #[test]
+    #[ignore]
+    fn bench_tick_1_and_100_players() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let spawn = world_data.default_spawn_for_class(0);
+
+        let measure = |tag: &str, player_count: usize, moving: bool| -> f64 {
+            let temp = TempDirGuard::new(tag);
+            let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+            store.set_world_data(Arc::clone(&world_data));
+            store.ensure_account("bench_acc", "").unwrap();
+
+            let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+            let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+            let start_ms = WallClock::new().now_ms();
+            let mut npc_world = NpcWorld::new(start_ms ^ 0x517c_c1b7_2722_0a95);
+            let npc_count =
+                spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
+            assert!(npc_count > 25_000);
+
+            let mut sessions = HashMap::new();
+            let mut char_to_conn = HashMap::new();
+            let mut last_committed_pos = HashMap::new();
+
+            for i in 0..player_count {
+                let x = spawn.loc_x + ((i % 10) as i32) * 50;
+                let y = spawn.loc_y + ((i / 10) as i32) * 50;
+                let z = spawn.loc_z;
+                let ch = store
+                    .create_character(NewCharacterSpec {
+                        username: "bench_acc".to_string(),
+                        name: format!("Bench{i}"),
+                        class_id: 0,
+                        race: 0,
+                        sex: 0,
+                        face: 0,
+                        hair: 0,
+                        hair_color: 0,
+                        level: 1,
+                        hp: 126.4,
+                        max_hp: 126.4,
+                        mp: 38.4,
+                        max_mp: 38.4,
+                        cp: 50.56,
+                        max_cp: 50.56,
+                        loc_x: x,
+                        loc_y: y,
+                        loc_z: z,
+                        starter_items: Vec::new(),
+                        starter_skills: Vec::new(),
+                        starter_shortcuts: Vec::new(),
+                    })
+                    .unwrap_or_else(|_| {
+                        // Max 7 chars per account; create fresh account per batch of 7
+                        let acc = format!("bench_acc_{}", i / 7);
+                        let _ = store.ensure_account(&acc, "");
+                        store
+                            .create_character(NewCharacterSpec {
+                                username: acc,
+                                name: format!("Bench{i}"),
+                                class_id: 0,
+                                race: 0,
+                                sex: 0,
+                                face: 0,
+                                hair: 0,
+                                hair_color: 0,
+                                level: 1,
+                                hp: 126.4,
+                                max_hp: 126.4,
+                                mp: 38.4,
+                                max_mp: 38.4,
+                                cp: 50.56,
+                                max_cp: 50.56,
+                                loc_x: x,
+                                loc_y: y,
+                                loc_z: z,
+                                starter_items: Vec::new(),
+                                starter_skills: Vec::new(),
+                                starter_shortcuts: Vec::new(),
+                            })
+                            .unwrap()
+                    });
+                let (_, view) = build_user_info_and_view_with_stats(&ch, &world_data, 0, true);
+                let entity_id = ch.id as u32;
+                hot_world
+                    .upsert_entity(EntitySpec {
+                        entity_id,
+                        flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                        hp: ch.hp as f32,
+                        max_hp: ch.max_hp as f32,
+                        mp: ch.mp as f32,
+                        max_mp: ch.max_mp as f32,
+                        cp: ch.cp as f32,
+                        max_cp: ch.max_cp as f32,
+                        hp_regen: 2.0,
+                        mp_regen: 1.0,
+                        cp_regen: 1.0,
+                        x: x as f32,
+                        y: y as f32,
+                        z: z as f32,
+                        move_speed: view.run_speed as f32,
+                        aggro_radius: 0.0,
+                        aggro_eligible_at_ms: 0,
+                        lod_tier: 0,
+                    })
+                    .unwrap();
+                if moving {
+                    let _ = hot_world.set_destination(
+                        entity_id,
+                        (x + 20_000) as f32,
+                        (y + 20_000) as f32,
+                        z as f32,
+                        view.run_speed as f32,
+                    );
+                }
+                aoi_grid.upsert(entity_id, f64::from(x), f64::from(y));
+                let conn_id = (i + 1) as u64;
+                let mut sess = ConnSession::new([0u8; 8]);
+                sess.phase = ConnPhase::InWorld;
+                sess.actor = Some(view);
+                sessions.insert(conn_id, sess);
+                char_to_conn.insert(ch.id, conn_id);
+                last_committed_pos.insert(ch.id, (x, y, z));
+            }
+
+            let mut state = WorldState {
+                sessions,
+                char_to_conn,
+                hot_world,
+                aoi_grid,
+                npc_world,
+                clock: MultiRateClock::new(start_ms),
+                wall_clock: WallClock::new(),
+                tick_count: 0,
+                last_committed_pos,
+                last_checkpoint_ms: start_ms,
+                closing: false,
+                scratch_combat_conns: Vec::new(),
+                aoi_online_scratch: Vec::new(),
+                aoi_scratch_ids: Vec::new(),
+                aoi_desired_actors: HashSet::new(),
+                aoi_desired_npcs: HashSet::new(),
+                aoi_arrived_actors: Vec::new(),
+                aoi_departed_actors: Vec::new(),
+                aoi_arrived_npcs: Vec::new(),
+                aoi_departed_npcs: Vec::new(),
+            };
+            let mut init_out = Vec::new();
+            refresh_all_aoi(&mut state, DEFAULT_AOI_RADIUS, true, &mut init_out);
+
+            let runtime = GameRuntime {
+                opts: GameServerOptions {
+                    port: 0,
+                    allow_direct_zero_auth: true,
+                    ..GameServerOptions::default()
+                },
+                world_data: Arc::clone(&world_data),
+                store: Arc::new(Mutex::new(store)),
+                admissions: SessionAdmissionBook::new(),
+                state: Mutex::new(state),
+                tcp: Mutex::new(None),
+                tick_stop: (Mutex::new(false), Condvar::new()),
+            };
+
+            let t0 = Instant::now();
+            for _ in 0..1000 {
+                runtime.tick_step(BASE_DT_SEC);
+            }
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            elapsed_ms / 1000.0
+        };
+
+        let ms_1_stat = measure("bench_1_stat", 1, false);
+        let ms_100_stat = measure("bench_100_stat", 100, false);
+        let ms_100_mov = measure("bench_100_mov", 100, true);
+        println!("bench_tick 1 stationary player:    {ms_1_stat:.3} ms/tick");
+        println!("bench_tick 100 stationary players: {ms_100_stat:.3} ms/tick");
+        println!("bench_tick 100 moving players:     {ms_100_mov:.3} ms/tick");
+    }
 }
