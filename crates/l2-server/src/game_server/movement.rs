@@ -10,7 +10,7 @@ pub(super) fn start_player_move_to(
     dst_z: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, run_speed, prev_head, neighbors)) = state
+    let Some((char_id, run_speed, walk_speed, walking, prev_head, neighbors)) = state
         .sessions
         .get(&conn_id)
         .filter(|s| s.phase == ConnPhase::InWorld)
@@ -19,6 +19,8 @@ pub(super) fn start_player_move_to(
                 (
                     a.char_id,
                     a.run_speed,
+                    a.walk_speed,
+                    s.walking,
                     a.head,
                     s.known_actors.iter().copied().collect::<Vec<_>>(),
                 )
@@ -54,7 +56,7 @@ pub(super) fn start_player_move_to(
         dst_x as f32,
         dst_y as f32,
         dst_z as f32,
-        run_speed as f32,
+        if walking { walk_speed } else { run_speed } as f32,
     );
 
     let move_pkt = encode_move_to_location(

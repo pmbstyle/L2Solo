@@ -414,4 +414,70 @@ mod tests {
         assert_eq!(hr.read_s().unwrap(), "<html><body>Hi</body></html>");
         assert_eq!(hr.read_d().unwrap(), 0);
     }
+
+    #[test]
+    fn macro_list_and_skills_list_layouts_match_c4_wire() {
+        // Empty macro list: revision, reserved byte, count=0, present=0.
+        let empty = encode_macro_list(1, 0, None);
+        let mut er = PacketReader::new(&empty);
+        assert_eq!(er.opcode(), Some(0xe7));
+        assert_eq!(er.read_d().unwrap(), 1);
+        assert_eq!(er.read_c().unwrap(), 0);
+        assert_eq!(er.read_c().unwrap(), 0);
+        assert_eq!(er.read_c().unwrap(), 0);
+
+        // Populated list: commands are re-indexed from 1 in packet order.
+        let commands = [
+            MacroCommandEntry { cmd_type: 1, d1: 0, d2: 0, command: "/useskill Self Heal" },
+            MacroCommandEntry { cmd_type: 4, d1: 57, d2: 3, command: "/target Bob" },
+        ];
+        let entry = MacroPacketEntry {
+            id: 1000,
+            name: "Heal",
+            descr: "Self heal",
+            acronym: "HL",
+            icon: 3,
+            commands: &commands,
+        };
+        let pkt = encode_macro_list(2, 1, Some(&entry));
+        let mut r = PacketReader::new(&pkt);
+        assert_eq!(r.opcode(), Some(0xe7));
+        assert_eq!(r.read_d().unwrap(), 2);
+        assert_eq!(r.read_c().unwrap(), 0);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 1000);
+        assert_eq!(r.read_s().unwrap(), "Heal");
+        assert_eq!(r.read_s().unwrap(), "Self heal");
+        assert_eq!(r.read_s().unwrap(), "HL");
+        assert_eq!(r.read_c().unwrap(), 3);
+        assert_eq!(r.read_c().unwrap(), 2);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_c().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_c().unwrap(), 0);
+        assert_eq!(r.read_s().unwrap(), "/useskill Self Heal");
+        assert_eq!(r.read_c().unwrap(), 2);
+        assert_eq!(r.read_c().unwrap(), 4);
+        assert_eq!(r.read_d().unwrap(), 57);
+        assert_eq!(r.read_c().unwrap(), 3);
+        assert_eq!(r.read_s().unwrap(), "/target Bob");
+
+        // Negative control: a different revision/count changes the leading header.
+        let other = encode_macro_list(3, 0, None);
+        assert_ne!(&pkt[1..5], &other[1..5]);
+        // Skills list carries [passive, level, self_id] triples.
+        let skills = encode_skills_list(&[1, 1, 3500, 0, 3, 1177]);
+        let mut sr = PacketReader::new(&skills);
+        assert_eq!(sr.opcode(), Some(0x58));
+        assert_eq!(sr.read_d().unwrap(), 2);
+        assert_eq!(
+            (sr.read_d().unwrap(), sr.read_d().unwrap(), sr.read_d().unwrap()),
+            (1, 1, 3500)
+        );
+        assert_eq!(
+            (sr.read_d().unwrap(), sr.read_d().unwrap(), sr.read_d().unwrap()),
+            (0, 3, 1177)
+        );
+    }
 }

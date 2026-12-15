@@ -729,4 +729,49 @@ mod tests {
         assert_eq!(sr.read_s().unwrap(), "Hero");
         assert_eq!(sr.read_s().unwrap(), "Hello!");
     }
+
+    #[test]
+    fn shortcut_cool_time_and_storage_packets_match_c4_layout() {
+        // ShortCutRegister: kind/slot/id, level only for kind 2 (skill), then unknown.
+        let item_shortcut = encode_add_shortcut(1, 5, 1060, 0, 0);
+        let mut ir = PacketReader::new(&item_shortcut);
+        assert_eq!(ir.opcode(), Some(0x44));
+        assert_eq!(ir.read_d().unwrap(), 1);
+        assert_eq!(ir.read_d().unwrap(), 5);
+        assert_eq!(ir.read_d().unwrap(), 1060);
+        assert_eq!(ir.read_d().unwrap(), 0);
+
+        let skill_shortcut = encode_add_shortcut(2, 1, 1177, 3, 0);
+        let mut sr = PacketReader::new(&skill_shortcut);
+        assert_eq!(sr.opcode(), Some(0x44));
+        assert_eq!(sr.read_d().unwrap(), 2);
+        assert_eq!(sr.read_d().unwrap(), 1);
+        assert_eq!(sr.read_d().unwrap(), 1177);
+        assert_eq!(sr.read_d().unwrap(), 3, "kind 2 carries skill level");
+        assert_eq!(sr.read_d().unwrap(), 0);
+        // Negative control: the skill-level field must not appear for items.
+        assert_eq!(item_shortcut.len(), 24, "17 bytes + alignment/checksum framing");
+        assert_eq!(skill_shortcut.len(), 32, "21 bytes + 4-byte level + framing");
+
+        // SkillCoolTime: count then [id, level, durationSec, remainingSec] quads.
+        let cool = encode_skill_cool_time(&[1177, 3, 12, 7, 1204, 2, 6, 1]);
+        let mut cr = PacketReader::new(&cool);
+        assert_eq!(cr.opcode(), Some(0xc1));
+        assert_eq!(cr.read_d().unwrap(), 2);
+        for expected in [1177, 3, 12, 7, 1204, 2, 6, 1] {
+            assert_eq!(cr.read_d().unwrap(), expected);
+        }
+        let empty_cool = encode_skill_cool_time(&[]);
+        assert_eq!(PacketReader::new(&empty_cool).read_d().unwrap(), 0);
+        assert_ne!(cool[1..5], empty_cool[1..5]);
+
+        // ExStorageMaxCount: FE 2E + 7 limit dwords.
+        let ex = encode_ex_storage_max_count(80, 300, 20, 3, 4, 50, 50);
+        let mut er = PacketReader::new(&ex);
+        assert_eq!(er.opcode(), Some(0xfe));
+        assert_eq!(er.read_h().unwrap(), 0x2e);
+        for expected in [80, 300, 20, 3, 4, 50, 50] {
+            assert_eq!(er.read_d().unwrap(), expected);
+        }
+    }
 }

@@ -1,0 +1,1579 @@
+//! Live headless TCP regression coverage for Wave 1 request wiring:
+//! skills list + cooldowns, macros, shortcuts, wired simple requests, guard
+//! families, and clan management packets.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use l2_c4_protocol::wire::PacketReader;
+
+use crate::auth_server::SessionAdmissionBook;
+use crate::data_loader::LoadedWorldData;
+use crate::persistence::{
+    MacroRecord, NewCharacterSpec, NewItemSpec, NewSkillSpec, WorldStore,
+};
+
+use super::tests::{
+    send_auth_login, send_char_selected, send_enter_world, send_logout, send_protocol_version,
+    RawClient, TempDirGuard,
+};
+use super::*;
+
+const PROTOCOL: i32 = 656;
+
+// ---------------------------------------------------------------------------
+// Minimal exact-length client packet builders (no framing/padding side effects)
+// ---------------------------------------------------------------------------
+
+fn packet(opcode: u8, tail: &[u8]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(1 + tail.len());
+    buf.push(opcode);
+    buf.extend_from_slice(tail);
+    buf
+}
+
+fn push_d(buf: &mut Vec<u8>, value: i32) {
+    buf.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_h(buf: &mut Vec<u8>, value: i16) {
+    buf.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_c(buf: &mut Vec<u8>, value: u8) {
+    buf.push(value);
+}
+
+fn push_s(buf: &mut Vec<u8>, text: &str) {
+    for unit in text.encode_utf16() {
+        buf.extend_from_slice(&unit.to_le_bytes());
+    }
+    buf.extend_from_slice(&[0, 0]);
+}
+
+fn d_packet(opcode: u8, value: i32) -> Vec<u8> {
+    let mut buf = vec![opcode];
+    push_d(&mut buf, value);
+    buf
+}
+
+fn dd_packet(opcode: u8, a: i32, b: i32) -> Vec<u8> {
+    let mut buf = vec![opcode];
+    push_d(&mut buf, a);
+    push_d(&mut buf, b);
+    buf
+}
+
+fn ddd_packet(opcode: u8, a: i32, b: i32, c: i32) -> Vec<u8> {
+    let mut buf = vec![opcode];
+    push_d(&mut buf, a);
+    push_d(&mut buf, b);
+    push_d(&mut buf, c);
+    buf
+}
+
+// ---------------------------------------------------------------------------
+// Server / character helpers
+// ---------------------------------------------------------------------------
+
+struct TestEnv {
+    server: GameServer,
+    port: u16,
+    store: Arc<Mutex<WorldStore>>,
+    #[allow(dead_code)]
+    temp: TempDirGuard,
+    world_data: Arc<LoadedWorldData>,
+}
+
+impl TestEnv {
+    fn start(tag: &str) -> Self {
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let temp = TempDirGuard::new(tag);
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: PROTOCOL,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let server = GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions)
+            .unwrap();
+        let port = server.local_port();
+        Self {
+            server,
+            port,
+            store,
+            temp,
+            world_data,
+        }
+    }
+
+    fn make_item(&self, self_id: u32, amount: i64, equipped: bool, slot: i32) -> NewItemSpec {
+        let wire = self.world_data.item_wire.get(&self_id);
+        NewItemSpec {
+            self_id,
+            name: wire
+                .map(|w| w.name.clone())
+                .unwrap_or_else(|| format!("Item {self_id}")),
+            amount,
+            equipped,
+            slot,
+            class1: wire.map(|w| w.class1).unwrap_or(4),
+            class2: wire.map(|w| w.class2).unwrap_or(5),
+        }
+    }
+
+    /// Seeds account + character directly in SQLite (skills/items already in the
+    /// requested state, no CreateNewChar round trip needed).
+    fn seed_character(
+        &self,
+        account: &str,
+        name: &str,
+        class_id: u32,
+        race: i32,
+        extra_items: Vec<NewItemSpec>,
+        extra_skills: Vec<NewSkillSpec>,
+    ) -> i64 {
+        let (max_hp, max_mp) = self.world_data.template_vitals_for(class_id);
+        let spawn = self.world_data.default_spawn_for_class(class_id);
+        let mut items: Vec<NewItemSpec> = self
+            .world_data
+            .starter_items_for_class(class_id)
+            .iter()
+            .map(|spec| {
+                let mut item = self.make_item(spec.self_id, spec.amount, spec.equipped, 0);
+                // Keep starter equipment paperdoll slots from the item wire table.
+                if let Some(wire) = self.world_data.item_wire.get(&spec.self_id) {
+                    item.slot = wire.slot as i32;
+                }
+                item
+            })
+            .collect();
+        items.extend(extra_items);
+
+        let mut skills: Vec<NewSkillSpec> = self
+            .world_data
+            .base_skills_for_class(class_id)
+            .into_iter()
+            .map(|sk| NewSkillSpec {
+                self_id: sk.self_id,
+                name: sk.name,
+                passive: sk.passive,
+                level: sk.level,
+            })
+            .collect();
+        for skill in extra_skills {
+            if let Some(existing) = skills
+                .iter_mut()
+                .find(|entry| entry.self_id == skill.self_id)
+            {
+                *existing = skill;
+            } else {
+                skills.push(skill);
+            }
+        }
+
+        let mut store = self.store.lock().unwrap();
+        store.ensure_account(account, "").unwrap();
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: account.to_string(),
+                name: name.to_string(),
+                class_id: class_id as i32,
+                race,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: DEFAULT_START_HP,
+                max_hp,
+                mp: DEFAULT_START_MP,
+                max_mp,
+                cp: 0.0,
+                max_cp: 0.0,
+                loc_x: spawn.loc_x,
+                loc_y: spawn.loc_y,
+                loc_z: spawn.loc_z,
+                starter_items: items,
+                starter_skills: skills,
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        created.id
+    }
+
+    fn item_id(&self, char_id: i64, self_id: u32) -> i64 {
+        self.store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|item| item.self_id == self_id)
+            .unwrap()
+            .id
+    }
+}
+
+impl Drop for TestEnv {
+    fn drop(&mut self) {
+        self.server.close();
+    }
+}
+
+fn connect_and_select(port: u16, account: &str, slot: i32) -> RawClient {
+    let mut client = RawClient::connect(port, [0u8; 8]);
+    send_protocol_version(&mut client, PROTOCOL);
+    assert_eq!(client.recv_packet()[0], 0x00);
+    send_auth_login(&mut client, account, 0, 0);
+    assert_eq!(client.recv_packet()[0], 0x13);
+    send_char_selected(&mut client, slot);
+    assert_eq!(client.recv_packet()[0], 0x15);
+    client
+}
+
+fn drain_enter_world(client: &mut RawClient) {
+    // ConsoleText welcome (id 34, 0x64) is the final EnterWorld packet.
+    let _ = client.recv_until_opcode(0x64);
+}
+
+fn login_and_enter(port: u16, account: &str, slot: i32) -> RawClient {
+    let mut client = connect_and_select(port, account, slot);
+    send_enter_world(&mut client);
+    drain_enter_world(&mut client);
+    client
+}
+
+fn expect_silence(client: &mut RawClient) {
+    assert!(
+        client
+            .try_recv_packet(Duration::from_millis(150))
+            .is_none(),
+        "expected no response packet"
+    );
+}
+
+fn send_expect_action_failed(client: &mut RawClient, body: Vec<u8>) {
+    client.send_packet(body);
+    let reply = client.recv_packet();
+    assert_eq!(
+        reply[0], 0x25,
+        "expected ActionFailed (0x25), got 0x{:02x}",
+        reply[0]
+    );
+}
+
+fn parse_skills_list(pkt: &[u8]) -> Vec<(i32, i32, i32)> {
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x58), "expected SkillsList");
+    let count = r.read_d().unwrap() as usize;
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push((
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+        ));
+    }
+    entries
+}
+
+fn send_skills_list_request(client: &mut RawClient) {
+    client.send_packet(packet(0x3f, &[]));
+}
+
+fn send_cool_time_request(client: &mut RawClient) {
+    client.send_packet(packet(0x9d, &[]));
+}
+
+fn send_skill_use(client: &mut RawClient, skill_id: i32) {
+    let mut buf = vec![0x2f];
+    push_d(&mut buf, skill_id);
+    push_d(&mut buf, 0);
+    push_c(&mut buf, 0);
+    client.send_packet(buf);
+}
+
+fn send_action_use(client: &mut RawClient, action_id: i32, ctrl: i32, shift: u8) {
+    let mut buf = vec![0x45];
+    push_d(&mut buf, action_id);
+    push_d(&mut buf, ctrl);
+    push_c(&mut buf, shift);
+    client.send_packet(buf);
+}
+
+fn send_add_shortcut(client: &mut RawClient, kind: i32, slot: i32, id: i32, unknown: i32) {
+    let mut buf = vec![0x33];
+    push_d(&mut buf, kind);
+    push_d(&mut buf, slot);
+    push_d(&mut buf, id);
+    push_d(&mut buf, unknown);
+    client.send_packet(buf);
+}
+
+fn send_remove_shortcut(client: &mut RawClient, slot: i32) {
+    client.send_packet(d_packet(0x35, slot));
+}
+
+fn send_macro_make(
+    client: &mut RawClient,
+    id: i32,
+    name: &str,
+    descr: &str,
+    acronym: &str,
+    icon: u8,
+    commands: &[(u8, u8, i32, u8, &str)],
+) {
+    let mut buf = vec![0xc1];
+    push_d(&mut buf, id);
+    push_s(&mut buf, name);
+    push_s(&mut buf, descr);
+    push_s(&mut buf, acronym);
+    push_c(&mut buf, icon);
+    push_c(&mut buf, commands.len() as u8);
+    for &(entry, cmd_type, d1, d2, command) in commands {
+        push_c(&mut buf, entry);
+        push_c(&mut buf, cmd_type);
+        push_d(&mut buf, d1);
+        push_c(&mut buf, d2);
+        push_s(&mut buf, command);
+    }
+    client.send_packet(buf);
+}
+
+fn send_macro_delete(client: &mut RawClient, macro_id: i32) {
+    client.send_packet(d_packet(0xc2, macro_id));
+}
+
+fn pledge_power_packet(member_id: i32, action: i32, privileges: Option<i32>) -> Vec<u8> {
+    let mut buf = vec![0xc0];
+    push_d(&mut buf, member_id);
+    push_d(&mut buf, action);
+    if let Some(value) = privileges {
+        push_d(&mut buf, value);
+    }
+    buf
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ParsedMacro {
+    id: i32,
+    name: String,
+    descr: String,
+    acronym: String,
+    icon: u8,
+    commands: Vec<(u8, u8, i32, u8, String)>,
+}
+
+fn parse_macro_list_packet(pkt: &[u8]) -> (i32, u8, Option<ParsedMacro>) {
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0xe7), "expected MacroList");
+    let revision = r.read_d().unwrap();
+    assert_eq!(r.read_c().unwrap(), 0);
+    let count = r.read_c().unwrap();
+    let present = r.read_c().unwrap();
+    let entry = if present == 1 {
+        let id = r.read_d().unwrap();
+        let name = r.read_s().unwrap();
+        let descr = r.read_s().unwrap();
+        let acronym = r.read_s().unwrap();
+        let icon = r.read_c().unwrap();
+        let command_count = r.read_c().unwrap() as usize;
+        let mut commands = Vec::with_capacity(command_count);
+        for _ in 0..command_count {
+            let entry_index = r.read_c().unwrap();
+            let cmd_type = r.read_c().unwrap();
+            let d1 = r.read_d().unwrap();
+            let d2 = r.read_c().unwrap();
+            let command = r.read_s().unwrap();
+            commands.push((entry_index, cmd_type, d1, d2, command));
+        }
+        Some(ParsedMacro {
+            id,
+            name,
+            descr,
+            acronym,
+            icon,
+            commands,
+        })
+    } else {
+        None
+    };
+    (revision, count, entry)
+}
+
+fn read_macro_list_packets(client: &mut RawClient, macro_count: usize) -> Vec<(i32, u8, Option<ParsedMacro>)> {
+    let mut out = Vec::with_capacity(macro_count);
+    for _ in 0..macro_count {
+        let pkt = client.recv_packet();
+        out.push(parse_macro_list_packet(&pkt));
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
+// P0: skills list (incl. armor-set passives), cooldown, shortcuts
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_skills_list_armor_sets_cool_time_and_shortcuts_over_tcp() {
+    let env = TestEnv::start("wave1_skills_shortcuts");
+    let char_id = env.seed_character(
+        "headless_1",
+        "ArmorMage",
+        10,
+        0,
+        vec![
+            env.make_item(58, 1, true, 10),  // Mithril Breastplate (chest)
+            env.make_item(59, 1, true, 11),  // Mithril Gaiters (legs)
+            env.make_item(47, 1, true, 9),   // Mithril Helmet (head)
+            env.make_item(628, 1, true, 8),  // Mithril Shield
+            env.make_item(1060, 5, false, 0), // healing potions
+        ],
+        vec![NewSkillSpec {
+            self_id: 1177,
+            name: "Wind Strike".to_string(),
+            passive: false,
+            level: 3,
+        }],
+    );
+
+    // Socket reads are raw-level except where noted; use 8s to avoid load flakes.
+    let mut c = connect_and_select(env.port, "headless_1", 0);
+    c.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c);
+
+    assert_eq!(c.recv_packet()[0], 0x04, "UserInfo");
+    assert_eq!(c.recv_packet()[0], 0x1b, "ItemsList");
+    let henna = c.recv_packet();
+    assert_eq!(henna[0], 0xe4, "empty HennaInfo");
+    let mut hr = PacketReader::new(&henna);
+    for _ in 0..6 {
+        assert_eq!(hr.read_c().unwrap(), 0, "zeroed henna stat bytes");
+    }
+    assert_eq!(hr.read_d().unwrap(), 3);
+    assert_eq!(hr.read_d().unwrap(), 0, "no drawn henna symbols");
+    let (revision, count, entry) = parse_macro_list_packet(&c.recv_packet());
+    assert_eq!((revision, count, entry), (1, 0, None), "empty MacroList on login");
+    let etc = c.recv_packet();
+    assert_eq!(etc[0], 0xf3, "EtcStatusUpdate");
+    let mut etr = PacketReader::new(&etc);
+    for _ in 0..5 {
+        assert_eq!(etr.read_d().unwrap(), 0, "default EtcStatusUpdate state");
+    }
+    let enter_skills = parse_skills_list(&c.recv_packet());
+    assert_eq!(
+        enter_skills,
+        vec![
+            (1, 1, 118),
+            (1, 1, 163),
+            (1, 1, 194),
+            (1, 1, 214),
+            (0, 3, 1177),
+            (0, 1, 1216),
+            (0, 1, 1322),
+            (1, 1, 3502),
+            (1, 1, 3543),
+        ],
+        "EnterWorld SkillsList includes learned skills plus Mithril set and shield passives"
+    );
+    let ex_pkt = c.recv_packet();
+    assert_eq!(ex_pkt[0], 0xfe, "ExStorageMaxCount");
+    assert_eq!(PacketReader::new(&ex_pkt).read_h().unwrap(), 0x2e);
+    assert_eq!(c.recv_packet()[0], 0x04, "computed UserInfo");
+    assert_eq!(c.recv_packet()[0], 0x50, "PartySmallWindowDeleteAll");
+    let day_night = c.recv_packet();
+    assert!(
+        matches!(day_night[0], 0x1c | 0x1d),
+        "expected Sunrise (0x1c) or Sunset (0x1d), got 0x{:02x}",
+        day_night[0]
+    );
+    assert_eq!(c.recv_packet()[0], 0x04, "final refresh UserInfo");
+    assert_eq!(c.recv_packet()[0], 0xfe, "final refresh ExStorageMaxCount");
+    let shortcut_init = c.recv_packet();
+    assert_eq!(shortcut_init[0], 0x45, "ShortCutInit");
+    let cool_pkt = c.recv_packet();
+    assert_eq!(cool_pkt[0], 0xc1, "SkillCoolTime");
+    assert_eq!(PacketReader::new(&cool_pkt).read_d().unwrap(), 0);
+    assert_eq!(c.recv_packet()[0], 0x80, "QuestList");
+    let welcome = c.recv_packet();
+    assert_eq!(welcome[0], 0x64, "ConsoleText welcome");
+    let mut wr = PacketReader::new(&welcome);
+    assert_eq!(wr.read_d().unwrap(), 34, "welcome caption id");
+    assert_eq!(wr.read_d().unwrap(), 0, "welcome has no params");
+
+    // RequestSkillList (0x3f): ExStorageMaxCount first, then SkillsList.
+    send_skills_list_request(&mut c);
+    let ex2 = c.recv_packet();
+    assert_eq!(ex2[0], 0xfe);
+    let mut exr = PacketReader::new(&ex2);
+    assert_eq!(exr.read_h().unwrap(), 0x2e);
+    assert_eq!(exr.read_d().unwrap(), 80, "human inventory limit");
+    assert_eq!(exr.read_d().unwrap(), 300, "player warehouse limit");
+    assert_eq!(exr.read_d().unwrap(), 20, "clan warehouse limit");
+    assert_eq!(exr.read_d().unwrap(), 3, "private sell limit");
+    assert_eq!(exr.read_d().unwrap(), 4, "private buy limit");
+    assert_eq!(exr.read_d().unwrap(), 50, "dwarven recipe limit");
+    assert_eq!(exr.read_d().unwrap(), 50, "common recipe limit");
+    let requested_skills = parse_skills_list(&c.recv_packet());
+    assert_eq!(requested_skills, enter_skills);
+
+    // No cooldowns before casting.
+    send_cool_time_request(&mut c);
+    let cool0 = c.recv_packet();
+    assert_eq!(cool0[0], 0xc1);
+    assert_eq!(PacketReader::new(&cool0).read_d().unwrap(), 0);
+
+    // Cast Self Heal (1216, self target, reuse 10s) and request cooldowns.
+    send_skill_use(&mut c, 1216);
+    let started = c.recv_until_opcode(0x48);
+    assert_eq!(PacketReader::new(&started).read_d().unwrap(), char_id as i32);
+    send_cool_time_request(&mut c);
+    let cool1 = c.recv_until_opcode(0xc1);
+    assert_eq!(cool1[0], 0xc1, "SkillCoolTime after cast");
+    let mut cr = PacketReader::new(&cool1);
+    assert_eq!(cr.read_d().unwrap(), 1, "one active cooldown");
+    assert_eq!(cr.read_d().unwrap(), 1216, "Self Heal");
+    assert_eq!(cr.read_d().unwrap(), 1, "skill level");
+    let duration_sec = cr.read_d().unwrap();
+    let remaining_sec = cr.read_d().unwrap();
+    assert!(
+        (1..=30).contains(&remaining_sec),
+        "remaining seconds out of range: {remaining_sec}"
+    );
+    assert!(
+        duration_sec >= remaining_sec && duration_sec <= 30,
+        "duration {duration_sec} must cover remaining {remaining_sec}"
+    );
+
+    // AddShortcut (0x33) for a known skill: ShortCutRegister (0x44) + SkillCoolTime.
+    send_add_shortcut(&mut c, 2, 1, 1177, 0);
+    let reg = c.recv_packet();
+    assert_eq!(reg[0], 0x44, "ShortCutRegister");
+    let mut rr = PacketReader::new(&reg);
+    assert_eq!(rr.read_d().unwrap(), 2);
+    assert_eq!(rr.read_d().unwrap(), 1);
+    assert_eq!(rr.read_d().unwrap(), 1177);
+    assert_eq!(rr.read_d().unwrap(), 3, "skill level from skillbook");
+    assert_eq!(rr.read_d().unwrap(), 0);
+    let cool_after_add = c.recv_packet();
+    assert_eq!(cool_after_add[0], 0xc1, "SkillCoolTime follows skill shortcut");
+    let mut car = PacketReader::new(&cool_after_add);
+    assert_eq!(car.read_d().unwrap(), 1);
+    assert_eq!(car.read_d().unwrap(), 1216);
+
+    // Negative controls: passive skill, unknown skill, out-of-range slot, bad kind.
+    send_add_shortcut(&mut c, 2, 2, 194, 0);
+    expect_silence(&mut c);
+    send_add_shortcut(&mut c, 2, 3, 9999, 0);
+    expect_silence(&mut c);
+    send_add_shortcut(&mut c, 2, 120, 1177, 0);
+    expect_silence(&mut c);
+    send_add_shortcut(&mut c, 6, 4, 1177, 0);
+    expect_silence(&mut c);
+    send_add_shortcut(&mut c, 2, -1, 1177, 0);
+    expect_silence(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        let rows = store.shortcuts_for_character(char_id);
+        assert_eq!(rows.len(), 1, "only the valid skill shortcut persisted");
+        assert_eq!((rows[0].kind, rows[0].slot, rows[0].id), (2, 1, 1177));
+    }
+
+    // Item shortcut: ShortCutRegister with no level dword and no cooldown packet.
+    send_add_shortcut(&mut c, 1, 4, 1060, 0);
+    let reg_item = c.recv_packet();
+    assert_eq!(reg_item[0], 0x44);
+    let mut ri = PacketReader::new(&reg_item);
+    assert_eq!(ri.read_d().unwrap(), 1);
+    assert_eq!(ri.read_d().unwrap(), 4);
+    assert_eq!(ri.read_d().unwrap(), 1060);
+    assert_eq!(ri.read_d().unwrap(), 0);
+    expect_silence(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        assert_eq!(store.shortcuts_for_character(char_id).len(), 2);
+    }
+
+    // RemoveShortcut (0x35) sends no response and deletes the row.
+    send_remove_shortcut(&mut c, 4);
+    expect_silence(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        let rows = store.shortcuts_for_character(char_id);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].slot, 1);
+    }
+    // Negative controls: removing an empty/invalid slot is silent too.
+    send_remove_shortcut(&mut c, 4);
+    expect_silence(&mut c);
+    send_remove_shortcut(&mut c, 120);
+    expect_silence(&mut c);
+
+    // Remove the skill shortcut as well.
+    send_remove_shortcut(&mut c, 1);
+    expect_silence(&mut c);
+    assert!(env
+        .store
+        .lock()
+        .unwrap()
+        .shortcuts_for_character(char_id)
+        .is_empty());
+
+    // Re-adding a skill shortcut after removal works and replies with its cooldown.
+    send_add_shortcut(&mut c, 2, 1, 1177, 7);
+    let reg2 = c.recv_packet();
+    assert_eq!(reg2[0], 0x44);
+    let mut r2 = PacketReader::new(&reg2);
+    assert_eq!(r2.read_d().unwrap(), 2);
+    assert_eq!(r2.read_d().unwrap(), 1);
+    assert_eq!(r2.read_d().unwrap(), 1177);
+    assert_eq!(r2.read_d().unwrap(), 3);
+    assert_eq!(r2.read_d().unwrap(), 7, "unknown tail echoed");
+    assert_eq!(c.recv_packet()[0], 0xc1);
+
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+}
+
+// ---------------------------------------------------------------------------
+// P0: macros + persistence + MacroList + shortcut cleanup + 24-macro cap
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_macros_persist_macro_list_and_shortcut_cleanup_over_tcp() {
+    let env = TestEnv::start("wave1_macros");
+    let char_id = env.seed_character("headless_1", "MacroHero", 0, 0, vec![], vec![]);
+
+    let mut c = connect_and_select(env.port, "headless_1", 0);
+    c.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c);
+    assert_eq!(c.recv_packet()[0], 0x04);
+    assert_eq!(c.recv_packet()[0], 0x1b);
+    assert_eq!(c.recv_packet()[0], 0xe4, "empty HennaInfo");
+    let (rev, count, entry) = parse_macro_list_packet(&c.recv_packet());
+    assert_eq!((rev, count, entry), (1, 0, None), "empty MacroList revision 1");
+    drain_enter_world(&mut c);
+
+    // Macro-referencing shortcuts plus one non-macro shortcut survive selectively.
+    for (kind, slot, id) in [(4, 5, 1000), (4, 6, 9999), (3, 0, 2)] {
+        send_add_shortcut(&mut c, kind, slot, id, 0);
+        assert_eq!(c.recv_packet()[0], 0x44);
+    }
+
+    // Create: id 0 -> next id 1000, one MacroList packet with revision 2.
+    let heal_commands: [(u8, u8, i32, u8, &str); 2] = [
+        (1, 1, 0, 0, "/useskill Self Heal"),
+        (2, 4, 57, 0, "/target Bob"),
+    ];
+    send_macro_make(&mut c, 0, "Heal", "Self heal", "HL", 3, &heal_commands);
+    let created_list = read_macro_list_packets(&mut c, 1);
+    assert_eq!(created_list[0].0, 2, "revision increments per send");
+    assert_eq!(created_list[0].1, 1);
+    let created = created_list[0].2.as_ref().expect("one macro entry");
+    assert_eq!(created.id, 1000);
+    assert_eq!(created.name, "Heal");
+    assert_eq!(created.descr, "Self heal");
+    assert_eq!(created.acronym, "HL");
+    assert_eq!(created.icon, 3);
+    assert_eq!(
+        created.commands,
+        vec![
+            (1, 1, 0, 0, "/useskill Self Heal".to_string()),
+            (2, 4, 57, 0, "/target Bob".to_string()),
+        ]
+    );
+    expect_silence(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        let macros = store.fetch_macros(char_id);
+        assert_eq!(macros.len(), 1);
+        assert_eq!(macros[0].id, 1000);
+        assert_eq!(macros[0].name, "Heal");
+        assert_eq!(macros[0].commands.len(), 2);
+        assert_eq!(macros[0].commands[1].command, "/target Bob");
+    }
+
+    // Update in place: same id, revision 3, persisted updated fields.
+    send_macro_make(
+        &mut c,
+        1000,
+        "Heal2",
+        "Updated",
+        "H2",
+        4,
+        &[(1, 1, 0, 0, "/useskill Self Heal")],
+    );
+    let updated_list = read_macro_list_packets(&mut c, 1);
+    assert_eq!(updated_list[0].0, 3);
+    let updated = updated_list[0].2.as_ref().unwrap();
+    assert_eq!(updated.id, 1000);
+    assert_eq!(updated.name, "Heal2");
+    assert_eq!(updated.icon, 4);
+    assert_eq!(updated.commands.len(), 1);
+    {
+        let store = env.store.lock().unwrap();
+        let macros = store.fetch_macros(char_id);
+        assert_eq!(macros.len(), 1, "upsert must not duplicate");
+        assert_eq!(macros[0].name, "Heal2");
+    }
+
+    // Create second macro: next id 1001, revision 4; two packets each count=2.
+    send_macro_make(&mut c, 0, "Buff", "", "BF", 1, &[(1, 3, 0, 0, "/buff")]);
+    let two = read_macro_list_packets(&mut c, 2);
+    for (packet_revision, packet_count, _) in &two {
+        assert_eq!(*packet_revision, 4);
+        assert_eq!(*packet_count, 2);
+    }
+    assert_eq!(two[0].2.as_ref().unwrap().id, 1000);
+    assert_eq!(two[0].2.as_ref().unwrap().name, "Heal2");
+    assert_eq!(two[1].2.as_ref().unwrap().id, 1001);
+    assert_eq!(two[1].2.as_ref().unwrap().name, "Buff");
+    expect_silence(&mut c);
+
+    // Invalid macro packets are ignored with no response and no DB change.
+    let too_long_name = "1234567890123"; // 13 UTF-16 units
+    let too_long_descr = "d".repeat(33);
+    let too_long_acronym = "ABCDE";
+    let too_long_command = "x".repeat(256);
+    let two_big_commands = "y".repeat(128);
+    send_macro_make(&mut c, 0, "BadType", "", "", 0, &[(1, 2, 0, 0, "/bad")]);
+    expect_silence(&mut c);
+    send_macro_make(&mut c, 0, too_long_name, "", "", 0, &[(1, 1, 0, 0, "/ok")]);
+    expect_silence(&mut c);
+    send_macro_make(&mut c, 0, "LongDescr", &too_long_descr, "", 0, &[(1, 1, 0, 0, "/ok")]);
+    expect_silence(&mut c);
+    send_macro_make(&mut c, 0, "LongAcr", "", too_long_acronym, 0, &[(1, 1, 0, 0, "/ok")]);
+    expect_silence(&mut c);
+    send_macro_make(&mut c, -1, "NegId", "", "", 0, &[(1, 1, 0, 0, "/ok")]);
+    expect_silence(&mut c);
+    send_macro_make(&mut c, 0, "BigCmd", "", "", 0, &[(1, 1, 0, 0, &too_long_command)]);
+    expect_silence(&mut c);
+    send_macro_make(
+        &mut c,
+        0,
+        "TotalBig",
+        "",
+        "",
+        0,
+        &[(1, 1, 0, 0, &two_big_commands), (2, 1, 0, 0, &two_big_commands)],
+    );
+    expect_silence(&mut c);
+    // 13 commands (> MAX_COMMANDS) is rejected by the decoder.
+    let mut thirteen = vec![0xc1];
+    push_d(&mut thirteen, 0);
+    push_s(&mut thirteen, "Thirteen");
+    push_s(&mut thirteen, "");
+    push_s(&mut thirteen, "");
+    push_c(&mut thirteen, 0);
+    push_c(&mut thirteen, 13);
+    for _ in 0..13 {
+        push_c(&mut thirteen, 1);
+        push_c(&mut thirteen, 1);
+        push_d(&mut thirteen, 0);
+        push_c(&mut thirteen, 0);
+        push_s(&mut thirteen, "/a");
+    }
+    c.send_packet(thirteen);
+    expect_silence(&mut c);
+    assert_eq!(env.store.lock().unwrap().fetch_macros(char_id).len(), 2);
+
+    // Reconnect: EnterWorld sends stored macros with a fresh revision 1.
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+    let mut c = connect_and_select(env.port, "headless_1", 0);
+    c.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c);
+    assert_eq!(c.recv_packet()[0], 0x04);
+    assert_eq!(c.recv_packet()[0], 0x1b);
+    assert_eq!(c.recv_packet()[0], 0xe4, "empty HennaInfo");
+    let reentered = read_macro_list_packets(&mut c, 2);
+    assert_eq!(reentered[0].0, 1, "new connection MacroList revision restarts at 1");
+    assert_eq!(reentered[0].1, 2);
+    assert_eq!(reentered[0].2.as_ref().unwrap().id, 1000);
+    assert_eq!(reentered[1].2.as_ref().unwrap().id, 1001);
+    drain_enter_world(&mut c);
+
+    // Fill to 24 macros: a new macro is ignored, updating an existing one still works.
+    {
+        let mut store = env.store.lock().unwrap();
+        for id in 2000..2022 {
+            store
+                .set_macro(
+                    char_id,
+                    &MacroRecord {
+                        id,
+                        icon: 1,
+                        name: format!("M{id}"),
+                        descr: String::new(),
+                        acronym: String::new(),
+                        commands: Vec::new(),
+                    },
+                )
+                .unwrap();
+        }
+        assert_eq!(store.fetch_macros(char_id).len(), 24);
+    }
+    send_macro_make(&mut c, 0, "Over", "", "", 0, &[(1, 1, 0, 0, "/x")]);
+    expect_silence(&mut c);
+    assert_eq!(env.store.lock().unwrap().fetch_macros(char_id).len(), 24);
+
+    // MacroDelete (0xc2): removes macro 1000, its kind=4 shortcuts, leaves others.
+    send_macro_delete(&mut c, 1000);
+    let after_delete = read_macro_list_packets(&mut c, 23);
+    for (index, (revision, count, entry)) in after_delete.iter().enumerate() {
+        assert_eq!(*revision, 2, "revision 1 was EnterWorld on this connection");
+        assert_eq!(*count, 23);
+        let entry = entry.as_ref().expect("macro entry");
+        let expected_id = if index == 0 { 1001 } else { 1999 + index as i32 };
+        assert_eq!(entry.id, expected_id);
+    }
+    {
+        let store = env.store.lock().unwrap();
+        let ids: Vec<i32> = store.fetch_macros(char_id).iter().map(|m| m.id).collect();
+        assert!(!ids.contains(&1000));
+        assert!(ids.contains(&1001));
+        assert_eq!(ids.len(), 23);
+        let slots: Vec<(i32, i32, i32)> = store
+            .shortcuts_for_character(char_id)
+            .into_iter()
+            .map(|sc| (sc.kind, sc.slot, sc.id))
+            .collect();
+        assert!(
+            !slots.contains(&(4, 5, 1000)),
+            "deleted macro must lose its kind=4 shortcut"
+        );
+        assert!(
+            slots.contains(&(4, 6, 9999)),
+            "unrelated kind=4 shortcut must remain"
+        );
+        assert!(slots.contains(&(3, 0, 2)), "non-macro shortcut must remain");
+    }
+    expect_silence(&mut c);
+
+    // Deleting a missing macro still broadcasts the current list (JS parity).
+    send_macro_delete(&mut c, 4242);
+    let after_missing = read_macro_list_packets(&mut c, 23);
+    assert!(after_missing.iter().all(|(revision, count, _)| *revision == 3 && *count == 23));
+    expect_silence(&mut c);
+
+    // Negative: negative macro id is ignored silently.
+    send_macro_delete(&mut c, -5);
+    expect_silence(&mut c);
+
+    // Persisted state survives reconnect: 23 macros stored.
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+    assert_eq!(env.store.lock().unwrap().fetch_macros(char_id).len(), 23);
+}
+
+fn drain_until_quiet(client: &mut RawClient) {
+    let _ = collect_until_quiet(client);
+}
+
+fn collect_until_quiet(client: &mut RawClient) -> Vec<Vec<u8>> {
+    let mut packets = Vec::new();
+    while let Some(packet) = client.try_recv_packet(Duration::from_millis(150)) {
+        packets.push(packet);
+    }
+    packets
+}
+
+fn contains_utf16(haystack: &[u8], needle: &str) -> bool {
+    let pat: Vec<u8> = needle
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    haystack.windows(pat.len()).any(|window| window == pat.as_slice())
+}
+
+// ---------------------------------------------------------------------------
+// Wired simple requests: Appeared, ShowMap, social, sit/stand, auto shots, trash
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_simple_wired_requests_over_tcp() {
+    let env = TestEnv::start("wave1_simple");
+    let char_id = env.seed_character(
+        "headless_1",
+        "SimpleHero",
+        0,
+        0,
+        vec![
+            env.make_item(1060, 10, false, 0),
+            env.make_item(1835, 100, false, 0),
+            env.make_item(58, 1, true, 10),
+            env.make_item(59, 1, true, 11),
+            env.make_item(47, 1, true, 9),
+            env.make_item(628, 1, true, 8),
+        ],
+        vec![NewSkillSpec {
+            self_id: 1216,
+            name: "Self Heal".to_string(),
+            passive: false,
+            level: 1,
+        }],
+    );
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+
+
+    // Armor-set passives are visible before trashing the chest piece.
+    send_skills_list_request(&mut c);
+    assert_eq!(c.recv_packet()[0], 0xfe);
+    let before = parse_skills_list(&c.recv_packet());
+    assert_eq!(
+        before,
+        vec![
+            (1, 1, 194),
+            (0, 1, 1216),
+            (0, 1, 1322),
+            (1, 1, 3502),
+            (1, 1, 3543),
+        ]
+    );
+
+    // Appeared (0x30) re-sends computed UserInfo.
+    c.send_packet(packet(0x30, &[]));
+    let ui = c.recv_packet();
+    assert_eq!(ui[0], 0x04, "Appeared -> UserInfo");
+    expect_silence(&mut c);
+
+    // ShowMap (0xcd) -> ShowMap (0x9d) with map 1665.
+    c.send_packet(packet(0xcd, &[]));
+    let map_pkt = c.recv_packet();
+    assert_eq!(map_pkt[0], 0x9d);
+    assert_eq!(PacketReader::new(&map_pkt).read_d().unwrap(), 1665);
+
+    // UserCommand 88 -> clan-war list system Speak (kind 10); command 0 is silent.
+    c.send_packet(d_packet(0xaa, 88));
+    let speak = c.recv_packet();
+    assert_eq!(speak[0], 0x4a, "UserCommand clan war list -> Speak");
+    let mut sr = PacketReader::new(&speak);
+    assert_eq!(sr.read_d().unwrap(), char_id as i32);
+    assert_eq!(sr.read_d().unwrap(), 10);
+    assert_eq!(sr.read_s().unwrap(), "SimpleHero");
+    assert_eq!(sr.read_s().unwrap(), "No clans on this war list.");
+    c.send_packet(d_packet(0xaa, 0));
+    expect_silence(&mut c);
+
+    // SocialAction (0x1b) -> broadcast SocialAction (0x2d).
+    c.send_packet(d_packet(0x1b, 12));
+    let social = c.recv_packet();
+    assert_eq!(social[0], 0x2d);
+    let mut sor = PacketReader::new(&social);
+    assert_eq!(sor.read_d().unwrap(), char_id as i32);
+    assert_eq!(sor.read_d().unwrap(), 12);
+
+    // ChangeWaitType (0x1d): 0=sit, 1=stand; duplicate posture and bad type guarded.
+    c.send_packet(d_packet(0x1d, 0));
+    let sit = c.recv_packet();
+    assert_eq!(sit[0], 0x2f, "ChangeWaitType broadcast");
+    let mut sit_r = PacketReader::new(&sit);
+    assert_eq!(sit_r.read_d().unwrap(), char_id as i32);
+    assert_eq!(sit_r.read_d().unwrap(), 0);
+    let _ = (sit_r.read_d().unwrap(), sit_r.read_d().unwrap(), sit_r.read_d().unwrap());
+    c.send_packet(d_packet(0x1d, 0));
+    assert_eq!(c.recv_packet()[0], 0x25, "already seated -> ActionFailed");
+    c.send_packet(d_packet(0x1d, 1));
+    let stand = c.recv_packet();
+    assert_eq!(stand[0], 0x2f);
+    let mut stand_r = PacketReader::new(&stand);
+    assert_eq!(stand_r.read_d().unwrap(), char_id as i32);
+    assert_eq!(stand_r.read_d().unwrap(), 1);
+    c.send_packet(d_packet(0x1d, 2));
+    expect_silence(&mut c);
+
+    // ActionUse 0x45 action 0x00: sit/stand toggle (same posture via ChangeWaitType
+    // was tested above; here the toggle itself is exercised).
+    send_action_use(&mut c, 0x00, 0, 0);
+    let sit_toggle = c.recv_packet();
+    assert_eq!(sit_toggle[0], 0x2f, "ActionUse 0x00 sit -> ChangeWaitType");
+    let mut str = PacketReader::new(&sit_toggle);
+    assert_eq!(str.read_d().unwrap(), char_id as i32);
+    assert_eq!(str.read_d().unwrap(), 0);
+    send_action_use(&mut c, 0x00, 0, 0);
+    let stand_toggle = c.recv_packet();
+    assert_eq!(stand_toggle[0], 0x2f, "ActionUse 0x00 stand -> ChangeWaitType");
+    let mut sdr = PacketReader::new(&stand_toggle);
+    assert_eq!(sdr.read_d().unwrap(), char_id as i32);
+    assert_eq!(sdr.read_d().unwrap(), 1);
+
+    // ActionUse 0x45 action 0x01: walk/run toggle -> WalkAndRun (0x2e) + UserInfo.
+    send_action_use(&mut c, 0x01, 0, 0);
+    let walk = c.recv_packet();
+    assert_eq!(walk[0], 0x2e, "ActionUse 0x01 walk -> WalkAndRun");
+    let mut wr = PacketReader::new(&walk);
+    assert_eq!(wr.read_d().unwrap(), char_id as i32);
+    assert_eq!(wr.read_d().unwrap(), 0, "walking sends movement 0");
+    assert_eq!(wr.read_d().unwrap(), 0, "legacy tail");
+    assert_eq!(c.recv_packet()[0], 0x04, "WalkAndRun -> UserInfo self");
+    send_action_use(&mut c, 0x01, 0, 0);
+    let run = c.recv_packet();
+    assert_eq!(run[0], 0x2e, "ActionUse 0x01 run -> WalkAndRun");
+    let mut rr = PacketReader::new(&run);
+    assert_eq!(rr.read_d().unwrap(), char_id as i32);
+    assert_eq!(rr.read_d().unwrap(), 1, "running sends movement 1");
+    assert_eq!(rr.read_d().unwrap(), 0);
+    assert_eq!(c.recv_packet()[0], 0x04, "Run toggle -> UserInfo self");
+
+    // AutoSoulShot (0xd0/5): owned no-grade soulshot on a no-grade weapon toggles.
+    let mut on = vec![0xd0];
+    push_h(&mut on, 5);
+    push_d(&mut on, 1835);
+    push_d(&mut on, 1);
+    c.send_packet(on);
+    let auto_on = c.recv_packet();
+    assert_eq!(auto_on[0], 0xfe);
+    let mut ar = PacketReader::new(&auto_on);
+    assert_eq!(ar.read_h().unwrap(), 0x12);
+    assert_eq!(ar.read_d().unwrap(), 1835);
+    assert_eq!(ar.read_d().unwrap(), 1);
+    let mut off = vec![0xd0];
+    push_h(&mut off, 5);
+    push_d(&mut off, 1835);
+    push_d(&mut off, 0);
+    c.send_packet(off);
+    let auto_off = c.recv_packet();
+    assert_eq!(auto_off[0], 0xfe);
+    let mut ofr = PacketReader::new(&auto_off);
+    assert_eq!(ofr.read_h().unwrap(), 0x12);
+    assert_eq!(ofr.read_d().unwrap(), 1835);
+    assert_eq!(ofr.read_d().unwrap(), 0);
+
+    // Negative auto-shot controls: unowned shot, non-shot item, bad enabled, other sub-opcode.
+    for (item_id, enabled) in [(1836, 1), (1060, 1), (1835, 2)] {
+        let mut bad = vec![0xd0];
+        push_h(&mut bad, 5);
+        push_d(&mut bad, item_id);
+        push_d(&mut bad, enabled);
+        c.send_packet(bad);
+        expect_silence(&mut c);
+    }
+    let mut other_sub = vec![0xd0];
+    push_h(&mut other_sub, 3);
+    c.send_packet(other_sub);
+    expect_silence(&mut c);
+
+    // TrashItem (0x59): partial stack decrements and refreshes ItemsList.
+    let potion_id = env.item_id(char_id, 1060);
+    c.send_packet(dd_packet(0x59, potion_id as i32, 3));
+    let after_partial = c.recv_packet();
+    assert_eq!(after_partial[0], 0x1b, "TrashItem partial -> ItemsList");
+    let load_status = c.recv_packet();
+    assert_eq!(load_status[0], 0x0e, "TrashItem partial -> load StatusUpdate");
+    let mut lsr = PacketReader::new(&load_status);
+    assert_eq!(lsr.read_d().unwrap(), char_id as i32);
+    assert_eq!(lsr.read_d().unwrap(), 8, "vitals + load attrs");
+    {
+        let store = env.store.lock().unwrap();
+        let ch = store.character_by_id(char_id).unwrap();
+        assert_eq!(ch.items.iter().find(|i| i.id == potion_id).unwrap().amount, 7);
+    }
+    // Negative trash controls.
+    send_expect_action_failed(&mut c, dd_packet(0x59, potion_id as i32, 0));
+    send_expect_action_failed(&mut c, dd_packet(0x59, 999_999, 1));
+    send_expect_action_failed(&mut c, dd_packet(0x59, potion_id as i32, 100));
+
+    // Trashing a worn armor-set piece drops the set passives and refreshes stats.
+    let chest_id = env.item_id(char_id, 58);
+    c.send_packet(dd_packet(0x59, chest_id as i32, 1));
+    let after_set_trash = parse_skills_list(&c.recv_packet());
+    assert_eq!(
+        after_set_trash,
+        vec![(1, 1, 194), (0, 1, 1216), (0, 1, 1322)],
+        "armor-set passives disappear when the set breaks"
+    );
+    assert_eq!(c.recv_packet()[0], 0x04, "equipped trash -> UserInfo refresh");
+    assert_eq!(c.recv_packet()[0], 0x1b, "equipped trash -> ItemsList refresh");
+    expect_silence(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        let ch = store.character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().all(|i| i.id != chest_id));
+        assert!(ch.items.iter().any(|i| i.self_id == 59 && i.equipped));
+    }
+
+    // Cast Self Heal then verify busy guards and cooldown snapshot.
+    send_skill_use(&mut c, 1216);
+    let started = c.recv_until_opcode(0x48);
+    assert_eq!(PacketReader::new(&started).read_d().unwrap(), char_id as i32);
+    drain_until_quiet(&mut c);
+    c.send_packet(d_packet(0x1b, 9));
+    expect_silence(&mut c);
+    send_expect_action_failed(&mut c, d_packet(0x1d, 0));
+    // ActionUse sit/stand while a cast is active rejects cleanly too.
+    send_expect_action_failed(&mut c, packet(0x45, &{
+        let mut b = Vec::new();
+        push_d(&mut b, 0);
+        push_d(&mut b, 0);
+        push_c(&mut b, 0);
+        b
+    }));
+    send_cool_time_request(&mut c);
+    let cool = c.recv_packet();
+    assert_eq!(cool[0], 0xc1);
+    let mut cr = PacketReader::new(&cool);
+    assert_eq!(cr.read_d().unwrap(), 1);
+    assert_eq!(cr.read_d().unwrap(), 1216);
+    assert_eq!(cr.read_d().unwrap(), 1);
+    let _duration = cr.read_d().unwrap();
+    let remaining = cr.read_d().unwrap();
+    assert!((1..=30).contains(&remaining), "remaining={remaining}");
+
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+}
+
+// ---------------------------------------------------------------------------
+// Explicit guard coverage for request families without native domain support
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
+    let env = TestEnv::start("wave1_guards");
+    let guard_id = env.seed_character("headless_1", "GuardHero", 0, 0, vec![], vec![]);
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+
+    // Families that answer ActionFailed (0x25).
+    let mut failed: Vec<Vec<u8>> = vec![
+        packet(0x57, &[]),         // ShowBoard
+        dd_packet(0x72, 1060, 1),  // CrystallizeItem
+        ddd_packet(0xa7, 1, 2, 3), // MultiSellChoose
+        ddd_packet(0x16, 1, 2, 3), // AddTradeItem
+        packet(0x2b, &[]),         // DismissParty
+    ];
+    {
+        let mut oust = vec![0x2c];
+        push_s(&mut oust, "Nobody");
+        failed.push(oust);
+    }
+    {
+        let mut pet = vec![0x89u8];
+        push_s(&mut pet, "Wolfy");
+        failed.push(pet);
+    }
+    failed.push(d_packet(0x8a, 5)); // PetUseItem
+    failed.push(dd_packet(0x8b, 5, 1)); // PetDepositItem
+    failed.push(dd_packet(0x8c, 5, 1)); // PetWithdrawItem
+    failed.push(packet(0x90, &[])); // PrivateStoreManageBuy
+    {
+        let mut list_buy = vec![0x91];
+        push_d(&mut list_buy, 1);
+        push_d(&mut list_buy, 1060);
+        push_h(&mut list_buy, 0);
+        push_h(&mut list_buy, 0);
+        push_d(&mut list_buy, 1);
+        push_d(&mut list_buy, 10);
+        failed.push(list_buy);
+    }
+    failed.push(packet(0x93, &[])); // PrivateStoreQuitBuy
+    {
+        let mut store_sell = vec![0x96];
+        push_d(&mut store_sell, 123);
+        push_d(&mut store_sell, 1);
+        push_d(&mut store_sell, 10);
+        push_d(&mut store_sell, 1060);
+        push_h(&mut store_sell, 0);
+        push_h(&mut store_sell, 0);
+        push_d(&mut store_sell, 1);
+        push_d(&mut store_sell, 10);
+        failed.push(store_sell);
+    }
+    failed.push(packet(0xb0, &[])); // RecipeShopManageList
+    {
+        let mut msg = vec![0xb1];
+        push_s(&mut msg, "Shop");
+        failed.push(msg);
+    }
+    {
+        let mut list_set = vec![0xb2];
+        push_d(&mut list_set, 1);
+        push_d(&mut list_set, 50);
+        push_d(&mut list_set, 100);
+        failed.push(list_set);
+    }
+    failed.push(dd_packet(0xb5, 1, 50)); // RecipeShopMakeInfo
+    failed.push(ddd_packet(0xb6, 1, 50, 0)); // RecipeShopMakeItem
+    failed.push(d_packet(0xb9, 123)); // Recommend
+    failed.push(packet(0xba, &[])); // HennaList
+    failed.push(d_packet(0xbb, 1)); // HennaItemInfo
+    failed.push(d_packet(0xbc, 1)); // HennaEquip
+    // ActionUse (0x45) known actions whose native domains are not implemented.
+    for action_id in [0x10, 0x13, 0x16, 0x25, 0x26, 0x28, 0x33] {
+        let mut basic = vec![0x45];
+        push_d(&mut basic, action_id);
+        push_d(&mut basic, 0);
+        push_c(&mut basic, 0);
+        failed.push(basic);
+    }
+
+    for body in failed {
+        send_expect_action_failed(&mut c, body);
+    }
+
+    // Families that are documented no-ops / malformed silent guards.
+    let mut silent: Vec<Vec<u8>> = vec![
+        packet(0x91, &[]), // malformed/short PrivateStoreListBuy
+        packet(0xb2, &[]), // malformed RecipeShopListSet
+        packet(0xb3, &[]), // RecipeShopManageQuit (not managing)
+        packet(0xb7, &[]), // RecipeShopManagePrev (not managing)
+        packet(0x4a, &[]), // StartRotating
+        packet(0x4b, &[]), // FinishRotating
+    ];
+    {
+        let mut other = vec![0xd0];
+        push_h(&mut other, 3);
+        silent.push(other);
+    }
+    // Unknown ActionUse id is an explicit no-op (matches JS default branch).
+    {
+        let mut unknown = vec![0x45];
+        push_d(&mut unknown, 0x99);
+        push_d(&mut unknown, 0);
+        push_c(&mut unknown, 0);
+        silent.push(unknown);
+    }
+    for body in silent {
+        c.send_packet(body);
+        expect_silence(&mut c);
+    }
+
+    // Clan war declare/withdraw: Speak(kind 10) then ActionFailed.
+    for opcode in [0x4du8, 0x4f] {
+        let mut war = vec![opcode];
+        push_s(&mut war, "XClan");
+        c.send_packet(war);
+        let speak = c.recv_packet();
+        assert_eq!(speak[0], 0x4a, "clan war rejection Speak");
+        let mut sr = PacketReader::new(&speak);
+        assert_eq!(sr.read_d().unwrap(), guard_id as i32);
+        assert_eq!(sr.read_d().unwrap(), 10);
+        assert_eq!(sr.read_s().unwrap(), "GuardHero");
+        assert_eq!(sr.read_s().unwrap(), "Clan war: war failed.");
+        assert_eq!(c.recv_packet()[0], 0x25, "clan war rejection ActionFailed");
+    }
+    // Trailing garbage after the clan name decodes to None -> invalid-name Speak.
+    {
+        let mut war = vec![0x4d];
+        push_s(&mut war, "Alpha");
+        push_c(&mut war, 0);
+        c.send_packet(war);
+        let speak = c.recv_packet();
+        assert_eq!(speak[0], 0x4a);
+        let mut sr = PacketReader::new(&speak);
+        assert_eq!(sr.read_d().unwrap(), guard_id as i32);
+        assert_eq!(sr.read_d().unwrap(), 10);
+        assert_eq!(sr.read_s().unwrap(), "GuardHero");
+        assert_eq!(sr.read_s().unwrap(), "Clan war: invalid clan name.");
+        assert_eq!(c.recv_packet()[0], 0x25);
+    }
+
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+}
+
+// ---------------------------------------------------------------------------
+// Clan management: info, crests, privileges, titles, oust
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_clan_info_crest_power_title_and_oust_over_tcp() {
+    let env = TestEnv::start("wave1_clan");
+    let leader_id = env.seed_character("headless_1", "ClanLead", 0, 0, vec![], vec![]);
+    let member_id = env.seed_character("headless_2", "ClanMate", 0, 0, vec![], vec![]);
+    let clan_id = {
+        let mut store = env.store.lock().unwrap();
+        let clan = store.create_clan("WaveOneClan", leader_id).unwrap();
+        assert!(store.add_clan_member(member_id, clan.id, 0).unwrap());
+        store.set_clan_level(clan.id, 3).unwrap();
+        clan.id
+    };
+
+    // Entering as a clan member sends the clan window (PledgeShowInfoUpdate then
+    // PledgeShowMemberListAll) before the shortcut/quest tail.
+    let mut leader = connect_and_select(env.port, "headless_1", 0);
+    leader.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut leader);
+    let clan_info = leader.recv_until_opcode(0x88);
+    let mut cir = PacketReader::new(&clan_info);
+    assert_eq!(cir.read_d().unwrap(), clan_id as i32);
+    assert_eq!(cir.read_d().unwrap(), 0, "no crest at login");
+    assert_eq!(cir.read_d().unwrap(), 3, "clan level at login");
+    let clan_members = leader.recv_packet();
+    assert_eq!(
+        clan_members[0], 0x53,
+        "PledgeShowMemberListAll follows PledgeShowInfoUpdate on login"
+    );
+    drain_enter_world(&mut leader);
+
+    let mut member = login_and_enter(env.port, "headless_2", 0);
+    // The member's EnterWorld sends the leader its CharInfo (AOI + final block) and a
+    // final RelationChanged carrying the clan-member bit.
+    let arrival = collect_until_quiet(&mut leader);
+    assert!(
+        arrival.iter().any(|packet| packet[0] == 0x03),
+        "leader must see the arriving member's CharInfo"
+    );
+    let member_relation = arrival
+        .iter()
+        .find(|packet| packet[0] == 0xce)
+        .expect("leader must receive member RelationChanged on login");
+    let mut mrr = PacketReader::new(member_relation);
+    assert_eq!(mrr.read_d().unwrap(), member_id as i32);
+    assert_eq!(mrr.read_d().unwrap(), 0x40, "clan-member relation bit");
+    member.set_read_timeout(Duration::from_secs(8));
+
+    // Selecting a player carries the C4 relation mask: leader = member|leader bits,
+    // plain clan member = member bit only.
+    let mut select_leader = vec![0x04];
+    push_d(&mut select_leader, leader_id as i32);
+    push_d(&mut select_leader, 0);
+    push_d(&mut select_leader, 0);
+    push_d(&mut select_leader, 0);
+    push_c(&mut select_leader, 0);
+    member.send_packet(select_leader);
+    assert_eq!(member.recv_packet()[0], 0xa6, "DestSelected");
+    assert_eq!(member.recv_packet()[0], 0x0e, "StatusUpdate");
+    let leader_rel = member.recv_packet();
+    assert_eq!(leader_rel[0], 0xce, "leader selection RelationChanged");
+    let mut lrr = PacketReader::new(&leader_rel);
+    assert_eq!(lrr.read_d().unwrap(), leader_id as i32);
+    assert_eq!(
+        lrr.read_d().unwrap(),
+        0xc0,
+        "clan member (0x40) plus leader (0x80)"
+    );
+    let mut select_member = vec![0x04];
+    push_d(&mut select_member, member_id as i32);
+    push_d(&mut select_member, 0);
+    push_d(&mut select_member, 0);
+    push_d(&mut select_member, 0);
+    push_c(&mut select_member, 0);
+    leader.send_packet(select_member);
+    assert_eq!(leader.recv_packet()[0], 0xa6);
+    assert_eq!(leader.recv_packet()[0], 0x0e);
+    let member_rel = leader.recv_packet();
+    assert_eq!(member_rel[0], 0xce);
+    let mut mrr2 = PacketReader::new(&member_rel);
+    assert_eq!(mrr2.read_d().unwrap(), member_id as i32);
+    assert_eq!(mrr2.read_d().unwrap(), 0x40, "plain clan member relation");
+
+    // RequestPledgeInfo (0x66) -> PledgeInfo (0x83); unknown id -> ActionFailed.
+    leader.send_packet(d_packet(0x66, clan_id as i32));
+    let info = leader.recv_packet();
+    assert_eq!(info[0], 0x83);
+    let mut ir = PacketReader::new(&info);
+    assert_eq!(ir.read_d().unwrap(), clan_id as i32);
+    assert_eq!(ir.read_s().unwrap(), "WaveOneClan");
+    assert_eq!(ir.read_s().unwrap(), "");
+    send_expect_action_failed(&mut leader, d_packet(0x66, 999_999));
+
+    // RequestPledgePower (0xc0) action 1 -> own privileges (leader starts at 2047).
+    leader.send_packet(pledge_power_packet(0, 1, None));
+    let own = leader.recv_packet();
+    assert_eq!(own[0], 0x30);
+    let mut or = PacketReader::new(&own);
+    assert_eq!(or.read_d().unwrap(), 0);
+    assert_eq!(or.read_d().unwrap(), 0);
+    assert_eq!(or.read_d().unwrap(), 2047, "leader privileges");
+
+    // Action 2 queries a member's privileges (leader only).
+    leader.send_packet(pledge_power_packet(member_id as i32, 2, None));
+    let queried = leader.recv_packet();
+    assert_eq!(queried[0], 0x30);
+    let mut qr = PacketReader::new(&queried);
+    assert_eq!(qr.read_d().unwrap(), 0);
+    assert_eq!(qr.read_d().unwrap(), 0);
+    assert_eq!(qr.read_d().unwrap(), 0, "member starts with no privileges");
+    // Member is not leader: action 2 fails.
+    member.send_packet(pledge_power_packet(leader_id as i32, 2, None));
+    assert_eq!(member.recv_packet()[0], 0x25);
+
+    // Action 3: leader sets member privileges to 8 -> target gets UserInfo + info update.
+    leader.send_packet(pledge_power_packet(member_id as i32, 3, Some(8)));
+    expect_silence(&mut leader);
+    assert_eq!(member.recv_packet()[0], 0x04, "privilege update UserInfo");
+    let info_update = member.recv_packet();
+    assert_eq!(info_update[0], 0x88, "PledgeShowInfoUpdate");
+    let mut ur = PacketReader::new(&info_update);
+    assert_eq!(ur.read_d().unwrap(), clan_id as i32);
+    assert_eq!(ur.read_d().unwrap(), 0, "no crest yet");
+    assert_eq!(ur.read_d().unwrap(), 3, "clan level");
+    // Member action 1 sees the new privileges.
+    member.send_packet(pledge_power_packet(0, 1, None));
+    let member_own = member.recv_packet();
+    assert_eq!(member_own[0], 0x30);
+    let mut mor = PacketReader::new(&member_own);
+    let _ = (mor.read_d().unwrap(), mor.read_d().unwrap());
+    assert_eq!(mor.read_d().unwrap(), 8);
+    // Member cannot change privileges (not leader).
+    member.send_packet(pledge_power_packet(leader_id as i32, 3, Some(2047)));
+    assert_eq!(member.recv_packet()[0], 0x25);
+
+    // RequestGiveNickName (0x55): privilege 8 lacks CP_CL_GIVE_TITLE (2).
+    let mut member_title = vec![0x55];
+    push_s(&mut member_title, "ClanLead");
+    push_s(&mut member_title, "Boss");
+    member.send_packet(member_title);
+    assert_eq!(member.recv_packet()[0], 0x25, "no GIVE_TITLE privilege");
+
+    let mut set_title = vec![0x55];
+    push_s(&mut set_title, "ClanMate");
+    push_s(&mut set_title, "Recruit");
+    leader.send_packet(set_title);
+    let member_ui = member.recv_until_opcode(0x04);
+    assert!(
+        contains_utf16(&member_ui, "Recruit"),
+        "target UserInfo must carry the new title"
+    );
+    let char_info = leader.recv_until_opcode(0x03);
+    assert!(
+        contains_utf16(&char_info, "Recruit"),
+        "viewer CharInfo must carry the new title"
+    );
+    let rel = leader.recv_until_opcode(0xce);
+    let mut rel_r = PacketReader::new(&rel);
+    assert_eq!(rel_r.read_d().unwrap(), member_id as i32);
+    assert_eq!(
+        rel_r.read_d().unwrap(),
+        0x40,
+        "clan member relation bit for non-leader target"
+    );
+    assert_eq!(
+        env.store.lock().unwrap().character_by_id(member_id).unwrap().title,
+        "Recruit"
+    );
+    // Title longer than 32 UTF-16 units is rejected.
+    let mut too_long = vec![0x55];
+    push_s(&mut too_long, "ClanMate");
+    push_s(&mut too_long, &"t".repeat(33));
+    leader.send_packet(too_long);
+    assert_eq!(leader.recv_packet()[0], 0x25);
+
+    // RequestSetPledgeCrest (0x53): reset member privileges to 0, then both paths.
+    leader.send_packet(pledge_power_packet(member_id as i32, 3, Some(0)));
+    expect_silence(&mut leader);
+    assert_eq!(member.recv_until_opcode(0x04)[0], 0x04);
+    assert_eq!(member.recv_until_opcode(0x88)[0], 0x88);
+
+    let crest_data = b"DDS wave1-crest".to_vec();
+    let mut member_upload = vec![0x53];
+    push_d(&mut member_upload, crest_data.len() as i32);
+    member_upload.extend_from_slice(&crest_data);
+    member.send_packet(member_upload);
+    assert_eq!(member.recv_packet()[0], 0x25, "no MANAGE_CREST privilege");
+
+    let mut leader_upload = vec![0x53];
+    push_d(&mut leader_upload, crest_data.len() as i32);
+    leader_upload.extend_from_slice(&crest_data);
+    leader.send_packet(leader_upload);
+    let leader_info = leader.recv_until_opcode(0x88);
+    let mut lir = PacketReader::new(&leader_info);
+    let _ = lir.read_d().unwrap();
+    let crest_id = lir.read_d().unwrap();
+    assert!(crest_id > 0, "uploaded crest id must be assigned");
+    assert_eq!(lir.read_d().unwrap(), 3);
+    let member_info = member.recv_until_opcode(0x88);
+    let mut mir = PacketReader::new(&member_info);
+    let _ = mir.read_d().unwrap();
+    assert_eq!(mir.read_d().unwrap(), crest_id);
+
+    // RequestPledgeCrest (0x68) serves the stored blob; unknown id fails.
+    member.send_packet(d_packet(0x68, crest_id));
+    let crest = member.recv_packet();
+    assert_eq!(crest[0], 0x6c, "PledgeCrest");
+    let mut cr = PacketReader::new(&crest);
+    assert_eq!(cr.read_d().unwrap(), crest_id);
+    let len = cr.read_d().unwrap() as usize;
+    assert_eq!(len, crest_data.len());
+    let mut bytes = vec![0u8; len];
+    for (index, byte) in bytes.iter_mut().enumerate() {
+        *byte = crest[1 + 4 + 4 + index];
+    }
+    assert_eq!(bytes, crest_data);
+    send_expect_action_failed(&mut member, d_packet(0x68, 424_242));
+
+    // Invalid size upload is rejected.
+    let mut oversized = vec![0x53];
+    push_d(&mut oversized, 300);
+    oversized.resize(5 + 300, 0);
+    send_expect_action_failed(&mut leader, oversized);
+
+    // Empty crest upload clears crestId and broadcasts info update.
+    let mut clear_crest = vec![0x53];
+    push_d(&mut clear_crest, 0);
+    leader.send_packet(clear_crest);
+    let cleared_leader = leader.recv_until_opcode(0x88);
+    let mut clr = PacketReader::new(&cleared_leader);
+    let _ = clr.read_d().unwrap();
+    assert_eq!(clr.read_d().unwrap(), 0, "crest cleared");
+    let cleared_member = member.recv_until_opcode(0x88);
+    let mut cmr = PacketReader::new(&cleared_member);
+    let _ = cmr.read_d().unwrap();
+    assert_eq!(cmr.read_d().unwrap(), 0);
+    assert_eq!(env.store.lock().unwrap().clan_by_id(clan_id).unwrap().crest_id, 0);
+
+    // RequestOustPledgeMember (0x27): non-leader and self are rejected.
+    let mut member_oust = vec![0x27];
+    push_s(&mut member_oust, "ClanLead");
+    member.send_packet(member_oust);
+    assert_eq!(member.recv_packet()[0], 0x25, "non-leader cannot oust");
+    let mut self_oust = vec![0x27];
+    push_s(&mut self_oust, "ClanLead");
+    leader.send_packet(self_oust);
+    assert_eq!(leader.recv_packet()[0], 0x25, "leader cannot oust self");
+    let mut oust = vec![0x27];
+    push_s(&mut oust, "ClanMate");
+    leader.send_packet(oust);
+
+    // Target: UserInfo then PledgeShowMemberListDelete; viewers get CharInfo + relation;
+    // remaining online clan members get delete + info update.
+    let member_ui = member.recv_until_opcode(0x04);
+    assert_eq!(member_ui[0], 0x04);
+    let member_del = member.recv_until_opcode(0x56);
+    let mut mdr = PacketReader::new(&member_del);
+    assert_eq!(mdr.read_s().unwrap(), "ClanMate");
+    assert_eq!(leader.recv_until_opcode(0x03)[0], 0x03);
+    let oust_rel = leader.recv_until_opcode(0xce);
+    let mut orr = PacketReader::new(&oust_rel);
+    assert_eq!(orr.read_d().unwrap(), member_id as i32);
+    assert_eq!(
+        orr.read_d().unwrap(),
+        0,
+        "ousted member is clanless, so relation clears"
+    );
+    let leader_del = leader.recv_until_opcode(0x56);
+    let mut ldr = PacketReader::new(&leader_del);
+    assert_eq!(ldr.read_s().unwrap(), "ClanMate");
+    let leader_info = leader.recv_until_opcode(0x88);
+    assert_eq!(leader_info[0], 0x88);
+
+    {
+        let store = env.store.lock().unwrap();
+        let member_row = store.character_by_id(member_id).unwrap();
+        assert_eq!(member_row.clan_id, 0);
+        assert_eq!(member_row.clan_privileges, 0);
+        assert_eq!(member_row.title, "", "oust clears clan title");
+        assert_eq!(store.character_by_id(leader_id).unwrap().clan_id, clan_id);
+    }
+
+    // Once clanless, the member's pledge power query fails.
+    member.send_packet(pledge_power_packet(0, 1, None));
+    assert_eq!(member.recv_packet()[0], 0x25);
+
+    send_logout(&mut leader);
+    send_logout(&mut member);
+    let _ = leader.recv_until_opcode(0x7e);
+    let _ = member.recv_until_opcode(0x7e);
+}

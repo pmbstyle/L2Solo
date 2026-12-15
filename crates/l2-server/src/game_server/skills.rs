@@ -259,10 +259,14 @@ fn begin_skill_approach(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
-    let Some((run_speed, prev_head)) = state
+    let Some((run_speed, walk_speed, walking, prev_head)) = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.run_speed, a.head)))
+        .and_then(|s| {
+            s.actor
+                .as_ref()
+                .map(|a| (a.run_speed, a.walk_speed, s.walking, a.head))
+        })
     else {
         return;
     };
@@ -296,7 +300,7 @@ fn begin_skill_approach(
         stop_x as f32,
         stop_y as f32,
         stop_z as f32,
-        run_speed as f32,
+        if walking { walk_speed } else { run_speed } as f32,
     );
 
     let move_pkt = encode_move_to_pawn(
@@ -409,6 +413,9 @@ fn begin_skill_cast(
         session
             .skill_reuse_until
             .insert(skill_id, now_ms.saturating_add(reuse_ms));
+        session
+            .skill_reuse_duration_ms
+            .insert(skill_id, reuse_ms);
     }
 
     let px = f64_to_i32(f64::from(psnap.x));

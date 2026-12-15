@@ -54,6 +54,10 @@ pub(super) fn despawn_session_actor(
         session.known_npcs.clear();
         session.known_ground_items.clear();
         session.known_skills.clear();
+        session.skill_reuse_until.clear();
+        session.skill_reuse_duration_ms.clear();
+        session.auto_soulshots.clear();
+        session.walking = false;
         session.dwarven_recipes.clear();
         session.common_recipes.clear();
         session.player_approach = None;
@@ -83,6 +87,10 @@ pub(super) fn despawn_session_actor(
     session.known_npcs.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();
+    session.skill_reuse_until.clear();
+    session.skill_reuse_duration_ms.clear();
+    session.auto_soulshots.clear();
+    session.walking = false;
     session.dwarven_recipes.clear();
     session.common_recipes.clear();
     session.player_approach = None;
@@ -148,4 +156,3 @@ pub(super) fn despawn_session_actor(
         }
     }
 }
-

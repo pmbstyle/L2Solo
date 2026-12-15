@@ -213,6 +213,36 @@ pub struct NewShortcutSpec {
     pub unknown: i32,
 }
 
+/// One command entry of a persisted C4 macro (`macros.commands` JSON array).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroCommandRecord {
+    pub entry: i32,
+    pub cmd_type: i32,
+    pub d1: i32,
+    pub d2: i32,
+    pub command: String,
+}
+
+/// One row of the `macros` table with its commands parsed from JSON.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MacroRecord {
+    pub id: i32,
+    pub icon: i32,
+    pub name: String,
+    pub descr: String,
+    pub acronym: String,
+    pub commands: Vec<MacroCommandRecord>,
+}
+
+/// One row of the `clan_crests` table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClanCrestRecord {
+    pub id: i32,
+    pub clan_id: i64,
+    pub kind: String,
+    pub data: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccountAuthOutcome {
     Authenticated(String),
@@ -281,6 +311,57 @@ fn sql_err(err: rusqlite::Error) -> io::Error {
 
 fn is_valid_character_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 16 && name.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// Parses the C4 macro command JSON stored in `macros.commands`.
+/// Malformed rows degrade to an empty list, matching JS `Macro.fetchMacros`.
+fn parse_macro_commands(raw: &str) -> Vec<MacroCommandRecord> {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Vec::new();
+    };
+    let Some(items) = value.as_array() else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let obj = item.as_object()?;
+            let int = |key: &str| -> i32 {
+                obj.get(key)
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|v| i32::try_from(v).ok())
+                    .unwrap_or(0)
+            };
+            Some(MacroCommandRecord {
+                entry: int("entry"),
+                cmd_type: int("type"),
+                d1: int("d1"),
+                d2: int("d2"),
+                command: obj
+                    .get("command")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            })
+        })
+        .collect()
+}
+
+/// Serializes macro commands into the JS-compatible JSON array stored in `macros.commands`.
+fn serialize_macro_commands(commands: &[MacroCommandRecord]) -> String {
+    let items: Vec<serde_json::Value> = commands
+        .iter()
+        .map(|c| {
+            serde_json::json!({
+                "entry": c.entry,
+                "type": c.cmd_type,
+                "d1": c.d1,
+                "d2": c.d2,
+                "command": c.command,
+            })
+        })
+        .collect();
+    serde_json::Value::Array(items).to_string()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -639,6 +720,209 @@ impl WorldStore {
             return Vec::new();
         };
         rows.flatten().collect()
+    }
+
+    /// Upserts one shortcut row for `character_id`. The `shortcuts` primary key is
+    /// `(characterId, slot)`, so an existing slot is replaced (matching JS `Database.setShortcut`).
+    pub fn set_shortcut(&mut self, character_id: i64, shortcut: &NewShortcutSpec) -> io::Result<()> {
+        self.conn
+            .execute(
+                "INSERT INTO shortcuts (id, kind, slot, unknown, characterId) VALUES (?1, ?2, ?3, ?4, ?5) \
+                 ON CONFLICT(characterId, slot) DO UPDATE SET id = excluded.id, kind = excluded.kind, unknown = excluded.unknown",
+                params![shortcut.id, shortcut.kind, shortcut.slot, shortcut.unknown, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Deletes one shortcut row for `character_id`; returns whether a row was removed.
+    pub fn delete_shortcut(&mut self, character_id: i64, slot: i32) -> io::Result<bool> {
+        let removed = self
+            .conn
+            .execute(
+                "DELETE FROM shortcuts WHERE slot = ?1 AND characterId = ?2",
+                params![slot, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(removed > 0)
+    }
+
+    /// Rows of the `macros` table for `character_id`, ordered by macro id.
+    /// Invalid JSON in `commands` degrades to an empty list (matching JS `fetchMacros`).
+    pub fn fetch_macros(&self, character_id: i64) -> Vec<MacroRecord> {
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT id, icon, name, descr, acronym, commands FROM macros WHERE characterId = ?1 ORDER BY id",
+        ) else {
+            return Vec::new();
+        };
+        let Ok(rows) = stmt.query_map(params![character_id], |r| {
+            Ok((
+                r.get::<_, i32>(0)?,
+                r.get::<_, i32>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+            ))
+        }) else {
+            return Vec::new();
+        };
+        rows.flatten()
+            .map(|(id, icon, name, descr, acronym, commands)| MacroRecord {
+                id,
+                icon,
+                name,
+                descr,
+                acronym,
+                commands: parse_macro_commands(&commands),
+            })
+            .collect()
+    }
+
+    /// Upserts one `macros` row for `character_id` (matching JS `Database.setMacro`).
+    pub fn set_macro(&mut self, character_id: i64, macro_rec: &MacroRecord) -> io::Result<()> {
+        let commands = serialize_macro_commands(&macro_rec.commands);
+        self.conn
+            .execute(
+                "INSERT INTO macros (characterId, id, icon, name, descr, acronym, commands) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+                 ON CONFLICT(characterId, id) DO UPDATE SET icon = excluded.icon, name = excluded.name, \
+                     descr = excluded.descr, acronym = excluded.acronym, commands = excluded.commands",
+                params![
+                    character_id,
+                    macro_rec.id,
+                    macro_rec.icon,
+                    macro_rec.name,
+                    macro_rec.descr,
+                    macro_rec.acronym,
+                    commands
+                ],
+            )
+            .map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Deletes one macro row for `character_id`; returns whether a row was removed.
+    pub fn delete_macro(&mut self, character_id: i64, macro_id: i32) -> io::Result<bool> {
+        let removed = self
+            .conn
+            .execute(
+                "DELETE FROM macros WHERE characterId = ?1 AND id = ?2",
+                params![character_id, macro_id],
+            )
+            .map_err(sql_err)?;
+        Ok(removed > 0)
+    }
+
+    /// Deletes the `kind = 4` shortcut rows that reference macro `macro_id`
+    /// (matching JS `Database.deleteMacroShortcuts`); returns the removed row count.
+    pub fn delete_macro_shortcuts(&mut self, character_id: i64, macro_id: i32) -> io::Result<usize> {
+        let removed = self
+            .conn
+            .execute(
+                "DELETE FROM shortcuts WHERE characterId = ?1 AND kind = 4 AND id = ?2",
+                params![character_id, macro_id],
+            )
+            .map_err(sql_err)?;
+        Ok(removed)
+    }
+
+    /// Updates a character's title; returns whether the character exists.
+    pub fn set_character_title(&mut self, character_id: i64, title: &str) -> io::Result<bool> {
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET title = ?1 WHERE id = ?2",
+                params![title, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    /// Updates a character's clan privileges; returns whether the character exists.
+    pub fn set_character_clan_privileges(
+        &mut self,
+        character_id: i64,
+        privileges: i32,
+    ) -> io::Result<bool> {
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET clanPrivileges = ?1 WHERE id = ?2",
+                params![privileges, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(updated > 0)
+    }
+
+    /// Reads one `clan_crests` row by id (server-side crest id stored in `clans.crestId`).
+    pub fn fetch_clan_crest(&self, crest_id: i32) -> Option<ClanCrestRecord> {
+        self.conn
+            .query_row(
+                "SELECT id, clanId, kind, data FROM clan_crests WHERE id = ?1",
+                params![crest_id],
+                |r| {
+                    Ok(ClanCrestRecord {
+                        id: r.get(0)?,
+                        clan_id: r.get(1)?,
+                        kind: r.get(2)?,
+                        data: r.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    /// Stores a player-uploaded pledge crest for `clan_id` and points `clans.crestId` at it.
+    /// Empty `data` clears the clan crest; returns the new crest id, or `None` when cleared.
+    pub fn set_clan_crest(&mut self, clan_id: i64, data: &[u8]) -> io::Result<Option<i32>> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        if exists.is_none() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "clan not found"));
+        }
+        let crest_id = if data.is_empty() {
+            tx.execute(
+                "UPDATE clans SET crestId = 0 WHERE id = ?1",
+                params![clan_id],
+            )
+            .map_err(sql_err)?;
+            None
+        } else {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            tx.execute(
+                "INSERT INTO clan_crests (clanId, kind, data, createdAt) VALUES (?1, 'pledge', ?2, ?3)",
+                params![clan_id, data, now_ms],
+            )
+            .map_err(sql_err)?;
+            let new_id = tx.last_insert_rowid();
+            let crest_id = i32::try_from(new_id).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "crest id out of range")
+            })?;
+            tx.execute(
+                "UPDATE clans SET crestId = ?1 WHERE id = ?2",
+                params![crest_id, clan_id],
+            )
+            .map_err(sql_err)?;
+            Some(crest_id)
+        };
+        tx.commit().map_err(sql_err)?;
+        Ok(crest_id)
     }
 
     /// Learned recipe `(recipeId, type)` pairs from `character_recipes`, ordered by insertion (`rowid`).
@@ -1070,7 +1354,8 @@ impl WorldStore {
         let updated = self
             .conn
             .execute(
-                "UPDATE characters SET clanId = 0, clanPrivileges = 0 WHERE id = ?1 AND clanId != 0",
+                "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '' \
+                 WHERE id = ?1 AND clanId != 0",
                 params![character_id],
             )
             .map_err(sql_err)?;
@@ -4991,6 +5276,153 @@ mod tests {
         }
         assert_eq!(s.skills_for_character(a.id), vec![(194, 1, true), (1322, 1, false)]);
         assert!(s.skills_for_character(b.id).is_empty());
+    }
+
+    #[test]
+    fn macros_shortcuts_and_clan_state_roundtrip() {
+        let dir = TempDirGuard::new("macros-shortcuts-clan");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        s.ensure_account("bob", "pw").unwrap();
+        let alice = s.create_character(spec("alice", "AliceChar")).unwrap();
+        let bob = s.create_character(spec("bob", "BobChar")).unwrap();
+
+        // Shortcut: insert, then upsert on PK(characterId, slot) replaces the slot.
+        s.set_shortcut(
+            alice.id,
+            &NewShortcutSpec { id: 2, kind: 3, slot: 0, unknown: 1 },
+        )
+        .unwrap();
+        s.set_shortcut(
+            alice.id,
+            &NewShortcutSpec { id: 5, kind: 3, slot: 3, unknown: 1 },
+        )
+        .unwrap();
+        s.set_shortcut(
+            alice.id,
+            &NewShortcutSpec { id: 100, kind: 1, slot: 3, unknown: 0 },
+        )
+        .unwrap();
+        assert_eq!(
+            s.shortcuts_for_character(alice.id),
+            vec![
+                NewShortcutSpec { id: 2, kind: 3, slot: 0, unknown: 1 },
+                NewShortcutSpec { id: 100, kind: 1, slot: 3, unknown: 0 },
+            ]
+        );
+        assert!(s.delete_shortcut(alice.id, 0).unwrap());
+        assert!(!s.delete_shortcut(alice.id, 0).unwrap());
+        assert!(!s.delete_shortcut(bob.id, 3).unwrap());
+        assert_eq!(s.shortcuts_for_character(alice.id).len(), 1);
+
+        // Macro: insert, update in place, and roundtrip the command JSON.
+        let commands = vec![
+            MacroCommandRecord {
+                entry: 1,
+                cmd_type: 1,
+                d1: 0,
+                d2: 0,
+                command: "/useskill Self Heal".to_string(),
+            },
+            MacroCommandRecord {
+                entry: 2,
+                cmd_type: 4,
+                d1: 57,
+                d2: 3,
+                command: "/target BobChar".to_string(),
+            },
+        ];
+        let macro_1000 = MacroRecord {
+            id: 1000,
+            icon: 3,
+            name: "Heal".to_string(),
+            descr: "Self heal".to_string(),
+            acronym: "HL".to_string(),
+            commands: commands.clone(),
+        };
+        s.set_macro(alice.id, &macro_1000).unwrap();
+        s.set_macro(
+            alice.id,
+            &MacroRecord {
+                icon: 4,
+                name: "Heal2".to_string(),
+                ..macro_1000.clone()
+            },
+        )
+        .unwrap();
+        s.set_shortcut(
+            alice.id,
+            &NewShortcutSpec { id: 1000, kind: 4, slot: 4, unknown: 0 },
+        )
+        .unwrap();
+        s.set_shortcut(
+            alice.id,
+            &NewShortcutSpec { id: 1001, kind: 4, slot: 5, unknown: 0 },
+        )
+        .unwrap();
+        let fetched = s.fetch_macros(alice.id);
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(fetched[0].icon, 4);
+        assert_eq!(fetched[0].name, "Heal2");
+        assert_eq!(fetched[0].commands, commands);
+        assert!(s.fetch_macros(bob.id).is_empty());
+
+        // Macro delete also removes only kind=4 shortcuts matching the macro id.
+        assert!(s.delete_macro(alice.id, 1000).unwrap());
+        assert!(!s.delete_macro(alice.id, 1000).unwrap());
+        assert_eq!(s.delete_macro_shortcuts(alice.id, 1000).unwrap(), 1);
+        let remaining: Vec<i32> = s
+            .shortcuts_for_character(alice.id)
+            .into_iter()
+            .map(|shortcut| shortcut.slot)
+            .collect();
+        assert_eq!(remaining, vec![3, 5]);
+
+        // Malformed external commands JSON degrades to an empty command list.
+        {
+            let other = Connection::open(dir.db()).unwrap();
+            other
+                .execute(
+                    "INSERT INTO macros(characterId, id, icon, name, descr, acronym, commands) VALUES (?1, 2000, 1, 'Bad', '', '', 'not-json')",
+                    params![alice.id],
+                )
+                .unwrap();
+        }
+        let fetched = s.fetch_macros(alice.id);
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(fetched[0].id, 2000);
+        assert!(fetched[0].commands.is_empty());
+
+        // Clan state: privileges/title updates, crest create/read/clear, member removal.
+        let clan = s.create_clan("NativeClan", alice.id).unwrap();
+        assert_eq!(s.character_by_id(alice.id).unwrap().clan_privileges, 2047);
+        assert!(s.add_clan_member(bob.id, clan.id, 0).unwrap());
+        assert!(s.set_character_title(bob.id, "Recruit").unwrap());
+        assert!(!s.set_character_title(999_999, "Nobody").unwrap());
+        assert!(s.set_character_clan_privileges(bob.id, 8).unwrap());
+        assert_eq!(s.character_by_id(bob.id).unwrap().title, "Recruit");
+        assert_eq!(s.character_by_id(bob.id).unwrap().clan_privileges, 8);
+
+        assert!(s.fetch_clan_crest(12345).is_none());
+        let crest_id = s
+            .set_clan_crest(clan.id, b"DDS crest-bytes")
+            .unwrap()
+            .expect("crest id");
+        assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, crest_id);
+        let crest = s.fetch_clan_crest(crest_id).unwrap();
+        assert_eq!(crest.clan_id, clan.id);
+        assert_eq!(crest.kind, "pledge");
+        assert_eq!(crest.data, b"DDS crest-bytes");
+        assert!(s.set_clan_crest(clan.id, &[]).unwrap().is_none());
+        assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, 0);
+        assert!(s.set_clan_crest(999_999, b"x").is_err());
+
+        assert!(s.remove_clan_member(bob.id).unwrap());
+        assert!(!s.remove_clan_member(bob.id).unwrap());
+        let after = s.character_by_id(bob.id).unwrap();
+        assert_eq!(after.clan_id, 0);
+        assert_eq!(after.clan_privileges, 0);
+        assert_eq!(after.title, "");
     }
 
     #[test]
