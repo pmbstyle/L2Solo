@@ -1,0 +1,256 @@
+//! Chat, target selection, restart and logout handlers.
+
+use super::*;
+
+impl GameRuntime {
+    pub(super) fn on_speak(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        kind: i32,
+        raw_text: String,
+        target: Option<String>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, speaker_name, neighbors)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor.as_ref().map(|a| {
+                    (
+                        a.char_id,
+                        a.name.clone(),
+                        s.known_actors.iter().copied().collect::<Vec<_>>(),
+                    )
+                })
+            })
+        else {
+            return;
+        };
+
+        if !matches!(kind, CHAT_ALL | CHAT_SHOUT | CHAT_TELL | CHAT_TRADE) {
+            return;
+        }
+
+        let text: String = raw_text.chars().take(MAX_SPEAK_CHARS).collect();
+        let actor_id = char_id as i32;
+
+        if kind == CHAT_TELL {
+            let target_name = target.as_deref().map(str::trim).unwrap_or("");
+            if target_name.is_empty() || text.trim().is_empty() {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+            let target_conn = state.sessions.iter().find_map(|(&cid, s)| {
+                if s.phase == ConnPhase::InWorld
+                    && s.actor
+                        .as_ref()
+                        .is_some_and(|a| a.name.eq_ignore_ascii_case(target_name))
+                {
+                    Some(cid)
+                } else {
+                    None
+                }
+            });
+            let Some(dst_conn) = target_conn else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            };
+            let pkt = encode_speak(actor_id, CHAT_TELL, &speaker_name, &text);
+            queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
+            if dst_conn != conn_id {
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            }
+            return;
+        }
+
+        let pkt = encode_speak(actor_id, kind, &speaker_name, &text);
+        if kind == CHAT_SHOUT || kind == CHAT_TRADE {
+            let all_conns: Vec<u64> = state.char_to_conn.values().copied().collect();
+            for dst_conn in all_conns {
+                queue_send(&mut state.sessions, dst_conn, &pkt, outbound);
+            }
+        } else {
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            for other_id in neighbors {
+                if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                    queue_send(&mut state.sessions, other_conn, &pkt, outbound);
+                }
+            }
+        }
+    }
+
+    pub(super) fn on_action(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        target_id: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((self_char_id, self_level, knows_target)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor.as_ref().map(|a| {
+                    let target_i64 = i64::from(target_id);
+                    let knows = target_i64 == a.char_id || s.known_actors.contains(&target_i64);
+                    (a.char_id, a.level, knows)
+                })
+            })
+        else {
+            return;
+        };
+
+        let target_i64 = i64::from(target_id);
+        let target_conn = state.char_to_conn.get(&target_i64).copied();
+        let target_info = if knows_target {
+            target_conn.and_then(|tc| {
+                let target_actor = state.sessions.get(&tc)?.actor.as_ref()?;
+                let snap = state.hot_world.get_entity(target_i64 as u32)?;
+                Some((
+                    target_actor.level,
+                    target_actor.karma,
+                    f64::from(snap.hp),
+                    f64::from(snap.max_hp),
+                ))
+            })
+        } else {
+            None
+        };
+
+        let Some((target_level, target_karma, target_hp, target_max_hp)) = target_info else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.target_id = Some(target_id);
+        }
+
+        let lvl_diff = (i64::from(self_level) - i64::from(target_level))
+            .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+        let sel_pkt = encode_dest_selected(target_id, lvl_diff);
+        let status_pkt = encode_status_update(target_id, &[9, 10], &[target_hp, target_max_hp]);
+
+        queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+        if target_i64 != self_char_id {
+            let rel_pkt = encode_relation_changed(target_id, 0, 0, target_karma, 0);
+            queue_send(&mut state.sessions, conn_id, &rel_pkt, outbound);
+        }
+    }
+
+    pub(super) fn on_dest_cancel(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(char_id) = state
+            .sessions
+            .get_mut(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.target_id = None;
+                s.actor.as_ref().map(|a| a.char_id)
+            })
+        else {
+            return;
+        };
+
+        let (x, y, z) = state
+            .hot_world
+            .get_entity(char_id as u32)
+            .map(|snap| {
+                (
+                    f64_to_i32(f64::from(snap.x)),
+                    f64_to_i32(f64::from(snap.y)),
+                    f64_to_i32(f64::from(snap.z)),
+                )
+            })
+            .unwrap_or((0, 0, 0));
+
+        let pkt = encode_dest_deselected(char_id as i32, x, y, z);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    pub(super) fn on_items_list(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(char_id) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+        else {
+            return;
+        };
+
+        let pkt = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            build_items_list_packet(true, &ch.items)
+        };
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+
+    pub(super) fn on_restart(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let username = match state.sessions.get(&conn_id) {
+            Some(s) if s.phase == ConnPhase::InWorld => match s.username.clone() {
+                Some(u) => u,
+                None => return,
+            },
+            _ => return,
+        };
+
+        despawn_session_actor(state, &self.store, conn_id, outbound);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.selected_char_id = None;
+            session.target_id = None;
+            session.phase = ConnPhase::Lobby;
+        }
+
+        let restart_pkt = encode_restart();
+        queue_send(&mut state.sessions, conn_id, &restart_pkt, outbound);
+
+        let select_pkt = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            build_char_select_packet(&username, &st)
+        };
+        queue_send(&mut state.sessions, conn_id, &select_pkt, outbound);
+    }
+
+    pub(super) fn on_logout(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        if !state.sessions.contains_key(&conn_id) {
+            return;
+        }
+        despawn_session_actor(state, &self.store, conn_id, outbound);
+        let pkt = encode_logout_success();
+        queue_end(&mut state.sessions, conn_id, Some(&pkt), outbound);
+        state.sessions.remove(&conn_id);
+    }
+}

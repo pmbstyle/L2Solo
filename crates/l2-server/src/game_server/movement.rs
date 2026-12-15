@@ -1,0 +1,236 @@
+//! Movement handlers (move, stop, validate position).
+
+use super::*;
+
+impl GameRuntime {
+    pub(super) fn on_move_to_location(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        dst_x: i32,
+        dst_y: i32,
+        dst_z: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, run_speed, prev_head, neighbors)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor.as_ref().map(|a| {
+                    (
+                        a.char_id,
+                        a.run_speed,
+                        a.head,
+                        s.known_actors.iter().copied().collect::<Vec<_>>(),
+                    )
+                })
+            })
+        else {
+            return;
+        };
+
+        if !coords_within_world_bounds(dst_x, dst_y, dst_z) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            return;
+        };
+        let cur_x = f64_to_i32(f64::from(snap.x));
+        let cur_y = f64_to_i32(f64::from(snap.y));
+        let cur_z = f64_to_i32(f64::from(snap.z));
+
+        let new_head = compute_l2_heading(
+            f64::from(dst_x) - f64::from(cur_x),
+            f64::from(dst_y) - f64::from(cur_y),
+            prev_head,
+        );
+        if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+            actor.head = new_head;
+        }
+
+        let _ = state.hot_world.set_destination(
+            entity_id,
+            dst_x as f32,
+            dst_y as f32,
+            dst_z as f32,
+            run_speed as f32,
+        );
+
+        let move_pkt = encode_move_to_location(
+            char_id as i32,
+            dst_x,
+            dst_y,
+            dst_z,
+            cur_x,
+            cur_y,
+            cur_z,
+        );
+        queue_send(&mut state.sessions, conn_id, &move_pkt, outbound);
+        for other_id in neighbors {
+            if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                queue_send(&mut state.sessions, other_conn, &move_pkt, outbound);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn on_stop_move(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, neighbors)) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (a.char_id, s.known_actors.iter().copied().collect::<Vec<_>>()))
+            })
+        else {
+            return;
+        };
+
+        if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            return;
+        };
+        let cur_x = f64_to_i32(f64::from(snap.x));
+        let cur_y = f64_to_i32(f64::from(snap.y));
+        let cur_z = f64_to_i32(f64::from(snap.z));
+
+        let _ = state.hot_world.stop_movement(entity_id);
+
+        let dx = f64::from(loc_x) - f64::from(cur_x);
+        let dy = f64::from(loc_y) - f64::from(cur_y);
+        let dz = f64::from(loc_z) - f64::from(cur_z);
+        let dist_sq = dx * dx + dy * dy + dz * dz;
+
+        let (stop_x, stop_y, stop_z, stop_head) = if dist_sq <= VALIDATE_TOLERANCE_SQ {
+            let _ = state
+                .hot_world
+                .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
+            state
+                .aoi_grid
+                .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
+            if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+                actor.head = head;
+            }
+            (loc_x, loc_y, loc_z, head)
+        } else {
+            let cur_head = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.head))
+                .unwrap_or(head);
+            (cur_x, cur_y, cur_z, cur_head)
+        };
+
+        if state.last_committed_pos.get(&char_id).copied() != Some((stop_x, stop_y, stop_z)) {
+            if let Ok(mut st) = self.store.lock() {
+                let _ = st.record_location(char_id, stop_x, stop_y, stop_z, stop_head, true);
+            }
+            state
+                .last_committed_pos
+                .insert(char_id, (stop_x, stop_y, stop_z));
+        }
+
+        let stop_pkt = encode_stop_move(char_id as i32, stop_x, stop_y, stop_z, stop_head);
+        queue_send(&mut state.sessions, conn_id, &stop_pkt, outbound);
+        for other_id in neighbors {
+            if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+                queue_send(&mut state.sessions, other_conn, &stop_pkt, outbound);
+            }
+        }
+        refresh_all_aoi(state, self.opts.aoi_radius, outbound);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn on_validate_position(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        loc_x: i32,
+        loc_y: i32,
+        loc_z: i32,
+        head: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(char_id) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+        else {
+            return;
+        };
+
+        if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            return;
+        };
+        let cur_x = f64_to_i32(f64::from(snap.x));
+        let cur_y = f64_to_i32(f64::from(snap.y));
+        let cur_z = f64_to_i32(f64::from(snap.z));
+
+        let dx = f64::from(loc_x) - f64::from(cur_x);
+        let dy = f64::from(loc_y) - f64::from(cur_y);
+        let dz = f64::from(loc_z) - f64::from(cur_z);
+        let dist_sq = dx * dx + dy * dy + dz * dz;
+
+        let (reply_x, reply_y, reply_z) = if dist_sq <= VALIDATE_TOLERANCE_SQ {
+            let _ = state
+                .hot_world
+                .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
+            state
+                .aoi_grid
+                .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
+            if let Some(actor) = state.sessions.get_mut(&conn_id).and_then(|s| s.actor.as_mut()) {
+                actor.head = head;
+            }
+            let moved_far = match state.last_committed_pos.get(&char_id).copied() {
+                Some((px, py, pz)) => {
+                    let cdx = f64::from(loc_x) - f64::from(px);
+                    let cdy = f64::from(loc_y) - f64::from(py);
+                    let cdz = f64::from(loc_z) - f64::from(pz);
+                    cdx * cdx + cdy * cdy + cdz * cdz >= DURABLE_MOVE_STEP_SQ
+                }
+                None => true,
+            };
+            if moved_far {
+                if let Ok(mut st) = self.store.lock() {
+                    let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, false);
+                }
+            }
+            (loc_x, loc_y, loc_z)
+        } else {
+            (cur_x, cur_y, cur_z)
+        };
+
+        let pkt = encode_validate_location(char_id as i32, reply_x, reply_y, reply_z, head);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}

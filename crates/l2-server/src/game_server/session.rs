@@ -1,0 +1,93 @@
+//! Session send/despawn helpers.
+
+use super::*;
+
+pub(super) fn queue_send(
+    sessions: &mut HashMap<u64, ConnSession>,
+    conn_id: u64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(session) = sessions.get_mut(&conn_id) {
+        if let Some(framed) = session.frame_outbound(payload) {
+            outbound.push(OutboundCmd::Send(conn_id, framed));
+        }
+    }
+}
+
+pub(super) fn queue_end(
+    sessions: &mut HashMap<u64, ConnSession>,
+    conn_id: u64,
+    payload: Option<&[u8]>,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let framed = match (payload, sessions.get_mut(&conn_id)) {
+        (Some(raw), Some(session)) => session.frame_outbound(raw),
+        _ => None,
+    };
+    outbound.push(OutboundCmd::End(conn_id, framed));
+}
+
+pub(super) fn despawn_session_actor(
+    state: &mut WorldState,
+    store: &Arc<Mutex<WorldStore>>,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    if session.phase != ConnPhase::InWorld {
+        session.actor = None;
+        session.target_id = None;
+        session.known_actors.clear();
+        return;
+    }
+
+    let Some(actor) = session.actor.take() else {
+        session.phase = ConnPhase::Lobby;
+        return;
+    };
+
+    let char_id = actor.char_id;
+    let entity_id = char_id as u32;
+    let neighbors: Vec<i64> = session.known_actors.drain().collect();
+    session.target_id = None;
+    session.phase = ConnPhase::Lobby;
+
+    let live_pos = state.hot_world.get_entity(entity_id).map(|snap| {
+        (
+            f64_to_i32(f64::from(snap.x)),
+            f64_to_i32(f64::from(snap.y)),
+            f64_to_i32(f64::from(snap.z)),
+        )
+    });
+
+    state.hot_world.remove_entity(entity_id);
+    state.aoi_grid.remove(entity_id);
+    if state.char_to_conn.get(&char_id).copied() == Some(conn_id) {
+        state.char_to_conn.remove(&char_id);
+    }
+    state.last_committed_pos.remove(&char_id);
+
+    if let Some((lx, ly, lz)) = live_pos {
+        if let Ok(mut st) = store.lock() {
+            let _ = st.record_location(char_id, lx, ly, lz, actor.head, true);
+        }
+    }
+
+    let del_pkt = encode_delete_ob(char_id as i32);
+    for other_char_id in neighbors {
+        let Some(&other_conn_id) = state.char_to_conn.get(&other_char_id) else {
+            continue;
+        };
+        if let Some(other) = state.sessions.get_mut(&other_conn_id) {
+            if other.known_actors.remove(&char_id) {
+                if let Some(framed) = other.frame_outbound(&del_pkt) {
+                    outbound.push(OutboundCmd::Send(other_conn_id, framed));
+                }
+            }
+        }
+    }
+}
+
