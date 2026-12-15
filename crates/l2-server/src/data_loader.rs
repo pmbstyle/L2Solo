@@ -55,17 +55,73 @@ pub struct StarterItemSpec {
     pub equipped: bool,
 }
 
-/// Movement, carry-weight, and collision metadata for a character class.
+/// Movement, carry-weight, template vitals, and collision metadata for a character class.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClassMotionMeta {
     pub class_name: String,
     pub walk_speed: i32,
     pub run_speed: i32,
     pub swim_speed: i32,
+    pub max_hp: f64,
+    pub max_mp: f64,
     pub max_load: f64,
     pub radius: f64,
     pub size: f64,
     pub is_crafter: bool,
+}
+
+/// Skill definition metadata loaded from `data/Skills/{Active,Passive,Switch}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillDef {
+    pub self_id: u32,
+    pub name: String,
+    pub passive: bool,
+    pub levels: Vec<i32>,
+}
+
+impl SkillDef {
+    /// Resolve the exact matching level or greatest defined level `<= requested`
+    /// (mirrors `SkillRankIndex.findOrLastEligible`).
+    pub fn resolve_level(&self, requested: i32) -> Option<i32> {
+        self.levels
+            .iter()
+            .copied()
+            .filter(|&lv| lv <= requested)
+            .max()
+    }
+}
+
+/// Single level entry inside a class skill tree (`data/Skills/Tree/tree.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkillTreeLevel {
+    pub level: i32,
+    pub p_level: i32,
+}
+
+/// Skill entry for a class in `data/Skills/Tree/tree.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkillTreeEntry {
+    pub self_id: u32,
+    pub name: String,
+    pub levels: Vec<SkillTreeLevel>,
+}
+
+/// Starter hotbar shortcut template (`data/Templates/Shortcuts/shortcuts.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShortcutTemplate {
+    pub id: i32,
+    pub kind: i32,
+    pub slot: i32,
+    pub unknown: i32,
+}
+
+/// Provisioned level-1 skill row computed from class skill tree + skill definitions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StarterSkillSpec {
+    pub self_id: u32,
+    pub name: String,
+    pub passive: bool,
+    pub level: i32,
 }
 
 /// Item protocol/wire metadata retained alongside [`ItemTemplate`].
@@ -112,6 +168,9 @@ pub struct LoadedWorldData {
     pub static_world: Arc<StaticWorldData>,
     pub class_spawns: HashMap<u32, Vec<SpawnPoint>>,
     pub starter_items: HashMap<u32, Vec<StarterItemSpec>>,
+    pub starter_shortcuts: HashMap<u32, Vec<ShortcutTemplate>>,
+    pub skill_trees: HashMap<u32, Vec<SkillTreeEntry>>,
+    pub skill_defs: HashMap<u32, SkillDef>,
     pub class_motion: HashMap<u32, ClassMotionMeta>,
     pub item_wire: HashMap<u32, ItemWireMeta>,
 }
@@ -124,6 +183,9 @@ impl fmt::Debug for LoadedWorldData {
             .field("class_vitals_len", &self.static_world.class_vitals_len())
             .field("class_spawns_len", &self.class_spawns.len())
             .field("starter_items_len", &self.starter_items.len())
+            .field("starter_shortcuts_len", &self.starter_shortcuts.len())
+            .field("skill_trees_len", &self.skill_trees.len())
+            .field("skill_defs_len", &self.skill_defs.len())
             .finish_non_exhaustive()
     }
 }
@@ -143,6 +205,11 @@ impl LoadedWorldData {
             .join("revitalize.json");
         let spawns_path = data_dir.join("Templates").join("Spawns").join("spawns.json");
         let starter_items_path = data_dir.join("Templates").join("Items").join("items.json");
+        let shortcuts_path = data_dir
+            .join("Templates")
+            .join("Shortcuts")
+            .join("shortcuts.json");
+        let skill_tree_path = data_dir.join("Skills").join("Tree").join("tree.json");
 
         let (class_templates, class_motion) = load_templates(&templates_path)?;
         let class_vitals = load_class_vitals(&vitals_path)?;
@@ -150,6 +217,9 @@ impl LoadedWorldData {
         let revitalize = load_revitalize(&rev_path)?;
         let class_spawns = load_spawns(&spawns_path)?;
         let starter_items = load_starter_items(&starter_items_path)?;
+        let starter_shortcuts = load_starter_shortcuts(&shortcuts_path)?;
+        let skill_trees = load_skill_trees(&skill_tree_path)?;
+        let skill_defs = load_skill_defs(data_dir)?;
 
         let mut items: HashMap<u32, ItemTemplate> = HashMap::with_capacity(8192);
         let mut item_meta: HashMap<u32, ItemTextMeta> = HashMap::with_capacity(8192);
@@ -188,6 +258,9 @@ impl LoadedWorldData {
             static_world,
             class_spawns,
             starter_items,
+            starter_shortcuts,
+            skill_trees,
+            skill_defs,
             class_motion,
             item_wire,
         })
@@ -367,6 +440,8 @@ impl LoadedWorldData {
                     walk_speed: c.speed[0],
                     run_speed: c.speed[1],
                     swim_speed: c.speed[2],
+                    max_hp: c.lv1_vitals[0],
+                    max_mp: c.lv1_vitals[1],
                     max_load: c.max_load,
                     radius: c.collision[0],
                     size: c.collision[1],
@@ -492,6 +567,16 @@ impl LoadedWorldData {
                 p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 20.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
             },
             BuiltinItem {
+                id: 1835, name: "Soulshot: No Grade", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 4.0, price: 7.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
+                id: 2509, name: "Spiritshot: No Grade", kind: "Other.Shot",
+                class1: 4, class2: 5, slot: 0, stackable: true, mass: 5.0, price: 15.0,
+                p_atk: 0.0, p_atk_rnd: 0.0, m_atk: 0.0, p_def: 0.0, atk_spd: 0.0, crit: 0.0, accur: 0.0, max_mp: 0.0, shots: 0,
+            },
+            BuiltinItem {
                 id: 2368, name: "Training Gloves", kind: "Weapon.DualFist",
                 class1: 0, class2: 0, slot: 14, stackable: false, mass: 1580.0, price: 138.0,
                 p_atk: 7.0, p_atk_rnd: 5.0, m_atk: 5.0, p_def: 0.0, atk_spd: 325.0, crit: 40.0, accur: 4.75, max_mp: 0.0, shots: 1,
@@ -604,13 +689,63 @@ impl LoadedWorldData {
             HashMap::new(),
         ));
 
+        let (starter_shortcuts, skill_trees, skill_defs) = builtin_skills_and_shortcuts();
+
         Self {
             static_world,
             class_spawns,
             starter_items,
+            starter_shortcuts,
+            skill_trees,
+            skill_defs,
             class_motion,
             item_wire,
         }
+    }
+
+    /// Return the template vitals `(max_hp, max_mp)` for `class_id` from `templates.json`.
+    pub fn template_vitals_for(&self, class_id: u32) -> (f64, f64) {
+        self.class_motion
+            .get(&class_id)
+            .or_else(|| self.class_motion.get(&0))
+            .map(|m| (m.max_hp, m.max_mp))
+            .unwrap_or((80.0, 30.0))
+    }
+
+    /// Return the starter shortcuts for `class_id` (empty slice if none).
+    pub fn starter_shortcuts_for_class(&self, class_id: u32) -> &[ShortcutTemplate] {
+        self.starter_shortcuts
+            .get(&class_id)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    }
+
+    /// Compute level-1 starter skills for `class_id` mirroring `CreateNewChar.awardBaseSkills`.
+    pub fn base_skills_for_class(&self, class_id: u32) -> Vec<StarterSkillSpec> {
+        let Some(entries) = self.skill_trees.get(&class_id) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            let Some(lv1) = entry.levels.iter().find(|lv| lv.p_level == 1) else {
+                continue;
+            };
+            let Some(def) = self.skill_defs.get(&entry.self_id) else {
+                continue;
+            };
+            out.push(StarterSkillSpec {
+                self_id: entry.self_id,
+                name: entry.name.clone(),
+                passive: def.passive,
+                level: lv1.level,
+            });
+        }
+        out
+    }
+
+    /// Return the skill definition for `self_id`, if loaded.
+    pub fn skill_def(&self, self_id: u32) -> Option<&SkillDef> {
+        self.skill_defs.get(&self_id)
     }
 
     /// Return the default starter spawn point for `class_id` (falling back to
@@ -807,6 +942,12 @@ fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
             walk_speed,
             run_speed,
             swim_speed,
+            max_hp: vitals
+                .map(|v| get_f64_or(v, "maxHp", 80.0))
+                .unwrap_or(80.0),
+            max_mp: vitals
+                .map(|v| get_f64_or(v, "maxMp", 30.0))
+                .unwrap_or(30.0),
             max_load: vitals
                 .map(|v| get_f64_or(v, "maxLoad", 69000.0))
                 .unwrap_or(69000.0),
@@ -961,6 +1102,262 @@ fn load_starter_items(path: &Path) -> Result<HashMap<u32, Vec<StarterItemSpec>>,
         out.entry(class_id).or_insert(specs);
     }
     Ok(out)
+}
+
+fn load_starter_shortcuts(path: &Path) -> Result<HashMap<u32, Vec<ShortcutTemplate>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of starter shortcuts".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(shortcuts_arr) = entry.get("shortcuts").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut specs = Vec::with_capacity(shortcuts_arr.len());
+        for sc in shortcuts_arr {
+            let Some(id) = sc.get("id").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(kind) = sc.get("kind").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let Some(slot) = sc.get("slot").and_then(JsonValue::as_i64) else {
+                continue;
+            };
+            let unknown = sc.get("unknown").and_then(JsonValue::as_i64).unwrap_or(1);
+            specs.push(ShortcutTemplate {
+                id: id as i32,
+                kind: kind as i32,
+                slot: slot as i32,
+                unknown: unknown as i32,
+            });
+        }
+        out.entry(class_id).or_insert(specs);
+    }
+    Ok(out)
+}
+
+fn load_skill_trees(path: &Path) -> Result<HashMap<u32, Vec<SkillTreeEntry>>, DataLoadError> {
+    let root = read_json_file(path)?;
+    let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: path.to_path_buf(),
+        message: "expected top-level array of class skill trees".to_string(),
+    })?;
+    let mut out = HashMap::with_capacity(arr.len());
+    for entry in arr {
+        let Some(class_id) = entry.get("classId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(skills_arr) = entry.get("skills").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut skills = Vec::with_capacity(skills_arr.len());
+        for sk in skills_arr {
+            let Some(self_id) = sk.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let name = sk
+                .get("name")
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let levels = sk
+                .get("levels")
+                .and_then(JsonValue::as_array)
+                .map(|lv_arr| {
+                    lv_arr
+                        .iter()
+                        .filter_map(|lv| {
+                            let level = lv.get("level").and_then(JsonValue::as_i64)? as i32;
+                            let p_level = lv.get("pLevel").and_then(JsonValue::as_i64)? as i32;
+                            Some(SkillTreeLevel { level, p_level })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            skills.push(SkillTreeEntry {
+                self_id,
+                name,
+                levels,
+            });
+        }
+        out.entry(class_id).or_insert(skills);
+    }
+    Ok(out)
+}
+
+fn load_skill_defs(data_dir: &Path) -> Result<HashMap<u32, SkillDef>, DataLoadError> {
+    let files = [
+        data_dir.join("Skills").join("Active").join("active.json"),
+        data_dir.join("Skills").join("Passive").join("passive.json"),
+        data_dir.join("Skills").join("Switch").join("switch.json"),
+    ];
+    let mut defs = HashMap::with_capacity(1024);
+    for file_path in &files {
+        let root = read_json_file(file_path)?;
+        let arr = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+            path: file_path.to_path_buf(),
+            message: "expected top-level array of skills".to_string(),
+        })?;
+        for raw in arr {
+            let Some(self_id) = raw.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            if defs.contains_key(&self_id) {
+                continue;
+            }
+            let tmpl = raw.get("template");
+            let name = tmpl
+                .and_then(|t| t.get("name"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or("")
+                .to_string();
+            let passive = tmpl
+                .and_then(|t| t.get("passive"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+            let levels = raw
+                .get("levels")
+                .and_then(JsonValue::as_array)
+                .map(|lv_arr| {
+                    lv_arr
+                        .iter()
+                        .filter_map(|lv| lv.get("level").and_then(JsonValue::as_i64).map(|n| n as i32))
+                        .collect()
+                })
+                .unwrap_or_default();
+            defs.insert(
+                self_id,
+                SkillDef {
+                    self_id,
+                    name,
+                    passive,
+                    levels,
+                },
+            );
+        }
+    }
+    Ok(defs)
+}
+
+fn builtin_skills_and_shortcuts() -> (
+    HashMap<u32, Vec<ShortcutTemplate>>,
+    HashMap<u32, Vec<SkillTreeEntry>>,
+    HashMap<u32, SkillDef>,
+) {
+    let mut skill_defs = HashMap::new();
+    let builtin_defs: &[(u32, &str, bool, &[i32])] = &[
+        (118, "Magician's Movement", true, &[1]),
+        (134, "Toughness", true, &[1]),
+        (163, "Spellcraft", true, &[1]),
+        (194, "Lucky", true, &[1]),
+        (214, "Mana Recovery", true, &[1]),
+        (1001, "Soul Cry", false, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+        (1177, "Wind Strike", false, &[1, 2, 3, 4, 5]),
+        (1216, "Self Heal", false, &[1]),
+        (1320, "Create Common Item", true, &[1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        (1321, "Dwarven Craft", false, &[1]),
+        (1322, "Common Craft", false, &[1]),
+    ];
+    for &(self_id, name, passive, levels) in builtin_defs {
+        skill_defs.insert(
+            self_id,
+            SkillDef {
+                self_id,
+                name: name.to_string(),
+                passive,
+                levels: levels.to_vec(),
+            },
+        );
+    }
+
+    let tree_entry = |self_id: u32, name: &str| SkillTreeEntry {
+        self_id,
+        name: name.to_string(),
+        levels: vec![SkillTreeLevel { level: 1, p_level: 1 }],
+    };
+
+    let fighter_base = vec![
+        tree_entry(194, "Lucky"),
+        tree_entry(1322, "Common Craft"),
+    ];
+    let mystic_base = vec![
+        tree_entry(118, "Magicians Movement"),
+        tree_entry(163, "Spellcraft"),
+        tree_entry(194, "Lucky"),
+        tree_entry(214, "Mana Recovery"),
+        tree_entry(1177, "Wind Strike"),
+        tree_entry(1216, "Self Heal"),
+        tree_entry(1322, "Common Craft"),
+    ];
+    let mut skill_trees = HashMap::new();
+    for cid in [0, 18, 31] {
+        skill_trees.insert(cid, fighter_base.clone());
+    }
+    for cid in [10, 25, 38] {
+        skill_trees.insert(cid, mystic_base.clone());
+    }
+    skill_trees.insert(
+        44,
+        vec![
+            tree_entry(134, "Toughness"),
+            tree_entry(194, "Lucky"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+    skill_trees.insert(
+        49,
+        vec![
+            tree_entry(118, "Magicians Movement"),
+            tree_entry(134, "Toughness"),
+            tree_entry(163, "Spellcraft"),
+            tree_entry(194, "Lucky"),
+            tree_entry(214, "Mana Recovery"),
+            tree_entry(1001, "Soul Cry"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+    skill_trees.insert(
+        53,
+        vec![
+            tree_entry(1321, "Dwarven Craft"),
+            tree_entry(194, "Lucky"),
+            tree_entry(1322, "Common Craft"),
+        ],
+    );
+
+    let sc = |id: i32, slot: i32, kind: i32| ShortcutTemplate {
+        id,
+        kind,
+        slot,
+        unknown: 1,
+    };
+    let fighter_sc = vec![sc(2, 0, 3), sc(5, 3, 3), sc(0, 9, 3)];
+    let mystic_sc = vec![
+        sc(2, 0, 3),
+        sc(1177, 1, 2),
+        sc(5, 3, 3),
+        sc(1216, 8, 2),
+        sc(0, 9, 3),
+    ];
+    let mut starter_shortcuts = HashMap::new();
+    for cid in [0, 18, 31, 44, 53] {
+        starter_shortcuts.insert(cid, fighter_sc.clone());
+    }
+    for cid in [10, 25, 38] {
+        starter_shortcuts.insert(cid, mystic_sc.clone());
+    }
+    starter_shortcuts.insert(
+        49,
+        vec![sc(2, 0, 3), sc(1001, 1, 2), sc(5, 3, 3), sc(0, 9, 3)],
+    );
+
+    (starter_shortcuts, skill_trees, skill_defs)
 }
 
 fn load_item_directory(
@@ -1227,6 +1624,24 @@ mod tests {
         assert!(LoadedWorldData::is_starting_class(53, 4));
         assert!(!LoadedWorldData::is_starting_class(1, 0));
         assert!(!LoadedWorldData::is_starting_class(0, 1));
+
+        // Verify skill trees, skill definitions, shortcuts, and template vitals
+        assert_eq!(world.template_vitals_for(0), (80.0, 30.0));
+        assert_eq!(world.template_vitals_for(10), (101.0, 40.0));
+        assert_eq!(world.template_vitals_for(53), (80.0, 30.0));
+        assert_eq!(
+            world
+                .base_skills_for_class(0)
+                .iter()
+                .map(|s| (s.self_id, s.level, s.passive))
+                .collect::<Vec<_>>(),
+            vec![(194, 1, true), (1322, 1, false)]
+        );
+        assert_eq!(world.base_skills_for_class(10).len(), 7);
+        assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
+        assert_eq!(world.starter_shortcuts_for_class(10).len(), 5);
+        assert_eq!(world.skill_def(1320).and_then(|d| d.resolve_level(3)), Some(3));
+        assert_eq!(world.skill_def(1322).map(|d| d.passive), Some(false));
     }
 
     #[test]
@@ -1246,9 +1661,13 @@ mod tests {
             assert!(cp > 10.0);
         }
 
-        for item_id in [10u32, 1146, 1147, 2369, 6, 425, 461, 2368, 2370, ADENA_ITEM_ID] {
+        for item_id in [10u32, 1146, 1147, 2369, 6, 425, 461, 2368, 2370, 1835, 2509, ADENA_ITEM_ID] {
             assert!(world.static_world.get_item(item_id).is_some());
             assert!(world.item_wire.contains_key(&item_id));
         }
+        assert_eq!(world.base_skills_for_class(0).len(), 2);
+        assert_eq!(world.base_skills_for_class(10).len(), 7);
+        assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
+        assert!(world.skill_def(1320).is_some());
     }
 }
