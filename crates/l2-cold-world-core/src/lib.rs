@@ -17,6 +17,7 @@ pub mod rng;
 pub mod death;
 pub mod karma;
 pub mod pk_drop;
+pub mod resurrect;
 
 #[cfg(test)]
 mod tests {

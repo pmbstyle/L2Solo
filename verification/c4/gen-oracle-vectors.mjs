@@ -47,6 +47,15 @@ const FLAT_1000_TABLE = Array.from({ length: 81 }, (_, i) => i * 1000);
 const TIE_TABLE = [0, 4, 9, 34, 34];
 const DEATH_TABLES = { c4: C4_TABLE, flat1000: FLAT_1000_TABLE, tieTable: TIE_TABLE };
 
+// Data tables pinned to the pre-cutover reference commit when git history is
+// available (gitShow falls back to the working tree in a shallow checkout).
+function pinnedRepoJson(rel) {
+  const text = gitShow(rel);
+  return text !== null ? JSON.parse(text) : readRepoJson(rel);
+}
+const ACTIVE_SKILLS = pinnedRepoJson("data/Skills/Active/active.json");
+const PET_STATS = pinnedRepoJson("data/Pets/c4-stats.json");
+
 // C4 reference formulas transcribed from the pinned public sources.
 function refGapFactor(killerLevel, targetLevel) {
   const difference = Number(killerLevel) - Number(targetLevel);
@@ -303,6 +312,154 @@ function resurrectCurrent(basePower, wit) {
   const scaled = basePower * witModifier(wit);
   const cap = Math.min(basePower + 20, 100);
   return Math.min(Math.max(scaled, 0), cap);
+}
+
+// --- D1 resurrection batch reference formulas (pre-cutover JS + Lisvus/data) ---
+
+function parseRestorePercentInput(value) {
+  if (value === "NaN") return NaN;
+  if (value === "Infinity" || value === "+Infinity") return Infinity;
+  if (value === "-Infinity") return -Infinity;
+  if (value === null || value === undefined) return NaN;
+  return Number(value);
+}
+function refClampPercent(percent) {
+  // JS DeathExperience.calculateRestoration / Database.restoreCharacterDeathExperience:
+  // Math.max(0, Math.min(100, Number(value) || 0)).
+  const n = Number(percent);
+  if (Number.isNaN(n)) return 0;
+  return Math.max(0, Math.min(100, n));
+}
+function activeSkillRow(skillId) {
+  return ACTIVE_SKILLS.find((row) => Number(row.selfId) === Number(skillId)) || null;
+}
+function activeSkillPower(skillId, skillLevel) {
+  const row = activeSkillRow(skillId);
+  const level = row && row.levels.find((entry) => Number(entry.level) === Number(skillLevel));
+  if (!level) throw new Error("active skill data missing " + skillId + " level " + skillLevel);
+  return Number(level.power);
+}
+// Pre-cutover C4SkillEffects.applyResurrection / Backpack.useResurrectionItem:
+// only 1016 and 1254 scale through calcResurrectRestorePercent; scrolls
+// 2014/2049/2062 and pet 2179 pass their raw base power.
+function refWitScoped(skillId) { return Number(skillId) === 1016 || Number(skillId) === 1254; }
+function refSkillRecovery(skillId, basePower, casterWit) {
+  return refWitScoped(skillId) ? resurrectExact(basePower, casterWit) : Number(basePower);
+}
+// Pre-cutover Attack.resolveSkillTargets corpse_ally selection (transcribed):
+// dead clan/alliance members within the caster-centered 2-D radius, excluding self.
+function refMassTargets(input) {
+  const radius = Math.max(0, Number(input.radius) || 0);
+  const clanId = Number(input.caster.clanId) || 0;
+  const allyId = Number(input.caster.allyId) || 0;
+  const out = [];
+  for (const target of input.candidates) {
+    if (!target.dead || Number(target.id) === Number(input.caster.id)) continue;
+    const sameClan = clanId > 0 && Number(target.clanId) === clanId;
+    const sameAlly = allyId > 0 && Number(target.allyId) === allyId;
+    if (!sameClan && !sameAlly) continue;
+    const dx = Number(input.caster.x) - Number(target.x);
+    const dy = Number(input.caster.y) - Number(target.y);
+    if (radius > 0 && Math.sqrt(dx * dx + dy * dy) > radius) continue;
+    if (!out.includes(Number(target.id))) out.push(Number(target.id));
+  }
+  return out;
+}
+// DeathExperience.calculateRestoration + Database.restoreCharacterDeathExperience.
+// `creditedExp` is the Database `restoredExp` field (the uncapped round
+// credit); `restoredExp` is the applied delta max(0, totalExp - currentExp).
+function refDeathRestoration(input) {
+  const restorePercent = refClampPercent(parseRestorePercentInput(input.restorePercent));
+  const currentExp = Math.max(0, Number(input.currentExp) || 0);
+  const expLost = Math.max(0, Number(input.expLost) || 0);
+  const expBefore = Math.max(0, Number(input.expBeforeDeath) || 0);
+  const creditedExp = Math.min(expLost, Math.round(expLost * restorePercent / 100));
+  const totalExp = Math.min(expBefore, currentExp + creditedExp);
+  const restoredExp = Math.max(0, totalExp - currentExp);
+  const capLevel = Number(input.capLevel ?? 78);
+  const level = refLevelForExperience(totalExp, Number(input.level) || 1, capLevel, C4_TABLE);
+  return { restorePercent, creditedExp, restoredExp, totalExp, level };
+}
+// PetRuntime.revive + PetRules.levelFor (pre-cutover JS).
+function refPetRevive(input) {
+  const recoveryPercent = refClampPercent(parseRestorePercentInput(input.recoveryPercent));
+  const lostExp = Math.max(0, Number(input.lostExp) || 0);
+  const expBefore = Number(input.exp) || 0;
+  const restoredExp = Math.round(lostExp * recoveryPercent / 100);
+  const expAfter = expBefore + restoredExp;
+  const level = refPetLevelFor(Number(input.npcId), expAfter);
+  return { recoveryPercent, restoredExp, expAfter, level };
+}
+function refPetLevelFor(npcId, exp) {
+  const rows = new Map(PET_STATS.rows.filter((r) => Number(r.npcId) === Number(npcId)).map((r) => [Number(r.level), Number(r.exp)]));
+  let level = 1;
+  while (level < 80 && rows.has(level + 1) && exp >= rows.get(level + 1)) level += 1;
+  return level;
+}
+// character_death_experience lifecycle (DeathExperience.applyDeathPenalty /
+// restoreFromResurrection / clearPendingRestoration + Database row functions).
+function refEntitlementLifecycle(input, restoreFn = refDeathRestoration) {
+  let exp = Number(input.initialExp) || 0;
+  let level = Number(input.initialLevel) || 1;
+  let row = null;
+  let restoredTotal = 0;
+  let restores = 0;
+  let clears = 0;
+  let deaths = 0;
+  let lastDuplicate = false;
+  for (const ev of input.events) {
+    if (ev.type === "death") {
+      if (ev.eligible === false) {
+        if (row && row.pending) {
+          row = { ...row, pending: false, resolutionReason: ev.reason || "no_penalty" };
+          clears += 1;
+        }
+        lastDuplicate = false;
+      } else {
+        const expBefore = Number(ev.expBeforeDeath) || 0;
+        const expLost = Math.max(0, Number(ev.expLost) || 0);
+        const expAfter = expBefore - expLost;
+        if (row && row.pending && row.expAfterDeath === exp) {
+          lastDuplicate = true;
+        } else {
+          exp = expAfter;
+          level = refLevelForExperience(exp, level, 78, C4_TABLE);
+          row = { expBeforeDeath: expBefore, expLost, expAfterDeath: expAfter, pending: true, resolutionReason: "" };
+          deaths += 1;
+          lastDuplicate = false;
+        }
+      }
+    } else if (ev.type === "resurrect") {
+      if (row && row.pending) {
+        const res = restoreFn({ expLost: row.expLost, expBeforeDeath: row.expBeforeDeath, currentExp: exp, restorePercent: ev.restorePercent, level, capLevel: 78 });
+        exp = res.totalExp;
+        level = res.level;
+        row = { ...row, pending: false, resolutionReason: "resurrection" };
+        restoredTotal += res.restoredExp;
+        restores += 1;
+      }
+    } else if (ev.type === "restart" || ev.type === "invalidate") {
+      if (row && row.pending) {
+        row = { ...row, pending: false, resolutionReason: ev.reason || (ev.type === "restart" ? "restart_to_town" : "invalidated") };
+        clears += 1;
+      }
+    } else if (ev.type === "relogin") {
+      // Persisted row is loaded on login; no state transition.
+    } else {
+      throw new Error("unknown lifecycle event " + ev.type);
+    }
+  }
+  return {
+    pending: !!(row && row.pending),
+    resolutionReason: row ? row.resolutionReason : null,
+    exp,
+    level,
+    restoredExp: restoredTotal,
+    restores,
+    clears,
+    deaths,
+    lastDuplicate,
+  };
 }
 
 // --- D1 slice reference formulas (pre-cutover JS / public C4 references) ---
@@ -1619,7 +1776,9 @@ function buildServitorExpPenalty() {
 
 function buildResurrect() {
   const vectors = [];
-  const basePowers = [0, 30, 40, 50, 60, 70, 100];
+  // Base powers cover Resurrection 1016 levels 1..9 and Mass Resurrection 1254
+  // levels 1..6, plus the 100% cap case; WIT 1..99 exercises the scaling table.
+  const basePowers = [0, 20, 30, 40, 50, 55, 60, 65, 70, 100];
   for (const basePower of basePowers) {
     for (let casterWit = 1; casterWit <= 99; casterWit += 1) {
       const expectedValue = resurrectExact(basePower, casterWit);
@@ -1628,12 +1787,196 @@ function buildResurrect() {
       const currentValue = resurrectCurrent(basePower, casterWit);
       const expected = { restorePercent: expectedValue };
       const vector = vec("resurrect.restore_percent", "base" + basePower + "-wit" + casterWit, { basePower, casterWit, witBonusPercent: WIT_BONUS_PCT[casterWit], witModifier: witModifier(casterWit) }, expected, "f64", ["lisvus-formulas-resurrect", "lisvus-basestats-xml", "mobius-formulas", "l2hub-c4-skill-1016-resurrection"], "lisvus_formula_and_exact_rational");
-      if (Math.abs(currentValue - expectedValue) > 1e-12) vector.currentL2SoloBehavior = { restorePercent: currentValue, note: "pre-cutover JS and l2-c4-rules-core omit the base floor for WIT below 20" };
+      if (Math.abs(currentValue - expectedValue) > 1e-12) vector.currentL2SoloBehavior = { restorePercent: currentValue, note: "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)" };
       vectors.push(vector);
     }
   }
-  addFile("resurrect-restore.json", makeFile(["resurrect.restore_percent"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["lisvus_formula", "independent_exact_rational"], citationIds: [], references: { c4: "Lisvus Formulas.calculateSkillResurrectRestorePercent with base floor, base+20 cap and 100 cap", note: "Pre-cutover JS delegates to the native helper which lacks the base floor; vectors encode the C4/Lisvus canonical result." } }, vectors));
+  addFile("resurrect-restore.json", makeFile(["resurrect.restore_percent"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["lisvus_formula", "independent_exact_rational"], citationIds: [], references: { c4: "Lisvus Formulas.calculateSkillResurrectRestorePercent with base floor, base+20 cap and 100 cap", note: "Base powers 0/20/30/40/50/55/60/65/70 cover 1016 levels 1..9 and 1254 levels 1..6; pre-cutover JS omits the base floor for WIT below 20, while vectors encode the C4/Lisvus canonical result (native helper fixed in PR #434)." } }, vectors));
 }
+
+function resurrectSkillCitations(skillId) {
+  if (skillId === 1016) return ["l2solo-js-active-skills-data", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1000-1099", "lisvus-formulas-resurrect", "l2solo-js-c4-rules-native"];
+  if (skillId === 1254) return ["l2solo-js-active-skills-data", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299", "lisvus-formulas-resurrect", "l2solo-js-c4-rules-native"];
+  if (skillId === 2179) return ["l2solo-js-active-skills-data", "l2solo-js-backpack", "lisvus-skills-xml-2100-2199"];
+  return ["l2solo-js-active-skills-data", "l2solo-js-backpack", "lisvus-skills-xml-2000-2099"];
+}
+
+function buildResurrectMassPet() {
+  const vectors = [];
+  const skillTable = [1016, 1254, 2014, 2049, 2062, 2179];
+  for (const skillId of skillTable) {
+    const row = activeSkillRow(skillId);
+    if (!row) throw new Error("active skill data missing skill " + skillId);
+    for (const levelEntry of row.levels) {
+      const skillLevel = Number(levelEntry.level);
+      const basePower = Number(levelEntry.power);
+      // WIT 20 has modifier 1.0: pins the base power table without scaling.
+      const casterWit = 20;
+      const witScoped = refWitScoped(skillId);
+      const expected = { basePower, witScoped, casterWit, recoveryPercent: refSkillRecovery(skillId, basePower, casterWit) };
+      const inputs = { skillId, skillLevel, basePower, casterWit };
+      vectors.push(vec("resurrect.skill_recovery", "skill" + skillId + "-level" + skillLevel + "-base-wit20", inputs, expected, "f64+boolean", resurrectSkillCitations(skillId), "reference_data_and_formula"));
+    }
+  }
+  const scopeCases = [
+    { id: "skill1016-wit23-scaled", skillId: 1016, skillLevel: 7, casterWit: 23 },
+    { id: "skill1016-wit19-base-floor", skillId: 1016, skillLevel: 8, casterWit: 19 },
+    { id: "skill1016-wit27-cap", skillId: 1016, skillLevel: 9, casterWit: 27 },
+    { id: "skill1254-wit23-scaled", skillId: 1254, skillLevel: 4, casterWit: 23 },
+    { id: "skill1254-wit30-cap", skillId: 1254, skillLevel: 6, casterWit: 30 },
+    { id: "skill2014-raw-wit99", skillId: 2014, skillLevel: 1, casterWit: 99 },
+    { id: "skill2049-raw-wit99", skillId: 2049, skillLevel: 1, casterWit: 99 },
+    { id: "skill2062-raw-wit10", skillId: 2062, skillLevel: 1, casterWit: 10 },
+    { id: "skill2179-pet-raw-wit10", skillId: 2179, skillLevel: 1, casterWit: 10 },
+  ];
+  for (const c of scopeCases) {
+    const basePower = activeSkillPower(c.skillId, c.skillLevel);
+    const witScoped = refWitScoped(c.skillId);
+    const expected = { basePower, witScoped, casterWit: c.casterWit, recoveryPercent: refSkillRecovery(c.skillId, basePower, c.casterWit) };
+    const vector = vec("resurrect.skill_recovery", c.id, { skillId: c.skillId, skillLevel: c.skillLevel, basePower, casterWit: c.casterWit }, expected, "f64+boolean", resurrectSkillCitations(c.skillId), "reference_formula");
+    if (witScoped) {
+      const preCutover = resurrectCurrent(basePower, c.casterWit);
+      if (Math.abs(preCutover - expected.recoveryPercent) > 1e-12) vector.currentL2SoloBehavior = { recoveryPercent: preCutover, note: "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)" };
+    }
+    vectors.push(vector);
+  }
+
+  // --- Mass Resurrection (1254) target selection ---
+  const massCaster = { id: 100, clanId: 7, allyId: 11, x: 0, y: 0 };
+  const massCandidates = [
+    { id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0 },
+    { id: 101, clanId: 7, allyId: 0, dead: true, x: 300, y: 0 },
+    { id: 102, clanId: 0, allyId: 11, dead: true, x: 0, y: 900 },
+    { id: 103, clanId: 7, allyId: 0, dead: false, x: 10, y: 0 },
+    { id: 104, clanId: 8, allyId: 0, dead: true, x: 10, y: 0 },
+    { id: 105, clanId: 7, allyId: 0, dead: true, x: 901, y: 0 },
+    { id: 106, clanId: 0, allyId: 11, dead: true, x: 0, y: 899.5 },
+    { id: 107, clanId: 7, allyId: 0, dead: true, x: 400, y: 0 },
+  ];
+  const massSelectionCases = [
+    { id: "mass-clan-and-ally-dead-in-radius", caster: massCaster, radius: 900, candidates: massCandidates, expectedTargets: [101, 102, 106, 107] },
+    { id: "mass-out-of-range-901-excluded", caster: massCaster, radius: 900, candidates: [{ id: 201, clanId: 7, allyId: 0, dead: true, x: 901, y: 0 }], expectedTargets: [] },
+    { id: "mass-boundary-900-included", caster: massCaster, radius: 900, candidates: [{ id: 202, clanId: 0, allyId: 11, dead: true, x: 0, y: 900 }], expectedTargets: [202] },
+    { id: "mass-alive-same-clan-excluded", caster: massCaster, radius: 900, candidates: [{ id: 203, clanId: 7, allyId: 0, dead: false, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-other-clan-and-ally-excluded", caster: massCaster, radius: 900, candidates: [{ id: 204, clanId: 8, allyId: 12, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-self-excluded", caster: massCaster, radius: 900, candidates: [{ id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0 }], expectedTargets: [] },
+    { id: "mass-radius-zero-unbounded", caster: massCaster, radius: 0, candidates: [{ id: 205, clanId: 7, allyId: 0, dead: true, x: 5000, y: 0 }], expectedTargets: [205] },
+    { id: "mass-no-clan-no-ally-matches-nobody", caster: { id: 100, clanId: 0, allyId: 0, x: 0, y: 0 }, radius: 900, candidates: [{ id: 206, clanId: 0, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-clan-zero-not-same-clan", caster: { id: 100, clanId: 0, allyId: 11, x: 0, y: 0 }, radius: 900, candidates: [{ id: 207, clanId: 0, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-clan-zero-ally-matches", caster: { id: 100, clanId: 0, allyId: 11, x: 0, y: 0 }, radius: 900, candidates: [{ id: 208, clanId: 0, allyId: 11, dead: true, x: 10, y: 0 }], expectedTargets: [208] },
+    { id: "mass-duplicate-id-once", caster: massCaster, radius: 900, candidates: [{ id: 209, clanId: 7, allyId: 0, dead: true, x: 10, y: 0 }, { id: 209, clanId: 7, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [209] },
+  ];
+  for (const c of massSelectionCases) {
+    const inputs = { radius: c.radius, caster: c.caster, candidates: c.candidates };
+    const targets = refMassTargets(inputs);
+    if (JSON.stringify(targets) !== JSON.stringify(c.expectedTargets)) throw new Error("mass target selection mismatch for " + c.id + ": got " + JSON.stringify(targets) + " expected " + JSON.stringify(c.expectedTargets));
+    vectors.push(vec("resurrect.mass", c.id, inputs, { targets }, "integer+boolean", ["l2solo-js-attack", "l2solo-js-skill-exec", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299"], "pre_cutover_js_transcribed"));
+  }
+
+  // --- Mass Resurrection (1254) per-target restore outcomes ---
+  const massTargets = [
+    { id: 101, clanId: 7, allyId: 0, dead: true, x: 300, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+    { id: 102, clanId: 0, allyId: 11, dead: true, x: 0, y: 900, expLost: 13154, expBeforeDeath: 835855, currentExp: 822701, level: 19 },
+    { id: 106, clanId: 0, allyId: 11, dead: true, x: 0, y: 899.5, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+  ];
+  const massRestoreCases = [
+    { id: "mass-restore-1254-level4-wit23", skillLevel: 4, casterWit: 23, expectedSelected: [101, 102, 106] },
+    { id: "mass-restore-1254-level1-zero", skillLevel: 1, casterWit: 23, expectedSelected: [101, 102, 106] },
+    { id: "mass-restore-1254-level6-wit30-cap", skillLevel: 6, casterWit: 30, expectedSelected: [101, 102, 106] },
+    { id: "mass-restore-excluded-targets-untouched", skillLevel: 5, casterWit: 20, expectedSelected: [101, 102, 106] },
+  ];
+  for (const c of massRestoreCases) {
+    const basePower = activeSkillPower(1254, c.skillLevel);
+    const recoveryPercent = resurrectExact(basePower, c.casterWit);
+    const candidates = [
+      { id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0, expLost: 0, expBeforeDeath: 0, currentExp: 0, level: 1 },
+      ...massTargets,
+      { id: 103, clanId: 7, allyId: 0, dead: false, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 104, clanId: 8, allyId: 0, dead: true, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 105, clanId: 7, allyId: 0, dead: true, x: 901, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+    ];
+    const inputs = { skillId: 1254, skillLevel: c.skillLevel, basePower, casterWit: c.casterWit, radius: 900, caster: massCaster, candidates };
+    const selected = refMassTargets(inputs);
+    if (JSON.stringify(selected) !== JSON.stringify(c.expectedSelected)) throw new Error("mass restore selection mismatch for " + c.id + ": got " + JSON.stringify(selected) + " expected " + JSON.stringify(c.expectedSelected));
+    const perTarget = selected.map((id) => {
+      const target = candidates.find((entry) => entry.id === id);
+      const res = refDeathRestoration({ expLost: target.expLost, expBeforeDeath: target.expBeforeDeath, currentExp: target.currentExp, restorePercent: recoveryPercent, level: target.level, capLevel: 78 });
+      return { id, creditedExp: res.creditedExp, restoredExp: res.restoredExp, totalExp: res.totalExp, level: res.level };
+    });
+    const unselectedTargetIds = candidates.filter((entry) => !selected.includes(entry.id)).map((entry) => entry.id);
+    vectors.push(vec("resurrect.mass", c.id, inputs, { selectedTargets: selected, unselectedTargetIds, recoveryPercent, perTarget }, "f64+integer", ["l2solo-js-attack", "l2solo-js-skill-exec", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299", "l2solo-js-death-experience", "lisvus-formulas-resurrect"], "pre_cutover_js_and_formula"));
+  }
+
+  // --- Pet resurrection (2179) revive restore formula and level recompute ---
+  const petCases = [
+    { id: "pet-2179-raw-100-level-up", npcId: 12077, exp: 630, lostExp: 10, recoveryPercent: 100 },
+    { id: "pet-2179-half-tie", npcId: 12077, exp: 1000, lostExp: 2297, recoveryPercent: 50 },
+    { id: "pet-2179-zero-recovery", npcId: 12077, exp: 650, lostExp: 100, recoveryPercent: 0 },
+    { id: "pet-2179-zero-lost-exp", npcId: 12077, exp: 700, lostExp: 0, recoveryPercent: 100 },
+    { id: "pet-2179-over-100-clamps", npcId: 12077, exp: 100, lostExp: 500, recoveryPercent: 150 },
+    { id: "pet-2179-negative-clamps", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: -10 },
+    { id: "pet-2179-nan-recovery", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: "NaN" },
+    { id: "pet-baby-buffalo-50-level-up", npcId: 12780, exp: 125001, lostExp: 250000, recoveryPercent: 50 },
+  ];
+  for (const c of petCases) {
+    const expected = refPetRevive(c);
+    const inputs = { skillId: 2179, npcId: c.npcId, exp: c.exp, lostExp: c.lostExp, recoveryPercent: c.recoveryPercent };
+    vectors.push(vec("resurrect.pet", c.id, inputs, expected, "f64+integer", ["l2solo-js-pet-runtime", "l2solo-js-pet-rules", "l2solo-js-pet-stats-data", "l2solo-js-summon-control", "l2solo-js-backpack", "lisvus-skills-xml-2100-2199", "lisvus-pet-instance"], "pre_cutover_js_transcribed"));
+  }
+
+  addFile("resurrect-mass-pet.json", makeFile(["resurrect.skill_recovery", "resurrect.mass", "resurrect.pet"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_and_formula", "reference_formula", "pre_cutover_js_transcribed", "pre_cutover_js_and_formula"], citationIds: [], references: { skillRecovery: "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.", massSelection: "Attack.resolveSkillTargets corpse_ally: dead clan/alliance players within caster-centered radius 900, self excluded.", massRestore: "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).", petRevive: "PetRuntime.revive: round(lostExp * clamp(recovery, 0, 100) / 100), then PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json." } }, vectors));
+}
+
+function buildResurrectDeathRestoration() {
+  const vectors = [];
+  const restorationCases = [
+    { id: "restore-0-percent", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 0, expected: { restorePercent: 0, creditedExp: 0, restoredExp: 0, totalExp: 52703, level: 10 } },
+    { id: "restore-1-percent", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 1, expected: { restorePercent: 1, creditedExp: 23, restoredExp: 23, totalExp: 52726, level: 10 } },
+    { id: "restore-33.3-percent", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 33.3, expected: { restorePercent: 33.3, creditedExp: 765, restoredExp: 765, totalExp: 53468, level: 10 } },
+    { id: "restore-50-percent-half-tie", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 50, expected: { restorePercent: 50, creditedExp: 1149, restoredExp: 1149, totalExp: 53852, level: 10 } },
+    { id: "restore-100-percent", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 100, expected: { restorePercent: 100, creditedExp: 2297, restoredExp: 2297, totalExp: 55000, level: 10 } },
+    { id: "restore-half-tie-5", expLost: 5, expBeforeDeath: 1000, currentExp: 990, level: 3, restorePercent: 50, expected: { restorePercent: 50, creditedExp: 3, restoredExp: 3, totalExp: 993, level: 3 } },
+    { id: "restore-cap-at-expBeforeDeath", expLost: 2297, expBeforeDeath: 55000, currentExp: 54900, level: 10, restorePercent: 100, expected: { restorePercent: 100, creditedExp: 2297, restoredExp: 100, totalExp: 55000, level: 10 } },
+    { id: "restore-level-boundary-stays-19", expLost: 13154, expBeforeDeath: 835855, currentExp: 822701, level: 19, restorePercent: 50, expected: { restorePercent: 50, creditedExp: 6577, restoredExp: 6577, totalExp: 829278, level: 19 } },
+    { id: "restore-level-boundary-back-to-20", expLost: 13154, expBeforeDeath: 835855, currentExp: 822701, level: 19, restorePercent: 100, expected: { restorePercent: 100, creditedExp: 13154, restoredExp: 13154, totalExp: 835855, level: 20 } },
+    { id: "restore-over-100-clamps", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: 150, expected: { restorePercent: 100, creditedExp: 2297, restoredExp: 2297, totalExp: 55000, level: 10 } },
+    { id: "restore-negative-clamps", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: -25, expected: { restorePercent: 0, creditedExp: 0, restoredExp: 0, totalExp: 52703, level: 10 } },
+    { id: "restore-nan-is-zero", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: "NaN", expected: { restorePercent: 0, creditedExp: 0, restoredExp: 0, totalExp: 52703, level: 10 } },
+    { id: "restore-positive-infinity-clamps-100", expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10, restorePercent: "Infinity", expected: { restorePercent: 100, creditedExp: 2297, restoredExp: 2297, totalExp: 55000, level: 10 } },
+    { id: "restore-current-above-expBefore", expLost: 2297, expBeforeDeath: 55000, currentExp: 56000, level: 10, restorePercent: 100, expected: { restorePercent: 100, creditedExp: 2297, restoredExp: 0, totalExp: 55000, level: 10 } },
+  ];
+  for (const c of restorationCases) {
+    const inputs = { expLost: c.expLost, expBeforeDeath: c.expBeforeDeath, currentExp: c.currentExp, level: c.level, restorePercent: c.restorePercent, capLevel: 78 };
+    const actual = refDeathRestoration(inputs);
+    assertClose(actual, c.expected, "death restoration " + c.id);
+    vectors.push(vec("resurrect.death_restoration", c.id, inputs, c.expected, "f64+integer", ["l2solo-js-death-experience", "l2solo-js-database", "l2solo-js-revive", "l2solo-js-progression-cap", "lisvus-pc-death", "lisvus-formulas-resurrect"], "pre_cutover_js_and_exact_formula"));
+  }
+
+  const death = (expBeforeDeath, expLost) => ({ type: "death", eligible: true, expBeforeDeath, expLost });
+  const lifecycleCases = [
+    { id: "lifecycle-death-resurrect-40", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "resurrect", restorePercent: 40 }], expected: { pending: false, resolutionReason: "resurrection", exp: 53622, level: 10, restoredExp: 919, restores: 1, clears: 0, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-death-restart", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "restart", reason: "restart_to_town" }], expected: { pending: false, resolutionReason: "restart_to_town", exp: 52703, level: 10, restoredExp: 0, restores: 0, clears: 1, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-duplicate-death", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), death(55000, 2297)], expected: { pending: true, resolutionReason: "", exp: 52703, level: 10, restoredExp: 0, restores: 0, clears: 0, deaths: 1, lastDuplicate: true } },
+    { id: "lifecycle-nonpenalty-death-clears-stale", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "death", eligible: false, reason: "lucky" }], expected: { pending: false, resolutionReason: "lucky", exp: 52703, level: 10, restoredExp: 0, restores: 0, clears: 1, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-relogin-pending-restore", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "relogin" }, { type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: "resurrection", exp: 55000, level: 10, restoredExp: 2297, restores: 1, clears: 0, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-invalidate-pending", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "invalidate", reason: "invalidated" }], expected: { pending: false, resolutionReason: "invalidated", exp: 52703, level: 10, restoredExp: 0, restores: 0, clears: 1, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-restore-twice-once", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "resurrect", restorePercent: 40 }, { type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: "resurrection", exp: 53622, level: 10, restoredExp: 919, restores: 1, clears: 0, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-restore-after-clear", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "restart", reason: "restart_to_town" }, { type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: "restart_to_town", exp: 52703, level: 10, restoredExp: 0, restores: 0, clears: 1, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-restore-once-relogin", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "resurrect", restorePercent: 40 }, { type: "relogin" }, { type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: "resurrection", exp: 53622, level: 10, restoredExp: 919, restores: 1, clears: 0, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-level-boundary", initialExp: 835855, initialLevel: 20, events: [death(835855, 13154), { type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: "resurrection", exp: 835855, level: 20, restoredExp: 13154, restores: 1, clears: 0, deaths: 1, lastDuplicate: false } },
+    { id: "lifecycle-resurrect-without-pending", initialExp: 50000, initialLevel: 10, events: [{ type: "resurrect", restorePercent: 100 }], expected: { pending: false, resolutionReason: null, exp: 50000, level: 10, restoredExp: 0, restores: 0, clears: 0, deaths: 0, lastDuplicate: false } },
+    { id: "lifecycle-clear-then-death", initialExp: 55000, initialLevel: 10, events: [death(55000, 2297), { type: "restart", reason: "restart_to_town" }, death(52703, 2297)], expected: { pending: true, resolutionReason: "", exp: 50406, level: 10, restoredExp: 0, restores: 0, clears: 1, deaths: 2, lastDuplicate: false } },
+  ];
+  for (const c of lifecycleCases) {
+    const inputs = { initialExp: c.initialExp, initialLevel: c.initialLevel, events: c.events };
+    const actual = refEntitlementLifecycle(inputs);
+    assertClose(actual, c.expected, "entitlement lifecycle " + c.id);
+    vectors.push(vec("resurrect.entitlement_lifecycle", c.id, inputs, c.expected, "integer+boolean", ["l2solo-js-death-experience", "l2solo-js-database", "l2solo-js-revive", "l2solo-js-progression-cap", "lisvus-pc-death"], "pre_cutover_js_state_machine"));
+  }
+
+  addFile("resurrect-death-restoration.json", makeFile(["resurrect.death_restoration", "resurrect.entitlement_lifecycle"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["pre_cutover_js_and_exact_formula", "pre_cutover_js_state_machine"], citationIds: [], references: { restoration: "DeathExperience.calculateRestoration and Database.restoreCharacterDeathExperience: percent clamp 0..100, credit min(expLost, round(expLost*percent/100)), total min(expBeforeDeath, currentExp+credit), applied max(0,total-currentExp), level via ProgressionCap.levelForExperience.", lifecycle: "character_death_experience lifecycle: pending death row, duplicate check on expAfterDeath==currentExp, single-use resurrection restore, restart/invalidate clear without EXP, relogin load and non-penalized death clear." } }, vectors));
+}
+
 
 function buildExpTableComparison() {
   const vectors = [];
@@ -2569,7 +2912,7 @@ function crossCheckD2DataBaseline() {
 // Load the real pre-cutover JS modules from git when available and cross-check the transcription.
 function gitShow(relPath) {
   try {
-    return execFileSync("git", ["-C", REPO_ROOT, "show", JS_REF_COMMIT + ":" + relPath], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return execFileSync("git", ["-C", REPO_ROOT, "show", JS_REF_COMMIT + ":" + relPath], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
   } catch {
     return null;
   }
@@ -2608,7 +2951,7 @@ function crossCheck() {
     require: (p) => { if (p === "../C4RulesNative") return { deathExpLossBps: (level, quarter) => refDeathBps(level, quarter) }; throw new Error("unexpected require " + p); },
     invoke: (name) => {
       if (name === "GameServer/DataCache") return { experience: C4_TABLE };
-      if (name === "GameServer/Progression/ProgressionCap") return { maxLevel: () => 78, levelForExperience: () => 1 };
+      if (name === "GameServer/Progression/ProgressionCap") return { maxLevel: () => 78, levelForExperience: (total, fallback) => refLevelForExperience(total, fallback, 78, C4_TABLE) };
       if (name === "GameServer/Karma") return { karmaLostForExperience: () => 0 };
       if (name === "GameServer/Network/Response") return {};
       throw new Error("unexpected invoke " + name);
@@ -3109,6 +3452,68 @@ function crossCheck() {
       assertClose({ sellable: realSellRules.canSell(mock), npcBuyPrice: realSellRules.npcBuyPrice(it.basePrice) }, v.expected, "sell rules " + v.id);
     }
   }
+  // ---- D1 resurrection batch vectors vs pre-cutover JS / data ----
+  const realPetRules = loadPreCutover("src/GameServer/Pets/PetRules.js", {
+    require: (p) => {
+      if (p.endsWith("c4-stats.json")) return PET_STATS;
+      if (p.includes("NativeServiceIndex")) return { currentIndex: () => null };
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!realPetRules) throw new Error("D1 resurrection JS cross-check module unavailable");
+  const jsRestore = (input) => {
+    const restorePercent = refClampPercent(parseRestorePercentInput(input.restorePercent));
+    const expLost = Math.max(0, Number(input.expLost) || 0);
+    const creditedExp = Math.min(expLost, Math.round(expLost * restorePercent / 100));
+    const actor = { fetchExp: () => input.currentExp, fetchLevel: () => input.level };
+    const record = { pendingRestoration: true, expLost: input.expLost, expBeforeDeath: input.expBeforeDeath };
+    const js = realDeath.calculateRestoration(actor, record, { restoreExpPercent: parseRestorePercentInput(input.restorePercent) });
+    const capLevel = Number(input.capLevel ?? 78);
+    const cfg = { General: { maxLevel: capLevel }, Progression: { contentCap: capLevel } };
+    const level = realCap.levelForExperience(js.totalExp, input.level, cfg, C4_TABLE);
+    return { restorePercent, creditedExp, restoredExp: js.restoredExp, totalExp: js.totalExp, level };
+  };
+  const resurrectDeathFile = JSON.parse(files.get("oracle-vectors/resurrect-death-restoration.json"));
+  for (const v of resurrectDeathFile.vectors) {
+    if (v.ruleId === "resurrect.death_restoration") {
+      assertClose(jsRestore(v.inputs), v.expected, "resurrect death restoration " + v.id);
+    } else if (v.ruleId === "resurrect.entitlement_lifecycle") {
+      assertClose(refEntitlementLifecycle(v.inputs, jsRestore), v.expected, "resurrect lifecycle " + v.id);
+    }
+  }
+  const resurrectMassPetFile = JSON.parse(files.get("oracle-vectors/resurrect-mass-pet.json"));
+  for (const v of resurrectMassPetFile.vectors) {
+    if (v.ruleId === "resurrect.skill_recovery") {
+      const row = activeSkillRow(v.inputs.skillId);
+      const lvl = row && row.levels.find((entry) => Number(entry.level) === Number(v.inputs.skillLevel));
+      if (!lvl) throw new Error("active skill data missing for " + v.id);
+      assertClose(Number(lvl.power), v.inputs.basePower, "skill base power data " + v.id);
+      assertClose({ basePower: v.inputs.basePower, witScoped: refWitScoped(v.inputs.skillId), casterWit: v.inputs.casterWit, recoveryPercent: refSkillRecovery(v.inputs.skillId, v.inputs.basePower, v.inputs.casterWit) }, v.expected, "skill recovery " + v.id);
+      // Pre-cutover C4SkillEffects.applyResurrection scope: 1016/1254 WIT-scaled, scrolls/pet raw.
+      if (v.expected.witScoped !== (v.inputs.skillId === 1016 || v.inputs.skillId === 1254)) throw new Error("skill WIT scope mismatch " + v.id);
+    } else if (v.ruleId === "resurrect.mass") {
+      if (v.expected.targets) {
+        const inputs = { radius: v.inputs.radius, caster: v.inputs.caster, candidates: v.inputs.candidates };
+        assertClose({ targets: refMassTargets(inputs) }, v.expected, "mass targets " + v.id);
+      } else {
+        assertClose({ selectedTargets: refMassTargets(v.inputs) }, { selectedTargets: v.expected.selectedTargets }, "mass restore selection " + v.id);
+        const basePower = activeSkillPower(v.inputs.skillId, v.inputs.skillLevel);
+        assertClose(resurrectExact(basePower, v.inputs.casterWit), v.expected.recoveryPercent, "mass recovery " + v.id);
+        for (const pt of v.expected.perTarget) {
+          const target = v.inputs.candidates.find((entry) => entry.id === pt.id);
+          const actual = jsRestore({ expLost: target.expLost, expBeforeDeath: target.expBeforeDeath, currentExp: target.currentExp, level: target.level, restorePercent: v.expected.recoveryPercent, capLevel: 78 });
+          assertClose({ creditedExp: actual.creditedExp, restoredExp: actual.restoredExp, totalExp: actual.totalExp, level: actual.level }, { creditedExp: pt.creditedExp, restoredExp: pt.restoredExp, totalExp: pt.totalExp, level: pt.level }, "mass target restore " + v.id + " target " + pt.id);
+        }
+      }
+    } else if (v.ruleId === "resurrect.pet") {
+      const parsedRecovery = parseRestorePercentInput(v.inputs.recoveryPercent);
+      const expected = refPetRevive(v.inputs);
+      assertClose(expected, v.expected, "pet revive reference " + v.id);
+      assertClose(realPetRules.levelFor(v.inputs.npcId, expected.expAfter), v.expected.level, "pet levelFor " + v.id);
+      const clamped = realPetRules.clamp(parsedRecovery, 0, 100);
+      assertClose(Math.round(v.inputs.lostExp * clamped / 100), v.expected.restoredExp, "pet revive formula " + v.id);
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -3169,6 +3574,8 @@ buildKarmaExpWash();
 buildPvpKillTally();
 buildServitorExpPenalty();
 buildResurrect();
+buildResurrectMassPet();
+buildResurrectDeathRestoration();
 buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();

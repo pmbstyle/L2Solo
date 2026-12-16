@@ -1,4 +1,5 @@
 import C4Spec.Resurrect
+import C4Spec.Proofs.Rewards
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -7,7 +8,7 @@ set_option maxHeartbeats 1000000
 
 namespace C4Spec.Proofs.Resurrect
 
-open C4Spec.Resurrect
+open C4Spec.Resurrect C4Spec.Rewards C4Spec.Proofs.Rewards
 
 theorem clampBetween_ge_lo {x lo hi : Rat} (hlo : lo ≤ hi) :
     lo ≤ clampBetween x lo hi := by
@@ -175,5 +176,386 @@ theorem resurrectRestorePct_wit_one {base : Rat} (hb0 : 0 ≤ base)
       have hprod : base * 1 = base := by grind
       rw [hprod]
       exact clampBetween_eq_of_between Rat.le_refl hcap
+
+
+/-! ## D1 resurrection batch: WIT scope, restoration, mass target selection,
+    pet revive and pending-entitlement lifecycle. -/
+
+theorem clampRestorePercent_eq_of_between {p : Rat} (h1 : 0 ≤ p) (h2 : p ≤ 100) :
+    clampRestorePercent p = p := by
+  unfold clampRestorePercent
+  by_cases hlt : p < 0
+  · grind
+  · by_cases hgt : 100 < p
+    · grind
+    · simp [hlt, hgt]
+
+theorem clampRestorePercent_nonneg (p : Rat) : 0 ≤ clampRestorePercent p := by
+  unfold clampRestorePercent
+  by_cases hlt : p < 0
+  · simp [hlt]
+  · by_cases hgt : 100 < p
+    · simp [hlt, hgt]; grind
+    · simp [hlt, hgt]; grind
+
+theorem clampRestorePercent_le_hundred (p : Rat) : clampRestorePercent p ≤ 100 := by
+  unfold clampRestorePercent
+  by_cases hlt : p < 0
+  · simp [hlt]; grind
+  · by_cases hgt : 100 < p
+    · simp [hlt, hgt]
+    · simp [hlt, hgt]; grind
+
+theorem clampRestorePercent_of_le_zero {p : Rat} (h : p ≤ 0) :
+    clampRestorePercent p = 0 := by
+  unfold clampRestorePercent
+  by_cases hlt : p < 0
+  · simp [hlt]
+  · have hp0 : p = 0 := by grind
+    subst hp0
+    simp; decide
+
+theorem clampRestorePercent_of_ge_hundred {p : Rat} (h : 100 ≤ p) :
+    clampRestorePercent p = 100 := by
+  unfold clampRestorePercent
+  by_cases hlt : p < 0
+  · grind
+  · by_cases hgt : 100 < p
+    · simp [hlt, hgt]
+    · have hp100 : p = 100 := by grind
+      subst hp100
+      simp; decide
+
+theorem clampRestorePercent_mono {p q : Rat} (h : p ≤ q) :
+    clampRestorePercent p ≤ clampRestorePercent q := by
+  by_cases hp : p < 0
+  · rw [clampRestorePercent_of_le_zero (Rat.le_of_lt hp)]
+    exact clampRestorePercent_nonneg q
+  · by_cases hq : 100 < q
+    · rw [clampRestorePercent_of_ge_hundred (Rat.le_of_lt hq)]
+      exact clampRestorePercent_le_hundred p
+    · have hp0 : 0 ≤ p := by grind
+      have hq100 : q ≤ 100 := by grind
+      rw [clampRestorePercent_eq_of_between hp0 (by grind),
+        clampRestorePercent_eq_of_between (by grind) hq100]
+      exact h
+
+theorem deathRestoreCredit_zero_percent (expLost : Nat) :
+    deathRestoreCredit expLost 0 = 0 := by
+  unfold deathRestoreCredit
+  rw [clampRestorePercent_of_le_zero Rat.le_refl]
+  have hx : (expLost : Rat) * 0 / 100 = 0 := by grind
+  rw [hx, roundHalfUpClamped_zero]
+  exact Nat.min_eq_right (Nat.zero_le expLost)
+
+theorem deathRestoreCredit_of_ge_hundred {expLost : Nat} {percent : Rat}
+    (h : 100 ≤ percent) : deathRestoreCredit expLost percent = expLost := by
+  unfold deathRestoreCredit
+  rw [clampRestorePercent_of_ge_hundred h]
+  have hx : (expLost : Rat) * 100 / 100 = (expLost : Rat) := by grind
+  rw [hx, roundHalfUpClamped_natCast]
+  exact Nat.min_eq_left (Nat.le_refl expLost)
+
+theorem deathRestoreCredit_le_expLost (expLost : Nat) (percent : Rat) :
+    deathRestoreCredit expLost percent ≤ expLost := by
+  unfold deathRestoreCredit
+  exact Nat.min_le_left _ _
+
+theorem deathRestoreCredit_mono_percent (expLost : Nat) {p q : Rat} (h : p ≤ q) :
+    deathRestoreCredit expLost p ≤ deathRestoreCredit expLost q := by
+  unfold deathRestoreCredit
+  have hnn : (0 : Rat) ≤ (expLost : Rat) := by exact_mod_cast Nat.zero_le expLost
+  have hclamp : clampRestorePercent p ≤ clampRestorePercent q := clampRestorePercent_mono h
+  have hmul : (expLost : Rat) * clampRestorePercent p ≤
+      (expLost : Rat) * clampRestorePercent q :=
+    Rat.mul_le_mul_of_nonneg_left hclamp hnn
+  have hdiv : (expLost : Rat) * clampRestorePercent p / 100 ≤
+      (expLost : Rat) * clampRestorePercent q / 100 := by
+    have hright := Rat.mul_le_mul_of_nonneg_right hmul (by grind : (0 : Rat) ≤ 1 / 100)
+    have h1 : (expLost : Rat) * clampRestorePercent p / 100 =
+        (expLost : Rat) * clampRestorePercent p * (1 / 100) := by grind
+    have h2 : (expLost : Rat) * clampRestorePercent q / 100 =
+        (expLost : Rat) * clampRestorePercent q * (1 / 100) := by grind
+    rw [h1, h2]
+    exact hright
+  have hround := roundHalfUpClamped_monotone hdiv
+  exact Nat.le_min.mpr
+    ⟨Nat.min_le_left _ _, Nat.le_trans (Nat.min_le_right _ _) hround⟩
+
+theorem deathRestoreTotal_le_expBefore (expLost currentExp expBefore : Nat) (percent : Rat) :
+    deathRestoreTotal expLost currentExp expBefore percent ≤ expBefore := by
+  unfold deathRestoreTotal
+  exact Nat.min_le_left _ _
+
+theorem deathRestoredExp_le_expLost (expLost currentExp expBefore : Nat) (percent : Rat) :
+    deathRestoredExp expLost currentExp expBefore percent ≤ expLost := by
+  unfold deathRestoredExp deathRestoreTotal
+  have htotal : min expBefore (currentExp + deathRestoreCredit expLost percent) ≤
+      currentExp + deathRestoreCredit expLost percent := Nat.min_le_right _ _
+  have hsub := Nat.sub_le_sub_right htotal currentExp
+  rw [Nat.add_sub_cancel_left] at hsub
+  exact Nat.le_trans hsub (deathRestoreCredit_le_expLost expLost percent)
+
+theorem deathRestoredExp_le_room {expLost currentExp expBefore : Nat}
+    (hcurrent : currentExp ≤ expBefore) (percent : Rat) :
+    deathRestoredExp expLost currentExp expBefore percent ≤ expBefore - currentExp := by
+  unfold deathRestoredExp
+  exact Nat.sub_le_sub_right (deathRestoreTotal_le_expBefore expLost currentExp expBefore percent)
+    currentExp
+
+theorem deathRestoredExp_zero_percent (expLost currentExp expBefore : Nat) :
+    deathRestoredExp expLost currentExp expBefore 0 = 0 := by
+  unfold deathRestoredExp deathRestoreTotal
+  rw [deathRestoreCredit_zero_percent]
+  have hle : min expBefore (currentExp + 0) ≤ currentExp := by
+    simpa using Nat.min_le_right expBefore currentExp
+  exact Nat.sub_eq_zero_of_le hle
+
+theorem deathRestoredExp_percent_le_zero (expLost currentExp expBefore : Nat)
+    {percent : Rat} (h : percent ≤ 0) :
+    deathRestoredExp expLost currentExp expBefore percent = 0 := by
+  unfold deathRestoredExp deathRestoreTotal
+  have hcredit : deathRestoreCredit expLost percent = 0 := by
+    unfold deathRestoreCredit
+    rw [clampRestorePercent_of_le_zero h]
+    have hx : (expLost : Rat) * 0 / 100 = 0 := by grind
+    rw [hx, roundHalfUpClamped_zero, Nat.min_eq_right (Nat.zero_le expLost)]
+  rw [hcredit]
+  have hle : min expBefore (currentExp + 0) ≤ currentExp := by
+    simpa using Nat.min_le_right expBefore currentExp
+  exact Nat.sub_eq_zero_of_le hle
+
+theorem deathRestoredExp_ge_hundred {expLost currentExp expBefore : Nat}
+    {percent : Rat} (h : 100 ≤ percent) :
+    deathRestoredExp expLost currentExp expBefore percent =
+      deathRestoredExp expLost currentExp expBefore 100 := by
+  unfold deathRestoredExp deathRestoreTotal
+  rw [deathRestoreCredit_of_ge_hundred h,
+    deathRestoreCredit_of_ge_hundred Rat.le_refl]
+
+theorem deathRestoredExp_full_percent {expLost currentExp expBefore : Nat}
+    (hcurrent : currentExp ≤ expBefore) :
+    deathRestoredExp expLost currentExp expBefore 100 =
+      min expLost (expBefore - currentExp) := by
+  unfold deathRestoredExp deathRestoreTotal deathRestoreCredit
+  rw [clampRestorePercent_of_ge_hundred Rat.le_refl]
+  have hx : (expLost : Rat) * 100 / 100 = (expLost : Rat) := by grind
+  rw [hx, roundHalfUpClamped_natCast]
+  rw [Nat.min_eq_left (Nat.le_refl expLost)]
+  by_cases hle : currentExp + expLost ≤ expBefore
+  · rw [Nat.min_eq_right hle, Nat.min_eq_left (by omega), Nat.add_sub_cancel_left]
+  · have hlt : expBefore < currentExp + expLost := Nat.lt_of_not_ge hle
+    rw [Nat.min_eq_left (Nat.le_of_lt hlt), Nat.min_eq_right (by omega)]
+
+theorem deathRestoredExp_40_percent :
+    deathRestoredExp 2297 52703 55000 40 = 919 := by
+  have hc : clampRestorePercent (40 : Rat) = 40 :=
+    clampRestorePercent_eq_of_between (by grind) (by grind)
+  have hround : roundHalfUpClamped (((2297 : Nat) : Rat) * 40 / 100) = 919 := by
+    have hr : roundHalfUp (((2297 : Nat) : Rat) * 40 / 100) = 919 := by
+      apply roundHalfUp_eq_of_bounds (n := 919) <;> grind
+    unfold roundHalfUpClamped
+    rw [hr]
+    decide
+  unfold deathRestoredExp deathRestoreTotal deathRestoreCredit
+  rw [hc, hround]
+  decide
+
+theorem deathRestoredExp_half_tie :
+    deathRestoredExp 2297 0 10000 50 = 1149 := by
+  have hc : clampRestorePercent (50 : Rat) = 50 :=
+    clampRestorePercent_eq_of_between (by grind) (by grind)
+  have hround : roundHalfUpClamped (((2297 : Nat) : Rat) * 50 / 100) = 1149 := by
+    have hr : roundHalfUp (((2297 : Nat) : Rat) * 50 / 100) = 1149 := by
+      apply roundHalfUp_eq_of_bounds (n := 1149) <;> grind
+    unfold roundHalfUpClamped
+    rw [hr]
+    decide
+  unfold deathRestoredExp deathRestoreTotal deathRestoreCredit
+  rw [hc, hround]
+  decide
+
+theorem petReviveRestoredExp_of_le_zero {lost : Nat} {recovery : Rat}
+    (h : recovery ≤ 0) : petReviveRestoredExp lost recovery = 0 := by
+  unfold petReviveRestoredExp
+  rw [clampRestorePercent_of_le_zero h]
+  have hx : (lost : Rat) * 0 / 100 = 0 := by grind
+  rw [hx, roundHalfUpClamped_zero]
+
+theorem petReviveRestoredExp_of_ge_hundred {lost : Nat} {recovery : Rat}
+    (h : 100 ≤ recovery) : petReviveRestoredExp lost recovery = lost := by
+  unfold petReviveRestoredExp
+  rw [clampRestorePercent_of_ge_hundred h]
+  have hx : (lost : Rat) * 100 / 100 = (lost : Rat) := by grind
+  rw [hx, roundHalfUpClamped_natCast]
+
+theorem petReviveRestoredExp_le_lost (lost : Nat) (recovery : Rat) :
+    petReviveRestoredExp lost recovery ≤ lost := by
+  unfold petReviveRestoredExp
+  have hclamp100 : clampRestorePercent recovery ≤ 100 :=
+    clampRestorePercent_le_hundred recovery
+  have hnn : (0 : Rat) ≤ (lost : Rat) := by exact_mod_cast Nat.zero_le lost
+  have hmul : (lost : Rat) * clampRestorePercent recovery ≤ (lost : Rat) * 100 :=
+    Rat.mul_le_mul_of_nonneg_left hclamp100 hnn
+  have hdiv : (lost : Rat) * clampRestorePercent recovery / 100 ≤ (lost : Rat) := by
+    have hright := Rat.mul_le_mul_of_nonneg_right hmul (by grind : (0 : Rat) ≤ 1 / 100)
+    have h1 : (lost : Rat) * clampRestorePercent recovery / 100 =
+        (lost : Rat) * clampRestorePercent recovery * (1 / 100) := by grind
+    have h100' : (lost : Rat) * 100 * (1 / 100) = (lost : Rat) := by grind
+    rw [h1]
+    rw [h100'] at hright
+    exact hright
+  have hmono := roundHalfUpClamped_monotone hdiv
+  rw [roundHalfUpClamped_natCast] at hmono
+  exact hmono
+
+theorem petReviveRestoredExp_half_tie : petReviveRestoredExp 2297 50 = 1149 := by
+  have hc : clampRestorePercent (50 : Rat) = 50 :=
+    clampRestorePercent_eq_of_between (by grind) (by grind)
+  have hround : roundHalfUpClamped (((2297 : Nat) : Rat) * 50 / 100) = 1149 := by
+    have hr : roundHalfUp (((2297 : Nat) : Rat) * 50 / 100) = 1149 := by
+      apply roundHalfUp_eq_of_bounds (n := 1149) <;> grind
+    unfold roundHalfUpClamped
+    rw [hr]
+    decide
+  unfold petReviveRestoredExp
+  rw [hc, hround]
+
+theorem witScopedSkill_1016 : witScopedSkill 1016 = true := by decide
+theorem witScopedSkill_1254 : witScopedSkill 1254 = true := by decide
+theorem witScopedSkill_2014 : witScopedSkill 2014 = false := by decide
+theorem witScopedSkill_2049 : witScopedSkill 2049 = false := by decide
+theorem witScopedSkill_2062 : witScopedSkill 2062 = false := by decide
+theorem witScopedSkill_2179 : witScopedSkill 2179 = false := by decide
+
+theorem skillRecoveryPct_1016 (base witMod : Rat) :
+    skillRecoveryPct 1016 base witMod = resurrectRestorePct base witMod := by
+  unfold skillRecoveryPct
+  rw [witScopedSkill_1016]
+  simp
+
+theorem skillRecoveryPct_1254 (base witMod : Rat) :
+    skillRecoveryPct 1254 base witMod = resurrectRestorePct base witMod := by
+  unfold skillRecoveryPct
+  rw [witScopedSkill_1254]
+  simp
+
+theorem skillRecoveryPct_raw_scrolls (base witMod : Rat) :
+    skillRecoveryPct 2014 base witMod = base ∧
+      skillRecoveryPct 2049 base witMod = base ∧
+      skillRecoveryPct 2062 base witMod = base ∧
+      skillRecoveryPct 2179 base witMod = base := by
+  unfold skillRecoveryPct
+  rw [witScopedSkill_2014, witScopedSkill_2049, witScopedSkill_2062, witScopedSkill_2179]
+  simp
+
+theorem massResurrectEligible_not_self {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (h : massResurrectEligible radius c t) : t.id ≠ c.id := h.1
+
+theorem massResurrectEligible_dead {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (h : massResurrectEligible radius c t) : t.dead = true := h.2.1
+
+theorem massResurrectEligible_clan_or_ally {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (h : massResurrectEligible radius c t) :
+    (0 < c.clanId ∧ t.clanId = c.clanId) ∨ (0 < c.allyId ∧ t.allyId = c.allyId) :=
+  h.2.2.1
+
+theorem massResurrectEligible_within_radius {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (h : massResurrectEligible radius c t) :
+    radius ≤ 0 ∨ massSquaredDistance c t ≤ radius * radius := h.2.2.2
+
+theorem massResurrectEligible_of_same_clan {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (hself : t.id ≠ c.id) (hdead : t.dead = true)
+    (hclan : 0 < c.clanId) (hsame : t.clanId = c.clanId)
+    (hrange : radius ≤ 0 ∨ massSquaredDistance c t ≤ radius * radius) :
+    massResurrectEligible radius c t :=
+  ⟨hself, hdead, Or.inl ⟨hclan, hsame⟩, hrange⟩
+
+theorem massResurrectEligible_of_same_ally {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (hself : t.id ≠ c.id) (hdead : t.dead = true)
+    (hally : 0 < c.allyId) (hsame : t.allyId = c.allyId)
+    (hrange : radius ≤ 0 ∨ massSquaredDistance c t ≤ radius * radius) :
+    massResurrectEligible radius c t :=
+  ⟨hself, hdead, Or.inr ⟨hally, hsame⟩, hrange⟩
+
+theorem massResurrectEligible_not_alive {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (halive : t.dead = false) :
+    ¬ massResurrectEligible radius c t := by
+  intro h
+  have hdead := h.2.1
+  rw [halive] at hdead
+  exact Bool.false_ne_true hdead
+
+theorem massResurrectEligible_out_of_range {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (hpos : 0 < radius)
+    (hfar : radius * radius < massSquaredDistance c t) :
+    ¬ massResurrectEligible radius c t := by
+  intro h
+  rcases h.2.2.2 with hle | hle
+  · grind
+  · grind
+
+theorem massResurrectEligible_self_excluded (radius : Rat) (c : MassResurrectCaster)
+    (t : MassResurrectCandidate) (hid : t.id = c.id) :
+    ¬ massResurrectEligible radius c t := by
+  intro h
+  exact h.1 hid
+
+theorem massResurrectEligible_no_clan_no_ally {radius : Rat} {c : MassResurrectCaster}
+    {t : MassResurrectCandidate} (hclan : c.clanId = 0) (hally : c.allyId = 0) :
+    ¬ massResurrectEligible radius c t := by
+  intro h
+  rcases h.2.2.1 with ⟨hgt, _⟩ | ⟨hgt, _⟩
+  · rw [hclan] at hgt
+    exact Nat.lt_irrefl 0 hgt
+  · rw [hally] at hgt
+    exact Nat.lt_irrefl 0 hgt
+
+theorem entitlementRestore_pending {e : Entitlement} {currentExp : Nat} {percent : Rat}
+    (h : e.pending = true) :
+    entitlementRestore e currentExp percent =
+      some (deathRestoredExp e.expLost currentExp e.expBefore percent,
+        { e with pending := false }) := by
+  unfold entitlementRestore
+  simp [h]
+
+theorem entitlementRestore_not_pending {e : Entitlement} {currentExp : Nat} {percent : Rat}
+    (h : e.pending = false) : entitlementRestore e currentExp percent = none := by
+  unfold entitlementRestore
+  simp [h]
+
+theorem entitlementRestore_result_not_pending {e : Entitlement} {currentExp : Nat}
+    {percent : Rat} {restored : Nat} {next : Entitlement}
+    (h : entitlementRestore e currentExp percent = some (restored, next)) :
+    next.pending = false := by
+  unfold entitlementRestore at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    rw [← h.2]
+  · simp at h
+
+theorem entitlementRestore_once {e : Entitlement} {currentExp : Nat} {percent : Rat}
+    {restored : Nat} {next : Entitlement}
+    (h : entitlementRestore e currentExp percent = some (restored, next)) :
+    entitlementRestore next currentExp percent = none :=
+  entitlementRestore_not_pending (entitlementRestore_result_not_pending h)
+
+theorem entitlementRestore_restored_le_lost {e : Entitlement} {currentExp : Nat}
+    {percent : Rat} {restored : Nat} {next : Entitlement}
+    (h : entitlementRestore e currentExp percent = some (restored, next)) :
+    restored ≤ e.expLost := by
+  unfold entitlementRestore at h
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+    exact deathRestoredExp_le_expLost e.expLost currentExp e.expBefore percent
+  · simp at h
+
+theorem entitlementClear_pending (e : Entitlement) : (entitlementClear e).pending = false := rfl
+
+theorem entitlementRestore_after_clear (e : Entitlement) (currentExp : Nat) (percent : Rat) :
+    entitlementRestore (entitlementClear e) currentExp percent = none := by
+  apply entitlementRestore_not_pending
+  rfl
 
 end C4Spec.Proofs.Resurrect

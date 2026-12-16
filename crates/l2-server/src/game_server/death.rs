@@ -2189,4 +2189,213 @@ mod tests {
             row.death_context
         );
     }
+
+    fn add_test_items(store: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32, amount: i64) {
+        store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                crate::persistence::AddItemSpec {
+                    self_id,
+                    name: format!("test item {self_id}"),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+    }
+
+    fn item_count(store: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32) -> i64 {
+        store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|item| item.self_id == self_id)
+            .map(|item| item.amount)
+            .sum()
+    }
+
+    fn learn_skills(state: &mut WorldState, conn_id: u64, skills: &[i32]) {
+        let session = state.sessions.get_mut(&conn_id).unwrap();
+        for skill_id in skills {
+            session.known_skills.insert(*skill_id, (1, false));
+        }
+    }
+
+    #[test]
+    fn resurrection_scrolls_2014_2049_2062_use_raw_power_and_consume_scroll_items() {
+        for (skill_id, item_id, expected_restored) in [
+            (2014, 737u32, 0i64),
+            (2049, 3936, 2_297),
+            (2062, 3959, 2_297),
+        ] {
+            let (_temp, runtime, _victim_conn, victim_id, caster_conn, caster_id) =
+                setup_real_cast_runtime(29, 7);
+            let world_data = Arc::clone(&runtime.world_data);
+            let store = Arc::clone(&runtime.store);
+            let mut state = runtime.state.lock().unwrap();
+            learn_skills(&mut state, caster_conn, &[skill_id]);
+            add_test_items(&store, caster_id, item_id, 2);
+            let land_out = kill_and_cast_resurrect(
+                &world_data,
+                &store,
+                &mut state,
+                victim_id,
+                caster_conn,
+                skill_id,
+            );
+            let snap = state.hot_world.get_entity(victim_id as u32).unwrap();
+            assert_ne!(
+                snap.flags & FLAG_ALIVE,
+                0,
+                "scroll {skill_id} must revive the victim"
+            );
+            let expected_hp = (f64::from(snap.max_hp) * 0.7).round();
+            assert!(
+                (f64::from(snap.hp) - expected_hp).abs() <= 0.001,
+                "scroll {skill_id} must revive at 70% max HP"
+            );
+            drop(state);
+
+            let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
+            let expected_total = 55_000i64 - 2_297 + expected_restored;
+            assert_eq!(
+                (ch.level, ch.exp),
+                (10, expected_total),
+                "scroll {skill_id} raw power restore (0/100/100)"
+            );
+            let row = store
+                .lock()
+                .unwrap()
+                .fetch_character_death_experience(victim_id)
+                .unwrap()
+                .expect("death row");
+            assert!(!row.pending_restoration, "scroll {skill_id} consumes the entitlement");
+            assert_eq!(row.resolution_reason, "resurrection");
+            assert_eq!(
+                item_count(&store, caster_id, item_id),
+                1,
+                "scroll {skill_id} must consume exactly one item {item_id}"
+            );
+            let ops: Vec<u8> = bodies(&land_out).iter().map(|b| b[0]).collect();
+            assert!(ops.contains(&0x07), "Revive packet for scroll {skill_id}: {ops:?}");
+            assert!(ops.contains(&0x04), "UserInfo refresh for scroll {skill_id}: {ops:?}");
+        }
+    }
+
+    #[test]
+    fn resurrection_scroll_requires_its_scroll_item() {
+        let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
+            setup_real_cast_runtime(29, 7);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        learn_skills(&mut state, caster_conn, &[2049]);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut death_out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            victim_id as u32,
+            9999,
+            t0,
+            &mut death_out,
+        );
+        assert!(dealt > 0);
+        let mut out = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world_data,
+            &store,
+            &mut state,
+            caster_conn,
+            2049,
+            false,
+            &mut out,
+        );
+        let pkts = bodies(&out);
+        assert!(
+            pkts.iter().any(|b| b[0] == 0x25),
+            "missing scroll 3936 must send ActionFailed: {pkts:?}"
+        );
+        assert!(
+            state
+                .sessions
+                .get(&caster_conn)
+                .unwrap()
+                .combat
+                .active_cast
+                .is_none(),
+            "a scroll cast without its reagent must not start"
+        );
+        assert_eq!(
+            state.hot_world.get_entity(victim_id as u32).unwrap().flags & FLAG_ALIVE,
+            0,
+            "victim stays dead without the scroll"
+        );
+        drop(state);
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(victim_id)
+            .unwrap()
+            .expect("death row");
+        assert!(row.pending_restoration, "failed scroll must not consume the entitlement");
+    }
+
+    #[test]
+    fn non_penalty_death_clears_stale_pending_entitlement() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(4, 500, 0, 0, true);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        // Seed a stale pending row (for example from an earlier death) and then
+        // let the Lucky 194 non-penalized death clear it with its reason.
+        store
+            .lock()
+            .unwrap()
+            .apply_death_experience(&crate::persistence::DeathExperienceApplySpec {
+                character_id: char_id,
+                level: 4,
+                exp_before_death: 500,
+                exp_lost: 50,
+                exp_after_death: 450,
+                death_context: "{}".to_string(),
+                penalty_applied_at: 1,
+                sp: None,
+                karma: None,
+            })
+            .unwrap();
+        mark_dead(&mut state, char_id as u32);
+        let mut out = Vec::new();
+        let now_ms = state.wall_clock.now_ms();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            1_000_000,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(!outcome.eligible);
+        assert_eq!(outcome.reason, "lucky");
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("resolved row");
+        assert!(!row.pending_restoration, "non-penalized death clears the stale pending row");
+        assert_eq!(row.resolution_reason, "lucky");
+    }
 }

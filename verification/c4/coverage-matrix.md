@@ -2,14 +2,14 @@
 
 > Generated from `coverage-matrix.json` by `verification/c4/check-coverage.py --write`. Do not hand-edit; `--check` fails when this file is out of sync.
 
-Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `32078e574d874a6850332e8a6921796d47c5b115`
+Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `834e0d8ae07b4eec49abc9595f553321118713ed`
 
-Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (Strong Type NPC combat max HP) vertical slices registered
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline and D1 M2-3 resurrection batch registered
 
 ## Summary
 
-- Rows: **103**
-- Registry rules mapped: **43**
+- Rows: **108**
+- Registry rules mapped: **48**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -20,7 +20,7 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (S
 
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
-| D1 | Progression & rewards | 35 | 28 | 7 | 0 | 0 |
+| D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 20 | 14 | 8 | 0 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
@@ -28,7 +28,7 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (S
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **103** | **43** | **53** | **2** | **7** |
+| **Total** | | **108** | **48** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (S
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 30 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 35 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -88,7 +88,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | EXP/SP award sources and kill rewards | `exp.acquired_exp`, `exp.level_gap_factor`, `exp.overhit_bonus`, `exp.kill_pipeline_rounding`, `D1.sp-sources-caps` |
 | Level cap, max-level and award clamping | `progression.max_level`, `progression.exp_cap_award`, `progression.level_resolution`, `progression.overcap_policy`, `D1.level-cap-award-clamping` |
 | Death, karma and PK loss | `death.exp_loss_brackets`, `death.quarter_penalty`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.karma_item_drop`, `karma.exp_wash`, `pvp.kill_tally`, `D1.karma-pk-death-loss` |
-| Resurrection (single, mass, pet) | `resurrect.restore_percent`, `D1.mass-pet-resurrection` |
+| Resurrection (single, mass, pet) | `resurrect.restore_percent`, `resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`, `D1.mass-pet-resurrection` |
 | Party, raid and command-channel rewards | `exp.party_bonus_table`, `exp.party_valid_cutoff`, `exp.party_shares`, `D1.command-channel-rewards` |
 | Quest rewards and progression state | `quest.reward_scaling`, `quest.adena_scaling` |
 | Pet and servitor reward shares | `servitor.exp_penalty`, `D1.pet-servitor-shares` |
@@ -117,6 +117,11 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | `death.karma_item_drop` | `death.karma_item_drop` | Death, karma and PK loss | tested-only | yes | not-modeled | none | 1 | partial | m2-2 | [#295](https://github.com/TON14/L2Solo/issues/295) |
 | `quest.reward_scaling` | `quest.reward_scaling` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | closed | lead | - |
 | `resurrect.restore_percent` | `resurrect.restore_percent` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | partial | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `resurrect.skill_recovery` | `resurrect.skill_recovery` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | partial | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `resurrect.mass` | `resurrect.mass` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | open | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `resurrect.pet` | `resurrect.pet` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | open | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `resurrect.death_restoration` | `resurrect.death_restoration` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | partial | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `resurrect.entitlement_lifecycle` | `resurrect.entitlement_lifecycle` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | partial | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
 | `exp.experience_table` | `exp.experience_table` | Experience table 1-78 | tested-only | yes | proven-component | proven | 1 | closed | lead | - |
 | `progression.max_level` | `progression.max_level` | Level cap, max-level and award clamping | proven | yes | proven | proven | 1 | closed | m2-d1 | - |
 | `progression.exp_cap_award` | `progression.exp_cap_award` | Level cap, max-level and award clamping | proven | yes | proven | proven | 1 | closed | m2-d1 | - |
@@ -131,7 +136,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | `D1.sp-sources-caps` | - | EXP/SP award sources and kill rewards | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
 | `D1.level-cap-award-clamping` | - | Level cap, max-level and award clamping | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
 | `D1.karma-pk-death-loss` | - | Death, karma and PK loss | open-gap | yes | not-modeled | none | - | partial | m2-2 | [#295](https://github.com/TON14/L2Solo/issues/295) |
-| `D1.mass-pet-resurrection` | - | Resurrection (single, mass, pet) | open-gap | yes | not-modeled | none | - | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D1.mass-pet-resurrection` | - | Resurrection (single, mass, pet) | open-gap | yes | not-modeled | none | 1 | open | m2-3-resurrect | [#295](https://github.com/TON14/L2Solo/issues/295) |
 | `D1.command-channel-rewards` | - | Party, raid and command-channel rewards | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
 | `D1.pet-servitor-shares` | - | Pet and servitor reward shares | open-gap | yes | not-modeled | none | - | partial | d1-discovery | [#322](https://github.com/TON14/L2Solo/issues/322) |
 | `D1.event-rates-presets` | - | Event, rate and preset scaling | open-gap | yes | not-modeled | none | - | partial | d1-discovery | - |
@@ -465,14 +470,114 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Model: C4Spec.Resurrect resurrectRestorePct/resurrectCap/clampBetween rational model with base floor and min(base+20, 100) cap.
 - C4 authority: C4 client/public C4 and L2J Lisvus Formula > Mobius (divergent cap) > pre-cutover L2Solo JS/native (missing floor)
 - Semantic owner: l2-c4-rules-core (resurrect); row owner: lead
-- Public citations: `lisvus-formulas-resurrect`, `lisvus-basestats-xml`, `mobius-formulas`, `l2hub-c4-skill-1016-resurrection`, `l2solo-js-formulas`, `l2solo-js-c4-rules-native`, `l2solo-js-c4-skill-effects`, `l2solo-rust-c4-rules-core`
+- Public citations: `lisvus-formulas-resurrect`, `lisvus-basestats-xml`, `mobius-formulas`, `l2hub-c4-skill-1016-resurrection`, `l2solo-js-formulas`, `l2solo-js-c4-rules-native`, `l2solo-js-c4-skill-effects`, `l2solo-rust-c4-rules-core`, `lisvus-skills-xml-1000-1099`, `lisvus-skills-xml-1200-1299`, `l2solo-js-active-skills-data`
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.resurrectRestorePct_bounds`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_between`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_le_base_add_twenty`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_mono_wit`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_zero_base`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_hundred_base`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/resurrect-restore.json`
 - Rust implementation: pureCore: `crates/l2-c4-rules-core/src/lib.rs::calc_resurrect_restore_pct`, `crates/l2-c4-rules-core/src/lib.rs::base_stat_mod`; runtime: `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/C4RulesNative.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `calcResurrectRestorePercent`, `calcResurrectRestorePct`
-- Data audit: WIT base-stat bonus table and skill 1016 base powers 0/30/40/50/60/70/100 audited; exact-rational cross-check in resurrect-restore.json.
-- Gap status: `partial` - G-01 base floor fixed in PR #434 (commit 0a5f4a7e1); G-08 mass 1254 and pet 2179 remain unwired (issue 295). Scrolls 2014/2049/2062 are already handled as raw-power single-target resurrections; issue #295 wording should not list them as unimplemented group resurrections.
+- Data audit: Lisvus skill XML 1000-1099 (1016 levels 1..9 power 0/20/30/40/50/55/60/65/70) and 1200-1299 (1254 levels 1..6 power 0/20/30/40/50/55), pre-cutover data/Skills/Active/active.json and the WIT base-stat bonus table audited; exact-rational cross-check over all WIT 1..99 x base powers 0/20/30/40/50/55/60/65/70/100 in resurrect-restore.json; skill scope and base table in resurrect-mass-pet.json.
+- Gap status: `partial` - G-01 base floor fixed in PR #434 (commit 0a5f4a7e1). M2-3 adds resurrect.skill_recovery (base table + WIT scope), resurrect.mass, resurrect.pet, resurrect.death_restoration and resurrect.entitlement_lifecycle. Mass 1254 and pet 2179 remain explicitly rejected in the hot runtime (G-08, issue 295); scrolls 2014/2049/2062 are single-target raw-power casts (0/100/100).
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `resurrect.skill_recovery` - Resurrection skill base-power table and WIT-scaling scope
+
+- Rule mapping: registry rule `resurrect.skill_recovery`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: basePower = table[skillId][level]; witScoped = skillId in {1016, 1254}; recoveryPercent = witScoped ? clamp(basePower * witMod, basePower, min(basePower+20, 100)) : basePower
+- Model: C4Spec.Resurrect witScopedSkill/skillRecoveryPct scope over resurrectRestorePct; base-power table lookup is data and tested-only.
+- C4 authority: C4 public skill data/Lisvus skill XML > pre-cutover L2Solo JS (C4SkillEffects scope, Backpack raw scroll power) and data/Skills/Active/active.json
+- Semantic owner: l2-cold-world-core (resurrect) + l2-c4-rules-core (resurrect formula); row owner: m2-3-resurrect
+- Public citations: `l2solo-js-active-skills-data`, `l2solo-js-backpack`, `l2solo-js-c4-rules-native`, `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `lisvus-basestats-xml`, `lisvus-formulas-resurrect`, `lisvus-skills-xml-1000-1099`, `lisvus-skills-xml-1200-1299`, `lisvus-skills-xml-2000-2099`, `lisvus-skills-xml-2100-2199`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.witScopedSkill_1016`, `C4Spec.Proofs.Resurrect.witScopedSkill_1254`, `C4Spec.Proofs.Resurrect.witScopedSkill_2014`, `C4Spec.Proofs.Resurrect.witScopedSkill_2049`, `C4Spec.Proofs.Resurrect.witScopedSkill_2062`, `C4Spec.Proofs.Resurrect.witScopedSkill_2179`, `C4Spec.Proofs.Resurrect.skillRecoveryPct_1016`, `C4Spec.Proofs.Resurrect.skillRecoveryPct_1254`, `C4Spec.Proofs.Resurrect.skillRecoveryPct_raw_scrolls`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-mass-pet.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_base_power`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_recovery_percent`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`, `crates/l2-server/src/game_server/skills.rs::should_consume_skill_items`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Backpack.js`, `data/Skills/Active/active.json`; symbols `applyResurrection`, `useResurrectionItem`, `useSkillItem`
+- Data audit: Base powers audited from Lisvus skill XML 1000-1099/1200-1299/2000-2099/2100-2199 and pre-cutover data/Skills/Active/active.json; scroll item consume ids 737/3936/3959/6387 from Lisvus XML and L2Solo item-skill data.
+- Gap status: `partial` - Base table and WIT scope are covered by the pure helper and vectors; runtime resolves 1016/scrolls and explicitly rejects 1254/2179 (G-08, issue 295). Scroll reagent consumption is wired for resurrect casts in this branch; the generic UseItem scroll-item cast path remains a tracked gap (issue 295).
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `resurrect.mass` - Mass Resurrection (1254) corpse-ally target selection and per-target restore
+
+- Rule mapping: registry rule `resurrect.mass`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: targets = [p in candidates | p.id != caster.id && p.dead && ((caster.clanId > 0 && p.clanId = caster.clanId) || (caster.allyId > 0 && p.allyId = caster.allyId)) && (radius <= 0 || distance2d(caster, p) <= radius)]; per target: recoveryPercent = calc_resurrect_restore_pct(basePower(1254, level), casterWit); restore = death_restoration(expLost, expBefore, currentExp, recoveryPercent)
+- Model: C4Spec.Resurrect massResurrectEligible predicate over caster/candidate views (dead, same clan/alliance id > 0, radius, self excluded) plus resurrectRestorePct/deathRestoredExp composition.
+- C4 authority: C4 public skill data/Lisvus skill XML 1254 > pre-cutover L2Solo JS target expansion and restore
+- Semantic owner: l2-cold-world-core (resurrect mass selection) + l2-server skills resurrection paths; row owner: m2-3-resurrect
+- Public citations: `l2solo-js-attack`, `l2solo-js-backpack`, `l2solo-js-c4-skill-effects`, `l2solo-js-death-experience`, `l2solo-js-revive`, `l2solo-js-skill-exec`, `lisvus-formulas-resurrect`, `lisvus-skills-xml-1200-1299`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.massResurrectEligible_not_self`, `C4Spec.Proofs.Resurrect.massResurrectEligible_dead`, `C4Spec.Proofs.Resurrect.massResurrectEligible_clan_or_ally`, `C4Spec.Proofs.Resurrect.massResurrectEligible_within_radius`, `C4Spec.Proofs.Resurrect.massResurrectEligible_of_same_clan`, `C4Spec.Proofs.Resurrect.massResurrectEligible_of_same_ally`, `C4Spec.Proofs.Resurrect.massResurrectEligible_not_alive`, `C4Spec.Proofs.Resurrect.massResurrectEligible_out_of_range`, `C4Spec.Proofs.Resurrect.massResurrectEligible_self_excluded`, `C4Spec.Proofs.Resurrect.massResurrectEligible_no_clan_no_ally`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-mass-pet.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::is_mass_resurrect_target`, `crates/l2-cold-world-core/src/resurrect.rs::mass_resurrect_targets`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_recovery_percent`, `crates/l2-cold-world-core/src/resurrect.rs::death_restoration`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Backpack.js`, `src/GameServer/Progression/DeathExperience.js`, `src/GameServer/Actor/Generics/Revive.js`; symbols `resolveSkillTargets`, `startCast`, `applyResurrection`, `useResurrectionItem`, `calculateRestoration`, `revive`
+- Data audit: 1254 base powers 0/20/30/40/50/55 (levels 1..6), TARGET_CORPSE_ALLY and skillRadius 900 audited from Lisvus 1200-1299.xml and pre-cutover data/Skills/Active/active.json; radius is 2-D in Attack.distance2d.
+- Gap status: `open` - Pure target selection and per-target restore are covered by vectors/tests; runtime 1254 remains explicitly rejected (G-08, issue 295) because the multi-target cast flow is not wired. Player clan/ally data exists; pet domain does not.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `resurrect.pet` - Pet resurrection (2179) revive lost-EXP restore and pet level recompute
+
+- Rule mapping: registry rule `resurrect.pet`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: recovery = clamp(power, 0, 100); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}
+- Model: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only.
+- C4 authority: C4 public skill 2179/Lisvus L2PetInstance and skill XML > pre-cutover L2Solo pet revive JS and pet stats data
+- Semantic owner: l2-cold-world-core (resurrect pet formula) + l2-server skills resurrection paths; row owner: m2-3-resurrect
+- Public citations: `l2solo-js-active-skills-data`, `l2solo-js-backpack`, `l2solo-js-c4-skill-effects`, `l2solo-js-pet-rules`, `l2solo-js-pet-runtime`, `l2solo-js-pet-stats-data`, `l2solo-js-summon-control`, `lisvus-pet-instance`, `lisvus-skills-xml-2100-2199`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.clampRestorePercent_eq_of_between`, `C4Spec.Proofs.Resurrect.clampRestorePercent_nonneg`, `C4Spec.Proofs.Resurrect.clampRestorePercent_le_hundred`, `C4Spec.Proofs.Resurrect.clampRestorePercent_of_le_zero`, `C4Spec.Proofs.Resurrect.clampRestorePercent_of_ge_hundred`, `C4Spec.Proofs.Resurrect.clampRestorePercent_mono`, `C4Spec.Proofs.Resurrect.petReviveRestoredExp_of_le_zero`, `C4Spec.Proofs.Resurrect.petReviveRestoredExp_of_ge_hundred`, `C4Spec.Proofs.Resurrect.petReviveRestoredExp_le_lost`, `C4Spec.Proofs.Resurrect.petReviveRestoredExp_half_tie`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-mass-pet.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_base_power`, `crates/l2-cold-world-core/src/resurrect.rs::pet_revive_restored_exp`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Pets/PetRules.js`, `src/GameServer/Npc/SummonControl.js`, `src/GameServer/Actor/Backpack.js`, `src/GameServer/Skills/C4SkillEffects.js`, `data/Pets/c4-stats.json`, `data/Skills/Active/active.json`; symbols `revive`, `die`, `levelFor`, `clamp`, `revivePet`, `useResurrectionItem`, `applyResurrection`
+- Data audit: Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json.
+- Gap status: `open` - The native server has no hot pet domain (client pet requests have no native domain yet), so 2179 remains explicitly rejected with ActionFailed (G-08, issue 295). The pure revive restore formula and pet level recompute are covered by vectors/tests; item 6387 and pet packets/persistence remain follow-up work.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `resurrect.death_restoration` - Death EXP restoration formula and caps on resurrection
+
+- Rule mapping: registry rule `resurrect.death_restoration`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: percent = clamp(restorePercent, 0, 100); credit = min(expLost, round(expLost * percent / 100)); total = min(expBeforeDeath, currentExp + credit); applied = max(0, total - currentExp); level = levelForExperience(total, currentLevel, effectiveCap); respawnHp = max(1, round(maxHp * 0.7))
+- Model: C4Spec.Resurrect clampRestorePercent/deathRestoreCredit/deathRestoreTotal/deathRestoredExp with exact round-half-up; level resolution via C4Spec Progression.
+- C4 authority: C4/Lisvus revive restore (70% HP, restoreExp) > pre-cutover L2Solo DeathExperience/Database/Revive
+- Semantic owner: l2-cold-world-core (death restoration) + l2-server persistence/death/skills; row owner: m2-3-resurrect
+- Public citations: `l2solo-js-c4-rules-native`, `l2solo-js-database`, `l2solo-js-death-experience`, `l2solo-js-experience-data`, `l2solo-js-formulas`, `l2solo-js-progression-cap`, `l2solo-js-revive`, `lisvus-experience`, `lisvus-pc-death`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.deathRestoreCredit_zero_percent`, `C4Spec.Proofs.Resurrect.deathRestoreCredit_of_ge_hundred`, `C4Spec.Proofs.Resurrect.deathRestoreCredit_le_expLost`, `C4Spec.Proofs.Resurrect.deathRestoreCredit_mono_percent`, `C4Spec.Proofs.Resurrect.deathRestoreTotal_le_expBefore`, `C4Spec.Proofs.Resurrect.deathRestoredExp_le_expLost`, `C4Spec.Proofs.Resurrect.deathRestoredExp_le_room`, `C4Spec.Proofs.Resurrect.deathRestoredExp_zero_percent`, `C4Spec.Proofs.Resurrect.deathRestoredExp_percent_le_zero`, `C4Spec.Proofs.Resurrect.deathRestoredExp_ge_hundred`, `C4Spec.Proofs.Resurrect.deathRestoredExp_full_percent`, `C4Spec.Proofs.Resurrect.deathRestoredExp_40_percent`, `C4Spec.Proofs.Resurrect.deathRestoredExp_half_tie`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-death-restoration.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::death_restoration`, `crates/l2-cold-world-core/src/resurrect.rs::clamp_resurrection_percent`, `crates/l2-cold-world-core/src/resurrect.rs::respawn_hp`; runtime: `crates/l2-server/src/persistence.rs::restore_character_death_experience`, `crates/l2-server/src/game_server/death.rs::restore_on_resurrection`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`, `crates/l2-server/src/game_server/interaction.rs::on_restart_point`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`, `src/Database.js`, `src/GameServer/Actor/Generics/Revive.js`, `src/GameServer/Progression/ProgressionCap.js`, `src/GameServer/Formulas.js`; symbols `calculateRestoration`, `restoreFromResurrection`, `restoreCharacterDeathExperience`, `revive`, `levelForExperience`, `respawnHp`
+- Data audit: C4 experience table 1..78 used for level resolution boundaries; 70% respawn HP from C4/Lisvus RespawnRestoreHPMultiplier; no skill data table beyond scroll power 0/100/100 in resurrect.skill_recovery.
+- Gap status: `partial` - Single-target 1016/scroll restoration is wired and tested through persistence and the real request path; mass 1254 and pet 2179 restoration remain unwired (issue 295). The DB outcome restored_exp is the credited amount and total_exp-exp is the applied delta; both are pinned. Over-cap characters resolve level through levelForExperience as in JS.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `resurrect.entitlement_lifecycle` - character_death_experience pending entitlement lifecycle
+
+- Rule mapping: registry rule `resurrect.entitlement_lifecycle`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: death: if !eligible -> clear pending (reason); else if pending && expAfterDeath == characterExp -> duplicate no-op; else pending row with expAfterDeath = expBeforeDeath - expLost. resurrect: if pending -> credit/total/applied, pending=0, reason=resurrection; else no-op. restart/invalidate: if pending -> pending=0, reason, no EXP.
+- Model: C4Spec.Resurrect Entitlement with pending flag, entitlementRestore (single-use) and entitlementClear; deathRestoredExp composition.
+- C4 authority: pre-cutover L2Solo character_death_experience lifecycle and Revive semantics > Lisvus _expBeforeDeath/restoreExp single-use model
+- Semantic owner: l2-server persistence + death/resurrection runtime; row owner: m2-3-resurrect
+- Public citations: `l2solo-js-database`, `l2solo-js-death-experience`, `l2solo-js-progression-cap`, `l2solo-js-revive`, `lisvus-pc-death`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.entitlementRestore_pending`, `C4Spec.Proofs.Resurrect.entitlementRestore_not_pending`, `C4Spec.Proofs.Resurrect.entitlementRestore_result_not_pending`, `C4Spec.Proofs.Resurrect.entitlementRestore_once`, `C4Spec.Proofs.Resurrect.entitlementRestore_restored_le_lost`, `C4Spec.Proofs.Resurrect.entitlementClear_pending`, `C4Spec.Proofs.Resurrect.entitlementRestore_after_clear`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-death-restoration.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::DeathEntitlement`, `crates/l2-cold-world-core/src/resurrect.rs::DeathEntitlement::pending`, `crates/l2-cold-world-core/src/resurrect.rs::DeathEntitlement::is_duplicate`, `crates/l2-cold-world-core/src/resurrect.rs::DeathEntitlement::clear`, `crates/l2-cold-world-core/src/resurrect.rs::DeathEntitlement::restore`; runtime: `crates/l2-server/src/persistence.rs::apply_death_experience`, `crates/l2-server/src/persistence.rs::restore_character_death_experience`, `crates/l2-server/src/persistence.rs::clear_character_death_experience`, `crates/l2-server/src/persistence.rs::fetch_character_death_experience`, `crates/l2-server/src/game_server/death.rs::on_player_died`, `crates/l2-server/src/game_server/death.rs::clear_pending_restoration_on_restart`, `crates/l2-server/src/game_server/death.rs::restore_on_resurrection`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`, `src/Database.js`, `src/GameServer/Actor/Generics/Revive.js`; symbols `applyDeathPenalty`, `restoreFromResurrection`, `clearPendingRestoration`, `applyCharacterDeathExperience`, `restoreCharacterDeathExperience`, `clearCharacterDeathExperience`, `fetchCharacterDeathExperience`, `revive`
+- Data audit: No data table; state machine audited against pre-cutover JS DeathExperience/Database/Revive and Lisvus restoreExp single-use semantics.
+- Gap status: `partial` - Pending row create/consume/clear/duplicate/relogin behavior is implemented and tested at the persistence layer; RestartPoint 1/2/3 and Die restart flags are absent, G-04 custom no-penalty reason is not representable, and resurrection packet timing differs from JS (issue 295).
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D3
 
@@ -759,26 +864,26 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Cross domains: D5, D2
 - Plan: Remaining M2-2 follow-ups: decide/implement the C4 non-karma NPC-killer drop branch with D2 item taxonomy (including real shadow/hero/newbie/pet-locked flags); wire death context for PvP zones, arena/duel, Seven Signs festival and killer siege guards when those models exist; implement player clan wars/player-vs-player kill credit; keep G-03 partial flags listed in the derivation rule.
 
-##### `D1.mass-pet-resurrection` - Mass and pet resurrection runtime paths
+##### `D1.mass-pet-resurrection` - Mass and pet resurrection runtime wiring (pure rules/vectors covered)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Resurrection (single, mass, pet)
 - In scope: yes
-- Formula: restorePercent = resurrectRestorePct(basePower, casterWit) applies to skill 1016 and mass 1254; scrolls 2014/2049/2062 are supported as raw-power single-target resurrections (power 0/100/100) and pet 2179 uses raw power 100 when wired.
-- Model: Shared restore-percent model exists (resurrect.restore_percent); mass 1254 target selection, pet 2179 revive and restore/entitlement lifecycle remain unmodelled.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server skills resurrection paths; row owner: lead
-- Public citations: `l2solo-js-c4-skill-effects`, `l2solo-js-formulas`, `lisvus-formulas-resurrect`
+- Formula: 1254: caster-centered corpse_ally target selection (dead clan/alliance within radius 900, self excluded) with per-target WIT-scaled 1254 recovery and pending-death restoration; 2179: raw power 100 restores round(lostExp * clamp(recovery,0,100)/100) and recomputes pet level from data/Pets/c4-stats.json. Hot runtime still rejects both 1254 and 2179 explicitly.
+- Model: Pure rules and vectors exist in resurrect.mass, resurrect.pet, resurrect.skill_recovery, resurrect.death_restoration and resurrect.entitlement_lifecycle (C4Spec/Resurrect.lean proofs for scope/selection/restore/pet/lifecycle). The hot multi-target cast flow and hot pet/summon domain remain unmodelled and unwired.
+- C4 authority: C4 public skill data/Lisvus skill XML 1254 and 2179 > pre-cutover L2Solo JS Attack/PetRuntime/PetRules/SummonControl/DeathExperience at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server skills resurrection paths + missing hot pet/summon domain; row owner: m2-3-resurrect
+- Public citations: `l2solo-js-attack`, `l2solo-js-skill-exec`, `l2solo-js-c4-skill-effects`, `l2solo-js-pet-runtime`, `l2solo-js-pet-rules`, `l2solo-js-summon-control`, `l2solo-js-backpack`, `lisvus-skills-xml-1200-1299`, `lisvus-skills-xml-2100-2199`, `lisvus-pet-instance`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: crates/l2-server/src/game_server/skills.rs currently scales only single-target skill 1016; mass 1254 and pet 2179 are not wired.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Formulas.js, src/GameServer/C4RulesNative.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Actor/Generics/Revive.js
-- Data audit: Planned: audit mass/pet resurrection base powers and target-selection data against public C4 skill data.
-- Gap status: `open` - Single-target 1016 and scrolls 2014/2049/2062 are implemented; mass 1254 and pet 2179 remain rejected unwired paths (G-08, issue 295). Issue #295 wording that lists 2014/2049/2062 as unimplemented group resurrections is stale: they are supported raw-power single-target scrolls.
+- Oracle vectors: `oracle-vectors/resurrect-mass-pet.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::mass_resurrect_targets`, `crates/l2-cold-world-core/src/resurrect.rs::pet_revive_restored_exp`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Attack.js`, `src/GameServer/Actor/Generics/SkillExec.js`, `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Pets/PetRules.js`, `src/GameServer/Npc/SummonControl.js`; symbols `resolveSkillTargets`, `startCast`, `revive`, `levelFor`, `revivePet`
+- Data audit: 1254 base powers 0/20/30/40/50/55 and radius 900 audited from Lisvus 1200-1299.xml/pre-cutover active.json; 2179 power 100/item 6387 and pet EXP table audited from Lisvus 2100-2199.xml, pre-cutover active.json and data/Pets/c4-stats.json.
+- Gap status: `open` - M2-3 moved mass target selection, per-target restore, pet revive formula and entitlement/restoration formulas from unmodelled to pure rules + vectors; runtime 1254/2179 remain explicitly rejected (ActionFailed 0x25) because no multi-target cast pipeline or hot pet domain exists (G-08, issue 295).
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D3
-- Plan: Keep explicit rejection for 1254/2179 until target models exist; add mass target-selection and pet revive specs/vectors (M2-3); verify 2014/2049/2062 runtime tests and update issue #295 wording.
+- Plan: Keep explicit rejection of 1254/2179 until a multi-target cast flow and hot pet/summon domain exist; when added, wire selection/restore from l2-cold-world-core::resurrect with the existing rejection tests updated, and add real-request tests for mass targets and pet revive.
 
 ##### `D1.command-channel-rewards` - Command-channel reward rules
 

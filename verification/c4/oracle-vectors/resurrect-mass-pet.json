@@ -1,0 +1,2125 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "resurrect.skill_recovery",
+    "resurrect.mass",
+    "resurrect.pet"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_and_formula",
+      "reference_formula",
+      "pre_cutover_js_transcribed",
+      "pre_cutover_js_and_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-active-skills-data",
+      "l2solo-js-attack",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-rules-native",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-death-experience",
+      "l2solo-js-pet-rules",
+      "l2solo-js-pet-runtime",
+      "l2solo-js-pet-stats-data",
+      "l2solo-js-skill-exec",
+      "l2solo-js-summon-control",
+      "lisvus-formulas-resurrect",
+      "lisvus-pet-instance",
+      "lisvus-skills-xml-1000-1099",
+      "lisvus-skills-xml-1200-1299",
+      "lisvus-skills-xml-2000-2099",
+      "lisvus-skills-xml-2100-2199"
+    ],
+    "references": {
+      "skillRecovery": "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.",
+      "massSelection": "Attack.resolveSkillTargets corpse_ally: dead clan/alliance players within caster-centered radius 900, self excluded.",
+      "massRestore": "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).",
+      "petRevive": "PetRuntime.revive: round(lostExp * clamp(recovery, 0, 100) / 100), then PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json."
+    }
+  },
+  "vectors": [
+    {
+      "id": "skill1016-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 1,
+        "basePower": 0,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 0,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 0
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level2-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 2,
+        "basePower": 20,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 20,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 20
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level3-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 3,
+        "basePower": 30,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 30,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 30
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level4-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 4,
+        "basePower": 40,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 40,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 40
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level5-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 5,
+        "basePower": 50,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 50,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 50
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level6-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 6,
+        "basePower": 55,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 55,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 55
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level7-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 7,
+        "basePower": 60,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 60,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 60
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level8-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 8,
+        "basePower": 65,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 65,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 65
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-level9-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 9,
+        "basePower": 70,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 70,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 70
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 1,
+        "basePower": 0,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 0,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 0
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level2-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 2,
+        "basePower": 20,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 20,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 20
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level3-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 3,
+        "basePower": 30,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 30,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 30
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level4-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 4,
+        "basePower": 40,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 40,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 40
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level5-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 5,
+        "basePower": 50,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 50,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 50
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-level6-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 6,
+        "basePower": 55,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 55,
+        "witScoped": true,
+        "casterWit": 20,
+        "recoveryPercent": 55
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill2014-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2014,
+        "skillLevel": 1,
+        "basePower": 0,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 0,
+        "witScoped": false,
+        "casterWit": 20,
+        "recoveryPercent": 0
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2049-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2049,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 20,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2062-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2062,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 20,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2179-level1-base-wit20",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2179,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 20
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 20,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_data_and_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-wit23-scaled",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 7,
+        "basePower": 60,
+        "casterWit": 23
+      },
+      "expected": {
+        "basePower": 60,
+        "witScoped": true,
+        "casterWit": 23,
+        "recoveryPercent": 69.6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1016-wit19-base-floor",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 8,
+        "basePower": 65,
+        "casterWit": 19
+      },
+      "expected": {
+        "basePower": 65,
+        "witScoped": true,
+        "casterWit": 19,
+        "recoveryPercent": 65
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "recoveryPercent": 61.75,
+        "note": "pre-cutover JS omits the base floor for WIT below 20 (native l2-c4-rules-core fixed in PR #434)"
+      }
+    },
+    {
+      "id": "skill1016-wit27-cap",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1016,
+        "skillLevel": 9,
+        "basePower": 70,
+        "casterWit": 27
+      },
+      "expected": {
+        "basePower": 70,
+        "witScoped": true,
+        "casterWit": 27,
+        "recoveryPercent": 90
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1000-1099",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-wit23-scaled",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 4,
+        "basePower": 40,
+        "casterWit": 23
+      },
+      "expected": {
+        "basePower": 40,
+        "witScoped": true,
+        "casterWit": 23,
+        "recoveryPercent": 46.4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill1254-wit30-cap",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 6,
+        "basePower": 55,
+        "casterWit": 30
+      },
+      "expected": {
+        "basePower": 55,
+        "witScoped": true,
+        "casterWit": 30,
+        "recoveryPercent": 75
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "lisvus-formulas-resurrect",
+          "l2solo-js-c4-rules-native"
+        ]
+      }
+    },
+    {
+      "id": "skill2014-raw-wit99",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2014,
+        "skillLevel": 1,
+        "basePower": 0,
+        "casterWit": 99
+      },
+      "expected": {
+        "basePower": 0,
+        "witScoped": false,
+        "casterWit": 99,
+        "recoveryPercent": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2049-raw-wit99",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2049,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 99
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 99,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2062-raw-wit10",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2062,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 10
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 10,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2000-2099"
+        ]
+      }
+    },
+    {
+      "id": "skill2179-pet-raw-wit10",
+      "ruleId": "resurrect.skill_recovery",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "skillId": 2179,
+        "skillLevel": 1,
+        "basePower": 100,
+        "casterWit": 10
+      },
+      "expected": {
+        "basePower": 100,
+        "witScoped": false,
+        "casterWit": 10,
+        "recoveryPercent": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-active-skills-data",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199"
+        ]
+      }
+    },
+    {
+      "id": "mass-clan-and-ally-dead-in-radius",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "id": 101,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 300,
+            "y": 0
+          },
+          {
+            "id": 102,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900
+          },
+          {
+            "id": 103,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "id": 104,
+            "clanId": 8,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "id": 105,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0
+          },
+          {
+            "id": 106,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 899.5
+          },
+          {
+            "id": 107,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 400,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          101,
+          102,
+          106,
+          107
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-out-of-range-901-excluded",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 201,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-boundary-900-included",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 202,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          202
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-alive-same-clan-excluded",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 203,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-other-clan-and-ally-excluded",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 204,
+            "clanId": 8,
+            "allyId": 12,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-self-excluded",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-radius-zero-unbounded",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 0,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 205,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 5000,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          205
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-no-clan-no-ally-matches-nobody",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 0,
+          "allyId": 0,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 206,
+            "clanId": 0,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-clan-zero-not-same-clan",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 0,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 207,
+            "clanId": 0,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": []
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-clan-zero-ally-matches",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 0,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 208,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          208
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-duplicate-id-once",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 209,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "id": 209,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0
+          }
+        ]
+      },
+      "expected": {
+        "targets": [
+          209
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "mass-restore-1254-level4-wit23",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 4,
+        "basePower": 40,
+        "casterWit": 23,
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0,
+            "expLost": 0,
+            "expBeforeDeath": 0,
+            "currentExp": 0,
+            "level": 1
+          },
+          {
+            "id": 101,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 300,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900,
+            "expLost": 13154,
+            "expBeforeDeath": 835855,
+            "currentExp": 822701,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 899.5,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 103,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 104,
+            "clanId": 8,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 105,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          }
+        ]
+      },
+      "expected": {
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105
+        ],
+        "recoveryPercent": 46.4,
+        "perTarget": [
+          {
+            "id": 101,
+            "creditedExp": 1066,
+            "restoredExp": 1066,
+            "totalExp": 53769,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "creditedExp": 6103,
+            "restoredExp": 6103,
+            "totalExp": 828804,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "creditedExp": 1066,
+            "restoredExp": 1066,
+            "totalExp": 53769,
+            "level": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "l2solo-js-death-experience",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "mass-restore-1254-level1-zero",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 1,
+        "basePower": 0,
+        "casterWit": 23,
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0,
+            "expLost": 0,
+            "expBeforeDeath": 0,
+            "currentExp": 0,
+            "level": 1
+          },
+          {
+            "id": 101,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 300,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900,
+            "expLost": 13154,
+            "expBeforeDeath": 835855,
+            "currentExp": 822701,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 899.5,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 103,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 104,
+            "clanId": 8,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 105,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          }
+        ]
+      },
+      "expected": {
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105
+        ],
+        "recoveryPercent": 0,
+        "perTarget": [
+          {
+            "id": 101,
+            "creditedExp": 0,
+            "restoredExp": 0,
+            "totalExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "creditedExp": 0,
+            "restoredExp": 0,
+            "totalExp": 822701,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "creditedExp": 0,
+            "restoredExp": 0,
+            "totalExp": 52703,
+            "level": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "l2solo-js-death-experience",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "mass-restore-1254-level6-wit30-cap",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 6,
+        "basePower": 55,
+        "casterWit": 30,
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0,
+            "expLost": 0,
+            "expBeforeDeath": 0,
+            "currentExp": 0,
+            "level": 1
+          },
+          {
+            "id": 101,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 300,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900,
+            "expLost": 13154,
+            "expBeforeDeath": 835855,
+            "currentExp": 822701,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 899.5,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 103,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 104,
+            "clanId": 8,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 105,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          }
+        ]
+      },
+      "expected": {
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105
+        ],
+        "recoveryPercent": 75,
+        "perTarget": [
+          {
+            "id": 101,
+            "creditedExp": 1723,
+            "restoredExp": 1723,
+            "totalExp": 54426,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "creditedExp": 9866,
+            "restoredExp": 9866,
+            "totalExp": 832567,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "creditedExp": 1723,
+            "restoredExp": 1723,
+            "totalExp": 54426,
+            "level": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "l2solo-js-death-experience",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "mass-restore-excluded-targets-untouched",
+      "ruleId": "resurrect.mass",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 1254,
+        "skillLevel": 5,
+        "basePower": 50,
+        "casterWit": 20,
+        "radius": 900,
+        "caster": {
+          "id": 100,
+          "clanId": 7,
+          "allyId": 11,
+          "x": 0,
+          "y": 0
+        },
+        "candidates": [
+          {
+            "id": 100,
+            "clanId": 7,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 0,
+            "expLost": 0,
+            "expBeforeDeath": 0,
+            "currentExp": 0,
+            "level": 1
+          },
+          {
+            "id": 101,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 300,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 900,
+            "expLost": 13154,
+            "expBeforeDeath": 835855,
+            "currentExp": 822701,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "clanId": 0,
+            "allyId": 11,
+            "dead": true,
+            "x": 0,
+            "y": 899.5,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 103,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": false,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 104,
+            "clanId": 8,
+            "allyId": 0,
+            "dead": true,
+            "x": 10,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          },
+          {
+            "id": 105,
+            "clanId": 7,
+            "allyId": 0,
+            "dead": true,
+            "x": 901,
+            "y": 0,
+            "expLost": 2297,
+            "expBeforeDeath": 55000,
+            "currentExp": 52703,
+            "level": 10
+          }
+        ]
+      },
+      "expected": {
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105
+        ],
+        "recoveryPercent": 50,
+        "perTarget": [
+          {
+            "id": 101,
+            "creditedExp": 1149,
+            "restoredExp": 1149,
+            "totalExp": 53852,
+            "level": 10
+          },
+          {
+            "id": 102,
+            "creditedExp": 6577,
+            "restoredExp": 6577,
+            "totalExp": 829278,
+            "level": 19
+          },
+          {
+            "id": 106,
+            "creditedExp": 1149,
+            "restoredExp": 1149,
+            "totalExp": 53852,
+            "level": 10
+          }
+        ]
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-skill-exec",
+          "l2solo-js-c4-skill-effects",
+          "lisvus-skills-xml-1200-1299",
+          "l2solo-js-death-experience",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-raw-100-level-up",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 630,
+        "lostExp": 10,
+        "recoveryPercent": 100
+      },
+      "expected": {
+        "recoveryPercent": 100,
+        "restoredExp": 10,
+        "expAfter": 640,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-half-tie",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 1000,
+        "lostExp": 2297,
+        "recoveryPercent": 50
+      },
+      "expected": {
+        "recoveryPercent": 50,
+        "restoredExp": 1149,
+        "expAfter": 2149,
+        "level": 4
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-zero-recovery",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 650,
+        "lostExp": 100,
+        "recoveryPercent": 0
+      },
+      "expected": {
+        "recoveryPercent": 0,
+        "restoredExp": 0,
+        "expAfter": 650,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-zero-lost-exp",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 700,
+        "lostExp": 0,
+        "recoveryPercent": 100
+      },
+      "expected": {
+        "recoveryPercent": 100,
+        "restoredExp": 0,
+        "expAfter": 700,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-over-100-clamps",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 100,
+        "lostExp": 500,
+        "recoveryPercent": 150
+      },
+      "expected": {
+        "recoveryPercent": 100,
+        "restoredExp": 500,
+        "expAfter": 600,
+        "level": 1
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-negative-clamps",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 700,
+        "lostExp": 100,
+        "recoveryPercent": -10
+      },
+      "expected": {
+        "recoveryPercent": 0,
+        "restoredExp": 0,
+        "expAfter": 700,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-2179-nan-recovery",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 700,
+        "lostExp": 100,
+        "recoveryPercent": "NaN"
+      },
+      "expected": {
+        "recoveryPercent": 0,
+        "restoredExp": 0,
+        "expAfter": 700,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
+      "id": "pet-baby-buffalo-50-level-up",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12780,
+        "exp": 125001,
+        "lostExp": 250000,
+        "recoveryPercent": 50
+      },
+      "expected": {
+        "recoveryPercent": 50,
+        "restoredExp": 125000,
+        "expAfter": 250001,
+        "level": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    }
+  ]
+}

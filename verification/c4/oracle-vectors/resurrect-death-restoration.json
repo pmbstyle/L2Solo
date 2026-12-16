@@ -1,0 +1,988 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "resurrect.death_restoration",
+    "resurrect.entitlement_lifecycle"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "pre_cutover_js_and_exact_formula",
+      "pre_cutover_js_state_machine"
+    ],
+    "citationIds": [
+      "l2solo-js-database",
+      "l2solo-js-death-experience",
+      "l2solo-js-progression-cap",
+      "l2solo-js-revive",
+      "lisvus-formulas-resurrect",
+      "lisvus-pc-death"
+    ],
+    "references": {
+      "restoration": "DeathExperience.calculateRestoration and Database.restoreCharacterDeathExperience: percent clamp 0..100, credit min(expLost, round(expLost*percent/100)), total min(expBeforeDeath, currentExp+credit), applied max(0,total-currentExp), level via ProgressionCap.levelForExperience.",
+      "lifecycle": "character_death_experience lifecycle: pending death row, duplicate check on expAfterDeath==currentExp, single-use resurrection restore, restart/invalidate clear without EXP, relogin load and non-penalized death clear."
+    }
+  },
+  "vectors": [
+    {
+      "id": "restore-0-percent",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 0,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 0,
+        "creditedExp": 0,
+        "restoredExp": 0,
+        "totalExp": 52703,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-1-percent",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 1,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 1,
+        "creditedExp": 23,
+        "restoredExp": 23,
+        "totalExp": 52726,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-33.3-percent",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 33.3,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 33.3,
+        "creditedExp": 765,
+        "restoredExp": 765,
+        "totalExp": 53468,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-50-percent-half-tie",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 50,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 50,
+        "creditedExp": 1149,
+        "restoredExp": 1149,
+        "totalExp": 53852,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-100-percent",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 100,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 2297,
+        "restoredExp": 2297,
+        "totalExp": 55000,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-half-tie-5",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 5,
+        "expBeforeDeath": 1000,
+        "currentExp": 990,
+        "level": 3,
+        "restorePercent": 50,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 50,
+        "creditedExp": 3,
+        "restoredExp": 3,
+        "totalExp": 993,
+        "level": 3
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-cap-at-expBeforeDeath",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 54900,
+        "level": 10,
+        "restorePercent": 100,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 2297,
+        "restoredExp": 100,
+        "totalExp": 55000,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-level-boundary-stays-19",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 13154,
+        "expBeforeDeath": 835855,
+        "currentExp": 822701,
+        "level": 19,
+        "restorePercent": 50,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 50,
+        "creditedExp": 6577,
+        "restoredExp": 6577,
+        "totalExp": 829278,
+        "level": 19
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-level-boundary-back-to-20",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 13154,
+        "expBeforeDeath": 835855,
+        "currentExp": 822701,
+        "level": 19,
+        "restorePercent": 100,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 13154,
+        "restoredExp": 13154,
+        "totalExp": 835855,
+        "level": 20
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-over-100-clamps",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": 150,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 2297,
+        "restoredExp": 2297,
+        "totalExp": 55000,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-negative-clamps",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": -25,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 0,
+        "creditedExp": 0,
+        "restoredExp": 0,
+        "totalExp": 52703,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-nan-is-zero",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": "NaN",
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 0,
+        "creditedExp": 0,
+        "restoredExp": 0,
+        "totalExp": 52703,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-positive-infinity-clamps-100",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 52703,
+        "level": 10,
+        "restorePercent": "Infinity",
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 2297,
+        "restoredExp": 2297,
+        "totalExp": 55000,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "restore-current-above-expBefore",
+      "ruleId": "resurrect.death_restoration",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "expLost": 2297,
+        "expBeforeDeath": 55000,
+        "currentExp": 56000,
+        "level": 10,
+        "restorePercent": 100,
+        "capLevel": 78
+      },
+      "expected": {
+        "restorePercent": 100,
+        "creditedExp": 2297,
+        "restoredExp": 0,
+        "totalExp": 55000,
+        "level": 10
+      },
+      "provenance": {
+        "method": "pre_cutover_js_and_exact_formula",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death",
+          "lisvus-formulas-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-death-resurrect-40",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 40
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "resurrection",
+        "exp": 53622,
+        "level": 10,
+        "restoredExp": 919,
+        "restores": 1,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-death-restart",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "restart",
+            "reason": "restart_to_town"
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "restart_to_town",
+        "exp": 52703,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 1,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-duplicate-death",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          }
+        ]
+      },
+      "expected": {
+        "pending": true,
+        "resolutionReason": "",
+        "exp": 52703,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": true
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-nonpenalty-death-clears-stale",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "death",
+            "eligible": false,
+            "reason": "lucky"
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "lucky",
+        "exp": 52703,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 1,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-relogin-pending-restore",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "relogin"
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "resurrection",
+        "exp": 55000,
+        "level": 10,
+        "restoredExp": 2297,
+        "restores": 1,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-invalidate-pending",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "invalidate",
+            "reason": "invalidated"
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "invalidated",
+        "exp": 52703,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 1,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-restore-twice-once",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 40
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "resurrection",
+        "exp": 53622,
+        "level": 10,
+        "restoredExp": 919,
+        "restores": 1,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-restore-after-clear",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "restart",
+            "reason": "restart_to_town"
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "restart_to_town",
+        "exp": 52703,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 1,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-restore-once-relogin",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 40
+          },
+          {
+            "type": "relogin"
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "resurrection",
+        "exp": 53622,
+        "level": 10,
+        "restoredExp": 919,
+        "restores": 1,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-level-boundary",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 835855,
+        "initialLevel": 20,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 835855,
+            "expLost": 13154
+          },
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": "resurrection",
+        "exp": 835855,
+        "level": 20,
+        "restoredExp": 13154,
+        "restores": 1,
+        "clears": 0,
+        "deaths": 1,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-resurrect-without-pending",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 50000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "resurrect",
+            "restorePercent": 100
+          }
+        ]
+      },
+      "expected": {
+        "pending": false,
+        "resolutionReason": null,
+        "exp": 50000,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 0,
+        "deaths": 0,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "lifecycle-clear-then-death",
+      "ruleId": "resurrect.entitlement_lifecycle",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "initialExp": 55000,
+        "initialLevel": 10,
+        "events": [
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297
+          },
+          {
+            "type": "restart",
+            "reason": "restart_to_town"
+          },
+          {
+            "type": "death",
+            "eligible": true,
+            "expBeforeDeath": 52703,
+            "expLost": 2297
+          }
+        ]
+      },
+      "expected": {
+        "pending": true,
+        "resolutionReason": "",
+        "exp": 50406,
+        "level": 10,
+        "restoredExp": 0,
+        "restores": 0,
+        "clears": 1,
+        "deaths": 2,
+        "lastDuplicate": false
+      },
+      "provenance": {
+        "method": "pre_cutover_js_state_machine",
+        "citationIds": [
+          "l2solo-js-death-experience",
+          "l2solo-js-database",
+          "l2solo-js-revive",
+          "l2solo-js-progression-cap",
+          "lisvus-pc-death"
+        ]
+      }
+    }
+  ]
+}

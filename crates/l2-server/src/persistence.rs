@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
-use l2_cold_world_core::rng::js_round;
 use l2_progression_verified::{level_for_experience, resolve_exp_progression};
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
 use l2_quest_core::json::write_json_escaped;
@@ -5872,18 +5871,19 @@ impl WorldStore {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(sql_err)?;
-        let percent = if restore_percent.is_finite() {
-            restore_percent.clamp(0.0, 100.0)
-        } else {
-            0.0
-        };
-        let lost = death.exp_lost.max(0);
-        let restored_exp = js_round(lost as f64 * percent / 100.0)
-            .max(0.0)
-            .min(lost as f64) as i64;
-        let total_exp = death
-            .exp_before_death
-            .min(character_exp.saturating_add(restored_exp));
+        // Same formula as pre-cutover Database.restoreCharacterDeathExperience /
+        // DeathExperience.calculateRestoration (pure l2-cold-world-core rule):
+        // `restored_exp` here is the Database credited amount; `total_exp -
+        // current_exp` is the applied delta. NaN -> 0, +Infinity -> 100%.
+        let restoration = l2_cold_world_core::resurrect::death_restoration(
+            death.exp_lost,
+            death.exp_before_death,
+            character_exp,
+            restore_percent,
+        );
+        let percent = restoration.restore_percent;
+        let restored_exp = restoration.credited_exp;
+        let total_exp = restoration.total_exp;
         let level = match world_data.as_deref() {
             Some(wd) => {
                 let thresholds = &wd.static_world.experience().levels;
@@ -8982,6 +8982,165 @@ mod tests {
         assert_eq!(trade_item_total(&s, a_id, 10), 2);
     }
 
+
+    #[test]
+    fn death_restore_rounding_percent_extremes_and_db_credit_semantics() {
+        let dir = TempDirGuard::new("death_restore_edges");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world));
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s.create_character(spec("headless_1", "RestoreEdgeHero")).unwrap();
+        s.record_experience(hero.id, 10, 55_000, 0, true).unwrap();
+        let death_spec = || DeathExperienceApplySpec {
+            character_id: hero.id,
+            level: 10,
+            exp_before_death: 55_000,
+            exp_lost: 2_297,
+            exp_after_death: 52_703,
+            death_context: "{}".to_string(),
+            penalty_applied_at: 10,
+            sp: None,
+            karma: None,
+        };
+
+        // Half tie: round(2297 * 50 / 100) = round(1148.5) = 1149.
+        s.apply_death_experience(&death_spec()).unwrap();
+        let half = s
+            .restore_character_death_experience(hero.id, 50.0, 20, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!((half.restored_exp, half.total_exp, half.level), (1_149, 53_852, 10));
+        assert_eq!(s.character_by_id(hero.id).unwrap().exp, 53_852);
+
+        // NaN clamps to 0% and consumes the entitlement.
+        s.apply_death_experience(&death_spec()).unwrap();
+        let nan = s
+            .restore_character_death_experience(hero.id, f64::NAN, 30, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!(nan.restore_percent, 0.0);
+        assert_eq!((nan.restored_exp, nan.total_exp), (0, 52_703));
+        assert_eq!(s.character_by_id(hero.id).unwrap().exp, 52_703);
+
+        // +Infinity clamps to 100% like JS Math.min(100, Infinity); -25 clamps to 0.
+        s.apply_death_experience(&death_spec()).unwrap();
+        let inf = s
+            .restore_character_death_experience(hero.id, f64::INFINITY, 40, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!(inf.restore_percent, 100.0);
+        assert_eq!((inf.restored_exp, inf.total_exp), (2_297, 55_000));
+        assert_eq!(s.character_by_id(hero.id).unwrap().exp, 55_000);
+        s.apply_death_experience(&death_spec()).unwrap();
+        let negative = s
+            .restore_character_death_experience(hero.id, -25.0, 45, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!(negative.restore_percent, 0.0);
+        assert_eq!((negative.restored_exp, negative.total_exp), (0, 52_703));
+
+        // expBeforeDeath cap: current EXP 54900 while the row lost 2297. The DB
+        // outcome restored_exp is the credited 2297; total_exp 55000 means the
+        // applied delta is only 100 (matching Database.restoreCharacterDeathExperience
+        // vs DeathExperience.calculateRestoration).
+        s.apply_death_experience(&death_spec()).unwrap();
+        s.record_experience(hero.id, 10, 54_900, 0, true).unwrap();
+        let capped = s
+            .restore_character_death_experience(hero.id, 100.0, 50, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!((capped.restored_exp, capped.total_exp), (2_297, 55_000));
+        assert_eq!(s.character_by_id(hero.id).unwrap().exp, 55_000);
+    }
+
+    #[test]
+    fn death_entitlement_relogin_duplicate_nonpenalty_and_restore_once() {
+        let dir = TempDirGuard::new("death_lifecycle_relogin");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let db_path = dir.db();
+        let hero_id = {
+            let (mut s, _) = WorldStore::open(&db_path).unwrap();
+            s.set_world_data(Arc::clone(&world));
+            s.ensure_account("headless_1", "pw").unwrap();
+            let hero = s.create_character(spec("headless_1", "ReloginHero")).unwrap();
+            s.record_experience(hero.id, 10, 55_000, 0, true).unwrap();
+            let spec = DeathExperienceApplySpec {
+                character_id: hero.id,
+                level: 10,
+                exp_before_death: 55_000,
+                exp_lost: 2_297,
+                exp_after_death: 52_703,
+                death_context: "{}".to_string(),
+                penalty_applied_at: 10,
+                sp: None,
+                karma: None,
+            };
+            let applied = s.apply_death_experience(&spec).unwrap();
+            assert!(!applied.duplicate);
+            // A retried death on the pending row at the current EXP is a duplicate.
+            let duplicate = s.apply_death_experience(&spec).unwrap();
+            assert!(duplicate.duplicate);
+            assert_eq!(s.character_by_id(hero.id).unwrap().exp, 52_703);
+            hero.id
+        };
+
+        // Relogin: reopen the same SQLite file; the pending row and EXP persist.
+        let (mut s, _) = WorldStore::open(&db_path).unwrap();
+        s.set_world_data(Arc::clone(&world));
+        let pending = s
+            .fetch_character_death_experience(hero_id)
+            .unwrap()
+            .expect("pending row after relogin");
+        assert!(pending.pending_restoration);
+        assert_eq!(
+            (pending.exp_before_death, pending.exp_lost, pending.exp_after_death),
+            (55_000, 2_297, 52_703)
+        );
+        // Restore once after relogin: round(2297 * 40 / 100) = 919.
+        let restored = s
+            .restore_character_death_experience(hero_id, 40.0, 200, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!((restored.restored_exp, restored.total_exp, restored.level), (919, 53_622, 10));
+        // Restore twice: the entitlement is single-use.
+        assert!(s
+            .restore_character_death_experience(hero_id, 100.0, 250, 78)
+            .unwrap()
+            .is_none());
+        // New death, then a non-penalized death clear: no EXP restoration and
+        // no pending row; a later resurrection is a no-op.
+        s.apply_death_experience(&DeathExperienceApplySpec {
+            character_id: hero_id,
+            level: 10,
+            exp_before_death: 53_622,
+            exp_lost: 2_297,
+            exp_after_death: 51_325,
+            death_context: "{}".to_string(),
+            penalty_applied_at: 300,
+            sp: None,
+            karma: None,
+        })
+        .unwrap();
+        assert!(s
+            .clear_character_death_experience(hero_id, "lucky", 350)
+            .unwrap());
+        assert!(!s
+            .clear_character_death_experience(hero_id, "lucky", 360)
+            .unwrap());
+        let cleared = s
+            .fetch_character_death_experience(hero_id)
+            .unwrap()
+            .unwrap();
+        assert!(!cleared.pending_restoration);
+        assert_eq!(cleared.resolution_reason, "lucky");
+        assert!(s
+            .restore_character_death_experience(hero_id, 100.0, 400, 78)
+            .unwrap()
+            .is_none());
+        let ch = s.character_by_id(hero_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 51_325));
+    }
 }
 
 #[cfg(test)]
