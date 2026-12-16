@@ -8,6 +8,7 @@
 use l2_cold_world_core::rates::{
     reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
 };
+use l2_cold_world_core::rewards::progression_preset_multiplier;
 use l2_cold_world_core::rng::{ColdRng, FnRng};
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_world_data::DropGroup;
@@ -16,10 +17,6 @@ use super::*;
 
 /// C4 `NpcRewards.spawnGroundDrop` scatter circle radius around the corpse.
 const DROP_SCATTER_RADIUS: f64 = 50.0;
-/// `NpcDied.PARTY_REWARD_RADIUS`; unused for single-player drops but kept for
-/// callers that later add party eligibility.
-#[allow(dead_code)]
-const KILL_REWARD_RADIUS: f64 = 2500.0;
 
 /// One rolled reward carried from the pure roll stage to ground-item spawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,32 +25,18 @@ struct RolledDrop {
     amount: u64,
 }
 
-/// `ProgressionRates.normalizePreset`: `x1` / `x10` / `x50` (or numeric
-/// `x<N>` used by QA tooling), lowercased and trimmed; anything else is 1.
-fn preset_multiplier(preset: &str) -> f64 {
-    let normalized = preset.trim().to_ascii_lowercase();
-    if let Some(rest) = normalized.strip_prefix('x') {
-        if let Ok(value) = rest.parse::<f64>() {
-            if value.is_finite() && value > 0.0 {
-                return value;
-            }
-        }
-    }
-    1.0
-}
-
 /// Builds `ProgressionRates.profile()` drop rates from the live config.
 ///
 /// `adena`/`drop`/`spoil` scale with the progression preset; epic jewelry keeps
 /// C4's independent one-item rate (`epicDropChanceRate`, 1.0 by default).
 fn reward_rate_profile(general: &crate::config::GeneralConfig) -> RateProfile {
-    let preset = preset_multiplier(&general.progression_preset);
+    let preset = progression_preset_multiplier(&general.progression_preset);
     RateProfile {
         exp: general.exp_rate * preset,
         sp: general.sp_rate * preset,
         adena: general.adena_rate * preset,
         drop: general.drop_rate * preset,
-        epic_drop: 1.0,
+        epic_drop: general.epic_drop_rate,
         spoil: general.spoil_rate * preset,
     }
 }
@@ -90,7 +73,11 @@ fn roll_reward_groups(
     out
 }
 
-/// Picks a uniform point in the 50-radius scatter circle (`SpeckMath.Circle`).
+/// Picks a point in the 50-radius scatter circle (`SpeckMath.Circle`): the RNG
+/// draw order is angle then radius, then integer rounding of both coordinates.
+/// Known simplification: JS `NpcRewards.spawnGroundDrop` additionally runs a
+/// geodata straight-move landing check; the native hot path scatters at the
+/// corpse Z without geodata, so a drop can land inside an obstacle/water tile.
 fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
     let angle = rng.next_f64() * std::f64::consts::TAU;
     let radius = rng.next_f64().sqrt() * DROP_SCATTER_RADIUS;
@@ -259,6 +246,7 @@ mod tests {
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
     use l2_world_data::{DropGroup, DropItemEntry};
     use std::collections::{BTreeMap, HashMap};
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -266,6 +254,8 @@ mod tests {
 
     const WOLF_SELF_ID: u32 = 120;
     const HELPER_SELF_ID: u32 = 7009;
+    const GOLEM_SELF_ID: u32 = 121;
+    const NONSTACK_ITEM_ID: u32 = 999;
     const WOLF_X: i32 = -71300;
     const WOLF_Y: i32 = 258271;
     const WOLF_Z: i32 = -3104;
@@ -279,6 +269,15 @@ mod tests {
         player_id: u32,
         wolf_id: u32,
         helper_id: u32,
+        golem_id: u32,
+        db_dir: PathBuf,
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            // Remove the per-test SQLite database directory (and WAL sidecars).
+            let _ = std::fs::remove_dir_all(&self.db_dir);
+        }
     }
 
     fn test_npc(self_id: u32, kind: &str, name: &str, level: i32, max_hp: f64) -> NpcTemplate {
@@ -381,6 +380,21 @@ mod tests {
         }
     }
 
+    fn non_stackable_reward_group() -> DropGroup {
+        DropGroup {
+            overall: 100.0,
+            stream_overall: 100.0,
+            epic: false,
+            has_adena: false,
+            items: vec![DropItemEntry {
+                item_id: NONSTACK_ITEM_ID,
+                min: 2,
+                max: 2,
+                chance: 100.0,
+            }],
+        }
+    }
+
     /// Builds a world with one Wolf (120, drops 7 Adena at 100%), one
     /// non-attackable Newbie Helper (7009), and one player near the Wolf.
     fn fixture(with_q258: bool, pelts_before: i64) -> Fixture {
@@ -393,26 +407,38 @@ mod tests {
             test_npc(HELPER_SELF_ID, "Npc", "Newbie Helper", 1, 100.0),
             spawn_area("kill_rewards_helper", HELPER_SELF_ID, "Newbie Helper"),
         );
+        world_data.add_test_npc(
+            test_npc(GOLEM_SELF_ID, "Monster", "Test Claymore Golem", 5, 100.0),
+            spawn_area("kill_rewards_golem", GOLEM_SELF_ID, "Test Claymore Golem"),
+        );
         world_data.add_test_item_wire(item_wire(57, "Adena", true));
         world_data.add_test_item_wire(item_wire(702, "Wolf Pelt", true));
+        world_data.add_test_item_wire(item_wire(NONSTACK_ITEM_ID, "Test Claymore", false));
         world_data.add_test_reward(WOLF_SELF_ID, vec![adena_reward_group()], Vec::new());
+        world_data.add_test_reward(
+            GOLEM_SELF_ID,
+            vec![non_stackable_reward_group()],
+            Vec::new(),
+        );
 
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut npc_world = NpcWorld::new(7);
         let spawned = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
-        assert_eq!(spawned, 2);
+        assert_eq!(spawned, 3);
         let wolf_id = npc_world.npcs.values().find(|n| n.template.self_id == WOLF_SELF_ID).unwrap().id;
         let helper_id = npc_world.npcs.values().find(|n| n.template.self_id == HELPER_SELF_ID).unwrap().id;
+        let golem_id = npc_world.npcs.values().find(|n| n.template.self_id == GOLEM_SELF_ID).unwrap().id;
 
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let seq = FIXTURE_SEQ.fetch_add(1, Ordering::Relaxed);
-        let db_path = std::env::temp_dir().join(format!(
-            "l2_kill_rewards_{}_{}_{nanos}.sqlite",
+        let db_dir = std::env::temp_dir().join(format!(
+            "l2_kill_rewards_{}_{}_{nanos}",
             std::process::id(),
             seq
         ));
-        let _ = std::fs::remove_file(&db_path);
+        std::fs::create_dir_all(&db_dir).unwrap();
+        let db_path = db_dir.join("world.sqlite");
         let (mut store, _) = WorldStore::open(&db_path).unwrap();
         store.ensure_account("headless_1", "test").unwrap();
         let created = store
@@ -544,7 +570,7 @@ mod tests {
             aoi_arrived_ground_items: Vec::new(),
             aoi_departed_ground_items: Vec::new(),
         };
-        Fixture { world_data, store, state, player_id, wolf_id, helper_id }
+        Fixture { world_data, store, state, player_id, wolf_id, helper_id, golem_id, db_dir }
     }
 
     fn opcodes(out: &[OutboundCmd]) -> Vec<u8> {
@@ -928,20 +954,94 @@ mod tests {
 
     #[test]
     fn preset_multiplier_and_rate_profile_mirror_progression_rates() {
-        assert_eq!(preset_multiplier("x1"), 1.0);
-        assert_eq!(preset_multiplier(" X10 "), 10.0);
-        assert_eq!(preset_multiplier("x50"), 50.0);
-        assert_eq!(preset_multiplier("custom"), 1.0);
-        assert_eq!(preset_multiplier("x0"), 1.0);
+        assert_eq!(progression_preset_multiplier("x1"), 1.0);
+        assert_eq!(progression_preset_multiplier(" X10 "), 10.0);
+        assert_eq!(progression_preset_multiplier("x50"), 50.0);
+        assert_eq!(progression_preset_multiplier("custom"), 1.0);
+        assert_eq!(progression_preset_multiplier("x0"), 1.0);
         let general = crate::config::GeneralConfig {
             progression_preset: "x10".to_string(),
             adena_rate: 2.0,
+            epic_drop_rate: 2.5,
             ..crate::config::GeneralConfig::default()
         };
         let rates = reward_rate_profile(&general);
         assert_eq!(rates.adena, 20.0);
         assert_eq!(rates.drop, 10.0);
         assert_eq!(rates.spoil, 10.0);
-        assert_eq!(rates.epic_drop, 1.0);
+        assert_eq!(rates.epic_drop, 2.5);
+    }
+
+    #[test]
+    fn dead_killer_still_drops_loot_but_gets_no_quest_credit() {
+        let mut f = fixture(true, 0);
+        assert!(f.state.hot_world.set_flags(f.player_id, 0));
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.wolf_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        // Drops are a consequence of the kill and still spawn (JS runs
+        // NpcRewards before the dead-killer quest/EXP guards).
+        let spawns = spawn_item_bodies(&out);
+        assert_eq!(spawns.len(), 1, "dead killer still gets the Adena drop");
+        assert_eq!(first_ground_item(&f.state).map(|i| i.self_id), Some(57));
+        // Quest credit and EXP require a living killer.
+        assert_eq!(item_amount(&f.store, f.player_id as i64, 702), 0);
+        assert_eq!(quest_cond(&f.store, f.player_id as i64).as_deref(), Some("1"));
+        let ops = opcodes(&out);
+        assert!(!ops.contains(&0x98), "dead killer must not get the quest sound");
+        assert!(!ops.contains(&0x64), "dead killer must not get ConsoleText 54/95");
+    }
+
+    #[test]
+    fn non_stackable_drop_spawns_one_ground_item_per_unit() {
+        let mut f = fixture(false, 0);
+        let mut out = Vec::new();
+        super::super::combat::apply_damage_with_stats(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.player_id,
+            f.golem_id,
+            1000,
+            10_000,
+            &mut out,
+        );
+        let spawns = spawn_item_bodies(&out);
+        assert_eq!(spawns.len(), 2, "amount 2 non-stackable -> two SpawnItem packets");
+        assert_eq!(f.state.ground_items.len(), 2);
+        for offset in 0..2u32 {
+            let item = f
+                .state
+                .ground_items
+                .get(INITIAL_GROUND_ITEM_OBJECT_ID + offset)
+                .unwrap_or_else(|| panic!("ground item {offset}"));
+            assert_eq!(item.self_id, NONSTACK_ITEM_ID);
+            assert_eq!(item.amount, 1);
+            assert!(!item.stackable);
+        }
+    }
+
+    #[test]
+    fn epic_jewelry_drop_metadata_resolves_from_loaded_catalog() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        for (item_id, expected_name, expected_mass) in [
+            (6660, "Ring of Queen Ant", 150.0),
+            (6661, "Earring of Orfen", 150.0),
+            (6662, "Ring of Core", 150.0),
+        ] {
+            let (name, stackable, mass) = dropped_item_meta(&world, item_id);
+            assert_eq!(name, expected_name);
+            assert!(!stackable, "{expected_name} is non-stackable");
+            assert_eq!(mass, expected_mass, "{expected_name} mass");
+        }
     }
 }

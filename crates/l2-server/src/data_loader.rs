@@ -416,6 +416,9 @@ impl LoadedWorldData {
                 load_item_directory(&dir, &mut items, &mut item_meta, &mut item_wire)?;
             }
         }
+        // GrandBosses items are appended after the regular item catalogs so
+        // first-match-wins matches `DataCache.items.push(...GrandBosses.data.items)`.
+        load_grand_boss_items(data_dir, &mut items, &mut item_meta, &mut item_wire)?;
 
         let mut npc_templates = load_npc_templates(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
@@ -1894,151 +1897,182 @@ fn load_item_directory(
             continue;
         };
         for raw_item in arr {
-            let Some(self_id) = raw_item.get("selfId").and_then(JsonValue::as_u32) else {
-                continue;
-            };
-            if items.contains_key(&self_id) {
-                continue;
-            }
-            let tmpl = raw_item.get("template");
-            let stats = raw_item.get("stats");
-            let etc = raw_item.get("etc");
-
-            let name = tmpl
-                .and_then(|t| t.get("name"))
-                .and_then(JsonValue::as_str)
-                .unwrap_or("")
-                .to_string();
-            let kind = tmpl
-                .and_then(|t| t.get("kind"))
-                .and_then(JsonValue::as_str)
-                .unwrap_or("")
-                .to_string();
-            let class1 = tmpl
-                .and_then(|t| t.get("class1"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i16;
-            let class2 = tmpl
-                .and_then(|t| t.get("class2"))
-                .and_then(JsonValue::as_i64)
-                .unwrap_or(0) as i16;
-            let mass = tmpl.map(|t| get_f64_or(t, "mass", 0.0)).unwrap_or(0.0);
-            let price = tmpl.map(|t| get_f64_or(t, "price", 0.0)).unwrap_or(0.0);
-
-            let slot = etc
-                .and_then(|e| e.get("slot"))
-                .and_then(JsonValue::as_u32)
-                .unwrap_or(0);
-            let cristals = etc
-                .and_then(|e| e.get("cristals"))
-                .and_then(JsonValue::as_u32)
-                .unwrap_or(0);
-            let soulshots = etc
-                .and_then(|e| e.get("soulshot"))
-                .and_then(JsonValue::as_u32)
-                .unwrap_or(0)
-                .min(255) as u8;
-            let spiritshots = etc
-                .and_then(|e| e.get("spiritshot"))
-                .and_then(JsonValue::as_u32)
-                .unwrap_or(0)
-                .min(255) as u8;
-            let bow_mp = etc.map(|e| get_f64_or(e, "mp", 0.0)).unwrap_or(0.0);
-            let rank_str = etc
-                .and_then(|e| e.get("rank"))
-                .and_then(JsonValue::as_str)
-                .unwrap_or("");
-            let rank_code = match rank_str.to_ascii_lowercase().as_str() {
-                "d" => ITEM_RANK_D,
-                "c" => ITEM_RANK_C,
-                "b" => ITEM_RANK_B,
-                "a" => ITEM_RANK_A,
-                "s" => ITEM_RANK_S,
-                _ => ITEM_RANK_NONE,
-            };
-
-            let stackable_opt = etc.and_then(|e| e.get("stackable")).and_then(JsonValue::as_bool);
-            let consumable = etc
-                .and_then(|e| e.get("consumable"))
-                .and_then(JsonValue::as_bool)
-                .unwrap_or(false);
-            let is_quest = kind == "Other.Quest";
-            let stackable_strict = stackable_opt == Some(true);
-
-            let mut flags = 0u16;
-            if stackable_opt != Some(false) {
-                flags |= ITEM_FLAG_STACKABLE;
-            }
-            if consumable {
-                flags |= ITEM_FLAG_CONSUMABLE;
-            }
-            if is_quest {
-                flags |= ITEM_FLAG_QUEST;
-            }
-            if stackable_strict {
-                flags |= ITEM_FLAG_STACKABLE_STRICT;
-            }
-
-            items.insert(
-                self_id,
-                ItemTemplate {
-                    self_id,
-                    price,
-                    mass,
-                    p_atk: stats.map(|s| get_f64_or(s, "pAtk", 0.0)).unwrap_or(0.0),
-                    p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 0.0)).unwrap_or(0.0),
-                    m_atk: stats.map(|s| get_f64_or(s, "mAtk", 0.0)).unwrap_or(0.0),
-                    p_def: stats.map(|s| get_f64_or(s, "pDef", 0.0)).unwrap_or(0.0),
-                    m_def: stats.map(|s| get_f64_or(s, "mDef", 0.0)).unwrap_or(0.0),
-                    crit: stats.map(|s| get_f64_or(s, "crit", 0.0)).unwrap_or(0.0),
-                    atk_spd: stats.map(|s| get_f64_or(s, "atkSpd", 0.0)).unwrap_or(0.0),
-                    accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
-                    evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
-                    attack_range: stats
-                        .map(|s| get_f64_or(s, "attackRange", 0.0))
-                        .unwrap_or(0.0),
-                    reuse_delay: stats
-                        .map(|s| get_f64_or(s, "reuseDelay", 0.0))
-                        .unwrap_or(0.0),
-                    shield_rate: stats
-                        .map(|s| get_f64_or(s, "shieldRate", 0.0))
-                        .unwrap_or(0.0),
-                    max_mp: stats.map(|s| get_f64_or(s, "maxMp", 0.0)).unwrap_or(0.0),
-                    bow_mp,
-                    cristals,
-                    slot,
-                    rank_code,
-                    soulshots,
-                    spiritshots,
-                    flags,
-                },
-            );
-
-            item_meta.insert(
-                self_id,
-                ItemTextMeta {
-                    name: name.clone(),
-                    kind,
-                    rank: rank_str.to_string(),
-                },
-            );
-
-            item_wire.insert(
-                self_id,
-                ItemWireMeta {
-                    self_id,
-                    name,
-                    class1,
-                    class2,
-                    slot,
-                    stackable: stackable_strict,
-                    mass,
-                    price,
-                },
-            );
+            insert_item_row(raw_item, items, item_meta, item_wire);
         }
     }
 
+    Ok(())
+}
+
+fn insert_item_row(
+    raw_item: &JsonValue,
+    items: &mut HashMap<u32, ItemTemplate>,
+    item_meta: &mut HashMap<u32, ItemTextMeta>,
+    item_wire: &mut HashMap<u32, ItemWireMeta>,
+) {
+    let Some(self_id) = raw_item.get("selfId").and_then(JsonValue::as_u32) else {
+        return;
+    };
+    if items.contains_key(&self_id) {
+        return;
+    }
+    let tmpl = raw_item.get("template");
+    let stats = raw_item.get("stats");
+    let etc = raw_item.get("etc");
+
+    let name = tmpl
+        .and_then(|t| t.get("name"))
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let kind = tmpl
+        .and_then(|t| t.get("kind"))
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .to_string();
+    let class1 = tmpl
+        .and_then(|t| t.get("class1"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i16;
+    let class2 = tmpl
+        .and_then(|t| t.get("class2"))
+        .and_then(JsonValue::as_i64)
+        .unwrap_or(0) as i16;
+    let mass = tmpl.map(|t| get_f64_or(t, "mass", 0.0)).unwrap_or(0.0);
+    let price = tmpl.map(|t| get_f64_or(t, "price", 0.0)).unwrap_or(0.0);
+
+    let slot = etc
+        .and_then(|e| e.get("slot"))
+        .and_then(JsonValue::as_u32)
+        .unwrap_or(0);
+    let cristals = etc
+        .and_then(|e| e.get("cristals"))
+        .and_then(JsonValue::as_u32)
+        .unwrap_or(0);
+    let soulshots = etc
+        .and_then(|e| e.get("soulshot"))
+        .and_then(JsonValue::as_u32)
+        .unwrap_or(0)
+        .min(255) as u8;
+    let spiritshots = etc
+        .and_then(|e| e.get("spiritshot"))
+        .and_then(JsonValue::as_u32)
+        .unwrap_or(0)
+        .min(255) as u8;
+    let bow_mp = etc.map(|e| get_f64_or(e, "mp", 0.0)).unwrap_or(0.0);
+    let rank_str = etc
+        .and_then(|e| e.get("rank"))
+        .and_then(JsonValue::as_str)
+        .unwrap_or("");
+    let rank_code = match rank_str.to_ascii_lowercase().as_str() {
+        "d" => ITEM_RANK_D,
+        "c" => ITEM_RANK_C,
+        "b" => ITEM_RANK_B,
+        "a" => ITEM_RANK_A,
+        "s" => ITEM_RANK_S,
+        _ => ITEM_RANK_NONE,
+    };
+
+    let stackable_opt = etc.and_then(|e| e.get("stackable")).and_then(JsonValue::as_bool);
+    let consumable = etc
+        .and_then(|e| e.get("consumable"))
+        .and_then(JsonValue::as_bool)
+        .unwrap_or(false);
+    let is_quest = kind == "Other.Quest";
+    let stackable_strict = stackable_opt == Some(true);
+
+    let mut flags = 0u16;
+    if stackable_opt != Some(false) {
+        flags |= ITEM_FLAG_STACKABLE;
+    }
+    if consumable {
+        flags |= ITEM_FLAG_CONSUMABLE;
+    }
+    if is_quest {
+        flags |= ITEM_FLAG_QUEST;
+    }
+    if stackable_strict {
+        flags |= ITEM_FLAG_STACKABLE_STRICT;
+    }
+
+    items.insert(
+        self_id,
+        ItemTemplate {
+            self_id,
+            price,
+            mass,
+            p_atk: stats.map(|s| get_f64_or(s, "pAtk", 0.0)).unwrap_or(0.0),
+            p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 0.0)).unwrap_or(0.0),
+            m_atk: stats.map(|s| get_f64_or(s, "mAtk", 0.0)).unwrap_or(0.0),
+            p_def: stats.map(|s| get_f64_or(s, "pDef", 0.0)).unwrap_or(0.0),
+            m_def: stats.map(|s| get_f64_or(s, "mDef", 0.0)).unwrap_or(0.0),
+            crit: stats.map(|s| get_f64_or(s, "crit", 0.0)).unwrap_or(0.0),
+            atk_spd: stats.map(|s| get_f64_or(s, "atkSpd", 0.0)).unwrap_or(0.0),
+            accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
+            evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
+            attack_range: stats
+                .map(|s| get_f64_or(s, "attackRange", 0.0))
+                .unwrap_or(0.0),
+            reuse_delay: stats
+                .map(|s| get_f64_or(s, "reuseDelay", 0.0))
+                .unwrap_or(0.0),
+            shield_rate: stats
+                .map(|s| get_f64_or(s, "shieldRate", 0.0))
+                .unwrap_or(0.0),
+            max_mp: stats.map(|s| get_f64_or(s, "maxMp", 0.0)).unwrap_or(0.0),
+            bow_mp,
+            cristals,
+            slot,
+            rank_code,
+            soulshots,
+            spiritshots,
+            flags,
+        },
+    );
+
+    item_meta.insert(
+        self_id,
+        ItemTextMeta {
+            name: name.clone(),
+            kind,
+            rank: rank_str.to_string(),
+        },
+    );
+
+    item_wire.insert(
+        self_id,
+        ItemWireMeta {
+            self_id,
+            name,
+            class1,
+            class2,
+            slot,
+            stackable: stackable_strict,
+            mass,
+            price,
+        },
+    );
+}
+
+/// Appends the `GrandBosses.items` rows (`data/RaidBoss/c4_grand_bosses.json`)
+/// after the regular item catalogs, matching `DataCache.items.push(...)`.
+fn load_grand_boss_items(
+    data_dir: &Path,
+    items: &mut HashMap<u32, ItemTemplate>,
+    item_meta: &mut HashMap<u32, ItemTextMeta>,
+    item_wire: &mut HashMap<u32, ItemWireMeta>,
+) -> Result<(), DataLoadError> {
+    let path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let root = read_json_file(&path)?;
+    let Some(rows) = root.get("items").and_then(JsonValue::as_array) else {
+        return Ok(());
+    };
+    for raw_item in rows {
+        insert_item_row(raw_item, items, item_meta, item_wire);
+    }
     Ok(())
 }
 
@@ -3174,27 +3208,81 @@ mod tests {
         assert_eq!(gremlin_area.spawns[0].total, 10);
 
         // Verify the NPC reward catalog is loaded in DataCache.npcRewards order:
-        // quest-NPC rewards, rewards.json, per-zone files, and the epic overlay.
-        assert!(world.static_world.reward_rows_len() > 2500, "reward rows were not loaded");
-        assert!(world.static_world.rewards_len() > 2000);
+        // quest-NPC rewards, rewards.json (minus 135), all 50 per-zone files, and
+        // the GrandBosses.epicDrops overlay. The catalog has 3375 unique NPC rows.
+        assert_eq!(world.static_world.reward_rows_len(), 3375);
+        assert_eq!(world.static_world.rewards_len(), 3375);
+        let gremlin_reward = world.static_world.get_reward(5198).expect("Gremlin reward");
+        assert_eq!(gremlin_reward.rewards.len(), 1);
+        let gremlin_adena = &gremlin_reward.rewards[0];
+        assert!(gremlin_adena.has_adena);
+        assert!((gremlin_adena.overall - 100.0).abs() < 1e-9);
+        assert!(gremlin_adena
+            .items
+            .iter()
+            .any(|i| i.item_id == 57 && i.min == 7 && i.max == 13 && i.chance == 100.0));
+        // The Talking Island Gremlin 5198 row comes from c4_mobius_monsters (7-13 Adena).
         let wolf_reward = world.static_world.get_reward(120).expect("Wolf reward");
-        assert!(wolf_reward
+        let wolf_adena = wolf_reward
             .rewards
             .iter()
-            .any(|g| g.has_adena && g.items.iter().any(|i| i.item_id == 57 && i.chance == 100.0)));
-        let gremlin_reward = world.static_world.get_reward(5198).expect("Gremlin reward");
-        assert!(gremlin_reward.rewards.iter().any(|g| g.has_adena));
-        // First-match precedence: c4-quest-npcs rewards are loaded before rewards.json.
+            .find(|g| g.has_adena)
+            .expect("Wolf Adena group");
+        assert!((wolf_adena.overall - 70.0).abs() < 1e-9);
+        assert!(wolf_adena
+            .items
+            .iter()
+            .any(|i| i.item_id == 57 && i.min == 19 && i.max == 29 && i.chance == 100.0));
+        // Quest-NPC reward rows are loaded: Maille 919's spoils include item 5220.
         let maille = world.static_world.get_reward(919).expect("Q-NPC reward");
         assert!(maille
             .spoils
             .iter()
             .any(|g| g.items.iter().any(|i| i.item_id == 5220)));
-        // GrandBosses.epicDrops overlay: Queen Ant 12001 gains epic item 6660 at 30%.
+        // GrandBosses.epicDrops overlay: Queen Ant 12001 gains epic item 6660 at 30%,
+        // replacing any pre-existing group for that item.
         let queen_ant = world.static_world.get_reward(12001).expect("Queen Ant reward");
+        assert_eq!(
+            queen_ant
+                .rewards
+                .iter()
+                .filter(|g| g.items.iter().any(|i| i.item_id == 6660))
+                .count(),
+            1,
+            "epic item must appear in exactly one reward group"
+        );
         let epic = queen_ant.rewards.iter().find(|g| g.epic).expect("epic drop group");
-        assert!(epic.items.iter().any(|i| i.item_id == 6660));
         assert!((epic.overall - 30.0).abs() < 1e-9);
+        assert!(epic
+            .items
+            .iter()
+            .any(|i| i.item_id == 6660 && i.min == 1 && i.max == 1 && i.chance == 100.0));
+        // GrandBosses.items are appended to the item catalogs: the epic jewelry must
+        // resolve as wearable, non-stackable items rather than fallback 'item 6660'.
+        let ring = world.static_world.get_item(6660).expect("Ring of Queen Ant");
+        assert_eq!(ring.slot, 4);
+        assert_eq!(ring.m_def, 48.0);
+        assert_eq!(ring.max_mp, 21.0);
+        let ring_wire = world.item_wire.get(&6660).expect("Ring of Queen Ant wire");
+        assert_eq!(ring_wire.name, "Ring of Queen Ant");
+        assert_eq!(ring_wire.slot, 4);
+        assert!(!ring_wire.stackable);
+        assert_eq!(ring_wire.mass, 150.0);
+        let ring_meta = world
+            .static_world
+            .get_item_meta(6660)
+            .expect("Ring of Queen Ant item meta");
+        assert_eq!(ring_meta.kind, "Armor.Jewel");
+        for (id, name, slot) in [
+            (6661, "Earring of Orfen", 1),
+            (6662, "Ring of Core", 4),
+        ] {
+            let wire = world.item_wire.get(&id).unwrap_or_else(|| panic!("{name} wire"));
+            assert_eq!(wire.name, name);
+            assert_eq!(wire.slot, slot);
+            assert!(!wire.stackable);
+            assert!(world.static_world.get_item(id).is_some(), "{name} template");
+        }
 
         // Verify CON/MEN-scaled vitals at level 1 for Human Fighter (base HP=80, CON=43 -> 1.58x)
         let (hp, mp, cp) = world.vitals_for(0, 1);

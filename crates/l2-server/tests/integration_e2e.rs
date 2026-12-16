@@ -2996,9 +2996,16 @@ fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
     let db_path = temp.path().join("world.sqlite");
     let ready = temp.path().join("ready.json");
     let override_ini = temp.path().join("drops.ini");
-    // x2 Adena rate turns the Wolf's 70%-overall Adena group into a guaranteed drop.
-    fs::write(&override_ini, "[General]\nadenaRate = 2.0\n").expect("write drops override");
-    let hunt = (-85000, 253000, -3600);
+    // Keep bots/clans/observer/Seven Signs off like the EXP kill tests, and set
+    // x2 Adena rate so the Wolf's 70%-overall Adena group is a guaranteed drop.
+    fs::write(
+        &override_ini,
+        format!("{KILL_TEST_OVERRIDE_INI}\n[General]\nadenaRate = 2.0\n"),
+    )
+    .expect("write drops override");
+    // Wolf 120 area-06 centroid: all polygon vertices are <= 1786 units away,
+    // so three spawned wolves guarantee a target within the 1800-unit scan.
+    let hunt = (-86401, 253928, -3600);
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir
         .parent()
@@ -3064,22 +3071,30 @@ fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
     );
     assert_eq!(ui.level, 10, "seeded level");
 
-    let login_packets = c.collect_packets_for(Duration::from_millis(2500));
-    let wolf = login_packets
-        .iter()
-        .filter_map(|p| parse_npc_info_probe(p))
-        .filter(|n| n.attackable == 1 && (n.template_id == 120 || n.template_id == 442))
-        .filter(|n| {
-            let dx = f64::from(n.loc_x - hunt.0);
-            let dy = f64::from(n.loc_y - hunt.1);
-            (dx * dx + dy * dy).sqrt() <= 1800.0
-        })
-        .min_by(|a, b| {
-            let da = f64::from(a.loc_x - hunt.0).powi(2) + f64::from(a.loc_y - hunt.1).powi(2);
-            let db = f64::from(b.loc_x - hunt.0).powi(2) + f64::from(b.loc_y - hunt.1).powi(2);
-            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .expect("expected a Wolf (120/442) within 1800 units of the hunt spot");
+    let mut login_packets = c.collect_packets_for(Duration::from_millis(1800));
+    let mut wolf = None;
+    for _attempt in 0..3 {
+        wolf = login_packets
+            .iter()
+            .filter_map(|p| parse_npc_info_probe(p))
+            .filter(|n| n.attackable == 1 && (n.template_id == 120 || n.template_id == 442))
+            .filter(|n| {
+                let dx = f64::from(n.loc_x - hunt.0);
+                let dy = f64::from(n.loc_y - hunt.1);
+                (dx * dx + dy * dy).sqrt() <= 1800.0
+            })
+            .min_by(|a, b| {
+                let da = f64::from(a.loc_x - hunt.0).powi(2) + f64::from(a.loc_y - hunt.1).powi(2);
+                let db = f64::from(b.loc_x - hunt.0).powi(2) + f64::from(b.loc_y - hunt.1).powi(2);
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            });
+        if wolf.is_some() {
+            break;
+        }
+        login_packets.extend(c.collect_packets_for(Duration::from_millis(1200)));
+    }
+    let wolf = wolf
+        .expect("expected a Wolf (120/442) within 1800 units of the Wolf area-06 centroid");
 
     let packets = attack_and_collect_until_die(&mut c, &wolf);
     let pos_die = packets
@@ -3093,7 +3108,7 @@ fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
     let after_die = &packets[pos_die + 1..];
 
     // 1. Normal reward: Adena ground item with SpawnItem (0x0b), amount from the
-    //    Wolf's 7-10 Adena roll; x2 rate guarantees the drop.
+    //    Wolf's 19-29 Adena roll; x2 rate guarantees the drop (1-2 guaranteed draws).
     let drops: Vec<SpawnItemProbe> = after_die
         .iter()
         .filter_map(|p| parse_spawn_item_probe(p))
@@ -3102,7 +3117,11 @@ fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
         .iter()
         .find(|drop| drop.self_id == 57)
         .expect("expected an Adena SpawnItem after the Wolf kill");
-    assert!(adena.amount >= 7, "Adena amount {} below base minimum 7", adena.amount);
+    assert!(
+        (19..=58).contains(&adena.amount),
+        "Adena amount {} outside x2 roll range 19..=58",
+        adena.amount
+    );
     assert_eq!(adena.stackable, 1, "Adena is stackable");
 
     // 2. Quest kill credit: Q258's 40th Wolf Pelt completes the stage.

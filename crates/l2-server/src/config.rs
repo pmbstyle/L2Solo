@@ -160,6 +160,9 @@ pub struct GeneralConfig {
     pub adena_rate: f64,
     pub drop_rate: f64,
     pub spoil_rate: f64,
+    /// `[General] epicDropChanceRate`: independent rate for epic jewelry drops
+    /// (C4 base chance 30%); not scaled by the progression preset.
+    pub epic_drop_rate: f64,
     /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
     pub newbie_reward_policy: String,
     /// `[General] showMonsterLevel`: appends `Lv <n> [@]` to untitled attackable NPCs.
@@ -176,6 +179,7 @@ impl Default for GeneralConfig {
             adena_rate: 1.0,
             drop_rate: 1.0,
             spoil_rate: 1.0,
+            epic_drop_rate: 1.0,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
         }
@@ -808,6 +812,9 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "spoilRate") {
         cfg.general.spoil_rate = parse_nonneg_f64("General", "spoilRate", v)?;
     }
+    if let Some(v) = get_opt(ini, "General", "epicDropChanceRate") {
+        cfg.general.epic_drop_rate = parse_nonneg_f64("General", "epicDropChanceRate", v)?;
+    }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
     }
@@ -1067,6 +1074,7 @@ mod tests {
         assert_eq!(cfg.general.adena_rate, 1.0);
         assert_eq!(cfg.general.drop_rate, 1.0);
         assert_eq!(cfg.general.spoil_rate, 1.0);
+        assert_eq!(cfg.general.epic_drop_rate, 1.0);
 
         assert_eq!(
             cfg.storage.db_path,
@@ -1075,6 +1083,17 @@ mod tests {
         assert_eq!(cfg.storage.checkpoint_interval_ms, 5000);
         assert_eq!(cfg.runtime.tick_hz, 32);
         assert_eq!(cfg.runtime.world_time_scale, 1.0);
+    }
+
+    #[test]
+    fn parses_epic_drop_chance_rate_override() {
+        let dir = make_temp_dir("epic_rate");
+        let ini = dir.join("epic.ini");
+        fs::write(&ini, "[General]\nepicDropChanceRate = 2.5\n").expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config");
+        assert_eq!(cfg.general.epic_drop_rate, 2.5);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
