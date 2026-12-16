@@ -255,6 +255,9 @@ struct PlayerActorView {
     /// True when a passive or active-effect stat block depends on moving/walking,
     /// so a hot-world movement transition must rebuild this actor's stats/regen.
     has_movement_conditioned_stats: bool,
+    /// C4 Weight Penalty (skill 4270) grade 0..4; reported via EtcStatusUpdate
+    /// and enforced by the movement/attack/skill guards.
+    weight_penalty: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -312,6 +315,9 @@ struct ConnSession {
     expertise_penalty: i32,
     /// Wall-clock deadline of the 15 s C4 PvP flag (0 = unflagged).
     pvp_flag_until_ms: u64,
+    /// Last reported C4 Weight Penalty grade (`C4WeightPenalty.penalty`); used to
+    /// emit `EtcStatusUpdate` only when the grade changes.
+    weight_penalty: i32,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -359,6 +365,7 @@ impl ConnSession {
             skill_reuse_level: HashMap::new(),
             expertise_penalty: 0,
             pvp_flag_until_ms: 0,
+            weight_penalty: 0,
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -471,26 +478,47 @@ fn bounded_i64_to_i32(val: i64) -> i32 {
     val.clamp(0, i64::from(i32::MAX)) as i32
 }
 
-/// Recomputes the actor's Expertise penalty grade and emits `EtcStatusUpdate`
-/// only when it changed from the last reported grade (matching
-/// `C4GradePenalty.sync`). The wire flag is `min(grade, 1)`.
-fn sync_expertise_penalty_flag(
+/// Emits `EtcStatusUpdate` (0xf3) when the Expertise penalty grade or the C4
+/// Weight Penalty grade changed from the last reported values (matching
+/// `C4GradePenalty.sync` + `C4WeightPenalty.sync`). The wire Expertise flag is
+/// `min(grade, 1)`; Weight Penalty carries the grade 0..4 in field 2.
+fn sync_etc_status_grades(
+    state: &mut WorldState,
+    conn_id: u64,
+    expertise_grade: i32,
+    weight_penalty: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    if session.expertise_penalty == expertise_grade && session.weight_penalty == weight_penalty {
+        return;
+    }
+    session.expertise_penalty = expertise_grade;
+    session.weight_penalty = weight_penalty;
+    let pkt = encode_etc_status_update(
+        0,
+        weight_penalty,
+        0,
+        0,
+        i32::from(expertise_grade > 0),
+    );
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+/// Recomputes the actor's Expertise penalty grade and compares the reported
+/// Weight Penalty grade, emitting `EtcStatusUpdate` on a change.
+fn sync_etc_status_flags(
     world_data: &LoadedWorldData,
     state: &mut WorldState,
     conn_id: u64,
     ch: &CharacterRecord,
+    weight_penalty: i32,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let next = stat_sources::expertise_penalty_grade(world_data, ch);
-    let Some(session) = state.sessions.get_mut(&conn_id) else {
-        return;
-    };
-    if session.expertise_penalty == next {
-        return;
-    }
-    session.expertise_penalty = next;
-    let pkt = encode_etc_status_update(0, 0, 0, 0, i32::from(next > 0));
-    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    let expertise_grade = stat_sources::expertise_penalty_grade(world_data, ch);
+    sync_etc_status_grades(state, conn_id, expertise_grade, weight_penalty, outbound);
 }
 
 fn coords_within_world_bounds(x: i32, y: i32, z: i32) -> bool {
@@ -1043,6 +1071,34 @@ impl GameRuntime {
                 Some((conn_id, actor.char_id, actor.moving))
             })
             .collect();
+        // C4 Weight Penalty Lv4 (skill 4270 immobile): an actor who became
+        // overloaded while moving stops immediately (EffectRestrictions.canMove).
+        let overloaded_movers: Vec<(u64, i64, i32)> = state
+            .sessions
+            .iter()
+            .filter_map(|(&conn_id, session)| {
+                let actor = session.actor.as_ref()?;
+                if !stat_sources::weight_penalty_blocks_move(actor.weight_penalty) {
+                    return None;
+                }
+                let snap = state.hot_world.get_entity(actor.char_id as u32)?;
+                ((snap.flags & FLAG_MOVING) != 0).then_some((conn_id, actor.char_id, actor.head))
+            })
+            .collect();
+        for (conn_id, char_id, head) in overloaded_movers {
+            let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+                continue;
+            };
+            let _ = state.hot_world.stop_movement(char_id as u32);
+            let stop_pkt = encode_stop_move(
+                char_id as i32,
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+                head,
+            );
+            broadcast_to_player_and_viewers(&mut state, conn_id, &stop_pkt, &mut outbound);
+        }
         let arrived = state.hot_world.step_movement(dt_sec, false);
         let arrived_set: HashSet<u32> = arrived.into_iter().collect();
         let movement_changed: Vec<u64> = movement_tracked

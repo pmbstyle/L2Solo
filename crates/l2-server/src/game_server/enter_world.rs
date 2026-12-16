@@ -187,6 +187,7 @@ impl GameRuntime {
         };
         let (user_info_post_pkt, view, calc_max_hp, calc_max_mp, eff_max_cp) =
             build_user_info_and_view_with_context(&ch, &self.world_data, &stat_ctx);
+        let weight_penalty = view.weight_penalty;
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
 
@@ -273,6 +274,7 @@ impl GameRuntime {
             session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
             session.effects = restored_effects;
             session.expertise_penalty = expertise_penalty;
+            session.weight_penalty = weight_penalty;
             session.pending_death_effect_recompute = false;
             session.combat.reset();
             session.actor = Some(view);
@@ -321,7 +323,7 @@ impl GameRuntime {
         // all-zero frame at the observed login slot, which clients accept.
         let etc_status_pkt = encode_etc_status_update(
             0,
-            0,
+            weight_penalty,
             0,
             0,
             i32::from(expertise_penalty > 0),

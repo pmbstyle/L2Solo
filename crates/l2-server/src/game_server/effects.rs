@@ -716,6 +716,7 @@ pub(super) fn refresh_player_after_effect_change(
     let entity_id = char_id as u32;
     let mut status_vitals_pkt: Option<Vec<u8>> = None;
     let mut user_info_pkt: Option<Vec<u8>> = None;
+    let mut etc_grades: Option<(i32, i32)> = None;
 
     if recompute_stats {
         let mut ch_opt = store
@@ -798,9 +799,14 @@ pub(super) fn refresh_player_after_effect_change(
                     max_cp,
                 ));
             }
+            let weight_penalty = view.weight_penalty;
             if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.actor = Some(view);
             }
+            etc_grades = Some((
+                super::stat_sources::expertise_penalty_grade(world_data, ch),
+                weight_penalty,
+            ));
             user_info_pkt = Some(ui_pkt);
         }
     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -809,6 +815,9 @@ pub(super) fn refresh_player_after_effect_change(
         }
     }
 
+    if let Some((expertise, weight_penalty)) = etc_grades {
+        sync_etc_status_grades(state, conn_id, expertise, weight_penalty, outbound);
+    }
     if let Some(vitals) = status_vitals_pkt {
         queue_send(&mut state.sessions, conn_id, &vitals, outbound);
     }

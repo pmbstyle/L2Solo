@@ -380,6 +380,7 @@ pub(super) fn build_user_info_and_view_with_context(
             super::stat_sources::StatSourceAdditions {
                 mods: *mods,
                 armor_bonus_mp: 0.0,
+                weight_penalty: 0,
             },
             Vec::new(),
             false,
@@ -426,7 +427,7 @@ pub(super) fn build_user_info_and_view_with_context(
     let base_crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
     let base_atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
 
-    let mut total_load = 0.0f64;
+    let total_load = super::stat_sources::total_item_load(world_data, ch);
     let mut weapon_equipped = false;
     let mut weapon_kind = l2_hot_combat_core::WeaponKind::Unarmed;
     let mut weapon_p_atk = 0.0;
@@ -455,11 +456,6 @@ pub(super) fn build_user_info_and_view_with_context(
     let mut armor_evasion = 0.0;
 
     for item in &ch.items {
-        if let Some(wire) = world_data.item_wire.get(&item.self_id) {
-            if item.amount > 0 && wire.mass.is_finite() && wire.mass > 0.0 {
-                total_load += (item.amount as f64) * wire.mass;
-            }
-        }
         if item.equipped {
             if let Some(it) = world_data.static_world.get_item(item.self_id) {
                 let kind_str = world_data
@@ -873,6 +869,7 @@ pub(super) fn build_user_info_and_view_with_context(
         mp_regen_per_s,
         cp_regen_per_s,
         has_movement_conditioned_stats,
+        weight_penalty: additions.weight_penalty,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)

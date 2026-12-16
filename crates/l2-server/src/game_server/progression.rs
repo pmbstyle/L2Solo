@@ -550,7 +550,8 @@ pub(super) fn refresh_actor_after_progression_change(
     }
     // Shared progression refresh (admin level/class changes and kill level-ups):
     // award_skills_for_class_and_level may have just taught Expertise, which can
-    // clear an equipped-gear grade penalty, so emit EtcStatusUpdate when it changes.
-    super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
+    // clear an equipped-gear grade penalty, and level-ups change effective
+    // CON/max load (Weight Penalty), so emit EtcStatusUpdate when either changes.
+    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
     Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
 }

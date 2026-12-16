@@ -585,6 +585,14 @@ pub(super) fn handle_skill_use_request(
         return;
     };
 
+    // C4 Weight Penalty Lv3+ (skill 4270 physical/magic mute) blocks casts,
+    // matching EffectRestrictions.canCast.
+    if super::stat_sources::weight_penalty_blocks_combat_for(state, conn_id) {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
     let skill_u32 = skill_id as u32;
     let self_centered = is_self_centered_skill(&semantic);
     let target_u32 = if self_centered {

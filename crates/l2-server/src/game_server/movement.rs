@@ -103,6 +103,14 @@ impl GameRuntime {
             return;
         };
 
+        // C4 Weight Penalty Lv4 (skill 4270 immobile): movement is rejected
+        // with ActionFailed, matching EffectRestrictions.canMove.
+        if super::stat_sources::weight_penalty_blocks_move_for(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
         if !coords_within_world_bounds(dst_x, dst_y, dst_z) {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);

@@ -72,6 +72,9 @@ impl StatSituation {
 pub(super) struct StatSourceAdditions {
     pub mods: EffectStatModifiers,
     pub armor_bonus_mp: f64,
+    /// C4 Weight Penalty (skill 4270) grade 0..4 derived from carried load vs
+    /// effective max load; reported through `EtcStatusUpdate`.
+    pub weight_penalty: i32,
 }
 
 /// Gear view derived from worn items (`EffectStats.GearContext`).
@@ -103,10 +106,12 @@ pub(super) fn compute_stat_additions(
     apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
     apply_effect_conditional_stats(&mut mods, effects, now_ms, &gear, situation);
     apply_grade_penalty(&mut mods, world_data, ch);
+    let weight_penalty = apply_weight_penalty(&mut mods, world_data, ch);
 
     StatSourceAdditions {
         mods,
         armor_bonus_mp,
+        weight_penalty,
     }
 }
 
@@ -122,11 +127,11 @@ pub(super) struct ResolvedStatSources {
 /// `(calcHp(level, class, CON) * maxHpMul) + maxHpAdd` (CalculateStats.js
 /// `setCollectiveTotalHp`). HP-percent conditions read this value, not a
 /// persisted or previous hot-world cap.
-fn effective_max_hp(
+fn effective_con_men(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
     mods: &EffectStatModifiers,
-) -> f64 {
+) -> (i32, i32) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -135,11 +140,103 @@ fn effective_max_hp(
     let (base_con, base_men) = tmpl
         .map(|t| (f64_to_i32(t.base_con), f64_to_i32(t.base_men)))
         .unwrap_or((43, 25));
-    let eff_con = apply_base_stat_mod(base_con, mods.con_add, mods.con_mul);
-    let eff_men = apply_base_stat_mod(base_men, mods.men_add, mods.men_mul);
+    (
+        apply_base_stat_mod(base_con, mods.con_add, mods.con_mul),
+        apply_base_stat_mod(base_men, mods.men_add, mods.men_mul),
+    )
+}
+
+fn effective_max_hp(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    mods: &EffectStatModifiers,
+) -> f64 {
+    let class_u32 = ch.class_id as u32;
+    let (eff_con, eff_men) = effective_con_men(world_data, ch, mods);
     let (base_hp, _, _) =
         world_data.vitals_for_stats(class_u32, ch.level.max(1) as u32, eff_con, eff_men);
     (base_hp * mods.max_hp_mul + mods.max_hp_add).max(1.0)
+}
+
+/// Total carried item load: sum of `amount * wire mass` for all owned items
+/// (JS `Backpack.fetchTotalLoad`). Shared by UserInfo load fields, Weight
+/// Penalty and the carry-limit checks so every path reads the same value.
+pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord) -> f64 {
+    let mut total = 0.0f64;
+    for item in &ch.items {
+        if item.amount > 0 {
+            if let Some(wire) = world_data.item_wire.get(&item.self_id) {
+                if wire.mass.is_finite() && wire.mass > 0.0 {
+                    total += (item.amount as f64) * wire.mass;
+                }
+            }
+        }
+    }
+    total
+}
+
+/// C4 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
+/// 50% / 66.67% / 80% / 100% thresholds. Uses the shared C4 float wrapper so
+/// boundary comparisons match the pre-cutover JS `C4RulesNative.weightPenaltyGrade`.
+pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
+    l2_bot_party_core::party_loot_pvp::weight_penalty_grade(load, max_load) as i32
+}
+
+/// C4 Weight Penalty Lv3+ mutes combat (physical/magic skills and attacks).
+pub(super) fn weight_penalty_blocks_combat(grade: i32) -> bool {
+    u8::try_from(grade).is_ok_and(l2_c4_rules_core::weight_penalty_blocks_combat)
+}
+
+/// C4 Weight Penalty Lv4 immobilizes the character.
+pub(super) fn weight_penalty_blocks_move(grade: i32) -> bool {
+    u8::try_from(grade).is_ok_and(l2_c4_rules_core::weight_penalty_blocks_move)
+}
+
+/// Weight Penalty combat block for the player on `conn_id` (guard helper).
+pub(super) fn weight_penalty_blocks_combat_for(state: &super::WorldState, conn_id: u64) -> bool {
+    state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref())
+        .is_some_and(|actor| weight_penalty_blocks_combat(actor.weight_penalty))
+}
+
+/// Weight Penalty movement block for the player on `conn_id` (guard helper).
+pub(super) fn weight_penalty_blocks_move_for(state: &super::WorldState, conn_id: u64) -> bool {
+    state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref())
+        .is_some_and(|actor| weight_penalty_blocks_move(actor.weight_penalty))
+}
+
+/// `C4WeightPenalty.effect`: applies the C4 Lv1-4 stat penalties to `mods` and
+/// returns the grade. Regen multipliers come from the verified C4 rules
+/// (Lv1-2: 0.5, Lv3-4: 0.1); Lv2+ halves run speed, and Lv3+ is reported as a
+/// combat mute, Lv4 as immobile (enforced by the movement/attack/skill guards).
+fn apply_weight_penalty(
+    mods: &mut EffectStatModifiers,
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+) -> i32 {
+    let (eff_con, _) = effective_con_men(world_data, ch, mods);
+    let max_load = (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add;
+    let load = total_item_load(world_data, ch);
+    let grade = weight_penalty_grade_for(load, max_load);
+    if grade <= 0 {
+        return 0;
+    }
+    let regen = f64::from(l2_c4_rules_core::weight_penalty_regen_pct(grade as u8)) / 100.0;
+    mods.apply_stat("regHp", regen);
+    mods.apply_stat("regMp", regen);
+    mods.apply_stat("regCp", regen);
+    // JS C4WeightPenalty.effect keeps runSpdMul 0.5 for Lv2-4; the verified
+    // run_spd_pct(4) = 0 encodes the Lv4 immobile block, not a different wire
+    // stat, so the hot-world UserInfo/CharInfo multiplier stays 0.5.
+    if grade >= 2 {
+        mods.apply_stat("runSpdMul", 0.5);
+    }
+    grade
 }
 
 /// Resolves stat sources without active effects (tests only; runtime callers use
@@ -1614,6 +1711,33 @@ mod source_tests {
         let plain = resolve_stat_additions(real_world(), &no_set, &EffectStatModifiers::default(), false);
         close(plain.situation.max_hp, 1580.632);
         close(plain.additions.mods.p_evasion_rate_add, 0.0);
+    }
+
+    #[test]
+    fn weight_penalty_grades_and_block_helpers_match_c4_thresholds() {
+        // C4 Weight Penalty 4270 thresholds: 50% / 66.67% / 80% / 100%.
+        assert_eq!(weight_penalty_grade_for(0.0, 100.0), 0);
+        assert_eq!(weight_penalty_grade_for(49.0, 100.0), 0);
+        assert_eq!(weight_penalty_grade_for(50.0, 100.0), 1);
+        assert_eq!(weight_penalty_grade_for(66.0, 100.0), 1);
+        assert_eq!(weight_penalty_grade_for(66.7, 100.0), 2);
+        assert_eq!(weight_penalty_grade_for(79.0, 100.0), 2);
+        assert_eq!(weight_penalty_grade_for(80.0, 100.0), 3);
+        assert_eq!(weight_penalty_grade_for(99.0, 100.0), 3);
+        assert_eq!(weight_penalty_grade_for(100.0, 100.0), 4);
+        assert_eq!(weight_penalty_grade_for(150.0, 100.0), 4);
+        // No max load (or no load) never penalizes.
+        assert_eq!(weight_penalty_grade_for(500.0, 0.0), 0);
+        assert_eq!(weight_penalty_grade_for(0.0, 0.0), 0);
+
+        // Lv3+ blocks attacks/casts; Lv4 blocks movement (verified C4 rules).
+        assert!(!weight_penalty_blocks_combat(2));
+        assert!(weight_penalty_blocks_combat(3));
+        assert!(weight_penalty_blocks_combat(4));
+        assert!(!weight_penalty_blocks_move(3));
+        assert!(weight_penalty_blocks_move(4));
+        assert!(!weight_penalty_blocks_combat(0));
+        assert!(!weight_penalty_blocks_move(0));
     }
 
     #[test]

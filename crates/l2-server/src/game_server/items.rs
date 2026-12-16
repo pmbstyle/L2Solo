@@ -120,8 +120,6 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.cp = f64::from(snap.cp);
         ch.max_cp = f64::from(snap.max_cp);
     }
-    super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
-
     let stat_ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -137,6 +135,24 @@ pub(super) fn refresh_actor_equipment_and_stats(
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
+    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    // C4 Weight Penalty Lv4 (immobile): a load change that crosses 100% stops
+    // an active move immediately and tells the client via StopMove.
+    if super::stat_sources::weight_penalty_blocks_move(view.weight_penalty) {
+        if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+            if (snap.flags & FLAG_MOVING) != 0 {
+                let _ = state.hot_world.stop_movement(char_id as u32);
+                let stop_pkt = encode_stop_move(
+                    char_id as i32,
+                    f64_to_i32(f64::from(snap.x)),
+                    f64_to_i32(f64::from(snap.y)),
+                    f64_to_i32(f64::from(snap.z)),
+                    prev_head,
+                );
+                broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+            }
+        }
+    }
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))
     } else {
@@ -323,6 +339,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
+    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
     let (clamped_hp, clamped_mp, clamped_cp) = state
         .hot_world
         .get_entity(char_id as u32)

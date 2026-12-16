@@ -143,6 +143,27 @@ impl StatsEnv {
         client
     }
 
+    fn login_capture(&self, account: &str) -> (RawClient, Vec<Vec<u8>>) {
+        let mut client = RawClient::connect(self.port, [0u8; 8]);
+        send_protocol_version(&mut client, PROTOCOL);
+        assert_eq!(client.recv_packet()[0], 0x00);
+        send_auth_login(&mut client, account, 0, 0);
+        assert_eq!(client.recv_packet()[0], 0x13);
+        send_char_selected(&mut client, 0);
+        assert_eq!(client.recv_packet()[0], 0x15);
+        send_enter_world(&mut client);
+        let mut packets = Vec::new();
+        for _ in 0..256 {
+            let pkt = client.recv_packet();
+            let done = pkt.first() == Some(&0x64);
+            packets.push(pkt);
+            if done {
+                break;
+            }
+        }
+        (client, packets)
+    }
+
     fn conn_for(&self, char_id: i64) -> u64 {
         *self
             .server
@@ -206,6 +227,56 @@ fn send_change_wait_type(client: &mut RawClient, wait_type: i32) {
     let mut buf = vec![0x1d];
     buf.extend_from_slice(&wait_type.to_le_bytes());
     client.send_packet(buf);
+}
+
+fn send_skill_use(client: &mut RawClient, skill_id: i32) {
+    let mut buf = vec![0x2f];
+    buf.extend_from_slice(&skill_id.to_le_bytes());
+    buf.extend_from_slice(&0i32.to_le_bytes());
+    buf.push(0);
+    client.send_packet(buf);
+}
+
+fn parse_etc_status(pkt: &[u8]) -> [i32; 5] {
+    let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0xf3), "expected EtcStatusUpdate");
+    [
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+    ]
+}
+
+/// Drains queued broadcasts (AoI/CharInfo, viewer skill/move packets) so the
+/// next assertion observes only the reply to the request under test.
+fn drain_packets(client: &mut RawClient, quiet: Duration) {
+    while client.try_recv_packet(quiet).is_some() {}
+}
+
+/// Reads packets until one of `opcodes` arrives or `timeout` elapses, skipping
+/// unrelated AoI/CharInfo traffic from other clients sharing the spawn point.
+fn recv_until_any_packet(
+    client: &mut RawClient,
+    opcodes: &[u8],
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if let Some(pkt) = client.try_recv_packet(Duration::from_millis(50)) {
+            if let Some(op) = pkt.first() {
+                if opcodes.contains(op) {
+                    return Some(pkt);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn recv_until_any_opcode(client: &mut RawClient, opcodes: &[u8], timeout: Duration) -> Option<u8> {
+    recv_until_any_packet(client, opcodes, timeout).and_then(|pkt| pkt.first().copied())
 }
 
 fn send_move(client: &mut RawClient, dst_x: i32, dst_y: i32, dst_z: i32, src_x: i32, src_y: i32, src_z: i32) {
@@ -683,5 +754,235 @@ fn active_effect_conditional_stats_bison_292_threshold_and_persistence() {
         (high_base_p_atk * 1.125).round(),
         0.01,
         "292 conditional pAtk after crossing 60%",
+    );
+}
+
+#[test]
+fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
+    let env = StatsEnv::start("stats_weight_penalty");
+    // Human Mystic (CON 27 = 0.98x) max load = 0.98 * 69000 = 67620.
+    // Heavy Sword (5285, mass 1520): 22/23/31/36 swords -> 49.5%, 51.7%,
+    // 69.7%, 80.9% -> C4 weight grades 0..3. Grade 4 uses a stackable 750-mass
+    // package (5140): 91 packages = 68250 (100.9%), and trashing 45 leaves 46 =
+    // 34500 (51.0%, grade 1) for the load-change refresh check.
+    let heavy_sword = 5285u32;
+    let stackable_package = 5140u32;
+    let amounts = [(0, 22i64), (1, 23), (2, 31), (3, 36), (4, 91)];
+    let mut ids = Vec::new();
+    for (grade, amount) in amounts {
+        let (item_id, amount, slot) = if grade == 4 {
+            (stackable_package, amount, 0)
+        } else {
+            (heavy_sword, amount, 14)
+        };
+        let id = env.seed_character(
+            &format!("headless_w{grade}"),
+            &format!("WeightHero{grade}"),
+            10,
+            0,
+            1,
+            40.0,
+            vec![env.make_item(item_id, amount, false, slot)],
+            vec![NewSkillSpec {
+                self_id: 1216,
+                name: "Self Heal".to_string(),
+                passive: false,
+                level: 1,
+            }],
+        );
+        ids.push((grade, id));
+    }
+
+    let mut clients = Vec::new();
+    let mut etc = Vec::new();
+    for (grade, _) in &ids {
+        let (client, packets) = env.login_capture(&format!("headless_w{grade}"));
+        let etc_pkt = packets
+            .iter()
+            .find(|pkt| pkt.first() == Some(&0xf3))
+            .expect("login EtcStatusUpdate");
+        etc.push(parse_etc_status(etc_pkt));
+        clients.push(client);
+    }
+    for (i, (grade, _)) in ids.iter().enumerate() {
+        assert_eq!(
+            etc[i][1], *grade,
+            "EtcStatusUpdate weightPenalty for load grade {grade}"
+        );
+        assert_eq!(etc[i][4], 0, "no Expertise penalty in this test");
+    }
+
+    // Run speed: grade 0/1 full speed; grade 2+ gets runSpdMul 0.5; grade 4
+    // keeps the 0.5 UserInfo stat multiplier while immobile blocks movement.
+    let run_speeds: Vec<i32> = ids
+        .iter()
+        .map(|(_, id)| {
+            let conn = env.conn_for(*id);
+            let state = env.server.runtime.state.lock().unwrap();
+            state.sessions[&conn]
+                .actor
+                .as_ref()
+                .unwrap()
+                .combat
+                .run_speed
+        })
+        .collect();
+    assert_eq!(run_speeds[0], run_speeds[1], "grade 1 keeps full run speed");
+    assert_eq!(run_speeds[2], run_speeds[3], "grade 2/3 share the half run speed");
+    assert_eq!(run_speeds[2], run_speeds[4], "grade 4 keeps the half speed stat");
+    assert!(
+        run_speeds[2] < run_speeds[0],
+        "grade 2 halves run speed: {} vs {}",
+        run_speeds[2],
+        run_speeds[0]
+    );
+    assert!(
+        (f64::from(run_speeds[2]) * 2.0 - f64::from(run_speeds[0])).abs() <= 2.0,
+        "grade 2 run speed must be ~half of grade 0: {} vs {}",
+        run_speeds[2],
+        run_speeds[0]
+    );
+
+    // Regen multipliers by grade: 1.0, 0.5, 0.5, 0.1, 0.1 (idle 1.1x on top).
+    let regen_mul = [1.0, 0.5, 0.5, 0.1, 0.1];
+    for (i, (grade, id)) in ids.iter().enumerate() {
+        let (hp, mp, cp) = env.step_gain(*id, 5.0);
+        let mult = regen_mul[i];
+        close(
+            hp,
+            5.0 * MYSTIC_L1_HP_PER_S * mult * 1.1,
+            0.06,
+            &format!("weight grade {grade} HP regen"),
+        );
+        close(
+            mp,
+            5.0 * MYSTIC_L1_MP_PER_S * mult * 1.1,
+            0.06,
+            &format!("weight grade {grade} MP regen"),
+        );
+        close(
+            cp,
+            5.0 * MYSTIC_L1_HP_PER_S * mult * 1.1,
+            0.06,
+            &format!("weight grade {grade} CP regen"),
+        );
+    }
+
+    // Skill restriction: grade 2 may cast (positive control); grade 3/4 are
+    // physical/magic muted by Weight Penalty 4270.
+    drain_packets(&mut clients[2], Duration::from_millis(80));
+    send_skill_use(&mut clients[2], 1216);
+    let control_reply = recv_until_any_opcode(&mut clients[2], &[0x48, 0x25], Duration::from_millis(1000));
+    assert_eq!(
+        control_reply,
+        Some(0x48),
+        "grade 2 Self Heal starts a cast (SkillStarted)"
+    );
+    for i in [3usize, 4] {
+        drain_packets(&mut clients[i], Duration::from_millis(80));
+        send_skill_use(&mut clients[i], 1216);
+        let reply = recv_until_any_opcode(&mut clients[i], &[0x48, 0x25], Duration::from_millis(1000));
+        assert_eq!(
+            reply,
+            Some(0x25),
+            "grade {i} skill must be rejected with ActionFailed"
+        );
+    }
+
+    // Movement restriction: grade 3 may still move (slowly); grade 4 is immobile.
+    let spawn = env.world_data.default_spawn_for_class(10);
+    drain_packets(&mut clients[3], Duration::from_millis(80));
+    send_move(
+        &mut clients[3],
+        spawn.loc_x + 500,
+        spawn.loc_y,
+        spawn.loc_z,
+        spawn.loc_x,
+        spawn.loc_y,
+        spawn.loc_z,
+    );
+    let move_reply = recv_until_any_opcode(&mut clients[3], &[0x01, 0x25], Duration::from_millis(1000));
+    assert_eq!(move_reply, Some(0x01), "grade 3 may still move");
+    let w3_id = ids[3].1;
+    assert!(
+        env.wait_until(Duration::from_millis(500), |state| {
+            state
+                .hot_world
+                .get_entity(w3_id as u32)
+                .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0)
+        }),
+        "grade 3 movement must start"
+    );
+
+    drain_packets(&mut clients[4], Duration::from_millis(80));
+    send_move(
+        &mut clients[4],
+        spawn.loc_x + 500,
+        spawn.loc_y,
+        spawn.loc_z,
+        spawn.loc_x,
+        spawn.loc_y,
+        spawn.loc_z,
+    );
+    let blocked_reply = recv_until_any_opcode(&mut clients[4], &[0x01, 0x25], Duration::from_millis(1000));
+    assert_eq!(
+        blocked_reply,
+        Some(0x25),
+        "grade 4 immobile move must be rejected with ActionFailed"
+    );
+    let w4_id = ids[4].1;
+    let moving4 = env
+        .server
+        .runtime
+        .state
+        .lock()
+        .unwrap()
+        .hot_world
+        .get_entity(w4_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+    assert!(!moving4, "grade 4 must not enter FLAG_MOVING");
+
+    // Load change through TrashItem: dropping 45 of 91 stackable packages lowers
+    // load to 46*750 = 34500 (51.0%) -> grade 1. The refresh must emit
+    // EtcStatusUpdate(weightPenalty=1) and re-enable movement.
+    let package_id = env
+        .store
+        .lock()
+        .unwrap()
+        .character_by_id(w4_id)
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.self_id == stackable_package)
+        .unwrap()
+        .id;
+    let mut trash = vec![0x59];
+    trash.extend_from_slice(&(package_id as i32).to_le_bytes());
+    trash.extend_from_slice(&45i32.to_le_bytes());
+    drain_packets(&mut clients[4], Duration::from_millis(80));
+    clients[4].send_packet(trash);
+    let etc_after = recv_until_any_packet(&mut clients[4], &[0xf3], Duration::from_millis(1000))
+        .expect("load change must emit EtcStatusUpdate");
+    assert_eq!(
+        parse_etc_status(&etc_after)[1],
+        1,
+        "dropping to 51.7% load reports weight grade 1"
+    );
+    drain_packets(&mut clients[4], Duration::from_millis(80));
+    send_move(
+        &mut clients[4],
+        spawn.loc_x + 500,
+        spawn.loc_y,
+        spawn.loc_z,
+        spawn.loc_x,
+        spawn.loc_y,
+        spawn.loc_z,
+    );
+    let after_trash_move =
+        recv_until_any_opcode(&mut clients[4], &[0x01, 0x25], Duration::from_millis(1000));
+    assert_eq!(
+        after_trash_move,
+        Some(0x01),
+        "grade 1 may move after load drops"
     );
 }
