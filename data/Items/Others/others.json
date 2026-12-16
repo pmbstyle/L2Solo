@@ -14107,6 +14107,18 @@
     "template": { "kind": "Other.None", "name": "Pet Exchange Ticket: Kookaburra", "class1": 4, "class2": 5, "mass": 20, "price": 500000 },
     "etc": { "stackable": true, "consumable": false }
 },{
+    "selfId": 6645,
+    "template": { "kind": "Other.Shot", "name": "Beast Soulshot", "class1": 4, "class2": 5, "mass": 1, "price": 20 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 6646,
+    "template": { "kind": "Other.Shot", "name": "Beast Spiritshot", "class1": 4, "class2": 5, "mass": 2, "price": 40 },
+    "etc": { "stackable": true, "consumable": false }
+},{
+    "selfId": 6647,
+    "template": { "kind": "Other.Shot", "name": "Blessed Beast Spiritshot", "class1": 4, "class2": 5, "mass": 2, "price": 100 },
+    "etc": { "stackable": true, "consumable": false }
+},{
     "selfId": 6648,
     "template": { "kind": "Other.PetCollar", "name": "Baby Buffalo Panpipe", "class1": 4, "class2": 5, "mass": 20, "price": 100000 },
     "etc": { "stackable": false, "consumable": true }
