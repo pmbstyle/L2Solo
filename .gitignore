@@ -30,5 +30,8 @@ crates/l2-planner-lean/*.llbc
 crates/l2-geodata-lean/.lake/
 crates/l2-geodata-lean/lake-manifest.json
 crates/l2-geodata-lean/*.llbc
+crates/l2-progression-lean/.lake/
+crates/l2-progression-lean/lake-manifest.json
+crates/l2-progression-lean/*.llbc
 src/native/*.node
 src/native/*.stamp

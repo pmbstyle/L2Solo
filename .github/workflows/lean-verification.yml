@@ -1,0 +1,104 @@
+name: Lean verification (EXP progression)
+
+# Path-filtered, independent workflow: it is intentionally separate from pr-checks.yml
+# so the Aeneas/Charon/Lean toolchain never becomes a Cargo dependency or a normal
+# cargo build/test requirement. `cargo test --workspace` still only runs the pure
+# Rust crate tests; this workflow adds extraction drift, Lean proofs and axiom audit.
+
+on:
+  pull_request:
+    paths:
+      - 'crates/l2-progression-verified/**'
+      - 'crates/l2-progression-lean/**'
+      - 'crates/l2-server/src/game_server/progression.rs'
+      - 'verification/**'
+      - 'data/Templates/Experience/experience.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/lean-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  progression-core:
+    name: Progression core tests + JS parity vectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Ensure Rust toolchain
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustc -vV
+          cargo --version
+
+      - name: Cargo tests (progression core + C4 invariants + JS parity)
+        run: cargo test -p l2-progression-verified --locked
+
+      - name: JS parity vector drift check
+        run: node verification/gen-js-vectors.mjs --check
+
+      - name: Static sorry/admit scan
+        run: |
+          ! grep -rnE '\b(sorry|admit)\b' crates/l2-progression-lean/ProgressionLean crates/l2-progression-lean/ProgressionLean.lean
+
+  lean-proofs:
+    name: Aeneas extraction drift + Lean 4 proofs + axiom audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Ensure stable Rust + Charon nightly (2026-11-25)
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustup toolchain install nightly-2026-11-25 --profile minimal --no-self-update \
+            --component rustc-dev,llvm-tools,rust-src
+          rustc -vV
+          cargo --version
+
+      - name: Cache pinned Aeneas/Charon toolchain (bundled)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/opt/aeneas-toolchain
+          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
+
+      - name: Install pinned Aeneas toolchain (bundles matching Charon)
+        run: bash verification/install-toolchain.sh
+
+      - name: Install Lean 4.36.0 (elan)
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Run full verification (crate tests, JS drift, extraction drift, Lean proofs, axioms)
+        run: bash verification/verify.sh
