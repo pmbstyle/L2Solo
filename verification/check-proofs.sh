@@ -2,10 +2,14 @@
 # Build the Lean 4 projects for the Aeneas-verified cores, check that no proof uses
 # sorry/admit, and audit #print axioms for every public theorem.
 #
-#   verification/check-proofs.sh [progression|c4-rules|economy|c4-spec|c4-refinement|c4|all]   (default: progression)
+#   verification/check-proofs.sh [<key>|all|all-promoted|c4-spec|c4-refinement|c4]   (default: progression)
 #
-#   all            = progression c4-rules economy (the original verified cores)
-#   c4             = c4-spec c4-refinement (clean-room C4 spec + Aeneas bridge)
+#   <key>        = progression | c4-rules | economy | combat | stat | geodata | planner | wish
+#   all          = progression c4-rules economy (the original canonical cores)
+#   all-promoted = all 8 promoted Aeneas-verified cores (canonical + prototype)
+#   c4-spec      = clean-room C4 spec (no Aeneas/Mathlib); callable on its own
+#   c4-refinement = Aeneas bridge over C4Spec + generated models; callable on its own
+#   c4           = c4-spec c4-refinement (clean-room C4 spec + Aeneas bridge)
 #
 # Portable overrides:
 #   LEAN_BIN / LAKE_BIN   Lean 4.36.0 / Lake binaries (default: elan shims on PATH)
@@ -18,6 +22,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 TARGET="${1:-progression}"
 case "$TARGET" in
   all) TARGETS="progression c4-rules economy" ;;
+  all-promoted) TARGETS="progression c4-rules economy combat stat geodata planner wish" ;;
   c4)  TARGETS="c4-spec c4-refinement" ;;
   *)   TARGETS="$TARGET" ;;
 esac
@@ -58,6 +63,41 @@ for key in $TARGETS; do
       NAMESPACE="EconomyLean.Proofs"
       REQUIRED="transfer_adena_spec split_stack_spec merge_stacks_spec warehouse_deposit_fee_spec warehouse_deposit_spec warehouse_withdraw_spec apply_enchant_spec deposit_then_withdraw_spec siege_mass_teleporter_delay_spec"
       ;;
+    combat)
+      LEAN_DIR="$REPO/crates/l2-combat-lean"
+      MODULE="CombatLean"
+      ROOT="CombatLean.lean"
+      NAMESPACE="CombatLean.Proofs"
+      REQUIRED="whole_pull_spec clamp_hit_chance_spec clamp_magic_success_spec melee_reflection_split_spec owner_hate_cap_spec pack_factor_2000_spec spot_penalty_score_spec"
+      ;;
+    stat)
+      LEAN_DIR="$REPO/crates/l2-stat-lean"
+      MODULE="StatLean"
+      ROOT="StatLean.lean"
+      NAMESPACE="StatLean.Proofs"
+      REQUIRED="clamp_effective_base_stat_spec clamp_vital_index_spec clamp_magic_crit_permille_spec clamp_positive_stat_spec clamp_nonneg_stat_spec requirements_bitmask_unconditional requirements_bitmask_shield_required"
+      ;;
+    geodata)
+      LEAN_DIR="$REPO/crates/l2-geodata-lean"
+      MODULE="GeodataLean"
+      ROOT="GeodataLean.lean"
+      NAMESPACE="GeodataLean.Proofs"
+      REQUIRED="decode_cell_z_spec decode_cell_nswe_spec cell_step_allowed_spec cell_step_closed_or_steep_rejected block_index_in_region_spec cell_in_block_spec vertical_heuristic_units_spec vertical_heuristic_symmetric see_over_clear_spec"
+      ;;
+    planner)
+      LEAN_DIR="$REPO/crates/l2-planner-lean"
+      MODULE="PlannerLean"
+      ROOT="PlannerLean.lean"
+      NAMESPACE="PlannerLean.Proofs"
+      REQUIRED="deep_blue_penalty_capped_spec deep_blue_penalty_monotone voluntary_hunt_band_ok_spec voluntary_hunt_band_economic_superset solo_safe_level_ok_spec max_source_level_ok_spec spot_suitable_density_ok_spec spot_habit_fnv_step_total mulberry_mix_total"
+      ;;
+    wish)
+      LEAN_DIR="$REPO/crates/l2-wish-lean"
+      MODULE="WishLean"
+      ROOT="WishLean.lean"
+      NAMESPACE="WishLean.Proofs"
+      REQUIRED="remaining_quantity_spec cash_charge_spec allocate_item_stock_spec merge_used_bound_spec ceil_batches_spec command_draws_spec is_better_rank_irrefl is_better_rank_asymm is_better_rank_trans merged_branches_base_spec scale_until_success_spec"
+      ;;
     c4-spec)
       LEAN_DIR="$REPO/crates/l2-c4-spec-lean"
       MODULE="C4Spec"
@@ -79,7 +119,7 @@ for key in $TARGETS; do
       PROOFS_DIR="$LEAN_DIR/C4Refinement"
       ;;
     *)
-      echo "usage: $0 [progression|c4-rules|economy|c4-spec|c4-refinement|c4|all]" >&2
+      echo "usage: $0 [progression|c4-rules|economy|combat|stat|geodata|planner|wish|c4-spec|c4-refinement|c4|all|all-promoted]" >&2
       exit 2
       ;;
   esac

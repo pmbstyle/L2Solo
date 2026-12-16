@@ -156,7 +156,8 @@ theorem is_better_rank_asymm (a b : PlanRankKey) :
 
 /--
 Theorem 7c (Transitivity of `is_better_rank`):
-Combined with Theorems 7a & 7b, this proves `is_better_rank` is a strict weak ordering.
+Combined with Theorems 7a & 7b, this proves `is_better_rank` is a strict partial order
+(irreflexive, asymmetric, transitive) for the lexicographic comparator.
 -/
 theorem is_better_rank_trans (a b c : PlanRankKey) :
     is_better_rank a b = ok true →

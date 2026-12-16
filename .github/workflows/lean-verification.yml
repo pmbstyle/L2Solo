@@ -1,34 +1,61 @@
-name: Lean verification (EXP progression, C4 rules, economy)
+name: Lean verification (EXP progression, C4 rules, economy, combat, stat, geodata, planner, wish)
 
 # Path-filtered, independent workflow: it is intentionally separate from pr-checks.yml
 # so the Aeneas/Charon/Lean toolchain never becomes a Cargo dependency or a normal
 # cargo build/test requirement. `cargo test --workspace` still only runs the pure
 # Rust crate tests; this workflow adds extraction drift, Lean proofs and axiom audit.
+#
+# Eight promoted verified/Lean pairs are covered:
+#   canonical: progression, c4-rules, economy           -> `lean-proofs` (3 projects, 1 runner)
+#   prototype: combat, stat, geodata, planner, wish      -> `promoted-lean-proofs` matrix
+# Each matrix job builds exactly ONE prototype Lean project, so a runner never has to
+# materialize more than one ~7.3 GB Lake Mathlib package tree.
 
 on:
   pull_request:
     # Verified/Lean/verification paths plus selected runtime call sites of the verified cores.
     paths:
+      # Canonical verified/Lean trees.
       - 'crates/l2-progression-verified/**'
       - 'crates/l2-progression-lean/**'
       - 'crates/l2-c4-rules-verified/**'
       - 'crates/l2-c4-rules-lean/**'
       - 'crates/l2-economy-verified/**'
       - 'crates/l2-economy-lean/**'
-      - 'crates/l2-stat-core/src/lib.rs'
-      - 'crates/l2-matchup-core/src/lib.rs'
-      - 'crates/l2-hot-combat-core/src/lib.rs'
+      # Promoted prototype verified/Lean trees.
+      - 'crates/l2-combat-verified/**'
+      - 'crates/l2-combat-lean/**'
+      - 'crates/l2-stat-verified/**'
+      - 'crates/l2-stat-lean/**'
+      - 'crates/l2-geodata-verified/**'
+      - 'crates/l2-geodata-lean/**'
+      - 'crates/l2-planner-verified/**'
+      - 'crates/l2-planner-lean/**'
+      - 'crates/l2-wish-verified/**'
+      - 'crates/l2-wish-lean/**'
+      # Runtime consumers of the verified cores.
+      - 'crates/l2-c4-rules-core/src/lib.rs'
       - 'crates/l2-cold-world-core/src/hit_rules.rs'
       - 'crates/l2-cold-world-core/src/rewards.rs'
-      - 'crates/l2-c4-rules-core/src/lib.rs'
       - 'crates/l2-persist-core/src/codec.rs'
       - 'crates/l2-persist-core/src/cow_store.rs'
+      - 'crates/l2-stat-core/**'
+      - 'crates/l2-matchup-core/**'
+      - 'crates/l2-hot-combat-core/**'
+      - 'crates/l2-geodata-core/**'
+      - 'crates/l2-planner-core/**'
+      - 'crates/l2-wish-core/**'
+      # Selected l2-server call sites of the verified cores.
       - 'crates/l2-server/src/persistence.rs'
       - 'crates/l2-server/src/game_server/progression.rs'
       - 'crates/l2-server/src/game_server/enchant.rs'
       - 'crates/l2-server/src/game_server/packets.rs'
       - 'crates/l2-server/src/game_server/shop.rs'
       - 'crates/l2-server/src/game_server/stat_sources.rs'
+      - 'crates/l2-server/src/game_server/death.rs'
+      - 'crates/l2-server/src/game_server/living_world.rs'
+      - 'crates/l2-server/src/game_server/party_rewards.rs'
+      - 'crates/l2-server/src/game_server/geodata.rs'
       - 'verification/**'
       - 'data/Templates/Experience/experience.json'
       - 'Cargo.toml'
@@ -41,7 +68,7 @@ permissions:
 
 jobs:
   progression-core:
-    name: Verified core tests + JS parity vectors
+    name: Verified core tests (all 8 pairs) + JS parity vectors
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -65,21 +92,29 @@ jobs:
           rustc -vV
           cargo --version
 
-      - name: "Cargo tests (verified cores: progression, C4 rules, economy)"
+      - name: "Cargo tests (canonical verified cores: progression, C4 rules, economy)"
         run: cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked
+
+      - name: "Cargo tests (promoted prototype verified cores: combat, stat, geodata, planner, wish)"
+        run: cargo test -p l2-combat-verified -p l2-stat-verified -p l2-geodata-verified -p l2-planner-verified -p l2-wish-verified --locked
 
       - name: JS parity vector drift check
         run: node verification/gen-js-vectors.mjs --check
 
-      - name: Static sorry/admit scan
+      - name: Static sorry/admit scan (all 8 Lean crates)
         run: |
           ! grep -rnE '\b(sorry|admit)\b' \
             crates/l2-progression-lean/ProgressionLean crates/l2-progression-lean/ProgressionLean.lean \
             crates/l2-c4-rules-lean/C4Lean crates/l2-c4-rules-lean/C4Lean.lean \
-            crates/l2-economy-lean/EconomyLean crates/l2-economy-lean/EconomyLean.lean
+            crates/l2-economy-lean/EconomyLean crates/l2-economy-lean/EconomyLean.lean \
+            crates/l2-combat-lean/CombatLean crates/l2-combat-lean/CombatLean.lean \
+            crates/l2-stat-lean/StatLean crates/l2-stat-lean/StatLean.lean \
+            crates/l2-geodata-lean/GeodataLean crates/l2-geodata-lean/GeodataLean.lean \
+            crates/l2-planner-lean/PlannerLean crates/l2-planner-lean/PlannerLean.lean \
+            crates/l2-wish-lean/WishLean crates/l2-wish-lean/WishLean.lean
 
   lean-proofs:
-    name: Aeneas extraction drift + Lean 4 proofs + axiom audit (progression, C4 rules, economy)
+    name: "Aeneas extraction drift + Lean 4 proofs + axiom audit (canonical: progression, C4 rules, economy)"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -121,10 +156,69 @@ jobs:
           sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Run full verification (crate tests, JS drift, extraction drift, Lean proofs, axioms)
+      - name: Run verification for canonical cores (crate tests, JS drift, extraction drift, Lean proofs, axioms)
+        env:
+          VERIFY_KEYS: progression c4-rules economy
         run: bash verification/verify.sh
 
-      # verify.sh runs, for all three verified cores (l2-progression-verified,
+      # verify.sh runs, for the three canonical verified cores (l2-progression-verified,
       # l2-c4-rules-verified, l2-economy-verified):
       #   1. cargo tests, 2. JS parity drift, 3. extract-lean.sh --check drift,
-      #   4. check-proofs.sh all (lake build + sorry scan + #print axioms; only standard axioms).
+      #   4. check-proofs.sh <key> (lake build + sorry scan + #print axioms; only standard axioms).
+
+  promoted-lean-proofs:
+    name: Prototype "${{ matrix.key }}" extraction drift + Lean 4 proofs + axiom audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        key: [combat, stat, geodata, planner, wish]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Ensure stable Rust + Charon nightly (2026-11-25)
+        shell: bash
+        run: |
+          if ! (rustc -vV >/dev/null 2>&1 && cargo --version >/dev/null 2>&1); then
+            rustup toolchain install stable --profile minimal --no-self-update
+            rustup default stable
+          fi
+          rustup toolchain install nightly-2026-11-25 --profile minimal --no-self-update \
+            --component rustc-dev,llvm-tools,rust-src
+          rustc -vV
+          cargo --version
+
+      - name: Cache pinned Aeneas/Charon toolchain (bundled)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/opt/aeneas-toolchain
+          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
+
+      - name: Install pinned Aeneas toolchain (bundles matching Charon)
+        run: bash verification/install-toolchain.sh
+
+      - name: Install Lean 4.36.0 (elan)
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: "Run verification for ${{ matrix.key }} (crate tests, JS drift, extraction drift, Lean proofs, axioms)"
+        env:
+          VERIFY_KEYS: ${{ matrix.key }}
+        run: bash verification/verify.sh
+
+      # One prototype per runner: verify.sh runs for ${{ matrix.key }}:
+      #   1. cargo tests, 2. JS parity drift, 3. extract-lean.sh <key> --check drift,
+      #   4. check-proofs.sh <key> (lake build + sorry scan + #print axioms; only standard axioms).
+      # Each job materializes one ~7.3 GB Lake Mathlib package tree in its own runner.

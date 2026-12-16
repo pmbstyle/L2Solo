@@ -18,7 +18,7 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 2048
 
-namespace GeodataLean
+namespace l2_geodata_verified
 
 /-- [l2_geodata_verified::MAX_LAYER_STEP]
     Source: 'crates/l2-geodata-verified/src/lib.rs', lines 9:0-9:35
@@ -125,4 +125,4 @@ def see_over_clear (cur_z : Std.I32) (ref_z : Std.I32) : Result Bool := do
   let diff ← i - i1
   ok (diff <= SEE_OVER_HEIGHT)
 
-end GeodataLean
+end l2_geodata_verified
