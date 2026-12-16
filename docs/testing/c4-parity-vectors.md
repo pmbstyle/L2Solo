@@ -109,7 +109,8 @@ dependency-free generator does not load.
 - **Data parity for skills:** Mana Regeneration (1047) consumes Spirit Ore 3031 at
   7/9/12/15 by level (<https://l2hub.info/c4/skills/1047-mana-regeneration>);
   Arcane Chaos (1338) shares the C4 multi_debuff stack slot with the Vortex skills
-  1339-1343 (<https://l2hub.info/c4/skills/1338-arcane-chaos>).- **Overhit EXP ordering (JS parity):** gap-adjusted EXP -> `OverhitReward.resolveContext`
+  1339-1343 (<https://l2hub.info/c4/skills/1338-arcane-chaos>).
+- **Overhit EXP ordering (JS parity):** gap-adjusted EXP -> `OverhitReward.resolveContext`
   bonus `round(gapExp * min(0.25, overhitDamage / targetMaxHp))` -> solo share
   `Math.round` -> rate/expMul rounding. SystemMessage/ConsoleText 361 is emitted only
   when the bonus is positive, and SP is never affected by overhit.

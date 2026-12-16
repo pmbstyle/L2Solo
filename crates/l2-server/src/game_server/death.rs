@@ -1,0 +1,1456 @@
+#![forbid(unsafe_code)]
+
+//! Player death and resurrection consequences.
+//!
+//! Mirrors the pre-cutover JS chain `Die` -> `PkDeathDrop` -> `DeathExperience`:
+//! PK item drops, the C4 bracket EXP penalty (`death_exp_loss_bps`), the karma
+//! wash on lost EXP, `character_death_experience` persistence, and the
+//! resurrection/restart entitlement handoff. `RestartPoint` and resurrection
+//! skills resolve the pending entitlement via the `clear_*` / `restore_*`
+//! helpers in this module.
+
+use l2_cold_world_core::death::{death_penalty, DeathPenaltyContext};
+use l2_cold_world_core::karma::karma_lost_for_experience;
+use l2_cold_world_core::pk_drop::{
+    pk_drop_configured_chance, pk_drop_enabled, roll_pk_drop_plan, PkDropCandidate, PkDropItemInfo,
+};
+use l2_progression_verified::level_for_experience;
+
+use crate::persistence::{CharacterRecord, DeathExperienceApplySpec};
+
+use super::*;
+
+/// C4 `Lucky` passive skill id (protects levels 1-4 from the death EXP penalty).
+pub(super) const LUCKY_SKILL_ID: i32 = 194;
+
+/// `ConsoleText` / `SystemMessage` 361: overhit EXP bonus notice.
+pub(super) const SYSTEM_MESSAGE_OVERHIT: i32 = 361;
+
+/// Runs the player-facing consequences of a lethal hit on a player:
+/// 1. PK death drop (`PkDeathDrop.drop`) when the character has karma and >= 5 PKs;
+/// 2. C4 death EXP penalty with `character_death_experience` persistence;
+/// 3. karma wash on the lost EXP (same 1-per-260 rule as EXP gains), with
+///    `CharInfo`/`RelationChanged` refresh for nearby players.
+///
+/// Called before the `Die` packet (matching JS `Die.js`: drops, then penalty,
+/// then effects/Die). Returns the `death_experience` outcome for tests/observers;
+/// errors degrade to "death still happens" so a failed write can never leave a
+/// living body at 0 HP.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_player_died(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<l2_cold_world_core::death::DeathPenaltyOutcome> {
+    let ch_before = super::progression::load_actor_record_for_refresh(
+        store,
+        state,
+        conn_id,
+        i64::from(player_id),
+    )?;
+    let char_id = ch_before.id;
+    let epoch_ms = state.epoch_now_ms();
+
+    // 1. PK death drop (JS Die -> PkDeathDrop.drop before the EXP penalty).
+    apply_pk_death_drop(world_data, store, state, conn_id, &ch_before, outbound);
+
+    // 2. Death EXP penalty (C4 brackets, quartered in clan war/festival).
+    let known_lucky = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.known_skills.contains_key(&LUCKY_SKILL_ID));
+    let killer_playable = attacker_id != player_id
+        && (state.char_to_conn.contains_key(&i64::from(attacker_id))
+            || super::bot_visibility::is_bot_id(state, attacker_id));
+    // Runtime-wired no-penalty context: Lucky 194 (levels 1-4) plus the
+    // playable-killer bit. Arena/event/duel/PvP-zone/siege/clan-war/festival
+    // contexts are covered by the pure helper and tests only; runtime wiring is
+    // tracked in https://github.com/TON14/L2Solo/issues/295.
+    let ctx = DeathPenaltyContext {
+        killer_playable,
+        lucky_skill: known_lucky,
+        ..DeathPenaltyContext::default()
+    };
+    let max_level = state.sim.config.general.max_level;
+    let effective_cap = state.sim.config.effective_max_level().max(1);
+    let thresholds = &world_data.static_world.experience().levels;
+    let outcome = death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
+
+    if !outcome.eligible {
+        // JS clears any stale pending entitlement when the death is not penalized.
+        if let Ok(mut st) = store.lock() {
+            let _ = st.clear_character_death_experience(char_id, outcome.reason, epoch_ms);
+        }
+        return Some(outcome);
+    }
+
+    let resolved_level = level_for_experience(
+        outcome.exp_after.max(0) as u64,
+        ch_before.level.max(1) as u32,
+        effective_cap,
+        thresholds,
+    ) as i32;
+    // Never downgrade an over-cap character below its existing level (native
+    // over-cap policy shared with kill/quest awards).
+    let new_level = if ch_before.level > effective_cap as i32 {
+        ch_before.level
+    } else {
+        resolved_level
+    };
+    let washed = if ctx.pvp_zone {
+        0
+    } else {
+        karma_lost_for_experience(ch_before.karma, outcome.exp_lost)
+    };
+    let karma_after = if washed > 0 {
+        Some(ch_before.karma.saturating_sub(washed).max(0))
+    } else {
+        None
+    };
+    let death_context = serde_json::json!({
+        "killerPlayable": ctx.killer_playable,
+        "arena": ctx.arena,
+        "event": ctx.event,
+        "duel": ctx.duel,
+        "pvpZone": ctx.pvp_zone,
+        "siegeZone": ctx.siege_zone,
+        "siegeParticipant": ctx.siege_participant,
+        "clanWar": ctx.clan_war,
+        "festival": ctx.festival,
+        "lucky": ctx.lucky || (known_lucky && outcome.level <= 4),
+    })
+    .to_string();
+    let spec = DeathExperienceApplySpec {
+        character_id: char_id,
+        level: new_level,
+        exp_before_death: outcome.exp_before,
+        exp_lost: outcome.exp_lost,
+        exp_after_death: outcome.exp_after,
+        death_context,
+        penalty_applied_at: epoch_ms,
+        sp: None,
+        karma: karma_after,
+    };
+    let applied = match store.lock() {
+        Ok(mut st) => st.apply_death_experience(&spec),
+        Err(_) => return Some(outcome),
+    };
+    if applied.is_err() {
+        return Some(outcome);
+    }
+    // Persist the dead vitals immediately so a crash/relogin before the next hot
+    // flush never resurrects the character at positive HP.
+    if let Some(snap) = state.hot_world.get_entity(player_id) {
+        if let Ok(mut st) = store.lock() {
+            let _ = st.record_vitals(
+                char_id,
+                0.0,
+                f64::from(snap.max_hp),
+                f64::from(snap.mp),
+                f64::from(snap.max_mp),
+                f64::from(snap.cp),
+                true,
+            );
+        }
+    }
+
+    // Refresh the dead actor's authoritative record with the new EXP/level/karma
+    // while keeping the hot-world dead vitals (HP 0).
+    refresh_actor_view_with_hot_vitals(
+        world_data, store, state, conn_id, player_id, now_ms, outbound,
+    );
+    if washed > 0 {
+        super::progression::broadcast_karma_change(world_data, store, state, conn_id, outbound);
+    }
+    Some(outcome)
+}
+
+/// Rebuilds the actor view/UserInfo from the persisted record overlaid with the
+/// current hot-world vitals (dead HP 0, or revived 70% HP), without filling
+/// vitals or touching the death entitlement.
+fn refresh_actor_view_with_hot_vitals(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(mut ch) =
+        super::progression::load_actor_record_for_refresh(store, state, conn_id, i64::from(player_id))
+    else {
+        return;
+    };
+    if let Some(snap) = state.hot_world.get_entity(player_id) {
+        ch.hp = f64::from(snap.hp);
+        ch.max_hp = f64::from(snap.max_hp);
+        ch.mp = f64::from(snap.mp);
+        ch.max_mp = f64::from(snap.max_mp);
+        ch.cp = f64::from(snap.cp);
+        ch.max_cp = f64::from(snap.max_cp);
+    }
+    let Some((user_info_pkt, view, _, _, _)) =
+        super::progression::build_actor_user_info_with_effects(state, conn_id, world_data, &ch, now_ms)
+    else {
+        return;
+    };
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.actor = Some(view);
+    }
+}
+
+/// `PkDeathDrop.drop` over the C4 `PkDropPolicy`: a chaotic character with at
+/// least 5 PKs rolls `General.pkDeathDropChance`; each eligible inventory item
+/// then drops on its own chance (bag 50%, worn weapon 10%, other worn gear 40%)
+/// until 10 items, spawning ground items at the corpse and removing the rows.
+fn apply_pk_death_drop(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    ch: &CharacterRecord,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let drop_chance = pk_drop_configured_chance(state.sim.config.general.pk_death_drop_chance);
+    if !pk_drop_enabled(ch.karma, ch.pk) {
+        return;
+    }
+    let starter_ids: HashSet<u32> = world_data
+        .starter_items
+        .values()
+        .flat_map(|items| items.iter().map(|spec| spec.self_id))
+        .collect();
+    let mut eligible: Vec<(&crate::persistence::ItemRecord, PkDropCandidate)> = Vec::new();
+    for item in &ch.items {
+        let meta = world_data.static_world.get_item_meta(item.self_id);
+        let template = world_data.static_world.get_item(item.self_id);
+        let kind = meta.map(|m| m.kind.as_str()).unwrap_or("");
+        let is_quest =
+            template.is_some_and(|t| t.is_quest()) || kind.eq_ignore_ascii_case("Other.Quest");
+        let info = PkDropItemInfo {
+            self_id: item.self_id,
+            kind,
+            amount: item.amount,
+            is_quest,
+            is_shadow: false,
+            is_hero: false,
+            is_starter: starter_ids.contains(&item.self_id),
+            is_newbie: false,
+            droppable: true,
+            pet_locked: false,
+        };
+        if !info.eligible() {
+            continue;
+        }
+        let is_weapon = kind.contains("Weapon");
+        eligible.push((
+            item,
+            PkDropCandidate {
+                equipped: item.equipped,
+                is_weapon,
+            },
+        ));
+    }
+    if eligible.is_empty() {
+        return;
+    }
+    let candidates: Vec<PkDropCandidate> = eligible.iter().map(|(_, c)| *c).collect();
+    let picks = {
+        let mut rng = l2_cold_world_core::rng::FnRng(|| state.npc_world.rng.next_f64());
+        roll_pk_drop_plan(&candidates, drop_chance, &mut rng)
+    };
+    if picks.is_empty() {
+        return;
+    }
+    let (x, y, z) = state
+        .hot_world
+        .get_entity(ch.id as u32)
+        .map(|snap| {
+            (
+                f64_to_i32(f64::from(snap.x)),
+                f64_to_i32(f64::from(snap.y)),
+                f64_to_i32(f64::from(snap.z)),
+            )
+        })
+        .unwrap_or((ch.loc_x, ch.loc_y, ch.loc_z));
+    let aoi_radius = state.npc_world.aoi_radius;
+    let mut dropped_any = false;
+    for index in picks {
+        let Some((item, _)) = eligible.get(index) else {
+            continue;
+        };
+        // Consume the full row (non-stackable rows hold one item; stackable drops
+        // move the whole stack, matching PkDeathDrop moving the inventory item).
+        let removed = match store.lock() {
+            Ok(mut st) => st.consume_item(ch.id, item.id, item.amount, true),
+            Err(_) => return,
+        };
+        if removed.is_err() {
+            continue;
+        }
+        let wire = world_data.item_wire.get(&item.self_id);
+        let meta = world_data.static_world.get_item_meta(item.self_id);
+        let template = world_data.static_world.get_item(item.self_id);
+        let name = wire
+            .map(|w| w.name.clone())
+            .or_else(|| meta.map(|m| m.name.clone()))
+            .unwrap_or_else(|| item.name.clone());
+        let stackable = wire
+            .map(|w| w.stackable)
+            .or_else(|| template.map(|t| t.is_stackable_strict()))
+            .unwrap_or(false);
+        let mass = wire
+            .map(|w| w.mass)
+            .or_else(|| template.map(|t| t.mass))
+            .unwrap_or(0.0);
+        let enchant = if stackable { 0 } else { item.enchant };
+        super::ground_items::spawn_ground_item_and_notify(
+            state,
+            Some(conn_id),
+            aoi_radius,
+            item.self_id,
+            name,
+            item.amount,
+            enchant,
+            stackable,
+            mass,
+            x,
+            y,
+            z,
+            outbound,
+        );
+        dropped_any = true;
+    }
+    if dropped_any {
+        // A dropped worn item changes the paperdoll/load: refresh the view, send
+        // ItemsList and broadcast CharInfo to viewers.
+        let _ = super::items::refresh_actor_equipment_and_stats(
+            world_data, store, state, conn_id, true, true, true, outbound,
+        );
+    }
+}
+
+/// `Revive` non-resurrection recovery (`restart_to_town` / clan hall): resolves
+/// the pending death entitlement without restoring EXP.
+pub(super) fn clear_pending_restoration_on_restart(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &WorldState,
+    char_id: i64,
+    reason: &str,
+) -> bool {
+    let resolved_at = state.epoch_now_ms();
+    match store.lock() {
+        Ok(mut st) => st
+            .clear_character_death_experience(char_id, reason, resolved_at)
+            .unwrap_or(false),
+        Err(_) => false,
+    }
+}
+
+/// `DeathExperience.restoreFromResurrection` + `Database.restoreCharacterDeathExperience`:
+/// restores `restore_percent` of the death's lost EXP (capped at `expBeforeDeath`),
+/// persists the resolved level/EXP, and emits the refreshed `UserInfo`.
+/// Returns the persisted outcome when a pending entitlement existed.
+pub(super) fn restore_on_resurrection(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    restore_percent: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<crate::persistence::DeathExperienceRestoreOutcome> {
+    let resolved_at = state.epoch_now_ms();
+    let max_level = state.sim.config.effective_max_level().max(1);
+    let outcome = match store.lock() {
+        Ok(mut st) => st
+            .restore_character_death_experience(char_id, restore_percent, resolved_at, max_level)
+            .ok()
+            .flatten(),
+        Err(_) => None,
+    };
+    // Refresh the (now alive) actor's UserInfo with restored EXP/level whether or
+    // not a pending entitlement existed.
+    let now_ms = state.wall_clock.now_ms();
+    refresh_actor_view_with_hot_vitals(
+        world_data,
+        store,
+        state,
+        conn_id,
+        char_id as u32,
+        now_ms,
+        outbound,
+    );
+    outcome
+}
+
+/// Sends `RelationChanged` for `conn_id`'s actor to all known actors, using the
+/// actor's current karma (`autoAttackable` = karma > 0) and clan relation mask.
+pub(super) fn broadcast_relation_changed_to_neighbors(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, karma, clan_id, neighbors)) = state.sessions.get(&conn_id).and_then(|s| {
+        let actor = s.actor.as_ref()?;
+        Some((
+            actor.char_id,
+            actor.karma,
+            actor.clan_id,
+            s.known_actors.iter().copied().collect::<Vec<_>>(),
+        ))
+    }) else {
+        return;
+    };
+    let relation = if clan_id != 0 {
+        store
+            .lock()
+            .ok()
+            .and_then(|st| {
+                st.clan_by_id(clan_id).map(|clan| {
+                    super::clan::relation_mask_for_target(clan_id, char_id, clan.leader_id)
+                })
+            })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let auto_attackable = i32::from(karma > 0);
+    let pkt = encode_relation_changed(char_id as i32, relation, auto_attackable, karma, 0);
+    for other_id in neighbors {
+        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            queue_send(&mut state.sessions, other_conn, &pkt, outbound);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use l2_c4_protocol::unframe_body;
+    use l2_c4_protocol::wire::PacketReader;
+    use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_REAL_PLAYER};
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::Condvar;
+
+    static DEATH_TEST_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    struct LocalTempDir {
+        path: PathBuf,
+    }
+
+    impl LocalTempDir {
+        fn new(tag: &str) -> Self {
+            let seq = DEATH_TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "l2_death_test_{tag}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self { path }
+        }
+    }
+
+    impl Drop for LocalTempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_player(
+        world_data: &Arc<LoadedWorldData>,
+        store: &Arc<Mutex<WorldStore>>,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        account: &str,
+        name: &str,
+        level: i32,
+        exp: i64,
+        x: f64,
+        y: f64,
+    ) -> i64 {
+        let chars = {
+            let mut db = store.lock().unwrap();
+            db.create_character(NewCharacterSpec {
+                username: account.to_string(),
+                name: name.to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level,
+                hp: 80.0,
+                max_hp: 80.0,
+                mp: 30.0,
+                max_mp: 30.0,
+                cp: 32.0,
+                max_cp: 32.0,
+                loc_x: f64_to_i32(x),
+                loc_y: f64_to_i32(y),
+                loc_z: -3104,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+        };
+        let char_id = chars.id;
+        let (max_hp, max_mp, max_cp) = world_data.vitals_for(0, level.max(1) as u32);
+        let (hp, mp, cp) = (max_hp, max_mp, max_cp);
+        {
+            let mut db = store.lock().unwrap();
+            db.record_experience(char_id, level, exp, 0, true).unwrap();
+            db.record_vitals(char_id, hp, max_hp, mp, max_mp, cp, true)
+                .unwrap();
+        }
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch, world_data, 0);
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: char_id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: max_hp as f32,
+                max_hp: max_hp as f32,
+                mp: max_mp as f32,
+                max_mp: max_mp as f32,
+                cp: max_cp as f32,
+                max_cp: max_cp as f32,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: x as f32,
+                y: y as f32,
+                z: -3104.0,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(char_id as u32, x, y);
+        char_id
+    }
+
+    fn setup_runtime(
+        level: i32,
+        exp: i64,
+        karma: i32,
+        pk: i32,
+        with_lucky: bool,
+    ) -> (LocalTempDir, GameRuntime, u64, i64) {
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let temp = LocalTempDir::new("death");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        store.ensure_account("headless_1", "test").unwrap();
+        store.ensure_account("headless_2", "test").unwrap();
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let char_id = spawn_player(
+            &world_data,
+            &store,
+            &mut hot_world,
+            &mut aoi_grid,
+            "headless_1",
+            "DeathHero",
+            level,
+            exp,
+            -71338.0,
+            258271.0,
+        );
+        let conn_id = 1u64;
+        store
+            .lock()
+            .unwrap()
+            .update_character_pvp_pk_karma(char_id, 0, pk, karma)
+            .unwrap();
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        session.actor = Some(view);
+        if with_lucky {
+            session.known_skills.insert(LUCKY_SKILL_ID, (1, true));
+        }
+        let mut sessions = HashMap::new();
+        sessions.insert(conn_id, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(char_id, conn_id);
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (temp, runtime, conn_id, char_id)
+    }
+
+    fn mark_dead(state: &mut WorldState, player_id: u32) {
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state
+            .hot_world
+            .set_flags(player_id, snap.flags & !FLAG_ALIVE);
+        let _ = state.hot_world.set_vitals(
+            player_id,
+            0.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+    }
+
+    fn bodies(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+
+    fn real_world() -> Arc<LoadedWorldData> {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data"))
+    }
+
+    fn console_texts(outbound: &[OutboundCmd]) -> Vec<(i32, Vec<i32>)> {
+        bodies(outbound)
+            .iter()
+            .filter_map(|b| {
+                if b.first().copied() != Some(0x64) {
+                    return None;
+                }
+                let mut r = PacketReader::new(b);
+                let id = r.read_d().ok()?;
+                let count = r.read_d().ok()?;
+                let mut params = Vec::new();
+                for _ in 0..count.max(0) {
+                    if r.read_d().ok()? != 1 {
+                        return None;
+                    }
+                    params.push(r.read_d().ok()?);
+                }
+                Some((id, params))
+            })
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_real_player(
+        world_data: &Arc<LoadedWorldData>,
+        store: &Arc<Mutex<WorldStore>>,
+        hot_world: &mut HotWorldEngine,
+        aoi_grid: &mut SpatialGrid2D,
+        account: &str,
+        name: &str,
+        class_id: i32,
+        level: i32,
+        exp: i64,
+        x: f64,
+        y: f64,
+        equipped_weapon: Option<u32>,
+    ) -> (i64, super::super::PlayerActorView) {
+        let char_id = {
+            let mut db = store.lock().unwrap();
+            db.ensure_account(account, "test").unwrap();
+            let ch = db
+                .create_character(NewCharacterSpec {
+                    username: account.to_string(),
+                    name: name.to_string(),
+                    class_id,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level,
+                    hp: 80.0,
+                    max_hp: 80.0,
+                    mp: 30.0,
+                    max_mp: 30.0,
+                    cp: 32.0,
+                    max_cp: 32.0,
+                    loc_x: f64_to_i32(x),
+                    loc_y: f64_to_i32(y),
+                    loc_z: -3104,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            // Active-skill requirements (weapon kind/mask) are enforced since the
+            // combat/effects track; seed a no-grade sword so the overhit request
+            // reaches the cast without an Expertise grade penalty.
+            if let Some(self_id) = equipped_weapon {
+                let items = db
+                    .add_item(
+                        ch.id,
+                        crate::persistence::AddItemSpec {
+                            self_id,
+                            name: "Short Sword".to_string(),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 0,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap();
+                let item = items.into_iter().next().expect("equipped weapon row");
+                db.set_item_equip_state(ch.id, item.id, true, 7).unwrap();
+            }
+            db.record_experience(ch.id, level, exp, 0, true).unwrap();
+            let (max_hp, max_mp, max_cp) = world_data.vitals_for(class_id as u32, level.max(1) as u32);
+            db.record_vitals(ch.id, max_hp, max_hp, max_mp, max_mp, max_cp, true)
+                .unwrap();
+            ch.id
+        };
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        let (_, view) = build_user_info_and_view(&ch, world_data, 0);
+        let (max_hp, max_mp, max_cp) = world_data.vitals_for(class_id as u32, level.max(1) as u32);
+        hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: char_id as u32,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: max_hp as f32,
+                max_hp: max_hp as f32,
+                mp: max_mp.max(2000.0) as f32,
+                max_mp: max_mp.max(2000.0) as f32,
+                cp: max_cp as f32,
+                max_cp: max_cp as f32,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: x as f32,
+                y: y as f32,
+                z: -3104.0,
+                move_speed: view.run_speed as f32,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        aoi_grid.upsert(char_id as u32, x, y);
+        (char_id, view)
+    }
+
+    fn setup_real_cast_runtime(
+        caster_class: i32,
+        caster_skill_level: i32,
+    ) -> (LocalTempDir, GameRuntime, u64, i64, u64, i64) {
+        let world_data = real_world();
+        let temp = LocalTempDir::new("real_cast");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let (victim_id, victim_view) = spawn_real_player(
+            &world_data,
+            &store,
+            &mut hot_world,
+            &mut aoi_grid,
+            "headless_1",
+            "VictimHero",
+            0,
+            10,
+            55_000,
+            -71338.0,
+            258271.0,
+            None,
+        );
+        let (caster_id, caster_view) = spawn_real_player(
+            &world_data,
+            &store,
+            &mut hot_world,
+            &mut aoi_grid,
+            "headless_2",
+            "OracleHero",
+            caster_class,
+            70,
+            0,
+            -71338.0,
+            258271.0,
+            None,
+        );
+        let victim_conn = 1u64;
+        let caster_conn = 2u64;
+        let mut victim = ConnSession::new([0u8; 8]);
+        victim.phase = ConnPhase::InWorld;
+        victim.username = Some("headless_1".to_string());
+        victim.selected_char_id = Some(victim_id);
+        victim.actor = Some(victim_view);
+        let mut caster = ConnSession::new([0u8; 8]);
+        caster.phase = ConnPhase::InWorld;
+        caster.username = Some("headless_2".to_string());
+        caster.selected_char_id = Some(caster_id);
+        caster.actor = Some(caster_view);
+        caster.known_skills.insert(1016, (caster_skill_level, false));
+        caster.known_actors.insert(victim_id);
+        caster.target_id = Some(victim_id as i32);
+        let mut sessions = HashMap::new();
+        sessions.insert(victim_conn, victim);
+        sessions.insert(caster_conn, caster);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(victim_id, victim_conn);
+        char_to_conn.insert(caster_id, caster_conn);
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (temp, runtime, victim_conn, victim_id, caster_conn, caster_id)
+    }
+
+    // Kills the victim through the real damage path, then casts a resurrection
+    // skill through the real request handler and ticks the cast to landing.
+    fn kill_and_cast_resurrect(
+        world_data: &Arc<LoadedWorldData>,
+        store: &Arc<Mutex<WorldStore>>,
+        state: &mut WorldState,
+        victim_id: i64,
+        caster_conn: u64,
+        skill_id: i32,
+    ) -> Vec<OutboundCmd> {
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut death_out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            world_data,
+            store,
+            state,
+            1_000_000,
+            victim_id as u32,
+            9999,
+            t0,
+            &mut death_out,
+        );
+        assert!(dealt > 0);
+        assert!(
+            bodies(&death_out).iter().any(|b| b[0] == 0x06),
+            "victim death must emit Die before resurrection"
+        );
+        let mut cast_out = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            world_data, store, state, caster_conn, skill_id, false, &mut cast_out,
+        );
+        let cast = state
+            .sessions
+            .get(&caster_conn)
+            .and_then(|session| session.combat.active_cast)
+            .expect("real request handler must start the resurrection cast");
+        assert!(cast.is_resurrect_skill, "resurrection cast flag");
+        assert_eq!(cast.target_id, victim_id as u32);
+        let land = cast.land_at_ms;
+        let mut land_out = Vec::new();
+        super::super::combat::tick_combat(
+            world_data,
+            store,
+            state,
+            land.saturating_add(10),
+            &mut land_out,
+        );
+        land_out
+    }
+
+    fn expected_restored_exp(lost: i64, percent: f64) -> i64 {
+        l2_cold_world_core::rng::js_round(lost as f64 * percent / 100.0) as i64
+    }
+
+    #[test]
+    fn restart_point_clears_pending_death_entitlement_and_refreshes_user_info() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        let mut died_out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            1_000_000,
+            now_ms,
+            &mut died_out,
+        )
+        .expect("death penalty outcome");
+        assert!(outcome.eligible);
+        assert_eq!(outcome.exp_lost, 2_297);
+        mark_dead(&mut state, char_id as u32);
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        let expected_respawn_hp = (f64::from(snap.max_hp) * 0.7).round();
+
+        let pending = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("pending row");
+        assert!(pending.pending_restoration);
+
+        // RestartPoint(0) -> town respawn: clears the pending entitlement without
+        // restoring EXP, revives at 70% max HP, teleports, and refreshes UserInfo.
+        let mut restart_out = Vec::new();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut restart_out);
+        drop(state);
+        let pkt_bodies = bodies(&restart_out);
+        let ops: Vec<u8> = pkt_bodies.iter().map(|b| b[0]).collect();
+        assert!(ops.contains(&0x0e), "StatusUpdate after restart: {ops:?}");
+        assert!(ops.contains(&0x07), "Revive after restart: {ops:?}");
+        assert!(ops.contains(&0x28), "TeleportToLocation after restart: {ops:?}");
+        assert!(ops.contains(&0x04), "UserInfo after restart: {ops:?}");
+
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(char_id)
+            .unwrap()
+            .expect("resolved row");
+        assert!(!row.pending_restoration);
+        assert_eq!(row.resolution_reason, "restart_to_town");
+        assert!(row.resolved_at.is_some());
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 52_703), "restart does not restore EXP");
+        assert!((ch.hp - expected_respawn_hp).abs() <= 0.001);
+    }
+
+    #[test]
+    fn resurrection_skill_1016_elven_oracle_scales_restore_by_wit() {
+        let (_temp, runtime, victim_conn, victim_id, caster_conn, _caster_id) =
+            setup_real_cast_runtime(29, 7);
+        let _ = victim_conn;
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let wit = state
+            .sessions
+            .get(&caster_conn)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .combat
+            .wit;
+        assert_eq!(wit, 23, "Elven Oracle (class 29) effective WIT");
+        let percent = l2_c4_rules_core::calc_resurrect_restore_pct(60.0, wit);
+        assert!(
+            (percent - 69.6).abs() < 1e-9,
+            "power 60 / WIT 23 recovery must be 69.6%, got {percent}"
+        );
+        let land_out =
+            kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
+        let snap = state.hot_world.get_entity(victim_id as u32).unwrap();
+        assert_ne!(snap.flags & FLAG_ALIVE, 0, "victim must be revived");
+        let expected_hp = (f64::from(snap.max_hp) * 0.7).round();
+        assert!(
+            (f64::from(snap.hp) - expected_hp).abs() <= 0.001,
+            "revive HP must be 70% max HP"
+        );
+        drop(state);
+
+        let restored = expected_restored_exp(2_297, percent);
+        assert_eq!(restored, 1_599, "2297 * 69.6% rounds to 1599");
+        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
+        assert_eq!(expected_total, 54_302);
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(victim_id)
+            .unwrap()
+            .expect("death row");
+        assert!(!row.pending_restoration);
+        assert_eq!(row.resolution_reason, "resurrection");
+        let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 54_302));
+        let pkt_bodies = bodies(&land_out);
+        let ops: Vec<u8> = pkt_bodies.iter().map(|b| b[0]).collect();
+        assert!(ops.contains(&0x07), "Revive packet after 1016 landing: {ops:?}");
+        assert!(
+            pkt_bodies.iter().any(|b| {
+                b[0] == 0x2d
+                    && b.len() >= 9
+                    && i32::from_le_bytes([b[1], b[2], b[3], b[4]]) == victim_id as i32
+                    && i32::from_le_bytes([b[5], b[6], b[7], b[8]]) == 9
+            }),
+            "SocialAction 9 stand-up: {ops:?}"
+        );
+        assert!(ops.contains(&0x04), "UserInfo refresh with restored EXP: {ops:?}");
+    }
+
+    #[test]
+    fn resurrection_skill_1016_shillien_oracle_scales_restore_by_wit() {
+        let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
+            setup_real_cast_runtime(42, 9);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let wit = state
+            .sessions
+            .get(&caster_conn)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .combat
+            .wit;
+        assert_eq!(wit, 19, "Shillien Oracle (class 42) effective WIT");
+        let percent = l2_c4_rules_core::calc_resurrect_restore_pct(70.0, wit);
+        assert!(
+            (percent - 66.5).abs() < 1e-9,
+            "power 70 / WIT 19 recovery must be 66.5%, got {percent}"
+        );
+        let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
+        drop(state);
+
+        let restored = expected_restored_exp(2_297, percent);
+        assert_eq!(restored, 1_528, "2297 * 66.5% rounds to 1528");
+        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
+        assert_eq!(expected_total, 54_231);
+        let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 54_231));
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(victim_id)
+            .unwrap()
+            .expect("death row");
+        assert!(!row.pending_restoration);
+        assert_eq!(row.resolution_reason, "resurrection");
+    }
+
+    #[test]
+    fn resurrection_skill_1016_uses_effective_wit_from_buff() {
+        let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
+            setup_real_cast_runtime(29, 7);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let session = state.sessions.get_mut(&caster_conn).unwrap();
+            session.effects.push(super::super::effects::ActiveEffect {
+                key: "test_wit_buff".to_string(),
+                id: 9_001,
+                level: 1,
+                name: "Test WIT buff".to_string(),
+                kind: l2_hot_combat_core::EffectKind::Buff,
+                category: "buff".to_string(),
+                stack_family: None,
+                stack_order: 0.0,
+                dispellable: true,
+                toggle: false,
+                stats: vec![("WIT".to_string(), 4.0)],
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                hot: None,
+                mana_dot: None,
+                mana_hot: None,
+                source_id: 0,
+                expires_at_ms: None,
+                sequence: 1,
+            });
+        }
+        let mut refresh_out = Vec::new();
+        let _ = super::super::items::refresh_actor_equipment_and_stats(
+            &world_data,
+            &store,
+            &mut state,
+            caster_conn,
+            false,
+            false,
+            false,
+            &mut refresh_out,
+        );
+        let wit = state
+            .sessions
+            .get(&caster_conn)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .combat
+            .wit;
+        assert_eq!(wit, 27, "WIT buff must update effective caster WIT (23 + 4)");
+        let percent = l2_c4_rules_core::calc_resurrect_restore_pct(60.0, wit);
+        assert!(
+            (percent - 80.0).abs() < 1e-9,
+            "power 60 / WIT 27 is capped at base+20 = 80%, got {percent}"
+        );
+        let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
+        drop(state);
+
+        let restored = expected_restored_exp(2_297, percent);
+        assert_eq!(restored, 1_838, "2297 * 80% rounds to 1838");
+        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
+        assert_eq!(expected_total, 54_541);
+        let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 54_541));
+    }
+
+    #[test]
+    fn unsupported_mass_and_pet_resurrection_are_rejected() {
+        let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
+            setup_real_cast_runtime(29, 2);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let caster = state.sessions.get_mut(&caster_conn).unwrap();
+            caster.known_skills.insert(1254, (2, false));
+            caster.known_skills.insert(2179, (1, false));
+        }
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut death_out = Vec::new();
+        let dealt = super::super::combat::apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            victim_id as u32,
+            9999,
+            t0,
+            &mut death_out,
+        );
+        assert!(dealt > 0);
+        for skill_id in [1254, 2179] {
+            let mut out = Vec::new();
+            super::super::skills::handle_skill_use_request(
+                &world_data,
+                &store,
+                &mut state,
+                caster_conn,
+                skill_id,
+                false,
+                &mut out,
+            );
+            let pkts = bodies(&out);
+            assert_eq!(
+                pkts.len(),
+                1,
+                "rejected resurrect {skill_id} must emit only ActionFailed: {pkts:?}"
+            );
+            assert_eq!(pkts[0][0], 0x25, "ActionFailed for unsupported resurrect {skill_id}");
+            assert!(
+                state
+                    .sessions
+                    .get(&caster_conn)
+                    .unwrap()
+                    .combat
+                    .active_cast
+                    .is_none(),
+                "unsupported resurrect {skill_id} must not start a cast"
+            );
+            assert_eq!(
+                state.hot_world.get_entity(victim_id as u32).unwrap().flags & FLAG_ALIVE,
+                0,
+                "victim must stay dead after rejected {skill_id}"
+            );
+        }
+        drop(state);
+        let row = store
+            .lock()
+            .unwrap()
+            .fetch_character_death_experience(victim_id)
+            .unwrap()
+            .expect("death row");
+        assert!(
+            row.pending_restoration,
+            "rejected resurrect must not consume the death entitlement"
+        );
+    }
+
+    #[test]
+    fn overhit_skill_kill_through_request_emits_361_and_bonus_exp() {
+        let world_data = real_world();
+        let temp = LocalTempDir::new("overhit_req");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let (player_id, player_view) = spawn_real_player(
+            &world_data,
+            &store,
+            &mut hot_world,
+            &mut aoi_grid,
+            "headless_1",
+            "OverhitHero",
+            0,
+            1,
+            0,
+            -71338.0,
+            258271.0,
+            Some(1), // Short Sword (no-grade) satisfies Power Strike's sword requirement
+        );
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(player_id);
+        session.actor = Some(player_view);
+        session.known_skills.insert(3, (1, false));
+        // Physical damage skill 4124 (NPC Spear Attack template) has no OverHit
+        // flag and no active-skill requirements, making it a clean negative control.
+        session.known_skills.insert(4124, (1, false));
+        let mut sessions = HashMap::new();
+        sessions.insert(1u64, session);
+        let mut char_to_conn = HashMap::new();
+        char_to_conn.insert(player_id, 1u64);
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions,
+            char_to_conn,
+            hot_world,
+            aoi_grid,
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let mut gremlin_base = (**world_data
+            .npc_templates
+            .get(&5198)
+            .expect("Gremlin template"))
+        .clone();
+        // Zero defenses keep the deterministic 1-HP overkill independent of
+        // unarmed level-1 attack spread (physical skills do not roll to miss).
+        gremlin_base.p_def = 0.0;
+        gremlin_base.m_def = 0.0;
+        let gremlin_template = Arc::new(gremlin_base);
+        let spawn_gremlin = |state: &mut WorldState| -> u32 {
+            let id = state.npc_world.allocate_id();
+            state.npc_world.npcs.insert(
+                id,
+                NpcInstance {
+                    id,
+                    template: Arc::clone(&gremlin_template),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                },
+            );
+            state
+                .hot_world
+                .upsert_entity(EntitySpec {
+                    entity_id: id,
+                    flags: FLAG_ALIVE,
+                    hp: 1.0,
+                    max_hp: 1.0,
+                    mp: 44.0,
+                    max_mp: 44.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    hp_regen: 0.0,
+                    mp_regen: 0.0,
+                    cp_regen: 0.0,
+                    x: -71338.0,
+                    y: 258271.0,
+                    z: -3104.0,
+                    move_speed: 0.0,
+                    aggro_radius: 0.0,
+                    aggro_eligible_at_ms: 0,
+                    lod_tier: 0,
+                })
+                .unwrap();
+            state.aoi_grid.upsert(id, -71338.0, 258271.0);
+            id
+        };
+        let cast_and_land = |state: &mut WorldState, skill_id: i32| -> Vec<OutboundCmd> {
+            let npc_id = spawn_gremlin(state);
+            {
+                let session = state.sessions.get_mut(&1).unwrap();
+                session.known_npcs.insert(npc_id);
+                session.target_id = Some(npc_id as i32);
+            }
+            let mut out = Vec::new();
+            super::super::skills::handle_skill_use_request(
+                &world_data,
+                &store,
+                state,
+                1,
+                skill_id,
+                false,
+                &mut out,
+            );
+            let cast = state
+                .sessions
+                .get(&1)
+                .and_then(|session| session.combat.active_cast)
+                .expect("real request must start the skill cast");
+            let land = cast.land_at_ms;
+            let mut land_out = Vec::new();
+            super::super::combat::tick_combat(
+                &world_data,
+                &store,
+                state,
+                land.saturating_add(10),
+                &mut land_out,
+            );
+            // A landed damage cast remains active until its cool time elapses;
+            // advance one more tick so the next request is not queued behind it.
+            if let Some(cool_end) = state
+                .sessions
+                .get(&1)
+                .and_then(|session| session.combat.active_cast)
+                .map(|cast| cast.cool_end_ms)
+            {
+                super::super::combat::tick_combat(
+                    &world_data,
+                    &store,
+                    state,
+                    cool_end.saturating_add(10),
+                    &mut land_out,
+                );
+            }
+            assert!(
+                state.npc_world.npcs.get(&npc_id).unwrap().dead,
+                "Gremlin must die; npc_id={npc_id} hp={:?} ops={:?}",
+                state.hot_world.get_entity(npc_id).map(|s| s.hp),
+                bodies(&land_out).iter().map(|b| b[0]).collect::<Vec<_>>()
+            );
+            land_out
+        };
+
+        // Positive: Power Strike (skill 3) has overHit; Gremlin max HP 1 so the
+        // kill is an overkill capped at ratio 0.25: 29 + round(29*0.25)=7 => 36 EXP / 2 SP.
+        let land_out = cast_and_land(&mut state, 3);
+        let texts = console_texts(&land_out);
+        assert!(
+            texts.contains(&(361, vec![])),
+            "overhit kill must emit SystemMessage 361: {texts:?}"
+        );
+        assert_eq!(
+            texts.iter().find(|(id, _)| *id == 95).map(|(_, p)| p.clone()),
+            Some(vec![36, 2]),
+            "overhit EXP bonus applies before rates (36/2)"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(player_id).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (1, 36, 2));
+        }
+        assert!(state.npc_world.overhit_context.is_empty());
+
+        // Negative control: physical damage skill 4124 has no overHit flag; the
+        // same 1-HP target yields base 29/2 only and no SystemMessage 361.
+        let land_out = cast_and_land(&mut state, 4124);
+        let texts = console_texts(&land_out);
+        assert!(!texts.iter().any(|(id, _)| *id == 361));
+        assert_eq!(
+            texts.iter().find(|(id, _)| *id == 95).map(|(_, p)| p.clone()),
+            Some(vec![29, 2]),
+            "non-overhit kill gives base EXP only"
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(player_id).unwrap();
+        assert_eq!((ch.level, ch.exp, ch.sp), (1, 65, 4));
+    }
+}

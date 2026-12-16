@@ -14,11 +14,14 @@ use l2_c4_protocol::game_responses::{
     ConsoleParam,
 };
 use l2_c4_protocol::social_responses::encode_skills_list;
+use l2_cold_world_core::karma::karma_lost_for_experience;
 use l2_cold_world_core::rewards::{
-    calc_acquired_exp, progression_preset_multiplier, solo_kill_experience,
+    calc_acquired_exp, kill_base_rewards, progression_preset_multiplier, scale_kill_reward,
+    OverhitInput,
 };
+use l2_cold_world_core::rng::js_round;
 use l2_hot_combat_core::distance_2d;
-use l2_hot_world_core::FLAG_ALIVE;
+use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_progression_verified::resolve_exp_progression;
 
 use super::aoi::broadcast_to_player_and_viewers;
@@ -35,15 +38,233 @@ const SOCIAL_ACTION_LEVEL_UP: i32 = 15;
 /// Kill EXP/SP reward radius around the corpse (`NpcDied.PARTY_REWARD_RADIUS`).
 const KILL_REWARD_RADIUS: f64 = 2500.0;
 
+/// Takes the overhit context recorded by the killing hit for `npc_id` when it
+/// belongs to `attacker_id`; a mismatch (or no context) yields an ordinary hit.
+/// Consuming at the very start of the kill-reward path guarantees a stale
+/// context can never leak to a later killer.
+pub(super) fn take_overhit_input(
+    state: &mut WorldState,
+    attacker_id: u32,
+    npc_id: u32,
+) -> OverhitInput {
+    match state.npc_world.overhit_context.remove(&npc_id) {
+        Some((context_attacker, input)) if context_attacker == attacker_id => input,
+        _ => OverhitInput::none(),
+    }
+}
+
+/// Actor `expMul` effect multiplier (Expertise grade penalty and EXP buffs),
+/// shared by monster-kill and quest EXP awards.
+pub(super) fn actor_exp_mul(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    conn_id: u64,
+    ch: &crate::persistence::CharacterRecord,
+    now_ms: u64,
+) -> f64 {
+    let Some(session) = state.sessions.get(&conn_id) else {
+        return 1.0;
+    };
+    let seated = session.actor.as_ref().is_some_and(|actor| actor.seated);
+    let moving = state
+        .hot_world
+        .get_entity(ch.id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+    let base_mods = super::effects::compute_modifiers(&session.effects, now_ms);
+    let effects = session.effects.clone();
+    let walking = session.walking;
+    super::stat_sources::resolve_stat_additions_with_effects(
+        world_data,
+        ch,
+        &base_mods,
+        &effects,
+        now_ms,
+        seated,
+        walking,
+        moving,
+    )
+    .additions
+    .mods
+    .exp_mul
+}
+
+/// Sends `CharInfo` to viewers and `RelationChanged` to known actors after the
+/// actor's karma changed (death karma wash or karma-on-EXP gain).
+pub(super) fn broadcast_karma_change(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let _ = super::items::refresh_actor_equipment_and_stats(
+        world_data,
+        store,
+        state,
+        conn_id,
+        false,
+        true,
+        false,
+        outbound,
+    );
+    super::death::broadcast_relation_changed_to_neighbors(store, state, conn_id, outbound);
+}
+
+/// `ExperienceReward` karma wash on accepted EXP: a chaotic character washes
+/// `floor(accepted_exp / 260)` karma (capped by the karma held), persists it,
+/// and refreshes `CharInfo`/`RelationChanged`. Returns the new karma when any
+/// was washed.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_karma_wash_after_exp_gain(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    ch_before: &crate::persistence::CharacterRecord,
+    accepted_exp: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<i32> {
+    let lost = karma_lost_for_experience(ch_before.karma, accepted_exp);
+    if lost <= 0 {
+        return None;
+    }
+    let new_karma = ch_before.karma.saturating_sub(lost).max(0);
+    {
+        let mut st = store.lock().ok()?;
+        st.update_character_pvp_pk_karma(ch_before.id, ch_before.pvp, ch_before.pk, new_karma)
+            .ok()?;
+    }
+    broadcast_karma_change(world_data, store, state, conn_id, outbound);
+    Some(new_karma)
+}
+
+/// Non-level-up EXP change refresh: reloads the actor record, overlays live
+/// vitals, sends `UserInfo`, and emits a full `StatusUpdate` (parity superset
+/// of the JS `UserInfo`).
+pub(super) fn send_exp_change_actor_refresh(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(mut ch_after) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
+        return;
+    };
+    if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+        ch_after.hp = f64::from(snap.hp);
+        ch_after.max_hp = f64::from(snap.max_hp);
+        ch_after.mp = f64::from(snap.mp);
+        ch_after.max_mp = f64::from(snap.max_mp);
+        ch_after.cp = f64::from(snap.cp);
+        ch_after.max_cp = f64::from(snap.max_cp);
+    }
+    let Some((user_info_pkt, view, max_hp, max_mp, max_cp)) =
+        build_actor_user_info_with_effects(state, conn_id, world_data, &ch_after, now_ms)
+    else {
+        return;
+    };
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    let _ = state.hot_world.set_regen(
+        ch_after.id as u32,
+        view.hp_regen_per_s as f32,
+        view.mp_regen_per_s as f32,
+        view.cp_regen_per_s as f32,
+    );
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.actor = Some(view.clone());
+    }
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch_after,
+        &view,
+        ch_after.hp,
+        max_hp,
+        ch_after.mp,
+        max_mp,
+        ch_after.cp,
+        max_cp,
+        true,
+        outbound,
+    );
+}
+
+/// Shared JS `LevelUp` sequence used by monster-kill and quest level-ups:
+/// awards class/level skills, recomputes stats and fills vitals, persists them,
+/// then emits `SocialAction(15)`, `ConsoleText 96`, `UserInfo`, `SkillsList`,
+/// shortcut refresh, `ExStorageMaxCount`, and a full `StatusUpdate`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_level_up_sequence(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    char_id: i64,
+    class_id: i32,
+    new_level: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let skills = {
+        let Ok(mut st) = store.lock() else {
+            return false;
+        };
+        award_skills_for_class_and_level(&mut st, world_data, char_id, class_id, new_level)
+    };
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.known_skills.clear();
+        for &(self_id, level, passive) in &skills {
+            session.known_skills.insert(self_id, (level, passive));
+        }
+    }
+    let Some(ch_after) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
+        return false;
+    };
+    let Some((ch_after, view, user_info_pkt, max_hp, max_mp, max_cp)) =
+        refresh_actor_after_progression_change(world_data, store, state, conn_id, ch_after, outbound)
+    else {
+        return false;
+    };
+    let social = encode_social_action(char_id as i32, SOCIAL_ACTION_LEVEL_UP);
+    broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
+    let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
+    queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
+    queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    if let Ok(st) = store.lock() {
+        send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
+    }
+    super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
+    send_full_status_update(
+        state,
+        conn_id,
+        &ch_after,
+        &view,
+        max_hp,
+        max_hp,
+        max_mp,
+        max_mp,
+        max_cp,
+        max_cp,
+        true,
+        outbound,
+    );
+    true
+}
+
 /// Grants single-player monster-kill EXP/SP and emits the progression packets.
 ///
 /// Mirrors the pre-cutover JS chain for one eligible player killer:
-/// NPC template EXP/SP -> `MobExperience.rewards` gap factor -> solo share
+/// NPC template EXP/SP -> `MobExperience.rewards` gap factor ->
+/// `OverhitReward.consume` overhit bonus on the gap-adjusted EXP -> solo share
 /// rounding -> `ProgressionRates` preset x rate -> actor `expMul` ->
-/// `ProgressionCap` cap/award/level -> persistence -> packets. Emits
+/// `ProgressionCap` cap/award/level -> persistence -> karma wash on accepted
+/// EXP -> packets. Emits `SystemMessage 361` for an eligible overhit,
 /// `ConsoleText` 95, then on level-up `SocialAction(15)`, `ConsoleText` 96,
 /// `UserInfo`, `SkillsList`, `ExStorageMaxCount`; always ends with a full
-/// player `StatusUpdate`.
+/// player `StatusUpdate` (or `UserInfo` + `StatusUpdate` on a non-level kill).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn grant_kill_experience(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
@@ -53,6 +274,9 @@ pub(super) fn grant_kill_experience(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    // Always consume the overhit context recorded by the killing hit, even for
+    // an ineligible attacker, so a stale context can never leak to a later kill.
+    let overhit = take_overhit_input(state, attacker_id, npc_id);
     let Some(&conn_id) = state.char_to_conn.get(&i64::from(attacker_id)) else {
         return;
     };
@@ -130,15 +354,17 @@ pub(super) fn grant_kill_experience(
     let preset = progression_preset_multiplier(&general.progression_preset);
     let exp_rate = preset * general.exp_rate;
     let sp_rate = preset * general.sp_rate;
-    let (granted_exp, granted_sp) = solo_kill_experience(
+    let (adjusted_exp, gap_sp, overhit_outcome) = kill_base_rewards(
         base_exp,
         base_sp,
         f64::from(killer_level),
         f64::from(npc_level),
-        exp_rate,
-        sp_rate,
-        exp_mul,
+        overhit,
     );
+    let share_exp = js_round(adjusted_exp.max(0.0));
+    let share_sp = js_round(gap_sp.max(0.0));
+    let (granted_exp, granted_sp) =
+        scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
     let thresholds = &world_data.static_world.experience().levels;
     let cap = state.sim.config.effective_max_level().max(1);
     let progression = resolve_exp_progression(
@@ -173,6 +399,10 @@ pub(super) fn grant_kill_experience(
     }
 
     let accepted_exp = total_exp.saturating_sub(ch_before.exp.max(0));
+    if overhit_outcome.eligible {
+        let overhit_pkt = encode_console_text(super::death::SYSTEM_MESSAGE_OVERHIT, &[]);
+        queue_send(&mut state.sessions, conn_id, &overhit_pkt, outbound);
+    }
     let earned_pkt = encode_console_text(
         CONSOLE_EARNED_EXP_AND_SP,
         &[
@@ -187,45 +417,25 @@ pub(super) fn grant_kill_experience(
         ],
     );
     queue_send(&mut state.sessions, conn_id, &earned_pkt, outbound);
+    let _ = apply_karma_wash_after_exp_gain(
+        world_data,
+        store,
+        state,
+        conn_id,
+        &ch_before,
+        accepted_exp,
+        outbound,
+    );
 
     if level_up {
-        let skills = {
-            let Ok(mut st) = store.lock() else {
-                return;
-            };
-            award_skills_for_class_and_level(
-                &mut st,
-                world_data,
-                char_id,
-                ch_before.class_id,
-                persisted_level,
-            )
-        };
-        if let Some(session) = state.sessions.get_mut(&conn_id) {
-            session.known_skills.clear();
-            for &(self_id, level, passive) in &skills {
-                session.known_skills.insert(self_id, (level, passive));
-            }
-        }
-        let Some(ch_after) = load_actor_record_for_refresh(store, state, conn_id, char_id) else {
-            return;
-        };
-        let Some((ch_after, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-            refresh_actor_after_progression_change(world_data, store, state, conn_id, ch_after, outbound)
-        else {
-            return;
-        };
-        let social = encode_social_action(char_id as i32, SOCIAL_ACTION_LEVEL_UP);
-        broadcast_to_player_and_viewers(state, conn_id, &social, outbound);
-        let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
-        queue_send(&mut state.sessions, conn_id, &level_up_pkt, outbound);
-        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
-        if let Ok(st) = store.lock() {
-            send_skills_and_shortcut_refresh(&st, state, conn_id, char_id, &skills, outbound);
-        }
-        super::private_store::send_ex_storage_max_count(state, conn_id, outbound);
-        send_full_status_update(
-            state, conn_id, &ch_after, &view, max_hp, max_hp, max_mp, max_mp, max_cp, max_cp, true,
+        let _ = apply_level_up_sequence(
+            world_data,
+            store,
+            state,
+            conn_id,
+            char_id,
+            ch_before.class_id,
+            persisted_level,
             outbound,
         );
         return;

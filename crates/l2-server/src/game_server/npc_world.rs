@@ -177,6 +177,10 @@ pub(super) struct NpcWorld {
     pub aggro_spawn_at_ms: u64,
     /// Next 1 Hz auto-aggro sweep deadline.
     pub next_aggro_sweep_ms: u64,
+    /// Last overhit-eligible hit context per living NPC: `(attacker_id,
+    /// OverhitInput)`, consumed by the kill-reward path on death and cleared by
+    /// any subsequent non-overhit hit or corpse decay.
+    pub overhit_context: HashMap<u32, (u32, l2_cold_world_core::rewards::OverhitInput)>,
 }
 
 impl NpcWorld {
@@ -200,6 +204,7 @@ impl NpcWorld {
             rng: CombatRng::new(seed),
             aggro_spawn_at_ms: 0,
             next_aggro_sweep_ms: 0,
+            overhit_context: HashMap::new(),
         }
     }
 
@@ -216,6 +221,7 @@ impl NpcWorld {
         self.pending_respawns.clear();
         self.aggro_spawn_at_ms = 0;
         self.next_aggro_sweep_ms = 0;
+        self.overhit_context.clear();
     }
 
     pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
@@ -701,6 +707,7 @@ pub(super) fn tick_npc_lifecycle(
         state.npc_world.npcs.remove(&npc_id);
         state.npc_world.npc_effects.remove(&npc_id);
         state.npc_world.drop_attacker_levels.remove(&npc_id);
+        state.npc_world.overhit_context.remove(&npc_id);
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
 

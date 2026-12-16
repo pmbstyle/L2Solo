@@ -163,6 +163,15 @@ pub struct GeneralConfig {
     /// `[General] epicDropChanceRate`: independent rate for epic jewelry drops
     /// (C4 base chance 30%); not scaled by the progression preset.
     pub epic_drop_rate: f64,
+    /// `[General] questRewardRate`: base multiplier for quest EXP/SP/Adena
+    /// rewards (scaled by the progression preset like `ProgressionRates`).
+    pub quest_reward_rate: f64,
+    /// `[General] questExpRate`: overrides `questRewardRate` for quest EXP.
+    pub quest_exp_rate: Option<f64>,
+    /// `[General] questSpRate`: overrides `questRewardRate` for quest SP.
+    pub quest_sp_rate: Option<f64>,
+    /// `[General] pkDeathDropChance`: C4 `KarmaRateDrop` roll (0..=1, default 0.7).
+    pub pk_death_drop_chance: f64,
     /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
     pub newbie_reward_policy: String,
     /// `[General] showMonsterLevel`: appends `Lv <n> [@]` to untitled attackable NPCs.
@@ -180,9 +189,29 @@ impl Default for GeneralConfig {
             drop_rate: 1.0,
             spoil_rate: 1.0,
             epic_drop_rate: 1.0,
+            quest_reward_rate: 1.0,
+            quest_exp_rate: None,
+            quest_sp_rate: None,
+            pk_death_drop_chance: 0.7,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
         }
+    }
+}
+
+impl GeneralConfig {
+    /// Effective quest EXP rate (`ProgressionRates.questExp` base before preset):
+    /// `questExpRate ?? questRewardRate`.
+    #[inline]
+    pub fn resolved_quest_exp_rate(&self) -> f64 {
+        self.quest_exp_rate.unwrap_or(self.quest_reward_rate)
+    }
+
+    /// Effective quest SP rate (`ProgressionRates.questSp` base before preset):
+    /// `questSpRate ?? questRewardRate`.
+    #[inline]
+    pub fn resolved_quest_sp_rate(&self) -> f64 {
+        self.quest_sp_rate.unwrap_or(self.quest_reward_rate)
     }
 }
 
@@ -833,6 +862,27 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "epicDropChanceRate") {
         cfg.general.epic_drop_rate = parse_nonneg_f64("General", "epicDropChanceRate", v)?;
     }
+    if let Some(v) = get_opt(ini, "General", "questRewardRate") {
+        cfg.general.quest_reward_rate = parse_nonneg_f64("General", "questRewardRate", v)?;
+    }
+    if let Some(v) = get_opt(ini, "General", "questExpRate") {
+        cfg.general.quest_exp_rate =
+            Some(parse_nonneg_f64("General", "questExpRate", v)?);
+    }
+    if let Some(v) = get_opt(ini, "General", "questSpRate") {
+        cfg.general.quest_sp_rate = Some(parse_nonneg_f64("General", "questSpRate", v)?);
+    }
+    if let Some(v) = get_opt(ini, "General", "pkDeathDropChance") {
+        let parsed = v.trim().parse::<f64>().map_err(|err| ConfigError::InvalidValue {
+            section: "General".to_string(),
+            key: "pkDeathDropChance".to_string(),
+            value: v.to_string(),
+            reason: err.to_string(),
+        })?;
+        // Mirror `PkDropPolicy.dropChance`: out-of-range/non-finite values fall
+        // back to the C4 default 0.7 instead of disabling the roll.
+        cfg.general.pk_death_drop_chance = l2_cold_world_core::pk_drop::pk_drop_configured_chance(parsed);
+    }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
     }
@@ -1115,6 +1165,10 @@ mod tests {
         assert_eq!(cfg.general.drop_rate, 1.0);
         assert_eq!(cfg.general.spoil_rate, 1.0);
         assert_eq!(cfg.general.epic_drop_rate, 1.0);
+        assert_eq!(cfg.general.quest_reward_rate, 1.0);
+        assert_eq!(cfg.general.resolved_quest_exp_rate(), 1.0);
+        assert_eq!(cfg.general.resolved_quest_sp_rate(), 1.0);
+        assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
 
         assert_eq!(
             cfg.storage.db_path,
@@ -1133,6 +1187,49 @@ mod tests {
         let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
             .expect("load config");
         assert_eq!(cfg.general.epic_drop_rate, 2.5);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_quest_rates_and_pk_death_drop_chance() {
+        let dir = make_temp_dir("quest_rates");
+        let ini = dir.join("rates.ini");
+        // questRewardRate is the fallback for both quest EXP and SP.
+        fs::write(
+            &ini,
+            "[General]\nquestRewardRate = 2.5\npkDeathDropChance = 0.4\n",
+        )
+        .expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config");
+        assert_eq!(cfg.general.quest_reward_rate, 2.5);
+        assert_eq!(cfg.general.resolved_quest_exp_rate(), 2.5);
+        assert_eq!(cfg.general.resolved_quest_sp_rate(), 2.5);
+        assert_eq!(cfg.general.pk_death_drop_chance, 0.4);
+
+        // Specific questExpRate/questSpRate win over questRewardRate regardless
+        // of INI key order (JS: questExpRate ?? questRewardRate).
+        fs::write(
+            &ini,
+            "[General]\nquestExpRate = 3.0\nquestRewardRate = 2.0\nquestSpRate = 4.0\n\
+             pkDeathDropChance = 1.5\n",
+        )
+        .expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config");
+        assert_eq!(cfg.general.quest_reward_rate, 2.0);
+        assert_eq!(cfg.general.resolved_quest_exp_rate(), 3.0);
+        assert_eq!(cfg.general.resolved_quest_sp_rate(), 4.0);
+        // PkDropPolicy.dropChance: out-of-range config falls back to 0.7.
+        assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
+
+        // Negative control: defaults keep every quest rate at x1 and the C4
+        // KarmaRateDrop at 70%.
+        let default_cfg = GeneralConfig::default();
+        assert_eq!(default_cfg.quest_reward_rate, 1.0);
+        assert_eq!(default_cfg.resolved_quest_exp_rate(), 1.0);
+        assert_eq!(default_cfg.resolved_quest_sp_rate(), 1.0);
+        assert_eq!(default_cfg.pk_death_drop_chance, 0.7);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -11,6 +11,7 @@ use l2_hot_combat_core::{
     resolve_melee_hit, MeleeAttacker, MeleeDefender,
 };
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD};
+use l2_cold_world_core::rewards::OverhitInput;
 
 use super::npc_world::{
     NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_COMBAT_START_DELAY_MS,
@@ -105,7 +106,16 @@ pub(super) fn apply_damage(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) -> i32 {
-    apply_damage_inner(state, attacker_id, target_id, damage, now_ms, outbound, None)
+    apply_damage_inner(
+        state,
+        attacker_id,
+        target_id,
+        damage,
+        now_ms,
+        outbound,
+        None,
+        false,
+    )
 }
 
 /// `apply_damage` for live paths that hold the runtime's world/store: after a
@@ -130,9 +140,39 @@ pub(super) fn apply_damage_with_stats(
         now_ms,
         outbound,
         Some((world_data, store)),
+        false,
     )
 }
 
+/// `apply_damage_with_stats` for a hot skill hit that carries the C4
+/// `OverhitReward` capture (`semantic.overHit`). The damage path records the
+/// overhit context on the NPC; the kill-reward path consumes it for the
+/// overhit EXP bonus and `SystemMessage 361`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn apply_damage_with_stats_overhit(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    target_id: u32,
+    damage: i32,
+    now_ms: u64,
+    over_hit_skill: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> i32 {
+    apply_damage_inner(
+        state,
+        attacker_id,
+        target_id,
+        damage,
+        now_ms,
+        outbound,
+        Some((world_data, store)),
+        over_hit_skill,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn apply_damage_inner(
     state: &mut WorldState,
     attacker_id: u32,
@@ -141,6 +181,7 @@ fn apply_damage_inner(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    over_hit_skill: bool,
 ) -> i32 {
     if super::bot_visibility::is_bot_id(state, target_id) {
         return super::bot_visibility::apply_damage_to_bot(
@@ -156,6 +197,7 @@ fn apply_damage_inner(
             now_ms,
             outbound,
             refresh,
+            over_hit_skill,
         );
     }
     apply_damage_to_player(
@@ -203,6 +245,7 @@ fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64, f64) {
     (0.0, level)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_damage_to_npc(
     state: &mut WorldState,
     attacker_id: u32,
@@ -211,6 +254,7 @@ fn apply_damage_to_npc(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
+    over_hit_skill: bool,
 ) -> i32 {
     let (
         is_dead,
@@ -276,6 +320,34 @@ fn apply_damage_to_npc(
     let dmg = damage.max(0) as f32;
     let new_hp = (snap.hp - dmg).max(min_hp);
     let hp_lost = (snap.hp - new_hp).max(0.0).round() as i32;
+
+    // `OverhitReward.capture`: remember the current hit as overhit-eligible when
+    // the skill has `overHit` and the raw damage overkills the target's HP. Any
+    // other hit replaces/clears the context, exactly like `capture` deleting the
+    // previous `overhitContext` before evaluating the new hit.
+    let overhit = if over_hit_skill {
+        let hp_before = f64::from(snap.hp);
+        let dmg_f = f64::from(dmg);
+        if dmg_f > hp_before {
+            OverhitInput {
+                eligible: true,
+                overhit_damage: dmg_f - hp_before,
+                target_max_hp: f64::from(snap.max_hp).max(1.0),
+            }
+        } else {
+            OverhitInput::none()
+        }
+    } else {
+        OverhitInput::none()
+    };
+    if overhit.eligible {
+        state
+            .npc_world
+            .overhit_context
+            .insert(npc_id, (attacker_id, overhit));
+    } else {
+        state.npc_world.overhit_context.remove(&npc_id);
+    }
 
     let _ = state.hot_world.set_vitals(
         npc_id,
@@ -479,6 +551,18 @@ fn apply_damage_to_player(
             .hot_world
             .set_flags(player_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
         let _ = state.hot_world.stop_movement(player_id);
+        if let Some((world_data, store)) = refresh {
+            let _ = super::death::on_player_died(
+                world_data,
+                store,
+                state,
+                target_conn,
+                player_id,
+                attacker_id,
+                now_ms,
+                outbound,
+            );
+        }
         let mut had_effects = false;
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
@@ -3777,4 +3861,425 @@ mod tests {
         assert!(npc_info_ids(&out).contains(&(gremlin_id as i32)));
     }
 
+    #[test]
+fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
+        // Positive: Gremlin max HP 10, skill damage 50 -> overhit 40, target max
+        // HP 10 -> bonus ratio capped 0.25. Base EXP 29 -> bonus round(29*0.25)=7
+        // -> adjusted 36 -> granted 36 EXP / 2 SP (x1).
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats_overhit(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            gremlin_id,
+            50,
+            t0,
+            true,
+            &mut out,
+        );
+        assert_eq!(dealt, 10);
+        let texts = console_texts(&out);
+        assert!(
+            texts.contains(&(361, vec![])),
+            "eligible overhit must emit SystemMessage/ConsoleText 361: {texts:?}"
+        );
+        let earned = texts
+            .iter()
+            .find(|(id, _)| *id == 95)
+            .unwrap_or_else(|| panic!("missing ConsoleText 95 in {texts:?}"));
+        assert_eq!(earned.1, vec![36, 2], "overhit EXP bonus applies before rates");
+        let uis = player_user_info_states(&out, player_id as i32);
+        assert_eq!((uis[0].0, uis[0].1), (1, 36));
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (1, 36, 2));
+        }
+        assert!(
+            state.npc_world.overhit_context.is_empty(),
+            "kill reward must consume the overhit context"
+        );
+
+        // Negative control: the same killing blow from a non-overHit skill gives
+        // base EXP only and never emits 361.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats_overhit(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            gremlin_id,
+            50,
+            t0,
+            false,
+            &mut out,
+        );
+        assert_eq!(dealt, 10);
+        let texts = console_texts(&out);
+        assert!(!texts.iter().any(|(id, _)| *id == 361));
+        assert_eq!(
+            texts.iter().find(|(id, _)| *id == 95).map(|(_, p)| p.clone()),
+            Some(vec![29, 2])
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!(ch.exp, 29);
+    }
+
+    #[test]
+    fn non_overhit_hit_clears_stale_overhit_context_before_kill() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        // Seed a stale eligible context, then land a plain hit that kills the NPC:
+        // the non-overhit hit must replace/clear it (OverhitReward.capture deletes
+        // the previous context first) so no bonus is granted.
+        state.npc_world.overhit_context.insert(
+            gremlin_id,
+            (
+                player_id,
+                OverhitInput {
+                    eligible: true,
+                    overhit_damage: 100.0,
+                    target_max_hp: 10.0,
+                },
+            ),
+        );
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        // Melee damage goes through the non-overhit wrapper.
+        let dealt = apply_damage(&mut state, player_id, gremlin_id, 50, t0, &mut out);
+        assert_eq!(dealt, 10);
+        assert!(state.npc_world.overhit_context.is_empty());
+        assert!(
+            !outgoing_bodies(&out)
+                .iter()
+                .filter_map(|b| console_text_numbers(b))
+                .any(|(id, _)| id == 361),
+            "stale overhit context must not leak to a non-overhit kill"
+        );
+    }
+
+    #[test]
+    fn kill_exp_karma_wash_persists_and_updates_actor_karma() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 0, 500)
+                .unwrap();
+        }
+        state.sim.config.general.exp_rate = 10.0;
+        state.sim.config.general.sp_rate = 10.0;
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            gremlin_id,
+            50,
+            t0,
+            &mut out,
+        );
+        assert_eq!(dealt, 10);
+        // Base 29 * 10 = 290 EXP; 2 * 10 = 20 SP. Karma wash = floor(290/260) = 1.
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts.iter().find(|(id, _)| *id == 95).map(|(_, p)| p.clone()),
+            Some(vec![290, 20])
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(ch.exp, 290);
+            assert_eq!(ch.karma, 499, "1 karma washed per 260 accepted EXP");
+            let uis = player_user_info_states(&out, player_id as i32);
+            assert!(uis
+                .iter()
+                .any(|ui| ui.0 == ch.level && ui.1 == ch.exp as i32));
+        }
+        let actor_karma = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .karma;
+        assert_eq!(actor_karma, 499, "session actor karma refreshed");
+
+        // Negative control: no karma means no wash.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        state.sim.config.general.exp_rate = 10.0;
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let _ = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            gremlin_id,
+            50,
+            t0,
+            &mut out,
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!(ch.karma, 0);
+        assert_eq!(ch.exp, 290);
+    }
+
+    #[test]
+    fn player_death_applies_c4_bracket_penalty_and_persists_pending_restoration() {
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            // Level 10 threshold is levels[9] = 48229; the level-10 interval is 22972; 10% = 2297.
+            // 55000 - 2297 = 52703 stays at level 10.
+            st.record_experience(i64::from(player_id), 10, 55_000, 0, true)
+                .unwrap();
+        }
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            player_id,
+            9999,
+            t0,
+            &mut out,
+        );
+        assert!(dealt > 0);
+        let bodies = outgoing_bodies(&out);
+        assert!(bodies.iter().any(|b| b[0] == 0x06), "Die (0x06) packet");
+        let uis = player_user_info_states(&out, player_id as i32);
+        assert!(
+            uis.iter().any(|ui| ui.0 == 10 && ui.1 == 52_703),
+            "UserInfo must show the penalized level/EXP: {uis:?}"
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 52_703));
+        assert_eq!(ch.hp, 0.0);
+        let row = st
+            .fetch_character_death_experience(i64::from(player_id))
+            .unwrap()
+            .expect("pending death entitlement row");
+        assert_eq!(row.death_sequence, 1);
+        assert_eq!(row.exp_before_death, 55_000);
+        assert_eq!(row.exp_lost, 2_297);
+        assert_eq!(row.exp_after_death, 52_703);
+        assert!(row.pending_restoration);
+        assert_eq!(row.resolution_reason, "");
+        assert!(row.death_context.contains("\"killerPlayable\":false"));
+    }
+
+    #[test]
+    fn player_death_respects_lucky_protection_but_penalizes_without_it() {
+        // Lucky (skill 194) protects levels 1-4: no EXP loss, no pending row.
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            st.record_experience(i64::from(player_id), 4, 2_884, 0, true)
+                .unwrap();
+        }
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_skills
+            .insert(194, (1, true));
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let _ = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            player_id,
+            9999,
+            t0,
+            &mut out,
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp), (4, 2_884), "Lucky prevents any loss");
+            assert!(
+                st.fetch_character_death_experience(i64::from(player_id))
+                    .unwrap()
+                    .is_none(),
+                "an exempt death writes no pending entitlement"
+            );
+        }
+
+        // Positive control: the same level-4 death without Lucky loses 10% of the level-4
+        // interval (levels[4]-levels[3] = 2884-1168 = 1716) -> round(171.6)=172.
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            st.record_experience(i64::from(player_id), 4, 2_884, 0, true)
+                .unwrap();
+        }
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let _ = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            player_id,
+            9999,
+            t0,
+            &mut out,
+        );
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!((ch.level, ch.exp), (4, 2_712));
+        let row = st
+            .fetch_character_death_experience(i64::from(player_id))
+            .unwrap()
+            .expect("pending death row");
+        assert_eq!(row.exp_lost, 172);
+        assert_eq!(row.exp_after_death, 2_712);
+    }
+
+    #[test]
+    fn pk_death_drop_moves_eligible_items_to_ground_and_keeps_excluded_items() {
+        use l2_cold_world_core::pk_drop::{roll_pk_drop_plan, PkDropCandidate};
+        use l2_cold_world_core::rng::FnRng;
+
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            for (self_id, name, amount, stackable) in [
+                (1060u32, "Lesser Healing Potion", 2i64, true),
+                (1835, "Soulshot: No Grade", 1, true),
+                (1146, "Squire's Shirt", 1, false), // starter -> never drops
+                (57, "Adena", 100, true),           // excluded id -> never drops
+                (5789, "Soulshot: No Grade for Beginners", 10, true), // restricted
+            ] {
+                st.add_item(
+                    i64::from(player_id),
+                    crate::persistence::AddItemSpec {
+                        self_id,
+                        name: name.to_string(),
+                        amount,
+                        enchant: 0,
+                        slot: 0,
+                        stackable,
+                    },
+                )
+                .unwrap();
+            }
+            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 5, 240)
+                .unwrap();
+        }
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        let seed = 42_424u64;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        // Eligible inventory order is item id order: 1060 then 1835 (both bag, 50%).
+        let mut probe = l2_hot_combat_core::CombatRng::new(seed);
+        let mut rng = FnRng(|| probe.next_f64());
+        let expected_picks = roll_pk_drop_plan(
+            &[
+                PkDropCandidate {
+                    equipped: false,
+                    is_weapon: false,
+                },
+                PkDropCandidate {
+                    equipped: false,
+                    is_weapon: false,
+                },
+            ],
+            1.0,
+            &mut rng,
+        );
+        assert!(
+            !expected_picks.is_empty(),
+            "seed 42424 must drop at least one eligible item"
+        );
+
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let _ = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            player_id,
+            9999,
+            t0,
+            &mut out,
+        );
+        assert_eq!(state.ground_items.len(), expected_picks.len());
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        let left: Vec<u32> = ch.items.iter().map(|item| item.self_id).collect();
+        for (i, self_id) in [1060u32, 1835].into_iter().enumerate() {
+            if expected_picks.contains(&i) {
+                assert!(!left.contains(&self_id), "item {self_id} must be dropped");
+            } else {
+                assert!(left.contains(&self_id), "item {self_id} must stay");
+            }
+        }
+        assert!(left.contains(&1146), "starter gear must never drop");
+        assert!(left.contains(&57), "Adena must never drop");
+        assert!(left.contains(&5789), "beginner shots must never drop");
+
+        // Negative control: below 5 PKs the drop roll is skipped entirely even at
+        // 100% drop chance, leaving the inventory untouched.
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state(10.0);
+        {
+            let mut st = store.lock().unwrap();
+            st.add_item(
+                i64::from(player_id),
+                crate::persistence::AddItemSpec {
+                    self_id: 1060,
+                    name: "Lesser Healing Potion".to_string(),
+                    amount: 2,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+            st.update_character_pvp_pk_karma(i64::from(player_id), 0, 4, 240)
+                .unwrap();
+        }
+        state.sim.config.general.pk_death_drop_chance = 1.0;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let _ = apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            1_000_000,
+            player_id,
+            9999,
+            t0,
+            &mut out,
+        );
+        assert_eq!(state.ground_items.len(), 0, "PK < 5 must not drop items");
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert!(ch.items.iter().any(|item| item.self_id == 1060));
+    }
 }
