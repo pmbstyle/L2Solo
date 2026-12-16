@@ -578,6 +578,38 @@ fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64)
     )
 }
 
+/// Whether a viewer may auto-attack a bot: positive karma or a declared clan
+/// war. Mirrors the RelationChanged auto-attackable bit; neutral bots require
+/// an explicit Ctrl/force attack.
+pub(super) fn bot_relation_attackable(
+    state: &WorldState,
+    viewer_clan_id: i64,
+    bot_id: i64,
+) -> bool {
+    let living = &state.sim.living;
+    let Some(&idx) = living.by_id.get(&bot_id) else {
+        return false;
+    };
+    let bot = &living.bots[idx];
+    let bot_karma = living
+        .bot_visibility
+        .views
+        .get(&bot_id)
+        .map(|v| v.view.karma)
+        .unwrap_or(0);
+    if bot_karma > 0 {
+        return true;
+    }
+    viewer_clan_id != 0
+        && bot.clan_id != 0
+        && viewer_clan_id != bot.clan_id
+        && living
+            .clans
+            .iter()
+            .find(|c| c.id == bot.clan_id)
+            .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
+}
+
 fn bot_char_info_from(
     bots: &[BotState],
     by_id: &HashMap<i64, usize>,
@@ -3698,21 +3730,40 @@ mod tests {
         );
         assert_eq!(session.target_id, Some(999_999));
 
-        // Valid bot target starts the cast (0x48).
+        // Neutral bot target without Ctrl/war/karma must be rejected before any
+        // cast starts.
         {
             let session = state.sessions.get_mut(&1).unwrap();
             session.target_id = Some(BOT_ID as i32);
             session.player_approach = None;
         }
+        let mut denied = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world, &store, &mut state, 1, 1177, false, &mut denied,
+        );
+        assert!(
+            packets(&denied)
+                .iter()
+                .any(|p| p.first().copied() == Some(0x25)),
+            "neutral bot skill target without ctrl should yield ActionFailed"
+        );
+        assert!(
+            packets(&denied)
+                .iter()
+                .all(|p| p.first().copied() != Some(0x48)),
+            "neutral bot skill target without ctrl must not start a cast"
+        );
+
+        // Ctrl-targeted bot starts the cast (0x48).
         let mut out2 = Vec::new();
         super::super::skills::handle_skill_use_request(
-            &world, &store, &mut state, 1, 1177, false, &mut out2,
+            &world, &store, &mut state, 1, 1177, true, &mut out2,
         );
         assert!(
             packets(&out2)
                 .iter()
                 .any(|p| p.first().copied() == Some(0x48)),
-            "offensive skill on a known bot should start the cast"
+            "ctrl-targeted offensive skill on a known bot should start the cast"
         );
 
         // Deterministic landed hit kills a low-HP bot.
@@ -4099,5 +4150,64 @@ mod tests {
             "broadcast CharInfo must carry the promoted class"
         );
         assert_eq!(stale_view, 7, "rebuilt view must use the bot's promoted class");
+    }
+
+    // A neutral bot is not auto-attackable: a plain second Action click must not
+    // start an attack; a Ctrl-attack (0x0a) may.
+    #[test]
+    fn neutral_bot_not_attackable_without_ctrl_or_war() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("neutral-attack");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        let world_data = Arc::new(world);
+        let rt = super::super::GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data: Arc::clone(&world_data),
+            store: Arc::clone(&store),
+            admissions: crate::auth_server::SessionAdmissionBook::new(),
+            state: Mutex::new(empty_state(&world_data)),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), std::sync::Condvar::new()),
+        };
+        let mut out = Vec::new();
+        rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
+        let pkts = packets(&out);
+        assert!(
+            state.sessions.get(&1).unwrap().player_approach.is_none(),
+            "neutral bot must not start an approach on a plain second click"
+        );
+        assert!(
+            pkts.iter().all(|p| {
+                if p.first().copied() != Some(0x05) {
+                    return true;
+                }
+                let mut r = PacketReader::new(p);
+                r.read_d().ok() != Some(PLAYER_ID as i32)
+            }),
+            "neutral bot must not be attacked without ctrl/war/karma"
+        );
+
+        // Positive control: the Ctrl-attack path (0x0a, ctrl=true) is allowed.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.player_approach = None;
+            s.skill_approach = None;
+            s.combat.reset();
+            s.target_id = Some(BOT_ID as i32);
+        }
+        let mut out2 = Vec::new();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, true, &mut out2);
+        let pkts2 = packets(&out2);
+        assert!(
+            state.sessions.get(&1).unwrap().player_approach.is_some()
+                || pkts2.iter().any(|p| {
+                    p.first().copied() == Some(0x05)
+                        && PacketReader::new(p).read_d().ok() == Some(PLAYER_ID as i32)
+                }),
+            "ctrl-attack on a neutral bot should attack or approach"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

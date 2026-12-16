@@ -510,27 +510,34 @@ impl GameRuntime {
         outbound: &mut Vec<OutboundCmd>,
     ) {
         let now_ms = state.wall_clock.now_ms();
-        let Some((player_id, player_radius, attack_range, is_alive, already_approaching_same)) =
-            state
-                .sessions
-                .get(&conn_id)
-                .filter(|s| s.phase == ConnPhase::InWorld)
-                .and_then(|s| {
-                    let actor = s.actor.as_ref()?;
-                    let pid = actor.char_id as u32;
-                    let snap = state.hot_world.get_entity(pid)?;
-                    let alive = (snap.flags & FLAG_ALIVE) != 0;
-                    let approaching_same = u32::try_from(target_id)
-                        .ok()
-                        .is_some_and(|tid| s.player_approach.is_some_and(|a| a.target_id == tid));
-                    Some((
-                        pid,
-                        actor.radius,
-                        actor.combat.attack_range,
-                        alive,
-                        approaching_same,
-                    ))
-                })
+        let Some((
+            player_id,
+            player_radius,
+            attack_range,
+            is_alive,
+            already_approaching_same,
+            viewer_clan,
+        )) = state
+            .sessions
+            .get(&conn_id)
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let pid = actor.char_id as u32;
+                let snap = state.hot_world.get_entity(pid)?;
+                let alive = (snap.flags & FLAG_ALIVE) != 0;
+                let approaching_same = u32::try_from(target_id)
+                    .ok()
+                    .is_some_and(|tid| s.player_approach.is_some_and(|a| a.target_id == tid));
+                Some((
+                    pid,
+                    actor.radius,
+                    actor.combat.attack_range,
+                    alive,
+                    approaching_same,
+                    actor.clan_id,
+                ))
+            })
         else {
             return;
         };
@@ -553,7 +560,9 @@ impl GameRuntime {
             return;
         }
 
-        // A visible hot bot target: attackable, never "talk-only".
+        // A visible hot bot target: neutral bots are only attackable with an
+        // explicit Ctrl/force attack or when at karma/clan war (matching the
+        // RelationChanged auto-attackable bit).
         let target_is_bot = state
             .sessions
             .get(&conn_id)
@@ -561,8 +570,14 @@ impl GameRuntime {
             && super::bot_visibility::is_bot_id(state, target_u32);
         // Validate target exists as a visible, living, attackable NPC or bot.
         let target_info = if target_is_bot {
+            let attackable = ctrl
+                || super::bot_visibility::bot_relation_attackable(
+                    state,
+                    viewer_clan,
+                    i64::from(target_id),
+                );
             super::bot_visibility::bot_attack_target(state, target_u32)
-                .map(|(dead, radius, x, y, z)| (true, dead, radius, x, y, z))
+                .map(|(dead, radius, x, y, z)| (attackable, dead, radius, x, y, z))
         } else {
             (|| {
                 let session = state.sessions.get(&conn_id)?;
@@ -588,6 +603,11 @@ impl GameRuntime {
         };
 
         if target_dead {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if target_is_bot && !target_attackable {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;

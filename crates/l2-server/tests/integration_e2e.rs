@@ -1933,14 +1933,15 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .collect::<Vec<_>>()
     );
 
-    // Phase 4b: player attacks the stationary bot (Attack request 0x0a): Attack 0x05
-    // from the player plus a bot StatusUpdate (0x0e) after the hit lands.
+    // Phase 4b: player Ctrl-attacks the neutral stationary bot (Attack request 0x0a
+    // with actionId = 1): Attack 0x05 from the player plus a bot StatusUpdate (0x0e)
+    // after the hit lands.
     c1.send_attack_request(
         merchant_id as i32,
         merchant_loc.0,
         merchant_loc.1,
         merchant_loc.2,
-        0,
+        1,
     );
     let attack_packets = c1.collect_packets_for(Duration::from_millis(1500));
     let atk = attack_packets

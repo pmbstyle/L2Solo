@@ -180,6 +180,13 @@ fn target_is_valid(
         if semantic.target != "enemy" {
             return Err(None);
         }
+        // Neutral bots need an explicit Ctrl/force cast or a hostile relation.
+        let viewer_clan = session.actor.as_ref().map(|a| a.clan_id).unwrap_or(0);
+        if !ctrl
+            && !super::bot_visibility::bot_relation_attackable(state, viewer_clan, target_i64)
+        {
+            return Err(None);
+        }
         if semantic.undead_only {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
