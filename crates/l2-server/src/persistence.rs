@@ -5257,7 +5257,10 @@ impl WorldStore {
             let add_exp = exp.max(0);
             let add_sp = sp.max(0);
             let next_sp = total_sp.saturating_add(add_sp);
-            let (next_level, next_exp, awarded_exp) = if let Some(wd) = world_data.as_deref() {
+            // Awards only raise an existing character: an over-cap character
+            // (e.g. level 60 under contentCap 40) keeps its level and EXP while
+            // new awards clamp at the effective cap (JS/native pre-cap behavior).
+            let (next_level, next_exp) = if let Some(wd) = world_data.as_deref() {
                 let exp_table = wd.static_world.experience();
                 let cap = max_level.max(1);
                 let progression = resolve_exp_progression(
@@ -5268,12 +5271,11 @@ impl WorldStore {
                     &exp_table.levels,
                 );
                 (
-                    i32::try_from(progression.level).unwrap_or(level),
-                    i64::try_from(progression.total_exp).unwrap_or(i64::MAX),
-                    i64::try_from(progression.accepted).unwrap_or(0),
+                    level.max(i32::try_from(progression.level).unwrap_or(level)),
+                    total_exp.max(i64::try_from(progression.total_exp).unwrap_or(i64::MAX)),
                 )
             } else {
-                (level, total_exp.saturating_add(add_exp), 0)
+                (level, total_exp.saturating_add(add_exp))
             };
             level = next_level;
             tx.execute(
@@ -5281,11 +5283,7 @@ impl WorldStore {
                 params![next_exp, next_sp, level, character_id],
             )
             .map_err(sql_err)?;
-            granted_exp = if world_data.is_some() {
-                awarded_exp
-            } else {
-                next_exp - total_exp
-            };
+            granted_exp = next_exp - total_exp;
             granted_sp = next_sp - total_sp;
             total_exp = next_exp;
             total_sp = next_sp;
@@ -7449,6 +7447,67 @@ mod tests {
         let ch2_row = s.character_by_id(ch2.id).unwrap();
         assert_eq!((ch2_row.level, ch2_row.exp as u64), (30, max_allowed_30));
     }
+    #[test]
+    fn quest_step_does_not_downgrade_over_cap_character() {
+        let dir = TempDirGuard::new("quest-overcap");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "OverCapHero");
+        sp.level = 60;
+        let created = s.create_character(sp).unwrap();
+        let levels = &world_data.static_world.experience().levels;
+        let exp_at_60 = levels[59];
+        s.record_experience(created.id, 60, exp_at_60 as i64, 0, true)
+            .unwrap();
+
+        // SP-only quest under contentCap 40: keep the over-cap level and EXP.
+        let outcome = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                0,
+                5,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome.level, 60, "SP-only quest must not downgrade level 60");
+        assert_eq!(outcome.total_exp as u64, exp_at_60);
+        assert_eq!(outcome.granted_exp, 0);
+        assert_eq!(outcome.granted_sp, 5);
+
+        // EXP award on an over-cap character also keeps its level/EXP and accepts 0.
+        let outcome2 = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "started",
+                &outcome.variables,
+                "started",
+                &outcome.variables,
+                &[],
+                &[],
+                10_000_000_000,
+                0,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome2.level, 60);
+        assert_eq!(outcome2.total_exp as u64, exp_at_60);
+        assert_eq!(outcome2.granted_exp, 0);
+        let ch = s.character_by_id(created.id).unwrap();
+        assert_eq!((ch.level, ch.exp as u64), (60, exp_at_60));
+    }
+
 }
 
 #[cfg(test)]

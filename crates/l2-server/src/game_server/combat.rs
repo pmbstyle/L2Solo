@@ -2527,4 +2527,75 @@ mod tests {
         );
     }
 
+    #[test]
+    fn kill_experience_respects_content_cap_below_max_level() {
+        // General.maxLevel 50 with Progression.contentCap 3: the effective cap 3
+        // must drive kill EXP/level exactly like the old max-level-only cap.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 3, 1160, 0, 50);
+        state.sim.config.progression.content_cap = Some(3);
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts,
+            vec![(95, vec![7, 2])],
+            "only the accepted EXP is announced after the contentCap"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (3, 1167, 2),
+            "level stays at contentCap 3 and EXP clamps to levels[3] - 1"
+        );
+        assert!(
+            !outgoing_bodies(&out).iter().any(|b| b[0] == 0x2d),
+            "no level-up SocialAction at the content cap"
+        );
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(attr(&statuses[0], 0x01), Some(3));
+        assert_eq!(attr(&statuses[0], 0x02), Some(1167));
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!((ch.level, ch.exp, ch.sp), (3, 1167, 2));
+    }
+
+    #[test]
+    fn kill_experience_does_not_downgrade_over_cap_character() {
+        // Legacy over-cap save: level 3 with 2000 EXP while maximumAllowed is 1167.
+        // An award must keep both the level and the existing EXP, accepting 0 EXP.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 3, 2000, 0, 3);
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts,
+            vec![(95, vec![0, 2])],
+            "over-cap character accepts 0 EXP but still earns SP"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (3, 2000, 2),
+            "over-cap level and existing EXP must be preserved"
+        );
+        assert!(
+            !outgoing_bodies(&out).iter().any(|b| b[0] == 0x2d),
+            "no level-up SocialAction when the cap is already exceeded"
+        );
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(attr(&statuses[0], 0x01), Some(3));
+        assert_eq!(attr(&statuses[0], 0x02), Some(2000));
+        let st = store.lock().unwrap();
+        let ch = st.character_by_id(i64::from(player_id)).unwrap();
+        assert_eq!((ch.level, ch.exp, ch.sp), (3, 2000, 2));
+    }
+
 }

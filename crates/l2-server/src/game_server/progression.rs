@@ -128,11 +128,18 @@ pub(super) fn grant_kill_experience(
         cap,
         thresholds,
     );
-    let total_exp = i64::try_from(progression.total_exp).unwrap_or(i64::MAX);
+    // Never downgrade an over-cap character on a kill award: preserve its level
+    // and existing EXP while clamping only the newly accepted EXP.
+    let total_exp = ch_before
+        .exp
+        .max(0)
+        .max(i64::try_from(progression.total_exp).unwrap_or(i64::MAX));
     let total_sp = ch_before.sp.saturating_add(granted_sp);
-    let new_level = i32::try_from(progression.level).unwrap_or(ch_before.level);
+    let new_level = ch_before
+        .level
+        .max(i32::try_from(progression.level).unwrap_or(ch_before.level));
     let level_up = new_level > ch_before.level;
-    let persisted_level = if level_up { new_level } else { ch_before.level };
+    let persisted_level = new_level;
     {
         let Ok(mut st) = store.lock() else {
             return;
@@ -145,7 +152,7 @@ pub(super) fn grant_kill_experience(
         }
     }
 
-    let accepted_exp = i64::try_from(progression.accepted).unwrap_or(i64::MAX);
+    let accepted_exp = total_exp.saturating_sub(ch_before.exp.max(0));
     let earned_pkt = encode_console_text(
         CONSOLE_EARNED_EXP_AND_SP,
         &[
