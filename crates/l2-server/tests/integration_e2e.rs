@@ -1728,11 +1728,16 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .any(|&(actor, bits)| actor == hunter_id as i32 && (bits & 0xC0) == 0xC0),
         "expected clan-leader RelationChanged for NearbyBot: {relations:?}"
     );
-    // Merchant bots advertise their private sell store immediately.
+    // Merchant bots advertise their private sell store immediately; the title
+    // follows the deterministic listed item (merchant_id 2_000_001 selects
+    // MARKET_ITEMS[3], "Soulshot: D-Grade").
     let expected_msg_op: u8 = 0x9c;
+    let expected_merchant_title = "Soulshot: D-Grade";
     assert!(
         store_messages.iter().any(|(actor, title, op)| {
-            *actor == merchant_id as i32 && title == "WTS" && *op == expected_msg_op
+            *actor == merchant_id as i32
+                && title == expected_merchant_title
+                && *op == expected_msg_op
         }),
         "expected PrivateStoreMsg for MerchantBot: {store_messages:?}"
     );

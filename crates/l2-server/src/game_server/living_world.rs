@@ -609,9 +609,6 @@ fn make_bot(
         || is_dwarf
         || seq.is_multiple_of(9);
     if merchant {
-        bot.merchant_title = Some(MARKET_ITEMS[(seq % MARKET_ITEMS.len() as u64) as usize]
-            .1
-            .to_string());
         bot.activity = "merchant".to_string();
         if let Some(town_def) = l2_bot_ops_core::leveling_routes::TOWNS
             .iter()
@@ -646,6 +643,9 @@ fn make_bot(
     });
     let id = created?;
     bot.id = id;
+    if bot.activity == "merchant" {
+        bot.merchant_title = Some(market_item_for_bot(id).1.to_string());
+    }
     // Native-created bots get the class starter equipment persisted so their
     // CharInfo carries real C4 display gear like migrated JS-era bots.
     provision_bot_starter_gear(world, store, id, bot.class_id);
@@ -722,6 +722,12 @@ pub(super) fn market_stock_for_bot(bot: &BotState) -> i64 {
         .max(0)
 }
 
+/// Deterministic market item for a bot merchant, derived from its character id
+/// so the advertised store title and the listing always describe the same item.
+fn market_item_for_bot(bot_id: i64) -> (u32, &'static str) {
+    MARKET_ITEMS[(hash64(bot_id as u64) % MARKET_ITEMS.len() as u64) as usize]
+}
+
 /// Resets a bot's cold-resolution window so dead time never catches up in one
 /// burst after a death/revive transition.
 pub(super) fn reset_bot_resolve_window(bot: &mut BotState, now_ms: i64) {
@@ -740,7 +746,7 @@ pub(super) fn market_listing_for_bot(
     if stock <= 0 {
         return None;
     }
-    let (self_id, name) = MARKET_ITEMS[(hash64(bot.id as u64) % MARKET_ITEMS.len() as u64) as usize];
+    let (self_id, name) = market_item_for_bot(bot.id);
     let base_price = world
         .static_world
         .get_item(self_id)
@@ -1083,7 +1089,7 @@ impl LivingWorld {
                 deaths: 0,
                 town: restored_town,
                 merchant_title: if restored_merchant {
-                    Some("WTS".to_string())
+                    Some(market_item_for_bot(row.character_id).1.to_string())
                 } else {
                     None
                 },
@@ -3029,5 +3035,53 @@ mod tests {
             expected(20, 10.0),
             "Deep Blue must not apply a drop-chance penalty to EXP"
         );
+    }
+
+    // A merchant's advertised title must describe the item its store sells.
+    #[test]
+    fn merchant_store_title_matches_listed_item() {
+        let (dir, store, world) = temp_dir("merchant-title");
+        // Dwarf Fighter is always a merchant; the title and listing must agree
+        // for every character id, not only when seq and id indices coincide.
+        for (seq, level) in [(1u64, 5i32), (3u64, 5i32)] {
+            let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000)
+                .expect("create dwarf merchant");
+            let title = bot.merchant_title.clone().expect("dwarf merchant title");
+            let listing = market_listing_for_bot(&world, &bot).expect("merchant listing");
+            assert_eq!(
+                listing.name, title,
+                "bot store title must match the item sold (seq {seq}, id {})",
+                bot.id
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Restoring a persisted merchant keeps its advertised title consistent with
+    // the listing instead of collapsing every store to "WTS".
+    #[test]
+    fn restored_merchant_title_matches_listed_item() {
+        let (dir, store, world) = temp_dir("merchant-title-restore");
+        let now = 5_000_000i64;
+        let bot = make_bot(&world, &[], &store, 1, "dwarf", 0, Some(5), now)
+            .expect("create dwarf merchant");
+        let title = bot.merchant_title.clone().expect("merchant title");
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&bot, now)])
+            .expect("persist bot life row");
+
+        let mut living = LivingWorld::default();
+        living.tick(&world, &profession_config(), &store, now + 1_000, &[]);
+        let restored = living
+            .bots
+            .iter()
+            .find(|b| b.id == bot.id)
+            .expect("merchant restored");
+        assert_eq!(restored.merchant_title.as_deref(), Some(title.as_str()));
+        let listing = market_listing_for_bot(&world, restored).expect("restored merchant listing");
+        assert_eq!(listing.name, title);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
