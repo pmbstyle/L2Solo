@@ -1327,10 +1327,21 @@ mod tests {
             .expect("pending row");
         assert!(pending.pending_restoration);
 
-        // RestartPoint(0) -> town respawn: clears the pending entitlement without
-        // restoring EXP, revives at 70% max HP, teleports, and refreshes UserInfo.
+        // RestartPoint(0) -> regional town gatekeeper: clears the pending
+        // entitlement without restoring EXP, revives at 70% max HP, sends
+        // Revive -> SocialAction 9 -> UserInfo -> TeleportTo, and teleports to
+        // the C4 region destination (cell 17_25 -> ti_village + (50, 0)), not
+        // to the class starter spawn. JS `actor.fallingUntil` is not reset by
+        // RestartPoint/Revive/TeleportTo, so the deadline must survive restart.
+        let falling_before = state.wall_clock.now_ms() + 42_000;
+        state.sessions.get_mut(&conn_id).unwrap().falling_until_ms = falling_before;
         let mut restart_out = Vec::new();
         runtime.on_restart_point(&mut state, conn_id, 0, &mut restart_out);
+        assert_eq!(
+            state.sessions.get(&conn_id).unwrap().falling_until_ms,
+            falling_before,
+            "restart must not reset the JS fallingUntil deadline"
+        );
         drop(state);
         let pkt_bodies = bodies(&restart_out);
         let ops: Vec<u8> = pkt_bodies.iter().map(|b| b[0]).collect();
@@ -1338,6 +1349,26 @@ mod tests {
         assert!(ops.contains(&0x07), "Revive after restart: {ops:?}");
         assert!(ops.contains(&0x28), "TeleportToLocation after restart: {ops:?}");
         assert!(ops.contains(&0x04), "UserInfo after restart: {ops:?}");
+        let pos = |op: u8| {
+            ops.iter()
+                .position(|&o| o == op)
+                .unwrap_or_else(|| panic!("missing op {op:#x} in {ops:?}"))
+        };
+        assert!(pos(0x07) < pos(0x2d), "Revive before SocialAction 9: {ops:?}");
+        assert!(pos(0x2d) < pos(0x04), "SocialAction 9 before UserInfo: {ops:?}");
+        assert!(pos(0x04) < pos(0x28), "UserInfo before TeleportTo: {ops:?}");
+        let social = &pkt_bodies[pos(0x2d)];
+        let mut sr = PacketReader::new(social);
+        assert_eq!(sr.read_d().unwrap(), char_id as i32);
+        assert_eq!(sr.read_d().unwrap(), 9, "Revive delay 0 sends SocialAction 9");
+        let tp = &pkt_bodies[pos(0x28)];
+        let mut tr = PacketReader::new(tp);
+        assert_eq!(tr.read_d().unwrap(), char_id as i32);
+        // (-71338, 258271) is region cell 17_25 -> ti_village; the Talking
+        // Island gatekeeper is (-84108 + 50, 244604, -3728).
+        assert_eq!(tr.read_d().unwrap(), -84058);
+        assert_eq!(tr.read_d().unwrap(), 244604);
+        assert_eq!(tr.read_d().unwrap(), -3728);
 
         let row = store
             .lock()
@@ -1351,6 +1382,83 @@ mod tests {
         let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
         assert_eq!((ch.level, ch.exp), (10, 52_703), "restart does not restore EXP");
         assert!((ch.hp - expected_respawn_hp).abs() <= 0.001);
+    }
+
+    #[test]
+    fn restart_point_with_karma_restarts_at_regional_chaotic_point() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 240, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        let mut died_out = Vec::new();
+        on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            1_000_000,
+            now_ms,
+            &mut died_out,
+        )
+        .expect("death penalty outcome");
+        mark_dead(&mut state, char_id as u32);
+        let karma = state
+            .sessions
+            .get(&conn_id)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .karma;
+        assert!(
+            karma > 0,
+            "death EXP wash must leave positive karma for the chaotic branch: {karma}"
+        );
+        let seed = 0x5EED_u64;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        let mut probe = l2_hot_combat_core::CombatRng::new(seed);
+        let first_roll = probe.next_f64();
+        let second_roll = probe.next_f64();
+        // (-71338, 258271, -3104) is region cell 17_25 -> ti_village chaotic table.
+        assert_eq!(
+            l2_world_data::restart::region_group(-71338, 258271, Some(-3104)),
+            Some("ti_village")
+        );
+        let expected = l2_world_data::restart::chaotic_respawn_coords(
+            -71338,
+            258271,
+            Some(-3104),
+            first_roll,
+        );
+        let town_dest = l2_world_data::restart::respawn_coords(-71338, 258271, Some(-3104));
+        assert_ne!(
+            (expected.loc_x, expected.loc_y),
+            (town_dest.loc_x, town_dest.loc_y),
+            "the chaotic PK point must be outside the town gatekeeper destination"
+        );
+        let mut restart_out = Vec::new();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut restart_out);
+        // JS `getChaoticRespawnCoords` calls `Math.random()` once for the index.
+        assert_eq!(
+            state.npc_world.rng.next_f64(),
+            second_roll,
+            "karma restart consumes exactly one RNG draw"
+        );
+        drop(state);
+        let pkt_bodies = bodies(&restart_out);
+        let ops: Vec<u8> = pkt_bodies.iter().map(|b| b[0]).collect();
+        assert!(ops.contains(&0x07) && ops.contains(&0x2d), "Revive + SocialAction 9: {ops:?}");
+        let tp = pkt_bodies
+            .iter()
+            .find(|b| b[0] == 0x28)
+            .expect("TeleportToLocation");
+        let mut tr = PacketReader::new(tp);
+        assert_eq!(tr.read_d().unwrap(), char_id as i32);
+        assert_eq!(tr.read_d().unwrap(), expected.loc_x);
+        assert_eq!(tr.read_d().unwrap(), expected.loc_y);
+        assert_eq!(tr.read_d().unwrap(), expected.loc_z);
     }
 
     #[test]

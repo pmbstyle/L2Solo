@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 480 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules and D3b hot shot stock/load/consume/multipliers, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 510 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules, D3b hot shot stock/load/consume/multipliers and D4 movement/restart components, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -285,9 +285,9 @@ withdraw functions (not a Rust export).
 ### 8.1 Proven in Lean 4
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote and D3b hot shot stock/load/multiplier rules for exact integers/rationals.
+C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote, D3b hot shot stock/load/multiplier and D4 movement/restart component rules for exact integers/rationals.
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**480** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**510** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -305,6 +305,8 @@ or none).
 | `C4Spec/Trade.lean` | Player trade raw-row/weight give-away allowance, row-freed predicate and MAX_STACK stack merge cap | `slotsAllowed_eq`, `slotsAllowed_giveaway_over_limit`, `slotsAllowed_full_bag_new_row`, `remainingRowCount_full/partial`, `weightAllowed_giveaway_over_limit`, `weightAllowed_overweight_cannot_get_heavier`, `weightAllowed_neutral_equal`, `stackMergeAllowed_overflow`, `stackMergeAllowed_known_values` |
 | `C4Spec/Economy.lean` | Castle shop tax/treasury: Seven Signs Strife ceilings, `taxQuote`/display/aggregate charge, quote existence/invalidation, Aden tribute and per-treasury `MAX_ADENA` caps | `taxLimitPct_known_values`, `taxQuote_known_values`, `display_price_rounding_discrepancy` (33x2: 74 vs 75), `taxQuote_le_price`, `purchaseCharge_ge_subtotal/ge_tax`, `creditTreasury_le_max`, `adenCreditFor_le_tribute`, `quoteMatches_self`, `quoteChanged_self`, `distributeTax_tribute_le_tax`, `distributeTax_totalCredit_le_tax`, `distributeTax_sellerTreasury_le_max`, `distributeTax_adenTreasury_le_max_some` |
 | `C4Spec/Shots.lean` | Soulshot/spiritshot grade tables, compatibility/beginner shots, action selection, weapon cost, grade flags, load/charge state machine, melee miss discharge, cast clear, and shot P.Atk/M.Atk/heal/effect-land/cast-time multipliers | `shotIdFor_known_values`, `compatible_exact_grade`, `actionShotKind_known`, `soulshotAttackFlags_known`, `tryCharge_first_charge`, `tryCharge_consumed_le_owned`, `tryCharge_charged_implies_loaded`, `meleeSwing_miss_discharges`, `meleeSwing_hit_uses`, `clearForCast_magic/physical`, `meleePAtkMul_known`, `magicMAtkMul_known`, `healPowerMul_known`, `effectLandModifier_known`, `castTimeMul_known` |
+| `C4Spec/Movement.lean` | `ValidatePosition` fall threshold/damage/HP floor, immobile 16 XY / 64 Z tolerance and underground-snap 100 tolerance components | `fallApplies_height_le`, `fallApplies_height_334`, `fallDamage_known_values`, `fallHpAfter_known_values`, `fallHpAfter_le_current`, `fallHpAfter_ge_one_of_positive`, `immobileStopNeeded_boundaries`, `undergroundSnapZ_known_values` |
+| `C4Spec/Restart.lean` | karma gate, chaotic index `min(count-1, floor(roll*count))` range/known values, gatekeeper offset `(50, 0)` | `closesTowns_known`, `usesChaotic_karma_zero/one/240/negative`, `usesChaotic_no_points`, `chaoticIndex_lt_count`, `chaoticIndex_known_values`, `gatekeeperOffset_known`, `gatekeeperDestination_spec/known` |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -323,7 +325,7 @@ round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot sn
 skill lookup have no Aeneas model and stay `tested-only`.
 C4Spec/Trade clean-room proofs cover the exact integer/rational raw-row allowance, row-freed
 predicate, weight allowance and MAX_STACK merge cap; the runtime f64 load sum, SQLite slot-limit
-reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count is **480** after the 30 C4Spec/Shots theorems (450 at D3a).
+reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count is **510** after the 30 C4Spec/Shots theorems and 30 C4Spec/Movement+Restart component theorems (450 at D3a).
 C4Spec/Economy clean-room proofs cover the exact integer castle tax quote, per-item display vs
 aggregate charge, quote invalidation, Aden tribute and per-treasury cap model; the Rust pure
 helpers have no Aeneas refinement, and the SQLite transaction, wall-clock minute buckets and
@@ -332,10 +334,11 @@ integer/rational shot catalog, compatibility, action selection, weapon cost, gra
 load/charge/discharge state machine and multipliers; the runtime f64 formula evaluation, JSON item
 template/per-action lookup, SQLite item consumption and packet ordering have no Aeneas model and
 stay `tested-only`.
+C4Spec/Movement and C4Spec/Restart clean-room proofs cover the D4 fall formula/HP floor/tolerance and restart karma/index/gatekeeper components; the runtime f64 hypot/stat arithmetic, RNG stream, data tables, geodata/water state and SystemMessage wiring have no Aeneas model and stay `tested-only` (the fall, restart-destination and ValidatePosition tables are oracle-tested and cross-checked against the real pre-cutover JS modules).
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 58 rules (45 classified `tested-only`, 11 `proven`
+`verification/c4/rule-registry.json` has 64 rules (51 classified `tested-only`, 11 `proven`
 and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
 `craft.recipe_data` pin the D2 data-invariant baseline under issue 318; the D2-1 `shop.castle_tax`
 rule is `tested-only` with a proven C4Spec/Economy clean-room model). The `proven` rules are
@@ -350,15 +353,15 @@ proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`. `trade.capacity_guards` is the D2-5 tested-only rule pinned by `trade-capacity.json` (30 vectors), with C4Spec/Trade proofs and cross-checks against real `BotTradeService.inventoryCapacity`.
 `shop.castle_tax` is pinned by `shop-tax.json` (50 vectors) cross-checked against pre-cutover
 `CastleFinance.js`, `CastleServices.js` shopTaxes, `SevenSigns/Rules.js` and `NpcSellRules.js`,
-with C4Spec/Economy clean-room proofs (29 theorems; 480 total C4Spec audits after adding 30 C4Spec/Shots theorems to the 450 stacked audits).
+with C4Spec/Economy clean-room proofs (29 theorems; 510 total C4Spec audits after adding 30 C4Spec/Shots and 30 C4Spec/Movement+Restart component theorems to the 450 stacked audits).
 The D3a combat crit/modifier slice adds the tested-only rules `hit.night`, `crit.physical`,
 `crit.physical_skill`, `crit.magic` and `stats.effect_stat_keys` (crit modifier subset), pinned by
 `hit-crit.json` (84 vectors) and cross-checked against real `Formulas`/`HitRules`/`C4WeaponSA`. The D3b slice adds `shot.item_grade_compatibility`, `shot.loading_consumption` and `shot.damage_heal_multipliers` as `tested-only` with proven `C4Spec/Shots.lean` models (30 theorems), 134 shot vectors and the 862-weapon per-action cost audit.
-`verification/c4/oracle-vectors/` contains 34 files / 2215 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 36 files / 2511 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 118 rows — 58 registry rules (45 tested-only, 11 proven, 2 open-gap
+`coverage-matrix.md`) maps all 124 rows — 64 registry rules (51 tested-only, 11 proven, 2 open-gap
 data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
 2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
@@ -424,6 +427,32 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
   Poison, level-1 Poison effect-land distinguish, spiritshot cooldown 0.70 via direct magic
   semantic, and relogin. Remaining gaps: weapon SA Miser/Cheap Shot cost modifiers (B4, issue 331),
   hot heal x1.3/x1.5 execution (S2, issue 293) and pet/NPC/cold-bot shot supply (issue 293).
+- **RestartPoint(0) regional/chaotic destination and revive state (D4, issues 323/295)**: `on_restart_point` no longer
+  teleports to `default_spawn_for_class`; it now calls the pure `l2-world-data` `TownRespawn` rules
+  (dungeon cell 21_25 below -3790 -> TI, respawn-zone polygons, 121-cell map, nearest-town
+  fallback, Floran->Dion, gatekeeper offset (50, 0), karma > 0 chaotic PK point with one RNG draw)
+  and sends the delay-0 `SocialAction 9` between `Revive` and `UserInfo`; runtime reuses the stacked
+  M2-3 `l2_cold_world_core::resurrect::respawn_hp` helper while the D4 `restart::respawn_hp` helper
+  is oracle-pinned for finite parity. `restart-destination.json` (243 vectors) audits every table
+  and selection against real `TownRespawn.js` (the audit `regionGroups` is the resolved 121-cell map,
+  not the raw `REGION_GROUPS` source lists; the native f32 snapshot is rounded by
+  `restart_lookup_coord` before lookup with a unit-tested fractional-boundary caveat), and the live
+  wire tests now assert the TI gatekeeper (-84058, 244604, -3728) instead of the starter spawn.
+  Documented divergences: native UserInfo carries destination coordinates before `TeleportTo` while
+  JS UserInfo is built at the death position (`TeleportTo` is authoritative), and `falling_until_ms`
+  is not reset by restart (matching JS `actor.fallingUntil`).
+- **ValidatePosition immobile/cooldown gate, fall and underground snap (D4, issue 324)**: the hot
+  handler now ignores immobile reports (dead, Fake Death, rooted/disabled/immobile effects, seated,
+  private store, player Weight Penalty Lv4) and only emits `StopMove` beyond 16 XY / 64 Z; the 10 s
+  fall cooldown is honoured. Pure `movement` rules implement C4 fall damage (`height > 333`,
+  `floor(max(0, height*maxHp/1000 + fallAdd)*fallMul)`, HP floor, SystemMessage 296, cooldown) and
+  underground snap (canCheck guard, 100 tolerance, roof rejection, blocked admission);
+  `movement-validate-fall.json` (53 vectors) is replayed through the real `ValidatePosition.js`
+  `consume`/`isFalling`; non-finite fall stats are sanitized as documented and unit-tested for NaN vs
+  +/-Infinity (NaN parity; +/-Infinity clamped/no positive damage; cooldown still set). Runtime
+  fall/snap/barrier wiring remains open with issue 324 because the hot server has no player-path
+  geodata/water model; the 512-unit mobile tolerance is kept as a documented native anti-cheat
+  deviation.
 - **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, non-player corpse targets (dead NPC/summon, disconnected actors) rejected without reagent consumption, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; pet revive non-finite recovery clamps to 0 like PetRules; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
@@ -450,7 +479,7 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
   the selling castle and owned Aden with per-treasury `MAX_ADENA` caps, persist finance/tax income
   atomically with the Adena debit and delivery, load persisted tax/treasury at living-world init,
   and report raw residence tax, treasury and 24h credited income through the observer bridge.
-  `C4Spec/Economy.lean` proves the integer model (29 theorems; 480 total C4Spec audits after adding 30 C4Spec/Shots theorems) and
+  `C4Spec/Economy.lean` proves the integer model (29 theorems; 510 total C4Spec audits after adding 30 C4Spec/Shots and 30 C4Spec/Movement+Restart component theorems) and
   `shop-tax.json` adds 50 vectors cross-checked against real `CastleFinance.js`,
   `CastleServices.js` shopTaxes, `SevenSigns/Rules.js` and `NpcSellRules.js`; NPC sales remain
   untaxed. Native setTax/treasury-spend UI and castle ownership persistence remain residual gaps.
@@ -478,7 +507,7 @@ recipe item references and catalog/stackable data gaps (issue 318; read-only bas
 warehouse capacity policy (issue 319), trade escrow/settlement conservation
 modelling and the D2-12 bot-vs-player policy decision (trade receiver capacity parity is fixed in
 issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
-crafting/shop/trade/enchant rule registration, the canonical item/shop data audit (D2-11), and the D3b residual gaps: weapon SA Miser/Cheap Shot cost modifiers (issue 331), hot heal x1.3/x1.5 execution (S2, issue 293) and pet/NPC/cold-bot shot supply (issue 293). The Lean asset inventory of the
+crafting/shop/trade/enchant rule registration, the canonical item/shop data audit (D2-11), and the D3b residual gaps: weapon SA Miser/Cheap Shot cost modifiers (issue 331), hot heal x1.3/x1.5 execution (S2, issue 293) and pet/NPC/cold-bot shot supply (issue 293), and the D4 residual gaps: runtime fall damage/underground snap/barriers need a hot-path geodata/water model (issue 324) and RestartPoint locations 1/2/3, Die flags, recovery EXP, arena/escape destinations remain issue 295/323. The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).
 

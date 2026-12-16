@@ -482,11 +482,11 @@ impl GameRuntime {
         location: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((char_id, class_id, head)) = state
+        let Some((char_id, karma, head)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.class_id, a.head)))
+            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.karma, a.head)))
         else {
             return;
         };
@@ -516,10 +516,42 @@ impl GameRuntime {
             "restart_to_town",
         );
 
-        let respawn_hp = l2_cold_world_core::resurrect::respawn_hp(f64::from(snap.max_hp)) as f32;
-        let spawn = self
-            .world_data
-            .default_spawn_for_class(class_id.max(0) as u32);
+        // `TownRespawn.restartCoords(actor)` (`RestartPoint` location 0): a
+        // positive-karma character restarts at its region group's C4 chaotic PK
+        // point (one RNG draw only when that group has a chaotic table);
+        // otherwise the regional town gatekeeper (dungeon override, respawn-zone
+        // polygon, region-cell group, nearest-town fallback, Floran -> Dion,
+        // gatekeeper offset (50, 0)). The old class starter spawn is no longer a
+        // town restart destination. The hot snapshot stores f32 positions and is
+        // rounded (`restart_lookup_coord`, half away from zero) before the map
+        // cell lookup; JS actor positions are integer movement positions, so a
+        // fractional snapshot within 0.5 of a cell boundary can round into the
+        // adjacent cell (documented caveat, unit-tested in l2-world-data).
+        let death_x = l2_world_data::restart::restart_lookup_coord(f64::from(snap.x));
+        let death_y = l2_world_data::restart::restart_lookup_coord(f64::from(snap.y));
+        let death_z = l2_world_data::restart::restart_lookup_coord(f64::from(snap.z));
+        let rng_roll = if l2_world_data::restart::restart_needs_roll(
+            death_x,
+            death_y,
+            Some(death_z),
+            karma,
+        ) {
+            state.npc_world.rng.next_f64()
+        } else {
+            0.0
+        };
+        let destination = l2_world_data::restart::restart_coords(
+            death_x,
+            death_y,
+            Some(death_z),
+            karma,
+            rng_roll,
+        );
+
+        // Runtime reuses the stacked M2-3 resurrection helper; the D4 pure helper
+        // l2_world_data::restart::respawn_hp is oracle-tested for parity.
+        let respawn_hp =
+            l2_cold_world_core::resurrect::respawn_hp(f64::from(snap.max_hp)) as f32;
 
         let _ = state
             .hot_world
@@ -535,13 +567,13 @@ impl GameRuntime {
         );
         let _ = state.hot_world.set_position(
             entity_id,
-            spawn.loc_x as f32,
-            spawn.loc_y as f32,
-            spawn.loc_z as f32,
+            destination.loc_x as f32,
+            destination.loc_y as f32,
+            destination.loc_z as f32,
         );
         state
             .aoi_grid
-            .upsert(entity_id, f64::from(spawn.loc_x), f64::from(spawn.loc_y));
+            .upsert(entity_id, f64::from(destination.loc_x), f64::from(destination.loc_y));
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.target_id = None;
@@ -549,10 +581,20 @@ impl GameRuntime {
             session.skill_approach = None;
             session.pickup_approach = None;
             session.combat.reset();
+            // `falling_until_ms` is deliberately not reset here: JS
+            // `actor.fallingUntil` survives RestartPoint/Revive/TeleportTo and
+            // the fall runtime is wired only after the hot-geodata decision.
         }
 
         if let Ok(mut st) = self.store.lock() {
-            let _ = st.record_location(char_id, spawn.loc_x, spawn.loc_y, spawn.loc_z, head, false);
+            let _ = st.record_location(
+                char_id,
+                destination.loc_x,
+                destination.loc_y,
+                destination.loc_z,
+                head,
+                false,
+            );
             let _ = st.record_vitals(
                 char_id,
                 f64::from(respawn_hp),
@@ -563,9 +605,10 @@ impl GameRuntime {
                 true,
             );
         }
-        state
-            .last_committed_pos
-            .insert(char_id, (spawn.loc_x, spawn.loc_y, spawn.loc_z));
+        state.last_committed_pos.insert(
+            char_id,
+            (destination.loc_x, destination.loc_y, destination.loc_z),
+        );
 
         let status_pkt = build_vitals_status_update(
             char_id as i32,
@@ -592,9 +635,22 @@ impl GameRuntime {
 
         let revive_pkt = encode_revive(char_id as i32);
         broadcast_to_player_and_viewers(state, conn_id, &revive_pkt, outbound);
+        // JS `Revive` with delay 0 sends `SocialAction 9` (stand-up) immediately
+        // after `Revive`; `RestartPoint` then sends UserInfo and TeleportTo.
+        let social_pkt = encode_social_action(
+            char_id as i32,
+            l2_world_data::restart::REVIVE_SOCIAL_ACTION_ID,
+        );
+        broadcast_to_player_and_viewers(state, conn_id, &social_pkt, outbound);
 
         // JS `RestartPoint` sends UserInfo after revive so the client shows the
-        // post-restart level/EXP/karma alongside the 70% HP state.
+        // post-restart level/EXP/karma alongside the 70% HP state. Documented
+        // ordering divergence: JS builds this UserInfo while the actor is still at
+        // the death position (TeleportTo updates the position afterwards), while
+        // native persists/updates the hot position first and sends UserInfo with
+        // the destination coordinates before TeleportTo. TeleportTo remains the
+        // authoritative position packet and no gameplay state reads the UserInfo
+        // location fields; this pre-existing native ordering is retained.
         if let Some(mut ch) =
             super::progression::load_actor_record_for_refresh(&self.store, state, conn_id, char_id)
         {
@@ -604,9 +660,9 @@ impl GameRuntime {
             ch.max_mp = f64::from(snap.max_mp);
             ch.cp = f64::from(snap.cp);
             ch.max_cp = f64::from(snap.max_cp);
-            ch.loc_x = spawn.loc_x;
-            ch.loc_y = spawn.loc_y;
-            ch.loc_z = spawn.loc_z;
+            ch.loc_x = destination.loc_x;
+            ch.loc_y = destination.loc_y;
+            ch.loc_z = destination.loc_z;
             ch.head = head;
             let now_ms = state.wall_clock.now_ms();
             if let Some((user_info_pkt, view, _, _, _)) =
@@ -627,9 +683,9 @@ impl GameRuntime {
 
         let tp_pkt = encode_teleport_to_location(
             char_id as i32,
-            spawn.loc_x,
-            spawn.loc_y,
-            spawn.loc_z,
+            destination.loc_x,
+            destination.loc_y,
+            destination.loc_z,
             head,
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);

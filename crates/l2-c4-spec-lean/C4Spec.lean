@@ -8,6 +8,8 @@ import C4Spec.Karma
 import C4Spec.Pvp
 import C4Spec.Drops
 import C4Spec.Npc
+import C4Spec.Movement
+import C4Spec.Restart
 import C4Spec.Trade
 import C4Spec.Economy
 import C4Spec.Shots
@@ -21,6 +23,8 @@ import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
+import C4Spec.Proofs.Movement
+import C4Spec.Proofs.Restart
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots

@@ -8,6 +8,8 @@ import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
+import C4Spec.Proofs.Movement
+import C4Spec.Proofs.Restart
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots
@@ -497,3 +499,33 @@ import C4Spec.Proofs.Shots
 #print axioms C4Spec.Proofs.Shots.healPowerMul_known
 #print axioms C4Spec.Proofs.Shots.effectLandModifier_known
 #print axioms C4Spec.Proofs.Shots.castTimeMul_known
+#print axioms C4Spec.Proofs.Movement.fallHeight_eq
+#print axioms C4Spec.Proofs.Movement.fallThroughTolerance_eq
+#print axioms C4Spec.Proofs.Movement.fallingValidationDelayMs_eq
+#print axioms C4Spec.Proofs.Movement.immobileXyTolerance_eq
+#print axioms C4Spec.Proofs.Movement.immobileZTolerance_eq
+#print axioms C4Spec.Proofs.Movement.fallApplies_iff
+#print axioms C4Spec.Proofs.Movement.fallApplies_height_le
+#print axioms C4Spec.Proofs.Movement.fallApplies_height_334
+#print axioms C4Spec.Proofs.Movement.fallApplies_no_geodata
+#print axioms C4Spec.Proofs.Movement.fallDamage_eq_of_nonneg_mul
+#print axioms C4Spec.Proofs.Movement.fallDamage_of_negative_mul
+#print axioms C4Spec.Proofs.Movement.fallDamage_zero_of_nonpositive_base
+#print axioms C4Spec.Proofs.Movement.fallDamage_known_values
+#print axioms C4Spec.Proofs.Movement.fallHpAfter_known_values
+#print axioms C4Spec.Proofs.Movement.fallHpAfter_le_current
+#print axioms C4Spec.Proofs.Movement.fallHpAfter_ge_one_of_positive
+#print axioms C4Spec.Proofs.Movement.fallHpAfter_fixed_at_one
+#print axioms C4Spec.Proofs.Movement.immobileStopNeeded_boundaries
+#print axioms C4Spec.Proofs.Movement.undergroundSnapZ_known_values
+#print axioms C4Spec.Proofs.Restart.closesTowns_known
+#print axioms C4Spec.Proofs.Restart.usesChaotic_karma_zero
+#print axioms C4Spec.Proofs.Restart.usesChaotic_karma_one
+#print axioms C4Spec.Proofs.Restart.usesChaotic_karma_240
+#print axioms C4Spec.Proofs.Restart.usesChaotic_karma_negative
+#print axioms C4Spec.Proofs.Restart.usesChaotic_no_points
+#print axioms C4Spec.Proofs.Restart.chaoticIndex_lt_count
+#print axioms C4Spec.Proofs.Restart.chaoticIndex_known_values
+#print axioms C4Spec.Proofs.Restart.gatekeeperOffset_known
+#print axioms C4Spec.Proofs.Restart.gatekeeperDestination_spec
+#print axioms C4Spec.Proofs.Restart.gatekeeperDestination_known

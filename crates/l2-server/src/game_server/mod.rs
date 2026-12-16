@@ -20,7 +20,7 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_char_create_fail, encode_char_create_success, encode_char_templates,
     encode_cipher_init, encode_delete_ob, encode_dest_deselected, encode_dest_selected,
     encode_die, encode_logout_success, encode_move_to_location, encode_restart, encode_revive,
-    encode_skill_cool_time, encode_speak, encode_status_update, encode_stop_move,
+    encode_skill_cool_time, encode_social_action, encode_speak, encode_status_update, encode_stop_move,
     encode_teleport_to_location, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
@@ -360,6 +360,12 @@ struct ConnSession {
     /// Last reported C4 Weight Penalty grade (`C4WeightPenalty.penalty`); used to
     /// emit `EtcStatusUpdate` only when the grade changes.
     weight_penalty: i32,
+    /// `ValidatePosition` fall cooldown deadline (`actor.fallingUntil`). Fall
+    /// damage/underground snap runtime wiring waits on a hot-path geodata and
+    /// water-zone model, so the pure rule currently sets this only in tests; the
+    /// gate still honours the deadline. Like JS `actor.fallingUntil` it is not
+    /// reset by restart.
+    falling_until_ms: u64,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -422,6 +428,7 @@ impl ConnSession {
             expertise_penalty: 0,
             pvp_flag_until_ms: 0,
             weight_penalty: 0,
+            falling_until_ms: 0,
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -4158,7 +4165,7 @@ mod tests {
     }
 
     #[test]
-    fn dead_player_vitals_persist_across_relogin_blocks_actions_and_revives_at_spawn() {
+    fn dead_player_vitals_persist_across_relogin_blocks_actions_and_revives_at_regional_destination() {
         let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
         let temp = TempDirGuard::new("m2_dead_relogin");
@@ -4272,7 +4279,9 @@ mod tests {
         c2.send_packet(rp_bad.finish(false));
         assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
 
-        // 7. RestartPoint(0) revives at 70% max HP and teleports to starter spawn
+        // 7. RestartPoint(0) revives at 70% max HP and teleports to the C4
+        // regional gatekeeper (the dead position is on Talking Island, region
+        // cell 17_25 -> ti_village + (50, 0)), not the class starter spawn.
         let mut rp_ok = PacketWriter::new(0x6d);
         rp_ok.write_d(0);
         c2.send_packet(rp_ok.finish(false));
@@ -4285,12 +4294,18 @@ mod tests {
         let (expected_max_hp, _, _) = world_data.vitals_for(0, 1);
         assert_eq!(revived_hp, (expected_max_hp * 0.7).round() as i32);
         assert_eq!(c2.recv_until_opcode(0x07)[0], 0x07); // Revive
+        let social_pkt = c2.recv_until_opcode(0x2d); // SocialAction 9 stand-up
+        let mut social_reader = PacketReader::new(&social_pkt);
+        assert_eq!(social_reader.read_d().unwrap(), char_id);
+        assert_eq!(social_reader.read_d().unwrap(), 9);
+        assert_eq!(c2.recv_until_opcode(0x04)[0], 0x04); // UserInfo
         let tp_pkt = c2.recv_until_opcode(0x28);
         let mut tpr = PacketReader::new(&tp_pkt);
         assert_eq!(tpr.read_d().unwrap(), char_id);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_x);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_y);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_z);
+        assert_eq!(tpr.read_d().unwrap(), -84058); // Talking Island gatekeeper
+        assert_eq!(tpr.read_d().unwrap(), 244604);
+        assert_eq!(tpr.read_d().unwrap(), -3728);
+        assert_ne!((spawn.loc_x, spawn.loc_y), (-84058, 244604));
 
         // 8. Positive control: revived player can now move
         send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
@@ -4393,7 +4408,9 @@ mod tests {
         }
 
         // 3. RestartPoint(0) over the wire clears the pending entitlement
-        // (resolutionReason=restart_to_town) without restoring EXP.
+        // (resolutionReason=restart_to_town) without restoring EXP and
+        // teleports to the C4 regional TI gatekeeper (starter spawn cell
+        // 17_25 -> ti_village + (50, 0)), not to the class starter spawn.
         let mut rp = PacketWriter::new(0x6d);
         rp.write_d(0);
         c1.send_packet(rp.finish(false));
@@ -4401,13 +4418,18 @@ mod tests {
         assert_eq!(PacketReader::new(&su_pkt).read_d().unwrap(), char_id);
         let revive_pkt = c1.recv_until_opcode(0x07);
         assert_eq!(revive_pkt[0], 0x07);
+        let social_pkt = c1.recv_until_opcode(0x2d);
+        let mut social_reader = PacketReader::new(&social_pkt);
+        assert_eq!(social_reader.read_d().unwrap(), char_id);
+        assert_eq!(social_reader.read_d().unwrap(), 9);
         let _user_info = c1.recv_until_opcode(0x04);
         let tp_pkt = c1.recv_until_opcode(0x28);
         let mut tpr = PacketReader::new(&tp_pkt);
         assert_eq!(tpr.read_d().unwrap(), char_id);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_x);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_y);
-        assert_eq!(tpr.read_d().unwrap(), spawn.loc_z);
+        assert_eq!(tpr.read_d().unwrap(), -84058);
+        assert_eq!(tpr.read_d().unwrap(), 244604);
+        assert_eq!(tpr.read_d().unwrap(), -3728);
+        assert_ne!((spawn.loc_x, spawn.loc_y), (-84058, 244604));
         {
             let db = store.lock().unwrap();
             let row = db

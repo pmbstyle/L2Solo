@@ -2396,6 +2396,184 @@ fn toggle_state_is_dropped_on_logout_and_relogin_like_js() {
     assert!(fresh.effects.is_empty());
 }
 
+fn debuff_test_effect(key: &str, category: &str) -> super::effects::ActiveEffect {
+    super::effects::ActiveEffect {
+        key: key.to_string(),
+        id: 100,
+        level: 1,
+        name: key.to_string(),
+        kind: l2_hot_combat_core::EffectKind::Debuff,
+        category: category.to_string(),
+        stack_family: None,
+        stack_order: 1.0,
+        dispellable: true,
+        toggle: false,
+        stats: vec![],
+        conditional_stats: vec![],
+        bool_stats: vec![],
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 0,
+        expires_at_ms: None,
+        sequence: 1,
+    }
+}
+
+fn player_position(w: &CombatWorld) -> (i32, i32, i32) {
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    (
+        f64_to_i32(f64::from(snap.x)),
+        f64_to_i32(f64::from(snap.y)),
+        f64_to_i32(f64::from(snap.z)),
+    )
+}
+
+fn validate_at(w: &mut CombatWorld, rt: &GameRuntime, x: i32, y: i32, z: i32) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    rt.on_validate_position(&mut w.state, 1, x, y, z, 77, &mut out);
+    packets_of(&out)
+}
+
+#[test]
+fn validate_position_gates_immobile_actors_and_fall_cooldown() {
+    let mut w = build_world(
+        "validate_position_gates",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(60, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let rt = test_runtime(&w);
+
+    // Positive control: a mobile actor's report updates the position and replies
+    // ValidateLocation (0x61).
+    let start = player_position(&w);
+    let pkts = validate_at(&mut w, &rt, start.0 + 100, start.1, start.2);
+    assert_eq!(opcodes(&pkts), vec![0x61], "mobile report replies ValidateLocation");
+    assert_eq!(player_position(&w), (start.0 + 100, start.1, start.2));
+
+    // Seated: an ignored report never moves the actor. Beyond 16 XY / 64 Z the
+    // server emits StopMove (0x47) at the authoritative position; within
+    // tolerance it is silent (no ActionFailed, no ValidateLocation).
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().seated = true;
+    let before = player_position(&w);
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(
+        opcodes(&pkts),
+        vec![0x47],
+        "seated far report replies StopMove only: {:?}",
+        opcodes(&pkts)
+    );
+    let mut r = PacketReader::new(&pkts[0]);
+    assert_eq!(r.read_d().unwrap(), w.player_id as i32);
+    assert_eq!(r.read_d().unwrap(), before.0);
+    assert_eq!(r.read_d().unwrap(), before.1);
+    assert_eq!(r.read_d().unwrap(), before.2);
+    assert_eq!(player_position(&w), before, "seated report must not move the actor");
+    assert!(
+        validate_at(&mut w, &rt, before.0 + 16, before.1, before.2 - 64).is_empty(),
+        "seated within 16 XY / 64 Z is ignored silently"
+    );
+    assert_eq!(
+        opcodes(&validate_at(&mut w, &rt, before.0 + 17, before.1, before.2)),
+        vec![0x47],
+        "seated XY 17 exceeds the immobile tolerance"
+    );
+    assert_eq!(
+        opcodes(&validate_at(&mut w, &rt, before.0, before.1, before.2 + 65)),
+        vec![0x47],
+        "seated Z 65 exceeds the immobile tolerance"
+    );
+    assert_eq!(player_position(&w), before);
+
+    // Private store and Weight Penalty Lv4 (JS adds an `immobile` effect for
+    // players) are immobile too.
+    {
+        let actor = w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+        actor.seated = false;
+        actor.private_store_type = 1;
+    }
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x47], "private store far report -> StopMove only");
+    assert_eq!(player_position(&w), before);
+    {
+        let actor = w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+        actor.private_store_type = 0;
+        actor.weight_penalty = 4;
+    }
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x47], "weight penalty Lv4 -> StopMove only");
+    assert_eq!(player_position(&w), before);
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().weight_penalty = 0;
+
+    // Rooted/disabled control and effect `immobile` stats are immobile.
+    w.state
+        .sessions
+        .get_mut(&1)
+        .unwrap()
+        .effects
+        .push(debuff_test_effect("root", "root"));
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x47], "rooted far report -> StopMove only");
+    assert_eq!(player_position(&w), before);
+    w.state.sessions.get_mut(&1).unwrap().effects.clear();
+    let mut immobile = debuff_test_effect("custom_immobile", "custom");
+    immobile.stats.push(("immobile".to_string(), 1.0));
+    w.state.sessions.get_mut(&1).unwrap().effects.push(immobile);
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x47], "immobile effect stat -> StopMove only");
+    assert_eq!(player_position(&w), before);
+    w.state.sessions.get_mut(&1).unwrap().effects.clear();
+
+    // Fake Death: blocked while active, accepted again after toggling off.
+    let pkts = request_skill(&mut w, 60);
+    assert!(has_toggle_effect(&w, 60), "Fake Death active: {:?}", opcodes(&pkts));
+    let pkts = validate_at(&mut w, &rt, before.0 + 100, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x47], "fake-dead far report -> StopMove only");
+    assert_eq!(player_position(&w), before);
+    assert!(
+        validate_at(&mut w, &rt, before.0 + 5, before.1, before.2).is_empty(),
+        "fake-dead within tolerance is ignored silently"
+    );
+    let _ = request_skill(&mut w, 60);
+    assert!(!has_toggle_effect(&w, 60), "Fake Death toggled off");
+    let pkts = validate_at(&mut w, &rt, before.0 + 50, before.1, before.2);
+    assert_eq!(opcodes(&pkts), vec![0x61], "report accepted after Fake Death ends");
+    let accepted = player_position(&w);
+    assert_eq!(accepted, (before.0 + 50, before.1, before.2));
+
+    // Fall cooldown ignores normal reports silently; the report is accepted
+    // once the deadline has passed.
+    let now = w.state.wall_clock.now_ms();
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = now + 10_000;
+    assert!(
+        validate_at(&mut w, &rt, accepted.0 + 100, accepted.1, accepted.2).is_empty(),
+        "fall cooldown ignores the report silently"
+    );
+    assert_eq!(player_position(&w), accepted);
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
+    let pkts = validate_at(&mut w, &rt, accepted.0 + 100, accepted.1, accepted.2);
+    assert_eq!(opcodes(&pkts), vec![0x61], "report accepted after the cooldown");
+
+    // Dead actors are immobile: far reports reply StopMove (not ActionFailed)
+    // and never move the corpse.
+    let dead_pos = player_position(&w);
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    let _ = w.state.hot_world.set_flags(w.player_id, snap.flags & !FLAG_ALIVE);
+    let pkts = validate_at(&mut w, &rt, dead_pos.0 + 100, dead_pos.1, dead_pos.2);
+    assert_eq!(
+        opcodes(&pkts),
+        vec![0x47],
+        "dead far report replies StopMove only: {:?}",
+        opcodes(&pkts)
+    );
+    assert_eq!(player_position(&w), dead_pos, "dead report must not move the actor");
+}
+
 /// `Attack.prepareMeleeHit` passes pCritDamageMul/Add and WeaponSA.criticalAnger
 /// into HitRules.melee. Drive real hot melee swings with representative stats
 /// and weapons and compare the Attack packet damage/flags with the JS formula.
