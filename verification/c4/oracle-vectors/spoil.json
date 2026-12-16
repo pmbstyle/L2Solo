@@ -1,0 +1,1656 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "spoil.chance_and_amount"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-rewards",
+      "l2solo-js-progression-rates",
+      "l2solo-js-spoil-sweep",
+      "lisvus-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "x1-100pct",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 1,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "x1-50pct-range",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 50,
+          "min": 2,
+          "max": 5
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 5,
+        "guaranteed": 0,
+        "remainder": 50,
+        "chance": 0.5,
+        "expectedYield": 1.75,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "x1-100pct-range",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 2,
+          "max": 5
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 3.5,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall-200-guaranteed-2",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 200,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 2,
+          "max": 3
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 3,
+        "guaranteed": 2,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 5,
+        "minAmount": 4,
+        "maxAmount": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall-150-half-remainder",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 150,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 2,
+          "max": 5
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 5,
+        "guaranteed": 1,
+        "remainder": 50,
+        "chance": 1,
+        "expectedYield": 5.25,
+        "minAmount": 2,
+        "maxAmount": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "spoil-rate-2",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 30,
+          "min": 1,
+          "max": 2
+        },
+        "general": {
+          "spoilRate": 2
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 2,
+        "guaranteed": 0,
+        "remainder": 60,
+        "chance": 0.6,
+        "expectedYield": 0.8999999999999999,
+        "minAmount": 1,
+        "maxAmount": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "rounding-tie-3125-rounds-up",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 0.25,
+          "min": 1,
+          "max": 3
+        },
+        "general": {
+          "spoilRate": 0.125
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 3,
+        "guaranteed": 0,
+        "remainder": 0.0313,
+        "chance": 0.000313,
+        "expectedYield": 0.000626,
+        "minAmount": 1,
+        "maxAmount": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "4-decimal round-half-up: exact 1e-4% units x.5 round toward +infinity; 312.5 -> 313, 937.5 -> 938, 156.25 -> 156."
+    },
+    {
+      "id": "rounding-tie-15625-rounds-down",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 0.25,
+          "min": 1,
+          "max": 3
+        },
+        "general": {
+          "spoilRate": 0.0625
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 3,
+        "guaranteed": 0,
+        "remainder": 0.0156,
+        "chance": 0.000156,
+        "expectedYield": 0.000312,
+        "minAmount": 1,
+        "maxAmount": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "4-decimal round-half-up: exact 1e-4% units x.5 round toward +infinity; 312.5 -> 313, 937.5 -> 938, 156.25 -> 156."
+    },
+    {
+      "id": "rounding-tie-9375-rounds-up",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 0.25,
+          "min": 1,
+          "max": 3
+        },
+        "general": {
+          "spoilRate": 0.375
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 3,
+        "guaranteed": 0,
+        "remainder": 0.0938,
+        "chance": 0.0009379999999999999,
+        "expectedYield": 0.0018759999999999998,
+        "minAmount": 1,
+        "maxAmount": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "4-decimal round-half-up: exact 1e-4% units x.5 round toward +infinity; 312.5 -> 313, 937.5 -> 938, 156.25 -> 156."
+    },
+    {
+      "id": "floor-0001-below-half-unit",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 0.01,
+          "min": 1,
+          "max": 1
+        },
+        "general": {
+          "spoilRate": 0.001
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 0.0001,
+        "chance": 0.000001,
+        "expectedYield": 0.000001,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-gap10-item",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 20,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 27.3333,
+        "chance": 0.273333,
+        "expectedYield": 0.273333,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-gap10-adena-x10",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 57,
+          "chance": 100,
+          "min": 10,
+          "max": 10
+        },
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 20,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 10,
+        "max": 10,
+        "guaranteed": 0,
+        "remainder": 27.3333,
+        "chance": 0.273333,
+        "expectedYield": 2.73333,
+        "minAmount": 10,
+        "maxAmount": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "Deep Blue spoil Adena path: base rate is the Adena rate (10 at x10), then multiplied by the penalty and divided by drop rate 10, so the preset cancels and the retail penalty remains."
+    },
+    {
+      "id": "deep-blue-gap8-inactive",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 18,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 1,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-multi-attacker",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": [
+            20
+          ]
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 27.3333,
+        "chance": 0.273333,
+        "expectedYield": 0.273333,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "base-rate-zero",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {
+          "spoilRate": 0
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 0,
+        "chance": 0,
+        "expectedYield": 0,
+        "minAmount": 0,
+        "maxAmount": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "base-chance-zero-overall0",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 0,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 0,
+        "chance": 0,
+        "expectedYield": 0,
+        "minAmount": 0,
+        "maxAmount": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-chance-zero",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 0,
+          "min": 1,
+          "max": 1
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 0,
+        "remainder": 0,
+        "chance": 0,
+        "expectedYield": 0,
+        "minAmount": 0,
+        "maxAmount": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "min-max-zero-clamp",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 0,
+          "max": 0
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 1,
+        "minAmount": 1,
+        "maxAmount": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "min-gt-max-clamp",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 5,
+          "max": 0
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 5,
+        "max": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 5,
+        "minAmount": 5,
+        "maxAmount": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "fractional-min-max-floor",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 2.9,
+          "max": 5.9
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 3.5,
+        "minAmount": 2,
+        "maxAmount": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "min-zero-max-3",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 0,
+          "max": 3
+        },
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 3,
+        "guaranteed": 1,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 2,
+        "minAmount": 1,
+        "maxAmount": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "high-rate-1005",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 2,
+          "max": 3
+        },
+        "general": {
+          "spoilRate": 1.005
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 2,
+        "max": 3,
+        "guaranteed": 1,
+        "remainder": 0.5,
+        "chance": 1,
+        "expectedYield": 2.5124999999999997,
+        "minAmount": 2,
+        "maxAmount": 6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "x50-100pct-guaranteed-50",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "plan",
+        "overall": 100,
+        "item": {
+          "selfId": 1864,
+          "chance": 100,
+          "min": 1,
+          "max": 1
+        },
+        "general": {
+          "progressionPreset": "x50"
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        }
+      },
+      "expected": {
+        "min": 1,
+        "max": 1,
+        "guaranteed": 50,
+        "remainder": 0,
+        "chance": 1,
+        "expectedYield": 50,
+        "minAmount": 50,
+        "maxAmount": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "two-guaranteed-min-eq-max",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          },
+          {
+            "selfId": 1865,
+            "chance": 100,
+            "min": 2,
+            "max": 2
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9,
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 1
+          },
+          {
+            "selfId": 1865,
+            "amount": 2
+          }
+        ],
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "remainder-hit-range",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 50,
+            "min": 2,
+            "max": 5
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.4,
+          0.5
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 4
+          }
+        ],
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "remainder-miss",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 50,
+            "min": 2,
+            "max": 5
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "landed": [],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "The remainder roll is consumed for every spoil row; a miss adds no base draw and the row is omitted from landed rewards."
+    },
+    {
+      "id": "high-rate-combined-range-and-remainder",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 150,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 2,
+            "max": 3
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.1,
+          0.4,
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 5
+          }
+        ],
+        "rngDraws": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "high-rate-combined-range-remainder-miss",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 150,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 2,
+            "max": 3
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9,
+          0.5
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 3
+          }
+        ],
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-gap10-miss",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 20,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.3
+        ]
+      },
+      "expected": {
+        "landed": [],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-gap10-hit",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 20,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.2
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 1
+          }
+        ],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "deep-blue-adena-x10",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 57,
+            "chance": 100,
+            "min": 10,
+            "max": 10
+          }
+        ],
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 20,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.2
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 57,
+            "amount": 10
+          }
+        ],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "roll-deep-blue-gap8-inactive",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 18,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 1
+          }
+        ],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-row-independent",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 50,
+            "min": 2,
+            "max": 5
+          },
+          {
+            "selfId": 1865,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          },
+          {
+            "selfId": 1866,
+            "chance": 0,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.4,
+          0.5,
+          0.9,
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 4
+          },
+          {
+            "selfId": 1865,
+            "amount": 1
+          }
+        ],
+        "rngDraws": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "min-max-zero-clamp-roll",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 0,
+            "max": 0
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 1
+          }
+        ],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "rounding-tie-plan-roll",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 0.25,
+            "min": 3,
+            "max": 7
+          }
+        ],
+        "general": {
+          "spoilRate": 0.125
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.03,
+          0.5
+        ]
+      },
+      "expected": {
+        "landed": [],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "roll-item-chance-zero",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 0,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "zero-base-rate",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 1
+          }
+        ],
+        "general": {
+          "spoilRate": 0
+        },
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.9
+        ]
+      },
+      "expected": {
+        "landed": [],
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "two-rows-guaranteed-and-range",
+      "ruleId": "spoil.chance_and_amount",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "roll",
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 1864,
+            "chance": 100,
+            "min": 1,
+            "max": 2
+          },
+          {
+            "selfId": 1865,
+            "chance": 50,
+            "min": 2,
+            "max": 4
+          }
+        ],
+        "general": {},
+        "context": {
+          "npcLevel": 10,
+          "killerLevel": 10,
+          "attackerLevels": []
+        },
+        "rngs": [
+          0.5,
+          0.9,
+          0.4,
+          0.5
+        ]
+      },
+      "expected": {
+        "landed": [
+          {
+            "selfId": 1864,
+            "amount": 2
+          },
+          {
+            "selfId": 1865,
+            "amount": 3
+          }
+        ],
+        "rngDraws": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-spoil-sweep",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    }
+  ]
+}

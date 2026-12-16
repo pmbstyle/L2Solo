@@ -1,0 +1,434 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "inventory.capacity"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-inventory-limits"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "capacity-race0-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race1-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race2-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race3-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race5-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race7-level0",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 7,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level-1",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": -1
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level1",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 1
+      },
+      "expected": {
+        "capacity": 86
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level2",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 2
+      },
+      "expected": {
+        "capacity": 92
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level4",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 4
+      },
+      "expected": {
+        "capacity": 104
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level8",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 128
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level9",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 9
+      },
+      "expected": {
+        "capacity": 128
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level8.5",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 8.5
+      },
+      "expected": {
+        "capacity": 128
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level\"4\"",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": "4"
+      },
+      "expected": {
+        "capacity": 104
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-levelnull",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": null
+      },
+      "expected": {
+        "capacity": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level1",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 1
+      },
+      "expected": {
+        "capacity": 106
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level4",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 4
+      },
+      "expected": {
+        "capacity": 124
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level8",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      },
+      "notes": "Dwarf base 100 + 8 * 6 = 148 = MAX_CAPACITY (the inventory capacity used to bound item request batches)."
+    },
+    {
+      "id": "capacity-race4-level9",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 9
+      },
+      "expected": {
+        "capacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race\"4\"-level8",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": "4",
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "capacity-racenull-level8",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": null,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 128
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    },
+    {
+      "id": "max-capacity-148",
+      "ruleId": "inventory.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 148,
+        "maxCapacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-inventory-limits"
+        ]
+      }
+    }
+  ]
+}

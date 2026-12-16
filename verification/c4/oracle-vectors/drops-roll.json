@@ -1,0 +1,2929 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "drop.group_rate",
+    "drop.chance_roll",
+    "drop.item_selection",
+    "drop.amount_roll"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-rewards",
+      "l2solo-js-progression-rates",
+      "lisvus-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "drop-item-x1",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {}
+      },
+      "expected": {
+        "rate": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "drop-adena-x1",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {}
+      },
+      "expected": {
+        "rate": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "spoil-adena-x1",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {}
+      },
+      "expected": {
+        "rate": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "drop-item-x10",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "spoil-item-x10",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "spoil-explicit-rate-x10",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "progressionPreset": "x10",
+          "dropChanceRate": 5,
+          "spoilRate": 7
+        }
+      },
+      "expected": {
+        "rate": 70
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "spoil-rate-fallback-drop-x10",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "progressionPreset": "x10",
+          "dropChanceRate": 5
+        }
+      },
+      "expected": {
+        "rate": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-item-x10-independent",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 6660,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "rate": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-item-explicit-rate",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 6660,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10",
+          "epicDropChanceRate": 2.5
+        }
+      },
+      "expected": {
+        "rate": 2.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-ignored-for-spoil-kind",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 6660,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-adena-drop-epic-wins",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10",
+          "epicDropChanceRate": 2.5
+        }
+      },
+      "expected": {
+        "rate": 2.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-adena-spoil-adena-wins",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "progressionPreset": "x10",
+          "epicDropChanceRate": 2.5
+        }
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "zero-rates",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "adenaRate": 0,
+          "dropChanceRate": 0,
+          "spoilRate": 0,
+          "epicDropChanceRate": 0
+        }
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "zero-adena-rate",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "adenaRate": 0
+        }
+      },
+      "expected": {
+        "rate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "invalid-values-fallback",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10",
+          "adenaRate": -1,
+          "dropChanceRate": "bad",
+          "spoilRate": null,
+          "epicDropChanceRate": -5
+        }
+      },
+      "expected": {
+        "rate": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "custom-rates-x1",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "spoil",
+        "general": {
+          "adenaRate": 3,
+          "dropChanceRate": 5,
+          "spoilRate": 7,
+          "epicDropChanceRate": 2.5
+        }
+      },
+      "expected": {
+        "rate": 7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "preset-x50-defaults",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x50"
+        }
+      },
+      "expected": {
+        "rate": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-group-with-two-items",
+      "ruleId": "drop.group_rate",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50,
+              "min": 1,
+              "max": 1
+            },
+            {
+              "selfId": 57,
+              "chance": 50,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10",
+          "adenaRate": 4
+        }
+      },
+      "expected": {
+        "rate": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall0-inactive-miss",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 0,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0
+      },
+      "expected": {
+        "chance": 0,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall0-deep-blue-min-chance-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 0,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "JS rollGroup computes chance = min(100, max(minimumChance, 0)) = 0.0001 even for overall 0 while Deep Blue is active, so a 0 overall group can still land at the minimum-chance floor with a 0 roll."
+    },
+    {
+      "id": "overall100-max-roll-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.999999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall1-tie-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 1,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.01
+      },
+      "expected": {
+        "chance": 1,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall1-just-above-miss",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 1,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.010001
+      },
+      "expected": {
+        "chance": 1,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall50-tie-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 50,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "chance": 50,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall50-just-above-miss",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 50,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.500001
+      },
+      "expected": {
+        "chance": 50,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall50-x10-item-clamped-100",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 50,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 5,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall200-yield-chance-100",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 200,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 2,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall150-chance-100",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 150,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 1.5,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "epic-item-x10-rate2-clamped",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": true,
+          "items": [
+            {
+              "selfId": 6660,
+              "chance": 100
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10",
+          "epicDropChanceRate": 2
+        },
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [],
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 2,
+        "itemRate": 2,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x10-gap10-tie-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0.273333
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x10-gap10-miss",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0.2734
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": false,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x10-gap10-clamped",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x1-gap10-hit",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0.2733
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x1-gap10-miss",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "rngRoll": 0.2734
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-attacker-gap10",
+      "ruleId": "drop.chance_roll",
+      "arithmetic": "f64",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "general": {},
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [
+          20
+        ],
+        "rngRoll": 0.2734
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "equal-weights-roll0",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "equal-weights-quarter",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.25
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "equal-weights-tie-boundary",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "equal-weights-last",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "weights-10-20-70-first",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 10
+            },
+            {
+              "selfId": 1061,
+              "chance": 20
+            },
+            {
+              "selfId": 1062,
+              "chance": 70
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.05
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          10,
+          20,
+          70
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "weights-10-20-70-second-boundary",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 10
+            },
+            {
+              "selfId": 1061,
+              "chance": 20
+            },
+            {
+              "selfId": 1062,
+              "chance": 70
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.3
+      },
+      "expected": {
+        "selectedIndex": 2,
+        "selectedItemId": 1062,
+        "weights": [
+          10,
+          20,
+          70
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "weights-10-20-70-third",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 10
+            },
+            {
+              "selfId": 1061,
+              "chance": 20
+            },
+            {
+              "selfId": 1062,
+              "chance": 70
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "selectedIndex": 2,
+        "selectedItemId": 1062,
+        "weights": [
+          10,
+          20,
+          70
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "cap-100-first",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 200,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.499
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          100,
+          100
+        ],
+        "total": 200,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "cap-100-boundary",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 200,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1061,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          100,
+          100
+        ],
+        "total": 200,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "cap-100-item-rate2",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            },
+            {
+              "selfId": 1061,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 2,
+        "rngRoll": 0.75
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          100,
+          100
+        ],
+        "total": 200,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "zero-weight-filter-first-positive",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 0
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            },
+            {
+              "selfId": 1062,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          0,
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "zero-weight-filter-last",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 0
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            },
+            {
+              "selfId": 1062,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "selectedIndex": 2,
+        "selectedItemId": 1062,
+        "weights": [
+          0,
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "all-zero-overall-null",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 0,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": null,
+        "selectedItemId": null,
+        "weights": [
+          0
+        ],
+        "total": 0,
+        "rngDraws": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "total <= 0 selects nothing and consumes no selection RNG draw (rngDraws 0)."
+    },
+    {
+      "id": "all-zero-item-chance-null",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 0
+            },
+            {
+              "selfId": 1061,
+              "chance": 0
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": null,
+        "selectedItemId": null,
+        "weights": [
+          0,
+          0
+        ],
+        "total": 0,
+        "rngDraws": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "total <= 0 selects nothing and consumes no selection RNG draw (rngDraws 0)."
+    },
+    {
+      "id": "item-rate-zero-null",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 0,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": null,
+        "selectedItemId": null,
+        "weights": [
+          0
+        ],
+        "total": 0,
+        "rngDraws": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "total <= 0 selects nothing and consumes no selection RNG draw (rngDraws 0)."
+    },
+    {
+      "id": "duplicate-item-ids-first",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1060,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.25
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "duplicate-item-ids-second",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50
+            },
+            {
+              "selfId": 1060,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.75
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1060,
+        "weights": [
+          50,
+          50
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "single-item-any-roll",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.999
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          100
+        ],
+        "total": 100,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "fractional-weights-boundary",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 50,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 33
+            },
+            {
+              "selfId": 1061,
+              "chance": 67
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.33
+      },
+      "expected": {
+        "selectedIndex": 1,
+        "selectedItemId": 1061,
+        "weights": [
+          16.5,
+          33.5
+        ],
+        "total": 50,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "fractional-weights-just-below",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 50,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 33
+            },
+            {
+              "selfId": 1061,
+              "chance": 67
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.329
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          16.5,
+          33.5
+        ],
+        "total": 50,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "base-chance-capped-weight",
+      "ruleId": "drop.item_selection",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 150,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100
+            },
+            {
+              "selfId": 1061,
+              "chance": 50
+            }
+          ]
+        },
+        "itemRate": 1,
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "selectedIndex": 0,
+        "selectedItemId": 1060,
+        "weights": [
+          100,
+          75
+        ],
+        "total": 175,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "base-guaranteed-1",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 7,
+              "max": 7
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 7,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 7,
+        "max": 7,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "x2-guaranteed-2",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 7,
+              "max": 7
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 2,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 7,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 7,
+        "max": 7,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "range-draw",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 50,
+              "min": 3,
+              "max": 5
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 2,
+        "rngs": [
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 4,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 3,
+        "max": 5,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "remainder-hit-2-repeats",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 2,
+              "max": 5
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1.5,
+        "rngs": [
+          0.4,
+          0.5,
+          0.75
+        ]
+      },
+      "expected": {
+        "amount": 4,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 2,
+        "max": 5,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "remainder-miss-1-repeat",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 2,
+              "max": 5
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1.5,
+        "rngs": [
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 4,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 2,
+        "max": 5,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "guaranteed-2-range",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 200,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 1,
+              "max": 3
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5,
+          0,
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 1,
+        "max": 3,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "min-eq-max-guaranteed-2",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 200,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 2,
+              "max": 2
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 2,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 2,
+        "max": 2,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-rate-zero-keeps-max100",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 4,
+              "max": 4
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 0,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 4,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 4,
+        "max": 4,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "dropAmountPlan clamps scaledChance to at least 100, so one guaranteed repeat and the remainder RNG draw are kept regardless of itemRate/overall."
+    },
+    {
+      "id": "overall-zero-keeps-max100",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 0,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 5,
+              "max": 5
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 5,
+        "max": 5,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "dropAmountPlan clamps scaledChance to at least 100, so one guaranteed repeat and the remainder RNG draw are kept regardless of itemRate/overall."
+    },
+    {
+      "id": "min-zero-max-zero-returns-1",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 0,
+              "max": 0
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 0,
+        "max": 0,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "dropAmountBounds allows min=max=0; rollDropAmount still returns max(1, amount) = 1."
+    },
+    {
+      "id": "min-zero-max-range",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 0,
+              "max": 2
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 0,
+        "max": 2,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "fractional-min-max-floors",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 2.9,
+              "max": 5.9
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5,
+          0.75
+        ]
+      },
+      "expected": {
+        "amount": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 2,
+        "max": 5,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall-150-remainder-hit",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 150,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.4
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 1,
+        "max": 1,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall-150-remainder-miss",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 150,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 1,
+        "max": 1,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overall-100-chance-33",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 33,
+              "min": 5,
+              "max": 5
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 5,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 5,
+        "max": 5,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "range-upper-endpoint",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 1,
+              "max": 3
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 1,
+        "rngs": [
+          0.5,
+          0.999
+        ]
+      },
+      "expected": {
+        "amount": 3,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 1,
+        "max": 3,
+        "rngDraws": 2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "x50-overall-100-guaranteed-50",
+      "ruleId": "drop.amount_roll",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "group": {
+          "overall": 100,
+          "items": [
+            {
+              "selfId": 1060,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "itemIndex": 0,
+        "itemRate": 50,
+        "rngs": [
+          0.5
+        ]
+      },
+      "expected": {
+        "amount": 1,
+        "guaranteed": 1,
+        "remainder": 0,
+        "repeats": 1,
+        "min": 1,
+        "max": 1,
+        "rngDraws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "lisvus-attackable"
+        ]
+      }
+    }
+  ]
+}

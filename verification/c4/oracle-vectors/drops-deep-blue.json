@@ -1,0 +1,1295 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "drop.deep_blue"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-npc-received-hit",
+      "l2solo-js-npc-rewards",
+      "l2solo-js-progression-rates",
+      "lisvus-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "gap-00-same-level",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 10,
+        "levelGap": 0,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-08-inactive-boundary",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 18,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 18,
+        "levelGap": 8,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-09-active-boundary",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 19,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 19,
+        "levelGap": 9,
+        "penaltyPercent": 9,
+        "chanceMultiplier": 0.30333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-10",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 20,
+        "levelGap": 10,
+        "penaltyPercent": 18,
+        "chanceMultiplier": 0.2733333333333333,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-11",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 21,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 21,
+        "levelGap": 11,
+        "penaltyPercent": 27,
+        "chanceMultiplier": 0.24333333333333332,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-18",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 28,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 28,
+        "levelGap": 18,
+        "penaltyPercent": 90,
+        "chanceMultiplier": 0.03333333333333333,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-19-last-active-step",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 29,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 29,
+        "levelGap": 19,
+        "penaltyPercent": 99,
+        "chanceMultiplier": 0.0033333333333333335,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-20-zero-multiplier",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 30,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 30,
+        "levelGap": 20,
+        "penaltyPercent": 108,
+        "chanceMultiplier": 0,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-30-zero-multiplier",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 40,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 40,
+        "levelGap": 30,
+        "penaltyPercent": 198,
+        "chanceMultiplier": 0,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-negative-inactive",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 20,
+        "killerLevel": 10,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 10,
+        "levelGap": -10,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "npc-level-zero-inactive",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 0,
+        "killerLevel": 20,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 20,
+        "levelGap": 0,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "fractional-levels-gap-9",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10.5,
+        "killerLevel": 19.5,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 19.5,
+        "levelGap": 9,
+        "penaltyPercent": 9,
+        "chanceMultiplier": 0.30333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "killer-missing-null",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": null,
+        "attackerLevels": []
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 0,
+        "levelGap": -10,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "killer-missing-attacker-present",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": null,
+        "attackerLevels": [
+          20
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 20,
+        "levelGap": 10,
+        "penaltyPercent": 18,
+        "chanceMultiplier": 0.2733333333333333,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "invalid-levels-ignored",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [
+          0,
+          -5,
+          12,
+          22,
+          3
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 22,
+        "levelGap": 12,
+        "penaltyPercent": 36,
+        "chanceMultiplier": 0.21333333333333335,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-non-last-higher",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [
+          20
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 20,
+        "levelGap": 10,
+        "penaltyPercent": 18,
+        "chanceMultiplier": 0.2733333333333333,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "D2-2 parity case: the last hitter is L10 (gap 0) but a L20 attacker damaged the NPC first, so JS deepBlueRule sees gap 10 -> 18% penalty. Native normal drops now use the recorded highest attacker level like JS; before the D2a fix only the last-hit killer level was passed."
+    },
+    {
+      "id": "multi-non-last-higher-unsorted",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 11,
+        "attackerLevels": [
+          12,
+          25,
+          14
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 25,
+        "levelGap": 15,
+        "penaltyPercent": 63,
+        "chanceMultiplier": 0.12333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-killer-highest",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 25,
+        "attackerLevels": [
+          10,
+          12
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 25,
+        "levelGap": 15,
+        "penaltyPercent": 63,
+        "chanceMultiplier": 0.12333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-last-recorded-high",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 25,
+        "attackerLevels": [
+          19
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 25,
+        "levelGap": 15,
+        "penaltyPercent": 63,
+        "chanceMultiplier": 0.12333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-boundary-collapses-to-8",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 17,
+        "attackerLevels": [
+          18,
+          15
+        ]
+      },
+      "expected": {
+        "active": false,
+        "highestLevel": 18,
+        "levelGap": 8,
+        "penaltyPercent": 0,
+        "chanceMultiplier": 1,
+        "minimumChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "Highest recorded level 18 gives gap 8 (< 9), so Deep Blue stays inactive even though a lower killer level was used for the final blow."
+    },
+    {
+      "id": "multi-boundary-9",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 17,
+        "attackerLevels": [
+          19,
+          15
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 19,
+        "levelGap": 9,
+        "penaltyPercent": 9,
+        "chanceMultiplier": 0.30333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-duplicate-levels",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 19,
+        "attackerLevels": [
+          19,
+          19,
+          19
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 19,
+        "levelGap": 9,
+        "penaltyPercent": 9,
+        "chanceMultiplier": 0.30333333333333334,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "summon-or-pet-attacker-level-high",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [
+          12,
+          30
+        ]
+      },
+      "expected": {
+        "active": true,
+        "highestLevel": 30,
+        "levelGap": 20,
+        "penaltyPercent": 108,
+        "chanceMultiplier": 0,
+        "minimumChance": 0.0001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x1-gap10-hit",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.2
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x1-gap10-miss",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.3
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x10-gap10-preset-cancels",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.2
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "Adena normalization: x10 gives adenaRate=dropRate=10, so the active Deep Blue Adena rate is 10 * multiplier / 10 = multiplier; the preset does not cancel the retail penalty."
+    },
+    {
+      "id": "item-x10-gap10-multiplied-by-preset",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.9
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-rate2-drop2-gap10",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "adenaRate": 2,
+          "dropChanceRate": 2
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.2
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 2,
+        "itemRate": 2,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-rate2-drop0-gap10-min-chance-hit",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "adenaRate": 2,
+          "dropChanceRate": 0
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": true,
+        "amountMultiplier": 2,
+        "itemRate": 2,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      },
+      "notes": "Adena path divides by the drop rate; when drop rate is 0 the rate becomes 0 and the active Deep Blue 0.0001% minimum chance is the only hit chance. overall=100 still multiplies the base rate for amountMultiplier."
+    },
+    {
+      "id": "adena-rate2-drop0-gap10-min-chance-miss",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "adenaRate": 2,
+          "dropChanceRate": 0
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.000002
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": false,
+        "amountMultiplier": 2,
+        "itemRate": 2,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-rate0-gap10-min-chance-miss",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {
+          "dropChanceRate": 0
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.5
+      },
+      "expected": {
+        "chance": 0.0001,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 0,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x1-gap10-hit",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.2
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x1-gap10-miss",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 20,
+        "attackerLevels": [],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.3
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": false,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "item-x10-gap8-inactive",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 18,
+        "attackerLevels": [],
+        "general": {
+          "progressionPreset": "x10"
+        },
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 1060,
+              "chance": 100,
+              "min": 1,
+              "max": 1
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.9
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 10,
+        "itemRate": 10,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "adena-x1-gap8-inactive",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 18,
+        "attackerLevels": [],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.9
+      },
+      "expected": {
+        "chance": 100,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": false,
+          "penaltyPercent": 0,
+          "chanceMultiplier": 1,
+          "minimumChance": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "multi-attacker-adena-x1",
+      "ruleId": "drop.deep_blue",
+      "arithmetic": "f64",
+      "inputs": {
+        "npcLevel": 10,
+        "killerLevel": 10,
+        "attackerLevels": [
+          20
+        ],
+        "general": {},
+        "group": {
+          "overall": 100,
+          "epic": false,
+          "items": [
+            {
+              "selfId": 57,
+              "chance": 100,
+              "min": 10,
+              "max": 10
+            }
+          ]
+        },
+        "kind": "drop",
+        "rngRoll": 0.2
+      },
+      "expected": {
+        "chance": 27.333333333333332,
+        "hit": true,
+        "amountMultiplier": 1,
+        "itemRate": 1,
+        "deepBlue": {
+          "active": true,
+          "penaltyPercent": 18,
+          "chanceMultiplier": 0.2733333333333333,
+          "minimumChance": 0.0001
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-npc-rewards",
+          "l2solo-js-npc-received-hit",
+          "lisvus-attackable"
+        ]
+      }
+    }
+  ]
+}

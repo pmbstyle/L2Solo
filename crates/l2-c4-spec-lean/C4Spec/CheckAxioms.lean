@@ -6,6 +6,7 @@ import C4Spec.Proofs.Resurrect
 import C4Spec.Proofs.Quest
 import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
+import C4Spec.Proofs.Drops
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -277,3 +278,71 @@ import C4Spec.Proofs.Pvp
 #print axioms C4Spec.Proofs.Pvp.tallyAfterKill_pvp_only_increments_pvp
 #print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma_only_no_pk_change
 #print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma_le_max
+#print axioms C4Spec.Proofs.Drops.deepBlueLevelGap_eq
+#print axioms C4Spec.Proofs.Drops.deepBluePenaltyPerLevel_eq
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceDivisor_eq
+#print axioms C4Spec.Proofs.Drops.minDeepBlueChance_eq
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_singleton
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_cons
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_mem_le
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_le_of_all_le
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_eq_of_mem_all_le
+#print axioms C4Spec.Proofs.Drops.highestAttackerLevel_mono
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_levels_eq
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_multi_attacker_eq
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_active
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_levelGap
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_penalty
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_chanceMultiplier
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_minimumChance
+#print axioms C4Spec.Proofs.Drops.deepBlueLevelGapOf_eq_sub
+#print axioms C4Spec.Proofs.Drops.deepBlueLevelGapOf_mono
+#print axioms C4Spec.Proofs.Drops.deepBlueActiveOn_iff
+#print axioms C4Spec.Proofs.Drops.deepBlueActiveOn_eq_false_iff
+#print axioms C4Spec.Proofs.Drops.deepBluePenaltyPercent_eq_of_active
+#print axioms C4Spec.Proofs.Drops.deepBluePenaltyPercent_eq_zero_of_inactive
+#print axioms C4Spec.Proofs.Drops.deepBluePenaltyPercent_mono
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_eq_of_active
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_eq_one_of_inactive
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_nonneg
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_le_one_third
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_le_one
+#print axioms C4Spec.Proofs.Drops.deepBlueChanceMultiplier_antitone
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_inactive_of_gap_lt
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_active_of_gap_ge
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_gap8_inactive
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_gap9
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_gap10
+#print axioms C4Spec.Proofs.Drops.deepBlueRule_gap20_zero_multiplier
+#print axioms C4Spec.Proofs.Drops.deepBlueMinimumChanceOn_active
+#print axioms C4Spec.Proofs.Drops.deepBlueMinimumChanceOn_inactive
+#print axioms C4Spec.Proofs.Drops.deepBlueRate_inactive
+#print axioms C4Spec.Proofs.Drops.deepBlueRate_adena_x1
+#print axioms C4Spec.Proofs.Drops.deepBlueRate_adena_preset_cancels
+#print axioms C4Spec.Proofs.Drops.deepBlueRate_adena_zero_drop_rate
+#print axioms C4Spec.Proofs.Drops.groupChance_le_100
+#print axioms C4Spec.Proofs.Drops.groupChance_ge_minimum
+#print axioms C4Spec.Proofs.Drops.groupChance_mono_rate
+#print axioms C4Spec.Proofs.Drops.spoilGuaranteed_add_remainder
+#print axioms C4Spec.Proofs.Drops.spoilRemainderUnits_lt
+#print axioms C4Spec.Proofs.Drops.spoilGuaranteed_eq_zero_iff
+#print axioms C4Spec.Proofs.Drops.spoilGuaranteed_pos_iff
+#print axioms C4Spec.Proofs.Drops.spoilRemainderPercent_nonneg
+#print axioms C4Spec.Proofs.Drops.spoilRemainderPercent_lt_100
+#print axioms C4Spec.Proofs.Drops.spoilScaledChance_lt_100_iff
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_ge_one_of_positive
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_eq_zero_of_nonpositive
+#print axioms C4Spec.Proofs.Drops.spoilScaledChance_nonneg
+#print axioms C4Spec.Proofs.Drops.spoilScaledChance_pos_of_positive
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_floor_below_001
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_tie_rounds_up
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_second_tie_rounds_up
+#print axioms C4Spec.Proofs.Drops.spoilChanceUnits_below_tie_rounds_down
+#print axioms C4Spec.Proofs.Drops.spoilGuaranteed_known_values
+#print axioms C4Spec.Proofs.Drops.spoilRemainderUnits_known_values
+#print axioms C4Spec.Proofs.Drops.spoilGuaranteed_zero_iff_scaled_lt_100
+#print axioms C4Spec.Proofs.Drops.spoilMinAmount_pos
+#print axioms C4Spec.Proofs.Drops.spoilMaxAmount_ge_min
+#print axioms C4Spec.Proofs.Drops.spoilYieldMin_eq_zero_of_no_guarantee
+#print axioms C4Spec.Proofs.Drops.spoilYieldMax_eq_zero_of_zero_units
+#print axioms C4Spec.Proofs.Drops.spoilYieldMin_le_max

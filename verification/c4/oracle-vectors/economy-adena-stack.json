@@ -1,0 +1,812 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "adena.wire_cap",
+    "stack.split_merge_cap"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-database-player-warehouse",
+      "l2solo-js-economy-native",
+      "l2solo-rust-economy-verified"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "transfer-zero-amount",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 100,
+        "toAdena": 50,
+        "amount": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-amount-exceeds-from",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 100,
+        "toAdena": 50,
+        "amount": 101
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-sender-over-max",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 2147483648,
+        "toAdena": 0,
+        "amount": 1
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-receiver-over-max",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 10,
+        "toAdena": 2147483648,
+        "amount": 1
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-receiver-at-max-overflow",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 10,
+        "toAdena": 2147483647,
+        "amount": 1
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-exact-cap-fill",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 100,
+        "toAdena": 2147483547,
+        "amount": 100
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 0,
+        "toAdena": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-mid-transfer",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 500,
+        "toAdena": 200,
+        "amount": 150
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 350,
+        "toAdena": 350
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-from-max-to-zero",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 2147483647,
+        "toAdena": 0,
+        "amount": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 0,
+        "toAdena": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-from-max-to-one",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 2147483647,
+        "toAdena": 0,
+        "amount": 1
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 2147483646,
+        "toAdena": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-one-to-zero",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 1,
+        "toAdena": 0,
+        "amount": 1
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 0,
+        "toAdena": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-full-balance-to-cap",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 2147483647,
+        "toAdena": 0,
+        "amount": 2147483646
+      },
+      "expected": {
+        "ok": true,
+        "fromAdena": 1,
+        "toAdena": 2147483646
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "transfer-from-zero",
+      "ruleId": "adena.wire_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "fromAdena": 0,
+        "toAdena": 100,
+        "amount": 1
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-100-30",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 100,
+        "take": 30
+      },
+      "expected": {
+        "ok": true,
+        "first": 70,
+        "second": 30
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-100-0",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 100,
+        "take": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-100-101",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 100,
+        "take": 101
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-2147483647-1",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 2147483647,
+        "take": 1
+      },
+      "expected": {
+        "ok": true,
+        "first": 2147483646,
+        "second": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-2147483647-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 2147483647,
+        "take": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 0,
+        "second": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-2147483648-1",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 2147483648,
+        "take": 1
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-0-0",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 0,
+        "take": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-1-1",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 1,
+        "take": 1
+      },
+      "expected": {
+        "ok": true,
+        "first": 0,
+        "second": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "split-100-100",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "split",
+        "current": 100,
+        "take": 100
+      },
+      "expected": {
+        "ok": true,
+        "first": 0,
+        "second": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-10-10-100",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 10,
+        "src": 10,
+        "maxStack": 100
+      },
+      "expected": {
+        "ok": true,
+        "first": 20,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-60-75-100",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 60,
+        "src": 75,
+        "maxStack": 100
+      },
+      "expected": {
+        "ok": true,
+        "first": 100,
+        "second": 35
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-100-5-100",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 100,
+        "src": 5,
+        "maxStack": 100
+      },
+      "expected": {
+        "ok": true,
+        "first": 100,
+        "second": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-0-2147483647-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 0,
+        "src": 2147483647,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 2147483647,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-2147483647-2147483647-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 2147483647,
+        "src": 2147483647,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 2147483647,
+        "second": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-10-10-0",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 10,
+        "src": 10,
+        "maxStack": 0
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-10-10-2147483648",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 10,
+        "src": 10,
+        "maxStack": 2147483648
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-101-10-100",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 101,
+        "src": 10,
+        "maxStack": 100
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-10-2147483648-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 10,
+        "src": 2147483648,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-2000000000-147483647-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 2000000000,
+        "src": 147483647,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 2147483647,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-0-0-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 0,
+        "src": 0,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 0,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-0-1-1",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 0,
+        "src": 1,
+        "maxStack": 1
+      },
+      "expected": {
+        "ok": true,
+        "first": 1,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-1-0-1",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 1,
+        "src": 0,
+        "maxStack": 1
+      },
+      "expected": {
+        "ok": true,
+        "first": 1,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    },
+    {
+      "id": "merge-0-5-2147483647",
+      "ruleId": "stack.split_merge_cap",
+      "arithmetic": "integer",
+      "inputs": {
+        "op": "merge",
+        "dst": 0,
+        "src": 5,
+        "maxStack": 2147483647
+      },
+      "expected": {
+        "ok": true,
+        "first": 5,
+        "second": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified",
+          "l2solo-js-database-player-warehouse"
+        ]
+      }
+    }
+  ]
+}
