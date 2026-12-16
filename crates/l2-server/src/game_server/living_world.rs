@@ -3043,7 +3043,7 @@ mod tests {
 
         // Positive control: a gap of 3 has no gap factor in either formula.
         let close = cold_progress_bot(15, 12.0, 100.0, 20.0);
-        let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0);
+        let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(close_delta.kills, 1, "fixture must resolve exactly one kill");
         assert_eq!((close_delta.exp, close_delta.sp), (100, 20), "gap 3 literals");
         assert_eq!(
@@ -3055,7 +3055,7 @@ mod tests {
         // Gap 7: MobExperience.rewards already applies (5/6)^(gap-5); the same
         // factor must not be applied a second time.
         let far = cold_progress_bot(15, 8.0, 100.0, 20.0);
-        let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0);
+        let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(far_delta.kills, 1, "fixture must resolve exactly one kill");
         // Literal golden values for one 100 EXP / 20 SP kill at gap 7:
         // exp 100*(5/6)^2 -> 69, sp 20*(5/6)^2 -> 14.
@@ -3068,7 +3068,7 @@ mod tests {
 
         // Gap 10 (Deep Blue): the Deep Blue rule scales drop/spoil chance, not EXP.
         let deep = cold_progress_bot(20, 10.0, 100.0, 20.0);
-        let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0);
+        let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(deep_delta.kills, 1, "fixture must resolve exactly one kill");
         // Literal golden values at gap 10: exp 100*(5/6)^5 -> 40, sp 20*(5/6)^5 -> 8.
         assert_eq!((deep_delta.exp, deep_delta.sp), (40, 8), "gap 10 literals");
@@ -3086,7 +3086,7 @@ mod tests {
         // Dwarf Fighter is always a merchant; the title and listing must agree
         // for every character id, not only when seq and id indices coincide.
         for (seq, level) in [(1u64, 5i32), (3u64, 5i32)] {
-            let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000)
+            let bot = make_bot(&world, &[], &store, seq, "dwarf", 0, Some(level), 1_000, 78)
                 .expect("create dwarf merchant");
             let title = bot.merchant_title.clone().expect("dwarf merchant title");
             let listing = market_listing_for_bot(&world, &bot).expect("merchant listing");
@@ -3105,7 +3105,7 @@ mod tests {
     fn restored_merchant_title_matches_listed_item() {
         let (dir, store, world) = temp_dir("merchant-title-restore");
         let now = 5_000_000i64;
-        let bot = make_bot(&world, &[], &store, 1, "dwarf", 0, Some(5), now)
+        let bot = make_bot(&world, &[], &store, 1, "dwarf", 0, Some(5), now, 78)
             .expect("create dwarf merchant");
         let title = bot.merchant_title.clone().expect("merchant title");
         store
@@ -3153,7 +3153,7 @@ mod tests {
         living.next_siege_tick_ms = now + 1_000_000;
         living.next_market_ms = now + 1_000_000;
         living.next_persist_ms = now + 1_000_000;
-        let mut bot = make_bot(&world, &[], &store, 0, region, 0, Some(level), now)
+        let mut bot = make_bot(&world, &[], &store, 0, region, 0, Some(level), now, 78)
             .expect("create single bot");
         bot.activity = activity.to_string();
         bot.merchant_title = if activity == "merchant" {
@@ -3234,7 +3234,7 @@ mod tests {
         living.next_persist_ms = now + 1_000_000;
 
         // New merchant: make_bot leaves the hunting-spot mob stats on the bot.
-        let mut bot = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(10), now)
+        let mut bot = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(10), now, 78)
             .expect("create new merchant");
         assert_eq!(bot.activity, "merchant");
         assert!(bot.mob_max_hp > 0.0 && bot.mob_level > 0.0);
@@ -3285,16 +3285,22 @@ mod tests {
     #[test]
     fn bot_spawn_and_progression_respect_effective_content_cap() {
         let (_dir, store, world) = temp_dir("bot-cap");
-        let mut config = SimulationConfig::default();
-        config.general = GeneralConfig::default();
-        config.general.max_level = 50;
-        config.progression.content_cap = Some(40);
-        config.bot_population = BotPopulationConfig {
-            enabled: true,
-            starter_bots_per_race: 1,
-            max_playing_population: 8,
-            max_bots: 8,
-            ..BotPopulationConfig::default()
+        let config = SimulationConfig {
+            general: GeneralConfig {
+                max_level: 50,
+                ..GeneralConfig::default()
+            },
+            progression: crate::config::ProgressionConfig {
+                content_cap: Some(40),
+            },
+            bot_population: BotPopulationConfig {
+                enabled: true,
+                starter_bots_per_race: 1,
+                max_playing_population: 8,
+                max_bots: 8,
+                ..BotPopulationConfig::default()
+            },
+            ..SimulationConfig::default()
         };
         let mut living = LivingWorld::default();
         living.initialize(&world, &config, &store, 1_000);
