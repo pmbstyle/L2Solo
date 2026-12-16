@@ -4,7 +4,7 @@
 
 use crate::config::{
     BotPopulationConfig, ClanSimulationConfig, ClanWarsConfig, GeneralConfig, SevenSignsConfig,
-    SiegesConfig, ServerConfig,
+    SiegesConfig, ServerConfig, ProgressionConfig,
 };
 use crate::observer::ObserverShared;
 use std::path::PathBuf;
@@ -17,6 +17,7 @@ use super::seven_signs::SevenSignsState;
 #[derive(Clone)]
 pub struct SimulationConfig {
     pub general: GeneralConfig,
+    pub progression: ProgressionConfig,
     pub seven_signs: SevenSignsConfig,
     pub bot_population: BotPopulationConfig,
     pub clan_simulation: ClanSimulationConfig,
@@ -59,6 +60,7 @@ impl Default for SimulationConfig {
         // runtime configuration enables it.
         Self {
             general: GeneralConfig::default(),
+            progression: ProgressionConfig::default(),
             seven_signs: SevenSignsConfig {
                 enabled: false,
                 ..SevenSignsConfig::default()
@@ -90,6 +92,7 @@ impl SimulationConfig {
     pub fn from_server(config: &ServerConfig) -> Self {
         Self {
             general: config.general.clone(),
+            progression: config.progression.clone(),
             seven_signs: config.seven_signs.clone(),
             bot_population: config.bot_population.clone(),
             clan_simulation: config.clan_simulation.clone(),
@@ -104,6 +107,14 @@ impl SimulationConfig {
             status_file: config.runtime.status_file.clone(),
             world_time_scale: config.runtime.world_time_scale,
         }
+    }
+
+    /// Effective character level cap from the configured `General.maxLevel` and
+    /// optional `Progression.contentCap` stage cap.
+    pub fn effective_max_level(&self) -> u32 {
+        self.general
+            .max_level
+            .min(self.progression.content_cap.unwrap_or(self.general.max_level))
     }
 }
 
@@ -135,5 +146,20 @@ impl WorldSim {
             last_status_write_ms: 0,
             epoch_origin_ms,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_server_threads_progression_content_cap() {
+        let mut cfg = ServerConfig::default();
+        cfg.general.max_level = 60;
+        cfg.progression.content_cap = Some(40);
+        let sim = SimulationConfig::from_server(&cfg);
+        assert_eq!(sim.progression.content_cap, Some(40));
+        assert_eq!(sim.effective_max_level(), 40);
     }
 }

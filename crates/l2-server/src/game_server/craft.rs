@@ -1034,7 +1034,7 @@ mod tests {
             let mut st = store.lock().unwrap();
             let d = st.character_by_name("WireDwarfC").unwrap();
             st.record_experience(d.id, 10, 0, 0, true).unwrap();
-            st.record_vitals(d.id, 200.0, 200.0, 200.0, 200.0, true)
+            st.record_vitals(d.id, 200.0, 200.0, 200.0, 200.0, 200.0, true)
                 .unwrap();
             st.upsert_skills(
                 d.id,

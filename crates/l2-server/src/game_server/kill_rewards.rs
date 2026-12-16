@@ -499,6 +499,7 @@ mod tests {
                     0,
                     0,
                     None,
+                    78,
                 )
                 .unwrap();
         }
@@ -794,7 +795,7 @@ mod tests {
         f.store
             .lock()
             .unwrap()
-            .apply_quest_step(bystander.id, 258, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None)
+            .apply_quest_step(bystander.id, 258, "created", &BTreeMap::new(), "started", &vars, &[], &[], 0, 0, None, 78)
             .unwrap();
         let ch2 = f.store.lock().unwrap().character_by_id(bystander.id).unwrap();
         let (_, view2) = build_user_info_and_view(&ch2, &f.world_data, 0);

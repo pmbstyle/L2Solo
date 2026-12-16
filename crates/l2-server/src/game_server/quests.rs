@@ -502,6 +502,7 @@ fn apply_step_and_notify(
         }
     }
 
+    let max_level = state.sim.config.effective_max_level();
     let commit = {
         let Ok(mut st) = store.lock() else {
             return false;
@@ -518,6 +519,7 @@ fn apply_step_and_notify(
             step.exp,
             step.sp,
             step.beginner_received,
+            max_level,
         )
     };
     let Ok(outcome) = commit else {
@@ -1373,5 +1375,87 @@ mod tests {
         let mut out_wrong_npc = Vec::new();
         runtime.on_html_link(&mut state, conn_id, "quest 258 start", &mut out_wrong_npc);
         assert!(packets_from(&out_wrong_npc).is_empty());
+    }
+
+    #[test]
+    fn quest_exp_award_respects_effective_content_cap() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(39);
+        let max_allowed_40 = runtime.world_data.static_world.experience().levels[40] - 1;
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.max_level = 50;
+        state.sim.config.progression.content_cap = Some(40);
+        let step = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 10_000_000_000,
+            sp: 5,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            999,
+            None,
+            &step,
+            None,
+            &mut out,
+        ));
+        drop(state);
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch.level, 40, "quest EXP must stop at contentCap 40");
+        assert_eq!(
+            ch.exp as u64, max_allowed_40,
+            "quest EXP clamps to maximumAllowedExperience(40)"
+        );
+        assert_eq!(ch.sp, 5, "SP still granted under an EXP cap");
+    }
+
+    #[test]
+    fn quest_award_does_not_downgrade_over_cap_character() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(60);
+        let levels = runtime.world_data.static_world.experience().levels.clone();
+        let exp_at_60 = levels[59];
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_experience(char_id, 60, exp_at_60 as i64, 0, true)
+            .unwrap();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.max_level = 50;
+        state.sim.config.progression.content_cap = Some(40);
+        let step = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 0,
+            sp: 5,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            999,
+            None,
+            &step,
+            None,
+            &mut out,
+        ));
+        drop(state);
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch.level, 60, "SP-only quest must not downgrade level 60");
+        assert_eq!(ch.exp as u64, exp_at_60, "over-cap EXP must be preserved");
+        assert_eq!(ch.sp, 5);
     }
 }

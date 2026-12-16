@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
+use l2_progression_verified::resolve_exp_progression;
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
 use l2_quest_core::json::write_json_escaped;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -449,7 +450,7 @@ fn allocate_clan_crest_id(tx: &Transaction<'_>, base_seed: u64) -> io::Result<i3
 #[derive(Clone, Debug, Default)]
 struct PendingHot {
     location: Option<(i32, i32, i32, i32)>,
-    vitals: Option<(f64, f64, f64, f64)>,
+    vitals: Option<(f64, f64, f64, f64, f64)>,
     experience: Option<(i32, i64, i64)>,
     item_amounts: HashMap<i64, i64>,
 }
@@ -504,6 +505,25 @@ impl WorldStore {
                 ON character_saved_locations(characterId, id);",
         )
         .map_err(sql_err)?;
+        // Existing saves created before skill cooldowns were persisted (or by
+        // older native builds) get the JS-compatible column in place.
+        let has_skill_cooldowns = {
+            let mut stmt = conn
+                .prepare("PRAGMA table_info(characters)")
+                .map_err(sql_err)?;
+            let names = stmt
+                .query_map([], |r| r.get::<_, String>(1))
+                .map_err(sql_err)?;
+            let column_names: Vec<String> = names.flatten().collect();
+            column_names.iter().any(|name| name == "skillCooldowns")
+        };
+        if !has_skill_cooldowns {
+            conn.execute(
+                "ALTER TABLE characters ADD COLUMN skillCooldowns TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )
+            .map_err(sql_err)?;
+        }
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
             .map_err(sql_err)?;
@@ -641,17 +661,22 @@ impl WorldStore {
         let class_id: i32 = r.get(4)?;
         let level: i32 = r.get(10)?;
         let stored_cp: Option<f64> = r.get(15)?;
-        let stored_cp_val = stored_cp.unwrap_or(0.0);
         let (cp, max_cp) = if let Some(wd) = &self.world_data {
             let (_, _, sim_max_cp) = wd.vitals_for(class_id.max(0) as u32, level.max(1) as u32);
-            let init_cp = if stored_cp_val <= 0.0 && sim_max_cp > 0.0 {
-                sim_max_cp
-            } else {
-                stored_cp_val.min(sim_max_cp)
+            // NULL means the row predates CP persistence: fill the base maximum.
+            // A stored finite value (including an explicit 0) is restored exactly
+            // and clamped to the effective maximum where it is consumed.
+            let init_cp = match stored_cp {
+                Some(value) if value.is_finite() => value.max(0.0),
+                _ => sim_max_cp,
             };
             (init_cp, sim_max_cp)
         } else {
-            (stored_cp_val, stored_cp_val)
+            let stored = stored_cp
+                .filter(|value| value.is_finite())
+                .map(|value| value.max(0.0))
+                .unwrap_or(0.0);
+            (stored, stored)
         };
         Ok(CharacterRecord {
             id: r.get(0)?,
@@ -701,11 +726,12 @@ impl WorldStore {
             ch.loc_z = z;
             ch.head = head;
         }
-        if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+        if let Some((hp, max_hp, mp, max_mp, cp)) = p.vitals {
             ch.hp = hp;
             ch.max_hp = max_hp;
             ch.mp = mp;
             ch.max_mp = max_mp;
+            ch.cp = cp;
         }
         if let Some((level, exp, sp)) = p.experience {
             ch.level = level;
@@ -1073,6 +1099,39 @@ impl WorldStore {
         tx.execute(
             "UPDATE characters SET effects = ?1 WHERE id = ?2",
             params![effects_json, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Reads the serialized `characters.skillCooldowns` JSON column for `character_id`
+    /// (empty string when absent). The value is a JS-compatible array of
+    /// `{id, until, level, duration}` rows.
+    pub fn fetch_character_skill_cooldowns(&self, character_id: i64) -> String {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(skillCooldowns, '') FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap_or_default()
+    }
+
+    /// Persists the serialized `characters.skillCooldowns` JSON column for `character_id`.
+    pub fn save_character_skill_cooldowns(
+        &mut self,
+        character_id: i64,
+        cooldowns_json: &str,
+    ) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        tx.execute(
+            "UPDATE characters SET skillCooldowns = ?1 WHERE id = ?2",
+            params![cooldowns_json, character_id],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -2173,6 +2232,7 @@ impl WorldStore {
         self.after_record(wait_durable)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn record_vitals(
         &mut self,
         character_id: i64,
@@ -2180,16 +2240,25 @@ impl WorldStore {
         max_hp: f64,
         mp: f64,
         max_mp: f64,
+        cp: f64,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        if !hp.is_finite() || !max_hp.is_finite() || !mp.is_finite() || !max_mp.is_finite() {
+        if !hp.is_finite()
+            || !max_hp.is_finite()
+            || !mp.is_finite()
+            || !max_mp.is_finite()
+            || !cp.is_finite()
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "non-finite vitals value",
             ));
         }
         self.require_character(character_id)?;
-        self.pending.entry(character_id).or_default().vitals = Some((hp, max_hp, mp, max_mp));
+        self.pending
+            .entry(character_id)
+            .or_default()
+            .vitals = Some((hp, max_hp, mp, max_mp, cp));
         self.after_record(wait_durable)
     }
 
@@ -2254,10 +2323,10 @@ impl WorldStore {
                 params![x, y, z, head, id],
             )?;
         }
-        if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+        if let Some((hp, max_hp, mp, max_mp, cp)) = p.vitals {
             tx.execute(
-                "UPDATE characters SET hp = ?1, maxHp = ?2, mp = ?3, maxMp = ?4 WHERE id = ?5",
-                params![hp, max_hp, mp, max_mp, id],
+                "UPDATE characters SET hp = ?1, maxHp = ?2, mp = ?3, maxMp = ?4, cp = ?5 WHERE id = ?6",
+                params![hp, max_hp, mp, max_mp, cp, id],
             )?;
         }
         if let Some((level, exp, sp)) = p.experience {
@@ -5067,6 +5136,7 @@ impl WorldStore {
         exp: i64,
         sp: i64,
         beginner_received: Option<i32>,
+        max_level: u32,
     ) -> io::Result<QuestStepCommitOutcome> {
         let world_data = self.world_data.clone();
         let tx = self
@@ -5186,18 +5256,28 @@ impl WorldStore {
         if exp > 0 || sp > 0 {
             let add_exp = exp.max(0);
             let add_sp = sp.max(0);
-            let next_exp = total_exp.saturating_add(add_exp);
             let next_sp = total_sp.saturating_add(add_sp);
-            if let Some(wd) = world_data.as_deref() {
+            // Awards only raise an existing character: an over-cap character
+            // (e.g. level 60 under contentCap 40) keeps its level and EXP while
+            // new awards clamp at the effective cap (JS/native pre-cap behavior).
+            let (next_level, next_exp) = if let Some(wd) = world_data.as_deref() {
                 let exp_table = wd.static_world.experience();
-                while let Some(req) = exp_table.exp_for_level((level + 1) as u32) {
-                    if (next_exp as u64) >= req {
-                        level += 1;
-                    } else {
-                        break;
-                    }
-                }
-            }
+                let cap = max_level.max(1);
+                let progression = resolve_exp_progression(
+                    total_exp.max(0) as u64,
+                    add_exp as u64,
+                    level.max(1) as u32,
+                    cap,
+                    &exp_table.levels,
+                );
+                (
+                    level.max(i32::try_from(progression.level).unwrap_or(level)),
+                    total_exp.max(i64::try_from(progression.total_exp).unwrap_or(i64::MAX)),
+                )
+            } else {
+                (level, total_exp.saturating_add(add_exp))
+            };
+            level = next_level;
             tx.execute(
                 "UPDATE characters SET exp = ?1, sp = ?2, level = ?3 WHERE id = ?4",
                 params![next_exp, next_sp, level, character_id],
@@ -5746,7 +5826,7 @@ mod tests {
             let ch = s.create_character(spec("alice", "Hero")).unwrap();
             id = ch.id;
             s.record_location(id, 1, 2, 3, 4, false).unwrap();
-            s.record_vitals(id, 10.0, 80.0, 5.0, 30.0, false).unwrap();
+            s.record_vitals(id, 10.0, 80.0, 5.0, 30.0, 32.0, false).unwrap();
             s.record_experience(id, 2, 500, 40, false).unwrap();
             s.record_item_amount(id, ch.items[0].id, 77, false).unwrap();
             // Pending values are visible before the flush.
@@ -5946,6 +6026,82 @@ mod tests {
         let partial = s.character_by_id(created.id).unwrap();
         assert!((partial.max_cp - expected_max_cp).abs() < 1e-6);
         assert!((partial.cp - 12.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn open_migrates_skill_cooldowns_column_and_roundtrips_js_json() {
+        let dir = TempDirGuard::new("skill-cooldowns");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let hero = s.create_character(spec("alice", "CooldownHero")).unwrap();
+
+        // Simulate a save created by an older native build without the column.
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("ALTER TABLE characters DROP COLUMN skillCooldowns", [])
+            .expect("drop column to simulate pre-migration DB");
+        drop(s);
+
+        // Re-opening migrates the existing save in place.
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        assert_eq!(
+            s.fetch_character_skill_cooldowns(hero.id),
+            "[]",
+            "migrated column gets the JS default empty array"
+        );
+
+        let saved = r#"[{"id":1216,"until":1797405000000,"level":1,"duration":10000}]"#;
+        s.save_character_skill_cooldowns(hero.id, saved).unwrap();
+        assert_eq!(s.fetch_character_skill_cooldowns(hero.id), saved);
+        assert_eq!(s.fetch_character_skill_cooldowns(999_999), "");
+
+        // The value survives a reopen (existing JS databases keep their column).
+        drop(s);
+        let (s, _) = WorldStore::open(&dir.db()).unwrap();
+        assert_eq!(s.fetch_character_skill_cooldowns(hero.id), saved);
+    }
+
+    #[test]
+    fn record_vitals_persists_cp_and_explicit_zero_restores_exactly() {
+        let dir = TempDirGuard::new("cp-persist");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (_, _, max_cp) = world_data.vitals_for(0, 1);
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(world_data);
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "CpHero");
+        sp.cp = 0.0;
+        sp.max_cp = 0.0;
+        let created = s.create_character(sp).unwrap();
+
+        // NULL stored cp initializes to the class base max.
+        assert!((s.character_by_id(created.id).unwrap().cp - max_cp).abs() < 1e-6);
+
+        // An explicit stored zero is restored exactly (JS CharacterStatus restores 0).
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("UPDATE characters SET cp = 0 WHERE id = ?1", params![created.id])
+            .unwrap();
+        assert_eq!(s.character_by_id(created.id).unwrap().cp, 0.0);
+
+        // record_vitals carries cp through the pending overlay and the flush.
+        s.record_vitals(created.id, 40.0, 80.0, 20.0, 30.0, 0.0, false)
+            .unwrap();
+        let pending = s.character_by_id(created.id).unwrap();
+        assert_eq!(pending.cp, 0.0);
+        assert_eq!(pending.hp, 40.0);
+        s.flush_hot_wal().unwrap();
+        let persisted = s.character_by_id(created.id).unwrap();
+        assert_eq!(persisted.cp, 0.0);
+        assert_eq!(persisted.hp, 40.0);
+        assert_eq!(persisted.mp, 20.0);
+
+        s.record_vitals(created.id, 55.0, 80.0, 25.0, 30.0, 12.5, true)
+            .unwrap();
+        let loaded = s.character_by_id(created.id).unwrap();
+        assert!((loaded.cp - 12.5).abs() < 1e-9);
+        assert!((loaded.hp - 55.0).abs() < 1e-9);
+        assert!((loaded.mp - 25.0).abs() < 1e-9);
     }
 
     #[test]
@@ -7226,6 +7382,132 @@ mod tests {
         assert!(after_del > 0);
         assert_eq!(s.fetch_saved_locations(hero.id).unwrap().len(), 100);
     }
+    #[test]
+    fn quest_step_respects_effective_level_cap_for_exp_and_level() {
+        let dir = TempDirGuard::new("quest-cap");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "CapHero");
+        sp.level = 39;
+        let created = s.create_character(sp).unwrap();
+        let levels = &world_data.static_world.experience().levels;
+        let max_allowed_40 = levels[40] - 1;
+
+        // Level 39 + a huge quest EXP award under effective cap 40: level stops at
+        // 40 and total EXP clamps to maximumAllowedExperience(40) = levels[40] - 1.
+        let outcome = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                10_000_000_000,
+                7,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome.level, 40);
+        assert_eq!(outcome.total_exp as u64, max_allowed_40);
+        assert_eq!(outcome.granted_exp as u64, max_allowed_40);
+        assert_eq!(outcome.granted_sp, 7);
+        let ch = s.character_by_id(created.id).unwrap();
+        assert_eq!((ch.level, ch.exp as u64), (40, max_allowed_40));
+
+        // The same award under effective cap 30 clamps to level 30 / levels[30] - 1.
+        s.ensure_account("alice2", "pw").unwrap();
+        let mut sp2 = spec("alice2", "CapHero2");
+        sp2.level = 1;
+        let ch2 = s.create_character(sp2).unwrap();
+        let max_allowed_30 = levels[30] - 1;
+        let outcome2 = s
+            .apply_quest_step(
+                ch2.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                10_000_000_000,
+                0,
+                None,
+                30,
+            )
+            .unwrap();
+        assert_eq!(outcome2.level, 30);
+        assert_eq!(outcome2.total_exp as u64, max_allowed_30);
+        let ch2_row = s.character_by_id(ch2.id).unwrap();
+        assert_eq!((ch2_row.level, ch2_row.exp as u64), (30, max_allowed_30));
+    }
+    #[test]
+    fn quest_step_does_not_downgrade_over_cap_character() {
+        let dir = TempDirGuard::new("quest-overcap");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world_data));
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "OverCapHero");
+        sp.level = 60;
+        let created = s.create_character(sp).unwrap();
+        let levels = &world_data.static_world.experience().levels;
+        let exp_at_60 = levels[59];
+        s.record_experience(created.id, 60, exp_at_60 as i64, 0, true)
+            .unwrap();
+
+        // SP-only quest under contentCap 40: keep the over-cap level and EXP.
+        let outcome = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "created",
+                &BTreeMap::new(),
+                "started",
+                &BTreeMap::new(),
+                &[],
+                &[],
+                0,
+                5,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome.level, 60, "SP-only quest must not downgrade level 60");
+        assert_eq!(outcome.total_exp as u64, exp_at_60);
+        assert_eq!(outcome.granted_exp, 0);
+        assert_eq!(outcome.granted_sp, 5);
+
+        // EXP award on an over-cap character also keeps its level/EXP and accepts 0.
+        let outcome2 = s
+            .apply_quest_step(
+                created.id,
+                999,
+                "started",
+                &outcome.variables,
+                "started",
+                &outcome.variables,
+                &[],
+                &[],
+                10_000_000_000,
+                0,
+                None,
+                40,
+            )
+            .unwrap();
+        assert_eq!(outcome2.level, 60);
+        assert_eq!(outcome2.total_exp as u64, exp_at_60);
+        assert_eq!(outcome2.granted_exp, 0);
+        let ch = s.character_by_id(created.id).unwrap();
+        assert_eq!((ch.level, ch.exp as u64), (60, exp_at_60));
+    }
+
 }
 
 #[cfg(test)]

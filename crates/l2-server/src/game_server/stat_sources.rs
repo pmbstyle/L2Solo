@@ -711,13 +711,10 @@ fn hp_percent_at_most(situation: &StatSituation, threshold: f64) -> bool {
     hp_condition_holds(situation.hp, situation.max_hp, threshold)
 }
 
-/// `C4GradePenalty.sync`: wearing an item above the learned Expertise level
-/// applies skill 4267's 0.22 multipliers.
-fn apply_grade_penalty(
-    mods: &mut EffectStatModifiers,
-    world_data: &LoadedWorldData,
-    ch: &CharacterRecord,
-) {
+/// C4 Expertise penalty grade: highest equipped item rank minus the learned
+/// Expertise level, floored at 0 (`C4GradePenalty.penalty`). The wire
+/// `EtcStatusUpdate` flag is `min(grade, 1)`.
+pub(super) fn expertise_penalty_grade(world_data: &LoadedWorldData, ch: &CharacterRecord) -> i32 {
     let expertise = ch
         .passive_skills
         .iter()
@@ -735,7 +732,17 @@ fn apply_grade_penalty(
         })
         .max()
         .unwrap_or(0);
-    if equipped_rank > expertise {
+    (equipped_rank - expertise).max(0)
+}
+
+/// `C4GradePenalty.sync`: wearing an item above the learned Expertise level
+/// applies skill 4267's 0.22 multipliers.
+fn apply_grade_penalty(
+    mods: &mut EffectStatModifiers,
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+) {
+    if expertise_penalty_grade(world_data, ch) > 0 {
         for key in [
             "pAtkSpdMul",
             "castSpdMul",

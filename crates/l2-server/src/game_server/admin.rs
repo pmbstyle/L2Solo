@@ -205,7 +205,11 @@ pub(super) fn handle_bypass_admin_set_level(
     };
 
     let exp_table = runtime.world_data.static_world.experience();
-    let max_level = C4_MAX_LEVEL
+    let max_level = state
+        .sim
+        .config
+        .effective_max_level()
+        .min(C4_MAX_LEVEL)
         .min(exp_table.max_level().max(1) as u32)
         .max(1) as i32;
     let parsed_level = parts
@@ -261,6 +265,7 @@ pub(super) fn handle_bypass_admin_set_level(
             state,
             conn_id,
             ch,
+            outbound,
         )
     else {
         return;
@@ -1413,6 +1418,7 @@ pub(super) fn handle_bypass_change_class(
             state,
             conn_id,
             ch,
+            outbound,
         )
     else {
         return;
@@ -1778,6 +1784,15 @@ mod tests {
         assert_eq!(body[0], 0x7f);
         let mut r = PacketReader::new(body);
         r.read_h().unwrap().max(0) as usize
+    }
+
+    fn parse_etc_expertise_penalty(body: &[u8]) -> i32 {
+        assert_eq!(body[0], 0xf3, "expected EtcStatusUpdate");
+        let mut r = PacketReader::new(body);
+        for _ in 0..4 {
+            let _ = r.read_d().unwrap();
+        }
+        r.read_d().unwrap()
     }
 
     fn parse_char_info_abnormal_mask(body: &[u8]) -> i32 {
@@ -3258,4 +3273,594 @@ mod tests {
         let _ = live_recv_until(&mut c1, 0x7e);
         server.close();
     }
+
+    #[test]
+    fn admin_set_level_clamps_to_configured_effective_level_cap() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.max_level = 60;
+        state.sim.config.progression.content_cap = Some(40);
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmCap1",
+            0,
+            1,
+            100,
+            100,
+            0,
+        );
+
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut out);
+        let pkts = packets_for(&out, 1);
+        let ui = parse_user_info_probe(pkts.iter().find(|p| p[0] == 0x04).unwrap());
+        assert_eq!(ui.level, 40, "admin-set-level must clamp to contentCap");
+        let su = pkts.iter().find(|p| p[0] == 0x0e).unwrap();
+        let (_, attrs) = parse_status_update_probe(su);
+        assert_eq!(attrs.get(&0x01).copied(), Some(40));
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(p1).unwrap().level,
+            40
+        );
+
+        // Without a contentCap the clamp is General.maxLevel.
+        state.sim.config.progression.content_cap = None;
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut out);
+        let ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(ui.level, 60, "no contentCap clamps to General.maxLevel");
+
+        // A request above the effective cap is clamped, never rejected.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 999", &mut out);
+        let ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(ui.level, 60);
+    }
+
+    #[test]
+    fn expertise_penalty_flag_updates_on_equip_and_unequip() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmGrade1",
+            10,
+            1,
+            100,
+            100,
+            0,
+        );
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+
+        // Add a D-grade Bastard Sword and equip it: no Expertise is learned at
+        // level 1, so the grade penalty starts and EtcStatusUpdate reports it.
+        let sword_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let added = st
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 69,
+                        name: "Bastard Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            added[0].id
+        };
+        let mut out = Vec::new();
+        runtime.on_use_item(&mut state, 1, sword_id as i32, &mut out);
+        let pkts = packets_for(&out, 1);
+        let etc = pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("equipping above-Expertise gear must send EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(etc), 1);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+        // The penalized UserInfo is still sent after the status update.
+        assert!(pkts.iter().any(|p| p[0] == 0x04));
+
+        // Unequipping the sword clears the penalty and reports the change.
+        let mut out = Vec::new();
+        runtime.on_use_item(&mut state, 1, sword_id as i32, &mut out);
+        let pkts = packets_for(&out, 1);
+        let etc = pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("clearing the grade penalty must send EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(etc), 0);
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+
+        // Negative control: equipping a no-grade Dagger keeps the flag at 0 and
+        // sends no EtcStatusUpdate.
+        let dagger_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let added = st
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 10,
+                        name: "Dagger".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            added[0].id
+        };
+        let mut out = Vec::new();
+        runtime.on_use_item(&mut state, 1, dagger_id as i32, &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(!pkts.iter().any(|p| p[0] == 0xf3));
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+    }
+
+    #[test]
+    fn expertise_penalty_flag_is_reported_at_login_and_cleared_by_profession_change() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "AdmGrade2".to_string(),
+                class_id: 10,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 100,
+                loc_y: 100,
+                loc_z: 0,
+                starter_items: vec![NewItemSpec {
+                    self_id: 69,
+                    name: "Bastard Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let pkts = packets_for(&out, 1);
+        let login_etc = pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("login EtcStatusUpdate");
+        assert_eq!(
+            parse_etc_expertise_penalty(login_etc),
+            1,
+            "login must report the active Expertise grade penalty"
+        );
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+
+        // Level 20 alone does not teach Expertise to a starter class, so the
+        // penalty remains; advancing to Cleric (15) learns Expertise and clears it.
+        let mut level_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut level_out);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+        state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+        let mut class_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "change-class 15 Cleric", &mut class_out);
+        let class_pkts = packets_for(&class_out, 1);
+        let class_etc = class_pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("profession change clearing the penalty must send EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(class_etc), 0);
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            ch.passive_skills.iter().any(|&(self_id, _)| self_id == 239),
+            "Cleric at level 20 must have learned Expertise (239)"
+        );
+    }
+
+    #[test]
+    fn progression_and_logout_persist_live_cp_exactly() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmCp1",
+            10,
+            1,
+            100,
+            100,
+            0,
+        );
+
+        // Admin progression fills vitals and persists the effective CP with the
+        // other vitals (previously CP stayed at its pre-progression value).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut out);
+        let pkts = packets_for(&out, 1);
+        let ui = parse_user_info_probe(pkts.iter().find(|p| p[0] == 0x04).unwrap());
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(ui.cp > 40, "CP should fill beyond the spawn value, got {}", ui.cp);
+        assert!(
+            (stored.cp - f64::from(ui.cp)).abs() <= 1.0,
+            "stored CP {} vs UserInfo {} (wire truncation tolerance)",
+            stored.cp,
+            ui.cp
+        );
+        assert!(
+            (stored.cp - f64::from(ui.max_cp)).abs() <= 1.0,
+            "stored CP should equal the effective max CP"
+        );
+
+        // A live CP change is written by the logout/despawn save path.
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        state
+            .hot_world
+            .set_vitals(
+                p1 as u32,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                17.5,
+                snap.max_cp,
+            );
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(
+            (stored.cp - 17.5).abs() < 1e-6,
+            "logout must persist live CP, got {}",
+            stored.cp
+        );
+
+        // Relogin restores that exact stored CP instead of the class base maximum.
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(p1);
+        state.sessions.insert(2, session);
+        let mut login_out = Vec::new();
+        runtime.on_enter_world(&mut state, 2, &mut login_out);
+        let login_pkts = packets_for(&login_out, 2);
+        let login_ui = parse_user_info_probe(
+            login_pkts
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(login_ui.cp, 17, "stored CP 17.5 restores and truncates to 17");
+        assert!(login_ui.max_cp > 17, "effective max CP is larger than restored CP");
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!((f64::from(snap.cp) - 17.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn admin_set_level_learning_expertise_clears_grade_penalty() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "AdmGrade3".to_string(),
+                class_id: 15,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 100,
+                loc_y: 100,
+                loc_z: 0,
+                starter_items: vec![NewItemSpec {
+                    self_id: 69,
+                    name: "Bastard Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_etc = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("login EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(&login_etc), 1);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+
+        // Cleric learns Expertise (239) at level 20: the shared progression refresh
+        // must report the cleared grade penalty through EtcStatusUpdate.
+        let mut level_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut level_out);
+        let pkts = packets_for(&level_out, 1);
+        let etc = pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("learning Expertise via set-level must emit EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(etc), 0);
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            ch.passive_skills.iter().any(|&(self_id, _)| self_id == 239),
+            "Cleric at level 20 must know Expertise (239)"
+        );
+    }
+
+    #[test]
+    fn login_clamps_stored_cp_above_effective_max_and_logout_persists_clamped() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "AdmCpClamp".to_string(),
+                    class_id: 10,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 9999.0,
+                    max_cp: 9999.0,
+                    loc_x: 100,
+                    loc_y: 100,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            // Legacy/JS-like over-cap CP stored in the row.
+            st.record_vitals(ch.id, 100.0, 100.0, 50.0, 50.0, 9999.0, true)
+                .unwrap();
+            ch.id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(
+            login_ui.cp, login_ui.max_cp,
+            "login must clamp over-cap stored CP to the effective max"
+        );
+        assert!(login_ui.cp > 0);
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!(
+            snap.cp <= snap.max_cp + 1e-4,
+            "hot-world CP must not exceed max CP on login"
+        );
+        // Logout persists the clamped live CP instead of the over-cap stored row.
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            stored.cp <= f64::from(login_ui.max_cp) + 1.0,
+            "logout must persist clamped CP, got {}",
+            stored.cp
+        );
+    }
+
+    #[test]
+    fn login_restores_explicit_zero_cp() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "AdmZeroCp".to_string(),
+                    class_id: 10,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 100,
+                    loc_y: 100,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            let db_path = st.db_path().to_path_buf();
+            drop(st);
+            // Explicit stored CP 0 (distinct from a legacy NULL row).
+            rusqlite::Connection::open(db_path)
+                .unwrap()
+                .execute(
+                    "UPDATE characters SET cp = 0 WHERE id = ?1",
+                    rusqlite::params![ch.id],
+                )
+                .unwrap();
+            ch.id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(login_ui.cp, 0, "explicit stored CP 0 must restore as 0 at login");
+        assert!(login_ui.max_cp > 0, "effective max CP must stay positive");
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!(f64::from(snap.cp).abs() < 1e-6, "hot CP must be 0, got {}", snap.cp);
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(stored.cp.abs() < 1e-6, "logout must keep explicit zero CP, got {}", stored.cp);
+    }
+
+    #[test]
+    fn respawn_preserves_live_cp_and_persists_it() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmRespawnCp",
+            10,
+            1,
+            100,
+            100,
+            0,
+        );
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        let dead_flags = snap.flags & !l2_hot_world_core::FLAG_ALIVE;
+        let _ = state.hot_world.set_flags(p1 as u32, dead_flags);
+        let _ = state.hot_world.set_vitals(
+            p1 as u32,
+            0.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            17.5,
+            snap.max_cp,
+        );
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_vitals(
+                p1,
+                0.0,
+                f64::from(snap.max_hp),
+                f64::from(snap.mp),
+                f64::from(snap.max_mp),
+                17.5,
+                true,
+            )
+            .unwrap();
+        let mut out = Vec::new();
+        runtime.on_restart_point(&mut state, 1, 0, &mut out);
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!(
+            (f64::from(snap.cp) - 17.5).abs() < 0.01,
+            "respawn must preserve live CP, got {}",
+            snap.cp
+        );
+        let su = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x0e)
+            .expect("respawn StatusUpdate");
+        let (_, attrs) = parse_status_update_probe(&su);
+        let cp_attr = attrs
+            .get(&0x21)
+            .copied()
+            .expect("respawn StatusUpdate must report CP");
+        assert!(
+            (f64::from(cp_attr) - 17.5).abs() <= 1.0,
+            "respawn CP attr {cp_attr} should match live CP 17.5"
+        );
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(
+            (stored.cp - 17.5).abs() < 1e-6,
+            "respawn must persist live CP, got {}",
+            stored.cp
+        );
+    }
+
 }

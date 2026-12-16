@@ -186,6 +186,13 @@ impl Default for GeneralConfig {
     }
 }
 
+/// Staged progression settings (`[Progression]`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ProgressionConfig {
+    /// Optional stage cap; when omitted the effective cap is `General.maxLevel`.
+    pub content_cap: Option<u32>,
+}
+
 /// Persistence storage settings (`[Database]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorageConfig {
@@ -395,6 +402,7 @@ pub struct ServerConfig {
     pub auth: AuthConfig,
     pub game: GameConfig,
     pub general: GeneralConfig,
+    pub progression: ProgressionConfig,
     pub storage: StorageConfig,
     pub runtime: RuntimeConfig,
     pub observer: ObserverConfig,
@@ -403,6 +411,16 @@ pub struct ServerConfig {
     pub sieges: SiegesConfig,
     pub clan_wars: ClanWarsConfig,
     pub seven_signs: SevenSignsConfig,
+}
+
+impl ServerConfig {
+    /// Effective character level cap: `min(General.maxLevel, Progression.contentCap)`
+    /// (the content cap defaults to `General.maxLevel` when absent).
+    pub fn effective_max_level(&self) -> u32 {
+        self.general
+            .max_level
+            .min(self.progression.content_cap.unwrap_or(self.general.max_level))
+    }
 }
 
 /// Parse an INI document into `section -> (key -> value)`.
@@ -817,6 +835,28 @@ fn build_server_config(
     }
     if let Some(v) = get_opt(ini, "General", "showMonsterLevel") {
         cfg.general.show_monster_level = parse_bool("General", "showMonsterLevel", v)?;
+    }
+
+    // [Progression]
+    if let Some(v) = get_opt(ini, "Progression", "contentCap") {
+        let cap = parse_u32("Progression", "contentCap", v)?;
+        if cap == 0 {
+            return Err(ConfigError::InvalidValue {
+                section: "Progression".to_string(),
+                key: "contentCap".to_string(),
+                value: v.to_string(),
+                reason: "must be a positive integer".to_string(),
+            });
+        }
+        if cap > cfg.general.max_level {
+            return Err(ConfigError::InvalidValue {
+                section: "Progression".to_string(),
+                key: "contentCap".to_string(),
+                value: v.to_string(),
+                reason: format!("must be <= General.maxLevel ({})", cfg.general.max_level),
+            });
+        }
+        cfg.progression.content_cap = Some(cap);
     }
 
     // [Database]
@@ -1255,6 +1295,54 @@ mod tests {
             &CliOverrides::default(),
         )
         .is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn progression_content_cap_is_validated_and_clamps_effective_max_level() {
+        let dir = make_temp_dir("progression");
+        let ini = dir.join("progression.ini");
+
+        fs::write(
+            &ini,
+            "[General]\nmaxLevel = 60\n[Progression]\ncontentCap = 40\n",
+        )
+        .expect("write");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load progression config");
+        assert_eq!(cfg.general.max_level, 60);
+        assert_eq!(cfg.progression.content_cap, Some(40));
+        assert_eq!(cfg.effective_max_level(), 40);
+
+        // No [Progression] section: the effective cap is General.maxLevel.
+        fs::write(&ini, "[General]\nmaxLevel = 60\n").expect("write");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config without contentCap");
+        assert_eq!(cfg.progression.content_cap, None);
+        assert_eq!(cfg.effective_max_level(), 60);
+        assert_eq!(ServerConfig::default().effective_max_level(), C4_MAX_LEVEL);
+
+        // contentCap above General.maxLevel is rejected.
+        fs::write(
+            &ini,
+            "[General]\nmaxLevel = 60\n[Progression]\ncontentCap = 61\n",
+        )
+        .expect("write");
+        let err = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect_err("contentCap > maxLevel must be rejected");
+        assert!(matches!(err, ConfigError::InvalidValue { .. }));
+
+        // contentCap must be a positive integer.
+        for bad in ["0", "-1", "abc"] {
+            fs::write(&ini, format!("[Progression]\ncontentCap = {bad}\n")).expect("write");
+            let err = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+                .expect_err("invalid contentCap must be rejected");
+            assert!(
+                matches!(err, ConfigError::InvalidValue { .. }),
+                "contentCap={bad} produced {err:?}"
+            );
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

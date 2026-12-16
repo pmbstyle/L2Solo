@@ -19,7 +19,7 @@ use l2_cold_world_core::rewards::{
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
-use l2_progression_verified::{effective_level_cap, resolve_exp_progression};
+use l2_progression_verified::resolve_exp_progression;
 
 use super::aoi::broadcast_to_player_and_viewers;
 use super::*;
@@ -120,7 +120,7 @@ pub(super) fn grant_kill_experience(
         exp_mul,
     );
     let thresholds = &world_data.static_world.experience().levels;
-    let cap = effective_level_cap(general.max_level, general.max_level);
+    let cap = state.sim.config.effective_max_level().max(1);
     let progression = resolve_exp_progression(
         ch_before.exp.max(0) as u64,
         granted_exp.max(0) as u64,
@@ -128,11 +128,18 @@ pub(super) fn grant_kill_experience(
         cap,
         thresholds,
     );
-    let total_exp = i64::try_from(progression.total_exp).unwrap_or(i64::MAX);
+    // Never downgrade an over-cap character on a kill award: preserve its level
+    // and existing EXP while clamping only the newly accepted EXP.
+    let total_exp = ch_before
+        .exp
+        .max(0)
+        .max(i64::try_from(progression.total_exp).unwrap_or(i64::MAX));
     let total_sp = ch_before.sp.saturating_add(granted_sp);
-    let new_level = i32::try_from(progression.level).unwrap_or(ch_before.level);
+    let new_level = ch_before
+        .level
+        .max(i32::try_from(progression.level).unwrap_or(ch_before.level));
     let level_up = new_level > ch_before.level;
-    let persisted_level = if level_up { new_level } else { ch_before.level };
+    let persisted_level = new_level;
     {
         let Ok(mut st) = store.lock() else {
             return;
@@ -145,7 +152,7 @@ pub(super) fn grant_kill_experience(
         }
     }
 
-    let accepted_exp = i64::try_from(progression.accepted).unwrap_or(i64::MAX);
+    let accepted_exp = total_exp.saturating_sub(ch_before.exp.max(0));
     let earned_pkt = encode_console_text(
         CONSOLE_EARNED_EXP_AND_SP,
         &[
@@ -184,7 +191,7 @@ pub(super) fn grant_kill_experience(
             return;
         };
         let Some((ch_after, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-            refresh_actor_after_progression_change(world_data, store, state, conn_id, ch_after)
+            refresh_actor_after_progression_change(world_data, store, state, conn_id, ch_after, outbound)
         else {
             return;
         };
@@ -457,6 +464,7 @@ pub(super) fn refresh_actor_after_progression_change(
     state: &mut WorldState,
     conn_id: u64,
     mut ch: crate::persistence::CharacterRecord,
+    outbound: &mut Vec<OutboundCmd>,
 ) -> Option<(
     crate::persistence::CharacterRecord,
     PlayerActorView,
@@ -471,7 +479,7 @@ pub(super) fn refresh_actor_after_progression_change(
         build_actor_user_info_with_effects(state, conn_id, world_data, &ch, now_ms)?;
 
     if let Ok(mut st) = store.lock() {
-        let _ = st.record_vitals(char_id, max_hp, max_hp, max_mp, max_mp, true);
+        let _ = st.record_vitals(char_id, max_hp, max_hp, max_mp, max_mp, max_cp, true);
     }
     ch.hp = max_hp;
     ch.max_hp = max_hp;
@@ -499,5 +507,9 @@ pub(super) fn refresh_actor_after_progression_change(
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
+    // Shared progression refresh (admin level/class changes and kill level-ups):
+    // award_skills_for_class_and_level may have just taught Expertise, which can
+    // clear an equipped-gear grade penalty, so emit EtcStatusUpdate when it changes.
+    super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
     Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
 }

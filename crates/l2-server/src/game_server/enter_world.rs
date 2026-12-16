@@ -112,6 +112,7 @@ impl GameRuntime {
             shortcut_pkt,
             expand_inv_level,
             effects_json,
+            skill_cooldowns_json,
             macros,
         ) = {
             let Ok(mut st) = self.store.lock() else {
@@ -122,6 +123,7 @@ impl GameRuntime {
             let shortcuts = st.shortcuts_for_character(ch.id);
             let macros = st.fetch_macros(ch.id);
             let effects_json = st.fetch_character_effects(ch.id);
+            let skill_cooldowns_json = st.fetch_character_skill_cooldowns(ch.id);
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
@@ -136,6 +138,7 @@ impl GameRuntime {
                 sc_pkt,
                 expand_inv,
                 effects_json,
+                skill_cooldowns_json,
                 macros,
             )
         };
@@ -147,6 +150,8 @@ impl GameRuntime {
         state.npc_world.next_effect_seq = next_seq;
         let mods = super::effects::compute_modifiers(&restored_effects, now_ms);
         let abnormal_mask = super::effects::compute_abnormal_mask(&restored_effects, now_ms);
+        let expertise_penalty =
+            super::stat_sources::expertise_penalty_grade(&self.world_data, &ch);
         let has_restored_effects = !restored_effects.is_empty();
         let abn_pkt = if has_restored_effects {
             Some(super::effects::build_abnormal_status_update_packet(
@@ -181,7 +186,6 @@ impl GameRuntime {
             );
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
-        let skill_cool_time_pkt = encode_skill_cool_time(&[]);
 
         let entity_id = ch.id as u32;
         let is_dead = ch.hp <= 0.0;
@@ -239,11 +243,17 @@ impl GameRuntime {
             session.known_skills.clear();
             session.skill_reuse_until.clear();
             session.skill_reuse_duration_ms.clear();
+            session.skill_reuse_level.clear();
             session.auto_soulshots.clear();
             session.walking = false;
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));
             }
+            super::skills_list::restore_skill_cooldowns(
+                session,
+                &skill_cooldowns_json,
+                now_ms,
+            );
             session.dwarven_recipes.clear();
             session.common_recipes.clear();
             for (recipe_id, recipe_type) in recipes {
@@ -259,10 +269,20 @@ impl GameRuntime {
             session.pickup_approach = None;
             session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
             session.effects = restored_effects;
+            session.expertise_penalty = expertise_penalty;
             session.pending_death_effect_recompute = false;
             session.combat.reset();
             session.actor = Some(view);
         }
+        let skill_cool_time_pkt = state
+            .sessions
+            .get(&conn_id)
+            .map(|session| {
+                encode_skill_cool_time(&super::skills_list::build_skill_cool_time_entries(
+                    session, now_ms,
+                ))
+            })
+            .unwrap_or_else(|| encode_skill_cool_time(&[]));
 
         // Clan login window and relation mask for the final self broadcast.
         let (clan_window, entering_clan_leader): (ClanLoginPackets, Option<i64>) =
@@ -291,10 +311,18 @@ impl GameRuntime {
             encode_sunrise()
         };
         let henna_pkt = encode_henna_info([0; 6], &[]);
-        // EtcStatusUpdate is conditional in JS (expertise penalty / charges); the
-        // native server has neither state yet, so emit the all-zero state at the
-        // observed login position until Wave 2 tracks those debuffs.
-        let etc_status_pkt = encode_etc_status_update(0, 0, 0, 0, 0);
+        // Emit the observed login EtcStatusUpdate position with the Expertise
+        // grade-penalty flag that matches the stats computed above. Residual
+        // (Low, documented): the reference only sends EtcStatusUpdate at login
+        // when the penalty/charge state is non-zero; native still emits the
+        // all-zero frame at the observed login slot, which clients accept.
+        let etc_status_pkt = encode_etc_status_update(
+            0,
+            0,
+            0,
+            0,
+            i32::from(expertise_penalty > 0),
+        );
         let welcome_pkt = encode_console_text(34, &[]);
         let party_delete_pkt = encode_party_small_window_delete_all();
 
