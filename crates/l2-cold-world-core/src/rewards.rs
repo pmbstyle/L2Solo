@@ -461,6 +461,79 @@ pub fn mob_experience_rewards(exp: f64, sp: f64, killer_level: f64, target_level
     (base_exp * factor, base_sp * factor)
 }
 
+/// C4 attackable NPC acquired EXP (`Formulas.calcAcquiredExp`):
+/// `level^2 * rewardExpMod`. NPC data stores the per-level-squared reward
+/// coefficient (`rewards.exp`), so a level-41 Blade Stakato with 1.251...
+/// yields 2103 base EXP before the level-gap factor.
+#[inline]
+pub fn calc_acquired_exp(level: i32, exp_mod: f64) -> f64 {
+    let lv = if level > 0 { f64::from(level) } else { 0.0 };
+    let exp_mod = if exp_mod.is_finite() {
+        exp_mod.max(0.0)
+    } else {
+        0.0
+    };
+    lv * lv * exp_mod
+}
+
+/// Resolves the server's progression preset multiplier
+/// (`ProgressionRates.normalizePreset`): standard C4 presets are `x1`, `x10`
+/// and `x50`, lowercased and trimmed. The native QA tooling also accepts an
+/// explicit numeric `x<N>` preset, so any positive finite `x<number>` is
+/// honoured; any other value falls back to `1` (`x1`).
+pub fn progression_preset_multiplier(preset: &str) -> f64 {
+    let normalized = preset.trim().to_ascii_lowercase();
+    if let Some(rest) = normalized.strip_prefix('x') {
+        if let Ok(value) = rest.parse::<f64>() {
+            if value.is_finite() && value > 0.0 {
+                return value;
+            }
+        }
+    }
+    1.0
+}
+
+/// Single-player monster-kill EXP/SP for one monster.
+///
+/// Mirrors the pre-cutover JS pipeline order exactly:
+/// 1. `MobExperience.rewards`: apply the level-gap factor to the unrounded
+///    template EXP/SP;
+/// 2. `PartyRewardMath.sharesForLevels` for one participant: `Math.round`
+///    the solo share;
+/// 3. `ExperienceReward`: `Math.round(share * rate * expMul)` for EXP and
+///    `Math.round(share * rate)` for SP.
+///
+/// The round-before-rate order matters for fractional gap factors: a level-20
+/// killer against a level-1 Gremlin earns `round(29 * (5/6)^14) = 2` EXP before
+/// rates, so x100 yields 200 EXP rather than 226.
+pub fn solo_kill_experience(
+    base_exp: f64,
+    base_sp: f64,
+    killer_level: f64,
+    npc_level: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
+    let finite_nonneg = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let (gap_exp, gap_sp) = mob_experience_rewards(base_exp, base_sp, killer_level, npc_level);
+    let share_exp = js_round(gap_exp.max(0.0));
+    let share_sp = js_round(gap_sp.max(0.0));
+    let granted_exp =
+        js_round((share_exp * finite_nonneg(exp_rate)) * finite_nonneg(exp_effect_mul)).max(0.0);
+    let granted_sp = js_round(share_sp * finite_nonneg(sp_rate)).max(0.0);
+    (
+        granted_exp.min(i64::MAX as f64) as i64,
+        granted_sp.min(i64::MAX as f64) as i64,
+    )
+}
+
 /// Overhit EXP bonus (`OverhitReward.resolveContext`).
 #[inline]
 pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
