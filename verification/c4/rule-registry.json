@@ -9,12 +9,12 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 480,
+      "specTheoremAudits": 510,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (480 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs, C4Spec.Economy castle shop tax/treasury proofs and C4Spec.Shots shot stock/load/multiplier proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy and Shots have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (510 theorem audits on this branch after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs, C4Spec.Economy castle shop tax/treasury proofs, C4Spec.Shots shot stock/load/multiplier proofs and C4Spec.Movement/Restart world-slice component proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement and Restart have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -138,7 +138,7 @@
           "C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast"
         ],
         "status": "proven",
-        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (421 spec theorem audits, including C4Spec/Npc Strong Type max HP, C4Spec.Trade receiver capacity, M2-2 explicit no-penalty reason and M2-3 resurrection proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
+        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (510 spec theorem audits on this branch, including C4Spec/Npc Strong Type max HP, C4Spec.Trade receiver capacity, M2-2 explicit no-penalty reason, M2-3 resurrection and C4Spec/Movement/Restart component proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
       },
       "knownDivergences": [
         {
@@ -11826,6 +11826,964 @@
       "gapNotes": "Wired and tested for player melee (including D-grade attack flags), Power Strike, Mortal Blow, Sonic Blaster charge-spender damage, Wind Strike magic damage, spiritshot cast hit time, effect-land 150/200 distinguish (level-1 Poison roll between plain and shot chances) and the spiritshot next-action cooldown 0.70 branch (driven by a direct magic nextActionAttack semantic in skills.rs because no current C4 skill data has a positive magic cooldown; positive rows are physical and magic 279 has 0). Resisted Poison clears the shot; a charge-spender landing failure for missing charges keeps the loaded shot as JS does. Remaining: hot heal execution and its 1.3/1.5 boost land in S2 (issue 293 item 1); pet/NPC shot use is outside this slice; the effect-land modifier is also pinned by reference-formula vectors because the pre-cutover C4RulesNative addon is not loadable in the generator cross-check.",
       "owner": "d3b-shots",
       "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "restart.town_destination",
+      "title": "C4 regional town restart destination for RestartPoint(0)",
+      "description": "RestartPoint(0) for a non-chaotic character resolves the C4 regional town gatekeeper instead of the class starter spawn: map cell (x>>15)+20, (y>>15)+18 -> Z-aware dungeon override (cell 21_25 below -3790 -> ti_village, Elven Ruins) -> respawn-zone polygon (oren_town/goddard_town/aden_town) -> region-cell group -> nearest town by squared XY distance (earlier TOWNS entry keeps an exact tie) -> Floran Village respawnTown override to Dion -> fixed gatekeeper offset (50, 0).",
+      "formula": "cell = '((x>>15)+20)_((y>>15)+18)'; group = dungeonOverride(cell and z < -3790) else respawnZone(x,y) else CELL_TO_GROUP[cell]; town = TOWNS[group] else nearest XY town (strict <, earlier wins ties); dest = (TOWNS[town.respawnTown || town].locX + 50, locY, locZ)",
+      "authority": "C4/Lisvus restart points (RequestRestartPoint) and pre-cutover L2Solo JS TownRespawn/restartPoints data > C4 public reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-town-respawn",
+          "symbol": "getRegionGroup / getClosestTown / getRespawnCoords",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/TownRespawn.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/TownRespawn.js"
+        },
+        {
+          "citationId": "l2solo-js-restart-point",
+          "symbol": "consume -> TownRespawn.restartCoords",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/RestartPoint.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RestartPoint.js"
+        },
+        {
+          "citationId": "lisvus-request-restart-point",
+          "symbol": "RequestRestartPoint",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/World/TownRespawn.js",
+          "src/GameServer/Network/Request/RestartPoint.js"
+        ],
+        "symbols": [
+          "getRegionGroup",
+          "getClosestTown",
+          "getRespawnCoords",
+          "restartCoords",
+          "TOWNS",
+          "CHAOTIC_RESPAWNS",
+          "REGION_GROUPS",
+          "RESPAWN_ZONES",
+          "DUNGEON_REGION_OVERRIDES",
+          "GATEKEEPER_RESPAWN_OFFSET"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "restart_coords"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "respawn_coords"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "region_group"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "closest_town"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "restart_lookup_coord"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/interaction.rs",
+            "symbol": "on_restart_point"
+          }
+        ]
+      },
+      "arithmetic": "Integer region cells and tables, f64 squared-distance nearest-town comparison and f64 polygon ray casting; deterministic for a fixed position (no RNG in the town branch)",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Restart.lean",
+        "definitions": [
+          "C4Spec.Restart.gatekeeperOffsetX",
+          "C4Spec.Restart.gatekeeperOffsetY",
+          "C4Spec.Restart.gatekeeperDestination"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Restart.gatekeeperOffset_known",
+          "C4Spec.Proofs.Restart.gatekeeperDestination_spec",
+          "C4Spec.Proofs.Restart.gatekeeperDestination_known"
+        ],
+        "status": "proven-component",
+        "notes": "C4Spec/Restart.lean proves the fixed gatekeeper offset and destination coordinates; the 16-town/121-cell/three-polygon tables and f64 nearest-distance/ray-casting selection are data-audited and oracle-tested (no Aeneas model)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-world-restart): RestartPoint(0) teleported to default_spawn_for_class(class_id) (class starter spawn) instead of TownRespawn.restartCoords(actor). A death in Giran restarted at the class starter point. The live wire test pinned the starter spawn; it now asserts the region destination (-84058, 244604, -3728) and failed RED with the starter spawn (-72662) before the fix.",
+          "citations": [
+            "l2solo-js-town-respawn",
+            "l2solo-js-restart-point"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "The reference REGION_GROUPS source lists cell 19_16 under both orc_village and rune_town; JavaScript Object.fromEntries keeps rune_town (last write) and TownRespawn exports only the resolved regionIndex.cells map. The native REGION_GROUPS table and the audit vector regionGroups field are the resolved 121-cell map restructured as group -> cells, not a literal copy of the raw source lists; regionGroupsNote records this and the Rust consumer asserts it. crossCheck compares the resolved regionIndex.cells map (the raw REGION_GROUPS object is not exported).",
+          "citations": [
+            "l2solo-js-town-respawn"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Native hot-world snapshots store f32 coordinates and the restart path rounds them with restart_lookup_coord (f64::round, half away from zero, matching native f64_to_i32) before the map-cell lookup. JS actor positions are integer movement positions, so there is no fractional JS counterpart: a native snapshot within 0.5 of a map-cell boundary can round into the adjacent cell (unit-tested at 32767.4 -> cell 20_18 vs 32767.5 -> cell 21_18, pinned in the oracle consumer). Oracle vectors use integer lookup coordinates; the caveat is recorded rather than changing the region mapping.",
+          "citations": [
+            "l2solo-js-town-respawn"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "RestartPoint locations 1/2/3 (clan hall/castle/siege headquarters), Die restart flags, arena/escape destinations and recovery EXP are still not modelled; only location 0 is accepted and other locations return ActionFailed (issue 295 / 323).",
+          "citations": [
+            "l2solo-js-restart-point"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-restart-point",
+        "l2solo-js-town-respawn",
+        "lisvus-request-restart-point"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) handler",
+      "c4Authority": "C4/Lisvus restart points (RequestRestartPoint) > pre-cutover L2Solo JS TownRespawn/restart-point data > C4 public reference emulators",
+      "model": "Pure table lookups with f64 nearest-town distance and polygon ray casting, mirrored from pre-cutover TownRespawn.js; C4Spec.Restart models the gatekeeper destination offset. The REGION_GROUPS/regionGroups table is the resolved 121-cell CELL_TO_GROUP map (not the raw JS REGION_GROUPS source lists). Whole-table data audit and oracle vectors in restart-destination.json.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/restart.rs::restart_coords",
+          "crates/l2-world-data/src/restart.rs::respawn_coords",
+          "crates/l2-world-data/src/restart.rs::region_group",
+          "crates/l2-world-data/src/restart.rs::closest_town",
+          "crates/l2-world-data/src/restart.rs::restart_lookup_coord"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/World/TownRespawn.js",
+          "src/GameServer/Network/Request/RestartPoint.js"
+        ],
+        "symbols": [
+          "getRegionGroup",
+          "getClosestTown",
+          "getRespawnCoords",
+          "restartCoords",
+          "TOWNS",
+          "CHAOTIC_RESPAWNS",
+          "REGION_GROUPS",
+          "RESPAWN_ZONES",
+          "DUNGEON_REGION_OVERRIDES",
+          "GATEKEEPER_RESPAWN_OFFSET"
+        ]
+      },
+      "dataAudit": "restart-destination.json audits all 16 towns/coordinates, the 121-cell resolved CELL_TO_GROUP map (including the reference duplicate 19_16 -> rune_town last write), 3 respawn-zone polygons and vertex-adjacent boundary points, the cell 21_25 dungeon override at -3791/-3790/0/none, the Floran->Dion override, 2 exact XY ties (Dwarven wins over Orc and Rune), 10 nearest-town fallbacks and the (50, 0) gatekeeper offset. crossCheck compares the resolved TownRespawn.regionIndex.cells map (the raw REGION_GROUPS source object is not exported), towns, respawn zones, dungeon overrides and every destination against real TownRespawn.js; the audit vector regionGroupsNote records that regionGroups is the resolved map, not the raw source lists. restart_lookup_coord rounds the native f32 snapshot before lookup; its fractional boundary (32767.4 -> cell 20_18, 32767.5 -> cell 21_18) is unit-tested in restart.rs and pinned in the Rust oracle consumer.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
+      "leanStatus": "proven-component",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map.",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/323",
+      "oracleVectors": [
+        "oracle-vectors/restart-destination.json"
+      ]
+    },
+    {
+      "id": "restart.chaotic_point",
+      "title": "Chaotic PK restart point selection by region group and karma",
+      "description": "A character with any karma (Karma.closesTowns = karma > 0) restarts at a C4 isChaotic restart point outside town: the region group CHAOTIC_RESPAWNS table is indexed by min(len - 1, floor(roll * len)) using one RNG draw; a region group without chaotic points, or karma <= 0, resolves the ordinary town gatekeeper destination. restart_needs_roll mirrors JS by consuming the RNG draw only when the region group has a non-empty chaotic table.",
+      "formula": "karma > 0 -> points = CHAOTIC_RESPAWNS[regionGroup(x,y,z)]; if points empty -> town destination; index = min(len(points)-1, floor(roll * len(points))); dest = points[index]; karma <= 0 -> town destination",
+      "authority": "C4/Lisvus restartPoints isChaotic data and RequestRestartPoint > pre-cutover L2Solo JS TownRespawn/Karma > C4 public reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-town-respawn",
+          "symbol": "getChaoticRespawnCoords / CHAOTIC_RESPAWNS / restartCoords",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/TownRespawn.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/TownRespawn.js"
+        },
+        {
+          "citationId": "l2solo-js-karma",
+          "symbol": "closesTowns",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Karma.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Karma.js"
+        },
+        {
+          "citationId": "lisvus-request-restart-point",
+          "symbol": "RequestRestartPoint",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/World/TownRespawn.js",
+          "src/GameServer/Karma.js",
+          "src/GameServer/Network/Request/RestartPoint.js"
+        ],
+        "symbols": [
+          "getChaoticRespawnCoords",
+          "restartCoords",
+          "CHAOTIC_RESPAWNS",
+          "closesTowns"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "restart_coords"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "chaotic_respawn_coords"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "chaotic_index"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "restart_needs_roll"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "closes_towns"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/interaction.rs",
+            "symbol": "on_restart_point"
+          }
+        ]
+      },
+      "arithmetic": "Integer region group/index and fixed XYZ tables; one f64 RNG roll in [0, 1) with floor; tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Restart.lean",
+        "definitions": [
+          "C4Spec.Restart.closesTowns",
+          "C4Spec.Restart.chaoticIndex",
+          "C4Spec.Restart.usesChaotic"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Restart.closesTowns_known",
+          "C4Spec.Proofs.Restart.usesChaotic_karma_zero",
+          "C4Spec.Proofs.Restart.usesChaotic_karma_one",
+          "C4Spec.Proofs.Restart.usesChaotic_karma_240",
+          "C4Spec.Proofs.Restart.usesChaotic_karma_negative",
+          "C4Spec.Proofs.Restart.usesChaotic_no_points",
+          "C4Spec.Proofs.Restart.chaoticIndex_lt_count",
+          "C4Spec.Proofs.Restart.chaoticIndex_known_values"
+        ],
+        "status": "proven-component",
+        "notes": "C4Spec/Restart.lean proves the karma gate, non-empty-table gate, chaotic index range and known roll values; the 16-group/235-point tables, RNG stream and runtime draw count are data-audited/oracle-tested (no Aeneas model)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-world-restart): the native RestartPoint(0) path ignored karma and had no CHAOTIC_RESPAWNS table, so a red-name death always restarted at the class starter spawn. Native now draws one native RNG roll for the region group and teleports to the selected isChaotic point; the death unit test asserts the exact selected point and the single RNG draw, and the live wire tests assert the town destination.",
+          "citations": [
+            "l2solo-js-town-respawn",
+            "l2solo-js-karma"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Native RNG stream (l2-hot-combat-core CombatRng) differs from JavaScript Math.random; the rule is parity of selection given the roll, draw count (exactly one draw when the chaotic table is non-empty, zero otherwise) and the [0, 1) input domain. Rust clamps a non-finite/out-of-range roll for safety, whereas JS would index undefined; the reference only passes Math.random().",
+          "citations": [
+            "l2solo-js-town-respawn"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-karma",
+        "l2solo-js-restart-point",
+        "l2solo-js-town-respawn",
+        "lisvus-request-restart-point"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-world-data restart tables/pure rules + l2-server RestartPoint(0) chaotic branch",
+      "c4Authority": "C4/Lisvus restartPoints isChaotic data and RequestRestartPoint > pre-cutover L2Solo JS TownRespawn/Karma > C4 public reference emulators",
+      "model": "Pure integer table selection driven by karma and a single f64 roll in [0,1); C4Spec.Restart proves the karma gate, non-empty-table condition and index range; whole 16-group/235-point table audit and roll/karma vectors in restart-destination.json.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/restart.rs::restart_coords",
+          "crates/l2-world-data/src/restart.rs::chaotic_respawn_coords",
+          "crates/l2-world-data/src/restart.rs::chaotic_index",
+          "crates/l2-world-data/src/restart.rs::restart_needs_roll",
+          "crates/l2-world-data/src/restart.rs::closes_towns"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/World/TownRespawn.js",
+          "src/GameServer/Karma.js",
+          "src/GameServer/Network/Request/RestartPoint.js"
+        ],
+        "symbols": [
+          "getChaoticRespawnCoords",
+          "restartCoords",
+          "CHAOTIC_RESPAWNS",
+          "closesTowns"
+        ]
+      },
+      "dataAudit": "restart-destination.json audits all 16 chaotic groups and all 235 points in table order, one representative point per group at rolls 0 / 0.5 / 0.999999, karma 0/-5 (town), karma 1/240 (chaotic) and an unmapped-cell karma fallback; crossCheck compares CHAOTIC_RESPAWNS and each selection against real TownRespawn.js.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Restart.lean",
+      "leanStatus": "proven-component",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule.",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/323",
+      "oracleVectors": [
+        "oracle-vectors/restart-destination.json"
+      ]
+    },
+    {
+      "id": "restart.revive_state",
+      "title": "Town restart revive state: 70% max HP, delay-0 SocialAction 9 and restart_to_town recovery",
+      "description": "RestartPoint(0) revives at HP = max(1, round(maxHp * 0.7)) (Formulas.respawnHp) while MP/CP stay as death left them; the pending death entitlement is cleared with recovery reason restart_to_town without restoring EXP; the delay-0 Revive sends Revive then SocialAction 9 (stand-up) before UserInfo and TeleportToLocation, matching the JS wire order (StatusUpdate -> Revive -> SocialAction 9 -> UserInfo -> TeleportTo).",
+      "formula": "hp = max(1, round(maxHp * 0.7)); socialAction = 9 after Revive; recoveryReason = restart_to_town; no EXP restore for town recovery",
+      "authority": "C4/Lisvus doRevive (RespawnRestoreHPMultiplier 0.7) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-restart-point",
+          "symbol": "consume -> Generics.revive(..., {delayMs: 0})",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/RestartPoint.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RestartPoint.js"
+        },
+        {
+          "citationId": "l2solo-js-revive",
+          "symbol": "revive delay 0 -> Revive + SocialAction 9",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/Revive.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/Revive.js"
+        },
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "respawnHp",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "lisvus-request-restart-point",
+          "symbol": "RequestRestartPoint",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/RestartPoint.js",
+          "src/GameServer/Actor/Generics/Revive.js",
+          "src/GameServer/Formulas.js"
+        ],
+        "symbols": [
+          "consume",
+          "revive",
+          "respawnHp"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "respawn_hp"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/resurrect.rs",
+            "symbol": "respawn_hp"
+          },
+          {
+            "path": "crates/l2-world-data/src/restart.rs",
+            "symbol": "REVIVE_SOCIAL_ACTION_ID"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/interaction.rs",
+            "symbol": "on_restart_point"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "clear_pending_restoration_on_restart"
+          }
+        ]
+      },
+      "arithmetic": "f64 maxHp * 0.7 with JS Math.round and max(1) floor; integer HP state; tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "status": "not-modeled",
+        "definitions": [],
+        "theorems": [],
+        "notes": "No Lean model for the spawn HP/revive packet sequence; the f64 HP formula and wire order are pinned by restart-destination.json, the respawnHp/Formulas cross-check and the live wire tests."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "medium",
+          "summary": "Fixed in this branch (feat/c4-world-restart): RestartPoint(0) omitted the delay-0 SocialAction 9 stand-up packet that JS Revive sends right after Revive. Native now emits StatusUpdate -> Revive -> SocialAction 9 -> UserInfo -> TeleportTo and the death/live tests assert the order; the social effect id comes from restart::REVIVE_SOCIAL_ACTION_ID.",
+          "citations": [
+            "l2solo-js-revive",
+            "l2solo-js-restart-point"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "Clan-hall/castle EXP recovery (restoreExpPercent) and finishRevive party/raid resume markers are not modelled; town recovery clears the pending entitlement without restoring EXP (issue 295/323).",
+          "citations": [
+            "l2solo-js-restart-point",
+            "l2solo-js-revive"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Pre-existing native ordering: native updates the hot/persisted position and builds the post-restart UserInfo with the destination location fields before TeleportTo, whereas JS RestartPoint sends UserInfo while the actor is still at the death position and TeleportTo updates the position afterwards. The packet order Revive -> SocialAction 9 -> UserInfo -> TeleportTo matches JS; TeleportTo remains the authoritative position packet and no gameplay state reads the UserInfo location fields. Retained as a documented divergence (fixing it would require building UserInfo from death coords while keeping the destination hot-world/persisted position, which the existing native refresh path does not separate).",
+          "citations": [
+            "l2solo-js-restart-point",
+            "l2solo-js-revive"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-restart-point",
+        "l2solo-js-revive",
+        "lisvus-request-restart-point"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-server RestartPoint revive path + l2-world-data respawn HP helper",
+      "c4Authority": "C4/Lisvus doRevive (70% HP) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas > C4 public reference emulators",
+      "model": "Pure respawn HP helper (max(1, round(maxHp * 0.7))), SocialAction 9 id constant and town recovery reason; wire order pinned by Rust unit/live tests and oracle HP vectors; no Lean model. Runtime uses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 l2_world_data restart helper is oracle-tested for finite-value parity (both match Formulas.respawnHp for the vector maxHp values).",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/restart.rs::respawn_hp",
+          "crates/l2-cold-world-core/src/resurrect.rs::respawn_hp",
+          "crates/l2-world-data/src/restart.rs::REVIVE_SOCIAL_ACTION_ID"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/interaction.rs::on_restart_point",
+          "crates/l2-server/src/game_server/death.rs::clear_pending_restoration_on_restart"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/RestartPoint.js",
+          "src/GameServer/Actor/Generics/Revive.js",
+          "src/GameServer/Formulas.js"
+        ],
+        "symbols": [
+          "consume",
+          "revive",
+          "respawnHp"
+        ]
+      },
+      "dataAudit": "restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 (including .5 ties) and cross-checks Formulas.respawnHp; Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record. The Rust oracle consumer additionally asserts finite parity between l2_world_data::restart::respawn_hp and the stacked l2_cold_world_core::resurrect::respawn_hp used at runtime.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "HP = max(1, round(maxHp * 0.7)), MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; f64 HP rounding is tested-only. The runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper and the oracle consumer asserts finite parity between the two.",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/323",
+      "oracleVectors": [
+        "oracle-vectors/restart-destination.json"
+      ]
+    },
+    {
+      "id": "movement.validate_position",
+      "title": "ValidatePosition admission gates: teleport pending, immobile and fall cooldown",
+      "description": "ValidatePosition reports are ignored while a teleport is pending; an immobile actor (!EffectRestrictions.canMove - disabled/rooted/immobile effect, Fake Death - dead, seated, in a private store, or the player Weight Penalty Lv4 immobile effect) never updates position and only emits StopMove when Math.hypot(dx, dy) > 16 or |dz| > 64; a report inside the 10 s fall cooldown is ignored (a flying actor is exempt). Otherwise the report is accepted, after which native keeps its 512-unit server tolerance for the position update. Garden/siege barriers, PlayerTransitionRecovery, underground snap and fall damage are separate guards.",
+      "formula": "if teleportPending -> ignore; if dead||fakeDeath||!canMove||seated||privateStore||weightPenaltyLv4 -> ignore, StopMove iff hypot(dx,dy)>16 or |dz|>64; if fallingUntil>now && !flying -> ignore; else accept (native then clamps dist_sq <= 512^2)",
+      "authority": "C4/Lisvus ValidatePosition and pre-cutover L2Solo JS ValidatePosition/EffectRestrictions/C4WeightPenalty > C4 public reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-validate-position",
+          "symbol": "consume",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/ValidatePosition.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/ValidatePosition.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-restrictions",
+          "symbol": "canMove / stopMovement",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectRestrictions.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectRestrictions.js"
+        },
+        {
+          "citationId": "l2solo-js-weight-penalty",
+          "symbol": "effect / sync (player grade-4 immobile)",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeightPenalty.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeightPenalty.js"
+        },
+        {
+          "citationId": "lisvus-validate-position",
+          "symbol": "ValidatePosition",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js",
+          "src/GameServer/Effects/EffectRestrictions.js",
+          "src/GameServer/Items/C4WeightPenalty.js"
+        ],
+        "symbols": [
+          "consume",
+          "canMove",
+          "stopMovement",
+          "effect",
+          "sync"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "validate_position_decision"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "is_immobile"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "immobile_stop_needed"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/movement.rs",
+            "symbol": "on_validate_position"
+          }
+        ]
+      },
+      "arithmetic": "f64 hypot(dx, dy) and |dz| thresholds (16 / 64), boolean state and integer XY/Z; tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Movement.lean",
+        "definitions": [
+          "C4Spec.Movement.immobileXyTolerance",
+          "C4Spec.Movement.immobileZTolerance",
+          "C4Spec.Movement.immobileStopNeeded"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Movement.immobileXyTolerance_eq",
+          "C4Spec.Proofs.Movement.immobileZTolerance_eq",
+          "C4Spec.Proofs.Movement.immobileStopNeeded_boundaries"
+        ],
+        "status": "proven-component",
+        "notes": "C4Spec/Movement.lean proves the 16 XY / 64 Z tolerance constants and the immobile StopMove boundary cases; the f64 hypot gate composition, runtime state wiring and 512 tolerance remain tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-world-restart): native ValidatePosition only checked dead/alive, world bounds and the 512 tolerance, so a rooted/disabled/immobile, seated, private-store, Fake-Death or Weight-Penalty-Lv4 player could reposition by sending ValidatePosition in <=512 steps. Native now applies the JS immobile/cooldown gate: position is never updated; beyond 16 XY / 64 Z it stops hot movement and broadcasts StopMove; within tolerance it stays silent (no ActionFailed). The runtime test exercises seated, private store, weight penalty Lv4, root and immobile effect stats, Fake Death and dead, with a mobile positive control.",
+          "citations": [
+            "l2solo-js-validate-position",
+            "l2solo-js-effect-restrictions",
+            "l2solo-js-weight-penalty"
+          ]
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Native retains a 512-unit server tolerance that clamps farther mobile reports to the authoritative coordinate; JS has no distance cap. The tolerance is an intentional anti-cheat/simplification deviation (R5) and is pinned by the existing bounds/ValidatePosition wire test; the immobile/cooldown gate runs before it.",
+          "citations": [
+            "l2solo-js-validate-position"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "Garden of Eva/siege barriers, PlayerTransitionRecovery and the pending-teleport window are not modelled (native teleports are synchronous and the hot server has no geodata/barrier state); underground snap and fall damage runtime wiring awaits a hot geodata/water model (see movement.underground_snap / movement.fall_damage, issue 324).",
+          "citations": [
+            "l2solo-js-validate-position"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-validate-position",
+        "l2solo-js-weight-penalty",
+        "lisvus-validate-position"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-world-data movement gates + l2-server ValidatePosition handler",
+      "c4Authority": "C4/Lisvus ValidatePosition and pre-cutover L2Solo JS ValidatePosition/EffectRestrictions/C4WeightPenalty > C4 public reference emulators",
+      "model": "Pure admission decision enum over explicit gates (teleport pending, dead, Fake Death, effects can-move, seated, private store, weight-penalty immobile, fall cooldown, flying) with JS hypot/tolerance; C4Spec/Movement proves the immobile tolerance boundary cases; f64/runtime state tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/movement.rs::validate_position_decision",
+          "crates/l2-world-data/src/movement.rs::is_immobile",
+          "crates/l2-world-data/src/movement.rs::immobile_stop_needed"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/movement.rs::on_validate_position"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js",
+          "src/GameServer/Effects/EffectRestrictions.js",
+          "src/GameServer/Items/C4WeightPenalty.js"
+        ],
+        "symbols": [
+          "consume",
+          "canMove",
+          "stopMovement",
+          "effect",
+          "sync"
+        ]
+      },
+      "dataAudit": "movement-validate-fall.json pins 16 gate vectors (teleport precedence, each immobile source, 16/17 XY, 64/65 Z, hypot 15.62/16.28, weight penalty Lv4, fall cooldown/boundary/flying) and crossCheck replays them through the real ValidatePosition.js consume function with stubbed collaborators.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanStatus": "proven-component",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Immobile/cooldown admission gate and StopMove emission are wired in on_validate_position; not applying ActionFailed to dead/immobile reports matches JS. Remaining gaps: Garden/siege barriers, PlayerTransitionRecovery, teleport-pending transition (native teleports are synchronous), underground snap and fall runtime, and the intentional 512-unit mobile-report clamp (issue 324).",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/324",
+      "oracleVectors": [
+        "oracle-vectors/movement-validate-fall.json"
+      ]
+    },
+    {
+      "id": "movement.fall_damage",
+      "title": "C4 fall damage on ValidatePosition: height > 333, HP floor and SystemMessage 296",
+      "description": "On a ValidatePosition drop (not dead/flying, not inside the fall cooldown, region has geodata): height = previousZ - nextZ; a fall applies when height > 333 (FALL_HEIGHT); base = height * maxHp / 1000; damage = floor(max(0, base + fallAdd) * fallMul); if damage > 0 and current HP > 1 HP becomes max(1, hp - min(damage, hp - 1)); SystemMessage 296 carries the computed damage whenever damage > 0 (also at 1 HP); the 10 s cooldown starts on any qualifying drop, even when the computed damage is zero.",
+      "formula": "height = previousZ - nextZ; fall iff height > 333 && hasGeodata; base = height*maxHp/1000; damage = floor(max(0, base + fallAdd) * fallMul); hpAfter = (damage>0 && hp>1) ? max(1, hp - min(damage, hp-1)) : hp; MSG 296 iff damage>0; fallingUntil = now + 10000",
+      "authority": "C4/Lisvus fall handling (ValidatePosition / L2PcInstance.isFalling) and pre-cutover L2Solo JS ValidatePosition.isFalling with EffectStats fallAdd/fallMul > C4 public reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-validate-position",
+          "symbol": "isFalling / FALL_HEIGHT / FALLING_VALIDATION_DELAY_MS",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/ValidatePosition.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/ValidatePosition.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-stats",
+          "symbol": "add / multiplier (fallAdd / fallMul)",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectStats.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStats.js"
+        },
+        {
+          "citationId": "lisvus-validate-position",
+          "symbol": "ValidatePosition",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js",
+          "src/GameServer/Effects/EffectStats.js"
+        ],
+        "symbols": [
+          "isFalling",
+          "FALL_HEIGHT",
+          "FALLING_VALIDATION_DELAY_MS",
+          "add",
+          "multiplier"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "evaluate_fall"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "FallInput"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "FallOutcome"
+          }
+        ],
+        "runtime": []
+      },
+      "arithmetic": "f64 height*maxHp/1000 + fallAdd, * fallMul, Math.floor, integer HP floor; exact-rational model proven in C4Spec/Movement; runtime f64 and stat plumbing tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Movement.lean",
+        "definitions": [
+          "C4Spec.Movement.fallHeight",
+          "C4Spec.Movement.fallApplies",
+          "C4Spec.Movement.fallDamage",
+          "C4Spec.Movement.fallHpAfter"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Movement.fallHeight_eq",
+          "C4Spec.Proofs.Movement.fallThroughTolerance_eq",
+          "C4Spec.Proofs.Movement.fallingValidationDelayMs_eq",
+          "C4Spec.Proofs.Movement.fallApplies_iff",
+          "C4Spec.Proofs.Movement.fallApplies_height_le",
+          "C4Spec.Proofs.Movement.fallApplies_height_334",
+          "C4Spec.Proofs.Movement.fallApplies_no_geodata",
+          "C4Spec.Proofs.Movement.fallDamage_eq_of_nonneg_mul",
+          "C4Spec.Proofs.Movement.fallDamage_of_negative_mul",
+          "C4Spec.Proofs.Movement.fallDamage_zero_of_nonpositive_base",
+          "C4Spec.Proofs.Movement.fallDamage_known_values",
+          "C4Spec.Proofs.Movement.fallHpAfter_known_values",
+          "C4Spec.Proofs.Movement.fallHpAfter_le_current",
+          "C4Spec.Proofs.Movement.fallHpAfter_ge_one_of_positive",
+          "C4Spec.Proofs.Movement.fallHpAfter_fixed_at_one"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Movement.lean proves the exact-rational fall height predicate, damage formula (including add/mul/floor and non-positive base), HP floor bounds and known values; the runtime f64 path, fallAdd/fallMul effect stat plumbing and geodata/SystemMessage wiring remain tested-only (no Aeneas implementation)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "high",
+          "summary": "Runtime fall damage is not wired yet: the hot server has no player-path geodata reader (geodata is loaded off-thread only for siege-attacker pathfinding), so the hot ValidatePosition path never calls evaluate_fall and a player can drop off a ledge without damage. JS skips fall damage too when the actor's region has no loaded geodata, but JS preloads active regions. The pure rule, 20 vectors, C4Spec proof and a real-JS isFalling cross-check are implemented; wiring awaits the hot-geodata policy (issue 324, D4 decision 1). fallAdd/fallMul effect stat plumbing is also absent on the movement path.",
+          "citations": [
+            "l2solo-js-validate-position",
+            "l2solo-js-effect-stats"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Non-finite fall stats are sanitized instead of propagated as JavaScript IEEE infinities: non-finite maxHp/currentHp map to 0 (matching JS Number(x) || 0 for NaN; +/-Infinity is deliberately clamped where JS would keep Infinity) and non-finite fallAdd/fallMul yield zero damage and no SystemMessage (matching JS NaN propagation; JS +Infinity would produce a non-integer Infinity damage/Message that this integer damage contract cannot represent). A qualifying drop still starts the 10 s cooldown. Unit tests pin NaN vs +/-Infinity for maxHp, currentHp, fallAdd and fallMul; oracle vectors use finite stats.",
+          "citations": [
+            "l2solo-js-validate-position"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-effect-stats",
+        "l2solo-js-validate-position",
+        "lisvus-validate-position"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-world-data fall-damage pure rule (runtime wiring pending hot geodata)",
+      "c4Authority": "C4/Lisvus fall handling (ValidatePosition / L2PcInstance.isFalling) and pre-cutover L2Solo JS ValidatePosition.isFalling with EffectStats fallAdd/fallMul > C4 public reference emulators",
+      "model": "Pure fall-damage rule over explicit Z/HP/stat/geodata/cooldown inputs; C4Spec/Movement proves the exact-rational formula, HP floor and 333/334 threshold; runtime f64 and SystemMessage 296/effect stats are tested-only and not yet wired into the hot handler.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/movement.rs::evaluate_fall",
+          "crates/l2-world-data/src/movement.rs::FallInput",
+          "crates/l2-world-data/src/movement.rs::FallOutcome"
+        ],
+        "runtime": []
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js",
+          "src/GameServer/Effects/EffectStats.js"
+        ],
+        "symbols": [
+          "isFalling",
+          "FALL_HEIGHT",
+          "FALLING_VALIDATION_DELAY_MS",
+          "add",
+          "multiplier"
+        ]
+      },
+      "dataAudit": "movement-validate-fall.json pins 20 fall vectors: heights 332/333/334/1000, maxHp 0/1/100/333/1000, fallAdd negative/+100, fallMul 0/0.5/1/2, 1-HP and 0-HP floors, no-geodata/dead/flying controls and the 10 s cooldown boundary; crossCheck replays every case through the real ValidatePosition.js isFalling. Unit tests in l2-world-data additionally pin the documented non-finite sanitization (NaN vs +/-Infinity for maxHp, currentHp, fallAdd and fallMul; cooldown still set).",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Pure rule, C4Spec proof and vectors are complete and validated against real JS isFalling. Runtime wiring into ValidatePosition is pending a hot-path geodata has_geo/getHeight reader and fallAdd/fallMul effect-stat plumbing; the 10 s cooldown field exists on ConnSession and the admission gate honours it, but production fall cannot set it yet (like JS actor.fallingUntil it is not reset by restart). Issue 324 tracks the runtime gap. Non-finite stat sanitization is documented in knownDivergences and unit-tested.",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/324",
+      "oracleVectors": [
+        "oracle-vectors/movement-validate-fall.json"
+      ]
+    },
+    {
+      "id": "movement.underground_snap",
+      "title": "ValidatePosition underground snap to the geodata floor",
+      "description": "snapUnderground runs only when the actor is not flying, not in stateWater, has no boat/boatId, vehicleId <= 0, the target region has geodata and the target is not in a water zone; it applies when targetZ < previousZ, floorZ - targetZ > 100 (FALL_THROUGH_TOLERANCE) and floorZ - previousZ <= 100 (never up onto roofs/overhangs): the corrected Z becomes floorZ; if movementAdmitted refuses the corrected position, automation is aborted and StopMove sent without updating; otherwise fall damage is applied with the corrected Z when requested, the position is updated and ValidateLocation sent.",
+      "formula": "canCheck = !flying && !stateWater && !boat && vehicleId<=0 && hasGeo(target) && !inWaterZone(target); snapZ = floorZ iff canCheck && targetZ < previousZ && floorZ-targetZ > 100 && floorZ-previousZ <= 100; blocked if !movementAdmitted(corrected) else snapped",
+      "authority": "C4/Lisvus ValidatePosition underground handling and pre-cutover L2Solo JS ValidatePosition snapUnderground/canCheckUnderground > C4 public reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-validate-position",
+          "symbol": "snapUnderground / canCheckUnderground / FALL_THROUGH_TOLERANCE",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/ValidatePosition.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/ValidatePosition.js"
+        },
+        {
+          "citationId": "lisvus-validate-position",
+          "symbol": "ValidatePosition",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js"
+        ],
+        "symbols": [
+          "snapUnderground",
+          "canCheckUnderground",
+          "movementAdmitted",
+          "FALL_THROUGH_TOLERANCE"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "underground_snap"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "can_check_underground"
+          },
+          {
+            "path": "crates/l2-world-data/src/movement.rs",
+            "symbol": "UndergroundSnapOutcome"
+          }
+        ],
+        "runtime": []
+      },
+      "arithmetic": "Integer Z thresholds (100 tolerance) with boolean guard and admission flags; f64 not involved; tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Movement.lean",
+        "definitions": [
+          "C4Spec.Movement.fallThroughTolerance",
+          "C4Spec.Movement.undergroundSnapZ"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Movement.fallThroughTolerance_eq",
+          "C4Spec.Proofs.Movement.undergroundSnapZ_known_values"
+        ],
+        "status": "proven-component",
+        "notes": "C4Spec/Movement.lean proves the 100 tolerance constant and known snap/boundary/roof cases of undergroundSnapZ; the canCheckUnderground guard (flying/water/boat/vehicle/geodata/water-zone), movement admission and runtime geodata/water state remain tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "Underground snap is implemented as a pure rule with oracle vectors and cross-checked through real ValidatePosition.js consume, but not wired into the hot handler: native has neither a hot-path geodata getHeight reader nor a water-zone/stateWater/boat model (data/World/c4_water_zones.json is unread). A client slipping under the floor is therefore not snapped back; issue 324 tracks the runtime gap and the hot-geodata/water decision.",
+          "citations": [
+            "l2solo-js-validate-position"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-validate-position",
+        "lisvus-validate-position"
+      ],
+      "domain": "D4",
+      "inScope": true,
+      "semanticOwner": "l2-world-data underground-snap pure rule (runtime wiring pending hot geodata/water model)",
+      "c4Authority": "C4/Lisvus ValidatePosition underground handling and pre-cutover L2Solo JS ValidatePosition snapUnderground/canCheckUnderground > C4 public reference emulators",
+      "model": "Pure threshold decision over canCheck/previousZ/targetZ/floorZ/movementAdmitted with a NotApplicable/NoSnap/Blocked/Snapped outcome; C4Spec/Movement proves the tolerance constant and known snap cases; runtime geodata/water state is tested-only and unwired.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/movement.rs::underground_snap",
+          "crates/l2-world-data/src/movement.rs::can_check_underground",
+          "crates/l2-world-data/src/movement.rs::UndergroundSnapOutcome"
+        ],
+        "runtime": []
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Network/Request/ValidatePosition.js"
+        ],
+        "symbols": [
+          "snapUnderground",
+          "canCheckUnderground",
+          "movementAdmitted",
+          "FALL_THROUGH_TOLERANCE"
+        ]
+      },
+      "dataAudit": "movement-validate-fall.json pins 8 canCheck guard vectors (flying/stateWater/boat/vehicle/geodata/water-zone/negative vehicle) and 9 snap vectors (floor-target 100/101, roof 100/101, target>=previous, blocked admission, snap-then-fall damage and below-height control); crossCheck replays them through real ValidatePosition.js consume with stubbed geodata/water/barrier collaborators.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Movement.lean",
+      "leanStatus": "proven-component",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Pure guard/snap rule, vectors and real-JS consume replay are complete; runtime wiring is absent because the hot server has no geodata getHeight or water-zone/boat state, so a client below the floor is not snapped today. Issue 324 tracks the remaining runtime gap.",
+      "owner": "m5-world",
+      "issue": "https://github.com/TON14/L2Solo/issues/324",
+      "oracleVectors": [
+        "oracle-vectors/movement-validate-fall.json"
+      ]
     }
   ],
   "oracleVectorHashes": {
@@ -12064,6 +13022,21 @@
         "lisvus-pvp-properties"
       ]
     },
+    "oracle-vectors/movement-validate-fall.json": {
+      "sha256": "c8e3f4e3a61be51236a40da35942fcffe6b991a26a0f5c254f6d9ad0c231a6c2",
+      "rules": [
+        "movement.validate_position",
+        "movement.fall_damage",
+        "movement.underground_snap"
+      ],
+      "citationIds": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-stats",
+        "l2solo-js-validate-position",
+        "l2solo-js-weight-penalty",
+        "lisvus-validate-position"
+      ]
+    },
     "oracle-vectors/npc-coefficient-comparison.json": {
       "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
       "rules": [
@@ -12193,6 +13166,22 @@
         "l2solo-js-progression-rates",
         "l2solo-rust-cold-world-core-rewards",
         "lisvus-rates-properties"
+      ]
+    },
+    "oracle-vectors/restart-destination.json": {
+      "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
+      "rules": [
+        "restart.town_destination",
+        "restart.chaotic_point",
+        "restart.revive_state"
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-karma",
+        "l2solo-js-restart-point",
+        "l2solo-js-revive",
+        "l2solo-js-town-respawn",
+        "lisvus-request-restart-point"
       ]
     },
     "oracle-vectors/resurrect-death-restoration.json": {

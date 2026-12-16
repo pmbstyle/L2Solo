@@ -4,12 +4,12 @@
 
 Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `834e0d8ae07b4eec49abc9595f553321118713ed`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered; D4 restart destination/ValidatePosition/fall-damage world slice
 
 ## Summary
 
-- Rows: **118**
-- Registry rules mapped: **58**
+- Rows: **124**
+- Registry rules mapped: **64**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -23,12 +23,12 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 22 | 16 | 8 | 0 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 20 | 9 | 11 | 0 | 0 |
-| D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
+| D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **118** | **58** | **53** | **2** | **7** |
+| **Total** | | **124** | **64** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 45 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 51 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -1899,11 +1899,11 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 
 | Area | Rows |
 | --- | --- |
-| Movement, geodata and pathfinding rules | `D4.movement-geodata-pathfinding` |
+| Movement, geodata and pathfinding rules | `D4.movement-geodata-pathfinding`, `movement.validate_position`, `movement.fall_damage`, `movement.underground_snap` |
 | Zones and region boundaries | `D4.zones-boundaries` |
 | Aggro, hatred and targeting | `D4.aggro-hatred-targeting` |
 | Spawn and respawn | `D4.spawn-respawn` |
-| Death and restart destinations | `D4.death-restart-destinations` |
+| Death and restart destinations | `D4.death-restart-destinations`, `restart.town_destination`, `restart.chaotic_point`, `restart.revive_state` |
 | NPC AI rule boundaries | `D4.npc-ai-boundaries` |
 | Geodata/planner/wish prototype boundary | `D4.prototype-boundary` |
 | Out-of-scope: bot AI, planner, wish and knowledge systems | `D4.oos-bot-ai` |
@@ -1912,11 +1912,17 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D4.movement-geodata-pathfinding` | - | Movement, geodata and pathfinding rules | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D4.movement-geodata-pathfinding` | - | Movement, geodata and pathfinding rules | open-gap | yes | not-modeled | none | - | partial | lead | [#324](https://github.com/TON14/L2Solo/issues/324) |
+| `movement.validate_position` | `movement.validate_position` | Movement, geodata and pathfinding rules | tested-only | yes | proven-component | none | 1 | partial | m5-world | [#324](https://github.com/TON14/L2Solo/issues/324) |
+| `movement.fall_damage` | `movement.fall_damage` | Movement, geodata and pathfinding rules | tested-only | yes | proven | none | 1 | partial | m5-world | [#324](https://github.com/TON14/L2Solo/issues/324) |
+| `movement.underground_snap` | `movement.underground_snap` | Movement, geodata and pathfinding rules | tested-only | yes | proven-component | none | 1 | partial | m5-world | [#324](https://github.com/TON14/L2Solo/issues/324) |
 | `D4.zones-boundaries` | - | Zones and region boundaries | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
 | `D4.aggro-hatred-targeting` | - | Aggro, hatred and targeting | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
 | `D4.spawn-respawn` | - | Spawn and respawn | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D4.death-restart-destinations` | - | Death and restart destinations | open-gap | yes | not-modeled | none | - | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D4.death-restart-destinations` | - | Death and restart destinations | open-gap | yes | not-modeled | none | - | partial | lead | [#323](https://github.com/TON14/L2Solo/issues/323) |
+| `restart.town_destination` | `restart.town_destination` | Death and restart destinations | tested-only | yes | proven-component | none | 1 | partial | m5-world | [#323](https://github.com/TON14/L2Solo/issues/323) |
+| `restart.chaotic_point` | `restart.chaotic_point` | Death and restart destinations | tested-only | yes | proven-component | none | 1 | closed | m5-world | [#323](https://github.com/TON14/L2Solo/issues/323) |
+| `restart.revive_state` | `restart.revive_state` | Death and restart destinations | tested-only | yes | not-modeled | none | 1 | partial | m5-world | [#323](https://github.com/TON14/L2Solo/issues/323) |
 | `D4.npc-ai-boundaries` | - | NPC AI rule boundaries | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D4.prototype-boundary` | - | Geodata/planner/wish prototype boundary | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D4.oos-bot-ai` | - | Out-of-scope: bot AI, planner, wish and knowledge systems | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
@@ -1928,21 +1934,81 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Movement, geodata and pathfinding rules
 - In scope: yes
-- Formula: TBD: movement speed, collision/LOS and path-cost rule boundaries
-- Model: Planned: rule-level movement/geodata boundaries only; existing geodata prototype is an implementation model and not C4 authority.
+- Formula: Remaining: MoveToLocation destination Z normalization (actor.size + PlayerMoveDestination), heading, geodata barriers/LOS wiring and pathfinding prototype boundaries; ValidatePosition gates, fall-damage and underground-snap pure rules are registered as movement.* rules.
+- Model: Registered: movement.validate_position, movement.fall_damage and movement.underground_snap pure rules (C4Spec/Movement proofs and vectors). Remaining movement/geodata rules are planned; existing geodata prototypes are implementation models and not C4 authority.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-geodata-core / l2-spatial-core (implementation models; C4 rule mapping pending); row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Semantic owner: l2-world-data movement rules + l2-geodata-core / l2-spatial-core (implementation models; remaining C4 rule mapping pending); row owner: lead
+- Public citations: `l2solo-js-validate-position`, `lisvus-validate-position`, `l2solo-js-effect-restrictions`, `l2solo-js-weight-penalty`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Existing prototypes: crates/l2-geodata-core, l2-geodata-verified and l2-spatial-core; map rule-level C4 boundaries separately from path implementation.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Geodata/GeodataEngine.js, src/GameServer/Geodata/PlayerMoveDestination.js, src/GameServer/Geodata/PathfindingWorker.js, src/GameServer/Actor/Generics/MoveTo.js
-- Data audit: Planned: geodata fixtures vs C4 reference boundaries.
-- Gap status: `planned`
-- Issue: none
-- Cross domains: D3, D8
-- Plan: Extract C4 movement/pathfinding/geodata rule boundaries (walk/run speed, collision/LOS, path cost) and distinguish implementation models from C4 authority; map existing geodata prototypes; add boundary vectors, not full pathfinding.
+- Rust implementation: Registered pure rules: crates/l2-world-data/src/movement.rs; runtime guard: crates/l2-server/src/game_server/movement.rs::on_validate_position. Remaining/planned: crates/l2-server/src/game_server/movement.rs (MoveToLocation/StopMove destination normalization and heading), l2-geodata-core/l2-server geodata barriers/LOS (issue 296) and l2-planner/l2-wish implementation models.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Network/Request/ValidatePosition.js, src/GameServer/Network/Request/MoveToLocation.js, src/GameServer/Network/Request/StopMove.js, src/GameServer/Geodata/GeodataEngine.js, src/GameServer/Geodata/GeodataEngineNative.js (native bridge), src/GameServer/Geodata/PlayerMoveDestination.js, src/GameServer/Geodata/PathfindingWorker.js, src/GameServer/Actor/Generics/MoveTo.js
+- Data audit: Registered: movement-validate-fall.json (53 vectors) and map-region/geodata inputs; remaining: geodata fixtures/data audit for LOS/barriers and MoveToLocation destination cases.
+- Gap status: `partial`
+- Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
+- Cross domains: D2, D3, D8
+- Plan: ValidatePosition immobile/cooldown gates, C4 fall-damage and underground-snap pure rules are registered and pinned by movement-validate-fall.json; remaining work is hot-path geodata/water wiring for fall/snap/barriers (issue 324), MoveToLocation destination Z normalization and heading (D4-G8/G9, issue 296 for LOS/aggro), and pathfinding prototype boundaries. Keep the 512-unit mobile tolerance as a documented native deviation.
+
+##### `movement.validate_position` - ValidatePosition admission gates: teleport pending, immobile and fall cooldown
+
+- Rule mapping: registry rule `movement.validate_position`
+- Area: Movement, geodata and pathfinding rules
+- In scope: yes
+- Formula: if teleportPending -> ignore; if dead||fakeDeath||!canMove||seated||privateStore||weightPenaltyLv4 -> ignore, StopMove iff hypot(dx,dy)>16 or |dz|>64; if fallingUntil>now && !flying -> ignore; else accept (native then clamps dist_sq <= 512^2)
+- Model: Pure admission decision enum over explicit gates (teleport pending, dead, Fake Death, effects can-move, seated, private store, weight-penalty immobile, fall cooldown, flying) with JS hypot/tolerance; C4Spec/Movement proves the immobile tolerance boundary cases; f64/runtime state tested-only.
+- C4 authority: C4/Lisvus ValidatePosition and pre-cutover L2Solo JS ValidatePosition/EffectRestrictions/C4WeightPenalty > C4 public reference emulators
+- Semantic owner: l2-world-data movement gates + l2-server ValidatePosition handler; row owner: m5-world
+- Public citations: `l2solo-js-effect-restrictions`, `l2solo-js-validate-position`, `l2solo-js-weight-penalty`, `lisvus-validate-position`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Movement.lean`; status `proven-component`; theorems `C4Spec.Proofs.Movement.immobileXyTolerance_eq`, `C4Spec.Proofs.Movement.immobileZTolerance_eq`, `C4Spec.Proofs.Movement.immobileStopNeeded_boundaries`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/movement-validate-fall.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/movement.rs::validate_position_decision`, `crates/l2-world-data/src/movement.rs::is_immobile`, `crates/l2-world-data/src/movement.rs::immobile_stop_needed`; runtime: `crates/l2-server/src/game_server/movement.rs::on_validate_position`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Request/ValidatePosition.js`, `src/GameServer/Effects/EffectRestrictions.js`, `src/GameServer/Items/C4WeightPenalty.js`; symbols `consume`, `canMove`, `stopMovement`, `effect`, `sync`
+- Data audit: movement-validate-fall.json pins 16 gate vectors (teleport precedence, each immobile source, 16/17 XY, 64/65 Z, hypot 15.62/16.28, weight penalty Lv4, fall cooldown/boundary/flying) and crossCheck replays them through the real ValidatePosition.js consume function with stubbed collaborators.
+- Gap status: `partial` - Immobile/cooldown admission gate and StopMove emission are wired in on_validate_position; not applying ActionFailed to dead/immobile reports matches JS. Remaining gaps: Garden/siege barriers, PlayerTransitionRecovery, teleport-pending transition (native teleports are synchronous), underground snap and fall runtime, and the intentional 512-unit mobile-report clamp (issue 324).
+- Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
+- Cross domains: D2, D3
+
+##### `movement.fall_damage` - C4 fall damage on ValidatePosition: height > 333, HP floor and SystemMessage 296
+
+- Rule mapping: registry rule `movement.fall_damage`
+- Area: Movement, geodata and pathfinding rules
+- In scope: yes
+- Formula: height = previousZ - nextZ; fall iff height > 333 && hasGeodata; base = height*maxHp/1000; damage = floor(max(0, base + fallAdd) * fallMul); hpAfter = (damage>0 && hp>1) ? max(1, hp - min(damage, hp-1)) : hp; MSG 296 iff damage>0; fallingUntil = now + 10000
+- Model: Pure fall-damage rule over explicit Z/HP/stat/geodata/cooldown inputs; C4Spec/Movement proves the exact-rational formula, HP floor and 333/334 threshold; runtime f64 and SystemMessage 296/effect stats are tested-only and not yet wired into the hot handler.
+- C4 authority: C4/Lisvus fall handling (ValidatePosition / L2PcInstance.isFalling) and pre-cutover L2Solo JS ValidatePosition.isFalling with EffectStats fallAdd/fallMul > C4 public reference emulators
+- Semantic owner: l2-world-data fall-damage pure rule (runtime wiring pending hot geodata); row owner: m5-world
+- Public citations: `l2solo-js-effect-stats`, `l2solo-js-validate-position`, `lisvus-validate-position`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Movement.lean`; status `proven`; theorems `C4Spec.Proofs.Movement.fallHeight_eq`, `C4Spec.Proofs.Movement.fallThroughTolerance_eq`, `C4Spec.Proofs.Movement.fallingValidationDelayMs_eq`, `C4Spec.Proofs.Movement.fallApplies_iff`, `C4Spec.Proofs.Movement.fallApplies_height_le`, `C4Spec.Proofs.Movement.fallApplies_height_334`, `C4Spec.Proofs.Movement.fallApplies_no_geodata`, `C4Spec.Proofs.Movement.fallDamage_eq_of_nonneg_mul`, `C4Spec.Proofs.Movement.fallDamage_of_negative_mul`, `C4Spec.Proofs.Movement.fallDamage_zero_of_nonpositive_base`, `C4Spec.Proofs.Movement.fallDamage_known_values`, `C4Spec.Proofs.Movement.fallHpAfter_known_values`, `C4Spec.Proofs.Movement.fallHpAfter_le_current`, `C4Spec.Proofs.Movement.fallHpAfter_ge_one_of_positive`, `C4Spec.Proofs.Movement.fallHpAfter_fixed_at_one`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/movement-validate-fall.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/movement.rs::evaluate_fall`, `crates/l2-world-data/src/movement.rs::FallInput`, `crates/l2-world-data/src/movement.rs::FallOutcome`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Request/ValidatePosition.js`, `src/GameServer/Effects/EffectStats.js`; symbols `isFalling`, `FALL_HEIGHT`, `FALLING_VALIDATION_DELAY_MS`, `add`, `multiplier`
+- Data audit: movement-validate-fall.json pins 20 fall vectors: heights 332/333/334/1000, maxHp 0/1/100/333/1000, fallAdd negative/+100, fallMul 0/0.5/1/2, 1-HP and 0-HP floors, no-geodata/dead/flying controls and the 10 s cooldown boundary; crossCheck replays every case through the real ValidatePosition.js isFalling. Unit tests in l2-world-data additionally pin the documented non-finite sanitization (NaN vs +/-Infinity for maxHp, currentHp, fallAdd and fallMul; cooldown still set).
+- Gap status: `partial` - Pure rule, C4Spec proof and vectors are complete and validated against real JS isFalling. Runtime wiring into ValidatePosition is pending a hot-path geodata has_geo/getHeight reader and fallAdd/fallMul effect-stat plumbing; the 10 s cooldown field exists on ConnSession and the admission gate honours it, but production fall cannot set it yet (like JS actor.fallingUntil it is not reset by restart). Issue 324 tracks the runtime gap. Non-finite stat sanitization is documented in knownDivergences and unit-tested.
+- Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
+- Cross domains: D3
+
+##### `movement.underground_snap` - ValidatePosition underground snap to the geodata floor
+
+- Rule mapping: registry rule `movement.underground_snap`
+- Area: Movement, geodata and pathfinding rules
+- In scope: yes
+- Formula: canCheck = !flying && !stateWater && !boat && vehicleId<=0 && hasGeo(target) && !inWaterZone(target); snapZ = floorZ iff canCheck && targetZ < previousZ && floorZ-targetZ > 100 && floorZ-previousZ <= 100; blocked if !movementAdmitted(corrected) else snapped
+- Model: Pure threshold decision over canCheck/previousZ/targetZ/floorZ/movementAdmitted with a NotApplicable/NoSnap/Blocked/Snapped outcome; C4Spec/Movement proves the tolerance constant and known snap cases; runtime geodata/water state is tested-only and unwired.
+- C4 authority: C4/Lisvus ValidatePosition underground handling and pre-cutover L2Solo JS ValidatePosition snapUnderground/canCheckUnderground > C4 public reference emulators
+- Semantic owner: l2-world-data underground-snap pure rule (runtime wiring pending hot geodata/water model); row owner: m5-world
+- Public citations: `l2solo-js-validate-position`, `lisvus-validate-position`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Movement.lean`; status `proven-component`; theorems `C4Spec.Proofs.Movement.fallThroughTolerance_eq`, `C4Spec.Proofs.Movement.undergroundSnapZ_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/movement-validate-fall.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/movement.rs::underground_snap`, `crates/l2-world-data/src/movement.rs::can_check_underground`, `crates/l2-world-data/src/movement.rs::UndergroundSnapOutcome`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Request/ValidatePosition.js`; symbols `snapUnderground`, `canCheckUnderground`, `movementAdmitted`, `FALL_THROUGH_TOLERANCE`
+- Data audit: movement-validate-fall.json pins 8 canCheck guard vectors (flying/stateWater/boat/vehicle/geodata/water-zone/negative vehicle) and 9 snap vectors (floor-target 100/101, roof 100/101, target>=previous, blocked admission, snap-then-fall damage and below-height control); crossCheck replays them through real ValidatePosition.js consume with stubbed geodata/water/barrier collaborators.
+- Gap status: `partial` - Pure guard/snap rule, vectors and real-JS consume replay are complete; runtime wiring is absent because the hot server has no geodata getHeight or water-zone/boat state, so a client below the floor is not snapped today. Issue 324 tracks the remaining runtime gap.
+- Issue: [#324](https://github.com/TON14/L2Solo/issues/324)
+- Cross domains: D3, D6
 
 ##### `D4.zones-boundaries` - Zones and region boundaries
 
@@ -2011,21 +2077,81 @@ Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; s
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Death and restart destinations
 - In scope: yes
-- Formula: TBD: RestartPoint destination selection (locations 0/1/2/3) and clan hall/castle/headquarters restart flags
-- Model: Planned: destination/flag selection model based on C4 RestartPoint rules.
+- Formula: Remaining: RestartPoint locations 1/2/3 (clan hall/castle/siege headquarters), Die restart flags, arena/escape destinations, recovery EXP and party/raid resume. Location 0 is covered by restart.town_destination, restart.chaotic_point and restart.revive_state.
+- Model: Registered: restart.town_destination, restart.chaotic_point and restart.revive_state (C4Spec/Restart component proofs, whole-table audit, flyweight restart-destination.json). Remaining: destination/flag selection for locations 1/2/3, Die flags, arena/escape/recall and recovery EXP.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server death/restart paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Semantic owner: l2-world-data restart rules + l2-server RestartPoint path (remaining clan-hall/castle/siege/arena models pending); row owner: lead
+- Public citations: `l2solo-js-town-respawn`, `l2solo-js-restart-point`, `l2solo-js-revive`, `l2solo-js-formulas`, `l2solo-js-karma`, `lisvus-request-restart-point`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Hot world currently supports only RestartPoint location 0 (town); no player clan-hall/castle/siege restart destination model (issue 295 item 1).
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/Die.js, src/GameServer/Actor/Generics/Revive.js, src/GameServer/Actor/Generics/TeleportTo.js, src/GameServer/World/TownRespawn.js
-- Data audit: Planned: audit RestartPoint data and flags.
-- Gap status: `open`
-- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Rust implementation: Registered: crates/l2-world-data/src/restart.rs (pure TownRespawn rules) and crates/l2-server/src/game_server/interaction.rs::on_restart_point (location 0). Remaining: ClanHall/CastleServices/Siege/Arena destination and recovery models (issue 295/323).
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Network/Request/RestartPoint.js, src/GameServer/Actor/Generics/Die.js, src/GameServer/Actor/Generics/Revive.js, src/GameServer/Actor/Generics/TeleportTo.js, src/GameServer/World/TownRespawn.js, src/GameServer/ClanHall/Runtime.js, src/GameServer/Siege/Runtime.js, src/GameServer/Siege/CastleServices.js, src/GameServer/World/GiranArena.js
+- Data audit: restart-destination.json audits all 16 towns, 121 resolved cells, 3 respawn zones, the 21_25 dungeon override, Floran->Dion, ties, nearest fallbacks, 16 chaotic groups/235 points and revive HP; remaining Die flag/location 1/2/3/arena data is not modelled yet.
+- Gap status: `partial`
+- Issue: [#323](https://github.com/TON14/L2Solo/issues/323)
+- Cross domains: D1, D5, D6
+- Plan: Location 0 regional/chaotic destination and revive state (70% HP, SocialAction 9, restart_to_town) are implemented and registered. Remaining: RestartPoint locations 1/2/3 with clan-hall/castle/siege-headquarters selection and Die flags, recovery EXP, arena GiranArena.RESTART/escape-recall destinations and finishRevive party/raid semantics (issue 295/323; cross D5/D6).
+
+##### `restart.town_destination` - C4 regional town restart destination for RestartPoint(0)
+
+- Rule mapping: registry rule `restart.town_destination`
+- Area: Death and restart destinations
+- In scope: yes
+- Formula: cell = '((x>>15)+20)_((y>>15)+18)'; group = dungeonOverride(cell and z < -3790) else respawnZone(x,y) else CELL_TO_GROUP[cell]; town = TOWNS[group] else nearest XY town (strict <, earlier wins ties); dest = (TOWNS[town.respawnTown || town].locX + 50, locY, locZ)
+- Model: Pure table lookups with f64 nearest-town distance and polygon ray casting, mirrored from pre-cutover TownRespawn.js; C4Spec.Restart models the gatekeeper destination offset. The REGION_GROUPS/regionGroups table is the resolved 121-cell CELL_TO_GROUP map (not the raw JS REGION_GROUPS source lists). Whole-table data audit and oracle vectors in restart-destination.json.
+- C4 authority: C4/Lisvus restart points (RequestRestartPoint) > pre-cutover L2Solo JS TownRespawn/restart-point data > C4 public reference emulators
+- Semantic owner: l2-world-data restart tables/pure rules + l2-server RestartPoint(0) handler; row owner: m5-world
+- Public citations: `l2solo-js-restart-point`, `l2solo-js-town-respawn`, `lisvus-request-restart-point`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Restart.lean`; status `proven-component`; theorems `C4Spec.Proofs.Restart.gatekeeperOffset_known`, `C4Spec.Proofs.Restart.gatekeeperDestination_spec`, `C4Spec.Proofs.Restart.gatekeeperDestination_known`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/restart-destination.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/restart.rs::restart_coords`, `crates/l2-world-data/src/restart.rs::respawn_coords`, `crates/l2-world-data/src/restart.rs::region_group`, `crates/l2-world-data/src/restart.rs::closest_town`, `crates/l2-world-data/src/restart.rs::restart_lookup_coord`; runtime: `crates/l2-server/src/game_server/interaction.rs::on_restart_point`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/TownRespawn.js`, `src/GameServer/Network/Request/RestartPoint.js`; symbols `getRegionGroup`, `getClosestTown`, `getRespawnCoords`, `restartCoords`, `TOWNS`, `CHAOTIC_RESPAWNS`, `REGION_GROUPS`, `RESPAWN_ZONES`, `DUNGEON_REGION_OVERRIDES`, `GATEKEEPER_RESPAWN_OFFSET`
+- Data audit: restart-destination.json audits all 16 towns/coordinates, the 121-cell resolved CELL_TO_GROUP map (including the reference duplicate 19_16 -> rune_town last write), 3 respawn-zone polygons and vertex-adjacent boundary points, the cell 21_25 dungeon override at -3791/-3790/0/none, the Floran->Dion override, 2 exact XY ties (Dwarven wins over Orc and Rune), 10 nearest-town fallbacks and the (50, 0) gatekeeper offset. crossCheck compares the resolved TownRespawn.regionIndex.cells map (the raw REGION_GROUPS source object is not exported), towns, respawn zones, dungeon overrides and every destination against real TownRespawn.js; the audit vector regionGroupsNote records that regionGroups is the resolved map, not the raw source lists. restart_lookup_coord rounds the native f32 snapshot before lookup; its fractional boundary (32767.4 -> cell 20_18, 32767.5 -> cell 21_18) is unit-tested in restart.rs and pinned in the Rust oracle consumer.
+- Gap status: `partial` - RestartPoint(0) town destination is fixed and wired via TownRespawn.restartCoords: map cell -> dungeon override -> respawn-zone polygon -> region group -> nearest town -> Floran->Dion -> (50, 0). The hot f32 snapshot is rounded via restart_lookup_coord before the cell lookup (JS actor positions are integers; fractional-boundary caveat documented and unit-tested). Locations 1/2/3, Die flags, recovery EXP, arena and escape destinations remain issue 295/323; the 512-unit ValidatePosition clamp is unrelated to restart. f64 nearest distance and polygon ray casting remain tested-only; tables are audited against the resolved reference JS map.
+- Issue: [#323](https://github.com/TON14/L2Solo/issues/323)
 - Cross domains: D1, D6
-- Plan: Model C4 RestartPoint destination selection and clan-hall/castle/headquarters restart flags; issue 295 tracks the native restart-destination model (only town location 0 supported today); add table/vectors.
+
+##### `restart.chaotic_point` - Chaotic PK restart point selection by region group and karma
+
+- Rule mapping: registry rule `restart.chaotic_point`
+- Area: Death and restart destinations
+- In scope: yes
+- Formula: karma > 0 -> points = CHAOTIC_RESPAWNS[regionGroup(x,y,z)]; if points empty -> town destination; index = min(len(points)-1, floor(roll * len(points))); dest = points[index]; karma <= 0 -> town destination
+- Model: Pure integer table selection driven by karma and a single f64 roll in [0,1); C4Spec.Restart proves the karma gate, non-empty-table condition and index range; whole 16-group/235-point table audit and roll/karma vectors in restart-destination.json.
+- C4 authority: C4/Lisvus restartPoints isChaotic data and RequestRestartPoint > pre-cutover L2Solo JS TownRespawn/Karma > C4 public reference emulators
+- Semantic owner: l2-world-data restart tables/pure rules + l2-server RestartPoint(0) chaotic branch; row owner: m5-world
+- Public citations: `l2solo-js-karma`, `l2solo-js-restart-point`, `l2solo-js-town-respawn`, `lisvus-request-restart-point`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Restart.lean`; status `proven-component`; theorems `C4Spec.Proofs.Restart.closesTowns_known`, `C4Spec.Proofs.Restart.usesChaotic_karma_zero`, `C4Spec.Proofs.Restart.usesChaotic_karma_one`, `C4Spec.Proofs.Restart.usesChaotic_karma_240`, `C4Spec.Proofs.Restart.usesChaotic_karma_negative`, `C4Spec.Proofs.Restart.usesChaotic_no_points`, `C4Spec.Proofs.Restart.chaoticIndex_lt_count`, `C4Spec.Proofs.Restart.chaoticIndex_known_values`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/restart-destination.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/restart.rs::restart_coords`, `crates/l2-world-data/src/restart.rs::chaotic_respawn_coords`, `crates/l2-world-data/src/restart.rs::chaotic_index`, `crates/l2-world-data/src/restart.rs::restart_needs_roll`, `crates/l2-world-data/src/restart.rs::closes_towns`; runtime: `crates/l2-server/src/game_server/interaction.rs::on_restart_point`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/World/TownRespawn.js`, `src/GameServer/Karma.js`, `src/GameServer/Network/Request/RestartPoint.js`; symbols `getChaoticRespawnCoords`, `restartCoords`, `CHAOTIC_RESPAWNS`, `closesTowns`
+- Data audit: restart-destination.json audits all 16 chaotic groups and all 235 points in table order, one representative point per group at rolls 0 / 0.5 / 0.999999, karma 0/-5 (town), karma 1/240 (chaotic) and an unmapped-cell karma fallback; crossCheck compares CHAOTIC_RESPAWNS and each selection against real TownRespawn.js.
+- Gap status: `closed` - Karma > 0 selects the regional chaotic point and karma <= 0 the regional town gatekeeper; the RNG draw is consumed only when the chaotic table is non-empty, matching JS getChaoticRespawnCoords/restartCoords. Group tables (16 groups, 235 points) are fully audited. Karma semantics outside restart (town closure, teleporter refusal, scrolls) remain D1/D3b cross-links, not part of this rule.
+- Issue: [#323](https://github.com/TON14/L2Solo/issues/323)
+- Cross domains: D1
+
+##### `restart.revive_state` - Town restart revive state: 70% max HP, delay-0 SocialAction 9 and restart_to_town recovery
+
+- Rule mapping: registry rule `restart.revive_state`
+- Area: Death and restart destinations
+- In scope: yes
+- Formula: hp = max(1, round(maxHp * 0.7)); socialAction = 9 after Revive; recoveryReason = restart_to_town; no EXP restore for town recovery
+- Model: Pure respawn HP helper (max(1, round(maxHp * 0.7))), SocialAction 9 id constant and town recovery reason; wire order pinned by Rust unit/live tests and oracle HP vectors; no Lean model. Runtime uses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 l2_world_data restart helper is oracle-tested for finite-value parity (both match Formulas.respawnHp for the vector maxHp values).
+- C4 authority: C4/Lisvus doRevive (70% HP) and RequestRestartPoint > pre-cutover L2Solo JS RestartPoint/Revive/Formulas > C4 public reference emulators
+- Semantic owner: l2-server RestartPoint revive path + l2-world-data respawn HP helper; row owner: m5-world
+- Public citations: `l2solo-js-formulas`, `l2solo-js-restart-point`, `l2solo-js-revive`, `lisvus-request-restart-point`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/restart-destination.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/restart.rs::respawn_hp`, `crates/l2-cold-world-core/src/resurrect.rs::respawn_hp`, `crates/l2-world-data/src/restart.rs::REVIVE_SOCIAL_ACTION_ID`; runtime: `crates/l2-server/src/game_server/interaction.rs::on_restart_point`, `crates/l2-server/src/game_server/death.rs::clear_pending_restoration_on_restart`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Network/Request/RestartPoint.js`, `src/GameServer/Actor/Generics/Revive.js`, `src/GameServer/Formulas.js`; symbols `consume`, `revive`, `respawnHp`
+- Data audit: restart-destination.json pins HP for maxHp 1/5/10/15/100/101/1000 (including .5 ties) and cross-checks Formulas.respawnHp; Rust unit and live tests pin the Revive -> SocialAction 9 -> UserInfo -> TeleportTo order and the restart_to_town pending record. The Rust oracle consumer additionally asserts finite parity between l2_world_data::restart::respawn_hp and the stacked l2_cold_world_core::resurrect::respawn_hp used at runtime.
+- Gap status: `partial` - HP = max(1, round(maxHp * 0.7)), MP/CP retention, pending entitlement clear (restart_to_town, no EXP restore) and SocialAction 9 wire order are wired and tested. The post-restart UserInfo carries destination coordinates before TeleportTo while JS UserInfo carries the death position (pre-existing native ordering, recorded in knownDivergences; TeleportTo is authoritative). falling_until_ms is not reset by restart, matching JS actor.fallingUntil. Clan-hall/castle EXP recovery, finishRevive party/raid markers and arena/other destinations remain issue 295/323; f64 HP rounding is tested-only. The runtime reuses the stacked M2-3 l2_cold_world_core::resurrect::respawn_hp helper; the D4 restart::respawn_hp helper is kept as the oracle/rule helper and the oracle consumer asserts finite parity between the two.
+- Issue: [#323](https://github.com/TON14/L2Solo/issues/323)
+- Cross domains: D1
 
 ##### `D4.npc-ai-boundaries` - NPC AI rule boundaries
 

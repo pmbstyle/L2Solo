@@ -1,0 +1,1927 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "movement.validate_position",
+    "movement.fall_damage",
+    "movement.underground_snap"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula_checked_against_js"
+    ],
+    "citationIds": [
+      "l2solo-js-effect-restrictions",
+      "l2solo-js-effect-stats",
+      "l2solo-js-validate-position",
+      "l2solo-js-weight-penalty",
+      "lisvus-validate-position"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "mobile-accept",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "teleport-pending-precedence",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 999,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": true,
+          "dead": true,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": true,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "ignore_teleport_pending",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "dead-far",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 17,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": true,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "dead-within-16",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 16,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": true,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "dead-z-65",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 0,
+          "z": 65
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": true,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "seated-far",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 17,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": true,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "seated-within-16-64",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 16,
+          "y": 0,
+          "z": 64
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": true,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "private-store-z-minus-65",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 0,
+          "y": 0,
+          "z": -65
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": true,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "fake-death-hypot-15-62",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 12,
+          "y": 10,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": true,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "fake-death-hypot-16-28",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 12,
+          "y": 11,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": true,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "effects-root-within-16",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 16,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": false,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "effects-root-far",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 17,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": false,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "weight-penalty-lv4-far",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": true,
+          "fallingUntilMs": 0,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "immobile",
+        "sendStop": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "fall-cooldown",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 11000,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "falling_cooldown",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "fall-cooldown-boundary-equal",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 1000,
+          "flying": false
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "flying-ignores-cooldown",
+      "ruleId": "movement.validate_position",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "from": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "to": {
+          "x": 100,
+          "y": 0,
+          "z": 0
+        },
+        "nowMs": 1000,
+        "gates": {
+          "teleportPending": false,
+          "dead": false,
+          "fakeDead": false,
+          "effectsCanMove": true,
+          "seated": false,
+          "privateStore": false,
+          "weightPenaltyImmobile": false,
+          "fallingUntilMs": 11000,
+          "flying": true
+        }
+      },
+      "expected": {
+        "decision": "accept",
+        "sendStop": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "height-332-inactive",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 332,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "inactive",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "height-333-boundary-inactive",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 333,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "inactive",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "height-334-minimum-fall",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 334,
+        "hpAfter": 666,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "height-1000-hp-floor",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 1000,
+        "hpAfter": 1,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "maxhp-100-floor-33",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 100,
+        "currentHp": 100,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 33,
+        "hpAfter": 67,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "maxhp-333-floor-111",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 333,
+        "currentHp": 333,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 111,
+        "hpAfter": 222,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "maxhp-1-floor-zero-still-cools-down",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1,
+        "currentHp": 100,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 0,
+        "hpAfter": 100,
+        "systemMessage296": false,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "maxhp-0-zero-damage",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 0,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "add-100-mul-2",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 100,
+        "fallMul": 2,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 868,
+        "hpAfter": 132,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "add-negative-clamps-base",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": -5000,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "mul-0-zero-damage",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 0,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "mul-half",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 0.5,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 500,
+        "hpAfter": 500,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "maxhp-1-height-334-floor-zero",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 334,
+        "nextZ": 0,
+        "maxHp": 1,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "at-1-hp-still-message-296",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 1000,
+        "hpAfter": 1,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "at-0-hp-not-raised",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 0,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 1000,
+        "hpAfter": 0,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "no-geodata-control",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": false,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "inactive",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "dead-inactive",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": true,
+        "flying": false,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "inactive",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "flying-inactive",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": true,
+        "fallingUntilMs": 0,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "inactive",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-active",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 11000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "cooldown",
+        "damage": 0,
+        "hpAfter": 1000,
+        "systemMessage296": false,
+        "cooldownUntilMs": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-boundary-equal-falls",
+      "ruleId": "movement.fall_damage",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "previousZ": 1000,
+        "nextZ": 0,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "fallAdd": 0,
+        "fallMul": 1,
+        "hasGeodata": true,
+        "dead": false,
+        "flying": false,
+        "fallingUntilMs": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "fall",
+        "damage": 1000,
+        "hpAfter": 1,
+        "systemMessage296": true,
+        "cooldownUntilMs": 11000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-eligible",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": 0,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-flying",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": true,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": 0,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-state-water",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": true,
+          "hasBoat": false,
+          "vehicleId": 0,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-boat",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": true,
+          "vehicleId": 0,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-vehicle",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": 1,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-no-geodata",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": 0,
+          "hasGeodata": false,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-water-zone",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": 0,
+          "hasGeodata": true,
+          "inWaterZone": true
+        }
+      },
+      "expected": {
+        "canCheck": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "can-check-negative-vehicle",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "boolean",
+      "inputs": {
+        "conditions": {
+          "flying": false,
+          "stateWater": false,
+          "hasBoat": false,
+          "vehicleId": -1,
+          "hasGeodata": true,
+          "inWaterZone": false
+        }
+      },
+      "expected": {
+        "canCheck": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "not-applicable-when-guard-fails",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": false,
+        "previousZ": 0,
+        "targetZ": -301,
+        "floorZ": -200,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "not_applicable",
+        "correctedZ": null,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "no-snap-target-at-previous",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": 0,
+        "floorZ": 200,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "no_snap",
+        "correctedZ": null,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "no-snap-floor-target-100",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -300,
+        "floorZ": -200,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "no_snap",
+        "correctedZ": null,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "snap-floor-target-101",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -301,
+        "floorZ": -200,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "snapped",
+        "correctedZ": -200,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "no-snap-roof-101",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -500,
+        "floorZ": 101,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "no_snap",
+        "correctedZ": null,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "snap-roof-boundary-100",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -500,
+        "floorZ": 100,
+        "movementAdmitted": true,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "snapped",
+        "correctedZ": 100,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "blocked-by-movement-admission",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -301,
+        "floorZ": -200,
+        "movementAdmitted": false,
+        "applyFallDamage": false,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "blocked",
+        "correctedZ": -200,
+        "fall": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "snap-then-fall-damage",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -700,
+        "floorZ": -500,
+        "movementAdmitted": true,
+        "applyFallDamage": true,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "snapped",
+        "correctedZ": -500,
+        "fall": {
+          "outcome": "fall",
+          "damage": 500,
+          "hpAfter": 500,
+          "systemMessage296": true,
+          "cooldownUntilMs": 11000
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    },
+    {
+      "id": "snap-then-fall-below-height",
+      "ruleId": "movement.underground_snap",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "canCheck": true,
+        "previousZ": 0,
+        "targetZ": -301,
+        "floorZ": -200,
+        "movementAdmitted": true,
+        "applyFallDamage": true,
+        "maxHp": 1000,
+        "currentHp": 1000,
+        "nowMs": 1000
+      },
+      "expected": {
+        "outcome": "snapped",
+        "correctedZ": -200,
+        "fall": {
+          "outcome": "inactive",
+          "damage": 0,
+          "hpAfter": 1000,
+          "systemMessage296": false,
+          "cooldownUntilMs": null
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-validate-position",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-weight-penalty",
+          "l2solo-js-effect-stats",
+          "lisvus-validate-position"
+        ]
+      }
+    }
+  ]
+}

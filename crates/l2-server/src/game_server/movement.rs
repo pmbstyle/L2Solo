@@ -266,11 +266,11 @@ impl GameRuntime {
         head: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some(char_id) = state
+        let Some((char_id, current_head)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.head)))
         else {
             return;
         };
@@ -285,14 +285,70 @@ impl GameRuntime {
         let Some(snap) = state.hot_world.get_entity(entity_id) else {
             return;
         };
-        if (snap.flags & FLAG_ALIVE) == 0 {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
         let cur_x = f64_to_i32(f64::from(snap.x));
         let cur_y = f64_to_i32(f64::from(snap.y));
         let cur_z = f64_to_i32(f64::from(snap.z));
+        let now_ms = state.wall_clock.now_ms();
+
+        // C4 `ValidatePosition.consume` pre-checks: teleport pending, immobile
+        // (dead/seated/private store/Fake Death/root/disable/immobile effect and
+        // the player Weight Penalty Lv4 `immobile` effect) and the fall cooldown.
+        // Native teleports are synchronous and the hot server has no flying
+        // state, so those two inputs are always false here.
+        let (dead, fake_dead, effects_can_move, seated, private_store, falling_until_ms) =
+            match state.sessions.get(&conn_id) {
+                Some(session) => {
+                    let actor = session.actor.as_ref();
+                    (
+                        (snap.flags & FLAG_ALIVE) == 0,
+                        super::toggle_skills::is_fake_dead(session),
+                        l2_hot_combat_core::can_move(&super::effects::player_impairments(
+                            session, now_ms,
+                        )),
+                        actor.is_some_and(|a| a.seated),
+                        actor.is_some_and(|a| a.private_store_type != 0),
+                        session.falling_until_ms,
+                    )
+                }
+                None => return,
+            };
+        let gates = l2_world_data::movement::ValidatePositionGates {
+            teleport_pending: false,
+            dead,
+            fake_dead,
+            effects_can_move,
+            seated,
+            private_store,
+            weight_penalty_immobile:
+                super::stat_sources::weight_penalty_blocks_move_for(state, conn_id),
+            falling_until_ms,
+            flying: false,
+        };
+        match l2_world_data::movement::validate_position_decision(
+            &gates,
+            (cur_x, cur_y, cur_z),
+            (loc_x, loc_y, loc_z),
+            now_ms,
+        ) {
+            l2_world_data::movement::ValidatePositionDecision::Accept => {}
+            l2_world_data::movement::ValidatePositionDecision::IgnoreTeleportPending
+            | l2_world_data::movement::ValidatePositionDecision::FallingCooldown => return,
+            l2_world_data::movement::ValidatePositionDecision::Immobile { send_stop } => {
+                if !send_stop {
+                    // Within 16 XY / 64 Z: a passive acknowledgement, not a new
+                    // action; JS sends nothing (no ActionFailed).
+                    return;
+                }
+                // `EffectRestrictions.stopMovement`: stop server movement and
+                // broadcast StopMove at the authoritative position. An immobile
+                // report never updates the position.
+                let _ = state.hot_world.stop_movement(entity_id);
+                let stop_pkt =
+                    encode_stop_move(char_id as i32, cur_x, cur_y, cur_z, current_head);
+                broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+                return;
+            }
+        }
 
         let dx = f64::from(loc_x) - f64::from(cur_x);
         let dy = f64::from(loc_y) - f64::from(cur_y);

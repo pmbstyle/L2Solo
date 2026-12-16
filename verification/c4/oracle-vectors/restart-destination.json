@@ -1,0 +1,8144 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "restart.town_destination",
+    "restart.chaotic_point",
+    "restart.revive_state"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula_checked_against_js",
+      "reference_data_comparison_checked_against_js"
+    ],
+    "citationIds": [
+      "l2solo-js-formulas",
+      "l2solo-js-karma",
+      "l2solo-js-restart-point",
+      "l2solo-js-revive",
+      "l2solo-js-town-respawn",
+      "lisvus-request-restart-point"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "cell-23_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 9720,
+        "locY": 15537,
+        "locZ": -4576,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_12",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -195497,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_12",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -195497,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_12",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -195497,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 46976,
+        "locY": 51511,
+        "locZ": -2976,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 46976,
+        "locY": 51511,
+        "locZ": -2976,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 46976,
+        "locY": 51511,
+        "locZ": -2976,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 46976,
+        "locY": 51511,
+        "locZ": -2976,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "floran_village",
+        "townKey": "floran_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -80702,
+        "locY": 149776,
+        "locZ": -3040,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_21",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 99415,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_22",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 132183,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_26",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 263255,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_26",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 263255,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -12686,
+        "locY": 122816,
+        "locZ": -3112,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-26_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 197719,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117179,
+        "locY": 76917,
+        "locZ": -2688,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117179,
+        "locY": 76917,
+        "locZ": -2688,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117179,
+        "locY": 76917,
+        "locZ": -2688,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117179,
+        "locY": 76917,
+        "locZ": -2688,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-25_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 164951,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117179,
+        "locY": 76917,
+        "locZ": -2688,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-24_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 132183,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_13",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -162729,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_13",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -162729,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_14",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_15",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -97193,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_16",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-20_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_11",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": -228265,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_12",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": -195497,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-19_10",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-21_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_20",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_19",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_18",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-22_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": -31657,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-23_17",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 120304,
+        "locY": -17768,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-15_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_23",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-16_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_24",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 197719,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-17_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -97193,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "cell-18_25",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": 230487,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "restart-table-audit",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "source": "TownRespawn.js regionIndex (resolved CELL_TO_GROUP)"
+      },
+      "expected": {
+        "towns": {
+          "aden_town": {
+            "name": "Aden",
+            "locX": 146737,
+            "locY": 25807,
+            "locZ": -2008
+          },
+          "de_village": {
+            "name": "Dark Elven Village",
+            "locX": 9670,
+            "locY": 15537,
+            "locZ": -4576
+          },
+          "dion_town": {
+            "name": "Dion",
+            "locX": 15631,
+            "locY": 142885,
+            "locZ": -2704
+          },
+          "dwarven_village": {
+            "name": "Dwarven Village",
+            "locX": 115072,
+            "locY": -178176,
+            "locZ": -880
+          },
+          "elven_village": {
+            "name": "Elven Village",
+            "locX": 46926,
+            "locY": 51511,
+            "locZ": -2976
+          },
+          "floran_village": {
+            "name": "Floran Village",
+            "locX": 17144,
+            "locY": 170156,
+            "locZ": -3504,
+            "respawnTown": "dion_town"
+          },
+          "giran_town": {
+            "name": "Giran",
+            "locX": 83396,
+            "locY": 147904,
+            "locZ": -3400
+          },
+          "gludin_village": {
+            "name": "Gludin",
+            "locX": -80752,
+            "locY": 149776,
+            "locZ": -3040
+          },
+          "gludio_town": {
+            "name": "Gludio",
+            "locX": -12736,
+            "locY": 122816,
+            "locZ": -3112
+          },
+          "goddard_town": {
+            "name": "Goddard",
+            "locX": 147966,
+            "locY": -55228,
+            "locZ": -2728
+          },
+          "hunters_village": {
+            "name": "Hunter's Village",
+            "locX": 117129,
+            "locY": 76917,
+            "locZ": -2688
+          },
+          "innadril_town": {
+            "name": "Heine",
+            "locX": 111386,
+            "locY": 219413,
+            "locZ": -3544
+          },
+          "orc_village": {
+            "name": "Orc Village",
+            "locX": -45264,
+            "locY": -112512,
+            "locZ": -256
+          },
+          "oren_town": {
+            "name": "Oren",
+            "locX": 82992,
+            "locY": 53171,
+            "locZ": -1496
+          },
+          "rune_town": {
+            "name": "Rune",
+            "locX": 43824,
+            "locY": -47664,
+            "locZ": -792
+          },
+          "ti_village": {
+            "name": "Talking Island",
+            "locX": -84108,
+            "locY": 244604,
+            "locZ": -3728
+          }
+        },
+        "cells": {
+          "23_18": "aden_town",
+          "24_17": "aden_town",
+          "24_18": "aden_town",
+          "25_17": "aden_town",
+          "25_18": "aden_town",
+          "25_19": "aden_town",
+          "24_19": "aden_town",
+          "20_18": "de_village",
+          "19_18": "de_village",
+          "19_19": "de_village",
+          "18_19": "de_village",
+          "18_18": "de_village",
+          "18_20": "de_village",
+          "17_19": "de_village",
+          "18_10": "dion_town",
+          "20_21": "dion_town",
+          "20_22": "dion_town",
+          "21_21": "dion_town",
+          "21_22": "dion_town",
+          "23_10": "dwarven_village",
+          "23_11": "dwarven_village",
+          "23_12": "dwarven_village",
+          "24_10": "dwarven_village",
+          "24_11": "dwarven_village",
+          "24_12": "dwarven_village",
+          "25_10": "dwarven_village",
+          "25_11": "dwarven_village",
+          "25_12": "dwarven_village",
+          "21_19": "elven_village",
+          "21_20": "elven_village",
+          "20_19": "elven_village",
+          "20_20": "elven_village",
+          "20_23": "floran_village",
+          "21_23": "giran_town",
+          "22_21": "giran_town",
+          "22_22": "giran_town",
+          "23_21": "giran_town",
+          "23_22": "giran_town",
+          "24_21": "giran_town",
+          "25_21": "giran_town",
+          "20_24": "giran_town",
+          "21_24": "giran_town",
+          "21_25": "giran_town",
+          "16_20": "gludin_village",
+          "16_21": "gludin_village",
+          "16_22": "gludin_village",
+          "17_20": "gludin_village",
+          "17_21": "gludin_village",
+          "17_22": "gludin_village",
+          "17_23": "gludin_village",
+          "18_22": "gludin_village",
+          "18_23": "gludin_village",
+          "18_24": "gludin_village",
+          "19_24": "gludin_village",
+          "19_20": "gludio_town",
+          "18_21": "gludio_town",
+          "19_21": "gludio_town",
+          "19_22": "gludio_town",
+          "19_23": "gludio_town",
+          "19_26": "gludio_town",
+          "20_26": "gludio_town",
+          "23_16": "goddard_town",
+          "24_14": "goddard_town",
+          "24_15": "goddard_town",
+          "24_16": "goddard_town",
+          "25_14": "goddard_town",
+          "25_15": "goddard_town",
+          "25_16": "goddard_town",
+          "26_14": "goddard_town",
+          "20_10": "hunters_village",
+          "23_20": "hunters_village",
+          "23_19": "hunters_village",
+          "24_20": "hunters_village",
+          "25_20": "hunters_village",
+          "22_23": "innadril_town",
+          "22_24": "innadril_town",
+          "22_25": "innadril_town",
+          "23_23": "innadril_town",
+          "23_24": "innadril_town",
+          "23_25": "innadril_town",
+          "24_23": "innadril_town",
+          "18_14": "orc_village",
+          "19_13": "orc_village",
+          "19_14": "orc_village",
+          "19_15": "orc_village",
+          "20_13": "orc_village",
+          "20_14": "orc_village",
+          "20_15": "orc_village",
+          "16_10": "orc_village",
+          "19_16": "rune_town",
+          "21_15": "rune_town",
+          "21_16": "rune_town",
+          "21_17": "rune_town",
+          "22_15": "rune_town",
+          "22_16": "rune_town",
+          "23_15": "rune_town",
+          "16_11": "rune_town",
+          "17_10": "rune_town",
+          "17_11": "rune_town",
+          "19_17": "rune_town",
+          "20_16": "rune_town",
+          "20_17": "rune_town",
+          "15_10": "rune_town",
+          "15_11": "rune_town",
+          "15_12": "rune_town",
+          "19_10": "oren_town",
+          "21_18": "oren_town",
+          "22_20": "oren_town",
+          "22_19": "oren_town",
+          "22_18": "oren_town",
+          "22_17": "oren_town",
+          "23_17": "oren_town",
+          "15_23": "ti_village",
+          "15_24": "ti_village",
+          "15_25": "ti_village",
+          "16_23": "ti_village",
+          "16_24": "ti_village",
+          "16_25": "ti_village",
+          "17_24": "ti_village",
+          "17_25": "ti_village",
+          "18_25": "ti_village"
+        },
+        "regionGroups": {
+          "aden_town": [
+            "23_18",
+            "24_17",
+            "24_18",
+            "25_17",
+            "25_18",
+            "25_19",
+            "24_19"
+          ],
+          "de_village": [
+            "20_18",
+            "19_18",
+            "19_19",
+            "18_19",
+            "18_18",
+            "18_20",
+            "17_19"
+          ],
+          "dion_town": [
+            "18_10",
+            "20_21",
+            "20_22",
+            "21_21",
+            "21_22"
+          ],
+          "dwarven_village": [
+            "23_10",
+            "23_11",
+            "23_12",
+            "24_10",
+            "24_11",
+            "24_12",
+            "25_10",
+            "25_11",
+            "25_12"
+          ],
+          "elven_village": [
+            "21_19",
+            "21_20",
+            "20_19",
+            "20_20"
+          ],
+          "floran_village": [
+            "20_23"
+          ],
+          "giran_town": [
+            "21_23",
+            "22_21",
+            "22_22",
+            "23_21",
+            "23_22",
+            "24_21",
+            "25_21",
+            "20_24",
+            "21_24",
+            "21_25"
+          ],
+          "gludin_village": [
+            "16_20",
+            "16_21",
+            "16_22",
+            "17_20",
+            "17_21",
+            "17_22",
+            "17_23",
+            "18_22",
+            "18_23",
+            "18_24",
+            "19_24"
+          ],
+          "gludio_town": [
+            "19_20",
+            "18_21",
+            "19_21",
+            "19_22",
+            "19_23",
+            "19_26",
+            "20_26"
+          ],
+          "goddard_town": [
+            "23_16",
+            "24_14",
+            "24_15",
+            "24_16",
+            "25_14",
+            "25_15",
+            "25_16",
+            "26_14"
+          ],
+          "hunters_village": [
+            "20_10",
+            "23_20",
+            "23_19",
+            "24_20",
+            "25_20"
+          ],
+          "innadril_town": [
+            "22_23",
+            "22_24",
+            "22_25",
+            "23_23",
+            "23_24",
+            "23_25",
+            "24_23"
+          ],
+          "orc_village": [
+            "18_14",
+            "19_13",
+            "19_14",
+            "19_15",
+            "20_13",
+            "20_14",
+            "20_15",
+            "16_10"
+          ],
+          "rune_town": [
+            "19_16",
+            "21_15",
+            "21_16",
+            "21_17",
+            "22_15",
+            "22_16",
+            "23_15",
+            "16_11",
+            "17_10",
+            "17_11",
+            "19_17",
+            "20_16",
+            "20_17",
+            "15_10",
+            "15_11",
+            "15_12"
+          ],
+          "oren_town": [
+            "19_10",
+            "21_18",
+            "22_20",
+            "22_19",
+            "22_18",
+            "22_17",
+            "23_17"
+          ],
+          "ti_village": [
+            "15_23",
+            "15_24",
+            "15_25",
+            "16_23",
+            "16_24",
+            "16_25",
+            "17_24",
+            "17_25",
+            "18_25"
+          ]
+        },
+        "regionGroupsNote": "resolved 121-cell CELL_TO_GROUP map (JS Object.fromEntries last-write; 19_16 -> rune_town); not the raw REGION_GROUPS source object",
+        "respawnZones": [
+          {
+            "group": "oren_town",
+            "points": [
+              [
+                117258,
+                -17696
+              ],
+              [
+                111573,
+                -6727
+              ],
+              [
+                104357,
+                -204
+              ],
+              [
+                98363,
+                -186
+              ],
+              [
+                98372,
+                -24720
+              ]
+            ]
+          },
+          {
+            "group": "goddard_town",
+            "points": [
+              [
+                97820,
+                -33007
+              ],
+              [
+                130600,
+                -33101
+              ],
+              [
+                131029,
+                -19205
+              ],
+              [
+                114478,
+                -17118
+              ],
+              [
+                113183,
+                -18971
+              ],
+              [
+                97723,
+                -24594
+              ]
+            ]
+          },
+          {
+            "group": "aden_town",
+            "points": [
+              [
+                130704,
+                -21362
+              ],
+              [
+                130886,
+                -209
+              ],
+              [
+                112747,
+                -173
+              ],
+              [
+                108637,
+                -3399
+              ],
+              [
+                115372,
+                -13695
+              ]
+            ]
+          }
+        ],
+        "dungeonOverrides": [
+          {
+            "cell": "21_25",
+            "belowZ": -3790,
+            "group": "ti_village"
+          }
+        ],
+        "gatekeeperOffset": {
+          "locX": 50,
+          "locY": 0
+        },
+        "counts": {
+          "towns": 16,
+          "cells": 121,
+          "groups": 16,
+          "respawnZones": 3,
+          "dungeonOverrides": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "dungeon-21_25-z-minus-3791",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33768,
+        "locY": 230376,
+        "locZ": -3791,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "dungeon-21_25-z-minus-3790",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33768,
+        "locY": 230376,
+        "locZ": -3790,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "dungeon-21_25-z-0",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33768,
+        "locY": 230376,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "dungeon-21_25-z-none",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33768,
+        "locY": 230376,
+        "locZ": null,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-oren_town-117258--17696",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 117258,
+        "locY": -17696,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-oren_town-111573--6727",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 111573,
+        "locY": -6727,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-oren_town-104357--204",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 104357,
+        "locY": -204,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-oren_town-98363--186",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 98363,
+        "locY": -186,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-oren_town-98372--24720",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 98372,
+        "locY": -24720,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-oren_town-up",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 117258,
+        "locY": -17695,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-oren_town-down",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 117258,
+        "locY": -17697,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-oren_town-east",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 117259,
+        "locY": -17696,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-oren_town-west",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 117257,
+        "locY": -17696,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-97820--33007",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97820,
+        "locY": -33007,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-130600--33101",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130600,
+        "locY": -33101,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-131029--19205",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 131029,
+        "locY": -19205,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-114478--17118",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 114478,
+        "locY": -17118,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-113183--18971",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 113183,
+        "locY": -18971,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-goddard_town-97723--24594",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97723,
+        "locY": -24594,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-goddard_town-up",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97820,
+        "locY": -33006,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-goddard_town-down",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97820,
+        "locY": -33008,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-goddard_town-east",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97821,
+        "locY": -33007,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-goddard_town-west",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 97819,
+        "locY": -33007,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 43874,
+        "locY": -47664,
+        "locZ": -792,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-aden_town-130704--21362",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130704,
+        "locY": -21362,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-aden_town-130886--209",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130886,
+        "locY": -209,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-aden_town-112747--173",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 112747,
+        "locY": -173,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 83042,
+        "locY": 53171,
+        "locZ": -1496,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-aden_town-108637--3399",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 108637,
+        "locY": -3399,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-aden_town-115372--13695",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 115372,
+        "locY": -13695,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-aden_town-up",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130704,
+        "locY": -21361,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-aden_town-down",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130704,
+        "locY": -21363,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-aden_town-east",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130705,
+        "locY": -21362,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "zone-boundary-aden_town-west",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 130703,
+        "locY": -21362,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 148016,
+        "locY": -55228,
+        "locZ": -2728,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "floran-village-to-dion",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 17144,
+        "locY": 170156,
+        "locZ": -3504,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 15681,
+        "locY": 142885,
+        "locZ": -2704,
+        "regionalGroup": "floran_village",
+        "townKey": "floran_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-0",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 400000,
+        "locY": 400000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": null,
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-1",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -400000,
+        "locY": 400000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": null,
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-2",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 400000,
+        "locY": -400000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": null,
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-3",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -400000,
+        "locY": -400000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": null,
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-4",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 0,
+        "locY": 400000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": null,
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-5",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 400000,
+        "locY": 0,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": null,
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-6",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 300000,
+        "locY": 100000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 146787,
+        "locY": 25807,
+        "locZ": -2008,
+        "regionalGroup": null,
+        "townKey": "aden_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-7",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -300000,
+        "locY": 200000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -84058,
+        "locY": 244604,
+        "locZ": -3728,
+        "regionalGroup": null,
+        "townKey": "ti_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-8",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 600000,
+        "locY": -600000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": null,
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "nearest-fallback-9",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -600000,
+        "locY": -600000,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -45214,
+        "locY": -112512,
+        "locZ": -256,
+        "regionalGroup": null,
+        "townKey": "orc_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "tie-dwarven-orc",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 34904,
+        "locY": -145344,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": null,
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "tie-dwarven-rune",
+      "ruleId": "restart.town_destination",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 79448,
+        "locY": -112920,
+        "locZ": 0,
+        "karma": 0,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 115122,
+        "locY": -178176,
+        "locZ": -880,
+        "regionalGroup": null,
+        "townKey": "dwarven_village",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-aden_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 136398,
+        "locY": 28901,
+        "locZ": -3582,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-aden_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 160236,
+        "locY": 14119,
+        "locZ": -3892,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-aden_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 136629,
+        "locY": 28127,
+        "locZ": -3258,
+        "regionalGroup": "aden_town",
+        "townKey": "aden_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-de_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 3040,
+        "locY": 24240,
+        "locZ": -3700,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-de_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 2224,
+        "locY": 11936,
+        "locZ": -3050,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-de_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 1111,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": -11984,
+        "locY": 21232,
+        "locZ": -3600,
+        "regionalGroup": "de_village",
+        "townKey": "de_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dion_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 17555,
+        "locY": 170393,
+        "locZ": -3400,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dion_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 17299,
+        "locY": 170341,
+        "locZ": -3400,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dion_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 17931,
+        "locY": 170381,
+        "locZ": -3400,
+        "regionalGroup": "dion_town",
+        "townKey": "dion_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dwarven_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 118160,
+        "locY": -179328,
+        "locZ": -1578,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dwarven_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 119520,
+        "locY": -184928,
+        "locZ": -3196,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-dwarven_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 118656,
+        "locY": -187760,
+        "locZ": -2828,
+        "regionalGroup": "dwarven_village",
+        "townKey": "dwarven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-elven_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 40720,
+        "locY": 56064,
+        "locZ": -3580,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-elven_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 38848,
+        "locY": 47072,
+        "locZ": -3580,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-elven_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 33879,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 49808,
+        "locY": 56240,
+        "locZ": -3430,
+        "regionalGroup": "elven_village",
+        "townKey": "elven_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-floran_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 17555,
+        "locY": 170393,
+        "locZ": -3451,
+        "regionalGroup": "floran_village",
+        "townKey": "floran_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-floran_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 17299,
+        "locY": 170341,
+        "locZ": -3451,
+        "regionalGroup": "floran_village",
+        "townKey": "floran_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-floran_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 17931,
+        "locY": 170381,
+        "locZ": -3451,
+        "regionalGroup": "floran_village",
+        "townKey": "floran_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-giran_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 74450,
+        "locY": 144238,
+        "locZ": -3730,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-giran_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 79543,
+        "locY": 142050,
+        "locZ": -3500,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-giran_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 33879,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 75501,
+        "locY": 147178,
+        "locZ": -3530,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludin_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -81616,
+        "locY": 157104,
+        "locZ": -3150,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludin_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": -75904,
+        "locY": 162000,
+        "locZ": -3300,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludin_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -129961,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": -81760,
+        "locY": 161248,
+        "locZ": -3200,
+        "regionalGroup": "gludin_village",
+        "townKey": "gludin_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludio_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -17280,
+        "locY": 125392,
+        "locZ": -3120,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludio_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": -17760,
+        "locY": 121888,
+        "locZ": -3140,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-gludio_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": 66647,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": -19040,
+        "locY": 121632,
+        "locZ": -3200,
+        "regionalGroup": "gludio_town",
+        "townKey": "gludio_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-goddard_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 142656,
+        "locY": -55008,
+        "locZ": -3024,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-goddard_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 144544,
+        "locY": -58976,
+        "locZ": -3440,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-goddard_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 99415,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 149360,
+        "locY": -60576,
+        "locZ": -3520,
+        "regionalGroup": "goddard_town",
+        "townKey": "goddard_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-hunters_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 122098,
+        "locY": 70373,
+        "locZ": -2864,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-hunters_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 112655,
+        "locY": 70976,
+        "locZ": -3122,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-hunters_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 1111,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 104474,
+        "locY": 81109,
+        "locZ": -2651,
+        "regionalGroup": "hunters_village",
+        "townKey": "hunters_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-innadril_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 117872,
+        "locY": 225536,
+        "locZ": -3200,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-innadril_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 101552,
+        "locY": 221568,
+        "locZ": -3520,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-innadril_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 66647,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 100928,
+        "locY": 218560,
+        "locZ": -3420,
+        "regionalGroup": "innadril_town",
+        "townKey": "innadril_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-orc_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -43552,
+        "locY": -121488,
+        "locZ": -233,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-orc_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": -44304,
+        "locY": -105888,
+        "locZ": -1156,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-orc_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -64425,
+        "locY": -129961,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": -37888,
+        "locY": -112608,
+        "locZ": -1772,
+        "regionalGroup": "orc_village",
+        "townKey": "orc_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-rune_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 42640,
+        "locY": -54496,
+        "locZ": -2310,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-rune_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 43936,
+        "locY": -56480,
+        "locZ": -3627,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-rune_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -64425,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 40784,
+        "locY": -59888,
+        "locZ": -2600,
+        "regionalGroup": "rune_town",
+        "townKey": "rune_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-oren_town-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 76576,
+        "locY": 50151,
+        "locZ": -3200,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-oren_town-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 70052,
+        "locY": 59300,
+        "locZ": -3580,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-oren_town-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -31657,
+        "locY": -261033,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": 80236,
+        "locY": 45675,
+        "locZ": -3150,
+        "regionalGroup": "oren_town",
+        "townKey": "oren_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-ti_village-roll-0",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": -79411,
+        "locY": 240677,
+        "locZ": -3450,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-ti_village-roll-0.5",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": -92976,
+        "locY": 240560,
+        "locZ": -3380,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-ti_village-roll-0.999999",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": -162729,
+        "locY": 164951,
+        "locZ": 0,
+        "karma": 1,
+        "roll": 0.999999
+      },
+      "expected": {
+        "locX": -91296,
+        "locY": 236272,
+        "locZ": -3690,
+        "regionalGroup": "ti_village",
+        "townKey": "ti_village",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "karma-0-stays-in-town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 83396,
+        "locY": 147904,
+        "locZ": -3400,
+        "karma": 0,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "karma-negative-stays-in-town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 83396,
+        "locY": 147904,
+        "locZ": -3400,
+        "karma": -5,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 83446,
+        "locY": 147904,
+        "locZ": -3400,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "karma-1-selects-chaotic",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 83396,
+        "locY": 147904,
+        "locZ": -3400,
+        "karma": 1,
+        "roll": 0
+      },
+      "expected": {
+        "locX": 74450,
+        "locY": 144238,
+        "locZ": -3730,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "karma-240-selects-chaotic",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 83396,
+        "locY": 147904,
+        "locZ": -3400,
+        "karma": 240,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 79543,
+        "locY": 142050,
+        "locZ": -3500,
+        "regionalGroup": "giran_town",
+        "townKey": "giran_town",
+        "needsRoll": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-fallback-unmapped",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "locX": 400000,
+        "locY": 400000,
+        "locZ": 0,
+        "karma": 240,
+        "roll": 0.5
+      },
+      "expected": {
+        "locX": 111436,
+        "locY": 219413,
+        "locZ": -3544,
+        "regionalGroup": null,
+        "townKey": "innadril_town",
+        "needsRoll": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-giran_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "giran_town"
+      },
+      "expected": {
+        "points": [
+          [
+            74450,
+            144238,
+            -3730
+          ],
+          [
+            74209,
+            142395,
+            -3730
+          ],
+          [
+            77279,
+            145045,
+            -3630
+          ],
+          [
+            74809,
+            146119,
+            -3600
+          ],
+          [
+            75006,
+            143520,
+            -3700
+          ],
+          [
+            81347,
+            140579,
+            -3520
+          ],
+          [
+            79543,
+            142050,
+            -3500
+          ],
+          [
+            86223,
+            140993,
+            -3400
+          ],
+          [
+            78692,
+            154573,
+            -3450
+          ],
+          [
+            77870,
+            156209,
+            -3430
+          ],
+          [
+            79832,
+            154009,
+            -3500
+          ],
+          [
+            75501,
+            147178,
+            -3530
+          ]
+        ],
+        "count": 12
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-de_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "de_village"
+      },
+      "expected": {
+        "points": [
+          [
+            3040,
+            24240,
+            -3700
+          ],
+          [
+            1184,
+            21856,
+            -3240
+          ],
+          [
+            3760,
+            25136,
+            -3700
+          ],
+          [
+            672,
+            20096,
+            -3350
+          ],
+          [
+            1248,
+            14512,
+            -3180
+          ],
+          [
+            -8176,
+            23120,
+            -3450
+          ],
+          [
+            -10208,
+            25408,
+            -3560
+          ],
+          [
+            -11456,
+            23936,
+            -3700
+          ],
+          [
+            -9632,
+            22624,
+            -3650
+          ],
+          [
+            -5776,
+            22080,
+            -3510
+          ],
+          [
+            2224,
+            11936,
+            -3050
+          ],
+          [
+            1744,
+            8640,
+            -3250
+          ],
+          [
+            2784,
+            7872,
+            -3110
+          ],
+          [
+            3216,
+            10128,
+            -2980
+          ],
+          [
+            3584,
+            6976,
+            -3020
+          ],
+          [
+            -10768,
+            21952,
+            -3600
+          ],
+          [
+            -11360,
+            22688,
+            -3600
+          ],
+          [
+            -12784,
+            23232,
+            -3630
+          ],
+          [
+            -13632,
+            21872,
+            -3620
+          ],
+          [
+            -11984,
+            21232,
+            -3600
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-ti_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "ti_village"
+      },
+      "expected": {
+        "points": [
+          [
+            -79411,
+            240677,
+            -3450
+          ],
+          [
+            -80480,
+            242640,
+            -3690
+          ],
+          [
+            -80336,
+            244656,
+            -3680
+          ],
+          [
+            -82464,
+            247248,
+            -3570
+          ],
+          [
+            -89522,
+            241696,
+            -3530
+          ],
+          [
+            -87056,
+            237952,
+            -3580
+          ],
+          [
+            -89536,
+            240336,
+            -3560
+          ],
+          [
+            -88208,
+            241360,
+            -3560
+          ],
+          [
+            -85328,
+            238080,
+            -3660
+          ],
+          [
+            -89760,
+            237408,
+            -3660
+          ],
+          [
+            -92976,
+            240560,
+            -3380
+          ],
+          [
+            -94448,
+            240944,
+            -3300
+          ],
+          [
+            -93552,
+            245296,
+            -3530
+          ],
+          [
+            -91584,
+            238480,
+            -3650
+          ],
+          [
+            -88720,
+            238976,
+            -3650
+          ],
+          [
+            -91760,
+            243664,
+            -3440
+          ],
+          [
+            -81680,
+            249696,
+            -3630
+          ],
+          [
+            -83808,
+            251264,
+            -3630
+          ],
+          [
+            -83328,
+            238304,
+            -3700
+          ],
+          [
+            -91296,
+            236272,
+            -3690
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-elven_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "elven_village"
+      },
+      "expected": {
+        "points": [
+          [
+            40720,
+            56064,
+            -3580
+          ],
+          [
+            39760,
+            55040,
+            -3410
+          ],
+          [
+            43152,
+            55920,
+            -3620
+          ],
+          [
+            44192,
+            56960,
+            -3580
+          ],
+          [
+            39328,
+            56256,
+            -3580
+          ],
+          [
+            40448,
+            57744,
+            -3600
+          ],
+          [
+            38080,
+            52048,
+            -3500
+          ],
+          [
+            38784,
+            51824,
+            -3470
+          ],
+          [
+            37088,
+            51248,
+            -3400
+          ],
+          [
+            37952,
+            49680,
+            -3480
+          ],
+          [
+            38848,
+            47072,
+            -3580
+          ],
+          [
+            36688,
+            49856,
+            -3440
+          ],
+          [
+            36096,
+            46544,
+            -3680
+          ],
+          [
+            37200,
+            45232,
+            -3600
+          ],
+          [
+            50128,
+            55472,
+            -3410
+          ],
+          [
+            51856,
+            54432,
+            -3320
+          ],
+          [
+            53136,
+            54592,
+            -3420
+          ],
+          [
+            51824,
+            58624,
+            -3400
+          ],
+          [
+            51232,
+            59216,
+            -3320
+          ],
+          [
+            49808,
+            56240,
+            -3430
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-orc_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "orc_village"
+      },
+      "expected": {
+        "points": [
+          [
+            -43552,
+            -121488,
+            -233
+          ],
+          [
+            -42560,
+            -121344,
+            -188
+          ],
+          [
+            -41536,
+            -122960,
+            -308
+          ],
+          [
+            -40464,
+            -122752,
+            -364
+          ],
+          [
+            -45568,
+            -107296,
+            -516
+          ],
+          [
+            -46512,
+            -106032,
+            -700
+          ],
+          [
+            -44304,
+            -105888,
+            -1156
+          ],
+          [
+            -43728,
+            -106688,
+            -1304
+          ],
+          [
+            -40000,
+            -109200,
+            -1736
+          ],
+          [
+            -39792,
+            -110832,
+            -1860
+          ],
+          [
+            -39136,
+            -112688,
+            -1844
+          ],
+          [
+            -37888,
+            -112608,
+            -1772
+          ]
+        ],
+        "count": 12
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-gludin_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "gludin_village"
+      },
+      "expected": {
+        "points": [
+          [
+            -81616,
+            157104,
+            -3150
+          ],
+          [
+            -80688,
+            157216,
+            -3150
+          ],
+          [
+            -79568,
+            156960,
+            -3150
+          ],
+          [
+            -78800,
+            157744,
+            -3150
+          ],
+          [
+            -80448,
+            157968,
+            -3130
+          ],
+          [
+            -81712,
+            159536,
+            -3230
+          ],
+          [
+            -79744,
+            160592,
+            -3330
+          ],
+          [
+            -79584,
+            159408,
+            -3180
+          ],
+          [
+            -74016,
+            150656,
+            -2800
+          ],
+          [
+            -72720,
+            149632,
+            -2780
+          ],
+          [
+            -75904,
+            162000,
+            -3300
+          ],
+          [
+            -75488,
+            161472,
+            -3250
+          ],
+          [
+            -74688,
+            160736,
+            -3200
+          ],
+          [
+            -74352,
+            161488,
+            -3250
+          ],
+          [
+            -76656,
+            160768,
+            -3280
+          ],
+          [
+            -77472,
+            160960,
+            -3470
+          ],
+          [
+            -77776,
+            158752,
+            -3270
+          ],
+          [
+            -80448,
+            161488,
+            -3420
+          ],
+          [
+            -75440,
+            162672,
+            -3350
+          ],
+          [
+            -81760,
+            161248,
+            -3200
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-dwarven_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "dwarven_village"
+      },
+      "expected": {
+        "points": [
+          [
+            118160,
+            -179328,
+            -1578
+          ],
+          [
+            119024,
+            -180208,
+            -2180
+          ],
+          [
+            119728,
+            -180912,
+            -2649
+          ],
+          [
+            119776,
+            -181968,
+            -2948
+          ],
+          [
+            119392,
+            -183968,
+            -3125
+          ],
+          [
+            119520,
+            -184928,
+            -3196
+          ],
+          [
+            119568,
+            -186016,
+            -3220
+          ],
+          [
+            119984,
+            -187312,
+            -3260
+          ],
+          [
+            119632,
+            -188352,
+            -3260
+          ],
+          [
+            119264,
+            -188736,
+            -3203
+          ],
+          [
+            118656,
+            -187760,
+            -2828
+          ]
+        ],
+        "count": 11
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-gludio_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "gludio_town"
+      },
+      "expected": {
+        "points": [
+          [
+            -17280,
+            125392,
+            -3120
+          ],
+          [
+            -16128,
+            126944,
+            -3120
+          ],
+          [
+            -14464,
+            128288,
+            -3250
+          ],
+          [
+            -13040,
+            128768,
+            -3350
+          ],
+          [
+            -15600,
+            127904,
+            -3150
+          ],
+          [
+            -16128,
+            128592,
+            -3230
+          ],
+          [
+            -15632,
+            129456,
+            -3400
+          ],
+          [
+            -16960,
+            127696,
+            -3200
+          ],
+          [
+            -17632,
+            126320,
+            -3150
+          ],
+          [
+            -18704,
+            124960,
+            -3100
+          ],
+          [
+            -17760,
+            121888,
+            -3140
+          ],
+          [
+            -17472,
+            122752,
+            -3100
+          ],
+          [
+            -18720,
+            124080,
+            -3130
+          ],
+          [
+            -19008,
+            122432,
+            -3200
+          ],
+          [
+            -20048,
+            122432,
+            -3280
+          ],
+          [
+            -19008,
+            126160,
+            -3250
+          ],
+          [
+            -18480,
+            127184,
+            -3300
+          ],
+          [
+            -19664,
+            125440,
+            -3180
+          ],
+          [
+            -20176,
+            124512,
+            -3350
+          ],
+          [
+            -19040,
+            121632,
+            -3200
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-dion_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "dion_town"
+      },
+      "expected": {
+        "points": [
+          [
+            17555,
+            170393,
+            -3400
+          ],
+          [
+            17699,
+            170153,
+            -3400
+          ],
+          [
+            17315,
+            170041,
+            -3400
+          ],
+          [
+            17283,
+            170329,
+            -3400
+          ],
+          [
+            17536,
+            170505,
+            -3400
+          ],
+          [
+            17299,
+            170341,
+            -3400
+          ],
+          [
+            17085,
+            170170,
+            -3400
+          ],
+          [
+            17421,
+            169993,
+            -3400
+          ],
+          [
+            17820,
+            170054,
+            -3400
+          ],
+          [
+            18054,
+            170263,
+            -3400
+          ],
+          [
+            17931,
+            170381,
+            -3400
+          ]
+        ],
+        "count": 11
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-floran_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "floran_village"
+      },
+      "expected": {
+        "points": [
+          [
+            17555,
+            170393,
+            -3451
+          ],
+          [
+            17699,
+            170153,
+            -3451
+          ],
+          [
+            17315,
+            170041,
+            -3451
+          ],
+          [
+            17283,
+            170329,
+            -3451
+          ],
+          [
+            17536,
+            170505,
+            -3451
+          ],
+          [
+            17299,
+            170341,
+            -3451
+          ],
+          [
+            17085,
+            170170,
+            -3451
+          ],
+          [
+            17421,
+            169993,
+            -3451
+          ],
+          [
+            17820,
+            170054,
+            -3451
+          ],
+          [
+            18054,
+            170263,
+            -3451
+          ],
+          [
+            17931,
+            170381,
+            -3451
+          ]
+        ],
+        "count": 11
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-oren_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "oren_town"
+      },
+      "expected": {
+        "points": [
+          [
+            76576,
+            50151,
+            -3200
+          ],
+          [
+            77310,
+            50317,
+            -3160
+          ],
+          [
+            77250,
+            51285,
+            -3160
+          ],
+          [
+            78811,
+            51106,
+            -3160
+          ],
+          [
+            75755,
+            51372,
+            -3250
+          ],
+          [
+            75613,
+            52504,
+            -3200
+          ],
+          [
+            74459,
+            52441,
+            -3260
+          ],
+          [
+            74467,
+            53354,
+            -3200
+          ],
+          [
+            73600,
+            53918,
+            -3170
+          ],
+          [
+            71102,
+            57875,
+            -3330
+          ],
+          [
+            70052,
+            59300,
+            -3580
+          ],
+          [
+            70420,
+            57480,
+            -3480
+          ],
+          [
+            75474,
+            60125,
+            -2730
+          ],
+          [
+            74880,
+            60818,
+            -2820
+          ],
+          [
+            88011,
+            56589,
+            -3560
+          ],
+          [
+            91239,
+            53120,
+            -3430
+          ],
+          [
+            81785,
+            46306,
+            -3160
+          ],
+          [
+            80708,
+            44609,
+            -3120
+          ],
+          [
+            70139,
+            55885,
+            -3550
+          ],
+          [
+            80236,
+            45675,
+            -3150
+          ]
+        ],
+        "count": 20
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-hunters_village",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "hunters_village"
+      },
+      "expected": {
+        "points": [
+          [
+            122098,
+            70373,
+            -2864
+          ],
+          [
+            118674,
+            71218,
+            -2743
+          ],
+          [
+            118040,
+            67175,
+            -2905
+          ],
+          [
+            119300,
+            70660,
+            -2850
+          ],
+          [
+            118851,
+            70566,
+            -2800
+          ],
+          [
+            112655,
+            70976,
+            -3122
+          ],
+          [
+            119712,
+            66376,
+            -2960
+          ],
+          [
+            107511,
+            82890,
+            -2515
+          ],
+          [
+            105702,
+            82773,
+            -2803
+          ],
+          [
+            104257,
+            82194,
+            -2581
+          ],
+          [
+            104474,
+            81109,
+            -2651
+          ]
+        ],
+        "count": 11
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-aden_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "aden_town"
+      },
+      "expected": {
+        "points": [
+          [
+            136398,
+            28901,
+            -3582
+          ],
+          [
+            137292,
+            28485,
+            -3290
+          ],
+          [
+            155925,
+            28554,
+            -3164
+          ],
+          [
+            157608,
+            23866,
+            -3760
+          ],
+          [
+            157463,
+            28770,
+            -3371
+          ],
+          [
+            159348,
+            28561,
+            -3400
+          ],
+          [
+            160236,
+            14119,
+            -3892
+          ],
+          [
+            156764,
+            13774,
+            -3960
+          ],
+          [
+            161426,
+            23055,
+            -3670
+          ],
+          [
+            136380,
+            21899,
+            -3647
+          ],
+          [
+            137708,
+            15640,
+            -3800
+          ],
+          [
+            136629,
+            28127,
+            -3258
+          ]
+        ],
+        "count": 12
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-goddard_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "goddard_town"
+      },
+      "expected": {
+        "points": [
+          [
+            142656,
+            -55008,
+            -3024
+          ],
+          [
+            142832,
+            -55680,
+            -3462
+          ],
+          [
+            143152,
+            -56368,
+            -3456
+          ],
+          [
+            145344,
+            -59472,
+            -3344
+          ],
+          [
+            145872,
+            -59744,
+            -3328
+          ],
+          [
+            150304,
+            -59800,
+            -3504
+          ],
+          [
+            152080,
+            -56576,
+            -3415
+          ],
+          [
+            142880,
+            -56992,
+            -3418
+          ],
+          [
+            144544,
+            -58976,
+            -3440
+          ],
+          [
+            146688,
+            -60048,
+            -3447
+          ],
+          [
+            146000,
+            -60704,
+            -3450
+          ],
+          [
+            145248,
+            -60064,
+            -3440
+          ],
+          [
+            144368,
+            -59616,
+            -3512
+          ],
+          [
+            143536,
+            -57456,
+            -3424
+          ],
+          [
+            150576,
+            -59024,
+            -3488
+          ],
+          [
+            149680,
+            -59600,
+            -3440
+          ],
+          [
+            149360,
+            -60576,
+            -3520
+          ]
+        ],
+        "count": 17
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-rune_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "rune_town"
+      },
+      "expected": {
+        "points": [
+          [
+            42640,
+            -54496,
+            -2310
+          ],
+          [
+            38304,
+            -55440,
+            -1136
+          ],
+          [
+            40192,
+            -57600,
+            -2343
+          ],
+          [
+            38400,
+            -56832,
+            -992
+          ],
+          [
+            35632,
+            -54800,
+            -1744
+          ],
+          [
+            37152,
+            -56272,
+            -272
+          ],
+          [
+            43936,
+            -56480,
+            -3627
+          ],
+          [
+            39440,
+            -60080,
+            -2870
+          ],
+          [
+            41376,
+            -55376,
+            -1488
+          ],
+          [
+            41920,
+            -57760,
+            -2392
+          ],
+          [
+            42496,
+            -58192,
+            -3264
+          ],
+          [
+            40784,
+            -59888,
+            -2600
+          ]
+        ],
+        "count": 12
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "chaotic-table-innadril_town",
+      "ruleId": "restart.chaotic_point",
+      "arithmetic": "integer",
+      "inputs": {
+        "group": "innadril_town"
+      },
+      "expected": {
+        "points": [
+          [
+            117872,
+            225536,
+            -3200
+          ],
+          [
+            118064,
+            225648,
+            -3200
+          ],
+          [
+            101696,
+            221808,
+            -3520
+          ],
+          [
+            101552,
+            221568,
+            -3520
+          ],
+          [
+            100784,
+            218272,
+            -3420
+          ],
+          [
+            100928,
+            218560,
+            -3420
+          ]
+        ],
+        "count": 6
+      },
+      "provenance": {
+        "method": "reference_data_comparison_checked_against_js",
+        "citationIds": [
+          "l2solo-js-town-respawn",
+          "l2solo-js-karma",
+          "lisvus-request-restart-point"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-1",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 1
+      },
+      "expected": {
+        "hp": 1,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-5",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 5
+      },
+      "expected": {
+        "hp": 4,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-10",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 10
+      },
+      "expected": {
+        "hp": 7,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-15",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 15
+      },
+      "expected": {
+        "hp": 11,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-100",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 100
+      },
+      "expected": {
+        "hp": 70,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-101",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 101
+      },
+      "expected": {
+        "hp": 71,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "revive-hp-1000",
+      "ruleId": "restart.revive_state",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxHp": 1000
+      },
+      "expected": {
+        "hp": 700,
+        "socialActionId": 9,
+        "recoveryReason": "restart_to_town"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-restart-point",
+          "l2solo-js-revive",
+          "l2solo-js-formulas"
+        ]
+      }
+    }
+  ]
+}

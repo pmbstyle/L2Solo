@@ -2186,6 +2186,112 @@
       ],
       "contentSha256": "faf14b453631a230393f6b11f4e6dd9a0a3f3b25b727d148227a20716dc43850",
       "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, heal x1.3/x1.5, and the spiritshot 0.70 cast-time factor."
+    },
+    "l2solo-js-town-respawn": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/TownRespawn.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/TownRespawn.js",
+      "symbols": [
+        "TOWNS",
+        "CHAOTIC_RESPAWNS",
+        "REGION_GROUPS",
+        "RESPAWN_ZONES",
+        "DUNGEON_REGION_OVERRIDES",
+        "GATEKEEPER_RESPAWN_OFFSET",
+        "getRegionGroup",
+        "getClosestTown",
+        "getRespawnCoords",
+        "getChaoticRespawnCoords",
+        "restartCoords"
+      ],
+      "contentSha256": "81e7250c41fd8b8faf00830aa0d73cc71ad6732cb4b08b69f915ba8c76cf2cc6",
+      "notes": "Pre-cutover JS reference transcribing C4 L2J mapRegions/restartPoints/zone_respawn: 16 towns, 121 map-region cells, three respawn-zone polygons, the cell 21_25 Z<-3790 dungeon override, gatekeeper offset (50, 0), Floran->Dion respawnTown and 235 isChaotic points across 16 groups; the reference REGION_GROUPS lists 19_16 in both orc_village and rune_town and Object.fromEntries resolves it to rune_town."
+    },
+    "l2solo-js-validate-position": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/ValidatePosition.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/ValidatePosition.js",
+      "symbols": [
+        "FALL_HEIGHT",
+        "FALL_THROUGH_TOLERANCE",
+        "FALLING_VALIDATION_DELAY_MS",
+        "IMMOBILE_XY_TOLERANCE",
+        "IMMOBILE_Z_TOLERANCE",
+        "validatePosition",
+        "consume",
+        "snapUnderground",
+        "canCheckUnderground",
+        "movementAdmitted",
+        "isFalling"
+      ],
+      "contentSha256": "08d7aec4d100384a4e043d28950441fe6d4cc3f03762d1902ca454aa15a6f9b4",
+      "notes": "Pre-cutover JS ValidatePosition admission gates (teleport pending, immobile, fall cooldown), Garden/siege/transition guards, underground snap and C4 fall damage with SystemMessage 296."
+    },
+    "l2solo-js-restart-point": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/RestartPoint.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/RestartPoint.js",
+      "symbols": [
+        "restartPoint",
+        "consume"
+      ],
+      "contentSha256": "a36ed52d47412610c6b79955c709f0320d2d42754272e1ac7df65f317c0321f7",
+      "notes": "Pre-cutover JS RestartPoint(0) consumes TownRespawn.restartCoords(actor), revives at 70% HP, sends UserInfo and TeleportTo; locations 1/2/3 are clan-hall/castle/siege-headquarters destinations (not modelled natively yet)."
+    },
+    "l2solo-js-effect-restrictions": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectRestrictions.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Effects/EffectRestrictions.js",
+      "symbols": [
+        "canMove",
+        "stopMovement"
+      ],
+      "contentSha256": "08099294297f92ef49e278b869e9ffc233e71ca8b266bf4830f09ef84a8fb0e4",
+      "notes": "Pre-cutover JS movement restrictions: canMove is false for Fake Death, an immobile effect stat or disabled/rooted impairments; stopMovement broadcasts StopMove at the authoritative position."
+    },
+    "l2solo-js-weight-penalty": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeightPenalty.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4WeightPenalty.js",
+      "symbols": [
+        "effect",
+        "sync",
+        "penalty"
+      ],
+      "contentSha256": "8cd6a1666a283de75af506fd92750b069548ab8459bf2117e04a3c592bab730f",
+      "notes": "Pre-cutover JS Weight Penalty: grade 4 adds an immobile effect for non-bot actors, so EffectRestrictions.canMove blocks ValidatePosition movement as well as MoveToLocation."
+    },
+    "lisvus-request-restart-point": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestRestartPoint.java",
+      "symbols": [
+        "RequestRestartPoint"
+      ],
+      "notes": "Public Lisvus C4 RequestRestartPoint handler (HTTP 200 at the pinned commit during D4 discovery); authority for town/chaotic restart point selection."
+    },
+    "lisvus-validate-position": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/network/clientpackets/ValidatePosition.java",
+      "symbols": [
+        "ValidatePosition"
+      ],
+      "notes": "Public Lisvus C4 ValidatePosition handler (HTTP 200 at the pinned commit during D4 discovery); authority for movement admission and underground/fall handling."
     }
   },
   "oracleVectorFiles": {
@@ -2424,6 +2530,21 @@
         "lisvus-pvp-properties"
       ]
     },
+    "oracle-vectors/movement-validate-fall.json": {
+      "sha256": "c8e3f4e3a61be51236a40da35942fcffe6b991a26a0f5c254f6d9ad0c231a6c2",
+      "rules": [
+        "movement.validate_position",
+        "movement.fall_damage",
+        "movement.underground_snap"
+      ],
+      "citationIds": [
+        "l2solo-js-effect-restrictions",
+        "l2solo-js-effect-stats",
+        "l2solo-js-validate-position",
+        "l2solo-js-weight-penalty",
+        "lisvus-validate-position"
+      ]
+    },
     "oracle-vectors/npc-coefficient-comparison.json": {
       "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
       "rules": [
@@ -2553,6 +2674,22 @@
         "l2solo-js-progression-rates",
         "l2solo-rust-cold-world-core-rewards",
         "lisvus-rates-properties"
+      ]
+    },
+    "oracle-vectors/restart-destination.json": {
+      "sha256": "4e8ae5945090fd033b78df15ffe5889cc7c8e81b419ded8be8838beba61c6a4c",
+      "rules": [
+        "restart.town_destination",
+        "restart.chaotic_point",
+        "restart.revive_state"
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-karma",
+        "l2solo-js-restart-point",
+        "l2solo-js-revive",
+        "l2solo-js-town-respawn",
+        "lisvus-request-restart-point"
       ]
     },
     "oracle-vectors/resurrect-death-restoration.json": {

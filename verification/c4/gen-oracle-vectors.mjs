@@ -905,6 +905,221 @@ function refCanSell(item) {
     && Number(item.selfId) !== 57;
 }
 
+const REF_RESTART_GATEKEEPER_OFFSET = { locX: 50, locY: 0 };
+const REF_RESTART_TOWNS = {
+  aden_town: { name: "Aden", locX: 146737, locY: 25807, locZ: -2008 },
+  de_village: { name: "Dark Elven Village", locX: 9670, locY: 15537, locZ: -4576 },
+  dion_town: { name: "Dion", locX: 15631, locY: 142885, locZ: -2704 },
+  dwarven_village: { name: "Dwarven Village", locX: 115072, locY: -178176, locZ: -880 },
+  elven_village: { name: "Elven Village", locX: 46926, locY: 51511, locZ: -2976 },
+  floran_village: { name: "Floran Village", locX: 17144, locY: 170156, locZ: -3504, respawnTown: "dion_town" },
+  giran_town: { name: "Giran", locX: 83396, locY: 147904, locZ: -3400 },
+  gludin_village: { name: "Gludin", locX: -80752, locY: 149776, locZ: -3040 },
+  gludio_town: { name: "Gludio", locX: -12736, locY: 122816, locZ: -3112 },
+  goddard_town: { name: "Goddard", locX: 147966, locY: -55228, locZ: -2728 },
+  hunters_village: { name: "Hunter's Village", locX: 117129, locY: 76917, locZ: -2688 },
+  innadril_town: { name: "Heine", locX: 111386, locY: 219413, locZ: -3544 },
+  orc_village: { name: "Orc Village", locX: -45264, locY: -112512, locZ: -256 },
+  oren_town: { name: "Oren", locX: 82992, locY: 53171, locZ: -1496 },
+  rune_town: { name: "Rune", locX: 43824, locY: -47664, locZ: -792 },
+  ti_village: { name: "Talking Island", locX: -84108, locY: 244604, locZ: -3728 },
+};
+// Resolved 121-cell CELL_TO_GROUP map restructured as group -> cells. This is
+// NOT a literal copy of the JS REGION_GROUPS source object: that source lists
+// cell 19_16 under both orc_village and rune_town, and JavaScript
+// Object.fromEntries keeps the last write (rune_town). TownRespawn exports the
+// resolved regionIndex.cells map (not the raw REGION_GROUPS), which is what
+// crossCheck compares and what the audit vector regionGroups field contains.
+const REF_RESTART_RESOLVED_REGION_GROUPS = {
+  aden_town: ["23_18", "24_17", "24_18", "25_17", "25_18", "25_19", "24_19"],
+  de_village: ["20_18", "19_18", "19_19", "18_19", "18_18", "18_20", "17_19"],
+  dion_town: ["18_10", "20_21", "20_22", "21_21", "21_22"],
+  dwarven_village: ["23_10", "23_11", "23_12", "24_10", "24_11", "24_12", "25_10", "25_11", "25_12"],
+  elven_village: ["21_19", "21_20", "20_19", "20_20"],
+  floran_village: ["20_23"],
+  giran_town: ["21_23", "22_21", "22_22", "23_21", "23_22", "24_21", "25_21", "20_24", "21_24", "21_25"],
+  gludin_village: ["16_20", "16_21", "16_22", "17_20", "17_21", "17_22", "17_23", "18_22", "18_23", "18_24", "19_24"],
+  gludio_town: ["19_20", "18_21", "19_21", "19_22", "19_23", "19_26", "20_26"],
+  goddard_town: ["23_16", "24_14", "24_15", "24_16", "25_14", "25_15", "25_16", "26_14"],
+  hunters_village: ["20_10", "23_20", "23_19", "24_20", "25_20"],
+  innadril_town: ["22_23", "22_24", "22_25", "23_23", "23_24", "23_25", "24_23"],
+  orc_village: ["18_14", "19_13", "19_14", "19_15", "20_13", "20_14", "20_15", "16_10"],
+  rune_town: ["19_16", "21_15", "21_16", "21_17", "22_15", "22_16", "23_15", "16_11", "17_10", "17_11", "19_17", "20_16", "20_17", "15_10", "15_11", "15_12"],
+  oren_town: ["19_10", "21_18", "22_20", "22_19", "22_18", "22_17", "23_17"],
+  ti_village: ["15_23", "15_24", "15_25", "16_23", "16_24", "16_25", "17_24", "17_25", "18_25"],
+};
+const REF_RESTART_RESPAWN_ZONES = [
+  { group: "oren_town", points: [[117258,-17696],[111573,-6727],[104357,-204],[98363,-186],[98372,-24720]] },
+  { group: "goddard_town", points: [[97820,-33007],[130600,-33101],[131029,-19205],[114478,-17118],[113183,-18971],[97723,-24594]] },
+  { group: "aden_town", points: [[130704,-21362],[130886,-209],[112747,-173],[108637,-3399],[115372,-13695]] },
+];
+const REF_RESTART_DUNGEON_OVERRIDES = [{"cell":"21_25","belowZ":-3790,"group":"ti_village"}];
+const REF_RESTART_CHAOTIC_RESPAWNS = {
+  giran_town: [[74450,144238,-3730],[74209,142395,-3730],[77279,145045,-3630],[74809,146119,-3600],[75006,143520,-3700],[81347,140579,-3520],[79543,142050,-3500],[86223,140993,-3400],[78692,154573,-3450],[77870,156209,-3430],[79832,154009,-3500],[75501,147178,-3530]],
+  de_village: [[3040,24240,-3700],[1184,21856,-3240],[3760,25136,-3700],[672,20096,-3350],[1248,14512,-3180],[-8176,23120,-3450],[-10208,25408,-3560],[-11456,23936,-3700],[-9632,22624,-3650],[-5776,22080,-3510],[2224,11936,-3050],[1744,8640,-3250],[2784,7872,-3110],[3216,10128,-2980],[3584,6976,-3020],[-10768,21952,-3600],[-11360,22688,-3600],[-12784,23232,-3630],[-13632,21872,-3620],[-11984,21232,-3600]],
+  ti_village: [[-79411,240677,-3450],[-80480,242640,-3690],[-80336,244656,-3680],[-82464,247248,-3570],[-89522,241696,-3530],[-87056,237952,-3580],[-89536,240336,-3560],[-88208,241360,-3560],[-85328,238080,-3660],[-89760,237408,-3660],[-92976,240560,-3380],[-94448,240944,-3300],[-93552,245296,-3530],[-91584,238480,-3650],[-88720,238976,-3650],[-91760,243664,-3440],[-81680,249696,-3630],[-83808,251264,-3630],[-83328,238304,-3700],[-91296,236272,-3690]],
+  elven_village: [[40720,56064,-3580],[39760,55040,-3410],[43152,55920,-3620],[44192,56960,-3580],[39328,56256,-3580],[40448,57744,-3600],[38080,52048,-3500],[38784,51824,-3470],[37088,51248,-3400],[37952,49680,-3480],[38848,47072,-3580],[36688,49856,-3440],[36096,46544,-3680],[37200,45232,-3600],[50128,55472,-3410],[51856,54432,-3320],[53136,54592,-3420],[51824,58624,-3400],[51232,59216,-3320],[49808,56240,-3430]],
+  orc_village: [[-43552,-121488,-233],[-42560,-121344,-188],[-41536,-122960,-308],[-40464,-122752,-364],[-45568,-107296,-516],[-46512,-106032,-700],[-44304,-105888,-1156],[-43728,-106688,-1304],[-40000,-109200,-1736],[-39792,-110832,-1860],[-39136,-112688,-1844],[-37888,-112608,-1772]],
+  gludin_village: [[-81616,157104,-3150],[-80688,157216,-3150],[-79568,156960,-3150],[-78800,157744,-3150],[-80448,157968,-3130],[-81712,159536,-3230],[-79744,160592,-3330],[-79584,159408,-3180],[-74016,150656,-2800],[-72720,149632,-2780],[-75904,162000,-3300],[-75488,161472,-3250],[-74688,160736,-3200],[-74352,161488,-3250],[-76656,160768,-3280],[-77472,160960,-3470],[-77776,158752,-3270],[-80448,161488,-3420],[-75440,162672,-3350],[-81760,161248,-3200]],
+  dwarven_village: [[118160,-179328,-1578],[119024,-180208,-2180],[119728,-180912,-2649],[119776,-181968,-2948],[119392,-183968,-3125],[119520,-184928,-3196],[119568,-186016,-3220],[119984,-187312,-3260],[119632,-188352,-3260],[119264,-188736,-3203],[118656,-187760,-2828]],
+  gludio_town: [[-17280,125392,-3120],[-16128,126944,-3120],[-14464,128288,-3250],[-13040,128768,-3350],[-15600,127904,-3150],[-16128,128592,-3230],[-15632,129456,-3400],[-16960,127696,-3200],[-17632,126320,-3150],[-18704,124960,-3100],[-17760,121888,-3140],[-17472,122752,-3100],[-18720,124080,-3130],[-19008,122432,-3200],[-20048,122432,-3280],[-19008,126160,-3250],[-18480,127184,-3300],[-19664,125440,-3180],[-20176,124512,-3350],[-19040,121632,-3200]],
+  dion_town: [[17555,170393,-3400],[17699,170153,-3400],[17315,170041,-3400],[17283,170329,-3400],[17536,170505,-3400],[17299,170341,-3400],[17085,170170,-3400],[17421,169993,-3400],[17820,170054,-3400],[18054,170263,-3400],[17931,170381,-3400]],
+  floran_village: [[17555,170393,-3451],[17699,170153,-3451],[17315,170041,-3451],[17283,170329,-3451],[17536,170505,-3451],[17299,170341,-3451],[17085,170170,-3451],[17421,169993,-3451],[17820,170054,-3451],[18054,170263,-3451],[17931,170381,-3451]],
+  oren_town: [[76576,50151,-3200],[77310,50317,-3160],[77250,51285,-3160],[78811,51106,-3160],[75755,51372,-3250],[75613,52504,-3200],[74459,52441,-3260],[74467,53354,-3200],[73600,53918,-3170],[71102,57875,-3330],[70052,59300,-3580],[70420,57480,-3480],[75474,60125,-2730],[74880,60818,-2820],[88011,56589,-3560],[91239,53120,-3430],[81785,46306,-3160],[80708,44609,-3120],[70139,55885,-3550],[80236,45675,-3150]],
+  hunters_village: [[122098,70373,-2864],[118674,71218,-2743],[118040,67175,-2905],[119300,70660,-2850],[118851,70566,-2800],[112655,70976,-3122],[119712,66376,-2960],[107511,82890,-2515],[105702,82773,-2803],[104257,82194,-2581],[104474,81109,-2651]],
+  aden_town: [[136398,28901,-3582],[137292,28485,-3290],[155925,28554,-3164],[157608,23866,-3760],[157463,28770,-3371],[159348,28561,-3400],[160236,14119,-3892],[156764,13774,-3960],[161426,23055,-3670],[136380,21899,-3647],[137708,15640,-3800],[136629,28127,-3258]],
+  goddard_town: [[142656,-55008,-3024],[142832,-55680,-3462],[143152,-56368,-3456],[145344,-59472,-3344],[145872,-59744,-3328],[150304,-59800,-3504],[152080,-56576,-3415],[142880,-56992,-3418],[144544,-58976,-3440],[146688,-60048,-3447],[146000,-60704,-3450],[145248,-60064,-3440],[144368,-59616,-3512],[143536,-57456,-3424],[150576,-59024,-3488],[149680,-59600,-3440],[149360,-60576,-3520]],
+  rune_town: [[42640,-54496,-2310],[38304,-55440,-1136],[40192,-57600,-2343],[38400,-56832,-992],[35632,-54800,-1744],[37152,-56272,-272],[43936,-56480,-3627],[39440,-60080,-2870],[41376,-55376,-1488],[41920,-57760,-2392],[42496,-58192,-3264],[40784,-59888,-2600]],
+  innadril_town: [[117872,225536,-3200],[118064,225648,-3200],[101696,221808,-3520],[101552,221568,-3520],[100784,218272,-3420],[100928,218560,-3420]],
+};
+
+const REF_RESTART_CELL_TO_GROUP = Object.fromEntries(
+  Object.entries(REF_RESTART_RESOLVED_REGION_GROUPS).flatMap(([group, cells]) => cells.map((cell) => [cell, group]))
+);
+
+// Reference transcription of `TownRespawn.getRegionGroup` / `getClosestTown` /
+// `getRespawnCoords` / `getChaoticRespawnCoords` / `restartCoords`. `locZ` null
+// models the native `Option<i32>` None (JS `Number.nan` non-finite Z).
+function refRestartInsidePolygon(locX, locY, points) {
+  let inside = false;
+  for (let index = 0, previous = points.length - 1; index < points.length; previous = index++) {
+    const [x, y] = points[index];
+    const [previousX, previousY] = points[previous];
+    const crosses = (y > locY) !== (previousY > locY);
+    if (crosses && locX < ((previousX - x) * (locY - y)) / (previousY - y) + x) inside = !inside;
+  }
+  return inside;
+}
+function refRestartRegionGroup(locX, locY, locZ) {
+  const cell = ((locX >> 15) + 20) + "_" + ((locY >> 15) + 18);
+  const numericZ = locZ === null || locZ === undefined ? NaN : Number(locZ);
+  const dungeon = REF_RESTART_DUNGEON_OVERRIDES.find((candidate) => candidate.cell === cell && Number.isFinite(numericZ) && numericZ < candidate.belowZ);
+  if (dungeon) return dungeon.group;
+  const zone = REF_RESTART_RESPAWN_ZONES.find((candidate) => refRestartInsidePolygon(locX, locY, candidate.points));
+  if (zone) return zone.group;
+  return REF_RESTART_CELL_TO_GROUP[cell] || null;
+}
+function refRestartClosestTownKey(locX, locY, locZ) {
+  const group = refRestartRegionGroup(locX, locY, locZ);
+  if (group && REF_RESTART_TOWNS[group]) return group;
+  const keys = Object.keys(REF_RESTART_TOWNS);
+  let closestKey = keys[0];
+  let closest = REF_RESTART_TOWNS[closestKey];
+  let closestDistance = (closest.locX - locX) ** 2 + (closest.locY - locY) ** 2;
+  for (const key of keys) {
+    const town = REF_RESTART_TOWNS[key];
+    const distance = (town.locX - locX) ** 2 + (town.locY - locY) ** 2;
+    if (distance < closestDistance) { closestKey = key; closest = town; closestDistance = distance; }
+  }
+  return closestKey;
+}
+function refRestartRespawnCoords(locX, locY, locZ) {
+  const closestKey = refRestartClosestTownKey(locX, locY, locZ);
+  const closest = REF_RESTART_TOWNS[closestKey];
+  const town = REF_RESTART_TOWNS[closest.respawnTown || closestKey];
+  return {
+    locX: town.locX + REF_RESTART_GATEKEEPER_OFFSET.locX,
+    locY: town.locY + REF_RESTART_GATEKEEPER_OFFSET.locY,
+    locZ: town.locZ,
+  };
+}
+function refRestartChaoticCoords(locX, locY, locZ, roll) {
+  const group = refRestartRegionGroup(locX, locY, locZ);
+  const points = group ? REF_RESTART_CHAOTIC_RESPAWNS[group] : null;
+  if (!points || !points.length) return refRestartRespawnCoords(locX, locY, locZ);
+  const index = Math.min(points.length - 1, Math.floor(Number(roll) * points.length));
+  const [locXOut, locYOut, locZOut] = points[index];
+  return { locX: locXOut, locY: locYOut, locZ: locZOut };
+}
+function refRestartNeedsRoll(locX, locY, locZ, karma) {
+  const group = refRestartRegionGroup(locX, locY, locZ);
+  return Number(karma) > 0 && !!group && !!(REF_RESTART_CHAOTIC_RESPAWNS[group] && REF_RESTART_CHAOTIC_RESPAWNS[group].length);
+}
+function refRestartExpected(locX, locY, locZ, karma, roll) {
+  const dest = Number(karma) > 0
+    ? refRestartChaoticCoords(locX, locY, locZ, roll)
+    : refRestartRespawnCoords(locX, locY, locZ);
+  return {
+    locX: dest.locX,
+    locY: dest.locY,
+    locZ: dest.locZ,
+    regionalGroup: refRestartRegionGroup(locX, locY, locZ),
+    townKey: refRestartClosestTownKey(locX, locY, locZ),
+    needsRoll: refRestartNeedsRoll(locX, locY, locZ, karma),
+  };
+}
+function refRespawnHp(maxHp) {
+  return Math.max(1, Math.round((Number(maxHp) || 0) * 0.7));
+}
+
+// Reference transcription of `ValidatePosition.js` gates, fall damage and underground snap.
+const REF_FALL_HEIGHT = 333;
+const REF_FALL_THROUGH_TOLERANCE = 100;
+const REF_FALLING_VALIDATION_DELAY_MS = 10000;
+const REF_IMMOBILE_XY_TOLERANCE = 16;
+const REF_IMMOBILE_Z_TOLERANCE = 64;
+function refImmobileStop(from, to) {
+  return Math.hypot(Number(to.x) - Number(from.x), Number(to.y) - Number(from.y)) > REF_IMMOBILE_XY_TOLERANCE
+    || Math.abs(Number(to.z) - Number(from.z)) > REF_IMMOBILE_Z_TOLERANCE;
+}
+function refValidatePosition(input) {
+  const g = input.gates;
+  if (g.teleportPending) return { decision: "ignore_teleport_pending", sendStop: false };
+  const immobile = g.dead || g.fakeDead || !g.effectsCanMove || g.seated || g.privateStore || g.weightPenaltyImmobile;
+  if (immobile) return { decision: "immobile", sendStop: refImmobileStop(input.from, input.to) };
+  if (Number(g.fallingUntilMs) > Number(input.nowMs) && !g.flying) return { decision: "falling_cooldown", sendStop: false };
+  return { decision: "accept", sendStop: false };
+}
+function refFallOutcome(input) {
+  const currentHp = Number(input.currentHp) || 0;
+  const inactive = { outcome: "inactive", damage: 0, hpAfter: currentHp, systemMessage296: false, cooldownUntilMs: null };
+  if (input.dead || input.flying) return inactive;
+  if (Number(input.fallingUntilMs) > Number(input.nowMs)) {
+    return { outcome: "cooldown", damage: 0, hpAfter: currentHp, systemMessage296: false, cooldownUntilMs: null };
+  }
+  const height = Number(input.previousZ) - Number(input.nextZ);
+  if (!(height > REF_FALL_HEIGHT) || !input.hasGeodata) return inactive;
+  const maxHp = Number(input.maxHp) || 0;
+  const baseDamage = height * maxHp / 1000;
+  const damage = Math.floor(Math.max(0, baseDamage + (Number(input.fallAdd) || 0)) * (Number(input.fallMul) || 0));
+  let hpAfter = currentHp;
+  if (damage > 0 && currentHp > 1) hpAfter = Math.max(1, currentHp - Math.min(damage, currentHp - 1));
+  return {
+    outcome: "fall",
+    damage,
+    hpAfter,
+    systemMessage296: damage > 0,
+    cooldownUntilMs: Number(input.nowMs) + REF_FALLING_VALIDATION_DELAY_MS,
+  };
+}
+function refCanCheckUnderground(c) {
+  return !c.flying && !c.stateWater && !c.hasBoat && !(Number(c.vehicleId) > 0) && c.hasGeodata && !c.inWaterZone;
+}
+function refUndergroundSnap(input) {
+  if (!input.canCheck) return { outcome: "not_applicable", correctedZ: null };
+  if (Number(input.targetZ) >= Number(input.previousZ)) return { outcome: "no_snap", correctedZ: null };
+  if (Number(input.floorZ) - Number(input.targetZ) <= REF_FALL_THROUGH_TOLERANCE) return { outcome: "no_snap", correctedZ: null };
+  if (Number(input.floorZ) - Number(input.previousZ) > REF_FALL_THROUGH_TOLERANCE) return { outcome: "no_snap", correctedZ: null };
+  if (!input.movementAdmitted) return { outcome: "blocked", correctedZ: input.floorZ };
+  return { outcome: "snapped", correctedZ: input.floorZ };
+}
+function refSnapFallExpected(input, snap) {
+  if (!input.applyFallDamage || snap.outcome !== "snapped") return null;
+  return refFallOutcome({
+    previousZ: input.previousZ,
+    nextZ: snap.correctedZ,
+    maxHp: input.maxHp,
+    currentHp: input.currentHp,
+    fallAdd: 0,
+    fallMul: 1,
+    hasGeodata: true,
+    dead: false,
+    flying: false,
+    fallingUntilMs: 0,
+    nowMs: input.nowMs,
+  });
+}
+
 // ---- D2 trade receiver capacity reference (D2-5, pre-cutover BotTradeService.inventoryCapacity) ----
 function refTradeMaxLoad(inputs) {
   if (inputs.maxLoadSpecial === "NaN") return NaN;
@@ -2821,6 +3036,220 @@ function buildNpcStrongTypeHp() {
     effectiveMaxHpByNpc: audit.effectiveMaxHpByNpc,
   }, "integer+f64", citations, "reference_data_comparison"));
   addFile("npc-strong-type-hp.json", makeFile(["npc.strong_type_max_hp"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison", "reference_formula"], citationIds: [] }, vectors));
+}
+
+function refRestartCellSamples() {
+  const samples = [];
+  for (const [cell, group] of Object.entries(REF_RESTART_CELL_TO_GROUP)) {
+    const [mx, my] = cell.split("_").map(Number);
+    const baseX = (mx - 20) * 32768;
+    const baseY = (my - 18) * 32768;
+    let chosen = null;
+    outer: for (let gx = 0; gx < 16; gx += 1) for (let gy = 0; gy < 16; gy += 1) {
+      for (const [ox, oy] of [[1111, 1111], [12345, 12345], [20000, 20000], [31000, 15000], [5000, 30000], [28000, 28000], [16000, 16000], [22000, 4000], [4000, 22000], [30000, 3000], [3000, 30000]]) {
+        const x = baseX + ox + gx * 1000;
+        const y = baseY + oy + gy * 1000;
+        if (x >= baseX + 32768 || y >= baseY + 32768) continue;
+        if (REF_RESTART_RESPAWN_ZONES.some((zone) => refRestartInsidePolygon(x, y, zone.points))) continue;
+        chosen = { x, y };
+        break outer;
+      }
+    }
+    if (!chosen) throw new Error("no restart sample point outside respawn zones for cell " + cell);
+    if (refRestartRegionGroup(chosen.x, chosen.y, 0) !== group) throw new Error("restart sample cell mismatch " + cell);
+    samples.push({ cell, group, x: chosen.x, y: chosen.y });
+  }
+  return samples;
+}
+
+function buildRestartDestination() {
+  const destCitations = ["l2solo-js-town-respawn", "lisvus-request-restart-point"];
+  const chaosCitations = ["l2solo-js-town-respawn", "l2solo-js-karma", "lisvus-request-restart-point"];
+  const reviveCitations = ["l2solo-js-restart-point", "l2solo-js-revive", "l2solo-js-formulas"];
+  const vectors = [];
+  const pushDest = (ruleId, id, locX, locY, locZ, karma, roll, citations) => {
+    const inputs = { locX, locY, locZ, karma, roll };
+    const expected = refRestartExpected(locX, locY, locZ, karma, roll);
+    vectors.push(vec(ruleId, id, inputs, expected, "integer", citations, "reference_formula_checked_against_js"));
+  };
+  const samples = refRestartCellSamples();
+  // Every resolved CELL_TO_GROUP cell -> region destination (121 samples).
+  for (const sample of samples) {
+    pushDest("restart.town_destination", "cell-" + sample.cell, sample.x, sample.y, 0, 0, 0, destCitations);
+  }
+  // Full table audit: resolved cell map, resolved region groups (not the raw
+  // JS REGION_GROUPS source lists), respawn zones and dungeon overrides.
+  vectors.push(vec("restart.town_destination", "restart-table-audit", { source: "TownRespawn.js regionIndex (resolved CELL_TO_GROUP)" }, {
+    towns: REF_RESTART_TOWNS,
+    cells: REF_RESTART_CELL_TO_GROUP,
+    regionGroups: REF_RESTART_RESOLVED_REGION_GROUPS,
+    regionGroupsNote: "resolved 121-cell CELL_TO_GROUP map (JS Object.fromEntries last-write; 19_16 -> rune_town); not the raw REGION_GROUPS source object",
+    respawnZones: REF_RESTART_RESPAWN_ZONES,
+    dungeonOverrides: REF_RESTART_DUNGEON_OVERRIDES,
+    gatekeeperOffset: REF_RESTART_GATEKEEPER_OFFSET,
+    counts: { towns: 16, cells: 121, groups: 16, respawnZones: 3, dungeonOverrides: 1 },
+  }, "integer", destCitations, "reference_data_comparison_checked_against_js"));
+  // Explicit dungeon override on cell 21_25 (Elven Ruins below -3790).
+  const dungeonX = (21 - 20) * 32768 + 1000;
+  const dungeonY = (25 - 18) * 32768 + 1000;
+  pushDest("restart.town_destination", "dungeon-21_25-z-minus-3791", dungeonX, dungeonY, -3791, 0, 0, destCitations);
+  pushDest("restart.town_destination", "dungeon-21_25-z-minus-3790", dungeonX, dungeonY, -3790, 0, 0, destCitations);
+  pushDest("restart.town_destination", "dungeon-21_25-z-0", dungeonX, dungeonY, 0, 0, 0, destCitations);
+  pushDest("restart.town_destination", "dungeon-21_25-z-none", dungeonX, dungeonY, null, 0, 0, destCitations);
+  // Respawn-zone polygon points override the map-cell group (Aden zone in cell
+  // 23_17 -> oren_town) and vertex-adjacent boundary points exercise ray casting.
+  for (const zone of REF_RESTART_RESPAWN_ZONES) {
+    for (const [x, y] of zone.points) {
+      pushDest("restart.town_destination", "zone-" + zone.group + "-" + x + "-" + y, x, y, 0, 0, 0, destCitations);
+    }
+    const [vx, vy] = zone.points[0];
+    for (const [dx, dy, label] of [[0, 1, "up"], [0, -1, "down"], [1, 0, "east"], [-1, 0, "west"]]) {
+      pushDest("restart.town_destination", "zone-boundary-" + zone.group + "-" + label, vx + dx, vy + dy, 0, 0, 0, destCitations);
+    }
+  }
+  // Floran Village cell 20_23 restarts at Dion (`respawnTown`).
+  pushDest("restart.town_destination", "floran-village-to-dion", 17144, 170156, -3504, 0, 0, destCitations);
+  // Nearest-town fallback for unmapped cells, plus exact XY ties where the
+  // earlier TOWNS entry (Dwarven Village) wins the JS strict-`<` reduce.
+  const farPoints = [[400000, 400000], [-400000, 400000], [400000, -400000], [-400000, -400000], [0, 400000], [400000, 0], [300000, 100000], [-300000, 200000], [600000, -600000], [-600000, -600000]];
+  farPoints.forEach(([x, y], index) => pushDest("restart.town_destination", "nearest-fallback-" + index, x, y, 0, 0, 0, destCitations));
+  for (const tie of [{ id: "tie-dwarven-orc", x: 34904, y: -145344 }, { id: "tie-dwarven-rune", x: 79448, y: -112920 }]) {
+    pushDest("restart.town_destination", tie.id, tie.x, tie.y, 0, 0, 0, destCitations);
+  }
+  // Chaotic PK selection: one representative point per region group at roll
+  // 0 / 0.5 / 0.999999; karma 0 and negative stay in town; karma 1 and 240
+  // select chaotic; an unmapped cell with karma falls back to the town.
+  const repByGroup = new Map();
+  for (const sample of samples) if (!repByGroup.has(sample.group)) repByGroup.set(sample.group, sample);
+  const rollLabels = [[0, "0"], [0.5, "0.5"], [0.999999, "0.999999"]];
+  for (const [group, sample] of repByGroup) {
+    for (const [roll, label] of rollLabels) {
+      pushDest("restart.chaotic_point", "chaotic-" + group + "-roll-" + label, sample.x, sample.y, 0, 1, roll, chaosCitations);
+    }
+  }
+  const giranX = 83396;
+  const giranY = 147904;
+  const giranZ = -3400;
+  pushDest("restart.chaotic_point", "karma-0-stays-in-town", giranX, giranY, giranZ, 0, 0.5, chaosCitations);
+  pushDest("restart.chaotic_point", "karma-negative-stays-in-town", giranX, giranY, giranZ, -5, 0.5, chaosCitations);
+  pushDest("restart.chaotic_point", "karma-1-selects-chaotic", giranX, giranY, giranZ, 1, 0, chaosCitations);
+  pushDest("restart.chaotic_point", "karma-240-selects-chaotic", giranX, giranY, giranZ, 240, 0.5, chaosCitations);
+  pushDest("restart.chaotic_point", "chaotic-fallback-unmapped", 400000, 400000, 0, 240, 0.5, chaosCitations);
+  // Full chaotic table audit: all 16 groups / 235 points in table order.
+  for (const [group, points] of Object.entries(REF_RESTART_CHAOTIC_RESPAWNS)) {
+    vectors.push(vec("restart.chaotic_point", "chaotic-table-" + group, { group }, { points, count: points.length }, "integer", chaosCitations, "reference_data_comparison_checked_against_js"));
+  }
+  // Revive state: HP = max(1, round(maxHp * 0.7)); delay-0 SocialAction 9;
+  // town recovery reason `restart_to_town`.
+  for (const maxHp of [1, 5, 10, 15, 100, 101, 1000]) {
+    vectors.push(vec("restart.revive_state", "revive-hp-" + maxHp, { maxHp }, {
+      hp: refRespawnHp(maxHp),
+      socialActionId: 9,
+      recoveryReason: "restart_to_town",
+    }, "integer", reviveCitations, "reference_formula_checked_against_js"));
+  }
+  addFile("restart-destination.json", makeFile(["restart.town_destination", "restart.chaotic_point", "restart.revive_state"], {
+    generator: "verification/c4/gen-oracle-vectors.mjs",
+    referenceCommit: JS_REF_COMMIT,
+    methods: ["reference_formula_checked_against_js", "reference_data_comparison_checked_against_js"],
+    citationIds: [],
+  }, vectors));
+}
+
+function buildMovementValidateFall() {
+  const citations = ["l2solo-js-validate-position", "l2solo-js-effect-restrictions", "l2solo-js-weight-penalty", "l2solo-js-effect-stats", "lisvus-validate-position"];
+  const vectors = [];
+  const baseGates = {
+    teleportPending: false, dead: false, fakeDead: false, effectsCanMove: true,
+    seated: false, privateStore: false, weightPenaltyImmobile: false,
+    fallingUntilMs: 0, flying: false,
+  };
+  const pushGate = (id, gatesPatch, from, to, nowMs = 1000) => {
+    const input = { from: { x: from[0], y: from[1], z: from[2] }, to: { x: to[0], y: to[1], z: to[2] }, nowMs, gates: { ...baseGates, ...gatesPatch } };
+    vectors.push(vec("movement.validate_position", id, input, refValidatePosition(input), "boolean+integer", citations, "reference_formula_checked_against_js"));
+  };
+  pushGate("mobile-accept", {}, [0, 0, 0], [100, 0, 0]);
+  pushGate("teleport-pending-precedence", { teleportPending: true, dead: true, seated: true }, [0, 0, 0], [999, 0, 0]);
+  pushGate("dead-far", { dead: true }, [0, 0, 0], [17, 0, 0]);
+  pushGate("dead-within-16", { dead: true }, [0, 0, 0], [16, 0, 0]);
+  pushGate("dead-z-65", { dead: true }, [0, 0, 0], [0, 0, 65]);
+  pushGate("seated-far", { seated: true }, [0, 0, 0], [17, 0, 0]);
+  pushGate("seated-within-16-64", { seated: true }, [0, 0, 0], [16, 0, 64]);
+  pushGate("private-store-z-minus-65", { privateStore: true }, [0, 0, 0], [0, 0, -65]);
+  pushGate("fake-death-hypot-15-62", { fakeDead: true }, [0, 0, 0], [12, 10, 0]);
+  pushGate("fake-death-hypot-16-28", { fakeDead: true }, [0, 0, 0], [12, 11, 0]);
+  pushGate("effects-root-within-16", { effectsCanMove: false }, [0, 0, 0], [16, 0, 0]);
+  pushGate("effects-root-far", { effectsCanMove: false }, [0, 0, 0], [17, 0, 0]);
+  pushGate("weight-penalty-lv4-far", { weightPenaltyImmobile: true }, [0, 0, 0], [100, 0, 0]);
+  pushGate("fall-cooldown", { fallingUntilMs: 11000 }, [0, 0, 0], [100, 0, 0]);
+  pushGate("fall-cooldown-boundary-equal", { fallingUntilMs: 1000 }, [0, 0, 0], [100, 0, 0]);
+  pushGate("flying-ignores-cooldown", { fallingUntilMs: 11000, flying: true }, [0, 0, 0], [100, 0, 0]);
+  const fallBase = {
+    previousZ: 334, nextZ: 0, maxHp: 1000, currentHp: 1000, fallAdd: 0, fallMul: 1,
+    hasGeodata: true, dead: false, flying: false, fallingUntilMs: 0, nowMs: 1000,
+  };
+  const pushFall = (id, patch) => {
+    const input = { ...fallBase, ...patch };
+    vectors.push(vec("movement.fall_damage", id, input, refFallOutcome(input), "f64+integer", citations, "reference_formula_checked_against_js"));
+  };
+  pushFall("height-332-inactive", { previousZ: 332 });
+  pushFall("height-333-boundary-inactive", { previousZ: 333 });
+  pushFall("height-334-minimum-fall", {});
+  pushFall("height-1000-hp-floor", { previousZ: 1000 });
+  pushFall("maxhp-100-floor-33", { maxHp: 100, currentHp: 100 });
+  pushFall("maxhp-333-floor-111", { maxHp: 333, currentHp: 333 });
+  pushFall("maxhp-1-floor-zero-still-cools-down", { maxHp: 1, currentHp: 100 });
+  pushFall("maxhp-0-zero-damage", { maxHp: 0 });
+  pushFall("add-100-mul-2", { fallAdd: 100, fallMul: 2 });
+  pushFall("add-negative-clamps-base", { fallAdd: -5000 });
+  pushFall("mul-0-zero-damage", { fallMul: 0 });
+  pushFall("mul-half", { previousZ: 1000, fallMul: 0.5 });
+  pushFall("maxhp-1-height-334-floor-zero", { maxHp: 1 });
+  pushFall("at-1-hp-still-message-296", { previousZ: 1000, currentHp: 1 });
+  pushFall("at-0-hp-not-raised", { previousZ: 1000, currentHp: 0 });
+  pushFall("no-geodata-control", { previousZ: 1000, hasGeodata: false });
+  pushFall("dead-inactive", { previousZ: 1000, dead: true });
+  pushFall("flying-inactive", { previousZ: 1000, flying: true });
+  pushFall("cooldown-active", { previousZ: 1000, fallingUntilMs: 11000 });
+  pushFall("cooldown-boundary-equal-falls", { previousZ: 1000, fallingUntilMs: 1000 });
+  const canCheckBase = { flying: false, stateWater: false, hasBoat: false, vehicleId: 0, hasGeodata: true, inWaterZone: false };
+  const pushCanCheck = (id, patch) => {
+    const conditions = { ...canCheckBase, ...patch };
+    vectors.push(vec("movement.underground_snap", id, { conditions }, { canCheck: refCanCheckUnderground(conditions) }, "boolean", citations, "reference_formula_checked_against_js"));
+  };
+  pushCanCheck("can-check-eligible", {});
+  pushCanCheck("can-check-flying", { flying: true });
+  pushCanCheck("can-check-state-water", { stateWater: true });
+  pushCanCheck("can-check-boat", { hasBoat: true });
+  pushCanCheck("can-check-vehicle", { vehicleId: 1 });
+  pushCanCheck("can-check-no-geodata", { hasGeodata: false });
+  pushCanCheck("can-check-water-zone", { inWaterZone: true });
+  pushCanCheck("can-check-negative-vehicle", { vehicleId: -1 });
+  const snapBase = {
+    canCheck: true, previousZ: 0, targetZ: -301, floorZ: -200, movementAdmitted: true,
+    applyFallDamage: false, maxHp: 1000, currentHp: 1000, nowMs: 1000,
+  };
+  const pushSnap = (id, patch) => {
+    const input = { ...snapBase, ...patch };
+    const snap = refUndergroundSnap(input);
+    const expected = { ...snap, fall: refSnapFallExpected(input, snap) };
+    vectors.push(vec("movement.underground_snap", id, input, expected, "integer+f64", citations, "reference_formula_checked_against_js"));
+  };
+  pushSnap("not-applicable-when-guard-fails", { canCheck: false });
+  pushSnap("no-snap-target-at-previous", { targetZ: 0, floorZ: 200 });
+  pushSnap("no-snap-floor-target-100", { targetZ: -300, floorZ: -200 });
+  pushSnap("snap-floor-target-101", {});
+  pushSnap("no-snap-roof-101", { targetZ: -500, floorZ: 101 });
+  pushSnap("snap-roof-boundary-100", { targetZ: -500, floorZ: 100 });
+  pushSnap("blocked-by-movement-admission", { movementAdmitted: false });
+  pushSnap("snap-then-fall-damage", { targetZ: -700, floorZ: -500, applyFallDamage: true });
+  pushSnap("snap-then-fall-below-height", { applyFallDamage: true });
+  addFile("movement-validate-fall.json", makeFile(["movement.validate_position", "movement.fall_damage", "movement.underground_snap"], {
+    generator: "verification/c4/gen-oracle-vectors.mjs",
+    referenceCommit: JS_REF_COMMIT,
+    methods: ["reference_formula_checked_against_js"],
+    citationIds: [],
+  }, vectors));
 }
 
 function buildHitCrit() {
@@ -5054,6 +5483,256 @@ function crossCheck() {
       assertClose({ sellable: realSellRules.canSell(mock), npcBuyPrice: realSellRules.npcBuyPrice(it.basePrice) }, v.expected, "sell rules " + v.id);
     }
   }
+  // ---- D4 world/actor: restart destinations and ValidatePosition/fall/snap vectors ----
+  const realTownRespawn = loadPreCutover("src/GameServer/World/TownRespawn.js", {
+    require: (p) => { if (p === "../Karma") return realKarma; throw new Error("unexpected require " + p); },
+  });
+  if (!realTownRespawn) throw new Error("TownRespawn.js unavailable for D4 cross-check");
+  // `TownRespawn` exposes the resolved `regionIndex.cells` map (not the raw
+  // `REGION_GROUPS` source object, which lists 19_16 in both orc_village and
+  // rune_town); compare the resolved map and reference tables below.
+  assertClose(realTownRespawn.towns, REF_RESTART_TOWNS, "TownRespawn towns");
+  assertClose(realTownRespawn.CHAOTIC_RESPAWNS, REF_RESTART_CHAOTIC_RESPAWNS, "TownRespawn chaotic");
+  assertClose(realTownRespawn.regionIndex.cells, REF_RESTART_CELL_TO_GROUP, "TownRespawn resolved regionIndex.cells");
+  assertClose(realTownRespawn.regionIndex.zones.map((z) => ({ group: z.group, points: z.points })), REF_RESTART_RESPAWN_ZONES, "TownRespawn respawn zones");
+  assertClose(realTownRespawn.regionIndex.dungeons.map((d) => ({ cell: d.cell, belowZ: d.belowZ, group: d.group })), REF_RESTART_DUNGEON_OVERRIDES, "TownRespawn dungeons");
+  const d4RealFormulas = loadPreCutover("src/GameServer/Formulas.js", {
+    require: (p) => {
+      if (p === "../../data/Templates/class-vitals.json") return readRepoJson("data/Templates/class-vitals.json");
+      if (p === "./C4RulesNative") return {};
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!d4RealFormulas) throw new Error("Formulas.js unavailable for D4 cross-check");
+  const restartFile = JSON.parse(files.get("oracle-vectors/restart-destination.json"));
+  for (const v of restartFile.vectors) {
+    const i = v.inputs;
+    if (i.locX !== undefined) {
+      const group = realTownRespawn.getRegionGroup(i.locX, i.locY, i.locZ) ?? null;
+      const closest = realTownRespawn.getClosestTown(i.locX, i.locY, i.locZ);
+      const townKey = Object.keys(realTownRespawn.towns).find((key) => realTownRespawn.towns[key] === closest);
+      const dest = Number(i.karma) > 0
+        ? realTownRespawn.getChaoticRespawnCoords(i.locX, i.locY, i.locZ, () => i.roll)
+        : realTownRespawn.getRespawnCoords(i.locX, i.locY, i.locZ);
+      assertClose({ locX: dest.locX, locY: dest.locY, locZ: dest.locZ }, { locX: v.expected.locX, locY: v.expected.locY, locZ: v.expected.locZ }, "restart dest " + v.id);
+      assertClose(group, v.expected.regionalGroup, "restart group " + v.id);
+      assertClose(townKey, v.expected.townKey, "restart town " + v.id);
+    } else if (i.group !== undefined) {
+      assertClose(REF_RESTART_CHAOTIC_RESPAWNS[i.group], v.expected.points, "chaotic table " + i.group);
+    } else if (i.maxHp !== undefined) {
+      assertClose(d4RealFormulas.respawnHp(i.maxHp), v.expected.hp, "Formulas.respawnHp " + v.id);
+    }
+  }
+  // `ValidatePosition.js` is loaded with stubs for its runtime collaborators so
+  // the real `consume`/`isFalling` code can replay every movement vector.
+  let d4Geo = false;
+  let d4FloorZ = null;
+  let d4AdmitMovement = true;
+  let d4InWaterZone = false;
+  let d4VehicleId = 0;
+  let d4ValidateFields = [0, 0, 0, 0, 0];
+  let d4StopCalls = 0;
+  let d4ValidateLocationCalls = 0;
+  let d4UpdatedPositions = [];
+  let d4SystemMessages = [];
+  const realValidatePosition = loadPreCutover("src/GameServer/Network/Request/ValidatePosition.js", {
+    require: (p) => {
+      if (p === "../../../C4ProtocolNative") return { decodeFields: () => ({ ints: d4ValidateFields }) };
+      if (p === "../../Geodata/GardenOfEvaBarriers") return { blocks: () => false };
+      if (p === "../../Siege/Runtime") return { admitMovement: () => d4AdmitMovement };
+      if (p === "../../Actor/Generics/UnderwaterCheck") return { inWaterZone: () => d4InWaterZone };
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Effects/EffectRestrictions") return {
+        canMove: (actor) => !actor.fakeDeath && actor.__effectsCanMove && !actor.__weightPenaltyImmobile,
+        stopMovement: () => { d4StopCalls += 1; return true; },
+      };
+      if (name === "GameServer/Effects/EffectStats") return {
+        add: (actor, stat) => (stat === "fallAdd" ? Number(actor.__fallAdd) || 0 : 0),
+        multiplier: (actor, stat) => (stat === "fallMul" && actor.__fallMul !== undefined ? Number(actor.__fallMul) : 1),
+      };
+      if (name === "GameServer/Geodata/GeodataEngine") return {
+        hasGeo: () => d4Geo,
+        getHeight: (_x, _y, z) => (d4FloorZ === null ? z : d4FloorZ),
+      };
+      if (name === "GameServer/Geodata/PlayerTransitionRecovery") return { observe: () => false };
+      if (name === "GameServer/Network/Response") return {
+        systemMessage: { typed: (id, params) => ({ id, params }) },
+        validateLocation: () => { d4ValidateLocationCalls += 1; return { op: "validate" }; },
+        stopMove: () => ({ op: "stop" }),
+        actionFailed: () => ({ op: "fail" }),
+      };
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  if (!realValidatePosition) throw new Error("ValidatePosition.js unavailable for D4 cross-check");
+  const realValidateRun = (config) => {
+    d4Geo = !!config.hasGeo;
+    d4FloorZ = config.floorZ === undefined ? null : config.floorZ;
+    d4AdmitMovement = config.admitMovement !== false;
+    d4InWaterZone = !!config.inWaterZone;
+    d4VehicleId = Number(config.vehicleId) || 0;
+    d4ValidateFields = [config.toX, config.toY, config.toZ, 0, d4VehicleId];
+    d4StopCalls = 0;
+    d4ValidateLocationCalls = 0;
+    d4UpdatedPositions = [];
+    d4SystemMessages = [];
+    const g = config.gates || {};
+    const now = Date.now();
+    const relativeFalling = g.fallingUntilMs === undefined ? 0 : Number(g.fallingUntilMs);
+    const relativeNow = config.nowMs === undefined ? 0 : Number(config.nowMs);
+    const fallingUntil = relativeFalling > relativeNow ? now + 10000 : relativeFalling;
+    let hp = config.currentHp === undefined ? 0 : Number(config.currentHp);
+    const actor = {
+      fakeDeath: !!g.fakeDead,
+      __effectsCanMove: g.effectsCanMove === undefined ? true : !!g.effectsCanMove,
+      __weightPenaltyImmobile: !!g.weightPenaltyImmobile,
+      __fallAdd: config.fallAdd === undefined ? 0 : Number(config.fallAdd),
+      __fallMul: config.fallMul === undefined ? 1 : Number(config.fallMul),
+      isDead: () => !!g.dead,
+      state: { fetchDead: () => !!g.dead, fetchSeated: () => !!g.seated, setTowards: () => {} },
+      fetchLocX: () => config.fromX,
+      fetchLocY: () => config.fromY,
+      fetchLocZ: () => config.fromZ,
+      fetchHead: () => 0,
+      fetchId: () => 1,
+      fetchPrivateStoreType: () => (g.privateStore ? 1 : 0),
+      fallingUntil,
+      isFlying: () => !!g.flying,
+      stateWater: !!config.stateWater,
+      boatId: config.hasBoat ? 1 : null,
+      boat: config.hasBoat ? {} : null,
+      fetchBoatId: () => (config.hasBoat ? 1 : null),
+      fetchBoat: () => (config.hasBoat ? {} : null),
+      automation: { abortAll: () => {} },
+      updatePosition: (data) => { d4UpdatedPositions.push({ ...data }); },
+      setHp: (value) => { hp = Number(value); },
+      fetchHp: () => hp,
+      fetchMaxHp: () => Number(config.maxHp) || 0,
+      statusUpdateVitals: () => {},
+      session: { dataSendToMe: (pkt) => { if (pkt && pkt.id === 296) d4SystemMessages.push(pkt.params.number); } },
+    };
+    const session = {
+      actor,
+      characterLeaving: false,
+      pendingActorTeleport: g.teleportPending ? { actor } : undefined,
+      dataSendToMe: () => {},
+      dataSendToMeAndOthers: () => {},
+    };
+    const returned = realValidatePosition(session, Buffer.alloc(21));
+    return { returned, actor, hp, now };
+  };
+  const movementFile = JSON.parse(files.get("oracle-vectors/movement-validate-fall.json"));
+  for (const v of movementFile.vectors) {
+    const i = v.inputs;
+    if (v.ruleId === "movement.validate_position") {
+      const g = i.gates;
+      const run = realValidateRun({
+        hasGeo: false,
+        vehicleId: 0,
+        fromX: i.from.x, fromY: i.from.y, fromZ: i.from.z,
+        toX: i.to.x, toY: i.to.y, toZ: i.to.z,
+        nowMs: i.nowMs,
+        gates: g,
+        maxHp: 0,
+        currentHp: 0,
+      });
+      const immobile = g.dead || g.fakeDead || !g.effectsCanMove || g.seated || g.privateStore || g.weightPenaltyImmobile;
+      let actual;
+      if (d4UpdatedPositions.length > 0) actual = { decision: "accept", sendStop: false };
+      else if (d4StopCalls > 0) actual = { decision: "immobile", sendStop: true };
+      else if (g.teleportPending) actual = { decision: "ignore_teleport_pending", sendStop: false };
+      else if (immobile) actual = { decision: "immobile", sendStop: false };
+      else if (Number(g.fallingUntilMs) > Number(i.nowMs) && !g.flying) actual = { decision: "falling_cooldown", sendStop: false };
+      else throw new Error("validate gate JS replay did not classify " + v.id + " (returned " + run.returned + ")");
+      assertClose(actual, { decision: v.expected.decision, sendStop: v.expected.sendStop }, "validate gate " + v.id);
+    } else if (v.ruleId === "movement.fall_damage") {
+      const now = Date.now();
+      let hp = Number(i.currentHp) || 0;
+      const messages = [];
+      const actor = {
+        __fallAdd: i.fallAdd,
+        __fallMul: i.fallMul,
+        isDead: () => !!i.dead,
+        isFlying: () => !!i.flying,
+        fetchLocZ: () => i.previousZ,
+        fetchLocX: () => 0,
+        fetchLocY: () => 0,
+        fetchMaxHp: () => i.maxHp,
+        fetchHp: () => hp,
+        setHp: (value) => { hp = Number(value); },
+        statusUpdateVitals: () => {},
+        fallingUntil: Number(i.fallingUntilMs) > Number(i.nowMs) ? now + 10000 : Number(i.fallingUntilMs),
+        session: { dataSendToMe: (pkt) => { if (pkt && pkt.id === 296) messages.push(pkt.params.number); } },
+      };
+      d4Geo = !!i.hasGeodata;
+      const returned = realValidatePosition.isFalling(actor, { locZ: i.nextZ }, now);
+      let actual;
+      if (returned === true) {
+        actual = { outcome: "cooldown", damage: 0, hpAfter: hp, systemMessage296: false, cooldownUntilMs: null };
+      } else if (Number(actor.fallingUntil) > now + 5000) {
+        actual = { outcome: "fall", damage: messages.length ? messages[0] : 0, hpAfter: hp, systemMessage296: messages.length > 0, cooldownUntilMs: Number(i.nowMs) + 10000 };
+      } else {
+        actual = { outcome: "inactive", damage: 0, hpAfter: hp, systemMessage296: false, cooldownUntilMs: null };
+      }
+      assertClose(actual, { outcome: v.expected.outcome, damage: v.expected.damage, hpAfter: v.expected.hpAfter, systemMessage296: v.expected.systemMessage296, cooldownUntilMs: v.expected.cooldownUntilMs }, "fall " + v.id);
+    } else if (v.ruleId === "movement.underground_snap") {
+      if (i.conditions !== undefined) {
+        const c = i.conditions;
+        realValidateRun({
+          hasGeo: c.hasGeodata,
+          floorZ: -500,
+          inWaterZone: c.inWaterZone,
+          vehicleId: c.vehicleId,
+          stateWater: c.stateWater,
+          hasBoat: c.hasBoat,
+          admitMovement: true,
+          fromX: 100, fromY: 100, fromZ: 0,
+          toX: 100, toY: 100, toZ: -700,
+          gates: { dead: false, fakeDead: false, effectsCanMove: true, seated: false, privateStore: false, weightPenaltyImmobile: false, fallingUntilMs: 0, flying: c.flying, teleportPending: false },
+          maxHp: 1000, currentHp: 1000,
+        });
+        const snapped = d4ValidateLocationCalls > 0 && d4UpdatedPositions.some((p) => p.locZ === -500);
+        assertClose(snapped, v.expected.canCheck, "can check " + v.id);
+      } else {
+        const run = realValidateRun({
+          hasGeo: i.canCheck !== false,
+          floorZ: i.floorZ,
+          admitMovement: i.movementAdmitted,
+          fromX: 100, fromY: 100, fromZ: i.previousZ,
+          toX: 100, toY: 100, toZ: i.targetZ,
+          gates: { dead: false, fakeDead: false, effectsCanMove: true, seated: false, privateStore: false, weightPenaltyImmobile: false, fallingUntilMs: 0, flying: false, teleportPending: false },
+          maxHp: i.maxHp,
+          currentHp: i.currentHp,
+          fallAdd: 0,
+          fallMul: 1,
+          nowMs: i.nowMs,
+        });
+        let actual;
+        if (i.canCheck === false) {
+          if (d4ValidateLocationCalls > 0 || d4StopCalls > 0) throw new Error("snap ran despite canCheck false " + v.id);
+          actual = { outcome: "not_applicable", correctedZ: null };
+        } else if (d4StopCalls > 0) {
+          actual = { outcome: "blocked", correctedZ: i.floorZ };
+        } else if (d4ValidateLocationCalls > 0 && d4UpdatedPositions.length > 0 && d4UpdatedPositions[0].locZ === i.floorZ) {
+          actual = { outcome: "snapped", correctedZ: i.floorZ };
+        } else if (d4UpdatedPositions.length > 0 && d4UpdatedPositions[0].locZ === i.targetZ) {
+          actual = { outcome: "no_snap", correctedZ: null };
+        } else {
+          throw new Error("snap JS replay did not classify " + v.id);
+        }
+        assertClose(actual, { outcome: v.expected.outcome, correctedZ: v.expected.correctedZ }, "snap " + v.id);
+        if (v.expected.fall !== null) {
+          const fell = Number(run.actor.fallingUntil) > run.now + 5000;
+          const actualFall = fell
+            ? { outcome: "fall", damage: d4SystemMessages.length ? d4SystemMessages[0] : 0, hpAfter: run.hp, systemMessage296: d4SystemMessages.length > 0, cooldownUntilMs: i.nowMs + 10000 }
+            : { outcome: "inactive", damage: 0, hpAfter: run.hp, systemMessage296: false, cooldownUntilMs: null };
+          assertClose(actualFall, { outcome: v.expected.fall.outcome, damage: v.expected.fall.damage, hpAfter: v.expected.fall.hpAfter, systemMessage296: v.expected.fall.systemMessage296, cooldownUntilMs: v.expected.fall.cooldownUntilMs }, "snap fall " + v.id);
+        }
+      }
+    }
+  }
   // ---- D1 resurrection batch vectors vs pre-cutover JS / data ----
   const realPetRules = loadPreCutover("src/GameServer/Pets/PetRules.js", {
     require: (p) => {
@@ -5588,6 +6267,8 @@ buildResurrectDeathRestoration();
 buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();
+buildRestartDestination();
+buildMovementValidateFall();
 buildHitCrit();
 buildShots();
 buildDropsDeepBlue();
