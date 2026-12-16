@@ -81,6 +81,13 @@ pub(super) fn build_skills_list_packet(
     encode_skills_list(&entries)
 }
 
+/// Real Unix wall-clock milliseconds for the cooldown persistence boundary.
+///
+/// Session deadlines use `WallClock` uptime milliseconds, while persisted `until`
+/// values use real Unix epoch so JS database rows and restarts agree. QA-only
+/// accelerated world clocks (`L2NODE_WORLD_TIME_SCALE`) do not advance real Unix
+/// time, so epochs saved in an accelerated run are skewed relative to the
+/// simulated world clock; production servers run the wall clock 1:1.
 fn unix_now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
