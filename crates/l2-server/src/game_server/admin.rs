@@ -3723,4 +3723,144 @@ mod tests {
             stored.cp
         );
     }
+
+    #[test]
+    fn login_restores_explicit_zero_cp() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "AdmZeroCp".to_string(),
+                    class_id: 10,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 0.0,
+                    max_cp: 0.0,
+                    loc_x: 100,
+                    loc_y: 100,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            let db_path = st.db_path().to_path_buf();
+            drop(st);
+            // Explicit stored CP 0 (distinct from a legacy NULL row).
+            rusqlite::Connection::open(db_path)
+                .unwrap()
+                .execute(
+                    "UPDATE characters SET cp = 0 WHERE id = ?1",
+                    rusqlite::params![ch.id],
+                )
+                .unwrap();
+            ch.id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(login_ui.cp, 0, "explicit stored CP 0 must restore as 0 at login");
+        assert!(login_ui.max_cp > 0, "effective max CP must stay positive");
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!(f64::from(snap.cp).abs() < 1e-6, "hot CP must be 0, got {}", snap.cp);
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(stored.cp.abs() < 1e-6, "logout must keep explicit zero CP, got {}", stored.cp);
+    }
+
+    #[test]
+    fn respawn_preserves_live_cp_and_persists_it() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmRespawnCp",
+            10,
+            1,
+            100,
+            100,
+            0,
+        );
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        let dead_flags = snap.flags & !l2_hot_world_core::FLAG_ALIVE;
+        let _ = state.hot_world.set_flags(p1 as u32, dead_flags);
+        let _ = state.hot_world.set_vitals(
+            p1 as u32,
+            0.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            17.5,
+            snap.max_cp,
+        );
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .record_vitals(
+                p1,
+                0.0,
+                f64::from(snap.max_hp),
+                f64::from(snap.mp),
+                f64::from(snap.max_mp),
+                17.5,
+                true,
+            )
+            .unwrap();
+        let mut out = Vec::new();
+        runtime.on_restart_point(&mut state, 1, 0, &mut out);
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!(
+            (f64::from(snap.cp) - 17.5).abs() < 0.01,
+            "respawn must preserve live CP, got {}",
+            snap.cp
+        );
+        let su = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0x0e)
+            .expect("respawn StatusUpdate");
+        let (_, attrs) = parse_status_update_probe(&su);
+        let cp_attr = attrs
+            .get(&0x21)
+            .copied()
+            .expect("respawn StatusUpdate must report CP");
+        assert!(
+            (f64::from(cp_attr) - 17.5).abs() <= 1.0,
+            "respawn CP attr {cp_attr} should match live CP 17.5"
+        );
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(
+            (stored.cp - 17.5).abs() < 1e-6,
+            "respawn must persist live CP, got {}",
+            stored.cp
+        );
+    }
+
 }
