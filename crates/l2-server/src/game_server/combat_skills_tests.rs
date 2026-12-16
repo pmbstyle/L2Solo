@@ -7,16 +7,19 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 
 use l2_c4_protocol::wire::PacketReader;
 use l2_hot_combat_core::CombatRng;
 use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_REAL_PLAYER};
 
+use crate::auth_server::SessionAdmissionBook;
 use crate::data_loader::{
     LoadedWorldData, NpcSpawnArea, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, SpawnPeriod,
 };
-use crate::persistence::{NewCharacterSpec, NewItemSpec, NewSkillSpec, WorldStore};
+use crate::persistence::{
+    EquipStateChange, NewCharacterSpec, NewItemSpec, NewSkillSpec, WorldStore,
+};
 
 use super::tests::TempDirGuard;
 use super::*;
@@ -110,7 +113,7 @@ fn base_spec<'a>() -> WorldSpec<'a> {
 
 struct CombatWorld {
     _dir: TempDirGuard,
-    world_data: LoadedWorldData,
+    world_data: Arc<LoadedWorldData>,
     store: Arc<Mutex<WorldStore>>,
     state: WorldState,
     player_id: u32,
@@ -313,7 +316,7 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
     };
     CombatWorld {
         _dir: dir,
-        world_data,
+        world_data: Arc::new(world_data),
         store: Arc::new(Mutex::new(store)),
         state,
         player_id,
@@ -691,6 +694,597 @@ fn active_skill_charge_and_item_requirements() {
 }
 
 // ---------------------------------------------------------------------------
+// Audit review-fix coverage: Fake Death vs NPC fights, toggle gear sync,
+// createItem landing, basic-action gates and the charge lifecycle.
+// ---------------------------------------------------------------------------
+
+fn empty_state(seed: u64) -> WorldState {
+    let wall_clock = WallClock::new();
+    let start_ms = wall_clock.now_ms();
+    WorldState {
+        sim: WorldSim::default(),
+        sessions: HashMap::new(),
+        char_to_conn: HashMap::new(),
+        hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+        aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+        npc_world: NpcWorld::new(seed),
+        ground_items: GroundItemWorld::new(),
+        clock: MultiRateClock::new(start_ms),
+        wall_clock,
+        tick_count: 0,
+        last_committed_pos: HashMap::new(),
+        last_checkpoint_ms: start_ms,
+        closing: false,
+        scratch_combat_conns: Vec::new(),
+        aoi_online_scratch: Vec::new(),
+        aoi_scratch_ids: Vec::new(),
+        aoi_desired_actors: HashSet::new(),
+        aoi_desired_npcs: HashSet::new(),
+        aoi_desired_ground_items: HashSet::new(),
+        aoi_arrived_actors: Vec::new(),
+        aoi_departed_actors: Vec::new(),
+        aoi_arrived_npcs: Vec::new(),
+        aoi_departed_npcs: Vec::new(),
+        aoi_arrived_ground_items: Vec::new(),
+        aoi_departed_ground_items: Vec::new(),
+    }
+}
+
+fn test_runtime(w: &CombatWorld) -> GameRuntime {
+    GameRuntime {
+        opts: GameServerOptions::default(),
+        world_data: Arc::clone(&w.world_data),
+        store: Arc::clone(&w.store),
+        admissions: SessionAdmissionBook::new(),
+        state: Mutex::new(empty_state(1)),
+        tcp: Mutex::new(None),
+        tick_stop: (Mutex::new(false), Condvar::new()),
+    }
+}
+
+fn spawn_test_ground_item(w: &mut CombatWorld, amount: i64) -> u32 {
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    let aoi_radius = w.state.npc_world.aoi_radius;
+    let mut out = Vec::new();
+    super::ground_items::spawn_ground_item_and_notify(
+        &mut w.state,
+        Some(1),
+        aoi_radius,
+        1060,
+        "Lesser Healing Potion".to_string(),
+        amount,
+        0,
+        true,
+        5.0,
+        f64_to_i32(f64::from(snap.x)),
+        f64_to_i32(f64::from(snap.y)),
+        f64_to_i32(f64::from(snap.z)),
+        &mut out,
+    )
+}
+
+fn item_row_id(w: &CombatWorld, self_id: u32) -> i64 {
+    let char_id = w.player_id as i64;
+    w.store
+        .lock()
+        .unwrap()
+        .character_by_id(char_id)
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.self_id == self_id)
+        .unwrap_or_else(|| panic!("missing item {self_id}"))
+        .id
+}
+
+#[test]
+fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
+    let mut w = build_world(
+        "fake_death_npc_fight",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(60, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let now = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    super::combat::enter_npc_combat(&mut w.state, w.mob_id, w.player_id, now, &mut out);
+    assert!(
+        w.state.npc_world.npcs.get(&w.mob_id).and_then(|n| n.combat.as_ref()).is_some(),
+        "NPC fight must start"
+    );
+    // A landed NPC hit is queued against the player (the pre-fix M1 path).
+    let hit_at = now + 1500;
+    if let Some(npc) = w.state.npc_world.npcs.get_mut(&w.mob_id) {
+        if let Some(combat) = npc.combat.as_mut() {
+            combat.pending_hit = Some(super::npc_world::NpcPendingHit {
+                target_id: w.player_id,
+                hit_at_ms: hit_at,
+                damage: 50,
+                landed: true,
+            });
+        }
+    }
+    let hp_before = w.entity_hp(w.player_id);
+
+    // Fake Death ends the NPC fight immediately; the pending hit never lands.
+    let pkts = request_skill(&mut w, 60);
+    assert!(opcodes(&pkts).contains(&0x2f), "Fake Death ChangeWaitType: {:?}", opcodes(&pkts));
+    assert!(has_toggle_effect(&w, 60));
+    assert!(
+        w.state.npc_world.npcs.get(&w.mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "Fake Death ends the NPC fight"
+    );
+    assert!(!w.state.npc_world.active_combat_set.contains(&w.mob_id));
+    for step in 0..10 {
+        let mut out = Vec::new();
+        tick_combat(&w.world_data, &w.store, &mut w.state, hit_at + step * 300, &mut out);
+    }
+    assert_eq!(
+        w.entity_hp(w.player_id),
+        hp_before,
+        "queued NPC hit must not land on a fake-dead player"
+    );
+
+    // Defense in depth: a forced damage path refuses fake-dead targets.
+    let mut out = Vec::new();
+    let dealt = super::combat::apply_damage_with_stats(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        w.mob_id,
+        w.player_id,
+        50,
+        hit_at + 5_000,
+        &mut out,
+    );
+    assert_eq!(dealt, 0, "apply_damage_to_player skips fake-dead targets");
+    assert_eq!(w.entity_hp(w.player_id), hp_before);
+
+    // Even a fight forced while fake-dead is ended by the NPC tick without hitting.
+    let now_forced = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    super::combat::enter_npc_combat(&mut w.state, w.mob_id, w.player_id, now_forced, &mut out);
+    if let Some(npc) = w.state.npc_world.npcs.get_mut(&w.mob_id) {
+        if let Some(combat) = npc.combat.as_mut() {
+            combat.pending_hit = Some(super::npc_world::NpcPendingHit {
+                target_id: w.player_id,
+                hit_at_ms: now_forced + 1_500,
+                damage: 50,
+                landed: true,
+            });
+        }
+    }
+    for step in 0..6 {
+        let mut out = Vec::new();
+        tick_combat(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            now_forced + 1_100 + step * 300,
+            &mut out,
+        );
+    }
+    assert!(
+        w.state.npc_world.npcs.get(&w.mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "NPC tick ends a fake-dead target's fight"
+    );
+    assert_eq!(w.entity_hp(w.player_id), hp_before);
+
+    // Fake Death OFF: a fresh NPC fight resumes and its hit lands again.
+    let pkts = request_skill(&mut w, 60);
+    assert!(!has_toggle_effect(&w, 60));
+    assert!(revive_ids(&pkts).contains(&(w.player_id as i32)));
+    let now_off = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    super::combat::enter_npc_combat(&mut w.state, w.mob_id, w.player_id, now_off, &mut out);
+    if let Some(npc) = w.state.npc_world.npcs.get_mut(&w.mob_id) {
+        if let Some(combat) = npc.combat.as_mut() {
+            combat.pending_hit = Some(super::npc_world::NpcPendingHit {
+                target_id: w.player_id,
+                hit_at_ms: now_off + 1_500,
+                damage: 50,
+                landed: true,
+            });
+        }
+    }
+    let mut out = Vec::new();
+    tick_combat(&w.world_data, &w.store, &mut w.state, now_off + 2_000, &mut out);
+    assert!(
+        w.entity_hp(w.player_id) < hp_before,
+        "NPC hits resume after Fake Death OFF ({} -> {})",
+        hp_before,
+        w.entity_hp(w.player_id)
+    );
+}
+
+#[test]
+fn toggle_equipment_sync_drops_invalid_toggles() {
+    // Fist Fury (222) requires DualFist; swapping it out drops the toggle.
+    let mut w = build_world(
+        "sync_fist_fury",
+        WorldSpec {
+            equipped: &[(DUAL_FIST_ID, 14)],
+            carried: &[(SWORD_ID, 1)],
+            skills: &[(222, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 222);
+    assert!(has_toggle_effect(&w, 222), "Fist Fury active with DualFist: {:?}", opcodes(&pkts));
+    let char_id = w.player_id as i64;
+    let dual_id = item_row_id(&w, DUAL_FIST_ID);
+    let sword_id = item_row_id(&w, SWORD_ID);
+    {
+        let mut st = w.store.lock().unwrap();
+        st.apply_equip_changes(
+            char_id,
+            &[
+                EquipStateChange {
+                    item_id: dual_id,
+                    equipped: false,
+                    slot: 0,
+                },
+                EquipStateChange {
+                    item_id: sword_id,
+                    equipped: true,
+                    slot: 7,
+                },
+            ],
+        )
+        .unwrap();
+    }
+    let mut out = Vec::new();
+    super::items::refresh_actor_equipment_and_stats(
+        &w.world_data, &w.store, &mut w.state, 1, true, true, true, &mut out,
+    );
+    let pkts = packets_of(&out);
+    assert!(!has_toggle_effect(&w, 222), "Fist Fury dropped after the DualFist is swapped out");
+    assert!(w.session().toggle_states.is_empty());
+    assert!((mods_now(&w).p_atk_spd_mul - 1.0).abs() < 1e-9, "Fist Fury attack-speed bonus reverted");
+    assert!(!opcodes(&pkts).contains(&0x25), "equipment sync sends no ActionFailed: {:?}", opcodes(&pkts));
+    assert!(pkts.iter().any(|p| p[0] == 0x7f), "AbnormalStatusUpdate after sync removal: {:?}", opcodes(&pkts));
+    assert!(pkts.iter().any(|p| p[0] == 0x04), "UserInfo after sync removal");
+
+    // Shield Fortress (322) requires a shield; an unrelated weapon swap keeps it.
+    let mut w = build_world(
+        "sync_shield_fortress",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7), (LEATHER_SHIELD_ID, 8)],
+            carried: &[(DAGGER_ID, 1)],
+            skills: &[(322, 1)],
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 322);
+    assert!(has_toggle_effect(&w, 322), "Shield Fortress active with shield: {:?}", opcodes(&pkts));
+    assert!((mods_now(&w).s_def_add - 446.0).abs() < 1e-9);
+    let char_id = w.player_id as i64;
+    let sword_id = item_row_id(&w, SWORD_ID);
+    let dagger_id = item_row_id(&w, DAGGER_ID);
+    let shield_id = item_row_id(&w, LEATHER_SHIELD_ID);
+    {
+        let mut st = w.store.lock().unwrap();
+        st.apply_equip_changes(
+            char_id,
+            &[
+                EquipStateChange {
+                    item_id: sword_id,
+                    equipped: false,
+                    slot: 0,
+                },
+                EquipStateChange {
+                    item_id: dagger_id,
+                    equipped: true,
+                    slot: 7,
+                },
+            ],
+        )
+        .unwrap();
+    }
+    let mut out = Vec::new();
+    super::items::refresh_actor_equipment_and_stats(
+        &w.world_data, &w.store, &mut w.state, 1, true, true, true, &mut out,
+    );
+    assert!(
+        has_toggle_effect(&w, 322),
+        "Shield Fortress survives an unrelated weapon swap: {:?}",
+        opcodes(&packets_of(&out))
+    );
+    {
+        let mut st = w.store.lock().unwrap();
+        st.apply_equip_changes(
+            char_id,
+            &[EquipStateChange {
+                item_id: shield_id,
+                equipped: false,
+                slot: 0,
+            }],
+        )
+        .unwrap();
+    }
+    let mut out = Vec::new();
+    super::items::refresh_actor_equipment_and_stats(
+        &w.world_data, &w.store, &mut w.state, 1, true, true, true, &mut out,
+    );
+    let pkts = packets_of(&out);
+    assert!(!has_toggle_effect(&w, 322), "Shield Fortress dropped when the shield is removed");
+    assert!(w.session().toggle_states.is_empty());
+    assert!(mods_now(&w).s_def_add.abs() < 1e-9, "Shield Fortress defence bonus reverted");
+    assert!(!opcodes(&pkts).contains(&0x25), "shield sync sends no ActionFailed: {:?}", opcodes(&pkts));
+}
+
+#[test]
+fn quiver_create_item_consumes_material_and_creates_product() {
+    let mut w = build_world(
+        "create_item_quiver",
+        WorldSpec {
+            carried: &[(ARROW_GRADE_A_ID, 1)],
+            skills: &[(323, 1)],
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 323);
+    assert!(opcodes(&pkts).contains(&0x48), "Quiver with arrows must start: {:?}", opcodes(&pkts));
+    let hit_ms = skill_started_hit_time(&pkts);
+    let pkts = land_skill(&mut w, hit_ms);
+    let items = {
+        let st = w.store.lock().unwrap();
+        st.character_by_id(w.player_id as i64).unwrap().items
+    };
+    assert!(
+        items.iter().all(|item| item.self_id != ARROW_GRADE_A_ID),
+        "Arrow (1461) material must be consumed"
+    );
+    let created = items
+        .iter()
+        .find(|item| item.self_id == 1344)
+        .expect("Quiver of Arrow: Grade A (1344) created");
+    assert_eq!(created.amount, 450, "createItemCount 450");
+    let ops = opcodes(&pkts);
+    assert!(ops.contains(&0x1b), "ItemsList after material consume/create: {ops:?}");
+    assert!(ops.contains(&0x04), "UserInfo after award: {ops:?}");
+    assert!(ops.contains(&0x0e), "StatusUpdate at landing/load: {ops:?}");
+    // C4/JS ordering: consume ItemsList -> load StatusUpdate -> UserInfo -> award ItemsList.
+    let first_items = ops.iter().position(|&op| op == 0x1b).expect("consume ItemsList");
+    let user_info = ops.iter().position(|&op| op == 0x04).expect("UserInfo");
+    let award_items = ops.iter().rposition(|&op| op == 0x1b).expect("award ItemsList");
+    assert!(first_items < user_info && user_info < award_items, "ItemsList -> UserInfo -> ItemsList: {ops:?}");
+    assert!(first_items < award_items && ops[first_items..user_info].contains(&0x0e), "load StatusUpdate between consume and award: {ops:?}");
+}
+
+#[test]
+fn basic_actions_gated_by_fake_death_and_stun() {
+    let mut w = build_world(
+        "basic_action_gates",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(60, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let rt = test_runtime(&w);
+    let ground1 = spawn_test_ground_item(&mut w, 1);
+    let ground2 = spawn_test_ground_item(&mut w, 1);
+
+    // Positive controls: an unimpaired actor can sit/stand, toggle gait, use
+    // ChangeWaitType, social action, select a target and pick up a ground item.
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert!(change_wait_types(&packets_of(&out)).contains(&0), "normal sit");
+    assert!(w.session().actor.as_ref().unwrap().seated);
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert!(change_wait_types(&packets_of(&out)).contains(&1), "normal stand");
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    assert!(packets_of(&out).iter().any(|p| p[0] == 0x2e), "normal walk/run toggle");
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    let mut out = Vec::new();
+    rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
+    assert!(change_wait_types(&packets_of(&out)).contains(&0), "normal ChangeWaitType sit");
+    let mut out = Vec::new();
+    rt.on_change_wait_type(&mut w.state, 1, 1, &mut out);
+    let mut out = Vec::new();
+    rt.on_social_action(&mut w.state, 1, 2, &mut out);
+    assert!(packets_of(&out).iter().any(|p| p[0] == 0x2d), "normal social action");
+    // Selection: clear the fixture's initial target so the click selects instead
+    // of starting a melee swing (second click attacks in C4).
+    let mut out = Vec::new();
+    rt.on_dest_cancel(&mut w.state, 1, &mut out);
+    assert_eq!(w.session().target_id, None);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    assert_eq!(w.session().target_id, Some(w.mob_id as i32), "normal select");
+    assert!(!opcodes(&packets_of(&out)).contains(&0x25), "normal select succeeds: {:?}", opcodes(&packets_of(&out)));
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, ground1 as i32, &mut out);
+    assert!(!w.state.ground_items.contains(ground1), "normal pickup: {:?}", opcodes(&packets_of(&out)));
+
+    // Fake Death blocks every basic action with ActionFailed only.
+    let pkts = request_skill(&mut w, 60);
+    assert!(has_toggle_effect(&w, 60), "Fake Death active: {:?}", opcodes(&pkts));
+    let selected = w.session().target_id;
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead sit rejected");
+    assert!(!w.session().actor.as_ref().unwrap().seated);
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead walk/run rejected");
+    let mut out = Vec::new();
+    rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead ChangeWaitType rejected");
+    let mut out = Vec::new();
+    rt.on_social_action(&mut w.state, 1, 2, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead social action rejected");
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead select rejected");
+    assert_eq!(w.session().target_id, selected);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, ground2 as i32, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead pickup rejected");
+    assert!(w.state.ground_items.contains(ground2), "ground item stays while fake-dead");
+    let mut out = Vec::new();
+    rt.on_move_to_location(&mut w.state, 1, MOB_X + 100, WORLD_Y, WORLD_Z, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "fake-dead move rejected");
+
+    // Fake Death OFF restores every basic action.
+    let pkts = request_skill(&mut w, 60);
+    assert!(!has_toggle_effect(&w, 60));
+    assert!(revive_ids(&pkts).contains(&(w.player_id as i32)));
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert!(change_wait_types(&packets_of(&out)).contains(&0), "sit works after Fake Death OFF");
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    let mut out = Vec::new();
+    rt.on_dest_cancel(&mut w.state, 1, &mut out);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    assert_eq!(w.session().target_id, Some(w.mob_id as i32), "select works after Fake Death OFF");
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, ground2 as i32, &mut out);
+    assert!(!w.state.ground_items.contains(ground2), "pickup works after Fake Death OFF");
+
+    // Control impairment (Stun) blocks the same basic actions.
+    let mut w = build_world(
+        "basic_action_stun",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            ..base_spec()
+        },
+    );
+    let rt = test_runtime(&w);
+    let ground = spawn_test_ground_item(&mut w, 1);
+    let stun = super::effects::ActiveEffect {
+        key: "stun".to_string(),
+        id: 100,
+        level: 1,
+        name: "Stun".to_string(),
+        kind: l2_hot_combat_core::EffectKind::Debuff,
+        category: "stun".to_string(),
+        stack_family: None,
+        stack_order: 1.0,
+        dispellable: true,
+        toggle: false,
+        stats: vec![],
+        bool_stats: vec![],
+        dot: None,
+        hot: None,
+        mana_dot: None,
+        mana_hot: None,
+        source_id: 0,
+        expires_at_ms: None,
+        sequence: 1,
+    };
+    w.state.sessions.get_mut(&1).unwrap().effects.push(stun);
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned sit rejected");
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x01, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned walk/run rejected");
+    let mut out = Vec::new();
+    rt.on_change_wait_type(&mut w.state, 1, 0, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned ChangeWaitType rejected");
+    let mut out = Vec::new();
+    rt.on_social_action(&mut w.state, 1, 2, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned social action rejected");
+    let selected_before = w.session().target_id;
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned select rejected");
+    assert_eq!(w.session().target_id, selected_before, "stunned select keeps the old target");
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, ground as i32, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned pickup rejected");
+    assert!(w.state.ground_items.contains(ground));
+    let mut out = Vec::new();
+    rt.on_move_to_location(&mut w.state, 1, MOB_X + 100, WORLD_Y, WORLD_Z, &mut out);
+    assert_eq!(opcodes(&packets_of(&out)), vec![0x25], "stunned move rejected");
+
+    // Positive control: after the stun ends, the same actions are accepted.
+    w.state.sessions.get_mut(&1).unwrap().effects.clear();
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert!(change_wait_types(&packets_of(&out)).contains(&0), "sit works after stun expires");
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, ground as i32, &mut out);
+    assert!(!w.state.ground_items.contains(ground), "pickup works after stun expires");
+    // Stand up again: movement from a seated posture is rejected by the posture guard.
+    let mut out = Vec::new();
+    rt.on_action_use_request(&mut w.state, 1, 0x00, &mut out);
+    assert!(!w.session().actor.as_ref().unwrap().seated);
+    let mut out = Vec::new();
+    rt.on_move_to_location(&mut w.state, 1, MOB_X + 100, WORLD_Y, WORLD_Z, &mut out);
+    assert!(opcodes(&packets_of(&out)).contains(&0x01), "move works after stun expires: {:?}", opcodes(&packets_of(&out)));
+}
+
+#[test]
+fn charge_expiry_and_death_clear_emit_etc_status_update() {
+    // 10-minute expiry: Focus Sonic (8) grants one charge; after 600 s the stack
+    // clears, reports EtcStatusUpdate(0), and Sonic Blaster (6) is uncharged again.
+    let mut w = build_world(
+        "charge_expiry",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(8, 1), (6, 1)],
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 8);
+    assert!(opcodes(&pkts).contains(&0x48), "Focus Sonic must start");
+    let hit_ms = skill_started_hit_time(&pkts);
+    let pkts = land_skill(&mut w, hit_ms);
+    assert_eq!(etc_charges(&pkts), Some(1), "Focus Sonic grants 1 charge with EtcStatusUpdate");
+    let expiry = w.session().charges_expire_at_ms;
+    assert!(expiry > 0, "granted charge stack records a 10-minute deadline");
+    let pkts = tick_at(&mut w, expiry + 10);
+    assert_eq!(etc_charges(&pkts), Some(0), "10-minute stack expiry reports EtcStatusUpdate(0)");
+    assert_eq!(w.session().charges, 0);
+    let pkts = request_skill(&mut w, 6);
+    assert!(!opcodes(&pkts).contains(&0x48), "expired charges must reject Sonic Blaster");
+    assert_eq!(speak_text(&pkts).as_deref(), Some("Not enough charges."));
+
+    // Death clears charges immediately (Die.js ChargeLifecycle.clear) and reports it.
+    let mut w = build_world(
+        "charge_death",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(8, 1)],
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 8);
+    let hit_ms = skill_started_hit_time(&pkts);
+    let _ = land_skill(&mut w, hit_ms);
+    assert_eq!(w.session().charges, 1);
+    let mut out = Vec::new();
+    let now = w.state.wall_clock.now_ms();
+    super::combat::apply_damage_with_stats(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        w.mob_id,
+        w.player_id,
+        100_000,
+        now + 10,
+        &mut out,
+    );
+    let pkts = packets_of(&out);
+    assert_eq!(w.session().charges, 0, "death clears charges");
+    assert_eq!(etc_charges(&pkts), Some(0), "death charge clear emits EtcStatusUpdate(0)");
+    assert!(pkts.iter().any(|p| p[0] == 0x06), "Die still sent: {:?}", opcodes(&pkts));
+}
+
+// ---------------------------------------------------------------------------
 // #277: toggle skill lifecycle (activate/deactivate, drain, flags, relogin)
 // ---------------------------------------------------------------------------
 
@@ -790,16 +1384,17 @@ fn relax_toggle_sits_drains_mp_and_stops_on_full_hp_or_standing() {
         abnormal_effect_ids(&pkts)
     );
     assert!(has_toggle_effect(&w, 226), "Relax toggle effect stored");
+    assert!(super::toggle_skills::is_relaxing(w.session()), "relaxing flag set");
     assert!(
         (w.entity_mp(w.player_id) - (mp_before - 2.0)).abs() < 1e-4,
         "Relax initial MP 2"
     );
+    let t0 = w.state.wall_clock.now_ms();
     assert!((mods_now(&w).reg_hp_add - 5.0).abs() < 1e-9, "Relax regHpAdd 5");
     assert!(w.session().combat.active_cast.is_none());
 
     // 2 s tick: 2 MP drain and StatusUpdate only (no AbnormalStatusUpdate).
-    let t = w.state.wall_clock.now_ms() + 2000;
-    let pkts = tick_at(&mut w, t);
+    let pkts = tick_at(&mut w, t0 + 2000);
     assert!(
         pkts.iter().any(|p| p[0] == 0x0e),
         "MP drain sends StatusUpdate: {:?}",
@@ -814,8 +1409,7 @@ fn relax_toggle_sits_drains_mp_and_stops_on_full_hp_or_standing() {
 
     // Full HP: Relax stops and removes its effect, without charging another tick.
     set_hp(&mut w, max_hp);
-    let t = w.state.wall_clock.now_ms() + 2000;
-    let pkts = tick_at(&mut w, t);
+    let pkts = tick_at(&mut w, t0 + 4000);
     assert!(!has_toggle_effect(&w, 226), "Relax stops at full HP");
     assert_eq!(
         abnormal_effect_ids(&pkts),
@@ -844,6 +1438,7 @@ fn relax_toggle_sits_drains_mp_and_stops_on_full_hp_or_standing() {
     assert!(!opcodes(&pkts).contains(&0x48), "toggle-off is not a cast");
     assert!(opcodes(&pkts).contains(&0x25), "toggle-off sends ActionFailed");
     assert!(!has_toggle_effect(&w, 226), "second use removes Relax");
+    assert!(!super::toggle_skills::is_relaxing(w.session()), "relaxing flag cleared");
     assert!(mods_now(&w).reg_hp_add.abs() < 1e-9);
     assert_eq!(w.entity_mp(w.player_id), mp_active, "toggle-off costs no MP");
 
@@ -859,6 +1454,154 @@ fn relax_toggle_sits_drains_mp_and_stops_on_full_hp_or_standing() {
         !has_toggle_effect(&w, 226),
         "Relax stops after standing: {:?}",
         opcodes(&pkts)
+    );
+}
+
+fn inject_stun_debuff(w: &mut CombatWorld) {
+    let now = w.state.wall_clock.now_ms();
+    w.state
+        .sessions
+        .get_mut(&1)
+        .unwrap()
+        .effects
+        .push(super::effects::ActiveEffect {
+            key: "stun".to_string(),
+            id: 100,
+            level: 1,
+            name: "Stun".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "shock".to_string(),
+            stack_family: Some("Stun".to_string()),
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now.saturating_add(9_000)),
+            sequence: 500,
+        });
+}
+
+#[test]
+fn control_blocks_toggle_activation_but_an_active_toggle_can_still_turn_off() {
+    let mut w = build_world(
+        "toggle_cc_gate",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(226, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    // Stunned: canCast is false, so an inactive toggle must not activate.
+    inject_stun_debuff(&mut w);
+    let pkts = request_skill(&mut w, 226);
+    assert!(
+        opcodes(&pkts).contains(&0x25),
+        "stunned player must get ActionFailed, ops={:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        !has_toggle_effect(&w, 226),
+        "stunned player must not activate a toggle"
+    );
+
+    // Clear the stun, activate Relax, then stun again.
+    w.state.sessions.get_mut(&1).unwrap().effects.clear();
+    let pkts = request_skill(&mut w, 226);
+    assert!(
+        has_toggle_effect(&w, 226),
+        "Relax activates once the stun expires: {:?}",
+        opcodes(&pkts)
+    );
+    inject_stun_debuff(&mut w);
+    // Switching an already-active toggle off stays possible under control.
+    let pkts = request_skill(&mut w, 226);
+    assert!(
+        !opcodes(&pkts).contains(&0x25) || !has_toggle_effect(&w, 226),
+        "active toggle off must not be blocked by control, ops={:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        !has_toggle_effect(&w, 226),
+        "stunned player can switch an active toggle off"
+    );
+}
+
+fn inject_magic_mute_debuff(w: &mut CombatWorld) {
+    let now = w.state.wall_clock.now_ms();
+    w.state
+        .sessions
+        .get_mut(&1)
+        .unwrap()
+        .effects
+        .push(super::effects::ActiveEffect {
+            key: "curse_of_doom".to_string(),
+            id: 1336,
+            level: 1,
+            name: "Curse of Doom".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Debuff,
+            category: "mute".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats: Vec::new(),
+            bool_stats: vec![("magicMute".to_string(), true)],
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now.saturating_add(60_000)),
+            sequence: 501,
+        });
+}
+
+#[test]
+fn magic_mute_blocks_toggle_activation_but_active_toggle_can_still_turn_off() {
+    let mut w = build_world(
+        "toggle_mute_gate",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(221, 1), (256, 1)],
+            ..base_spec()
+        },
+    );
+    // Silent Move 221 activates normally.
+    let pkts = request_skill(&mut w, 221);
+    assert!(
+        has_toggle_effect(&w, 221),
+        "Silent Move activates without impairments: {:?}",
+        opcodes(&pkts)
+    );
+    inject_magic_mute_debuff(&mut w);
+    // Turning an already-active toggle OFF works even under magicMute.
+    let _ = request_skill(&mut w, 221);
+    assert!(
+        !has_toggle_effect(&w, 221),
+        "active toggle can be switched off under magicMute"
+    );
+    // A fresh toggle activation is rejected: ActionFailed, no effect, no MP.
+    let mp_before = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 256);
+    assert!(
+        opcodes(&pkts).contains(&0x25),
+        "magicMute must reject toggle activation: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        !has_toggle_effect(&w, 256),
+        "rejected toggle activation stores no effect"
+    );
+    assert!(
+        (w.entity_mp(w.player_id) - mp_before).abs() < 1e-4,
+        "rejected toggle activation spends no MP"
     );
 }
 
@@ -878,6 +1621,7 @@ fn toggle_effect_stats_and_drains_match_c4_values() {
     let pkts = request_skill(&mut w, 221);
     assert!(!opcodes(&pkts).contains(&0x48));
     assert!(has_toggle_effect(&w, 221));
+    assert!(super::toggle_skills::is_silent_moving(w.session()), "silent-move flag set");
     assert!(abnormal_effect_ids(&pkts).contains(&221));
     assert!((w.entity_mp(w.player_id) - (mp - 7.0)).abs() < 1e-4);
     assert!((mods_now(&w).run_spd_mul - 0.6).abs() < 1e-9);
@@ -891,6 +1635,7 @@ fn toggle_effect_stats_and_drains_match_c4_values() {
     let pkts = request_skill(&mut w, 221);
     assert!(opcodes(&pkts).contains(&0x25));
     assert!(!has_toggle_effect(&w, 221));
+    assert!(!super::toggle_skills::is_silent_moving(w.session()), "silent-move flag cleared");
     assert!((mods_now(&w).run_spd_mul - 1.0).abs() < 1e-9);
 
     // Accuracy 256: initial 1 MP, 0.2/level/3 s at level 60 = 4.72 MP per tick.
@@ -1008,8 +1753,8 @@ fn toggle_requirements_shield_dualfist_and_hp_drain_floor() {
     assert!(has_toggle_effect(&w, 222));
     assert!((w.entity_mp(w.player_id) - (mp - 8.0)).abs() < 1e-4);
     assert!((mods_now(&w).p_atk_spd_mul - 1.25).abs() < 1e-9);
-    let t = w.state.wall_clock.now_ms() + 1000;
-    let pkts = tick_at(&mut w, t);
+    let t1 = w.state.wall_clock.now_ms() + 1000;
+    let pkts = tick_at(&mut w, t1);
     assert!(
         pkts.iter().any(|p| p[0] == 0x0e),
         "HP drain sends StatusUpdate: {:?}",
@@ -1021,8 +1766,7 @@ fn toggle_requirements_shield_dualfist_and_hp_drain_floor() {
     );
     assert!(has_toggle_effect(&w, 222), "Fist Fury stays active above the floor");
     set_hp(&mut w, 10.0);
-    let t = w.state.wall_clock.now_ms() + 1000;
-    let pkts = tick_at(&mut w, t);
+    let pkts = tick_at(&mut w, t1 + 1000);
     assert!(
         !has_toggle_effect(&w, 222),
         "Fist Fury auto-stops at the 1 HP floor: {:?}",
@@ -1089,10 +1833,19 @@ fn fake_death_blocks_actions_and_toggle_off_restores() {
     );
     assert!(abnormal_effect_ids(&pkts).contains(&60));
     assert!(has_toggle_effect(&w, 60), "Fake Death toggle effect stored");
+    assert!(super::toggle_skills::is_fake_dead(w.session()), "fake-death flag set");
     assert!(
         (w.entity_mp(w.player_id) - (mp - 200.0)).abs() < 1e-4,
         "Fake Death initial MP 200"
     );
+
+    // The shared attack/movement gate rejects actions while fake-dead.
+    let mut out = Vec::new();
+    assert!(
+        super::toggle_skills::reject_fake_dead_action(&mut w.state, 1, &mut out),
+        "fake death blocks attacks and movement"
+    );
+    assert!(opcodes(&packets_of(&out)).contains(&0x25));
 
     // Ordinary skills are rejected while fake-dead.
     let hp = w.entity_hp(w.mob_id);
@@ -1120,6 +1873,7 @@ fn fake_death_blocks_actions_and_toggle_off_restores() {
     );
     assert!(opcodes(&pkts).contains(&0x25));
     assert!(!has_toggle_effect(&w, 60));
+    assert!(!super::toggle_skills::is_fake_dead(w.session()), "fake-death flag cleared");
     assert_eq!(w.entity_mp(w.player_id), mp_active, "turning Fake Death off costs no MP");
     let pkts = request_skill(&mut w, 3);
     assert!(

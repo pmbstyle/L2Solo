@@ -87,6 +87,19 @@ dependency-free generator does not load.
   item prices only; that unsellable-input edge is intentionally excluded.
 - **Party share rounding:** each member's EXP/SP is rounded independently after
   applying the party bonus and squared-level weight.
+- **Effect land rate and levelDepend:** explicit `levelDepend: 0` disables the
+  level-difference penalty (base 80 at attacker 40 vs target 50 stays 80%), while
+  an omitted value defaults to 1 for paralyze/fear and 2 for every other effect
+  (default 2 gives 40% on the same input); a non-finite value falls back to 2.
+  Trait resistance is `max(0, 1 - resist/100) * max(0, vulnerability)` and the
+  target CON/MEN/WIT base-stat multiplier is applied before the [1, 99] clamp;
+  a zero resist modifier is full immunity. These C4 rules are pinned by unit
+  tests in `l2-c4-rules-core` and `l2-cold-world-core` (the fixture generator is
+  pinned to an older pre-cutover reference and does not emit this family yet).
+- **Data parity for skills:** Mana Regeneration (1047) consumes Spirit Ore 3031 at
+  7/9/12/15 by level (<https://l2hub.info/c4/skills/1047-mana-regeneration>);
+  Arcane Chaos (1338) shares the C4 multi_debuff stack slot with the Vortex skills
+  1339-1343 (<https://l2hub.info/c4/skills/1338-arcane-chaos>).
 
 ## 3. Vector families and consumers
 
