@@ -13,16 +13,18 @@ below and the coverage report in [`COVERAGE.md`](COVERAGE.md).
 
 | Tool | Version | Notes |
 |---|---|---|
-| Charon | 0.1.338 (`3f69bd9f4c823f77943875ae377a43b7e2c3117a`) | GitHub release tag `nightly-2026.12.11` |
+| Charon | 0.1.338 (`3f69bd9f4c823f77943875ae377a43b7e2c3117a`) | bundled in the Aeneas tarball; matches Aeneas `charon-pin` |
 | Aeneas | `nightly-2026.12.11-0a8562f` | Lean backend bundled in `backends/lean` |
 | Rust for Charon | `nightly-2026-11-25` | from Charon `rust-toolchain` (needs `rustc-dev`, `llvm-tools`, `rust-src`) |
 | Lean 4 / Lake | 4.36.0 (commit `611c117`) / Lake 5.0.0 | `crates/l2-progression-lean/lean-toolchain` = `leanprover/lean4:v4.36.0` |
 | Cargo / rustc (crate build) | 1.100.1 / 1.100.1 (`2026-11-25`) | stable toolchain; verified crate has zero dependencies |
 | Node.js (JS parity vectors) | 22.x | only needed to regenerate/check `testdata/js_progression_vectors.tsv` |
 
-The Aeneas release bundles `aeneas` plus `backends/lean` (with prebuilt `.lake/build`); the Charon
-release bundles `charon`, `charon-driver` and its `rust-toolchain`. `verification/install-toolchain.sh`
-downloads both pinned tarballs; nothing is a Cargo dependency.
+The Aeneas release tarball bundles `aeneas`, `charon` (pinned commit), `charon-driver`,
+`rust-toolchain` and `backends/lean` (with prebuilt `.lake/build`). `verification/install-toolchain.sh`
+downloads that single pinned tarball and verifies the bundled Charon commit; nothing is a Cargo
+dependency. Do not substitute the standalone Charon release from the same date: it is a newer
+version and Aeneas rejects its LLBC with "Incompatible version of charon".
 
 ## Layout
 
@@ -38,7 +40,7 @@ downloads both pinned tarballs; nothing is a Cargo dependency.
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit. |
 | `verification/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
 | `verification/verify.sh` | One-shot pipeline: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. |
-| `verification/install-toolchain.sh` | Download the pinned Charon/Aeneas tarballs (Linux x86_64). |
+| `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
 | `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`). |
 
 ## Reproduce
@@ -158,7 +160,7 @@ regression tests, not by this proof; see [`COVERAGE.md`](COVERAGE.md).
 of `pr-checks.yml`. It has two jobs:
 
 1. `progression-core` (light): Cargo tests for the crate, JS parity vector drift, static sorry scan.
-2. `lean-proofs` (heavy): installs the pinned Charon/Aeneas tarballs and Lean 4.36.0, runs
+2. `lean-proofs` (heavy): installs the pinned Aeneas tarball (bundled Charon) and Lean 4.36.0, runs
    `verification/verify.sh` (extraction drift + proofs + axiom audit).
 
 Normal `cargo build`/`cargo test` never depends on Charon, Aeneas or Lean.

@@ -1,23 +1,24 @@
 #!/usr/bin/env bash
-# Install the pinned Charon + Aeneas toolchain for Lean extraction (Linux x86_64).
+# Install the pinned Aeneas toolchain (which bundles Charon) for Lean extraction
+# on Linux x86_64.
 #
 # Defaults (override with env):
 #   AENEAS_VERSION=nightly-2026.12.11-0a8562f
-#   CHARON_VERSION=nightly-2026.12.11
 #   AENEAS_TOOLCHAIN_DIR=$HOME/.local/opt/aeneas-toolchain/aeneas
 #
-# The Aeneas release tarball bundles the aeneas binary, the Lean backend under
-# backends/lean (with prebuilt .lake/build), and the toolchain's Rust nightly pin.
-# The Charon release tarball provides charon, charon-driver and its rust-toolchain file.
-# A matching Rust nightly (with rustc-dev) is still required to run Charon; see
-# verification/README.md.
+# The Aeneas release tarball bundles:
+#   aeneas, charon, charon-driver, rust-toolchain and backends/lean (with prebuilt .lake/build).
+# Charon is version 0.1.338 (commit 3f69bd9f4c823f77943875ae377a43b7e2c3117a), which is the
+# exact commit pinned by Aeneas's charon-pin. Standalone Charon release binaries at the same
+# date are newer and rejected by Aeneas with "Incompatible version of charon".
+# A matching Rust nightly (rustup toolchain nightly-2026-11-25 with rustc-dev) is still
+# required to run Charon; see verification/README.md.
 set -euo pipefail
 
 AENEAS_TOOLCHAIN_DIR="${AENEAS_TOOLCHAIN_DIR:-$HOME/.local/opt/aeneas-toolchain/aeneas}"
 AENEAS_VERSION="${AENEAS_VERSION:-nightly-2026.12.11-0a8562f}"
-CHARON_VERSION="${CHARON_VERSION:-nightly-2026.12.11}"
 AENEAS_BASE="https://github.com/AeneasVerif/aeneas/releases/download/$AENEAS_VERSION"
-CHARON_BASE="https://github.com/AeneasVerif/charon/releases/download/$CHARON_VERSION"
+EXPECTED_CHARON_COMMIT="3f69bd9f4c823f77943875ae377a43b7e2c3117a"
 
 if [ -x "$AENEAS_TOOLCHAIN_DIR/aeneas" ] && [ -x "$AENEAS_TOOLCHAIN_DIR/charon" ] && [ -d "$AENEAS_TOOLCHAIN_DIR/backends/lean/Aeneas" ]; then
   echo "toolchain already installed at $AENEAS_TOOLCHAIN_DIR"
@@ -38,19 +39,20 @@ mkdir -p "$AENEAS_TOOLCHAIN_DIR"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/l2-verify-toolchain.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "downloading Aeneas $AENEAS_VERSION ..."
+echo "downloading Aeneas $AENEAS_VERSION (bundles matching Charon) ..."
 curl -fsSL -o "$TMP/aeneas.tar.gz" "$AENEAS_BASE/aeneas-linux-x86_64.tar.gz"
 tar -xzf "$TMP/aeneas.tar.gz" -C "$AENEAS_TOOLCHAIN_DIR"
-
-echo "downloading Charon $CHARON_VERSION ..."
-curl -fsSL -o "$TMP/charon.tar.gz" "$CHARON_BASE/charon-linux-x86_64.tar.gz"
-tar -xzf "$TMP/charon.tar.gz" -C "$AENEAS_TOOLCHAIN_DIR"
 
 chmod +x "$AENEAS_TOOLCHAIN_DIR/aeneas" "$AENEAS_TOOLCHAIN_DIR/charon" "$AENEAS_TOOLCHAIN_DIR/charon-driver" 2>/dev/null || true
 
 test -x "$AENEAS_TOOLCHAIN_DIR/aeneas"
 test -x "$AENEAS_TOOLCHAIN_DIR/charon"
 test -d "$AENEAS_TOOLCHAIN_DIR/backends/lean/Aeneas"
-echo "installed pinned toolchain at $AENEAS_TOOLCHAIN_DIR"
-echo "  charon: $("$AENEAS_TOOLCHAIN_DIR/charon" version | head -1)"
+CHARON_VERSION_LINE="$("$AENEAS_TOOLCHAIN_DIR/charon" version | head -1)"
+echo "  charon: $CHARON_VERSION_LINE"
 echo "  aeneas: $("$AENEAS_TOOLCHAIN_DIR/aeneas" -version | head -1)"
+if ! printf '%s' "$CHARON_VERSION_LINE" | grep -q "$EXPECTED_CHARON_COMMIT"; then
+  echo "error: bundled charon does not match Aeneas charon-pin commit $EXPECTED_CHARON_COMMIT" >&2
+  exit 1
+fi
+echo "installed pinned toolchain at $AENEAS_TOOLCHAIN_DIR"

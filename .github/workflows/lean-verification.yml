@@ -81,13 +81,13 @@ jobs:
           rustc -vV
           cargo --version
 
-      - name: Cache pinned Aeneas/Charon toolchain
+      - name: Cache pinned Aeneas/Charon toolchain (bundled)
         uses: actions/cache@v4
         with:
           path: ~/.local/opt/aeneas-toolchain
-          key: aeneas-nightly-2026.12.11-0a8562f-charon-nightly-2026.12.11-${{ runner.os }}
+          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
 
-      - name: Install pinned Aeneas/Charon toolchain
+      - name: Install pinned Aeneas toolchain (bundles matching Charon)
         run: bash verification/install-toolchain.sh
 
       - name: Install Lean 4.36.0 (elan)
