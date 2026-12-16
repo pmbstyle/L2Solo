@@ -2,11 +2,13 @@
 # Build the Lean 4 projects for the Aeneas-verified cores, check that no proof uses
 # sorry/admit, and audit #print axioms for every public theorem.
 #
-#   verification/check-proofs.sh [<key>|all|all-promoted|c4]   (default: progression)
+#   verification/check-proofs.sh [<key>|all|all-promoted|c4-spec|c4-refinement|c4]   (default: progression)
 #
 #   <key>        = progression | c4-rules | economy | combat | stat | geodata | planner | wish
 #   all          = progression c4-rules economy (the original canonical cores)
 #   all-promoted = all 8 promoted Aeneas-verified cores (canonical + prototype)
+#   c4-spec      = clean-room C4 spec (no Aeneas/Mathlib); callable on its own
+#   c4-refinement = Aeneas bridge over C4Spec + generated models; callable on its own
 #   c4           = c4-spec c4-refinement (clean-room C4 spec + Aeneas bridge)
 #
 # Portable overrides:

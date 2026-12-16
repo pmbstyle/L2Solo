@@ -12,8 +12,10 @@
 #   3. Charon+Aeneas re-extraction drift checks for every key in VERIFY_KEYS
 #   4. Lean 4 proof builds + no-sorry/admit scans + #print axioms audits for every key in VERIFY_KEYS
 #
-# Default VERIFY_KEYS is all 8 promoted pairs, so the local one-shot run covers every verified
-# core. CI can pass a subset (for example one prototype per job) to split the heavy Lean builds.
+# Default VERIFY_KEYS is all 8 promoted pairs when the variable is unset, so the local one-shot
+# run covers every verified core. CI can pass a subset (for example one prototype per job) to split
+# the heavy Lean builds. An explicitly empty or whitespace VERIFY_KEYS is rejected (exit 2) rather
+# than silently falling back to the default.
 #
 # This script is intentionally separate from cargo build/test: the Aeneas/Lean toolchain
 # is never a Cargo dependency, and normal `cargo test --workspace` only runs step 1's
@@ -30,7 +32,7 @@ export VERIFY_CARGO_TARGET_DIR="${VERIFY_CARGO_TARGET_DIR:-$REPO/target/verify-a
 NODE_BIN="${NODE_BIN:-node}"
 JS_REF_COMMIT="b7df731ac2c00d773611f4e354ed4615398aa414"
 ALL_KEYS="progression c4-rules economy combat stat geodata planner wish"
-VERIFY_KEYS="${VERIFY_KEYS:-$ALL_KEYS}"
+VERIFY_KEYS="${VERIFY_KEYS-$ALL_KEYS}"
 
 crate_for_key() {
   case "$1" in

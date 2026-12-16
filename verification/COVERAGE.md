@@ -448,7 +448,7 @@ runner.
 | `merge_used_bound` | `merge_used_bound_spec` | monotone merge of two claims; preserves any inventory cap that bounds both inputs |
 | `ceil_batches` | `ceil_batches_spec` | for divisor `≥ 1` and `amount < u64::MAX`: covers `amount` and is tight |
 | `command_draws` | `command_draws_spec` | same coverage/tightness for native command draws |
-| `is_better_rank` | `is_better_rank_irrefl`, `is_better_rank_asymm`, `is_better_rank_trans` | strict weak ordering (irreflexive, asymmetric, transitive) |
+| `is_better_rank` | `is_better_rank_irrefl`, `is_better_rank_asymm`, `is_better_rank_trans` | strict partial order (irreflexive, asymmetric, transitive) for the lexicographic comparator |
 | `merged_branches` | `merged_branches_base_spec` | base cases `kinds ≤ 1` or `batches = 0` return `1` without panic |
 | `scale_until_success` | `scale_until_success_spec` | expected cost `≥ cost`; equals `cost` at `10000` bps (under `cost * 10000 ≤ u64::MAX`) |
 

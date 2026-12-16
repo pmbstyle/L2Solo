@@ -104,7 +104,12 @@ Note: at the audit baseline `verification/COVERAGE.md` §1/§2 and `verification
 
 `.github/workflows/lean-verification.yml` has two path-filtered jobs: `progression-core` (cargo tests for the 3 canonical verified crates, JS parity drift, static sorry scan) and `lean-proofs` (installs pinned Aeneas tarball + Lean 4.36.0 + Rust nightly, runs `verification/verify.sh`). Path filters include the three canonical `crates/l2-{progression,c4-rules,economy}-{verified,lean}/**` trees, selected runtime files and `verification/**`. `crates/l2-{progression,c4-rules,economy}-{verified,lean}/**` changes trigger it.
 
-## 4. Prototype pairs (outside `verify.sh`)
+## 4. Prototype pairs (baseline: outside `verify.sh`; promoted — see §7)
+
+> **Baseline snapshot at `50cf7912b`.** The statements in §4.1–§4.5 below ("outside
+> `verify.sh`", missing root modules, no checked-in `CheckAxioms.lean`, not present in
+> `verify.sh`/`check-proofs.sh`/`extract-lean.sh`/CI) describe the pre-promotion state recorded by
+> this audit; they are superseded by the promotion recorded in section 7.
 
 ### 4.1 Lean build results
 

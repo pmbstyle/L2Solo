@@ -129,7 +129,7 @@ variables instead of editing scripts:
 | `LEAN_BIN`, `LAKE_BIN` | `lean`, `lake` (elan shims on `PATH`) |
 | `NODE_BIN` | `node` |
 | `VERIFY_CARGO_TARGET_DIR` | `<repo>/target/verify-aeneas` |
-| `VERIFY_KEYS` | `progression c4-rules economy combat stat geodata planner wish` (all 8); set a subset to restrict cargo tests, extraction drift and proof checks |
+| `VERIFY_KEYS` | unset defaults to `progression c4-rules economy combat stat geodata planner wish` (all 8); set a subset to restrict cargo tests, extraction drift and proof checks; an explicitly empty value is rejected |
 | `SKIP_JS=1` | skip the optional JS vector regeneration check |
 
 By default `verify.sh` runs the complete pipeline for all eight promoted pairs. CI splits the
