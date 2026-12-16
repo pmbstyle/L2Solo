@@ -631,6 +631,11 @@ pub fn encode_trade_done(result: bool) -> Vec<u8> {
     encode_single_d(0x22, i32::from(result))
 }
 
+/// C4 `SendTradeRequest` (0x5e): object id of the player requesting the trade.
+pub fn encode_send_trade_request(sender_id: i32) -> Vec<u8> {
+    encode_single_d(0x5e, sender_id)
+}
+
 pub fn encode_validate_location(id: i32, x: i32, y: i32, z: i32, head: i32) -> Vec<u8> {
     encode_five_d(0x61, id, x, y, z, head)
 }
@@ -773,5 +778,19 @@ mod tests {
         for expected in [80, 300, 20, 3, 4, 50, 50] {
             assert_eq!(er.read_d().unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn send_trade_request_and_trade_done_match_c4_layouts() {
+        let req = encode_send_trade_request(2000802);
+        let mut r = PacketReader::new(&req);
+        assert_eq!(r.opcode(), Some(0x5e));
+        assert_eq!(r.read_d().unwrap(), 2000802);
+
+        let done = encode_trade_done(false);
+        assert_eq!(done[0], 0x22);
+        assert_eq!(PacketReader::new(&done).read_d().unwrap(), 0);
+        let done_ok = encode_trade_done(true);
+        assert_eq!(PacketReader::new(&done_ok).read_d().unwrap(), 1);
     }
 }

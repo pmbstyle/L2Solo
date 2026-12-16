@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use l2_bot_ops_core::bot_roles::{second_prof_options, third_class_parent};
-use l2_bot_party_core::party_rules::comp_shares_experience;
+use l2_party_core::{
+    comp_shares_experience, party_bonus, shares_for_levels, valid_member_indexes,
+};
 use l2_c4_rules_core::{
     clamp_base_stat_index, clamp_cast_spd, clamp_crit_rate, clamp_patk_spd, clamp_run_spd,
     death_exp_loss_bps, default_weapon_enchant_chance_pct, henna_cancel_fee,
@@ -260,6 +262,63 @@ fn exp_party_cutoff_vectors_match_rust() {
             comp_shares_experience(&levels),
             b(case, "sharesAll"),
             "party cutoff mismatch for levels {levels:?}"
+        );
+        let expected_valid: Vec<usize> = case
+            .get("validIndexes")
+            .and_then(Value::as_array)
+            .expect("validIndexes array")
+            .iter()
+            .map(|value| value.as_u64().expect("valid index") as usize)
+            .collect();
+        assert_eq!(
+            valid_member_indexes(&levels),
+            expected_valid,
+            "party valid indexes mismatch for levels {levels:?}"
+        );
+    }
+}
+
+#[test]
+fn exp_party_bonus_and_shares_vectors_match_rust() {
+    let root = vectors();
+    let party = obj(obj(&root, "exp"), "party");
+    for case in arr(party, "bonus") {
+        let members = i(case, "members") as usize;
+        assert_eq!(
+            party_bonus(members),
+            f(case, "bonus"),
+            "party bonus mismatch for {members} members"
+        );
+    }
+    for case in arr(party, "shares") {
+        let levels: Vec<f64> = case
+            .get("levels")
+            .and_then(Value::as_array)
+            .expect("levels array")
+            .iter()
+            .map(|value| value.as_f64().expect("level number"))
+            .collect();
+        let exp = f(case, "exp");
+        let sp = f(case, "sp");
+        let got: Vec<(usize, i64, i64)> = shares_for_levels(&levels, exp, sp)
+            .into_iter()
+            .map(|share| (share.index, share.exp, share.sp))
+            .collect();
+        let expected: Vec<(usize, i64, i64)> = case
+            .get("shares")
+            .and_then(Value::as_array)
+            .expect("shares array")
+            .iter()
+            .map(|row| (i(row, "index") as usize, i(row, "exp"), i(row, "sp")))
+            .collect();
+        assert_eq!(
+            got, expected,
+            "party shares mismatch for levels {levels:?} exp {exp} sp {sp}"
+        );
+        assert_eq!(
+            valid_member_indexes(&levels),
+            expected.iter().map(|&(index, _, _)| index).collect::<Vec<_>>(),
+            "share indexes must equal valid member indexes for levels {levels:?}"
         );
     }
 }

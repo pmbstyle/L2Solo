@@ -34,12 +34,24 @@ pub(super) fn despawn_session_actor(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    if !state.sessions.contains_key(&conn_id) {
+        return;
+    }
+    // Leave the party / cancel an open trade before the actor is torn down.
+    super::party::on_session_removed(state, conn_id, outbound);
+    super::trade::on_session_removed(state, conn_id, outbound);
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };
     if session.phase != ConnPhase::InWorld {
         session.actor = None;
         session.target_id = None;
+        session.party_id = None;
+        session.pending_party_invite = None;
+        session.outgoing_party_invite = None;
+        session.pending_trade_request = None;
+        session.outgoing_trade_request = None;
+        session.active_trade = None;
         session.active_npc_talk = None;
         session.active_admin_panel = false;
         session.active_npc_shop = None;
@@ -125,6 +137,12 @@ pub(super) fn despawn_session_actor(
     session.quest_states_loaded = false;
     session.login_max_item_id = 0;
     session.phase = ConnPhase::Lobby;
+    session.party_id = None;
+    session.pending_party_invite = None;
+    session.outgoing_party_invite = None;
+    session.pending_trade_request = None;
+    session.outgoing_trade_request = None;
+    session.active_trade = None;
 
     let live_state = state.hot_world.get_entity(entity_id).map(|snap| {
         (

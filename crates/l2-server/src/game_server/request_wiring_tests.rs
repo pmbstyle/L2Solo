@@ -2105,3 +2105,552 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let _ = leader.recv_until_opcode(0x7e);
     let _ = member.recv_until_opcode(0x7e);
 }
+
+// ---------------------------------------------------------------------------
+// Player party state (#285) and player-to-player escrow trade (#189)
+// ---------------------------------------------------------------------------
+
+fn ask_team_up_packet(name: &str, distribution: i32) -> Vec<u8> {
+    let mut buf = vec![0x29];
+    push_s(&mut buf, name);
+    push_d(&mut buf, distribution);
+    buf
+}
+
+fn answer_team_up_packet(answer: i32) -> Vec<u8> {
+    d_packet(0x2a, answer)
+}
+
+fn dismiss_party_packet() -> Vec<u8> {
+    packet(0x2b, &[])
+}
+
+fn oust_party_packet(name: &str) -> Vec<u8> {
+    let mut buf = vec![0x2c];
+    push_s(&mut buf, name);
+    buf
+}
+
+fn speak_packet(text: &str, kind: i32) -> Vec<u8> {
+    let mut buf = vec![0x38];
+    push_s(&mut buf, text);
+    push_d(&mut buf, kind);
+    buf
+}
+
+fn trade_request_packet(target_id: i32) -> Vec<u8> {
+    d_packet(0x15, target_id)
+}
+
+fn answer_trade_request_packet(response: i32) -> Vec<u8> {
+    d_packet(0x44, response)
+}
+
+fn add_trade_item_packet(object_id: i32, count: i32) -> Vec<u8> {
+    ddd_packet(0x16, 0, object_id, count)
+}
+
+fn trade_done_packet(response: i32) -> Vec<u8> {
+    d_packet(0x17, response)
+}
+
+/// Reads packets until `target_opcode` arrives, returning everything consumed.
+fn recv_until(client: &mut RawClient, target_opcode: u8) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for _ in 0..128 {
+        let pkt = client.recv_packet();
+        let opcode = pkt.first().copied();
+        out.push(pkt);
+        if opcode == Some(target_opcode) {
+            return out;
+        }
+    }
+    panic!("did not receive opcode 0x{target_opcode:02x}");
+}
+
+fn find_opcode(packets: &[Vec<u8>], opcode: u8) -> &[u8] {
+    packets
+        .iter()
+        .find(|p| p.first().copied() == Some(opcode))
+        .map(Vec::as_slice)
+        .unwrap_or_else(|| panic!("missing opcode 0x{opcode:02x} in {packets:?}"))
+}
+
+/// Reads `PartySmallWindowUpdate` packets until the one for `member_id` arrives
+/// (other members' regen updates may be interleaved).
+fn recv_window_update_for(client: &mut RawClient, member_id: i32) -> (i32, String, i32, i32, i32, i32, i32, i32, i32, i32) {
+    for _ in 0..128 {
+        let pkt = client.recv_packet();
+        if pkt.first().copied() != Some(0x52) {
+            continue;
+        }
+        let parsed = parse_window_update(&pkt);
+        if parsed.0 == member_id {
+            return parsed;
+        }
+    }
+    panic!("did not receive PartySmallWindowUpdate for {member_id}");
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PartyMemberWire {
+    id: i32,
+    name: String,
+    cp: i32,
+    max_cp: i32,
+    hp: i32,
+    max_hp: i32,
+    mp: i32,
+    max_mp: i32,
+    level: i32,
+    class_id: i32,
+}
+
+fn read_party_member(r: &mut PacketReader<'_>) -> PartyMemberWire {
+    let id = r.read_d().unwrap();
+    let name = r.read_s().unwrap();
+    let cp = r.read_d().unwrap();
+    let max_cp = r.read_d().unwrap();
+    let hp = r.read_d().unwrap();
+    let max_hp = r.read_d().unwrap();
+    let mp = r.read_d().unwrap();
+    let max_mp = r.read_d().unwrap();
+    let level = r.read_d().unwrap();
+    let class_id = r.read_d().unwrap();
+    assert_eq!(r.read_d().unwrap(), 0, "party member pet flag");
+    assert_eq!(r.read_d().unwrap(), 0, "party member pet object id");
+    PartyMemberWire { id, name, cp, max_cp, hp, max_hp, mp, max_mp, level, class_id }
+}
+
+fn parse_window_all(pkt: &[u8]) -> (i32, i32, Vec<PartyMemberWire>) {
+    assert_eq!(pkt.first().copied(), Some(0x4e));
+    let mut r = PacketReader::new(pkt);
+    let leader_id = r.read_d().unwrap();
+    let distribution = r.read_d().unwrap();
+    let count = r.read_d().unwrap();
+    let mut members = Vec::new();
+    for _ in 0..count {
+        members.push(read_party_member(&mut r));
+    }
+    (leader_id, distribution, members)
+}
+
+fn parse_window_add(pkt: &[u8]) -> (i32, i32, PartyMemberWire) {
+    assert_eq!(pkt.first().copied(), Some(0x4f));
+    let mut r = PacketReader::new(pkt);
+    let leader_id = r.read_d().unwrap();
+    let distribution = r.read_d().unwrap();
+    (leader_id, distribution, read_party_member(&mut r))
+}
+
+fn parse_window_delete(pkt: &[u8]) -> (i32, String) {
+    assert_eq!(pkt.first().copied(), Some(0x51));
+    let mut r = PacketReader::new(pkt);
+    (r.read_d().unwrap(), r.read_s().unwrap())
+}
+
+fn parse_window_update(pkt: &[u8]) -> (i32, String, i32, i32, i32, i32, i32, i32, i32, i32) {
+    assert_eq!(pkt.first().copied(), Some(0x52));
+    let mut r = PacketReader::new(pkt);
+    (
+        r.read_d().unwrap(),
+        r.read_s().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+    )
+}
+
+fn parse_party_position(pkt: &[u8]) -> Vec<(i32, i32, i32, i32)> {
+    assert_eq!(pkt.first().copied(), Some(0xa7));
+    let mut r = PacketReader::new(pkt);
+    let count = r.read_d().unwrap();
+    let mut out = Vec::new();
+    for _ in 0..count {
+        out.push((r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()));
+    }
+    out
+}
+
+fn parse_speak_packet(pkt: &[u8]) -> (i32, i32, String, String) {
+    assert_eq!(pkt.first().copied(), Some(0x4a));
+    let mut r = PacketReader::new(pkt);
+    (r.read_d().unwrap(), r.read_d().unwrap(), r.read_s().unwrap(), r.read_s().unwrap())
+}
+
+fn parse_join_party_packet(pkt: &[u8]) -> i32 {
+    assert_eq!(pkt.first().copied(), Some(0x3a));
+    PacketReader::new(pkt).read_d().unwrap()
+}
+
+/// TradeItemLine fields: `(object_id, item_id, amount, enchant)`. Returns the
+/// trailing padding/checksum-aligned bytes length consumed by the item line.
+fn read_trade_item(r: &mut PacketReader<'_>) -> (i32, i32, i32, i32) {
+    let _type1 = r.read_h().unwrap();
+    let object_id = r.read_d().unwrap();
+    let item_id = r.read_d().unwrap();
+    let amount = r.read_d().unwrap();
+    let _type2 = r.read_h().unwrap();
+    let _pad = r.read_h().unwrap();
+    let _body_part = r.read_d().unwrap();
+    let enchant = i32::from(r.read_h().unwrap());
+    let _ = r.read_h().unwrap();
+    let _ = r.read_h().unwrap();
+    (object_id, item_id, amount, enchant)
+}
+
+fn parse_trade_start(pkt: &[u8]) -> (i32, Vec<(i32, i32, i32, i32)>) {
+    assert_eq!(pkt.first().copied(), Some(0x1e));
+    let mut r = PacketReader::new(pkt);
+    let partner = r.read_d().unwrap();
+    let count = r.read_h().unwrap() as usize;
+    let mut items = Vec::with_capacity(count);
+    for _ in 0..count {
+        items.push(read_trade_item(&mut r));
+    }
+    (partner, items)
+}
+
+fn parse_trade_add(pkt: &[u8]) -> (i32, i32, i32) {
+    assert!(matches!(pkt.first().copied(), Some(0x20 | 0x21)));
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.read_h().unwrap(), 1);
+    let (object_id, item_id, amount, _enchant) = read_trade_item(&mut r);
+    (object_id, item_id, amount)
+}
+
+fn parse_trade_update(pkt: &[u8]) -> Vec<(i32, i32, i32, i32)> {
+    assert_eq!(pkt.first().copied(), Some(0x74));
+    let mut r = PacketReader::new(pkt);
+    let count = r.read_h().unwrap() as usize;
+    let mut out = Vec::with_capacity(count);
+    for _ in 0..count {
+        let kind = i32::from(r.read_h().unwrap());
+        let (object_id, item_id, amount, _enchant) = read_trade_item(&mut r);
+        out.push((kind, object_id, item_id, amount));
+    }
+    out
+}
+
+fn parse_trade_done_packet(pkt: &[u8]) -> i32 {
+    assert_eq!(pkt.first().copied(), Some(0x22));
+    PacketReader::new(pkt).read_d().unwrap()
+}
+
+fn item_total(store: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32) -> i64 {
+    store
+        .lock()
+        .unwrap()
+        .character_by_id(char_id)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|item| item.self_id == self_id)
+        .map(|item| item.amount)
+        .sum()
+}
+
+fn item_rows(store: &Arc<Mutex<WorldStore>>, char_id: i64, self_id: u32) -> Vec<i64> {
+    store
+        .lock()
+        .unwrap()
+        .character_by_id(char_id)
+        .unwrap()
+        .items
+        .iter()
+        .filter(|item| item.self_id == self_id)
+        .map(|item| item.amount)
+        .collect()
+}
+
+#[test]
+fn live_party_invite_hud_chat_oust_and_leader_flow_over_tcp() {
+    let env = TestEnv::start("party_flow");
+    let a_id = env.seed_character("headless_1", "PartyA", 0, 0, vec![], vec![]);
+    let b_id = env.seed_character("headless_2", "PartyB", 0, 0, vec![], vec![]);
+    let c_id = env.seed_character("headless_3", "PartyC", 0, 0, vec![], vec![]);
+    let mut a = login_and_enter(env.port, "headless_1", 0);
+    let mut b = login_and_enter(env.port, "headless_2", 0);
+    let mut c = login_and_enter(env.port, "headless_3", 0);
+    std::thread::sleep(Duration::from_millis(350));
+
+    // A invites B with distribution 2: B receives AskForTeamUp(0x39).
+    a.send_packet(ask_team_up_packet("PartyB", 2));
+    let ask = b.recv_until_opcode(0x39);
+    let mut r = PacketReader::new(&ask);
+    assert_eq!(r.read_s().unwrap(), "PartyA");
+    assert_eq!(r.read_d().unwrap(), 2);
+
+    // B accepts: B gets PartySmallWindowAll excluding itself (only A listed);
+    // A gets PartySmallWindowAdd(B), PartyMemberPosition and JoinParty(1).
+    b.send_packet(answer_team_up_packet(1));
+    let b_pkts = recv_until(&mut b, 0x4e);
+    let (leader, distribution, members) = parse_window_all(find_opcode(&b_pkts, 0x4e));
+    assert_eq!((leader, distribution), (a_id as i32, 2));
+    assert_eq!(members.len(), 1, "PartySmallWindowAll excludes the receiver");
+    assert_eq!(members[0].id, a_id as i32);
+    assert_eq!(members[0].name, "PartyA");
+    assert_eq!(members[0].level, 1);
+    assert!(members[0].max_hp > 0 && members[0].hp > 0);
+
+    let a_pkts = recv_until(&mut a, 0x3a);
+    let (add_leader, add_dist, add_member) = parse_window_add(find_opcode(&a_pkts, 0x4f));
+    assert_eq!((add_leader, add_dist), (a_id as i32, 2));
+    assert_eq!(add_member.id, b_id as i32);
+    assert_eq!(add_member.name, "PartyB");
+    assert_eq!(add_member.level, 1);
+    assert_eq!(add_member.class_id, 0);
+    assert_eq!(parse_join_party_packet(find_opcode(&a_pkts, 0x3a)), 1);
+    let positions = parse_party_position(find_opcode(&a_pkts, 0xa7));
+    assert_eq!(positions.len(), 2, "PartyMemberPosition includes both members");
+    assert!(positions.iter().any(|p| p.0 == a_id as i32));
+    assert!(positions.iter().any(|p| p.0 == b_id as i32));
+
+    // Decline: C declines -> A gets JoinParty(0); C has no party state.
+    a.send_packet(ask_team_up_packet("PartyC", 2));
+    let _ = c.recv_until_opcode(0x39);
+    c.send_packet(answer_team_up_packet(0));
+    let decline_pkts = recv_until(&mut a, 0x3a);
+    assert_eq!(parse_join_party_packet(find_opcode(&decline_pkts, 0x3a)), 0);
+    assert!(!decline_pkts.iter().any(|p| p.first() == Some(&0x4f)), "declined invite adds no member");
+    c.send_packet(dismiss_party_packet());
+    assert_eq!(c.recv_until_opcode(0x25)[0], 0x25, "declined target is not in a party");
+
+    // Non-leader invite and already-in-party target are rejected.
+    b.send_packet(ask_team_up_packet("PartyC", 0));
+    assert_eq!(b.recv_until_opcode(0x25)[0], 0x25, "non-leader cannot invite");
+    a.send_packet(ask_team_up_packet("PartyB", 0));
+    assert_eq!(a.recv_until_opcode(0x25)[0], 0x25, "already-in-party target rejected");
+
+    // Re-invite C and accept: 3-member party.
+    a.send_packet(ask_team_up_packet("PartyC", 2));
+    let _ = c.recv_until_opcode(0x39);
+    c.send_packet(answer_team_up_packet(1));
+    let c_pkts = recv_until(&mut c, 0x4e);
+    let (leader, _, c_members) = parse_window_all(find_opcode(&c_pkts, 0x4e));
+    assert_eq!(leader, a_id as i32);
+    let mut names: Vec<&str> = c_members.iter().map(|m| m.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, vec!["PartyA", "PartyB"]);
+    let a_add_c = recv_until(&mut a, 0x4f);
+    assert_eq!(parse_window_add(find_opcode(&a_add_c, 0x4f)).2.id, c_id as i32);
+    let b_add_c = recv_until(&mut b, 0x4f);
+    assert_eq!(parse_window_add(find_opcode(&b_add_c, 0x4f)).2.name, "PartyC");
+    // Drain A's trailing JoinParty(1) and position packets.
+    let _ = recv_until(&mut a, 0x3a);
+
+    // Party chat: all members (including the speaker) receive Speak type 3.
+    b.send_packet(speak_packet("party hello", 3));
+    for (label, client) in [("A", &mut a), ("B", &mut b), ("C", &mut c)] {
+        let pkt = client.recv_until_opcode(0x4a);
+        let (speaker_id, kind, speaker, text) = parse_speak_packet(&pkt);
+        assert_eq!((speaker_id, kind, speaker.as_str(), text.as_str()), (b_id as i32, 3, "PartyB", "party hello"), "{label} party chat");
+    }
+
+    // HUD: changing B's level directly in the world view makes the party tick
+    // broadcast PartySmallWindowUpdate for B to A and C.
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let conn_id = *state.char_to_conn.get(&b_id).unwrap();
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().level = 2;
+        let _ = state.hot_world.set_vitals(b_id as u32, 200.0, 200.0, 80.0, 80.0, 50.0, 50.0);
+    }
+    let (id, name, _cp, _max_cp, _hp, max_hp, _mp, _max_mp, level, class_id) =
+        recv_window_update_for(&mut a, b_id as i32);
+    assert_eq!((id, name.as_str(), level, class_id, max_hp), (b_id as i32, "PartyB", 2, 0, 200));
+    assert_eq!(recv_window_update_for(&mut c, b_id as i32).0, b_id as i32);
+
+    // Oust: leader A removes C -> C gets DeleteAll, A/B get Delete(C).
+    a.send_packet(oust_party_packet("PartyC"));
+    assert_eq!(c.recv_until_opcode(0x50)[0], 0x50);
+    assert_eq!(parse_window_delete(&a.recv_until_opcode(0x51)), (c_id as i32, "PartyC".to_string()));
+    assert_eq!(parse_window_delete(&b.recv_until_opcode(0x51)), (c_id as i32, "PartyC".to_string()));
+    // Ousted member has no party: leaving fails; non-leader oust fails.
+    c.send_packet(dismiss_party_packet());
+    assert_eq!(c.recv_until_opcode(0x25)[0], 0x25);
+    b.send_packet(oust_party_packet("PartyA"));
+    assert_eq!(b.recv_until_opcode(0x25)[0], 0x25);
+
+    // Re-invite C, then leader A leaves with 3 members: B becomes leader and
+    // both remaining members receive Delete(A) + DeleteAll + WindowAll.
+    a.send_packet(ask_team_up_packet("PartyC", 2));
+    let _ = c.recv_until_opcode(0x39);
+    c.send_packet(answer_team_up_packet(1));
+    let _ = recv_until(&mut c, 0x4e);
+    let _ = recv_until(&mut a, 0x3a);
+    let _ = recv_until(&mut b, 0x4f);
+    a.send_packet(dismiss_party_packet());
+    assert_eq!(a.recv_until_opcode(0x50)[0], 0x50, "leaving leader closes own window");
+    let b_leave = recv_until(&mut b, 0x4e);
+    assert!(b_leave.iter().any(|p| p.first() == Some(&0x51)), "remaining member sees old leader removed");
+    assert!(b_leave.iter().any(|p| p.first() == Some(&0x50)), "remaining member window reset");
+    let (b_leader, _, b_members) = parse_window_all(find_opcode(&b_leave, 0x4e));
+    assert_eq!(b_leader, b_id as i32, "next member becomes leader");
+    assert_eq!(b_members.len(), 1);
+    assert_eq!(b_members[0].name, "PartyC");
+    let c_leave = recv_until(&mut c, 0x4e);
+    assert!(c_leave.iter().any(|p| p.first() == Some(&0x51)));
+    let (c_leader, _, c_members) = parse_window_all(find_opcode(&c_leave, 0x4e));
+    assert_eq!(c_leader, b_id as i32);
+    assert_eq!(c_members.len(), 1);
+    assert_eq!(c_members[0].name, "PartyB");
+
+    // Leader dismiss (0x2d) ends the party: both remaining members get DeleteAll.
+    b.send_packet(packet(0x2d, &[]));
+    assert_eq!(b.recv_until_opcode(0x50)[0], 0x50);
+    assert_eq!(c.recv_until_opcode(0x50)[0], 0x50);
+
+    // Party chat after disband fails with ActionFailed rather than broadcasting.
+    b.send_packet(speak_packet("after disband", 3));
+    assert_eq!(b.recv_until_opcode(0x25)[0], 0x25);
+
+    for client in [&mut a, &mut b, &mut c] {
+        send_logout(client);
+        let _ = client.recv_until_opcode(0x7e);
+    }
+}
+
+#[test]
+fn live_trade_request_escrow_settlement_and_cancel_over_tcp() {
+    let env = TestEnv::start("player_trade");
+    let a_id = env.seed_character(
+        "headless_1",
+        "TradeA",
+        0,
+        0,
+        vec![env.make_item(57, 100, false, 0), env.make_item(1060, 5, false, 0)],
+        vec![],
+    );
+    let b_id = env.seed_character(
+        "headless_2",
+        "TradeB",
+        0,
+        0,
+        vec![env.make_item(57, 50, false, 0), env.make_item(1060, 3, false, 0)],
+        vec![],
+    );
+    let mut a = login_and_enter(env.port, "headless_1", 0);
+    let mut b = login_and_enter(env.port, "headless_2", 0);
+    std::thread::sleep(Duration::from_millis(400));
+
+    let a_adena = env.item_id(a_id, 57) as i32;
+    let a_dagger = env.item_id(a_id, 10) as i32;
+    let b_potion = env.item_id(b_id, 1060) as i32;
+
+    // Guards: self-trade and unknown target fail with ActionFailed.
+    a.send_packet(trade_request_packet(a_id as i32));
+    assert_eq!(a.recv_until_opcode(0x25)[0], 0x25, "self trade rejected");
+    a.send_packet(trade_request_packet(99999999));
+    assert_eq!(a.recv_until_opcode(0x25)[0], 0x25, "unknown target rejected");
+
+    // Request -> target gets SendTradeRequest(0x5e); decline -> TradeDone(0).
+    a.send_packet(trade_request_packet(b_id as i32));
+    let send_req = b.recv_until_opcode(0x5e);
+    assert_eq!(PacketReader::new(&send_req).read_d().unwrap(), a_id as i32);
+    b.send_packet(answer_trade_request_packet(0));
+    let decline_pkts = recv_until(&mut a, 0x22);
+    assert_eq!(parse_trade_done_packet(find_opcode(&decline_pkts, 0x22)), 0);
+    assert!(!decline_pkts.iter().any(|p| p.first() == Some(&0x1e)), "declined trade opens no TradeStart");
+
+    // Cancel while escrow is open: both sides get TradeDone(0), nothing moves.
+    a.send_packet(trade_request_packet(b_id as i32));
+    let _ = b.recv_until_opcode(0x5e);
+    b.send_packet(answer_trade_request_packet(1));
+    let a_start = recv_until(&mut a, 0x1e);
+    let b_start = recv_until(&mut b, 0x1e);
+    let (a_partner, a_items) = parse_trade_start(find_opcode(&a_start, 0x1e));
+    let (b_partner, b_items) = parse_trade_start(find_opcode(&b_start, 0x1e));
+    assert_eq!(a_partner, b_id as i32);
+    assert_eq!(b_partner, a_id as i32);
+    assert!(a_items.iter().any(|&(_, item_id, amount, _)| item_id == 57 && amount == 100));
+    assert!(a_items.iter().any(|&(_, item_id, amount, _)| item_id == 1060 && amount == 5));
+    assert!(a_items.iter().any(|&(_, item_id, amount, _)| item_id == 10 && amount == 1));
+    assert!(b_items.iter().any(|&(_, item_id, amount, _)| item_id == 57 && amount == 50));
+    assert!(!b_items.iter().any(|&(object_id, _, _, _)| object_id == a_adena), "TradeStart lists only own items");
+    a.send_packet(add_trade_item_packet(a_adena, 30));
+    let own_add = recv_until(&mut a, 0x20);
+    assert_eq!(parse_trade_add(find_opcode(&own_add, 0x20)), (a_adena, 57, 30));
+    let update = recv_until(&mut a, 0x74);
+    let update_rows = parse_trade_update(find_opcode(&update, 0x74));
+    assert_eq!(update_rows, vec![(3, a_adena, 57, 70)], "stackable remainder is kind 3, amount 70");
+    let other_add = recv_until(&mut b, 0x21);
+    assert_eq!(parse_trade_add(find_opcode(&other_add, 0x21)), (a_adena, 57, 30));
+    // Duplicate object id is rejected until the offer is removed.
+    a.send_packet(add_trade_item_packet(a_adena, 5));
+    assert_eq!(a.recv_until_opcode(0x25)[0], 0x25, "duplicate object id rejected");
+    // Cancel: both sides get TradeDone(0); inventories unchanged.
+    a.send_packet(trade_done_packet(0));
+    let a_cancel = recv_until(&mut a, 0x22);
+    let b_cancel = recv_until(&mut b, 0x22);
+    assert_eq!(parse_trade_done_packet(find_opcode(&a_cancel, 0x22)), 0);
+    assert_eq!(parse_trade_done_packet(find_opcode(&b_cancel, 0x22)), 0);
+    assert_eq!(item_total(&env.store, a_id, 57), 100);
+    assert_eq!(item_total(&env.store, b_id, 57), 50);
+    assert_eq!(item_total(&env.store, a_id, 1060), 5);
+    assert_eq!(item_total(&env.store, b_id, 1060), 3);
+
+    // Full two-sided trade: A gives 30 Adena + the non-stackable starter dagger;
+    // B gives 2 healing potions. Both confirm -> atomic settlement.
+    a.send_packet(trade_request_packet(b_id as i32));
+    let _ = b.recv_until_opcode(0x5e);
+    b.send_packet(answer_trade_request_packet(1));
+    let _ = recv_until(&mut a, 0x1e);
+    let _ = recv_until(&mut b, 0x1e);
+
+    a.send_packet(add_trade_item_packet(a_adena, 30));
+    let _ = recv_until(&mut a, 0x74);
+    let _ = recv_until(&mut b, 0x21);
+    a.send_packet(add_trade_item_packet(a_dagger, 1));
+    let a_own_dagger = recv_until(&mut a, 0x20);
+    assert_eq!(parse_trade_add(find_opcode(&a_own_dagger, 0x20)), (a_dagger, 10, 1));
+    let a_upd_dagger = recv_until(&mut a, 0x74);
+    let upd_rows = parse_trade_update(find_opcode(&a_upd_dagger, 0x74));
+    assert_eq!(upd_rows.len(), 2);
+    assert_eq!(upd_rows[0], (3, a_adena, 57, 70));
+    assert_eq!(upd_rows[1], (2, a_dagger, 10, 1), "non-stackable row is kind 2");
+    let _ = recv_until(&mut b, 0x21);
+    b.send_packet(add_trade_item_packet(b_potion, 2));
+    let _ = recv_until(&mut b, 0x74);
+    let _ = recv_until(&mut a, 0x21);
+
+    // A confirms first: B is notified; further adds are locked.
+    a.send_packet(trade_done_packet(1));
+    let confirm_msg = b.recv_until_opcode(0x64);
+    let mut cr = PacketReader::new(&confirm_msg);
+    assert_eq!(cr.read_d().unwrap(), 614);
+    assert_eq!(cr.read_d().unwrap(), 1);
+    assert_eq!(cr.read_d().unwrap(), 0);
+    assert!(cr.read_s().unwrap().contains("confirmed the trade"));
+    b.send_packet(add_trade_item_packet(b_potion, 1));
+    assert_eq!(b.recv_until_opcode(0x25)[0], 0x25, "offers lock after either side confirms");
+
+    // B confirms: settlement, refreshed inventory/load packets and TradeDone(1).
+    b.send_packet(trade_done_packet(1));
+    let a_settle = recv_until(&mut a, 0x22);
+    let b_settle = recv_until(&mut b, 0x22);
+    for (label, packets) in [("A", &a_settle), ("B", &b_settle)] {
+        assert!(packets.iter().any(|p| p.first() == Some(&0x04)), "{label} refreshed UserInfo");
+        assert!(packets.iter().any(|p| p.first() == Some(&0x1b)), "{label} refreshed ItemsList");
+        assert!(packets.iter().any(|p| p.first() == Some(&0x0e)), "{label} load StatusUpdate");
+        assert_eq!(parse_trade_done_packet(find_opcode(packets, 0x22)), 1, "{label} TradeDone(1)");
+    }
+    assert_eq!(item_total(&env.store, a_id, 57), 70, "A Adena 100-30");
+    assert_eq!(item_total(&env.store, a_id, 1060), 7, "A potions 5+2");
+    assert_eq!(item_total(&env.store, a_id, 10), 0, "A dagger moved");
+    assert_eq!(item_total(&env.store, b_id, 57), 80, "B Adena 50+30");
+    assert_eq!(item_total(&env.store, b_id, 1060), 1, "B potions 3-2");
+    assert_eq!(item_total(&env.store, b_id, 10), 2, "B kept its own dagger and received A's");
+    assert_eq!(item_rows(&env.store, b_id, 10).len(), 2, "non-stackable items stay separate rows");
+    assert_eq!(item_rows(&env.store, a_id, 1060).len(), 1, "stackable merge stays one row");
+    assert_eq!(item_rows(&env.store, b_id, 1060).len(), 1, "stackable merge stays one row");
+
+    for client in [&mut a, &mut b] {
+        send_logout(client);
+        let _ = client.recv_until_opcode(0x7e);
+    }
+}

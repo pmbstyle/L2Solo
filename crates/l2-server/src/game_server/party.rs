@@ -1,0 +1,1022 @@
+//! Player party state, C4 party HUD packets and party chat.
+//!
+//! The pure membership and reward math lives in `l2-party-core`; this module
+//! owns the runtime side: the session party registry, invite/answer/leave/oust/
+//! dismiss handlers, C4 `PartySmallWindow*`/`PartyMemberPosition` packets, the
+//! periodic HUD/vitals update sweep and party chat relay.
+//!
+//! C4 party membership is runtime-only (no database persistence): logging out or
+//! disconnecting removes the character from its party, promoting the next member
+//! when the leader leaves while at least two members remain.
+
+use std::collections::HashMap;
+
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_ask_for_team_up, encode_join_party,
+    encode_party_member_position, encode_party_small_window_delete_all, encode_speak,
+};
+use l2_c4_protocol::social_responses::{
+    encode_party_small_window_add, encode_party_small_window_all,
+    encode_party_small_window_delete, encode_party_small_window_update,
+};
+use l2_party_core::{LeaveOutcome, PartyRoster, MAX_PARTY_MEMBERS};
+
+use super::*;
+
+/// C4 party chat channel (`Say2` type 3).
+pub(super) const CHAT_PARTY: i32 = 3;
+/// C4 `REQUEST_TIMEOUT` (15 s) for pending party invitations.
+const PARTY_INVITE_TIMEOUT_MS: u64 = 15_000;
+/// Maximum rate for `PartySmallWindowUpdate` packets per member (500 ms).
+const PARTY_HUD_UPDATE_INTERVAL_MS: u64 = 500;
+/// `PartyCompanionService.PARTY_POSITION_UPDATE_DISTANCE` (150 units).
+const PARTY_POSITION_UPDATE_DISTANCE: f64 = 150.0;
+/// Send `PartyMemberPosition` at least this often even when nobody moved.
+const PARTY_POSITION_FORCED_INTERVAL_MS: u64 = 6_000;
+
+/// One pending party invitation. The target session stores it in
+/// `pending_party_invite`; the requestor stores the matching outgoing record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct PendingPartyInvite {
+    pub requestor_char_id: i64,
+    pub target_char_id: i64,
+    pub distribution: i32,
+    pub expires_ms: u64,
+}
+
+/// Runtime party registry stored on [`WorldState`].
+#[derive(Default)]
+pub(super) struct PartyRegistry {
+    next_id: u64,
+    groups: HashMap<u64, PartyGroup>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PartyGroup {
+    pub roster: PartyRoster,
+    pub names: HashMap<i64, String>,
+    last_hud: HashMap<i64, HudSnapshot>,
+    last_hud_ms: HashMap<i64, u64>,
+    last_pos: HashMap<i64, (f32, f32, f32)>,
+    last_pos_ms: u64,
+}
+
+impl PartyRegistry {
+    /// Finds the live party containing `char_id`.
+    pub(super) fn group_for_char(&self, char_id: i64) -> Option<(u64, &PartyGroup)> {
+        self.groups
+            .iter()
+            .find_map(|(&id, group)| group.roster.contains(char_id).then_some((id, group)))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HudSnapshot {
+    level: i32,
+    class_id: i32,
+    hp: i32,
+    max_hp: i32,
+    mp: i32,
+    max_mp: i32,
+    cp: i32,
+    max_cp: i32,
+}
+
+#[derive(Clone, Debug)]
+struct MemberInfo {
+    conn_id: u64,
+    char_id: i64,
+    name: String,
+    level: i32,
+    class_id: i32,
+}
+
+#[inline]
+fn now_ms(state: &WorldState) -> u64 {
+    state.wall_clock.now_ms()
+}
+
+fn in_world_member(state: &WorldState, char_id: i64) -> Option<MemberInfo> {
+    let &conn_id = state.char_to_conn.get(&char_id)?;
+    let session = state.sessions.get(&conn_id)?;
+    if session.phase != ConnPhase::InWorld {
+        return None;
+    }
+    let actor = session.actor.as_ref()?;
+    Some(MemberInfo {
+        conn_id,
+        char_id,
+        name: actor.name.clone(),
+        level: actor.level.max(1),
+        class_id: actor.class_id,
+    })
+}
+
+fn send_to_char(
+    state: &mut WorldState,
+    char_id: i64,
+    payload: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+        queue_send(&mut state.sessions, conn_id, payload, outbound);
+    }
+}
+
+/// Builds the `[id, cp, max_cp, hp, max_hp, mp, max_mp, lvl, class_id]` row and
+/// name for one live party member, matching `PartySmallWindowAll` rows.
+fn member_row(state: &WorldState, info: &MemberInfo) -> (String, [i32; 9]) {
+    let (cp, max_cp, hp, max_hp, mp, max_mp) = state
+        .hot_world
+        .get_entity(info.char_id as u32)
+        .map(|snap| {
+            (
+                f64_to_i32(f64::from(snap.cp)),
+                f64_to_i32(f64::from(snap.max_cp)),
+                f64_to_i32(f64::from(snap.hp)),
+                f64_to_i32(f64::from(snap.max_hp)),
+                f64_to_i32(f64::from(snap.mp)),
+                f64_to_i32(f64::from(snap.max_mp)),
+            )
+        })
+        .unwrap_or((0, 0, 0, 0, 0, 0));
+    (
+        info.name.clone(),
+        [
+            info.char_id as i32,
+            cp,
+            max_cp,
+            hp,
+            max_hp,
+            mp,
+            max_mp,
+            info.level,
+            info.class_id,
+        ],
+    )
+}
+
+fn hud_snapshot(row: &[i32; 9]) -> HudSnapshot {
+    HudSnapshot {
+        level: row[7],
+        class_id: row[8],
+        hp: row[3],
+        max_hp: row[4],
+        mp: row[5],
+        max_mp: row[6],
+        cp: row[1],
+        max_cp: row[2],
+    }
+}
+
+fn encode_all_for(state: &WorldState, group: &PartyGroup, exclude: i64) -> Option<Vec<u8>> {
+    let mut rows = Vec::with_capacity(group.roster.len());
+    for &char_id in group.roster.members() {
+        if char_id == exclude {
+            continue;
+        }
+        let info = in_world_member(state, char_id)?;
+        rows.push(member_row(state, &info));
+    }
+    let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+    let mut ints = Vec::with_capacity(rows.len() * 9);
+    for (_, row) in &rows {
+        ints.extend_from_slice(row);
+    }
+    Some(encode_party_small_window_all(
+        group.roster.leader() as i32,
+        group.roster.distribution(),
+        &names,
+        &ints,
+    ))
+}
+
+fn send_positions(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
+    let (entries, members): (Vec<i32>, Vec<i64>) = {
+        let Some(group) = state.sim.parties.groups.get(&group_id) else {
+            return;
+        };
+        let mut entries = Vec::new();
+        let mut members = Vec::new();
+        for &char_id in group.roster.members() {
+            let Some(info) = in_world_member(state, char_id) else {
+                continue;
+            };
+            let Some(snap) = state.hot_world.get_entity(info.char_id as u32) else {
+                continue;
+            };
+            entries.push(info.char_id as i32);
+            entries.push(f64_to_i32(f64::from(snap.x)));
+            entries.push(f64_to_i32(f64::from(snap.y)));
+            entries.push(f64_to_i32(f64::from(snap.z)));
+            members.push(char_id);
+        }
+        (entries, members)
+    };
+    if entries.is_empty() {
+        return;
+    }
+    let pkt = encode_party_member_position(&entries);
+    let ts = now_ms(state);
+    for char_id in members {
+        send_to_char(state, char_id, &pkt, outbound);
+    }
+    if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
+        group.last_pos_ms = ts;
+        for &char_id in group.roster.members() {
+            if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+                group.last_pos.insert(char_id, (snap.x, snap.y, snap.z));
+            }
+        }
+    }
+}
+
+fn sync_hud_cache(state: &mut WorldState, group_id: u64) {
+    let ts = now_ms(state);
+    let member_rows: Vec<(i64, [i32; 9])> = {
+        let Some(group) = state.sim.parties.groups.get(&group_id) else {
+            return;
+        };
+        group
+            .roster
+            .members()
+            .iter()
+            .filter_map(|&char_id| {
+                let info = in_world_member(state, char_id)?;
+                let (_, row) = member_row(state, &info);
+                Some((char_id, row))
+            })
+            .collect()
+    };
+    if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
+        for (char_id, row) in member_rows {
+            group.last_hud.insert(char_id, hud_snapshot(&row));
+            group.last_hud_ms.insert(char_id, ts);
+        }
+    }
+}
+
+/// Rebuilds every member's party window: `PartySmallWindowDeleteAll` followed by
+/// `PartySmallWindowAll` excluding the receiver (the C4 layout used by the
+/// reference `broadcastToPartyMembersNewLeader`), then a fresh position snapshot.
+fn refresh_all_windows(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
+    let members: Vec<i64> = {
+        let Some(group) = state.sim.parties.groups.get(&group_id) else {
+            return;
+        };
+        group.roster.members().to_vec()
+    };
+    for char_id in members {
+        let Some(info) = in_world_member(state, char_id) else {
+            continue;
+        };
+        let Some(all_pkt) = state.sim.parties.groups.get(&group_id).and_then(|group| encode_all_for(state, group, char_id)) else {
+            continue;
+        };
+        let del_all = encode_party_small_window_delete_all();
+        queue_send(&mut state.sessions, info.conn_id, &del_all, outbound);
+        queue_send(&mut state.sessions, info.conn_id, &all_pkt, outbound);
+    }
+    sync_hud_cache(state, group_id);
+    send_positions(state, group_id, outbound);
+}
+
+/// Sends the C4 join sequence: new member `PartySmallWindowAll` (existing members),
+/// existing members `PartySmallWindowAdd` for the new member, then a position
+/// snapshot to everyone.
+fn send_join_packets(
+    state: &mut WorldState,
+    group_id: u64,
+    new_member: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let existing: Vec<i64> = {
+        let Some(group) = state.sim.parties.groups.get(&group_id) else {
+            return;
+        };
+        group
+            .roster
+            .members()
+            .iter()
+            .copied()
+            .filter(|&id| id != new_member)
+            .collect()
+    };
+    // New member window: all other members, receiver excluded.
+    if let Some(all_pkt) = state.sim.parties.groups.get(&group_id).and_then(|group| encode_all_for(state, group, new_member)) {
+        if let Some(info) = in_world_member(state, new_member) {
+            queue_send(&mut state.sessions, info.conn_id, &all_pkt, outbound);
+        }
+    }
+    // Existing members: one PartySmallWindowAdd row for the new member.
+    let add_pkt = {
+        let Some(group) = state.sim.parties.groups.get(&group_id) else {
+            return;
+        };
+        let Some(info) = in_world_member(state, new_member) else {
+            return;
+        };
+        let (name, row) = member_row(state, &info);
+        encode_party_small_window_add(
+            group.roster.leader() as i32,
+            group.roster.distribution(),
+            row[0],
+            &name,
+            row[1],
+            row[2],
+            row[3],
+            row[4],
+            row[5],
+            row[6],
+            row[7],
+            row[8],
+        )
+    };
+    for char_id in existing {
+        if let Some(info) = in_world_member(state, char_id) {
+            queue_send(&mut state.sessions, info.conn_id, &add_pkt, outbound);
+        }
+    }
+    sync_hud_cache(state, group_id);
+    send_positions(state, group_id, outbound);
+}
+
+fn clear_session_party_state(state: &mut WorldState, conn_id: u64) {
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.party_id = None;
+        session.pending_party_invite = None;
+        session.outgoing_party_invite = None;
+    }
+}
+
+/// Clears every pending invitation involving `char_id` (as requestor or target).
+fn clear_pending_invites_for_char(state: &mut WorldState, char_id: i64) {
+    let conns: Vec<u64> = state.sessions.keys().copied().collect();
+    for conn_id in conns {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if matches!(session.pending_party_invite, Some(inv) if inv.requestor_char_id == char_id || inv.target_char_id == char_id)
+            {
+                session.pending_party_invite = None;
+            }
+            if matches!(session.outgoing_party_invite, Some(inv) if inv.requestor_char_id == char_id || inv.target_char_id == char_id)
+            {
+                session.outgoing_party_invite = None;
+            }
+        }
+    }
+}
+
+/// Ends a party: every member receives `PartySmallWindowDeleteAll` and loses its
+/// party pointer; the group is removed from the registry.
+fn disband_party(state: &mut WorldState, group_id: u64, outbound: &mut Vec<OutboundCmd>) {
+    let Some(group) = state.sim.parties.groups.remove(&group_id) else {
+        return;
+    };
+    let del_all = encode_party_small_window_delete_all();
+    for &char_id in group.roster.members() {
+        send_to_char(state, char_id, &del_all, outbound);
+        clear_pending_invites_for_char(state, char_id);
+    }
+    let conns: Vec<u64> = state.sessions.keys().copied().collect();
+    for conn_id in conns {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if session.party_id == Some(group_id) {
+                session.party_id = None;
+            }
+        }
+    }
+}
+
+/// Removes `member_char` from `group_id`, emits the C4 removal/leader-change
+/// packets and drops the group when the party ends. Returns `true` when the
+/// group was removed.
+fn remove_member_from_party(
+    state: &mut WorldState,
+    group_id: u64,
+    member_char: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let (outcome, removed_name, remaining) = {
+        let Some(group) = state.sim.parties.groups.get_mut(&group_id) else {
+            return true;
+        };
+        let name = group
+            .names
+            .get(&member_char)
+            .cloned()
+            .unwrap_or_default();
+        let outcome = group.roster.remove_member(member_char);
+        (outcome, name, group.roster.members().to_vec())
+    };
+    match outcome {
+        LeaveOutcome::NotMember => {
+            // Nothing to remove; make sure the session no longer points at a
+            // stale group.
+            if let Some(&conn_id) = state.char_to_conn.get(&member_char) {
+                clear_session_party_state(state, conn_id);
+            }
+            false
+        }
+        LeaveOutcome::MemberRemoved { removed, .. } => {
+            clear_pending_invites_for_char(state, removed);
+            if let Some(&conn_id) = state.char_to_conn.get(&removed) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    if session.party_id == Some(group_id) {
+                        session.party_id = None;
+                    }
+                }
+            }
+            let del_all = encode_party_small_window_delete_all();
+            send_to_char(state, removed, &del_all, outbound);
+            let del = encode_party_small_window_delete(removed as i32, &removed_name);
+            for &member in &remaining {
+                send_to_char(state, member, &del, outbound);
+            }
+            if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
+                group.names.remove(&removed);
+                group.last_hud.remove(&removed);
+                group.last_hud_ms.remove(&removed);
+                group.last_pos.remove(&removed);
+            }
+            false
+        }
+        LeaveOutcome::LeaderChanged { removed, .. } => {
+            clear_pending_invites_for_char(state, removed);
+            if let Some(&conn_id) = state.char_to_conn.get(&removed) {
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    if session.party_id == Some(group_id) {
+                        session.party_id = None;
+                    }
+                }
+            }
+            if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
+                group.names.remove(&removed);
+                group.last_hud.remove(&removed);
+                group.last_hud_ms.remove(&removed);
+                group.last_pos.remove(&removed);
+            }
+            let del_all = encode_party_small_window_delete_all();
+            send_to_char(state, removed, &del_all, outbound);
+            let del = encode_party_small_window_delete(removed as i32, &removed_name);
+            for &member in &remaining {
+                send_to_char(state, member, &del, outbound);
+            }
+            refresh_all_windows(state, group_id, outbound);
+            false
+        }
+        LeaveOutcome::Disbanded { removed, remaining_members } => {
+            clear_pending_invites_for_char(state, removed);
+            let del_all = encode_party_small_window_delete_all();
+            send_to_char(state, removed, &del_all, outbound);
+            if !removed_name.is_empty() {
+                let del = encode_party_small_window_delete(removed as i32, &removed_name);
+                for &member in &remaining_members {
+                    send_to_char(state, member, &del, outbound);
+                }
+            }
+            for &member in &remaining_members {
+                send_to_char(state, member, &del_all, outbound);
+                clear_pending_invites_for_char(state, member);
+            }
+            for &member in &remaining_members {
+                if let Some(&conn_id) = state.char_to_conn.get(&member) {
+                    if let Some(session) = state.sessions.get_mut(&conn_id) {
+                        if session.party_id == Some(group_id) {
+                            session.party_id = None;
+                        }
+                    }
+                }
+            }
+            state.sim.parties.groups.remove(&group_id);
+            true
+        }
+    }
+}
+
+/// Removes a session from its party on logout/disconnect and drops pending
+/// invitations. Called from `despawn_session_actor` before the actor is taken.
+pub(super) fn on_session_removed(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let (char_id, party_id) = match state.sessions.get(&conn_id) {
+        Some(session) => (
+            session.actor.as_ref().map(|a| a.char_id).or_else(|| {
+                state
+                    .char_to_conn
+                    .iter()
+                    .find_map(|(&char_id, &c)| (c == conn_id).then_some(char_id))
+            }),
+            session.party_id,
+        ),
+        None => return,
+    };
+    if let Some(char_id) = char_id {
+        clear_pending_invites_for_char(state, char_id);
+    }
+    if let Some(party_id) = party_id {
+        if let Some(char_id) = char_id {
+            remove_member_from_party(state, party_id, char_id, outbound);
+        }
+    }
+    clear_session_party_state(state, conn_id);
+}
+
+/// Relays party chat (`Speak` type 3) to every member of the speaker's party,
+/// including the speaker (C4 `L2Party.broadcastToPartyMembers`). Returns `false`
+/// when the speaker is not in a live party.
+pub(super) fn relay_party_speak(
+    state: &mut WorldState,
+    conn_id: u64,
+    speaker_name: &str,
+    text: &str,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let (char_id, party_id) = match state.sessions.get(&conn_id) {
+        Some(session) => match session.actor.as_ref() {
+            Some(actor) => (actor.char_id, session.party_id),
+            None => return false,
+        },
+        None => return false,
+    };
+    let Some(party_id) = party_id else {
+        return false;
+    };
+    let Some(group) = state.sim.parties.groups.get(&party_id) else {
+        return false;
+    };
+    if !group.roster.contains(char_id) {
+        return false;
+    }
+    let members: Vec<i64> = group.roster.members().to_vec();
+    let pkt = encode_speak(char_id as i32, CHAT_PARTY, speaker_name, text);
+    for member in members {
+        send_to_char(state, member, &pkt, outbound);
+    }
+    true
+}
+
+fn send_action_failed(state: &mut WorldState, conn_id: u64, outbound: &mut Vec<OutboundCmd>) {
+    let fail = encode_action_failed();
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+}
+
+/// True when the session has a live pending party/trade request or an open
+/// trade. C4's shared transaction state blocks a second invitation or trade.
+pub(super) fn has_pending_transaction(session: &ConnSession, now: u64) -> bool {
+    session
+        .pending_party_invite
+        .is_some_and(|inv| inv.expires_ms > now)
+        || session
+            .outgoing_party_invite
+            .is_some_and(|inv| inv.expires_ms > now)
+        || session
+            .pending_trade_request
+            .is_some_and(|req| req.expires_ms > now)
+        || session
+            .outgoing_trade_request
+            .is_some_and(|req| req.expires_ms > now)
+        || session.active_trade.is_some()
+}
+
+/// Periodic party sweep: expire invitations, drop stale members, emit
+/// `PartySmallWindowUpdate` for changed vitals and `PartyMemberPosition` when
+/// the group moved.
+pub(super) fn tick_party(state: &mut WorldState, now: u64, outbound: &mut Vec<OutboundCmd>) {
+    // Expire pending invitations.
+    let conns: Vec<u64> = state.sessions.keys().copied().collect();
+    for conn_id in conns {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if session.pending_party_invite.is_some_and(|inv| inv.expires_ms <= now) {
+                session.pending_party_invite = None;
+            }
+            if session.outgoing_party_invite.is_some_and(|inv| inv.expires_ms <= now) {
+                session.outgoing_party_invite = None;
+            }
+        }
+    }
+    // Drop members whose session disappeared (defensive; disconnect handles this).
+    let group_ids: Vec<u64> = state.sim.parties.groups.keys().copied().collect();
+    for group_id in &group_ids {
+        let stale: Vec<i64> = match state.sim.parties.groups.get(group_id) {
+            Some(group) => group
+                .roster
+                .members()
+                .iter()
+                .copied()
+                .filter(|&char_id| in_world_member(state, char_id).is_none())
+                .collect(),
+            None => continue,
+        };
+        for char_id in stale {
+            remove_member_from_party(state, *group_id, char_id, outbound);
+        }
+    }
+    // HUD and position updates.
+    let group_ids: Vec<u64> = state.sim.parties.groups.keys().copied().collect();
+    for group_id in group_ids {
+        if !state.sim.parties.groups.contains_key(&group_id) {
+            continue;
+        }
+        let members: Vec<i64> = match state.sim.parties.groups.get(&group_id) {
+            Some(group) => group.roster.members().to_vec(),
+            None => continue,
+        };
+        for &char_id in &members {
+            let Some(info) = in_world_member(state, char_id) else {
+                continue;
+            };
+            let (name, row) = member_row(state, &info);
+            let snapshot = hud_snapshot(&row);
+            let should_send = match state.sim.parties.groups.get(&group_id) {
+                Some(group) => {
+                    let changed = group.last_hud.get(&char_id) != Some(&snapshot);
+                    let last_ms = group.last_hud_ms.get(&char_id).copied().unwrap_or(0);
+                    changed && now.saturating_sub(last_ms) >= PARTY_HUD_UPDATE_INTERVAL_MS
+                }
+                None => false,
+            };
+            if !should_send {
+                continue;
+            }
+            let pkt = encode_party_small_window_update(
+                row[0], &name, row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8],
+            );
+            if let Some(group) = state.sim.parties.groups.get_mut(&group_id) {
+                group.last_hud.insert(char_id, snapshot);
+                group.last_hud_ms.insert(char_id, now);
+            }
+            for &other in &members {
+                if other != char_id {
+                    send_to_char(state, other, &pkt, outbound);
+                }
+            }
+        }
+        let (moved, force) = match state.sim.parties.groups.get(&group_id) {
+            Some(group) => {
+                let force = now.saturating_sub(group.last_pos_ms) >= PARTY_POSITION_FORCED_INTERVAL_MS;
+                let moved = group.roster.members().iter().any(|&char_id| {
+                    let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+                        return false;
+                    };
+                    match group.last_pos.get(&char_id) {
+                        Some(&(px, py, pz)) => {
+                            let dx = f64::from(snap.x - px);
+                            let dy = f64::from(snap.y - py);
+                            let dz = f64::from(snap.z - pz);
+                            (dx * dx + dy * dy + dz * dz)
+                                >= PARTY_POSITION_UPDATE_DISTANCE * PARTY_POSITION_UPDATE_DISTANCE
+                        }
+                        None => true,
+                    }
+                });
+                (moved, force)
+            }
+            None => (false, false),
+        };
+        if moved || force {
+            send_positions(state, group_id, outbound);
+        }
+    }
+}
+
+impl GameRuntime {
+    /// Handles `RequestJoinParty` (`0x29`): invite an online player or, when no
+    /// player name matches, keep the C4 bot-refusal feedback (`JoinParty(0)` +
+    /// whisper). Only a party leader may invite while in a party; a solo
+    /// requestor starts a new party when the invite is accepted.
+    pub(super) fn on_ask_for_team_up(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: &str,
+        distribution: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((requester_char, requester_name, party_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            Some((actor.char_id, actor.name.clone(), s.party_id))
+        }) else {
+            return;
+        };
+        let now = now_ms(state);
+        // Reject while another party/trade transaction is still pending
+        // (C4 WAITING_FOR_REPLY).
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(|s| has_pending_transaction(s, now))
+        {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        let target_name = name.trim();
+        if target_name.is_empty() {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        // Resolve an online player target by name.
+        let target_conn = state.sessions.iter().find_map(|(&cid, s)| {
+            if cid != conn_id
+                && s.phase == ConnPhase::InWorld
+                && s.actor
+                    .as_ref()
+                    .is_some_and(|a| a.name.eq_ignore_ascii_case(target_name))
+            {
+                Some(cid)
+            } else {
+                None
+            }
+        });
+        let Some(target_conn) = target_conn else {
+            // Visible hot bot (or unknown name): keep C4 bot refusal feedback.
+            if super::bot_visibility::on_bot_ask_for_team_up(state, conn_id, target_name, outbound) {
+                return;
+            }
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        let Some((target_char, _target_name, target_party, target_pending)) = state.sessions.get(&target_conn).and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            let pending = has_pending_transaction(s, now);
+            Some((actor.char_id, actor.name.clone(), s.party_id, pending))
+        }) else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        if target_char == requester_char || target_party.is_some() || target_pending {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        let effective_distribution = match party_id {
+            Some(pid) => {
+                let Some(group) = state.sim.parties.groups.get(&pid) else {
+                    // Stale party pointer: clear it and treat as solo.
+                    clear_session_party_state(state, conn_id);
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                };
+                if !group.roster.is_leader(requester_char) || group.roster.len() >= MAX_PARTY_MEMBERS {
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                }
+                group.roster.distribution()
+            }
+            None => distribution.max(0),
+        };
+        let invite = PendingPartyInvite {
+            requestor_char_id: requester_char,
+            target_char_id: target_char,
+            distribution: effective_distribution,
+            expires_ms: now.saturating_add(PARTY_INVITE_TIMEOUT_MS),
+        };
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.outgoing_party_invite = Some(invite);
+        }
+        if let Some(session) = state.sessions.get_mut(&target_conn) {
+            session.pending_party_invite = Some(invite);
+        }
+        let pkt = encode_ask_for_team_up(&requester_name, effective_distribution);
+        queue_send(&mut state.sessions, target_conn, &pkt, outbound);
+    }
+
+    /// Handles `RequestAnswerJoinParty` (`0x2a`): accept creates/extends the
+    /// party and sends `JoinParty(1)` plus the C4 window/position packets to the
+    /// requestor; decline forwards `JoinParty(0)` so the inviter's client closes
+    /// the waiting state.
+    pub(super) fn on_answer_for_team_up(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        answer: i32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let now = now_ms(state);
+        let (responder_char, responder_name, pending) = {
+            let Some(session) = state.sessions.get(&conn_id) else {
+                return;
+            };
+            if session.phase != ConnPhase::InWorld {
+                return;
+            }
+            let Some(actor) = session.actor.as_ref() else {
+                return;
+            };
+            (actor.char_id, actor.name.clone(), session.pending_party_invite)
+        };
+        let Some(pending) = pending else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.pending_party_invite = None;
+        }
+        // Clear both sides' pending state.
+        if let Some(requester_conn) = state.char_to_conn.get(&pending.requestor_char_id).copied() {
+            if let Some(session) = state.sessions.get_mut(&requester_conn) {
+                session.outgoing_party_invite = None;
+            }
+        }
+        let requester_conn = state.char_to_conn.get(&pending.requestor_char_id).copied();
+        let Some(requester_conn) = requester_conn else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        if pending.target_char_id != responder_char || pending.expires_ms <= now {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        let requester_online = state.sessions.get(&requester_conn).is_some_and(|s| {
+            s.phase == ConnPhase::InWorld
+                && s.actor.as_ref().is_some_and(|a| a.char_id == pending.requestor_char_id)
+        });
+        if answer != 1 {
+            if requester_online {
+                let response = if answer == -1 { -1 } else { 0 };
+                let pkt = encode_join_party(response);
+                queue_send(&mut state.sessions, requester_conn, &pkt, outbound);
+            }
+            return;
+        }
+        if !requester_online {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        // Re-validate both parties after the invite round-trip.
+        let requester_party = state.sessions.get(&requester_conn).and_then(|s| s.party_id);
+        let requester_char = pending.requestor_char_id;
+        let group_id = match requester_party {
+            Some(pid) => {
+                let valid = state.sim.parties.groups.get(&pid).is_some_and(|group| {
+                    group.roster.is_leader(requester_char)
+                        && group.roster.len() < MAX_PARTY_MEMBERS
+                        && !group.roster.contains(responder_char)
+                });
+                if !valid {
+                    let fail = encode_join_party(0);
+                    queue_send(&mut state.sessions, requester_conn, &fail, outbound);
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                }
+                pid
+            }
+            None => {
+                // Create a new party led by the requestor with the invite's
+                // distribution.
+                let Some(requester_name) = state
+                    .sessions
+                    .get(&requester_conn)
+                    .and_then(|s| s.actor.as_ref().map(|a| a.name.clone()))
+                else {
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                };
+                state.sim.parties.next_id = state.sim.parties.next_id.wrapping_add(1).max(1);
+                let pid = state.sim.parties.next_id;
+                let Ok(roster) = PartyRoster::new(requester_char, pending.distribution.max(0)) else {
+                    send_action_failed(state, conn_id, outbound);
+                    return;
+                };
+                let mut names = HashMap::new();
+                names.insert(requester_char, requester_name);
+                names.insert(responder_char, responder_name.clone());
+                state.sim.parties.groups.insert(
+                    pid,
+                    PartyGroup {
+                        roster,
+                        names,
+                        last_hud: HashMap::new(),
+                        last_hud_ms: HashMap::new(),
+                        last_pos: HashMap::new(),
+                        last_pos_ms: 0,
+                    },
+                );
+                if let Some(session) = state.sessions.get_mut(&requester_conn) {
+                    session.party_id = Some(pid);
+                }
+                pid
+            }
+        };
+        // Add the responder to the roster and record the display name.
+        let added = state
+            .sim
+            .parties
+            .groups
+            .get_mut(&group_id)
+            .is_some_and(|group| {
+                let ok = group.roster.add_member(responder_char).is_ok();
+                if ok {
+                    group.names.insert(responder_char, responder_name.clone());
+                }
+                ok
+            });
+        if !added {
+            // Newly-created groups cannot fail; existing full/duplicate groups do.
+            if state.sim.parties.groups.get(&group_id).is_some_and(|g| g.roster.is_empty()) {
+                state.sim.parties.groups.remove(&group_id);
+            }
+            let fail = encode_join_party(0);
+            queue_send(&mut state.sessions, requester_conn, &fail, outbound);
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.party_id = Some(group_id);
+            session.pending_party_invite = None;
+        }
+        send_join_packets(state, group_id, responder_char, outbound);
+        // C4 sends JoinParty(_response) to the requestor after the join.
+        let ok = encode_join_party(1);
+        queue_send(&mut state.sessions, requester_conn, &ok, outbound);
+    }
+
+    /// Handles `RequestWithDrawalParty` (`0x2b`): the requesting member leaves
+    /// the party (leader leave transfers leadership or ends the party).
+    pub(super) fn on_dismiss_party(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, party_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            (s.phase == ConnPhase::InWorld).then_some(())?;
+            Some((s.actor.as_ref()?.char_id, s.party_id?))
+        }) else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        if !state.sim.parties.groups.contains_key(&party_id) {
+            clear_session_party_state(state, conn_id);
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        remove_member_from_party(state, party_id, char_id, outbound);
+    }
+
+    /// Handles `RequestDismissParty` (`0x2d`): the party leader disbands the
+    /// whole party; every member's window closes.
+    pub(super) fn on_request_dismiss_party(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, party_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            (s.phase == ConnPhase::InWorld).then_some(())?;
+            Some((s.actor.as_ref()?.char_id, s.party_id?))
+        }) else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        let is_leader = state
+            .sim
+            .parties
+            .groups
+            .get(&party_id)
+            .is_some_and(|group| group.roster.is_leader(char_id));
+        if !is_leader {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        }
+        disband_party(state, party_id, outbound);
+    }
+
+    /// Handles `RequestOustPartyMember` (`0x2c`): only the leader may oust
+    /// another member by name.
+    pub(super) fn on_oust_party_member(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: &str,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, party_id)) = state.sessions.get(&conn_id).and_then(|s| {
+            (s.phase == ConnPhase::InWorld).then_some(())?;
+            Some((s.actor.as_ref()?.char_id, s.party_id?))
+        }) else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        let target_name = name.trim();
+        let target = state.sim.parties.groups.get(&party_id).and_then(|group| {
+            if !group.roster.is_leader(char_id) {
+                return None;
+            }
+            if target_name.is_empty() {
+                return None;
+            }
+            group.names.iter().find_map(|(&member, member_name)| {
+                (member != char_id && member_name.eq_ignore_ascii_case(target_name)).then_some(member)
+            })
+        });
+        let Some(target) = target else {
+            send_action_failed(state, conn_id, outbound);
+            return;
+        };
+        remove_member_from_party(state, party_id, target, outbound);
+    }
+}

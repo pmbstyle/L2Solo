@@ -352,6 +352,9 @@ version = "0.1.0"
 [[package]]
 name = "l2-bot-party-core"
 version = "0.1.0"
+dependencies = [
+ "l2-party-core",
+]
 
 [[package]]
 name = "l2-bot-policy-core"
@@ -458,6 +461,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "l2-party-core"
+version = "0.1.0"
+
+[[package]]
 name = "l2-persist-core"
 version = "0.1.0"
 dependencies = [
@@ -513,6 +520,7 @@ dependencies = [
  "l2-hot-world-core",
  "l2-items-core",
  "l2-net-tokio",
+ "l2-party-core",
  "l2-population-state-core",
  "l2-progression-verified",
  "l2-quest-core",

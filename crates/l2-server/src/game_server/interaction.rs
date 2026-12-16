@@ -30,7 +30,10 @@ impl GameRuntime {
             return;
         };
 
-        if !matches!(kind, CHAT_ALL | CHAT_SHOUT | CHAT_TELL | CHAT_CLAN | CHAT_TRADE) {
+        if !matches!(
+            kind,
+            CHAT_ALL | CHAT_SHOUT | CHAT_TELL | CHAT_CLAN | CHAT_TRADE | super::party::CHAT_PARTY
+        ) {
             return;
         }
 
@@ -105,6 +108,16 @@ impl GameRuntime {
             if dst_conn != conn_id {
                 let echo = encode_speak(actor_id, CHAT_TELL, &format!("->{dst_name}"), trimmed_text);
                 queue_send(&mut state.sessions, conn_id, &echo, outbound);
+            }
+            return;
+        }
+
+        // Party chat (`Say2` type 3): relay to every member of the speaker's
+        // party, including the speaker (no party -> ActionFailed).
+        if kind == super::party::CHAT_PARTY {
+            if !super::party::relay_party_speak(state, conn_id, &speaker_name, &text, outbound) {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
             }
             return;
         }

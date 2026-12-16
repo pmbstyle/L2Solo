@@ -509,6 +509,50 @@ class TcpPlayerClient {
         this.send(new SendPacket(0x09));
     }
 
+    // Party requests (`RequestJoinParty` 0x29, `RequestAnswerJoinParty` 0x2a,
+    // `RequestWithDrawalParty` 0x2b, `RequestOustPartyMember` 0x2c,
+    // `RequestDismissParty` 0x2d).
+    askForTeamUp(name, distribution = 0) {
+        this.send(new SendPacket(0x29).writeS(String(name)).writeD(requireIntRange(distribution, 'distribution', MIN_INT32, MAX_INT32)));
+    }
+
+    answerForTeamUp(answer) {
+        this.send(new SendPacket(0x2a).writeD(requireIntRange(answer, 'answer', MIN_INT32, MAX_INT32)));
+    }
+
+    dismissParty() {
+        this.send(new SendPacket(0x2b));
+    }
+
+    oustPartyMember(name) {
+        this.send(new SendPacket(0x2c).writeS(String(name)));
+    }
+
+    requestDismissParty() {
+        this.send(new SendPacket(0x2d));
+    }
+
+    // Player trade (`TradeRequest` 0x15, `AddTradeItem` 0x16, `TradeDone` 0x17,
+    // `AnswerTradeRequest` 0x44).
+    tradeRequest(targetObjectId) {
+        this.send(new SendPacket(0x15).writeD(requireIntRange(targetObjectId, 'targetObjectId', 1, MAX_INT32)));
+    }
+
+    answerTradeRequest(response) {
+        this.send(new SendPacket(0x44).writeD(requireIntRange(response, 'response', MIN_INT32, MAX_INT32)));
+    }
+
+    addTradeItem(objectId, count, tradeId = 0) {
+        this.send(new SendPacket(0x16)
+            .writeD(requireIntRange(tradeId, 'tradeId', MIN_INT32, MAX_INT32))
+            .writeD(requireIntRange(objectId, 'objectId', 1, MAX_INT32))
+            .writeD(requireIntRange(count, 'count', 1, MAX_INT32)));
+    }
+
+    tradeDone(response) {
+        this.send(new SendPacket(0x17).writeD(requireIntRange(response, 'response', MIN_INT32, MAX_INT32)));
+    }
+
     async enchant(scrollObjectId, targetObjectId, { timeoutMs = this.timeoutMs, settleMs = 250 } = {}) {
         const scrollId = requireIntRange(scrollObjectId, 'scrollObjectId', 1, MAX_UINT32);
         const targetId = requireIntRange(targetObjectId, 'targetObjectId', 1, MAX_UINT32);

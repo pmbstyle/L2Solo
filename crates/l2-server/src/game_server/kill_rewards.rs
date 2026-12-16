@@ -172,7 +172,7 @@ pub(super) fn on_npc_killed(
     if !is_attackable {
         return;
     }
-    let Some((conn_id, _char_id, killer_level, killer_alive)) =
+    let Some((conn_id, killer_char, killer_level, killer_alive)) =
         resolve_player_killer(state, attacker_id)
     else {
         return;
@@ -229,10 +229,18 @@ pub(super) fn on_npc_killed(
 
     // A dead killer earns no quest credit (JS `NpcDied` returns after drops
     // when `actor.isDead()`); living killers always receive their kill credit.
+    // Eligible living party members within range/height also receive credit
+    // (JS `NpcDied` passes the party participants to `QuestService.onKill`).
     if killer_alive {
         super::quests::on_npc_kill(
             world_data, store, state, conn_id, npc_self_id, outbound,
         );
+        let party_recipients = super::party_rewards::party_quest_recipients(state, killer_char, npc_id);
+        for (member_conn, _member_char) in party_recipients {
+            super::quests::on_npc_kill(
+                world_data, store, state, member_conn, npc_self_id, outbound,
+            );
+        }
     }
 }
 

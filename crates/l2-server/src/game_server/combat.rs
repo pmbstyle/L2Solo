@@ -437,7 +437,7 @@ fn apply_damage_to_npc(
             super::kill_rewards::on_npc_killed(
                 world_data, store, state, attacker_id, npc_id, now_ms, outbound,
             );
-            super::progression::grant_kill_experience(
+            super::party_rewards::grant_party_kill_experience(
                 world_data, store, state, attacker_id, npc_id, now_ms, outbound,
             );
         }

@@ -53,7 +53,6 @@ fn positive(v: f64) -> f64 {
 
 pub const DEFAULT_LEVEL_RANGE: f64 = 4.0;
 pub const SUPPORT_ROLES: [&str; 3] = ["tank", "healer", "buffer"];
-const PARTY_EXP_SP_BONUS: [f64; 9] = [1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.71];
 
 #[inline]
 pub fn is_support_role(role: &str) -> bool {
@@ -116,32 +115,11 @@ where
     out
 }
 
-#[inline]
-fn party_bonus(member_count: usize) -> f64 {
-    let idx = member_count
-        .saturating_sub(1)
-        .min(PARTY_EXP_SP_BONUS.len() - 1);
-    PARTY_EXP_SP_BONUS[idx]
-}
-
 pub fn comp_shares_experience(levels: &[f64]) -> bool {
-    if levels.len() < 2 {
-        return true;
-    }
-    let squared_sum: f64 = levels
-        .iter()
-        .map(|&lv| {
-            let n = comp_level_of(lv);
-            n * n
-        })
-        .sum();
-    let prev = party_bonus(levels.len() - 1);
-    let curr = party_bonus(levels.len());
-    let cutoff = squared_sum * (1.0 - (1.0 / (1.0 + curr - prev)));
-    levels.iter().all(|&lv| {
-        let n = comp_level_of(lv);
-        n * n >= cutoff
-    })
+    // Single source of truth for the C4 party cut-off/share math: the pure
+    // `l2-party-core` crate used by the native GameServer party runtime and the
+    // `exp.party.*` parity vectors.
+    l2_party_core::comp_shares_experience(levels)
 }
 
 #[derive(Debug, Clone)]

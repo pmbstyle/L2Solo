@@ -471,6 +471,8 @@ pub enum GameRequest {
     TradeRequest { target_id: i32 },
     AddTradeItem { trade_id: i32, object_id: i32, count: i32 },
     TradeDone { response: i32 },
+    /// C4 client opcode `0x44` (trade request answer; `1` accepts, `0`/`-1` declines).
+    AnswerTradeRequest { response: i32 },
     SocialAction { action_id: i32 },
     ChangeWaitType { wait_type: i32 },
     Sell { items_flat: Option<Vec<i32>> },
@@ -483,6 +485,8 @@ pub enum GameRequest {
     AskForTeamUp { name: String, distribution: i32 },
     AnswerForTeamUp { answer: i32 },
     DismissParty,
+    /// C4 client opcode `0x2d` (party leader dismisses/disbands the party).
+    RequestDismissParty,
     OustPartyMember { name: String },
     SkillUse { skill_id: i32, ctrl: i32, shift: u8 },
     Appeared,
@@ -652,6 +656,7 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0x2a => Ok(GameRequest::AnswerForTeamUp { answer: r.read_d()? }),
         0x2b => Ok(GameRequest::DismissParty),
         0x2c => Ok(GameRequest::OustPartyMember { name: r.read_s()? }),
+        0x2d => Ok(GameRequest::RequestDismissParty),
         0x2f => Ok(GameRequest::SkillUse {
             skill_id: r.read_d()?,
             ctrl: r.read_d()?,
@@ -681,6 +686,7 @@ pub fn decode_game_request(buf: &[u8]) -> Result<GameRequest, RequestDecodeError
         0x38 => Ok(GameRequest::Speak(decode_speak(buf)?)),
         0x3c => Ok(GameRequest::RequestPledgeMemberList),
         0x3f => Ok(GameRequest::SkillsList),
+        0x44 => Ok(GameRequest::AnswerTradeRequest { response: r.read_d()? }),
         0x45 => Ok(GameRequest::ActionUse {
             action_id: r.read_d()?,
             ctrl: r.read_d()?,
@@ -1151,5 +1157,75 @@ mod tests {
         for op in [0x58u8, 0xac, 0xae, 0xaf] {
             assert!(decode_game_request(&[op, 1, 0]).is_err());
         }
+    }
+
+    #[test]
+    fn trade_and_party_requests_decode_with_c4_opcodes() {
+        let mut w = PacketWriter::new(0x15);
+        w.write_d(2000802);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::TradeRequest { target_id: 2000802 }
+        );
+
+        let mut w = PacketWriter::new(0x16);
+        w.write_d(7).write_d(4001).write_d(3);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::AddTradeItem { trade_id: 7, object_id: 4001, count: 3 }
+        );
+
+        let mut w = PacketWriter::new(0x17);
+        w.write_d(1);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::TradeDone { response: 1 }
+        );
+
+        // C4 AnswerTradeRequest is 0x44 (0x40 is unassigned in the C4 client).
+        let mut w = PacketWriter::new(0x44);
+        w.write_d(1);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::AnswerTradeRequest { response: 1 }
+        );
+        let mut w = PacketWriter::new(0x44);
+        w.write_d(0);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::AnswerTradeRequest { response: 0 }
+        );
+        assert!(decode_game_request(&[0x44, 1, 0]).is_err(), "truncated AnswerTradeRequest");
+        assert_eq!(
+            decode_game_request(&[0x40, 1, 0, 0, 0]).unwrap_err(),
+            RequestDecodeError::UnknownOpcode(0x40)
+        );
+
+        let mut w = PacketWriter::new(0x29);
+        w.write_s("HeadlessTwo").write_d(2);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::AskForTeamUp {
+                name: "HeadlessTwo".to_string(),
+                distribution: 2
+            }
+        );
+        let mut w = PacketWriter::new(0x2a);
+        w.write_d(1);
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::AnswerForTeamUp { answer: 1 }
+        );
+        assert_eq!(decode_game_request(&[0x2b]).unwrap(), GameRequest::DismissParty);
+        let mut w = PacketWriter::new(0x2c);
+        w.write_s("HeadlessTwo");
+        assert_eq!(
+            decode_game_request(&w.finish(false)).unwrap(),
+            GameRequest::OustPartyMember { name: "HeadlessTwo".to_string() }
+        );
+        assert_eq!(
+            decode_game_request(&[0x2d]).unwrap(),
+            GameRequest::RequestDismissParty
+        );
     }
 }
