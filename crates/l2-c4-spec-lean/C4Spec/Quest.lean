@@ -5,10 +5,12 @@ import C4Spec.Rewards
 Clean-room exact-rational model of the C4 quest step reward pipeline
 (`QuestStep.apply`):
 
-* effective rates: `preset * (questExpRate ?? questRewardRate)` and
-  `preset * (questSpRate ?? questRewardRate)`;
+* effective rates: `preset * (questExpRate ?? questRewardRate)`,
+  `preset * (questSpRate ?? questRewardRate)` and
+  `preset * (questAdenaRate ?? questRewardRate)`;
 * EXP: `max(0, round((stepExp * questExpRate) * expMul))`;
-* SP:  `max(0, round(stepSp * questSpRate))`.
+* SP:  `max(0, round(stepSp * questSpRate))`;
+* Adena (item 57): `max(0, floor(authoredAdena * questAdenaRate))`.
 
 The runtime resolves configured rates with a fallback to 1 for non-finite or
 missing values (`numberOr`) and clamps non-finite/negative effective rates to
@@ -44,5 +46,18 @@ def questRewardExp (stepExp : Nat) (questExpRate expMul : Rat) : Nat :=
 /-- Quest SP: `max(0, round(stepSp * questSpRate))`. -/
 def questRewardSp (stepSp : Nat) (questSpRate : Rat) : Nat :=
   roundHalfUpClamped ((stepSp : Rat) * questSpRate)
+
+/-- Effective quest Adena rate (`ProgressionRates.questAdena`):
+`preset * (questAdenaRate ?? questRewardRate)`. -/
+def questAdenaEffectiveRate (preset rewardRate : Rat) (adenaRate : Option Rat) : Rat :=
+  preset * (adenaRate.getD rewardRate)
+
+/-- Clamped exact floor: `max(0, floor(x))`. -/
+def floorClamped (x : Rat) : Nat :=
+  (max 0 (Rat.floor x)).toNat
+
+/-- Quest Adena (item 57): `max(0, floor(authoredAdena * questAdenaRate))`. -/
+def questAdenaReward (adena : Nat) (rate : Rat) : Nat :=
+  floorClamped ((adena : Rat) * rate)
 
 end C4Spec.Quest

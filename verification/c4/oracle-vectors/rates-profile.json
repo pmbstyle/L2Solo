@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "rates.progression_profile",
+    "rates.preset_normalization"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-progression-rates",
+      "l2solo-rust-cold-world-core-rewards",
+      "lisvus-rates-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "default-x1",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {}
+      },
+      "expected": {
+        "preset": "x1",
+        "multiplier": 1,
+        "exp": 1,
+        "sp": 1,
+        "adena": 1,
+        "drop": 1,
+        "epicDrop": 1,
+        "spoil": 1,
+        "questDrop": 1,
+        "questReward": 1,
+        "questAdena": 1,
+        "questExp": 1,
+        "questSp": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "general-x10",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "env-overrides-preset",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": " X50 ",
+        "general": {
+          "progressionPreset": "x10"
+        }
+      },
+      "expected": {
+        "preset": "x50",
+        "multiplier": 50,
+        "exp": 50,
+        "sp": 50,
+        "adena": 50,
+        "drop": 50,
+        "epicDrop": 1,
+        "spoil": 50,
+        "questDrop": 1,
+        "questReward": 50,
+        "questAdena": 50,
+        "questExp": 50,
+        "questSp": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      },
+      "notes": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override (profile() prefers it over the configured preset). Native ServerConfig reads only [General] progressionPreset and the launcher strips L2NODE_PROGRESSION_RATE from the child environment.",
+      "currentL2SoloBehavior": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "note": "Native has no env override; the configured progressionPreset x10 applies (launcher strips L2NODE_PROGRESSION_RATE)."
+      }
+    },
+    {
+      "id": "invalid-preset-falls-back-x1",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": " banana "
+        }
+      },
+      "expected": {
+        "preset": "x1",
+        "multiplier": 1,
+        "exp": 1,
+        "sp": 1,
+        "adena": 1,
+        "drop": 1,
+        "epicDrop": 1,
+        "spoil": 1,
+        "questDrop": 1,
+        "questReward": 1,
+        "questAdena": 1,
+        "questExp": 1,
+        "questSp": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "all-overrides-x50",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x50",
+          "expRate": 2,
+          "spRate": 3,
+          "adenaRate": 4,
+          "dropChanceRate": 5,
+          "epicDropChanceRate": 6,
+          "spoilRate": 7,
+          "questRewardRate": 8,
+          "questAdenaRate": 9,
+          "questExpRate": 10,
+          "questSpRate": 11
+        }
+      },
+      "expected": {
+        "preset": "x50",
+        "multiplier": 50,
+        "exp": 100,
+        "sp": 150,
+        "adena": 200,
+        "drop": 250,
+        "epicDrop": 6,
+        "spoil": 350,
+        "questDrop": 1,
+        "questReward": 400,
+        "questAdena": 450,
+        "questExp": 500,
+        "questSp": 550
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "sp-fallback-exp",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "expRate": 2
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 20,
+        "sp": 20,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "sp-null-falls-to-exp",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "expRate": 2,
+          "spRate": null
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 20,
+        "sp": 20,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "sp-empty-string-fallback",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "expRate": 2,
+          "spRate": ""
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 20,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "spoil-fallback-drop",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "dropChanceRate": 3
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 30,
+        "epicDrop": 1,
+        "spoil": 30,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "epic-drop-independent",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "epicDropChanceRate": 2
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 2,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "quest-rates-fallback-reward",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "questRewardRate": 3
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 30,
+        "questAdena": 30,
+        "questExp": 30,
+        "questSp": 30
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "quest-adena-override",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "questRewardRate": 3,
+          "questAdenaRate": 2
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 30,
+        "questAdena": 20,
+        "questExp": 30,
+        "questSp": 30
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "quest-rate-overrides",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "questRewardRate": 2,
+          "questExpRate": 3,
+          "questSpRate": 4,
+          "questAdenaRate": 5
+        }
+      },
+      "expected": {
+        "preset": "x1",
+        "multiplier": 1,
+        "exp": 1,
+        "sp": 1,
+        "adena": 1,
+        "drop": 1,
+        "epicDrop": 1,
+        "spoil": 1,
+        "questDrop": 1,
+        "questReward": 2,
+        "questAdena": 5,
+        "questExp": 3,
+        "questSp": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "zero-rates",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "expRate": 0,
+          "adenaRate": 0,
+          "questRewardRate": 0,
+          "questAdenaRate": 0
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 0,
+        "sp": 0,
+        "adena": 0,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 0,
+        "questAdena": 0,
+        "questExp": 0,
+        "questSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "invalid-values-fallback",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "progressionPreset": "x10",
+          "expRate": -1,
+          "spRate": "abc",
+          "adenaRate": null,
+          "dropChanceRate": "",
+          "epicDropChanceRate": -5,
+          "spoilRate": "nan",
+          "questRewardRate": -2,
+          "questAdenaRate": "bad",
+          "questExpRate": null,
+          "questSpRate": -3
+        }
+      },
+      "expected": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "sp": 10,
+        "adena": 10,
+        "drop": 10,
+        "epicDrop": 1,
+        "spoil": 10,
+        "questDrop": 1,
+        "questReward": 10,
+        "questAdena": 10,
+        "questExp": 10,
+        "questSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "blank-quest-adenarate-fallback",
+      "ruleId": "rates.progression_profile",
+      "arithmetic": "f64",
+      "inputs": {
+        "env": null,
+        "general": {
+          "questRewardRate": 3,
+          "questAdenaRate": ""
+        }
+      },
+      "expected": {
+        "preset": "x1",
+        "multiplier": 1,
+        "exp": 1,
+        "sp": 1,
+        "adena": 1,
+        "drop": 1,
+        "epicDrop": 1,
+        "spoil": 1,
+        "questDrop": 1,
+        "questReward": 3,
+        "questAdena": 1,
+        "questExp": 3,
+        "questSp": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x1\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x1"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x10\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x10"
+      },
+      "expected": {
+        "normalizedPreset": "x10",
+        "multiplier": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x50\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x50"
+      },
+      "expected": {
+        "normalizedPreset": "x50",
+        "multiplier": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\" X10 \"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": " X10 "
+      },
+      "expected": {
+        "normalizedPreset": "x10",
+        "multiplier": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"X50\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "X50"
+      },
+      "expected": {
+        "normalizedPreset": "x50",
+        "multiplier": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x2\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x2"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "accepted": true,
+        "multiplier": 2,
+        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
+      }
+    },
+    {
+      "id": "preset-\"x5\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x5"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "accepted": true,
+        "multiplier": 5,
+        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
+      }
+    },
+    {
+      "id": "preset-\"x0\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x0"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x-1\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x-1"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": ""
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"banana\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "banana"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"xNaN\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "xNaN"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"xInfinity\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "xInfinity"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x1e1\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x1e1"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "accepted": true,
+        "multiplier": 10,
+        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
+      }
+    },
+    {
+      "id": "preset-\"x10.0\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x10.0"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "accepted": true,
+        "multiplier": 10,
+        "note": "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1."
+      }
+    },
+    {
+      "id": "preset-\"x01\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x01"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    },
+    {
+      "id": "preset-\"x 10\"",
+      "ruleId": "rates.preset_normalization",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "preset": "x 10"
+      },
+      "expected": {
+        "normalizedPreset": "x1",
+        "multiplier": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "lisvus-rates-properties",
+          "l2solo-rust-cold-world-core-rewards"
+        ]
+      }
+    }
+  ]
+}

@@ -14,7 +14,7 @@
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 217,
+      "specTheoremAudits": 266,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are reported by the Lean model work as build/audit clean with no sorry/admit; the clean-room spec crate has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect and Quest have clean-room rational spec proofs but no generated Aeneas implementation, so their runtime f64 behavior is oracle-tested scope."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (266 theorem audits after adding C4Spec.Karma, C4Spec.Pvp and Quest Adena floor proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma and Pvp have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested and marked tested-only."
     }
   },
   "authorityOrder": [
@@ -97,24 +97,26 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "calc_acquired_exp",
-            "lines": "488-496"
+            "lines": "497-503"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "297-299"
+            "lines": "301-303",
+            "notes": "base EXP multiplied by Strong Type maxHpMul before the gap factor"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "246-247"
+            "lines": "251-252",
+            "notes": "base EXP multiplied by Strong Type maxHpMul before the gap factor"
           },
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "progression_for_fight",
-            "lines": "318-339"
+            "lines": "303-355"
           }
         ]
       },
@@ -292,22 +294,28 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "progression_for_fight",
-            "lines": "318-339",
-            "notes": "cold path multiplies by max_hp_mul from npc_cold"
+            "lines": "303-355",
+            "notes": "cold path multiplies base EXP/SP by max_hp_mul from npc_cold (lines 329-338)"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "297-299",
-            "notes": "hot solo path does not apply maxHpMul"
+            "lines": "301-303",
+            "notes": "hot solo path applies strong_type_max_hp_mul to base EXP/SP before the gap factor (PR #434 fix)"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "246-247",
-            "notes": "hot party path does not apply maxHpMul"
+            "lines": "251-252",
+            "notes": "hot party path applies strong_type_max_hp_mul to base EXP/SP before the gap factor (PR #434 fix)"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "apply_npc_strong_type_max_hp_muls",
+            "lines": "2945-2958",
+            "notes": "loads permanent NPC Strong Type maxHpMul from data/Npcs/Skills and quest NPC skill rows"
           }
         ]
       },
@@ -374,7 +382,8 @@
         ],
         "runtime": [
           "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls"
         ]
       },
       "jsRef": {
@@ -444,24 +453,26 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "mob_experience_rewards",
-            "lines": "471-481"
+            "lines": "471-490"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "kill_base_rewards",
-            "lines": "523-533"
+            "lines": "530-540"
           },
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "357-367"
+            "lines": "361-367",
+            "notes": "calls kill_base_rewards, which applies the level-gap factor"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "242-255"
+            "lines": "252-259",
+            "notes": "calls kill_base_rewards, which applies the level-gap factor"
           }
         ]
       },
@@ -583,7 +594,7 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "resolve_overhit",
-            "lines": "654-680",
+            "lines": "685-720",
             "notes": "OVERHIT_MAX_BONUS_RATIO = 0.25; uses js_round"
           }
         ],
@@ -591,17 +602,19 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "kill_base_rewards",
-            "lines": "523-533"
+            "lines": "530-540"
           },
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "402-405"
+            "lines": "361-367, 406-408",
+            "notes": "kill_base_rewards overhit input; eligible bonus emits SystemMessage 361"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "259-263"
+            "lines": "252-267",
+            "notes": "kill_base_rewards overhit input; eligible bonus emits SystemMessage 361"
           }
         ]
       },
@@ -759,17 +772,17 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "kill_base_rewards",
-            "lines": "523-533"
+            "lines": "530-540"
           },
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "scale_kill_reward",
-            "lines": "539-561"
+            "lines": "546-568"
           },
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "solo_kill_experience",
-            "lines": "577-596"
+            "lines": "584-603"
           },
           {
             "path": "crates/l2-party-core/src/shares.rs",
@@ -781,12 +794,12 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "268-486"
+            "lines": "268-490"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "181-367"
+            "lines": "181-372"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
@@ -932,7 +945,7 @@
           {
             "path": "crates/l2-party-core/src/shares.rs",
             "symbol": "party_bonus",
-            "lines": "20-53"
+            "lines": "48-53"
           }
         ],
         "runtime": [
@@ -944,7 +957,8 @@
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "255"
+            "lines": "260",
+            "notes": "shares_for_levels applies the party bonus table"
           }
         ]
       },
@@ -1059,7 +1073,7 @@
           {
             "path": "crates/l2-party-core/src/shares.rs",
             "symbol": "valid_member_indexes",
-            "lines": "67-89"
+            "lines": "76-89"
           }
         ],
         "runtime": [
@@ -1216,7 +1230,8 @@
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "271-366"
+            "lines": "276-372",
+            "notes": "per-share award loop applies shares_for_levels and rates"
           }
         ]
       },
@@ -2022,6 +2037,7 @@
         }
       ],
       "citationIds": [
+        "l2hub-c4-skill-194-lucky",
         "l2solo-js-death-experience",
         "lisvus-pc-death",
         "mobius-player"
@@ -2125,24 +2141,25 @@
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "quest_rates",
-            "lines": "627-650"
+            "lines": "639-657"
           },
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "quest_reward_experience",
-            "lines": "598-625"
+            "lines": "610-632"
           },
           {
             "path": "crates/l2-cold-world-core/src/rewards.rs",
             "symbol": "progression_preset_multiplier",
-            "lines": "498-513"
+            "lines": "510-520"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/quests.rs",
             "symbol": "apply_step_and_notify",
-            "lines": "749-799"
+            "lines": "779-799",
+            "notes": "quest rates composition and reward scaling block (function 702-891)"
           }
         ]
       },
@@ -2304,7 +2321,7 @@
           {
             "path": "crates/l2-c4-rules-core/src/lib.rs",
             "symbol": "calc_resurrect_restore_pct",
-            "lines": "160-170"
+            "lines": "163-173"
           },
           {
             "path": "crates/l2-c4-rules-core/src/lib.rs",
@@ -2373,7 +2390,7 @@
         {
           "classification": "runtime_gap",
           "severity": "low",
-          "summary": "Pre-cutover JS scales both skills 1016 and 1254 through calcResurrectRestorePercent; the native runtime scales only 1016 and rejects mass resurrection 1254 and pet resurrection as follow-ups.",
+          "summary": "Pre-cutover JS scales both skills 1016 and 1254 through calcResurrectRestorePercent; the native runtime supports single-target 1016 and the scrolls 2014/2049/2062 as raw-power single-target resurrections (2014 power 0; 2049/2062 power 100), while mass 1254 and pet 2179 remain unwired follow-ups (G-08, issue 295).",
           "citations": [
             "l2solo-js-c4-skill-effects"
           ]
@@ -2423,7 +2440,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "G-01 base floor fixed in PR #434 (commit 0a5f4a7e1); G-08 mass and pet resurrection paths remain unwired (issue 295).",
+      "gapNotes": "G-01 base floor fixed in PR #434 (commit 0a5f4a7e1); G-08 mass 1254 and pet 2179 remain unwired (issue 295). Scrolls 2014/2049/2062 are already handled as raw-power single-target resurrections; issue #295 wording should not list them as unimplemented group resurrections.",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -2481,7 +2498,8 @@
           },
           {
             "path": "crates/l2-progression-verified/src/lib.rs",
-            "symbol": "resolve_exp_progression"
+            "symbol": "resolve_exp_progression",
+            "lines": "166-186"
           }
         ]
       },
@@ -2548,6 +2566,2110 @@
       "gapStatus": "closed",
       "gapNotes": "78/78 levels match Lisvus and Mobius C4 tables; level resolution and award capping refined in C4Refinement/Progression.lean.",
       "owner": "lead",
+      "issue": null
+    },
+    {
+      "id": "progression.max_level",
+      "title": "C4 level cap, content cap and maximum allowed experience",
+      "description": "C4 character level ceiling is 78. Config accepts 1 <= General.maxLevel <= 78; the optional Progression.contentCap must satisfy 1 <= contentCap <= maxLevel; effectiveCap = min(maxLevel, contentCap); clampLevel(level) = max(1, min(level, effectiveCap)). For cap C, thresholds[C] is the first unreachable next-level threshold, so maximum allowed total EXP = thresholds[C] - 1 (C=78: 2099275834 - 1 = 2099275833).",
+      "formula": "effectiveCap = min(maxLevel, contentCap); maxAllowedExp = thresholds[effectiveCap] - 1; clampLevel = max(1, min(level, effectiveCap))",
+      "authority": "C4 client/public C4 experience table and level cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "validate",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "effectiveLevelCap",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "clampLevel",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "maximumAllowedExperience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-data",
+          "symbol": "experience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Templates/Experience/experience.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Templates/Experience/experience.json"
+        },
+        {
+          "citationId": "lisvus-experience",
+          "symbol": "LEVEL",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java"
+        },
+        {
+          "citationId": "lisvus-playablestat",
+          "symbol": "addExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java"
+        },
+        {
+          "citationId": "mobius-experience-xml",
+          "symbol": "experience",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml"
+        },
+        {
+          "citationId": "mobius-player",
+          "symbol": "calculateDeathExpPenalty",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "data/Templates/Experience/experience.json"
+        ],
+        "symbols": [
+          "C4_MAX_LEVEL",
+          "validate",
+          "effectiveLevelCap",
+          "clampLevel",
+          "maximumAllowedExperience"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "effective_level_cap",
+            "lines": "42-48"
+          },
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "clamp_level",
+            "lines": "51-58"
+          },
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "maximum_allowed_experience",
+            "lines": "67-76"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "load_config_with_env",
+            "lines": "827-838, 912-931",
+            "notes": "validates General.maxLevel in 1..=78 and Progression.contentCap in 1..=maxLevel; config/admin validation is tested-only, not Lean-modelled"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/simulation.rs",
+            "symbol": "effective_max_level",
+            "lines": "114-118",
+            "notes": "inline min(General.maxLevel, contentCap in simulation config); not yet wired to l2-progression-verified::effective_level_cap"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "372-380",
+            "notes": "reads effective_max_level and resolves the cap (function 268-490)"
+          },
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "ServerConfig::effective_max_level",
+            "lines": "465-469",
+            "notes": "inline min(General.maxLevel, Progression.contentCap); not yet wired to l2-progression-verified::effective_level_cap; admin set-level clamp is tested-only"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/progression-cap.json"
+      ],
+      "arithmetic": "integer",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Progression.lean",
+        "definitions": [
+          "C4Spec.Progression.c4MaxLevel",
+          "C4Spec.Progression.effectiveLevelCap",
+          "C4Spec.Progression.clampLevel",
+          "C4Spec.Progression.maximumAllowedExperience"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Progression.c4MaxLevel_eq",
+          "C4Spec.Proofs.Progression.effectiveLevelCap_c4",
+          "C4Spec.Proofs.Progression.effectiveLevelCap_le_left",
+          "C4Spec.Proofs.Progression.effectiveLevelCap_le_right",
+          "C4Spec.Proofs.Progression.clampLevel_spec",
+          "C4Spec.Proofs.Progression.maximumAllowedExperience_le",
+          "C4Spec.Proofs.Progression.maximumAllowedExperience_valid"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Progression.lean definitions and proofs build/audit clean. l2-progression-lean proves the extracted Rust helpers (ProgressionLean.Proofs.effective_level_cap_spec, clamp_level_spec, maximum_allowed_experience_spec, apply_exp_award_spec, level_for_experience_spec, resolve_exp_progression_spec) and C4Refinement/Progression.lean links them to C4Spec. Config validation and over-cap overlay runtime edges are tested-only.",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/Progression.lean",
+          "theorems": [
+            "C4Refinement.Progression.effective_level_cap_refines",
+            "C4Refinement.Progression.clamp_level_refines",
+            "C4Refinement.Progression.maximum_allowed_experience_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "Config validation (General.maxLevel in 1..=78, contentCap in 1..=maxLevel) and the admin set-level contentCap clamp are runtime/QA edges covered by config.rs and admin tests, not Lean-modelled. Admin set-level clamps to min(effective_max_level, C4_MAX_LEVEL, table max) while pre-cutover JS AdminSetLevel uses General.maxLevel only (non-C4 tooling).",
+          "citations": [
+            "l2solo-js-progression-cap"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-progression-verified (cap and level helpers)",
+      "c4Authority": "C4 client/public C4 experience table and level cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Progression c4MaxLevel/effectiveLevelCap/clampLevel/maximumAllowedExperience, refined by C4Refinement.Progression and matched by ProgressionLean extracted proofs.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-progression-verified/src/lib.rs::effective_level_cap",
+          "crates/l2-progression-verified/src/lib.rs::clamp_level",
+          "crates/l2-progression-verified/src/lib.rs::maximum_allowed_experience"
+        ],
+        "runtime": [
+          "crates/l2-server/src/config.rs::load_config_with_env",
+          "crates/l2-server/src/game_server/simulation.rs::effective_max_level",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/config.rs::ServerConfig::effective_max_level"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "data/Templates/Experience/experience.json"
+        ],
+        "symbols": [
+          "C4_MAX_LEVEL",
+          "validate",
+          "effectiveLevelCap",
+          "clampLevel",
+          "maximumAllowedExperience"
+        ]
+      },
+      "dataAudit": "Experience table 1..78 compared against Lisvus and Mobius C4 (exp-table-comparison.json); cap boundaries derive from thresholds[C]; contentCap and admin set-level are L2Solo tooling extensions.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Progression.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.effective_level_cap_refines",
+        "C4Refinement.Progression.clamp_level_refines",
+        "C4Refinement.Progression.maximum_allowed_experience_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "Cap/award/level-resolution models proven and refined; config/admin validation is tested-only in config.rs and admin tests, and runtime effective_max_level inline min is not yet wired to the verified helper. Over-cap runtime policy is tracked separately in progression.overcap_policy.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "progression.exp_cap_award",
+      "title": "EXP award clamp and accepted/discarded accounting",
+      "description": "applyAward(current, requested) clamps current + requested to maxAllowed = thresholds[cap] - 1; accepted = max(0, total - min(current, total)); discarded = max(0, requested - accepted). Pre-cutover JS clamps negative/NaN inputs to 0 before the sum; native uses u64 with saturating arithmetic and the runtime resolves the final level separately.",
+      "formula": "total = min(current + requested, thresholds[cap] - 1); accepted = max(0, total - min(current, total)); discarded = max(0, requested - accepted)",
+      "authority": "C4 client/public C4 experience table and cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "applyAward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "clampTotalExperience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "l2solo-js-database",
+          "symbol": "applyQuestStep",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/Database.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/Database.js"
+        },
+        {
+          "citationId": "lisvus-playablestat",
+          "symbol": "addExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java"
+        },
+        {
+          "citationId": "lisvus-experience",
+          "symbol": "LEVEL",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "src/Database.js"
+        ],
+        "symbols": [
+          "applyAward",
+          "clampTotalExperience",
+          "experienceReward",
+          "applyQuestStep"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "clamp_total_experience",
+            "lines": "79-85"
+          },
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "apply_exp_award",
+            "lines": "93-120"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "374-392"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "294-309"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "apply_quest_step",
+            "lines": "6066-6105",
+            "notes": "EXP award clamp, SP accounting and granted/accepted sums"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/progression-cap.json"
+      ],
+      "arithmetic": "integer",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Progression.lean",
+        "definitions": [
+          "C4Spec.Progression.clampTotalExperience",
+          "C4Spec.Progression.ExpAward",
+          "C4Spec.Progression.applyAward"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Progression.applyAward_requested",
+          "C4Spec.Proofs.Progression.applyAward_total_eq_min",
+          "C4Spec.Proofs.Progression.applyAward_conservation",
+          "C4Spec.Proofs.Progression.applyAward_accepted_le_requested",
+          "C4Spec.Proofs.Progression.applyAward_total_le_max",
+          "C4Spec.Proofs.Progression.applyAward_total_le_sum",
+          "C4Spec.Proofs.Progression.applyAward_clamps_over_cap",
+          "C4Spec.Proofs.Progression.applyAward_zero_request"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Progression.lean definitions and proofs build/audit clean. l2-progression-lean proves the extracted Rust helpers (ProgressionLean.Proofs.effective_level_cap_spec, clamp_level_spec, maximum_allowed_experience_spec, apply_exp_award_spec, level_for_experience_spec, resolve_exp_progression_spec) and C4Refinement/Progression.lean links them to C4Spec. Config validation and over-cap overlay runtime edges are tested-only.",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/Progression.lean",
+          "theorems": [
+            "C4Refinement.Progression.apply_exp_award_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "Runtime u64 saturating/overflow edges and JS Number(undefined/NaN/negative) fallbacks are tested-only through vectors; the proven model covers non-negative integer inputs. Already-over-cap current EXP is handled by the separate progression.overcap_policy overlay."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-progression-verified (award clamp)",
+      "c4Authority": "C4 client/public C4 experience table and cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Progression ExpAward/applyAward/clampTotalExperience with conservation bounds, refined by C4Refinement.Progression.apply_exp_award_refines and matched by ProgressionLean apply_exp_award_spec.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-progression-verified/src/lib.rs::clamp_total_experience",
+          "crates/l2-progression-verified/src/lib.rs::apply_exp_award"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/persistence.rs::apply_quest_step"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "src/Database.js"
+        ],
+        "symbols": [
+          "applyAward",
+          "clampTotalExperience",
+          "experienceReward",
+          "applyQuestStep"
+        ]
+      },
+      "dataAudit": "Cap boundaries computed from the C4 table audited in exp-table-comparison.json; no separate data table.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Progression.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.apply_exp_award_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "Award clamp and accepted/discarded accounting match pre-cutover JS for valid inputs; over-cap preservation is a documented native extension in progression.overcap_policy; negative/NaN and u64 overflow edges are tested-only.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "progression.level_resolution",
+      "title": "Level resolution from total EXP with cap and fallback",
+      "description": "levelForExperience(totalExp, fallback, cap, thresholds): clamp totalExp to maxAllowed(cap); scan levels 1..cap for the highest level with thresholds[level-1] <= totalExp; if no level matches, use clamp(fallback, 1, cap). Multi-level jumps resolve directly to the final level. JS treats out-of-range/short-table indices as 0; Rust returns a 0 cap for missing thresholds bounds and treats missing indices as matching; vectors cover the sparse-table fallback edge.",
+      "formula": "value = min(max(0, totalExp), thresholds[cap] - 1); level = max{ l in 1..cap : thresholds[l-1] <= value }, else clamp(fallback, 1, cap)",
+      "authority": "C4 client/public C4 experience table and cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "levelForExperience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "resolveLevel",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "lisvus-playablestat",
+          "symbol": "addExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java"
+        },
+        {
+          "citationId": "lisvus-experience",
+          "symbol": "LEVEL",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "levelForExperience",
+          "resolveLevel"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "level_for_experience",
+            "lines": "132-158"
+          },
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "resolve_exp_progression",
+            "lines": "166-186"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "374-392"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "apply_quest_step",
+            "lines": "6073-6090",
+            "notes": "resolve_exp_progression and over-cap overlay block"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "restore_character_death_experience",
+            "lines": "5844-5929"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/progression-cap.json"
+      ],
+      "arithmetic": "integer",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Progression.lean",
+        "definitions": [
+          "C4Spec.Progression.scanFrom",
+          "C4Spec.Progression.levelForExperience"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Progression.levelForExperience_bounds",
+          "C4Spec.Proofs.Progression.levelForExperience_spec",
+          "C4Spec.Proofs.Progression.levelForExperience_cap_clamp",
+          "C4Spec.Proofs.Progression.levelForExperience_monotone"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Progression.lean definitions and proofs build/audit clean. l2-progression-lean proves the extracted Rust helpers (ProgressionLean.Proofs.effective_level_cap_spec, clamp_level_spec, maximum_allowed_experience_spec, apply_exp_award_spec, level_for_experience_spec, resolve_exp_progression_spec) and C4Refinement/Progression.lean links them to C4Spec. Config validation and over-cap overlay runtime edges are tested-only.",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/Progression.lean",
+          "theorems": [
+            "C4Refinement.Progression.level_for_experience_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "Out-of-range/short experience table behaviour and JS Number(exp)||0 fallbacks are tested-only; sparse-table fallback vectors are synthetic. Runtime over-cap level preservation is covered by progression.overcap_policy."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-progression-verified (level resolution)",
+      "c4Authority": "C4 client/public C4 experience table and cap > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Progression scanFrom/levelForExperience with bounds, spec, cap-clamp and monotonicity proofs; refined by C4Refinement.Progression.level_for_experience_refines and matched by ProgressionLean level_for_experience_spec/monotone.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-progression-verified/src/lib.rs::level_for_experience",
+          "crates/l2-progression-verified/src/lib.rs::resolve_exp_progression"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/persistence.rs::apply_quest_step",
+          "crates/l2-server/src/persistence.rs::restore_character_death_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "levelForExperience",
+          "resolveLevel"
+        ]
+      },
+      "dataAudit": "Thresholds 1..78 audited in exp-table-comparison.json; sparse fallback table is synthetic vector-only data.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Progression.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.level_for_experience_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "Level resolution matches pre-cutover JS for canonical C4 and sparse-table vectors; invalid/short table and non-finite inputs are tested-only; no runtime gap.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "progression.overcap_policy",
+      "title": "Over-cap character award policy (documented L2Solo extension)",
+      "description": "Staged-progression extension: when an existing character is above the effective cap (for example level 60 under contentCap 40), native kill/party/quest awards preserve at least the existing level and EXP (totalExp = max(currentExp, clampedTotal); level = max(currentLevel, resolvedLevel)). Pre-cutover JS ExperienceReward clamps total EXP and lowers an over-cap character to the effective cap; JS Database.applyQuestStep preserves level but clamps EXP. Native death penalty level resolution also preserves an over-cap level, while resurrection restoration resolves through levelForExperience.",
+      "formula": "native award overlay: totalExp = max(currentExp, applyAward.totalExp); level = max(currentLevel, levelForExperience(totalExp, currentLevel, cap)); JS kill/quest reference clamps EXP (kill also lowers over-cap level)",
+      "authority": "L2Solo staged-progression extension (contentCap is not a C4 rule) with pre-cutover L2Solo JS as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "applyAward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-js-database",
+          "symbol": "applyQuestStep",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/Database.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/Database.js"
+        },
+        {
+          "citationId": "lisvus-playablestat",
+          "symbol": "addExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/Database.js"
+        ],
+        "symbols": [
+          "experienceReward",
+          "applyAward",
+          "applyQuestStep"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "381-391",
+            "notes": "preserves over-cap level and EXP on kill awards"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "301-309",
+            "notes": "preserves over-cap level and EXP on party awards"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "apply_quest_step",
+            "lines": "6070-6086",
+            "notes": "preserves over-cap level and EXP on quest awards"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "98-104",
+            "notes": "preserves an over-cap level when resolving the death penalty level"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/progression-cap.json"
+      ],
+      "arithmetic": "integer",
+      "classification": "tested-only",
+      "leanSpec": {
+        "status": "not-modeled",
+        "definitions": [],
+        "theorems": [],
+        "notes": "No Lean model for the max-with-previous over-cap overlay; it is a runtime policy extension pinned by oracle vectors and Rust tests."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character level and EXP, whereas pre-cutover JS ExperienceReward clamps EXP and lowers an over-cap character to the effective cap and JS Database.applyQuestStep preserves level but clamps EXP. Only non-extension configs (contentCap or maxLevel below stored level) are affected.",
+          "citations": [
+            "l2solo-js-progression-cap",
+            "l2solo-js-experience-reward",
+            "l2solo-js-database"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "low",
+          "summary": "Resurrection restoration resolves level via levelForExperience and can lower an over-cap character level, unlike the award overlay; death penalty level resolution preserves the existing over-cap level.",
+          "citations": [
+            "l2solo-js-death-experience"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-server progression/party/persistence award overlays",
+      "c4Authority": "L2Solo staged-progression extension; pre-cutover L2Solo JS is the parity reference; C4 max level 78 is handled by progression.max_level",
+      "model": "No Lean model: policy overlay totalExp = max(currentExp, clampedTotal), level = max(currentLevel, resolvedLevel) over C4Spec.Progression primitives; pinned by oracle vectors and Rust tests.",
+      "rustImpl": {
+        "pureCore": [],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/persistence.rs::apply_quest_step",
+          "crates/l2-server/src/game_server/death.rs::on_player_died"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "src/GameServer/Progression/ProgressionCap.js",
+          "src/Database.js"
+        ],
+        "symbols": [
+          "experienceReward",
+          "applyAward",
+          "applyQuestStep"
+        ]
+      },
+      "dataAudit": "C4 experience table used for cap boundaries; contentCap is L2Solo tooling configuration, not C4 data.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Native kill/party/quest awards preserve over-cap level and EXP (tests in combat.rs, persistence.rs and quests.rs); death penalty level resolution preserves level, but resurrection restoration resolves through levelForExperience and can lower an over-cap level. No Lean model for the overlay; vectors pin reference vs native semantics.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "rates.progression_profile",
+      "title": "Progression rate profile composition (preset x per-path rates)",
+      "description": "Profile built from General and progressionPreset (JS env L2NODE_PROGRESSION_RATE overrides the preset): exp = numberOr(expRate,1)*preset; sp = numberOr(spRate ?? expRate,1)*preset; adena = numberOr(adenaRate,1)*preset; drop = numberOr(dropChanceRate,1)*preset; epicDrop = numberOr(epicDropChanceRate,1) (not preset-scaled); spoil = numberOr(spoilRate ?? dropChanceRate,1)*preset; questDrop = 1; questReward = numberOr(questRewardRate,1)*preset; questAdena = numberOr(questAdenaRate ?? questRewardRate,1)*preset; questExp = numberOr(questExpRate ?? questRewardRate,1)*preset; questSp = numberOr(questSpRate ?? questRewardRate,1)*preset. numberOr treats undefined/null/empty/non-finite/negative values as the fallback. Pre-cutover JS profile() also prefers the L2NODE_PROGRESSION_RATE environment variable over the configured preset; native ServerConfig does not read that variable and the launcher strips it from the child environment.",
+      "formula": "exp = numberOr(expRate,1)*preset; sp = numberOr(spRate ?? expRate,1)*preset; adena/drop/spoil/questReward/questAdena/questExp/questSp scaled by preset; epicDrop independent; questDrop = 1",
+      "authority": "C4/Lisvus rate configuration defaults > pre-cutover L2Solo JS reference (ProgressionRates.buildProfile)",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "buildProfile",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "numberOr",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "normalizePreset",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateXp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateDropAdena",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateDropItems",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateDropSpoil",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateQuestReward",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateQuestRewardAdena",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateQuestRewardXp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateQuestRewardSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "PRESETS",
+          "buildProfile",
+          "numberOr",
+          "normalizePreset",
+          "questAdena"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "progression_preset_multiplier",
+            "lines": "510-520"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "quest_rates",
+            "lines": "639-657"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "quest_adena_rate",
+            "lines": "666-681"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "load_config_with_env",
+            "lines": "862-895",
+            "notes": "parses General rate keys with expRate->spRate, dropChanceRate->spoilRate and questRewardRate fallbacks; blank values are treated as absent by get_opt"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/kill_rewards.rs",
+            "symbol": "reward_rate_profile",
+            "lines": "33-43"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "357-360"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "269-273"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "apply_step_and_notify",
+            "lines": "779-787",
+            "notes": "quest_rates composition from General progressionPreset and quest rates"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/rates-profile.json"
+      ],
+      "arithmetic": "f64+integer",
+      "classification": "tested-only",
+      "leanSpec": {
+        "status": "not-modeled",
+        "definitions": [],
+        "theorems": [],
+        "notes": "Rate composition is f64 and depends on JS numberOr/?? fallbacks and INI parsing; covered by oracle vectors and config tests, not Lean."
+      },
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "f64 products and JS numberOr/nullish-coalescing fallbacks for missing, blank, negative or non-finite configured values are pinned by oracle vectors; native INI parsing rejects negative/non-numeric quest rates instead."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "G-07: pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1; native progression_preset_multiplier accepts any positive finite xN for QA tooling. Standard presets produce identical profiles; see rates.preset_normalization.",
+          "citations": [
+            "l2solo-js-progression-rates",
+            "l2solo-rust-cold-world-core-rewards"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override read by ProgressionRates.profile(); native ServerConfig reads only [General] progressionPreset and launcher/main/controller.cjs strips L2NODE_PROGRESSION_RATE from the child environment. The env-overrides-preset vector therefore records the JS x50 reference profile with currentL2SoloBehavior preset x10 (configured progressionPreset); normal server configs do not set this variable.",
+          "citations": [
+            "l2solo-js-progression-rates"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-rewards",
+        "lisvus-rates-properties"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards) and l2-server progression/config",
+      "c4Authority": "C4/Lisvus rate configuration defaults > pre-cutover L2Solo JS reference",
+      "model": "No Lean model: full rate profile composition (preset x per-path rate with numberOr/nullish fallbacks); pinned by rates-profile.json vectors from ProgressionRates.buildProfile.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier",
+          "crates/l2-cold-world-core/src/rewards.rs::quest_rates",
+          "crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate"
+        ],
+        "runtime": [
+          "crates/l2-server/src/config.rs::load_config_with_env",
+          "crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/game_server/quests.rs::apply_step_and_notify"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "PRESETS",
+          "buildProfile",
+          "numberOr",
+          "normalizePreset",
+          "questAdena"
+        ]
+      },
+      "dataAudit": "Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately). G-07 non-standard xN preset parser extension is documented under rates.preset_normalization. L2NODE_PROGRESSION_RATE env override is JS QA only and stripped by the launcher; native uses [General] progressionPreset only.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "rates.preset_normalization",
+      "title": "Progression preset normalization (G-07 xN extension)",
+      "description": "Pre-cutover JS normalizePreset trims and lowercases the configured preset and accepts only x1, x10 and x50; any other value falls back to x1. Native progression_preset_multiplier accepts any positive finite x<number> for QA tooling and otherwise falls back to 1. Standard presets match; non-standard values such as x2, x5 or x1e1 differ by design and remain documented under G-07.",
+      "formula": "JS: preset = hasOwn(PRESETS, trim(lower(v))) ? v : 'x1'; native: v = trim(lower(v)); if v = 'x' + n and finite(n) > 0 then n else 1",
+      "authority": "pre-cutover L2Solo JS reference (ProgressionRates.normalizePreset) and documented native QA extension",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "normalizePreset",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "PRESETS",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-rust-cold-world-core-rewards",
+          "symbol": "progression_preset_multiplier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-cold-world-core/src/rewards.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/rewards.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "normalizePreset",
+          "PRESETS"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "progression_preset_multiplier",
+            "lines": "510-520"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/kill_rewards.rs",
+            "symbol": "reward_rate_profile",
+            "lines": "33-43"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "357-360"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "269-273"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "effective_quest_adena_rate",
+            "lines": "622-628"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/rates-profile.json"
+      ],
+      "arithmetic": "string+integer",
+      "classification": "tested-only",
+      "leanSpec": {
+        "status": "not-modeled",
+        "definitions": [],
+        "theorems": [],
+        "notes": "String mapping only; no Lean model. Standard presets x1/x10/x50 are identical; xN extension is documented in knownDivergences and vectors carry currentL2SoloBehavior."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "G-07 (intentional): native progression_preset_multiplier accepts any positive finite xN (for example x2 = 2, x5 = 5, x1e1 = 10) while pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1. Normal presets are identical; parser change was intentionally deferred pending a product decision.",
+          "citations": [
+            "l2solo-js-progression-rates",
+            "l2solo-rust-cold-world-core-rewards"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-rewards",
+        "lisvus-rates-properties"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards)",
+      "c4Authority": "pre-cutover L2Solo JS reference for normalization; native QA extension documented in gap report G-07",
+      "model": "No Lean model: string normalization table (x1/x10/x50) vs native positive xN parser; oracle vectors pin both JS reference and currentL2SoloBehavior.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "normalizePreset",
+          "PRESETS"
+        ]
+      },
+      "dataAudit": "No data table; PRESETS = x1/x10/x50 audited in ProgressionRates.js.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Standard presets x1/x10/x50 match pre-cutover JS. Non-standard xN remains an intentional native QA extension (G-07); documented in knownDivergences and vectors but not changed in this slice.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "quest.adena_scaling",
+      "title": "Quest Adena (item 57) scaling by preset and quest Adena rate",
+      "description": "Quest Adena reward amount = floor(authoredAdena * questAdenaRate), where questAdenaRate = presetMultiplier * numberOr(questAdenaRate ?? questRewardRate, 1). Authored Adena is never scaled by questDrop or EXP/SP rates; Adena takes are not scaled. Fixed in this branch (C4-D1-1): native previously passed quest_adena_rate = 1.0 for every quest context; General.questAdenaRate was added (fallback questRewardRate) and the effective rate is now passed into ActorContext, with the declarative floor in compute_rewards unchanged. Exception: raw stage.gives item-57 entries are granted verbatim and are never scaled (for example Q370 Deliver gives 57:3600, matching pre-cutover JS QuestStep.apply and Lisvus raw item rewards); only authored RewardDef Adena and scripted QuestService.rewardAdena are floor-scaled.",
+      "formula": "questAdenaRate = preset * numberOr(questAdenaRate ?? questRewardRate, 1); grantedAdena = max(0, floor(authoredAdena * questAdenaRate))",
+      "authority": "pre-cutover L2Solo JS reference (ProgressionRates.questAdena, DeclarativeQuest, QuestService.rewardAdena) > Lisvus Rates.properties RateQuestRewardAdena > C4 quest reward data",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "buildProfile",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-js-declarative-quest",
+          "symbol": "buildActorCtx",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Quest/DeclarativeQuest.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/DeclarativeQuest.js"
+        },
+        {
+          "citationId": "l2solo-js-quest-service",
+          "symbol": "rewardAdena",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Quest/QuestService.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestService.js"
+        },
+        {
+          "citationId": "l2solo-js-quest-native",
+          "symbol": "normalizeQuestAdenaRate",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/QuestNative.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/QuestNative.js"
+        },
+        {
+          "citationId": "l2solo-js-quest-step",
+          "symbol": "apply",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Quest/QuestStep.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestStep.js"
+        },
+        {
+          "citationId": "l2solo-rust-quest-low-level",
+          "symbol": "Q303 Collect Arrowheads",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/low_level_defs.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/low_level_defs.rs"
+        },
+        {
+          "citationId": "l2solo-rust-quest-beginner",
+          "symbol": "Q257 The Guard is Busy",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/beginner_defs.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/beginner_defs.rs"
+        },
+        {
+          "citationId": "l2solo-rust-quest-declarative",
+          "symbol": "compute_rewards",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/declarative.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/declarative.rs"
+        },
+        {
+          "citationId": "lisvus-rates-properties",
+          "symbol": "RateQuestRewardAdena",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/Rates.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js",
+          "src/GameServer/Quest/DeclarativeQuest.js",
+          "src/GameServer/Quest/QuestService.js",
+          "src/QuestNative.js"
+        ],
+        "symbols": [
+          "buildProfile",
+          "buildActorCtx",
+          "rewardAdena",
+          "normalizeQuestAdenaRate",
+          "questAdena"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "quest_adena_rate",
+            "lines": "666-681"
+          },
+          {
+            "path": "crates/l2-quest-core/src/declarative.rs",
+            "symbol": "compute_rewards",
+            "lines": "867-939",
+            "notes": "Adena floor: floor(adena * ctx.quest_adena_rate) at line 923"
+          },
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "GeneralConfig::resolved_quest_adena_rate",
+            "lines": "230-232"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/config.rs",
+            "symbol": "load_config_with_env",
+            "lines": "892-895",
+            "notes": "parses General.questAdenaRate as a non-negative finite f64"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "effective_quest_adena_rate",
+            "lines": "622-628"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "build_actor_context",
+            "lines": "574-618"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "apply_step_and_notify",
+            "lines": "702-891",
+            "notes": "quest context/adena rate plumbing and step application"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/quest-adena-scaling.json"
+      ],
+      "arithmetic": "f64 rate product + floor integer",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Quest.lean",
+        "definitions": [
+          "C4Spec.Quest.questAdenaEffectiveRate",
+          "C4Spec.Quest.floorClamped",
+          "C4Spec.Quest.questAdenaReward"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Quest.floorClamped_spec_of_nonneg",
+          "C4Spec.Proofs.Quest.floorClamped_natCast",
+          "C4Spec.Proofs.Quest.questAdenaReward_zero_adena",
+          "C4Spec.Proofs.Quest.questAdenaReward_zero_rate",
+          "C4Spec.Proofs.Quest.questAdenaReward_one_rate",
+          "C4Spec.Proofs.Quest.questAdenaReward_of_integer_rate",
+          "C4Spec.Proofs.Quest.questAdenaReward_bounds_of_nonneg_rate",
+          "C4Spec.Proofs.Quest.questAdenaReward_mono_adena",
+          "C4Spec.Proofs.Quest.questAdenaReward_mono_rate",
+          "C4Spec.Proofs.Quest.questAdenaEffectiveRate_override",
+          "C4Spec.Proofs.Quest.questAdenaEffectiveRate_fallback"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Quest.lean now models the effective quest Adena rate and floor(adena * rate) with exact-rational floor bounds; C4Spec/CheckAxioms.lean audits the new theorems. Quest has no generated Aeneas implementation, so the runtime f64 product + floor is tested-only through vectors and the Q303/Q257 tests."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "C4-D1-1 fixed in this branch (feat/c4-d1-slice): native quests.rs hardcoded quest_adena_rate = 1.0 in every ActorContext and lacked General.questAdenaRate, so authored quest Adena was never scaled by preset or questRewardRate (Q303 at x10/rate 3 granted 1000 instead of 30000; Q257 granted 1100 instead of 33000). The config field/fallback and effective-rate plumbing now match pre-cutover ProgressionRates.questAdena and DeclarativeQuest/QuestService floor behaviour.",
+          "citations": [
+            "l2solo-js-progression-rates",
+            "l2solo-js-declarative-quest",
+            "l2solo-js-quest-service",
+            "l2solo-rust-quest-declarative"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "questAdenaRate is an f64 product and the reward uses Math.floor; oracle vectors and Rust tests pin values and floor ties, while the Lean model covers exact rationals. Invalid configured values use JS numberOr fallbacks; the native INI parser rejects negative/non-numeric rate values."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Blank INI questAdenaRate (or questRewardRate) semantics differ: native get_opt treats an empty value as absent, so a blank questAdenaRate falls back to questRewardRate (for example 3.0 -> 3000 granted for authored 1000); pre-cutover JS passes the empty string through nullish coalescing and numberOr(empty) falls back to 1, so the JS reference grants 1000. Non-blank configurations are identical. Vector blank-adena-rate-fallback expects the JS 1000 reference value and annotates native currentL2SoloBehavior.",
+          "citations": [
+            "l2solo-js-progression-rates",
+            "l2solo-js-quest-native"
+          ]
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Raw stage.gives item-57 path: Q370 Deliver defines gives = [(57, 3600)] and run_deliver passes stage gives through without compute_rewards, so it grants 3600 Adena at every preset/rate. This matches pre-cutover JS QuestStep.apply (gives are inserted verbatim) and Lisvus raw stage item rewards; only authored RewardDef Adena (compute_rewards) and scripted QuestService.rewardAdena are floor-scaled. Vector q370-raw-stage-gives-3600-unscaled pins the exception.",
+          "citations": [
+            "l2solo-js-quest-step",
+            "l2solo-js-declarative-quest",
+            "l2solo-rust-quest-declarative"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-native",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "lisvus-rates-properties"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards) + l2-server quest runtime + l2-quest-core (declarative floor)",
+      "c4Authority": "pre-cutover L2Solo JS reference (ProgressionRates.questAdena, DeclarativeQuest, QuestService.rewardAdena) > Lisvus Rates.properties RateQuestRewardAdena > C4 quest reward data",
+      "model": "C4Spec.Quest questAdenaEffectiveRate/questAdenaReward/floorClamped exact rational model; runtime f64 rate product and floor tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate",
+          "crates/l2-quest-core/src/declarative.rs::compute_rewards",
+          "crates/l2-server/src/config.rs::GeneralConfig::resolved_quest_adena_rate"
+        ],
+        "runtime": [
+          "crates/l2-server/src/config.rs::load_config_with_env",
+          "crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate",
+          "crates/l2-server/src/game_server/quests.rs::build_actor_context",
+          "crates/l2-server/src/game_server/quests.rs::apply_step_and_notify"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/ProgressionRates.js",
+          "src/GameServer/Quest/DeclarativeQuest.js",
+          "src/GameServer/Quest/QuestService.js",
+          "src/QuestNative.js"
+        ],
+        "symbols": [
+          "buildProfile",
+          "buildActorCtx",
+          "rewardAdena",
+          "normalizeQuestAdenaRate",
+          "questAdena"
+        ]
+      },
+      "dataAudit": "Authored Q303 Adena 1000 and Q257 10-item bonus Adena 1000 / sale+bonus 1100 audited against pinned Rust quest definitions at the pre-cutover commit; vectors enumerate preset x1/x10/x50 and rate overrides.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only. Blank questAdenaRate INI semantics and the raw stage.gives item-57 exception (Q370 3600) are documented in knownDivergences and vectors.",
+      "owner": "m2-d1",
+      "issue": null
+    },
+    {
+      "id": "karma.exp_wash",
+      "title": "EXP-driven karma wash and death-loss karma reduction",
+      "description": "Karma washed by an EXP amount = min(karmaHeld, max(0, floor(|exp| / 260))) with KARMA_XP_DIVIDER = 260 and MIN_KARMA_LOST = 0; it applies to EXP gains and to death EXP loss. Death-loss wash is suppressed in a PvP zone (context.pvpZone true, non-GM) per C4/Lisvus PcStat.addExp and JS DeathExperience.karmaLost; the EXP-gain path does not pass pvpZone. PK kill karma is separate (pvp.kill_tally). MIN_KARMA = 240, MAX_KARMA = 10000 defaults come from Lisvus PVP.properties.",
+      "formula": "wash = max(0, floor(|exp| / 260)); lost = min(max(0, karmaHeld), wash); applied = (path = death_exp_loss and pvpZone) ? 0 : lost; karmaAfter = max(0, karmaHeld - applied)",
+      "authority": "C4/Lisvus karma wash (PcStat.addExp, PVP.properties defaults) > pre-cutover L2Solo JS (Karma.js, DeathExperience.karmaLost, ExperienceReward)",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-karma",
+          "symbol": "karmaWashForExperience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Karma.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Karma.js"
+        },
+        {
+          "citationId": "l2solo-js-karma",
+          "symbol": "karmaLostForExperience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Karma.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Karma.js"
+        },
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "karmaLost",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "lisvus-pcstat",
+          "symbol": "addExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/stat/PcStat.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PcStat.java"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "XPDivider",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "MinKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "MaxKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "BaseKarmaLost",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "calculateKarmaLost",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Karma.js",
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "karmaWashForExperience",
+          "karmaLostForExperience",
+          "karmaLost",
+          "experienceReward"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/karma.rs",
+            "symbol": "karma_wash_for_experience",
+            "lines": "24-28"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/karma.rs",
+            "symbol": "karma_lost_for_experience",
+            "lines": "33-39"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/karma.rs",
+            "symbol": "KARMA_XP_DIVIDER",
+            "lines": "12"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "PK_KILL_MIN_KARMA",
+            "lines": "9"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "PK_KILL_MAX_KARMA",
+            "lines": "11"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "apply_karma_wash_after_exp_gain",
+            "lines": "118-139"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "105-114",
+            "notes": "uses ctx.pvp_zone to suppress death karma wash, but the runtime does not set pvp_zone yet (G-03)"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/karma-exp-wash.json"
+      ],
+      "arithmetic": "integer",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Karma.lean",
+        "definitions": [
+          "C4Spec.Karma.karmaWashForExperience",
+          "C4Spec.Karma.karmaLostForExperience",
+          "C4Spec.Karma.xpDivider"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Karma.karmaWashForExperience_spec",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_mono",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_zero",
+          "C4Spec.Proofs.Karma.karmaWashForExperience_known_values",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_le_held",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_le_wash",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_zero_held",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_held_of_wash_ge",
+          "C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Karma.lean proves the integer wash/lost bounds over Nat; C4Spec/CheckAxioms.lean audits them. No Aeneas bridge exists for Karma, so runtime i32/i64 edges, PvP-zone caller suppression and cold-path use remain tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "The death karma wash checks ctx.pvp_zone, but native death.rs never sets pvp_zone because arena/event/duel/PvP-zone/siege/clan-war/festival death contexts are not wired (G-03, issue 295). EXP-gain wash runs in apply_karma_wash_after_exp_gain; death wash runs once the context is wired.",
+          "citations": [
+            "l2solo-js-death-experience",
+            "lisvus-pcstat"
+          ]
+        },
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "Runtime i32 karma counters and the i64 EXP magnitude: native karma_wash_for_experience caps the intermediate wash at i32::MAX while JS floors |exp|/260 directly; the karma lost is identical for i32-held karma, and overflow vectors annotate currentL2SoloBehavior. Cold DeathExperience.applyColdDeath uses karmaWashForExperience then caps at commit; native cold death was not changed."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Lisvus also has an onDieUpdateKarma branch using BaseKarmaLost * level * (level / 100) with integer division; default BaseKarmaLost is 0 and levels 1..78 give a 0 percent factor, so effective C4-range loss is 0 and L2Solo does not model that branch.",
+          "citations": [
+            "lisvus-pvp-properties",
+            "lisvus-pc-death"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-reward",
+        "l2solo-js-karma",
+        "lisvus-pc-death",
+        "lisvus-pcstat",
+        "lisvus-pvp-properties"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (karma) + l2-server progression/death runtime",
+      "c4Authority": "C4/Lisvus karma wash (PcStat.addExp; PVP.properties MinKarma/MaxKarma/XPDivider/BaseKarmaLost) > pre-cutover L2Solo JS (Karma.js, DeathExperience.karmaLost, ExperienceReward)",
+      "model": "C4Spec.Karma karmaWashForExperience/karmaLostForExperience integer model plus caller PvP-zone suppression; discovered in D1 as C2.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/karma.rs::karma_wash_for_experience",
+          "crates/l2-cold-world-core/src/karma.rs::karma_lost_for_experience",
+          "crates/l2-cold-world-core/src/karma.rs::KARMA_XP_DIVIDER",
+          "crates/l2-c4-rules-core/src/pvp.rs::PK_KILL_MIN_KARMA",
+          "crates/l2-c4-rules-core/src/pvp.rs::PK_KILL_MAX_KARMA"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::apply_karma_wash_after_exp_gain",
+          "crates/l2-server/src/game_server/death.rs::on_player_died"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Karma.js",
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "karmaWashForExperience",
+          "karmaLostForExperience",
+          "karmaLost",
+          "experienceReward"
+        ]
+      },
+      "dataAudit": "Lisvus PVP.properties defaults audited: MinKarma 240, MaxKarma 10000, XPDivider 260, BaseKarmaLost 0; vector values match Karma.js.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Karma.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Pure integer wash/lost is proven and vectors match Karma.js; EXP-gain wash is wired in progression.rs. Death PvP-zone suppression is blocked on death context wiring (G-03/#295); i32/i64 edge behaviour is tested-only.",
+      "owner": "m2-d1",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
+    },
+    {
+      "id": "pvp.kill_tally",
+      "title": "PvP/PK kill outcome matrix, tally transitions and kill karma",
+      "description": "Kill outcome matrix: white killer + white flagged victim -> pvp; mutual clan war -> pvp; karma victim -> pvp; white unflagged victim -> pk for a character or karma for its summon/pet; flagged victim killed by a karma killer -> none; pvp outcomes only apply to character victims. Tally: pvp increments only on pvp; pk increments only on pk; karma award = min(10000, 240 * max(1, floor(pk/2)) * max(1, floor(killerLevel/victimLevel))) read from the PK count before the kill, awarded on pk and karma outcomes. Arena suppression yields no outcome; an active castle siege battlefield converts pk/karma outcomes to none (pvp outcome kept). PvP flag: L2Solo FLAG_MS = 15000 (explicitly ours, not C4; Lisvus defaults are 40000/20000 ms).",
+      "formula": "outcome = killOutcome(killerKarma, victimKarma, victimFlagged, mutualWar, victimIsPlayer); award = (outcome in {pk,karma}) ? min(10000, 240*max(1,floor(pk/2))*max(1,floor(killerLevel/victimLevel))) : 0; tally = {pvp + (outcome=pvp), pk + (outcome=pk), karma + award}",
+      "authority": "C4/Lisvus PvP/PK rules (PVP.properties defaults, L2PcInstance.onKillUpdatePvPKarma/increasePkKillsAndKarma) > pre-cutover L2Solo JS (PvpRules.js, Karma.js, ReceivedHit.creditKill)",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-pvp-rules",
+          "symbol": "killOutcome",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/PvpRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PvpRules.js"
+        },
+        {
+          "citationId": "l2solo-js-pvp-rules",
+          "symbol": "tallyAfterKill",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/PvpRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PvpRules.js"
+        },
+        {
+          "citationId": "l2solo-js-pvp-rules",
+          "symbol": "flagsAttacker",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/PvpRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PvpRules.js"
+        },
+        {
+          "citationId": "l2solo-js-pvp-rules",
+          "symbol": "FLAG_MS",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/PvpRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PvpRules.js"
+        },
+        {
+          "citationId": "l2solo-js-karma",
+          "symbol": "pkKillKarma",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Karma.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Karma.js"
+        },
+        {
+          "citationId": "l2solo-js-received-hit",
+          "symbol": "creditKill",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ReceivedHit.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ReceivedHit.js"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "MinKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "MaxKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "AwardPKKillPVPPoint",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "PvPVsNormalTime",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pvp-properties",
+          "symbol": "PvPVsPvPTime",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/config/PVP.properties",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "onKillUpdatePvPKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "increasePkKillsAndKarma",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/PvpRules.js",
+          "src/GameServer/Karma.js",
+          "src/GameServer/Actor/Generics/ReceivedHit.js"
+        ],
+        "symbols": [
+          "FLAG_MS",
+          "KILL_OUTCOMES",
+          "flagsAttacker",
+          "killOutcome",
+          "tallyAfterKill",
+          "pkKillKarma",
+          "creditKill"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "flags_attacker",
+            "lines": "54-56"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "pk_kill_karma",
+            "lines": "60-69"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "kill_outcome",
+            "lines": "80-113"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "tally_after_kill",
+            "lines": "117-136"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/pvp.rs",
+            "symbol": "PVP_FLAG_MS",
+            "lines": "7"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/karma.rs",
+            "symbol": "pk_kill_karma",
+            "lines": "17-19"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/pvp.rs",
+            "symbol": "on_bot_killed",
+            "lines": "225-303",
+            "notes": "applies outcome/tally only for player-kills-bot; passes victim_flagged=false and no arena/siege/PvP-zone suppression"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/pvp.rs",
+            "symbol": "bot_attack_flags_attacker",
+            "lines": "87-89"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/pvp-kill-tally.json"
+      ],
+      "arithmetic": "integer+boolean+string enum",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Pvp.lean",
+        "definitions": [
+          "C4Spec.Pvp.KillOutcome",
+          "C4Spec.Pvp.flagsAttacker",
+          "C4Spec.Pvp.killOutcome",
+          "C4Spec.Pvp.PvpTally",
+          "C4Spec.Pvp.tallyAfterKill",
+          "C4Spec.Karma.normalizeLevel",
+          "C4Spec.Karma.pkKillKarma"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Pvp.flagsAttacker_true_iff",
+          "C4Spec.Proofs.Pvp.killOutcome_flagged_white_pair",
+          "C4Spec.Proofs.Pvp.killOutcome_mutual_war",
+          "C4Spec.Proofs.Pvp.killOutcome_karma_victim",
+          "C4Spec.Proofs.Pvp.killOutcome_flagged_victim_by_karma_killer",
+          "C4Spec.Proofs.Pvp.killOutcome_white_unflagged_player",
+          "C4Spec.Proofs.Pvp.killOutcome_karma_killer_unflagged_player",
+          "C4Spec.Proofs.Pvp.killOutcome_summon_white_unflagged",
+          "C4Spec.Proofs.Pvp.killOutcome_summon_pvp_branches_none",
+          "C4Spec.Proofs.Pvp.killOutcome_not_player",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_pk",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_karma",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_pvp",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_none",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_karma_reads_before_pk",
+          "C4Spec.Proofs.Pvp.tallyAfterKill_karma_le_max"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Pvp.lean and C4Spec/Proofs/Pvp.lean model and prove the outcome matrix and tally transitions over Nat/bool; C4Spec/Karma.lean normalizes both levels with max(1, level) before the division (matching JS max(1, Number(level) || 1) and Rust level.max(1)), and tallyAfterKill_karma_le_max uses C4Spec.Proofs.Karma.pkKillKarma_le_max. C4Spec/CheckAxioms.lean audits all theorems. No Aeneas bridge exists for PvP, so i32 saturating/negative counters, callers (arena/siege suppression, bot-only runtime wiring) and the 15s flag timer remain tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "Native runtime applies kill outcomes/tallies only in game_server/pvp.rs on_bot_killed (player-versus-bot): it passes victim_flagged=false, no arena/siege/PvP-zone suppression, and player-versus-player/summon kill credit is not wired (issue 295). The pure core and vectors cover the full matrix, including ReceivedHit arena suppression and active-siege pk/karma conversion to none.",
+          "citations": [
+            "l2solo-js-received-hit",
+            "l2solo-js-pvp-rules"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "PvP flag duration: L2Solo PvpRules.FLAG_MS = 15000 ms (explicitly ours, not C4); Lisvus PVP.properties defaults are PvPVsNormalTime=40000 ms and PvPVsPvPTime=20000 ms. Vectors record both values and the L2Solo flag constant.",
+          "citations": [
+            "l2solo-js-pvp-rules",
+            "lisvus-pvp-properties"
+          ]
+        },
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "Runtime i32 counters and saturating additions, negative PK/level inputs, and the caller-side arena/siege suppression flags are tested-only; C4Spec models non-negative Nat tally counters."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-karma",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-core (pvp) + l2-cold-world-core (karma) + l2-server pvp runtime",
+      "c4Authority": "C4/Lisvus PvP/PK rules (PVP.properties defaults, L2PcInstance.onKillUpdatePvPKarma/increasePkKillsAndKarma) > pre-cutover L2Solo JS (PvpRules.js, Karma.js, ReceivedHit.creditKill)",
+      "model": "C4Spec.Pvp KillOutcome/flagsAttacker/killOutcome/PvpTally/tallyAfterKill plus C4Spec.Karma.pkKillKarma integer model; discovered in D1 as C5.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-c4-rules-core/src/pvp.rs::flags_attacker",
+          "crates/l2-c4-rules-core/src/pvp.rs::pk_kill_karma",
+          "crates/l2-c4-rules-core/src/pvp.rs::kill_outcome",
+          "crates/l2-c4-rules-core/src/pvp.rs::tally_after_kill",
+          "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
+          "crates/l2-cold-world-core/src/karma.rs::pk_kill_karma"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/pvp.rs::on_bot_killed",
+          "crates/l2-server/src/game_server/pvp.rs::bot_attack_flags_attacker"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/PvpRules.js",
+          "src/GameServer/Karma.js",
+          "src/GameServer/Actor/Generics/ReceivedHit.js"
+        ],
+        "symbols": [
+          "FLAG_MS",
+          "KILL_OUTCOMES",
+          "flagsAttacker",
+          "killOutcome",
+          "tallyAfterKill",
+          "pkKillKarma",
+          "creditKill"
+        ]
+      },
+      "dataAudit": "Lisvus PVP.properties audited: MinKarma 240, MaxKarma 10000, XPDivider 260, AwardPKKillPVPPoint True, PvPVsNormalTime 40000, PvPVsPvPTime 20000; JS PvpRules constants match MinKarma/MaxKarma and FLAG_MS 15000.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pvp.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Pure outcome matrix, tally transitions and karma formula proven and vectors cross-checked against PvpRules.js/Karma.js. Runtime only wires player-vs-bot kills; player-vs-player/summon credit and arena/siege/PvP-zone suppression at the caller remain open (issue 295).",
+      "owner": "m2-d1",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
+    },
+    {
+      "id": "servitor.exp_penalty",
+      "title": "Servitor EXP penalty by summon skill id",
+      "description": "Active servitor summon penalties (percent of owner kill EXP consumed): 1331-1333 -> 5%; 1276-1278 -> 10%; 25, 283, 1129, 1334 -> 15%; 301, 1111, 1128, 1226 -> 30%; 1154, 1225, 1227, 1228 -> 90%; otherwise 0% (including siege summons 13/299 and unknown ids). Owner EXP is multiplied by (1 - pct/100) before rate/expMul rounding; pre-cutover JS leaves SP unaffected. The pure table is proven; no native runtime call site exists yet (G-05).",
+      "formula": "pct = table(skillId): 1331..1333=5; 1276..1278=10; {25,283,1129,1334}=15; {301,1111,1128,1226}=30; {1154,1225,1227,1228}=90; else 0. Owner EXP = baseShareExp * (1 - pct/100) before rate/expMul rounding; SP unaffected in JS.",
+      "authority": "C4/Lisvus skill expPenalty data (pinned skill XML ranges; L2SkillSummon/L2SummonInstance) > pre-cutover L2Solo JS C4RulesNative + NpcDied owner multiplier",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-c4-rules-native",
+          "symbol": "servitorExpPenaltyPct",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/C4RulesNative.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-died",
+          "symbol": "npcDied",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/NpcDied.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/NpcDied.js"
+        },
+        {
+          "citationId": "l2solo-rust-c4-rules-verified",
+          "symbol": "servitor_exp_penalty_pct",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-c4-rules-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-verified/src/lib.rs"
+        },
+        {
+          "citationId": "lisvus-skill-summon",
+          "symbol": "_expPenalty",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/l2skills/L2SkillSummon.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/l2skills/L2SkillSummon.java"
+        },
+        {
+          "citationId": "lisvus-summon-instance",
+          "symbol": "getExpPenalty",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2SummonInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2SummonInstance.java"
+        },
+        {
+          "citationId": "lisvus-skills-xml-0000-0099",
+          "symbol": "skill 25 expPenalty 0.15",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/0000-0099.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0000-0099.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-0200-0299",
+          "symbol": "skill 283 expPenalty 0.15",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/0200-0299.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0200-0299.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-0300-0399",
+          "symbol": "skill 301 expPenalty 0.3",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/0300-0399.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0300-0399.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-1100-1199",
+          "symbol": "skill 1111/1128 expPenalty 0.3; 1129 expPenalty 0.15; 1154 expPenalty 0.9",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/1100-1199.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1100-1199.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-1200-1299",
+          "symbol": "skill 1225/1227/1228 expPenalty 0.9; 1226 expPenalty 0.3; 1276-1278 expPenalty 0.1",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/1200-1299.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1200-1299.xml"
+        },
+        {
+          "citationId": "lisvus-skills-xml-1300-1399",
+          "symbol": "skill 1331-1333 expPenalty 0.05; 1334 expPenalty 0.15",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/skills/1300-1399.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml"
+        },
+        {
+          "citationId": "lisvus-attackable",
+          "symbol": "calculateExpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "lisvus-party",
+          "symbol": "distributeXpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/C4RulesNative.js",
+          "src/GameServer/Actor/Generics/NpcDied.js"
+        ],
+        "symbols": [
+          "servitorExpPenaltyPct",
+          "npcDied"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-c4-rules-verified/src/lib.rs",
+            "symbol": "servitor_exp_penalty_pct",
+            "lines": "342-351"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/lib.rs",
+            "symbol": "servitor_exp_penalty_pct",
+            "lines": "11",
+            "notes": "re-export of the verified pure rule"
+          }
+        ],
+        "runtime": []
+      },
+      "oracleVectors": [
+        "oracle-vectors/servitor-exp-penalty.json"
+      ],
+      "arithmetic": "integer percent table",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-rules-lean",
+        "module": "C4Lean/Proofs.lean",
+        "definitions": [
+          "l2_c4_rules_verified.servitor_exp_penalty_pct"
+        ],
+        "theorems": [
+          "C4Lean.Proofs.servitor_exp_penalty_spec"
+        ],
+        "status": "proven",
+        "notes": "C4Lean/Proofs.lean proves the Aeneas-extracted l2_c4_rules_verified.servitor_exp_penalty_pct model (values <= 90 and in {0,5,10,15,30,90}); C4Lean/CheckAxioms.lean audits it. The owner EXP multiplication/rounding and SP-unaffected application are runtime pipeline behaviour with no call site yet (G-05)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "G-05: no native runtime call site uses servitor_exp_penalty_pct. Pre-cutover JS NpcDied multiplies the owner share by (1 - servitorExpPenaltyPct/100) before experienceReward and leaves SP unaffected; native SummonState lacks the summon skill id and the solo/party reward paths apply no servitor penalty.",
+          "citations": [
+            "l2solo-js-npc-died",
+            "l2solo-js-c4-rules-native"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "Lisvus solo path applies the servitor penalty to EXP only, while L2Party.distributeXpAndSp applies (1 - penalty) to both EXP and SP. Pre-cutover JS and this rule follow the EXP-only behaviour; vectors pin the percentage table only.",
+          "citations": [
+            "lisvus-attackable",
+            "lisvus-party",
+            "l2solo-js-npc-died"
+          ]
+        },
+        {
+          "classification": "tested_only",
+          "severity": "low",
+          "summary": "The JS wrapper normalizes non-finite/<=0/>u32 skill ids to 0% and truncates fractional ids; vectors include boundary, fractional, null and string inputs. Owner EXP rounding (f64) is documented but not wired and not vector-pinned as a rule output."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-npc-died",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-attackable",
+        "lisvus-party",
+        "lisvus-skill-summon",
+        "lisvus-skills-xml-0000-0099",
+        "lisvus-skills-xml-0200-0299",
+        "lisvus-skills-xml-0300-0399",
+        "lisvus-skills-xml-1100-1199",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-1300-1399",
+        "lisvus-summon-instance"
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-verified (servitor penalty table) + l2-c4-rules-core re-export",
+      "c4Authority": "C4/Lisvus skill expPenalty data (pinned skill XML ranges; L2SkillSummon/L2SummonInstance) > pre-cutover L2Solo JS C4RulesNative",
+      "model": "C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table; owner EXP multiplier/SP semantics documented as unwired runtime pipeline.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-c4-rules-verified/src/lib.rs::servitor_exp_penalty_pct",
+          "crates/l2-c4-rules-core/src/lib.rs::servitor_exp_penalty_pct"
+        ],
+        "runtime": []
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/C4RulesNative.js",
+          "src/GameServer/Actor/Generics/NpcDied.js"
+        ],
+        "symbols": [
+          "servitorExpPenaltyPct",
+          "npcDied"
+        ]
+      },
+      "dataAudit": "All 18 nonzero expPenalty skill ids verified against Lisvus fdc7e33 XML ranges 0000-0099, 0200-0299, 0300-0399, 1100-1199, 1200-1299, 1300-1399; L2Solo table matches exactly; unknown/boundary ids return 0.",
+      "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "open",
+      "gapNotes": "Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. No existing issue URL accurately covers this G-05 runtime hook; issue left null pending lead tracking.",
+      "owner": "m2-d1",
       "issue": null
     }
   ],
@@ -2661,6 +4783,20 @@
         "mobius-experience-xml"
       ]
     },
+    "oracle-vectors/karma-exp-wash.json": {
+      "sha256": "d1e2b08e02f631ff30a4ede353ab8867c4ccd674cf4c10a4f3f520853c633ee9",
+      "rules": [
+        "karma.exp_wash"
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-reward",
+        "l2solo-js-karma",
+        "lisvus-pc-death",
+        "lisvus-pcstat",
+        "lisvus-pvp-properties"
+      ]
+    },
     "oracle-vectors/npc-coefficient-comparison.json": {
       "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
       "rules": [
@@ -2680,6 +4816,55 @@
         "mobius-npc-20700"
       ]
     },
+    "oracle-vectors/progression-cap.json": {
+      "sha256": "14916f973769a25d5d89a6b54ae7c2f127d03d28abf9b3cefb5bf54a3d2a5cee",
+      "rules": [
+        "progression.max_level",
+        "progression.exp_cap_award",
+        "progression.level_resolution",
+        "progression.overcap_policy"
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/pvp-kill-tally.json": {
+      "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
+      "rules": [
+        "pvp.kill_tally"
+      ],
+      "citationIds": [
+        "l2solo-js-karma",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties"
+      ]
+    },
+    "oracle-vectors/quest-adena-scaling.json": {
+      "sha256": "7d97fdd219756a4f81af6918213effa06427cfe7e3ff80a04838af81eb8d2224",
+      "rules": [
+        "quest.adena_scaling"
+      ],
+      "citationIds": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-native",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "lisvus-rates-properties"
+      ]
+    },
     "oracle-vectors/quest-reward-scaling.json": {
       "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
       "rules": [
@@ -2694,6 +4879,18 @@
         "l2solo-rust-quest-second-prof"
       ]
     },
+    "oracle-vectors/rates-profile.json": {
+      "sha256": "6a22e8a3c2a860c0dc1413d6c372972150982ecc360039b3eedce5a4f66a7b61",
+      "rules": [
+        "rates.progression_profile",
+        "rates.preset_normalization"
+      ],
+      "citationIds": [
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-rewards",
+        "lisvus-rates-properties"
+      ]
+    },
     "oracle-vectors/resurrect-restore.json": {
       "sha256": "9589cf23ac3c42a51bc1e3512e193edb8df1bdf966bdf76e07fe2b4d5a0c6942",
       "rules": [
@@ -2704,6 +4901,24 @@
         "lisvus-basestats-xml",
         "lisvus-formulas-resurrect",
         "mobius-formulas"
+      ]
+    },
+    "oracle-vectors/servitor-exp-penalty.json": {
+      "sha256": "23ae527c17a430e3f00fc3812f4caab763bf04ebc9dcb2db047a417be6b54988",
+      "rules": [
+        "servitor.exp_penalty"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-skill-summon",
+        "lisvus-skills-xml-0000-0099",
+        "lisvus-skills-xml-0200-0299",
+        "lisvus-skills-xml-0300-0399",
+        "lisvus-skills-xml-1100-1199",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-1300-1399",
+        "lisvus-summon-instance"
       ]
     }
   },

@@ -1,0 +1,1617 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "progression.max_level",
+    "progression.exp_cap_award",
+    "progression.level_resolution",
+    "progression.overcap_policy"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-database",
+      "l2solo-js-experience-data",
+      "l2solo-js-experience-reward",
+      "l2solo-js-progression-cap",
+      "lisvus-experience",
+      "lisvus-playablestat",
+      "mobius-experience-xml",
+      "mobius-player"
+    ],
+    "progressionTables": {
+      "c4": [
+        0,
+        68,
+        363,
+        1168,
+        2884,
+        6038,
+        11287,
+        19423,
+        31378,
+        48229,
+        71201,
+        101676,
+        141192,
+        191452,
+        254327,
+        331864,
+        426284,
+        539995,
+        675590,
+        835854,
+        1023775,
+        1242536,
+        1495531,
+        1786365,
+        2118860,
+        2497059,
+        2925229,
+        3407873,
+        3949727,
+        4555766,
+        5231213,
+        5981539,
+        6812472,
+        7729999,
+        8740372,
+        9850111,
+        11066012,
+        12395149,
+        13844879,
+        15422851,
+        17137002,
+        18995573,
+        21007103,
+        23180442,
+        25524751,
+        28049509,
+        30764519,
+        33679907,
+        36806133,
+        40153995,
+        45524865,
+        51262204,
+        57383682,
+        63907585,
+        70852742,
+        80700339,
+        91162131,
+        102265326,
+        114038008,
+        126509030,
+        146307211,
+        167243291,
+        189363788,
+        212716741,
+        237351413,
+        271973532,
+        308441375,
+        346825235,
+        387197529,
+        429632402,
+        474205751,
+        532692055,
+        606319094,
+        696376867,
+        804219972,
+        931275828,
+        1151275834,
+        1511275834,
+        2099275834,
+        4200000000
+      ],
+      "sparse": [
+        100,
+        200,
+        300
+      ]
+    }
+  },
+  "vectors": [
+    {
+      "id": "default-max78",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "level": 100
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 78,
+        "contentCap": 78,
+        "effectiveCap": 78,
+        "maxAllowedExp": 2099275833,
+        "levelStartExp": 1511275834,
+        "clampedLevel": 78
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "content-cap40",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 40,
+        "level": 60
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 78,
+        "contentCap": 40,
+        "effectiveCap": 40,
+        "maxAllowedExp": 17137001,
+        "levelStartExp": 15422851,
+        "clampedLevel": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "content-cap1",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 1,
+        "level": 1
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 78,
+        "contentCap": 1,
+        "effectiveCap": 1,
+        "maxAllowedExp": 67,
+        "levelStartExp": 0,
+        "clampedLevel": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "content-cap-equal-max",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 60,
+        "contentCap": 60,
+        "level": 0
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 60,
+        "contentCap": 60,
+        "effectiveCap": 60,
+        "maxAllowedExp": 146307210,
+        "levelStartExp": 126509030,
+        "clampedLevel": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "level-negative-clamped",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 40,
+        "level": -5
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 78,
+        "contentCap": 40,
+        "effectiveCap": 40,
+        "maxAllowedExp": 17137001,
+        "levelStartExp": 15422851,
+        "clampedLevel": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "content-cap40-level1",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 40,
+        "level": 1
+      },
+      "expected": {
+        "valid": true,
+        "maxLevel": 78,
+        "contentCap": 40,
+        "effectiveCap": 40,
+        "maxAllowedExp": 17137001,
+        "levelStartExp": 15422851,
+        "clampedLevel": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-max0",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 0
+      },
+      "expected": {
+        "valid": false,
+        "error": "max_level_not_positive_integer"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-max79",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 79
+      },
+      "expected": {
+        "valid": false,
+        "error": "max_level_exceeds_c4_cap"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-max-fraction",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78.5
+      },
+      "expected": {
+        "valid": false,
+        "error": "max_level_not_positive_integer"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-content0",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 0
+      },
+      "expected": {
+        "valid": false,
+        "error": "content_cap_not_positive_integer"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-content61",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 60,
+        "contentCap": 61
+      },
+      "expected": {
+        "valid": false,
+        "error": "content_cap_exceeds_max_level"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "invalid-content-fraction",
+      "ruleId": "progression.max_level",
+      "arithmetic": "integer",
+      "inputs": {
+        "maxLevel": 78,
+        "contentCap": 40.5
+      },
+      "expected": {
+        "valid": false,
+        "error": "content_cap_not_positive_integer"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "under-cap",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 0,
+        "requestedExp": 50,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 50,
+        "accepted": 50,
+        "discarded": 0,
+        "totalExp": 50,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "zero-request",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 1000,
+        "requestedExp": 0,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 0,
+        "accepted": 0,
+        "discarded": 0,
+        "totalExp": 1000,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "exact-max-level78",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 0,
+        "requestedExp": 2099275833,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 2099275833,
+        "accepted": 2099275833,
+        "discarded": 0,
+        "totalExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "over-request-level78",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 0,
+        "requestedExp": 2099276833,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 2099276833,
+        "accepted": 2099275833,
+        "discarded": 1000,
+        "totalExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "partial-accept-level78",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 2099275733,
+        "requestedExp": 500,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 500,
+        "accepted": 100,
+        "discarded": 400,
+        "totalExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "already-over-cap",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 2099275833,
+        "requestedExp": 500,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 500,
+        "accepted": 0,
+        "discarded": 500,
+        "totalExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "cap1-clamp",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 0,
+        "requestedExp": 100,
+        "capLevel": 1
+      },
+      "expected": {
+        "requested": 100,
+        "accepted": 67,
+        "discarded": 33,
+        "totalExp": 67,
+        "maxAllowedExp": 67
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "cap40-full",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 0,
+        "requestedExp": 1000,
+        "capLevel": 40
+      },
+      "expected": {
+        "requested": 1000,
+        "accepted": 1000,
+        "discarded": 0,
+        "totalExp": 1000,
+        "maxAllowedExp": 17137001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "cap40-partial",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": 17136801,
+        "requestedExp": 500,
+        "capLevel": 40
+      },
+      "expected": {
+        "requested": 500,
+        "accepted": 200,
+        "discarded": 300,
+        "totalExp": 17137001,
+        "maxAllowedExp": 17137001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "js-negative-inputs",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": -100,
+        "requestedExp": -50,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 0,
+        "accepted": 0,
+        "discarded": 0,
+        "totalExp": 0,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "js-null-request",
+      "ruleId": "progression.exp_cap_award",
+      "arithmetic": "integer",
+      "inputs": {
+        "currentExp": null,
+        "requestedExp": null,
+        "capLevel": 78
+      },
+      "expected": {
+        "requested": 0,
+        "accepted": 0,
+        "discarded": 0,
+        "totalExp": 0,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "exp0-level1",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 0,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 0,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "threshold-l2",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 68,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 2,
+        "clampedExp": 68,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "below-l2",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 67,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 67,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "threshold-l20",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 835854,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 20,
+        "clampedExp": 835854,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "threshold-l40",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 15422851,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 40,
+        "clampedExp": 15422851,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "threshold-l78-start",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 1511275834,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 78,
+        "clampedExp": 1511275834,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "max-level78-exp",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 2099275833,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 78,
+        "clampedExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "above-level78-max-clamped",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 2099375833,
+        "fallback": 78,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 78,
+        "clampedExp": 2099275833,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "multi-level-jump",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 1000000,
+        "fallback": 1,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 20,
+        "clampedExp": 1000000,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "cap40-clamps-to-level40",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 146307211,
+        "fallback": 1,
+        "capLevel": 40,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 40,
+        "clampedExp": 17137001,
+        "maxAllowedExp": 17137001
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "level-cap1-max",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 67,
+        "fallback": 1,
+        "capLevel": 1,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 67,
+        "maxAllowedExp": 67
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "sparse-fallback2",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 0,
+        "fallback": 2,
+        "capLevel": 2,
+        "tableId": "sparse"
+      },
+      "expected": {
+        "level": 2,
+        "clampedExp": 0,
+        "maxAllowedExp": 299
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "notes": "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping."
+    },
+    {
+      "id": "sparse-fallback5-clamped",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 0,
+        "fallback": 5,
+        "capLevel": 2,
+        "tableId": "sparse"
+      },
+      "expected": {
+        "level": 2,
+        "clampedExp": 0,
+        "maxAllowedExp": 299
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "notes": "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping."
+    },
+    {
+      "id": "sparse-fallback0",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 0,
+        "fallback": 0,
+        "capLevel": 2,
+        "tableId": "sparse"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 0,
+        "maxAllowedExp": 299
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "notes": "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping."
+    },
+    {
+      "id": "sparse-level1",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 150,
+        "fallback": 2,
+        "capLevel": 2,
+        "tableId": "sparse"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 150,
+        "maxAllowedExp": 299
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "notes": "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping."
+    },
+    {
+      "id": "sparse-level2",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": 250,
+        "fallback": 1,
+        "capLevel": 2,
+        "tableId": "sparse"
+      },
+      "expected": {
+        "level": 2,
+        "clampedExp": 250,
+        "maxAllowedExp": 299
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "notes": "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping."
+    },
+    {
+      "id": "negative-exp-js-fallback",
+      "ruleId": "progression.level_resolution",
+      "arithmetic": "integer",
+      "inputs": {
+        "totalExp": -100,
+        "fallback": 3,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "level": 1,
+        "clampedExp": 0,
+        "maxAllowedExp": 2099275833
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "kill-under-cap",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "kill-under-cap",
+        "path": "kill",
+        "currentLevel": 20,
+        "currentExp": 835954,
+        "requestedExp": 1000,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 836954,
+        "level": 20,
+        "acceptedExp": 1000,
+        "discardedExp": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "kill-level-up",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "kill-level-up",
+        "path": "kill",
+        "currentLevel": 19,
+        "currentExp": 675590,
+        "requestedExp": 160264,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 835854,
+        "level": 20,
+        "acceptedExp": 160264,
+        "discardedExp": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "kill-over-cap-level60-cap40",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "kill-over-cap-level60-cap40",
+        "path": "kill",
+        "currentLevel": 60,
+        "currentExp": 126509030,
+        "requestedExp": 1000,
+        "capLevel": 40,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 17137001,
+        "level": 40,
+        "acceptedExp": 0,
+        "discardedExp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 126509030,
+        "level": 60,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    },
+    {
+      "id": "kill-over-cap-exp-at-cap40",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "kill-over-cap-exp-at-cap40",
+        "path": "kill",
+        "currentLevel": 40,
+        "currentExp": 17137501,
+        "requestedExp": 1000,
+        "capLevel": 40,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 17137001,
+        "level": 40,
+        "acceptedExp": 0,
+        "discardedExp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 17137501,
+        "level": 40,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    },
+    {
+      "id": "quest-under-cap-levelup",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "quest-under-cap-levelup",
+        "path": "quest",
+        "currentLevel": 19,
+        "currentExp": 675590,
+        "requestedExp": 160264,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 835854,
+        "level": 20,
+        "acceptedExp": 160264,
+        "discardedExp": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "quest-over-cap-level60-cap40",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "quest-over-cap-level60-cap40",
+        "path": "quest",
+        "currentLevel": 60,
+        "currentExp": 126509030,
+        "requestedExp": 1000,
+        "capLevel": 40,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 17137001,
+        "level": 60,
+        "acceptedExp": 0,
+        "discardedExp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 126509030,
+        "level": 60,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    },
+    {
+      "id": "quest-over-cap-exp-at-cap40",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "quest-over-cap-exp-at-cap40",
+        "path": "quest",
+        "currentLevel": 40,
+        "currentExp": 17137501,
+        "requestedExp": 1000,
+        "capLevel": 40,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 17137001,
+        "level": 40,
+        "acceptedExp": 0,
+        "discardedExp": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 17137501,
+        "level": 40,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    },
+    {
+      "id": "kill-max-level78-over-exp",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "kill-max-level78-over-exp",
+        "path": "kill",
+        "currentLevel": 78,
+        "currentExp": 2099375833,
+        "requestedExp": 100,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 2099275833,
+        "level": 78,
+        "acceptedExp": 0,
+        "discardedExp": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 2099375833,
+        "level": 78,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    },
+    {
+      "id": "quest-max-level78-over-exp",
+      "ruleId": "progression.overcap_policy",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "quest-max-level78-over-exp",
+        "path": "quest",
+        "currentLevel": 78,
+        "currentExp": 2099375833,
+        "requestedExp": 100,
+        "capLevel": 78,
+        "tableId": "c4"
+      },
+      "expected": {
+        "totalExp": 2099275833,
+        "level": 78,
+        "acceptedExp": 0,
+        "discardedExp": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-cap",
+          "l2solo-js-experience-data",
+          "l2solo-js-experience-reward",
+          "l2solo-js-database",
+          "lisvus-experience",
+          "lisvus-playablestat",
+          "mobius-experience-xml",
+          "mobius-player"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "totalExp": 2099375833,
+        "level": 78,
+        "note": "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap)."
+      }
+    }
+  ]
+}

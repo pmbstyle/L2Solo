@@ -4,6 +4,8 @@ import C4Spec.Proofs.Party
 import C4Spec.Proofs.DeathPenalty
 import C4Spec.Proofs.Resurrect
 import C4Spec.Proofs.Quest
+import C4Spec.Proofs.Karma
+import C4Spec.Proofs.Pvp
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -226,3 +228,52 @@ import C4Spec.Proofs.Quest
 #print axioms C4Spec.Proofs.Quest.questEffectiveRates_exp_fallback
 #print axioms C4Spec.Proofs.Quest.questEffectiveRates_sp_override
 #print axioms C4Spec.Proofs.Quest.questEffectiveRates_sp_fallback
+#print axioms C4Spec.Proofs.Quest.floorClamped_cast_of_nonneg
+#print axioms C4Spec.Proofs.Quest.floorClamped_spec_of_nonneg
+#print axioms C4Spec.Proofs.Quest.floorClamped_monotone
+#print axioms C4Spec.Proofs.Quest.floorClamped_natCast
+#print axioms C4Spec.Proofs.Quest.floorClamped_zero
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_zero_adena
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_zero_rate
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_one_rate
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_of_integer_rate
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_bounds_of_nonneg_rate
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_mono_adena
+#print axioms C4Spec.Proofs.Quest.questAdenaReward_mono_rate
+#print axioms C4Spec.Proofs.Quest.questAdenaEffectiveRate_override
+#print axioms C4Spec.Proofs.Quest.questAdenaEffectiveRate_fallback
+#print axioms C4Spec.Proofs.Karma.minKarma_eq
+#print axioms C4Spec.Proofs.Karma.maxKarma_eq
+#print axioms C4Spec.Proofs.Karma.xpDivider_eq
+#print axioms C4Spec.Proofs.Karma.minKarmaLost_eq
+#print axioms C4Spec.Proofs.Karma.pkKillKarma_le_max
+#print axioms C4Spec.Proofs.Karma.pkKillKarma_ge_min
+#print axioms C4Spec.Proofs.Karma.pkKillKarma_eq_min_of_low_pk
+#print axioms C4Spec.Proofs.Karma.pkKillKarma_known_values
+#print axioms C4Spec.Proofs.Karma.karmaWashForExperience_zero
+#print axioms C4Spec.Proofs.Karma.karmaWashForExperience_mono
+#print axioms C4Spec.Proofs.Karma.karmaWashForExperience_spec
+#print axioms C4Spec.Proofs.Karma.karmaWashForExperience_known_values
+#print axioms C4Spec.Proofs.Karma.karmaLostForExperience_le_held
+#print axioms C4Spec.Proofs.Karma.karmaLostForExperience_le_wash
+#print axioms C4Spec.Proofs.Karma.karmaLostForExperience_zero_held
+#print axioms C4Spec.Proofs.Karma.karmaLostForExperience_eq_held_of_wash_ge
+#print axioms C4Spec.Proofs.Karma.karmaLostForExperience_eq_wash_of_wash_le
+#print axioms C4Spec.Proofs.Pvp.flagsAttacker_true_iff
+#print axioms C4Spec.Proofs.Pvp.killOutcome_flagged_white_pair
+#print axioms C4Spec.Proofs.Pvp.killOutcome_mutual_war
+#print axioms C4Spec.Proofs.Pvp.killOutcome_karma_victim
+#print axioms C4Spec.Proofs.Pvp.killOutcome_flagged_victim_by_karma_killer
+#print axioms C4Spec.Proofs.Pvp.killOutcome_white_unflagged_player
+#print axioms C4Spec.Proofs.Pvp.killOutcome_karma_killer_unflagged_player
+#print axioms C4Spec.Proofs.Pvp.killOutcome_summon_white_unflagged
+#print axioms C4Spec.Proofs.Pvp.killOutcome_summon_pvp_branches_none
+#print axioms C4Spec.Proofs.Pvp.killOutcome_not_player
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_none
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_pvp
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_pk
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma_reads_before_pk
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_pvp_only_increments_pvp
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma_only_no_pk_change
+#print axioms C4Spec.Proofs.Pvp.tallyAfterKill_karma_le_max

@@ -25,7 +25,7 @@ use l2_quest_core::declarative::{
 };
 use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::disabled_reason;
-use l2_cold_world_core::rewards::{quest_rates, quest_reward_experience};
+use l2_cold_world_core::rewards::{quest_adena_rate, quest_rates, quest_reward_experience};
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
@@ -575,6 +575,7 @@ fn build_actor_context(
     store: &Arc<Mutex<WorldStore>>,
     char_id: i64,
     row: Option<&CharacterQuestRecord>,
+    quest_adena: f64,
 ) -> Option<ActorContext> {
     let Ok(st) = store.lock() else {
         return None;
@@ -610,10 +611,20 @@ fn build_actor_context(
         newbie_flag,
         newbie_shots_received,
         newbie_policy,
-        quest_adena_rate: 1.0,
+        quest_adena_rate: quest_adena,
         item_counts,
         unequipped_item_counts,
     })
+}
+
+/// Effective quest Adena rate (`ProgressionRates.questAdena`):
+/// `preset * numberOr(questAdenaRate ?? questRewardRate, 1)`.
+fn effective_quest_adena_rate(general: &crate::config::GeneralConfig) -> f64 {
+    quest_adena_rate(
+        &general.progression_preset,
+        general.quest_reward_rate,
+        general.quest_adena_rate,
+    )
 }
 
 fn talk_quests_for_npc<'a>(
@@ -621,6 +632,7 @@ fn talk_quests_for_npc<'a>(
     store: &Arc<Mutex<WorldStore>>,
     char_id: i64,
     quest_states: &[CharacterQuestRecord],
+    quest_adena: f64,
 ) -> Vec<&'a dyn QuestHandler> {
     let reg = QuestRegistry::global();
     let mut out = Vec::new();
@@ -631,7 +643,7 @@ fn talk_quests_for_npc<'a>(
         if !is_started && !is_completed && !handler.start_npcs().contains(&npc_id) {
             continue;
         }
-        let Some(ctx) = build_actor_context(store, char_id, row) else {
+        let Some(ctx) = build_actor_context(store, char_id, row, quest_adena) else {
             continue;
         };
         if handler.can_talk(&ctx, npc_id) {
@@ -979,7 +991,12 @@ fn run_talk_for_quest(
         .sessions
         .get(&conn_id)
         .and_then(|s| quest_record(&s.quest_states, handler.id()).cloned());
-    let ctx = build_actor_context(store, char_id, row.as_ref())?;
+    let ctx = build_actor_context(
+        store,
+        char_id,
+        row.as_ref(),
+        effective_quest_adena_rate(&state.sim.config.general),
+    )?;
     let names = WorldNameLookup { world_data };
     let mut rng = || state.npc_world.rng.next_f64();
     let outcome = handler.on_talk(&ctx, npc_self_id, &names, &mut rng);
@@ -1008,6 +1025,7 @@ pub(super) fn has_talk(
     let Ok(npc_id) = i32::try_from(npc_self_id) else {
         return false;
     };
+    let quest_adena = effective_quest_adena_rate(&state.sim.config.general);
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return false;
     };
@@ -1017,7 +1035,7 @@ pub(super) fn has_talk(
     let Some(char_id) = ensure_quests_loaded(store, session) else {
         return false;
     };
-    !talk_quests_for_npc(npc_id, store, char_id, &session.quest_states).is_empty()
+    !talk_quests_for_npc(npc_id, store, char_id, &session.quest_states, quest_adena).is_empty()
 }
 
 /// Runs quest talk resolution for `npc_self_id` (`QuestService.onTalk`).
@@ -1034,6 +1052,7 @@ pub(super) fn on_talk(
     let Ok(npc_id) = i32::try_from(npc_self_id) else {
         return false;
     };
+    let quest_adena = effective_quest_adena_rate(&state.sim.config.general);
     let (char_id, before_active, talk_quests) = {
         let Some(session) = state.sessions.get_mut(&conn_id) else {
             return false;
@@ -1045,7 +1064,7 @@ pub(super) fn on_talk(
             return false;
         };
         let before = active_quest_entries(&session.quest_states);
-        let list = talk_quests_for_npc(npc_id, store, char_id, &session.quest_states);
+        let list = talk_quests_for_npc(npc_id, store, char_id, &session.quest_states, quest_adena);
         (char_id, before, list)
     };
 
@@ -1193,7 +1212,12 @@ pub(super) fn handle_bypass_quest(
         let can_show = {
             let sess = state.sessions.get(&conn_id).unwrap();
             let row = quest_record(&sess.quest_states, quest_id);
-            build_actor_context(&runtime.store, char_id, row)
+            build_actor_context(
+                &runtime.store,
+                char_id,
+                row,
+                effective_quest_adena_rate(&state.sim.config.general),
+            )
                 .is_some_and(|ctx| handler.can_talk(&ctx, npc_id))
         };
         if !can_show {
@@ -1216,7 +1240,12 @@ pub(super) fn handle_bypass_quest(
             .sessions
             .get(&conn_id)
             .and_then(|s| quest_record(&s.quest_states, quest_id).cloned());
-        if let Some(ctx) = build_actor_context(&runtime.store, char_id, row.as_ref()) {
+        if let Some(ctx) = build_actor_context(
+            &runtime.store,
+            char_id,
+            row.as_ref(),
+            effective_quest_adena_rate(&state.sim.config.general),
+        ) {
             let names = WorldNameLookup {
                 world_data: &runtime.world_data,
             };
@@ -1305,7 +1334,12 @@ pub(super) fn on_npc_kill(
             .sessions
             .get(&conn_id)
             .and_then(|s| quest_record(&s.quest_states, qid).cloned());
-        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+        let Some(ctx) = build_actor_context(
+            store,
+            char_id,
+            row.as_ref(),
+            effective_quest_adena_rate(&state.sim.config.general),
+        ) else {
             continue;
         };
         let mut rng = || state.npc_world.rng.next_f64();
@@ -1421,7 +1455,12 @@ pub(super) fn on_npc_attacked(
             .sessions
             .get(&conn_id)
             .and_then(|s| quest_record(&s.quest_states, qid).cloned());
-        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+        let Some(ctx) = build_actor_context(
+            store,
+            char_id,
+            row.as_ref(),
+            effective_quest_adena_rate(&state.sim.config.general),
+        ) else {
             continue;
         };
         let mut rng = || state.npc_world.rng.next_f64();
@@ -1480,7 +1519,12 @@ pub(super) fn on_skill_see(
             .sessions
             .get(&conn_id)
             .and_then(|s| quest_record(&s.quest_states, qid).cloned());
-        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+        let Some(ctx) = build_actor_context(
+            store,
+            char_id,
+            row.as_ref(),
+            effective_quest_adena_rate(&state.sim.config.general),
+        ) else {
             continue;
         };
         let outcome = handler.on_skill_see(&ctx, npc_id, skill_id_i32);
@@ -1538,7 +1582,12 @@ pub(super) fn on_summon_death(
             .sessions
             .get(&conn_id)
             .and_then(|s| quest_record(&s.quest_states, qid).cloned());
-        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+        let Some(ctx) = build_actor_context(
+            store,
+            char_id,
+            row.as_ref(),
+            effective_quest_adena_rate(&state.sim.config.general),
+        ) else {
             continue;
         };
         let outcome = handler.on_summon_death(&ctx, pet_id);
@@ -1600,7 +1649,12 @@ impl GameRuntime {
 
         if let Some(row) = row_opt.as_ref().filter(|r| r.state == "started") {
             if let Some(handler) = QuestRegistry::global().get(quest_id) {
-                if let Some(ctx) = build_actor_context(&self.store, char_id, Some(row)) {
+                if let Some(ctx) = build_actor_context(
+                    &self.store,
+                    char_id,
+                    Some(row),
+                    effective_quest_adena_rate(&state.sim.config.general),
+                ) {
                     let abort_step = handler.on_abort(&ctx);
                     if !apply_step_and_notify(
                         &self.world_data,
@@ -1790,6 +1844,59 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn adena_amount(runtime: &GameRuntime, char_id: i64) -> i64 {
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|item| item.self_id == 57)
+            .map(|item| item.amount)
+            .sum()
+    }
+
+    fn give_stackable_item(
+        runtime: &GameRuntime,
+        char_id: i64,
+        self_id: u32,
+        name: &str,
+        amount: i64,
+    ) {
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .add_item(
+                char_id,
+                AddItemSpec {
+                    self_id,
+                    name: name.to_string(),
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+    }
+
+    fn turn_in_q303(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        char_id: i64,
+    ) -> Vec<Vec<u8>> {
+        give_stackable_item(runtime, char_id, 963, "Arrowhead", 10);
+        let mut start_out = Vec::new();
+        runtime.on_html_link(state, conn_id, "quest 303 start", &mut start_out);
+        let mut out = Vec::new();
+        runtime.on_html_link(state, conn_id, "quest 303 show_quest", &mut out);
+        packets_from(&out)
     }
 
     fn parse_quest_list(pkt: &[u8]) -> Vec<(i32, i32)> {
@@ -2383,9 +2490,98 @@ mod tests {
             ch.items.iter().all(|item| item.self_id != 963),
             "Q303 turn-in consumes the 10 arrowheads"
         );
+        let adena: i64 = ch
+            .items
+            .iter()
+            .filter(|item| item.self_id == 57)
+            .map(|item| item.amount)
+            .sum();
+        assert_eq!(
+            adena, 30_000,
+            "Q303 authored 1000 Adena * preset x10 * questRewardRate 3.0 = 30000"
+        );
+    }
+
+    #[test]
+    fn q303_quest_adena_override_and_x1_negative_control() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(14);
+        let mut state = runtime.state.lock().unwrap();
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .unwrap()
+            .active_npc_talk
+            .as_mut()
+            .unwrap()
+            .self_id = 7029;
+        state.sim.config.general.progression_preset = "x10".to_string();
+        state.sim.config.general.quest_reward_rate = 3.0;
+        state.sim.config.general.quest_adena_rate = Some(2.0);
+        let _ = turn_in_q303(&runtime, &mut state, conn_id, char_id);
+        drop(state);
+        assert_eq!(
+            adena_amount(&runtime, char_id),
+            20_000,
+            "questAdenaRate 2.0 overrides questRewardRate 3.0: floor(1000 * 10 * 2)"
+        );
+
+        // Repeat the quest with x1 / questRewardRate 1.0 and questAdenaRate
+        // cleared: the fallback is 1.0, so the authored 1000 Adena is unscaled.
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.progression_preset = "x1".to_string();
+        state.sim.config.general.quest_reward_rate = 1.0;
+        state.sim.config.general.quest_adena_rate = None;
+        let _ = turn_in_q303(&runtime, &mut state, conn_id, char_id);
+        drop(state);
+        assert_eq!(
+            adena_amount(&runtime, char_id),
+            21_000,
+            "x1/rate 1 adds the authored 1000 Adena as a negative control"
+        );
+    }
+
+    #[test]
+    fn q257_bonus_adena_scales_with_preset_and_quest_reward_rate() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(6);
+        // Q257 cashout with 10 Wolf Pelts: 10 * price 10 = 100 plus the
+        // 10-item bonus 1000 = 1100 authored Adena.
+        give_stackable_item(&runtime, char_id, 752, "Wolf Pelt", 10);
+        let mut state = runtime.state.lock().unwrap();
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .unwrap()
+            .active_npc_talk
+            .as_mut()
+            .unwrap()
+            .self_id = 7039;
+        state.sim.config.general.progression_preset = "x10".to_string();
+        state.sim.config.general.quest_reward_rate = 3.0;
+        let mut start_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 257 start", &mut start_out);
         assert!(
-            ch.items.iter().any(|item| item.self_id == 57),
-            "Q303 Adena reward is granted"
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .quests_for_character(char_id)
+                .unwrap()
+                .iter()
+                .any(|row| row.quest_id == 257 && row.state == "started"),
+            "Q257 must start through the real bypass handler"
+        );
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 257 show_quest", &mut out);
+        drop(state);
+        assert_eq!(
+            adena_amount(&runtime, char_id),
+            33_000,
+            "Q257 1100 authored Adena (100 sale + 1000 bonus) * x10 * rate 3.0 = 33000"
+        );
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            ch.items.iter().all(|item| item.self_id != 752),
+            "Q257 turn-in consumes the 10 Wolf Pelts"
         );
     }
 

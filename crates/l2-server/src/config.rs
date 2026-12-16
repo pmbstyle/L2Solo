@@ -165,11 +165,20 @@ pub struct GeneralConfig {
     pub epic_drop_rate: f64,
     /// `[General] questRewardRate`: base multiplier for quest EXP/SP/Adena
     /// rewards (scaled by the progression preset like `ProgressionRates`).
+    /// Per-type overrides (`questExpRate`, `questSpRate`, `questAdenaRate`)
+    /// fall back to this value when unset; blank INI values are treated as
+    /// absent by `get_opt`, so the default 1.0 applies.
     pub quest_reward_rate: f64,
     /// `[General] questExpRate`: overrides `questRewardRate` for quest EXP.
     pub quest_exp_rate: Option<f64>,
     /// `[General] questSpRate`: overrides `questRewardRate` for quest SP.
     pub quest_sp_rate: Option<f64>,
+    /// `[General] questAdenaRate`: overrides `questRewardRate` for quest
+    /// Adena (item 57); when absent the shared `questRewardRate` applies
+    /// (JS `questAdenaRate ?? questRewardRate`). A blank INI value is treated
+    /// as absent and falls back to `questRewardRate` (pre-cutover JS
+    /// `numberOr('')` instead falls back to 1; see the gap report).
+    pub quest_adena_rate: Option<f64>,
     /// `[General] pkDeathDropChance`: C4 `KarmaRateDrop` roll (0..=1, default 0.7).
     pub pk_death_drop_chance: f64,
     /// `[General] newbieRewardPolicy`: `strict` (default), `grant` or `always`.
@@ -192,6 +201,7 @@ impl Default for GeneralConfig {
             quest_reward_rate: 1.0,
             quest_exp_rate: None,
             quest_sp_rate: None,
+            quest_adena_rate: None,
             pk_death_drop_chance: 0.7,
             newbie_reward_policy: "strict".to_string(),
             show_monster_level: true,
@@ -212,6 +222,13 @@ impl GeneralConfig {
     #[inline]
     pub fn resolved_quest_sp_rate(&self) -> f64 {
         self.quest_sp_rate.unwrap_or(self.quest_reward_rate)
+    }
+
+    /// Effective quest Adena rate (`ProgressionRates.questAdena` base before
+    /// preset): `questAdenaRate ?? questRewardRate`.
+    #[inline]
+    pub fn resolved_quest_adena_rate(&self) -> f64 {
+        self.quest_adena_rate.unwrap_or(self.quest_reward_rate)
     }
 }
 
@@ -872,6 +889,10 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "General", "questSpRate") {
         cfg.general.quest_sp_rate = Some(parse_nonneg_f64("General", "questSpRate", v)?);
     }
+    if let Some(v) = get_opt(ini, "General", "questAdenaRate") {
+        cfg.general.quest_adena_rate =
+            Some(parse_nonneg_f64("General", "questAdenaRate", v)?);
+    }
     if let Some(v) = get_opt(ini, "General", "pkDeathDropChance") {
         let parsed = v.trim().parse::<f64>().map_err(|err| ConfigError::InvalidValue {
             section: "General".to_string(),
@@ -1168,6 +1189,8 @@ mod tests {
         assert_eq!(cfg.general.quest_reward_rate, 1.0);
         assert_eq!(cfg.general.resolved_quest_exp_rate(), 1.0);
         assert_eq!(cfg.general.resolved_quest_sp_rate(), 1.0);
+        assert_eq!(cfg.general.quest_adena_rate, None);
+        assert_eq!(cfg.general.resolved_quest_adena_rate(), 1.0);
         assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
 
         assert_eq!(
@@ -1194,7 +1217,7 @@ mod tests {
     fn parses_quest_rates_and_pk_death_drop_chance() {
         let dir = make_temp_dir("quest_rates");
         let ini = dir.join("rates.ini");
-        // questRewardRate is the fallback for both quest EXP and SP.
+        // questRewardRate is the fallback for quest EXP, SP and Adena.
         fs::write(
             &ini,
             "[General]\nquestRewardRate = 2.5\npkDeathDropChance = 0.4\n",
@@ -1205,14 +1228,15 @@ mod tests {
         assert_eq!(cfg.general.quest_reward_rate, 2.5);
         assert_eq!(cfg.general.resolved_quest_exp_rate(), 2.5);
         assert_eq!(cfg.general.resolved_quest_sp_rate(), 2.5);
+        assert_eq!(cfg.general.resolved_quest_adena_rate(), 2.5);
         assert_eq!(cfg.general.pk_death_drop_chance, 0.4);
 
-        // Specific questExpRate/questSpRate win over questRewardRate regardless
-        // of INI key order (JS: questExpRate ?? questRewardRate).
+        // Specific questExpRate/questSpRate/questAdenaRate win over
+        // questRewardRate regardless of INI key order (JS: rate ?? questRewardRate).
         fs::write(
             &ini,
-            "[General]\nquestExpRate = 3.0\nquestRewardRate = 2.0\nquestSpRate = 4.0\n\
-             pkDeathDropChance = 1.5\n",
+            "[General]\nquestAdenaRate = 5.0\nquestExpRate = 3.0\nquestRewardRate = 2.0\n\
+             questSpRate = 4.0\npkDeathDropChance = 1.5\n",
         )
         .expect("write ini");
         let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
@@ -1220,8 +1244,23 @@ mod tests {
         assert_eq!(cfg.general.quest_reward_rate, 2.0);
         assert_eq!(cfg.general.resolved_quest_exp_rate(), 3.0);
         assert_eq!(cfg.general.resolved_quest_sp_rate(), 4.0);
+        assert_eq!(cfg.general.quest_adena_rate, Some(5.0));
+        assert_eq!(cfg.general.resolved_quest_adena_rate(), 5.0);
         // PkDropPolicy.dropChance: out-of-range config falls back to 0.7.
         assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
+
+        // Blank questAdenaRate is treated as absent by get_opt and falls back
+        // to questRewardRate (JS numberOr('') would fall back to 1 instead;
+        // documented in the gap report and quest-adena-scaling vectors).
+        fs::write(
+            &ini,
+            "[General]\nquestRewardRate = 3.0\nquestAdenaRate =\n",
+        )
+        .expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config with blank questAdenaRate");
+        assert_eq!(cfg.general.quest_adena_rate, None);
+        assert_eq!(cfg.general.resolved_quest_adena_rate(), 3.0);
 
         // Negative control: defaults keep every quest rate at x1 and the C4
         // KarmaRateDrop at 70%.
@@ -1229,6 +1268,7 @@ mod tests {
         assert_eq!(default_cfg.quest_reward_rate, 1.0);
         assert_eq!(default_cfg.resolved_quest_exp_rate(), 1.0);
         assert_eq!(default_cfg.resolved_quest_sp_rate(), 1.0);
+        assert_eq!(default_cfg.resolved_quest_adena_rate(), 1.0);
         assert_eq!(default_cfg.pk_death_drop_chance, 0.7);
         let _ = fs::remove_dir_all(&dir);
     }

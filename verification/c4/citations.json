@@ -63,10 +63,16 @@
       "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
       "symbols": [
         "deathPenalty",
-        "restoreExp"
+        "restoreExp",
+        "onKillUpdatePvPKarma",
+        "increasePkKillsAndKarma",
+        "onDieUpdateKarma",
+        "calculateKarmaLost",
+        "doDie",
+        "doRevive"
       ],
       "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
-      "notes": "L2J Lisvus death EXP penalty; uses a linear level taper rather than the canonical C4 10/7/4 brackets."
+      "notes": "L2J Lisvus death EXP penalty (linear level taper), karma wash and PK/PvP kill tally, death restore and revive paths."
     },
     "lisvus-formulas-resurrect": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java",
@@ -400,7 +406,10 @@
         "noPenaltyReason",
         "hasLuckyProtection",
         "levelInterval",
-        "calculateRestoration"
+        "calculateRestoration",
+        "karmaLost",
+        "applyDeathPenalty",
+        "applyColdDeath"
       ],
       "contentSha256": "dd422045addbd63dbaeda5e2e3844f05a1296c21085cb4b5b1fc9baabbf6bdd9",
       "notes": "Pre-cutover JS reference for death EXP loss, no-penalty reasons and restoration."
@@ -428,7 +437,8 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Actor/Generics/ExperienceReward.js",
       "symbols": [
-        "experienceReward"
+        "experienceReward",
+        "resolveLevel"
       ],
       "contentSha256": "0d02807d5b62a66754e017f28699914bbab29f5d7dc377032f54707c3847b0af",
       "notes": "Pre-cutover JS reference for per-member rate and expMul scaling/rounding."
@@ -483,7 +493,8 @@
         "PRESETS",
         "buildProfile",
         "numberOr",
-        "normalizePreset"
+        "normalizePreset",
+        "questAdena"
       ],
       "contentSha256": "ab71a91526f00cb3217cddec8a3b0ea4c5fc1246ad222885ed5ab475b4f7c3df",
       "notes": "Pre-cutover JS progression preset and quest rate construction."
@@ -533,8 +544,14 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Progression/ProgressionCap.js",
       "symbols": [
+        "C4_MAX_LEVEL",
+        "validate",
         "maxLevel",
+        "contentCap",
         "effectiveLevelCap",
+        "clampLevel",
+        "maximumAllowedExperience",
+        "clampTotalExperience",
         "applyAward",
         "levelForExperience"
       ],
@@ -561,7 +578,8 @@
       "path": "src/GameServer/C4RulesNative.js",
       "symbols": [
         "deathExpLossBps",
-        "calcResurrectRestorePct"
+        "calcResurrectRestorePct",
+        "servitorExpPenaltyPct"
       ],
       "contentSha256": "adba9a11abc3b9e18dcf3aec255b0ffe17daafa093ee50931106600c15d9ea2b",
       "notes": "Pre-cutover JS thin native bridges for death brackets and resurrect percent."
@@ -638,7 +656,8 @@
       "symbols": [
         "WIT_BONUS_PCT",
         "death_exp_loss_bps",
-        "death_exp_loss"
+        "death_exp_loss",
+        "servitor_exp_penalty_pct"
       ],
       "contentSha256": "378b62eeaea9f337a67f0b2acca402779e9f92c47621569d55d4ff5e4c5b321d",
       "notes": "L2Solo verified integer C4 rules (WIT table, death brackets, integer death loss rounding)."
@@ -690,6 +709,321 @@
       ],
       "contentSha256": "4aac25fc3f7d2085de24b68b405ac7aa8f3292b3822a8328d0d2ce816ae9a55a",
       "notes": "Pre-cutover L2Solo quest reward table rows for forest-watch chapters 1002-1006."
+    },
+    "l2solo-js-declarative-quest": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/DeclarativeQuest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/DeclarativeQuest.js",
+      "symbols": [
+        "buildActorCtx",
+        "questAdenaRate"
+      ],
+      "contentSha256": "4317b0e8ec31d30604e1ac59889c4072c74e6e0e7af39683a29a8fe8c4feecbe",
+      "notes": "Pre-cutover JS declarative quest adapter; passes the effective quest Adena rate into the native quest context."
+    },
+    "l2solo-js-quest-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/QuestService.js",
+      "symbols": [
+        "questRates",
+        "rewardAdena"
+      ],
+      "contentSha256": "e1c76040d490ed4dc5a3d816bd9fe2aed00bb2d467384f261072ae10d8fd645e",
+      "notes": "Pre-cutover JS scripted quest reward path; rewardAdena floors authored Adena by the questAdena profile rate."
+    },
+    "l2solo-js-quest-native": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/QuestNative.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/QuestNative.js",
+      "symbols": [
+        "normalizeQuestAdenaRate"
+      ],
+      "contentSha256": "9abe69ea84bb1eb36eedd4bc82159323643a709c034ba960a0413aaf3ac2f501",
+      "notes": "Pre-cutover JS native-bridge helper; normalizes a non-finite or negative quest Adena rate to 1."
+    },
+    "l2solo-js-karma": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Karma.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Karma.js",
+      "symbols": [
+        "MIN_KARMA",
+        "MAX_KARMA",
+        "XP_DIVIDER",
+        "MIN_KARMA_LOST",
+        "pkKillKarma",
+        "karmaWashForExperience",
+        "karmaLostForExperience"
+      ],
+      "contentSha256": "1b4839598494c1720c374aed7f460b8036ad2ddb4ce16c9c6ca823505771c76c",
+      "notes": "Pre-cutover JS karma rules: PK-kill karma award, EXP-driven karma wash and karma lost cap."
+    },
+    "l2solo-js-pvp-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PvpRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/PvpRules.js",
+      "symbols": [
+        "FLAG_MS",
+        "KILL_OUTCOMES",
+        "flagsAttacker",
+        "killOutcome",
+        "tallyAfterKill"
+      ],
+      "contentSha256": "1b328904e14cf24adae8b5d9b776f54e559c6c069e55558ba65ee768cbad1215",
+      "notes": "Pre-cutover JS PvP flag, kill-outcome matrix and PK/PvP/karma tally transitions."
+    },
+    "l2solo-js-database": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/Database.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/Database.js",
+      "symbols": [
+        "applyQuestStep",
+        "applyDeathExperience",
+        "restoreCharacterDeathExperience"
+      ],
+      "contentSha256": "cc3349cd044633ea8c8b0d023f45f5eb36c2a0014a265c8e9e1301931ac81a97",
+      "notes": "Pre-cutover JS persistence transactions for quest rewards and death EXP; quest award preserves level while applyAward clamps EXP."
+    },
+    "l2solo-rust-quest-beginner": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/beginner_defs.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-quest-core/src/beginner_defs.rs",
+      "symbols": [
+        "Q257 The Guard is Busy"
+      ],
+      "contentSha256": "81936cdd2b328633de996f59b8b27279ce2ae0edb409d1258d06ad0eddcb0afb",
+      "notes": "Pre-cutover Rust declarative Q257 definition; authored 10-item bonus Adena 1000."
+    },
+    "l2solo-rust-quest-declarative": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/declarative.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-quest-core/src/declarative.rs",
+      "symbols": [
+        "ActorContext",
+        "compute_rewards"
+      ],
+      "contentSha256": "506136c1467493c6f49918a79bf7a4eced0560e6bf06481a315ee6a67e6fd268",
+      "notes": "Pre-cutover Rust declarative quest context and reward computation; Adena is floor(authoredAdena * questAdenaRate)."
+    },
+    "l2solo-rust-cold-world-core-rewards": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/rewards.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-cold-world-core/src/rewards.rs",
+      "symbols": [
+        "progression_preset_multiplier",
+        "quest_rates"
+      ],
+      "contentSha256": "02971e54a7f49e6cd682ea063883268d5df31ef540c34b7ef340756b1092f25b",
+      "notes": "Pre-cutover Rust pure reward rate helpers; progression_preset_multiplier accepts any positive xN preset."
+    },
+    "lisvus-rates-properties": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/config/Rates.properties",
+      "symbols": [
+        "RateXp",
+        "RateSp",
+        "RateDropAdena",
+        "RateDropItems",
+        "RateDropSpoil",
+        "RateQuestReward",
+        "RateQuestRewardAdena",
+        "RateQuestRewardXp",
+        "RateQuestRewardSp",
+        "RateKarmaExpLost",
+        "KarmaDropLimit",
+        "KarmaRateDrop"
+      ],
+      "contentSha256": "69caca596e393fc1ef2912b7014ba6ff07f60374d2c95d7cd8f49f69ceb97d70",
+      "notes": "Lisvus default rate configuration: global drop/quest rates and KarmaRateDrop defaults."
+    },
+    "lisvus-pvp-properties": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/config/PVP.properties",
+      "symbols": [
+        "MinKarma",
+        "MaxKarma",
+        "XPDivider",
+        "BaseKarmaLost",
+        "AwardPKKillPVPPoint",
+        "PvPVsNormalTime",
+        "PvPVsPvPTime",
+        "MinimumPKRequiredToDrop"
+      ],
+      "contentSha256": "beb9b0b2294e38faf7b1f0e7d5e63bdb0159ab104e34df4d0b3ea20429fe26d8",
+      "notes": "Lisvus karma/PvP configuration defaults (MinKarma 240, MaxKarma 10000, XPDivider 260, BaseKarmaLost 0, pvp flag timers)."
+    },
+    "lisvus-pcstat": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PcStat.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/stat/PcStat.java",
+      "symbols": [
+        "addExp",
+        "addExpAndSp"
+      ],
+      "contentSha256": "f6228f5a026560ef6450faff8d3acb0fe8564aeae3a7fb7bb189b169e197a7f0",
+      "notes": "Lisvus player stats: EXP gain karma wash (suppressed inside a PvP zone unless GM) and pet owner EXP/SP share."
+    },
+    "lisvus-playablestat": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/stat/PlayableStat.java",
+      "symbols": [
+        "addExp",
+        "addLevel",
+        "getExpForLevel"
+      ],
+      "contentSha256": "0674f1de2029c11e19cc9e87deac4d382113d9ffb3cd18c29f7aab965c87fbca",
+      "notes": "Lisvus playable stats: EXP cap, level scan and level-up handling."
+    },
+    "lisvus-skill-summon": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/l2skills/L2SkillSummon.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/skills/l2skills/L2SkillSummon.java",
+      "symbols": [
+        "_expPenalty",
+        "setExpPenalty"
+      ],
+      "contentSha256": "c61490f1881271d7fd420e175737b1f43aba402ad1f6996b5b07559098bdacbb",
+      "notes": "Lisvus summon skill: reads the per-skill expPenalty and passes it to the summon instance."
+    },
+    "lisvus-summon-instance": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2SummonInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2SummonInstance.java",
+      "symbols": [
+        "setExpPenalty",
+        "getExpPenalty"
+      ],
+      "contentSha256": "d9912049b37e994de67756851c53b8f80577aa0a60c28c2f9f368b2621778239",
+      "notes": "Lisvus summon instance: stores the servitor EXP penalty multiplier."
+    },
+    "lisvus-skills-xml-0000-0099": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0000-0099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/0000-0099.xml",
+      "symbols": [
+        "skill 25 expPenalty 0.15"
+      ],
+      "contentSha256": "2342094a74f43eb502f058b7aa8aea0b9ee105b048d2db54e369e31b33fe34f3",
+      "notes": "Lisvus skill XML 0000-0099.xml: expPenalty values for summon/servitor skills."
+    },
+    "lisvus-skills-xml-0200-0299": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0200-0299.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/0200-0299.xml",
+      "symbols": [
+        "skill 283 expPenalty 0.15"
+      ],
+      "contentSha256": "b8595f743db00ca7ab5485f508e57fbfbd87b084c1ff7908531d30f450eed5fc",
+      "notes": "Lisvus skill XML 0200-0299.xml: expPenalty values for summon/servitor skills."
+    },
+    "lisvus-skills-xml-0300-0399": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/0300-0399.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/0300-0399.xml",
+      "symbols": [
+        "skill 301 expPenalty 0.3"
+      ],
+      "contentSha256": "d898eaf42855ee76d8ae539231a3ba2158b5720ac633614e17326d71c368c479",
+      "notes": "Lisvus skill XML 0300-0399.xml: expPenalty values for summon/servitor skills."
+    },
+    "lisvus-skills-xml-1100-1199": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1100-1199.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/1100-1199.xml",
+      "symbols": [
+        "skill 1111 expPenalty 0.3",
+        "skill 1128 expPenalty 0.3",
+        "skill 1129 expPenalty 0.15",
+        "skill 1154 expPenalty 0.9"
+      ],
+      "contentSha256": "c4ff4b2107bba4f596e8473cd6621c8207ec6feef472ea58bf0cb3a386c6b735",
+      "notes": "Lisvus skill XML 1100-1199.xml: expPenalty values for summon/servitor skills."
+    },
+    "lisvus-skills-xml-1200-1299": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1200-1299.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/1200-1299.xml",
+      "symbols": [
+        "skill 1225 expPenalty 0.9",
+        "skill 1226 expPenalty 0.3",
+        "skill 1227 expPenalty 0.9",
+        "skill 1228 expPenalty 0.9",
+        "skill 1276 expPenalty 0.1",
+        "skill 1277 expPenalty 0.1",
+        "skill 1278 expPenalty 0.1"
+      ],
+      "contentSha256": "ccb2949f0ae37fbc13def3cc181f945533c397f2d6a85ddf7a5e819d65afaebe",
+      "notes": "Lisvus skill XML 1200-1299.xml: expPenalty values for summon/servitor skills."
+    },
+    "lisvus-skills-xml-1300-1399": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/1300-1399.xml",
+      "symbols": [
+        "skill 1331 expPenalty 0.05",
+        "skill 1332 expPenalty 0.05",
+        "skill 1333 expPenalty 0.05",
+        "skill 1334 expPenalty 0.15"
+      ],
+      "contentSha256": "654f54f7798842475ed59b382341a6ad9f9b238e514432b4fd74d8be9053878c",
+      "notes": "Lisvus skill XML 1300-1399.xml: expPenalty values for summon/servitor skills."
+    },
+    "l2solo-js-received-hit": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ReceivedHit.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/ReceivedHit.js",
+      "symbols": [
+        "creditKill"
+      ],
+      "contentSha256": "7f0d1af136836af8768a6b1f44bfbbd7b121d72f347afc6530a784f69c0b19ea",
+      "notes": "Pre-cutover JS kill-credit caller: resolves acting players, suppresses arena/siege consequences, computes killOutcome and applies tallyAfterKill."
     }
   },
   "oracleVectorFiles": {
@@ -802,6 +1136,20 @@
         "mobius-experience-xml"
       ]
     },
+    "oracle-vectors/karma-exp-wash.json": {
+      "sha256": "d1e2b08e02f631ff30a4ede353ab8867c4ccd674cf4c10a4f3f520853c633ee9",
+      "rules": [
+        "karma.exp_wash"
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-experience-reward",
+        "l2solo-js-karma",
+        "lisvus-pc-death",
+        "lisvus-pcstat",
+        "lisvus-pvp-properties"
+      ]
+    },
     "oracle-vectors/npc-coefficient-comparison.json": {
       "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
       "rules": [
@@ -821,6 +1169,55 @@
         "mobius-npc-20700"
       ]
     },
+    "oracle-vectors/progression-cap.json": {
+      "sha256": "14916f973769a25d5d89a6b54ae7c2f127d03d28abf9b3cefb5bf54a3d2a5cee",
+      "rules": [
+        "progression.max_level",
+        "progression.exp_cap_award",
+        "progression.level_resolution",
+        "progression.overcap_policy"
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-experience-data",
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-cap",
+        "lisvus-experience",
+        "lisvus-playablestat",
+        "mobius-experience-xml",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/pvp-kill-tally.json": {
+      "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
+      "rules": [
+        "pvp.kill_tally"
+      ],
+      "citationIds": [
+        "l2solo-js-karma",
+        "l2solo-js-pvp-rules",
+        "l2solo-js-received-hit",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties"
+      ]
+    },
+    "oracle-vectors/quest-adena-scaling.json": {
+      "sha256": "7d97fdd219756a4f81af6918213effa06427cfe7e3ff80a04838af81eb8d2224",
+      "rules": [
+        "quest.adena_scaling"
+      ],
+      "citationIds": [
+        "l2solo-js-declarative-quest",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-native",
+        "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-beginner",
+        "l2solo-rust-quest-declarative",
+        "l2solo-rust-quest-low-level",
+        "lisvus-rates-properties"
+      ]
+    },
     "oracle-vectors/quest-reward-scaling.json": {
       "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
       "rules": [
@@ -835,6 +1232,18 @@
         "l2solo-rust-quest-second-prof"
       ]
     },
+    "oracle-vectors/rates-profile.json": {
+      "sha256": "6a22e8a3c2a860c0dc1413d6c372972150982ecc360039b3eedce5a4f66a7b61",
+      "rules": [
+        "rates.progression_profile",
+        "rates.preset_normalization"
+      ],
+      "citationIds": [
+        "l2solo-js-progression-rates",
+        "l2solo-rust-cold-world-core-rewards",
+        "lisvus-rates-properties"
+      ]
+    },
     "oracle-vectors/resurrect-restore.json": {
       "sha256": "9589cf23ac3c42a51bc1e3512e193edb8df1bdf966bdf76e07fe2b4d5a0c6942",
       "rules": [
@@ -845,6 +1254,24 @@
         "lisvus-basestats-xml",
         "lisvus-formulas-resurrect",
         "mobius-formulas"
+      ]
+    },
+    "oracle-vectors/servitor-exp-penalty.json": {
+      "sha256": "23ae527c17a430e3f00fc3812f4caab763bf04ebc9dcb2db047a417be6b54988",
+      "rules": [
+        "servitor.exp_penalty"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-rules-native",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-skill-summon",
+        "lisvus-skills-xml-0000-0099",
+        "lisvus-skills-xml-0200-0299",
+        "lisvus-skills-xml-0300-0399",
+        "lisvus-skills-xml-1100-1199",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-1300-1399",
+        "lisvus-summon-instance"
       ]
     }
   }

@@ -656,6 +656,30 @@ pub fn quest_rates(
     (preset * exp, preset * sp)
 }
 
+/// Effective quest Adena rate (`ProgressionRates.buildProfile`):
+/// `preset * numberOr(questAdenaRate ?? questRewardRate, 1)`.
+///
+/// Quest Adena (item 57) is scaled by its own rate, independently of
+/// `questDrop` and the EXP/SP rates; non-finite or negative configured values
+/// fall back to 1 like JS `numberOr`.
+#[inline]
+pub fn quest_adena_rate(
+    progression_preset: &str,
+    quest_reward_rate: f64,
+    quest_adena_rate: Option<f64>,
+) -> f64 {
+    let preset = progression_preset_multiplier(progression_preset);
+    let number_or = |value: f64, fallback: f64| {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
+    };
+    let base = number_or(quest_adena_rate.unwrap_or(quest_reward_rate), 1.0);
+    preset * base
+}
+
 /// Overhit EXP bonus (`OverhitReward.resolveContext`).
 #[inline]
 pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
@@ -1124,6 +1148,27 @@ mod tests {
         assert_eq!(quest_reward_experience(-5, -5, 1.0, 1.0, 1.0), (0, 0));
         // Rounding is Math.round (ties toward +infinity): 10 * 0.5 = 5; 11 * 0.5 = 5.5 -> 6.
         assert_eq!(quest_reward_experience(11, 11, 0.5, 0.5, 1.0), (6, 6));
+    }
+
+    #[test]
+    fn quest_adena_rate_matches_progression_rates_formula() {
+        // x1, questRewardRate 1 -> questAdena 1.
+        assert_eq!(quest_adena_rate("x1", 1.0, None), 1.0);
+        // x10 preset x questRewardRate 3.0 fallback -> 30; Q303's 1000 Adena -> 30000.
+        assert_eq!(quest_adena_rate("x10", 3.0, None), 30.0);
+        // questAdenaRate overrides questRewardRate and still takes the preset multiplier.
+        assert_eq!(quest_adena_rate("x10", 3.0, Some(2.0)), 20.0);
+        assert_eq!(quest_adena_rate("x50", 1.0, Some(0.5)), 25.0);
+        // Zero is a valid explicit rate (unlike missing/negative/non-finite values).
+        assert_eq!(quest_adena_rate("x10", 3.0, Some(0.0)), 0.0);
+        // JS numberOr fallback: missing, non-finite or negative base falls back to 1.
+        assert_eq!(quest_adena_rate("x1", -2.0, None), 1.0);
+        assert_eq!(quest_adena_rate("x1", f64::NAN, None), 1.0);
+        assert_eq!(quest_adena_rate("x10", 3.0, Some(-1.0)), 10.0);
+        assert_eq!(quest_adena_rate("x10", 3.0, Some(f64::INFINITY)), 10.0);
+        // Native QA presets accept any positive xN (documented G-07 extension).
+        assert_eq!(quest_adena_rate("x5", 2.0, None), 10.0);
+        assert_eq!(quest_adena_rate("bogus", 2.0, None), 2.0);
     }
 
     #[test]

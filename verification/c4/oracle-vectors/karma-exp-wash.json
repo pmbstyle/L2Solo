@@ -1,0 +1,482 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "karma.exp_wash"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-death-experience",
+      "l2solo-js-experience-reward",
+      "l2solo-js-karma",
+      "lisvus-pc-death",
+      "lisvus-pcstat",
+      "lisvus-pvp-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "gain-exp0",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 0,
+        "exp": 0,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 0,
+        "wash": 0,
+        "lost": 0,
+        "appliedKarmaLost": 0,
+        "karmaAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-exp259",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 259,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 259,
+        "wash": 0,
+        "lost": 0,
+        "appliedKarmaLost": 0,
+        "karmaAfter": 500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-exp260",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 260,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 260,
+        "wash": 1,
+        "lost": 1,
+        "appliedKarmaLost": 1,
+        "karmaAfter": 499
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-exp519",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 519,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 519,
+        "wash": 1,
+        "lost": 1,
+        "appliedKarmaLost": 1,
+        "karmaAfter": 499
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-exp977",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 977,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 977,
+        "wash": 3,
+        "lost": 3,
+        "appliedKarmaLost": 3,
+        "karmaAfter": 497
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-exp2297",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 2297,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 8,
+        "appliedKarmaLost": 8,
+        "karmaAfter": 492
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-negative-exp-260",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": -260,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 260,
+        "wash": 1,
+        "lost": 1,
+        "appliedKarmaLost": 1,
+        "karmaAfter": 499
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-negative-exp-519",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": -519,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 519,
+        "wash": 1,
+        "lost": 1,
+        "appliedKarmaLost": 1,
+        "karmaAfter": 499
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-karma5-caps-held",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 5,
+        "exp": 2297,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 5,
+        "appliedKarmaLost": 5,
+        "karmaAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-karma0",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 0,
+        "exp": 2297,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 0,
+        "appliedKarmaLost": 0,
+        "karmaAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-karma-negative-js",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": -5,
+        "exp": 2297,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 0,
+        "appliedKarmaLost": 0,
+        "karmaAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-karma-above-max",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 20000,
+        "exp": 2297,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 8,
+        "appliedKarmaLost": 8,
+        "karmaAfter": 19992
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "death-exp-loss-2297",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 2297,
+        "path": "death_exp_loss"
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 8,
+        "appliedKarmaLost": 8,
+        "karmaAfter": 492
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "death-exp-loss-pvp-zone-suppressed",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 2297,
+        "path": "death_exp_loss",
+        "context": {
+          "pvpZone": true
+        }
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 8,
+        "appliedKarmaLost": 0,
+        "karmaAfter": 500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "gain-pvp-zone-not-suppressed",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 2297,
+        "path": "exp_gain",
+        "context": {
+          "pvpZone": true
+        }
+      },
+      "expected": {
+        "expMagnitude": 2297,
+        "wash": 8,
+        "lost": 8,
+        "appliedKarmaLost": 8,
+        "karmaAfter": 492
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "large-exp-wash",
+      "ruleId": "karma.exp_wash",
+      "arithmetic": "integer",
+      "inputs": {
+        "karmaHeld": 500,
+        "exp": 1000000000000,
+        "path": "exp_gain"
+      },
+      "expected": {
+        "expMagnitude": 1000000000000,
+        "wash": 3846153846,
+        "lost": 500,
+        "appliedKarmaLost": 500,
+        "karmaAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-karma",
+          "l2solo-js-death-experience",
+          "l2solo-js-experience-reward",
+          "lisvus-pcstat",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      },
+      "currentL2SoloBehavior": {
+        "wash": 2147483647,
+        "note": "Native karma_wash_for_experience caps the intermediate wash at i32::MAX; the capped karma lost is identical because held karma is an i32."
+      }
+    }
+  ]
+}

@@ -1,0 +1,981 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "pvp.kill_tally"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-karma",
+      "l2solo-js-pvp-rules",
+      "l2solo-js-received-hit",
+      "lisvus-pc-death",
+      "lisvus-pvp-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "flag-duration-ms",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {},
+      "expected": {
+        "flagMs": 15000,
+        "lisvusPvpVsNormalMs": 40000,
+        "lisvusPvpVsPvpMs": 20000
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "flags-attacker-karma0",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetKarma": 0
+      },
+      "expected": {
+        "flagsAttacker": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "flags-attacker-karma1",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetKarma": 1
+      },
+      "expected": {
+        "flagsAttacker": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "flags-attacker-karma240",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetKarma": 240
+      },
+      "expected": {
+        "flagsAttacker": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "flags-attacker-karma-1",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "boolean",
+      "inputs": {
+        "targetKarma": -1
+      },
+      "expected": {
+        "flagsAttacker": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-white-vs-flagged-white-player",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": true,
+        "mutualWar": false,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pvp"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-mutual-war-player",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": true,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pvp"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-mutual-war-summon",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": true,
+        "victimIsPlayer": false
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-karma-victim-player",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 240,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pvp"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-karma-victim-summon",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 240,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": false
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-white-unflagged-player",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pk"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-white-unflagged-summon",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": false
+      },
+      "expected": {
+        "outcome": "karma"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-flagged-white-victim-karma-killer",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 240,
+        "victimKarma": 0,
+        "victimFlagged": true,
+        "mutualWar": false,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-mutual-war-karma-killer",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 240,
+        "victimKarma": 0,
+        "victimFlagged": true,
+        "mutualWar": true,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pvp"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-unflagged-white-victim-karma-killer",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 240,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": true
+      },
+      "expected": {
+        "outcome": "pk"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-flagged-summon-white-killer",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": true,
+        "mutualWar": false,
+        "victimIsPlayer": false
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-arena-suppressed",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": true,
+        "arenaSuppressed": true
+      },
+      "expected": {
+        "outcome": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-siege-battlefield-pk-suppressed",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": true,
+        "activeSiegeBattlefield": true
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-siege-battlefield-karma-suppressed",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": false,
+        "mutualWar": false,
+        "victimIsPlayer": false,
+        "activeSiegeBattlefield": true
+      },
+      "expected": {
+        "outcome": "none"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "outcome-siege-battlefield-pvp-kept",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+boolean",
+      "inputs": {
+        "killerKarma": 0,
+        "victimKarma": 0,
+        "victimFlagged": true,
+        "mutualWar": false,
+        "victimIsPlayer": true,
+        "activeSiegeBattlefield": true
+      },
+      "expected": {
+        "outcome": "pvp"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-pk-kill",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "outcome": "pk",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 1,
+        "karma": 480
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-pk-kill-pk5-level50-victim10",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 2,
+          "pk": 5,
+          "karma": 0,
+          "level": 50
+        },
+        "outcome": "pk",
+        "victimLevel": 10
+      },
+      "expected": {
+        "pvp": 2,
+        "pk": 6,
+        "karma": 2400
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-pk-kill-negative-pk",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": -3,
+          "karma": 0,
+          "level": 40
+        },
+        "outcome": "pk",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": -2,
+        "karma": 480
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-karma-only-summon",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 3,
+          "karma": 10,
+          "level": 40
+        },
+        "outcome": "karma",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 3,
+        "karma": 490
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-pvp-kill",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 2,
+          "pk": 1,
+          "karma": 0,
+          "level": 40
+        },
+        "outcome": "pvp",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 3,
+        "pk": 1,
+        "karma": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-none-outcome",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 1,
+          "pk": 2,
+          "karma": 30,
+          "level": 40
+        },
+        "outcome": "none",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 1,
+        "pk": 2,
+        "karma": 30
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-karma-cap-10000",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 20,
+          "karma": 0,
+          "level": 80
+        },
+        "outcome": "pk",
+        "victimLevel": 1
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 21,
+        "karma": 10000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-zero-levels-js-fallback",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 0
+        },
+        "outcome": "pk",
+        "victimLevel": 0
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 1,
+        "karma": 240
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-zero-victim-level-level40",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "outcome": "pk",
+        "victimLevel": 0
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 1,
+        "karma": 9600
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "tally-killer-karma-adds",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 1,
+          "karma": 500,
+          "level": 40
+        },
+        "outcome": "pk",
+        "victimLevel": 20
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 2,
+        "karma": 980
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "scenario-pk-player",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "victim": {
+          "karma": 0,
+          "flagged": false,
+          "isPlayer": true,
+          "level": 20
+        },
+        "mutualWar": false
+      },
+      "expected": {
+        "outcome": "pk",
+        "applied": true,
+        "tally": {
+          "pvp": 0,
+          "pk": 1,
+          "karma": 480
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "scenario-pvp-flagged",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "victim": {
+          "karma": 0,
+          "flagged": true,
+          "isPlayer": true,
+          "level": 20
+        },
+        "mutualWar": false
+      },
+      "expected": {
+        "outcome": "pvp",
+        "applied": true,
+        "tally": {
+          "pvp": 1,
+          "pk": 0,
+          "karma": 0
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "scenario-karma-summon",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "victim": {
+          "karma": 0,
+          "flagged": false,
+          "isPlayer": false,
+          "level": 20
+        },
+        "mutualWar": false
+      },
+      "expected": {
+        "outcome": "karma",
+        "applied": true,
+        "tally": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 480
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "scenario-arena-suppressed",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "victim": {
+          "karma": 0,
+          "flagged": false,
+          "isPlayer": true,
+          "level": 20
+        },
+        "mutualWar": false,
+        "arenaSuppressed": true
+      },
+      "expected": {
+        "outcome": null,
+        "applied": false,
+        "tally": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
+      "id": "scenario-siege-pk-suppressed",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "string+integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "victim": {
+          "karma": 0,
+          "flagged": false,
+          "isPlayer": true,
+          "level": 20
+        },
+        "mutualWar": false,
+        "activeSiegeBattlefield": true
+      },
+      "expected": {
+        "outcome": "none",
+        "applied": false,
+        "tally": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    }
+  ]
+}

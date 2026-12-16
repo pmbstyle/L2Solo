@@ -185,4 +185,131 @@ theorem questEffectiveRates_sp_override {preset rewardRate r : Rat} (exp : Optio
 theorem questEffectiveRates_sp_fallback {preset rewardRate : Rat} (exp : Option Rat) :
     (questEffectiveRates preset rewardRate exp none).spRate = preset * rewardRate := rfl
 
+/-! ## Quest Adena floor scaling -/
+
+theorem floorClamped_cast_of_nonneg {x : Rat} (h : 0 ≤ x) :
+    ((floorClamped x : Nat) : Rat) = ((Rat.floor x : Int) : Rat) := by
+  unfold floorClamped
+  have hnn : 0 ≤ Rat.floor x := by
+    rw [Rat.le_floor_iff]
+    simpa using h
+  have hmax : max 0 (Rat.floor x) = Rat.floor x := by
+    simp [Int.max_def, hnn]
+  rw [hmax]
+  have hcastInt : ((Rat.floor x).toNat : Int) = Rat.floor x :=
+    Int.toNat_of_nonneg hnn
+  have h1 : (((Rat.floor x).toNat : Int) : Rat) = ((Rat.floor x : Int) : Rat) := by
+    rw [hcastInt]
+  have h2 : (((Rat.floor x).toNat : Int) : Rat) =
+      (((Rat.floor x).toNat : Nat) : Rat) :=
+    Rat.intCast_natCast (Rat.floor x).toNat
+  exact h2.symm.trans h1
+
+theorem floorClamped_spec_of_nonneg {x : Rat} (h : 0 ≤ x) :
+    ((floorClamped x : Nat) : Rat) ≤ x ∧
+      x < ((floorClamped x : Nat) : Rat) + 1 := by
+  have hc := floorClamped_cast_of_nonneg h
+  have hle : ((Rat.floor x : Int) : Rat) ≤ x := Rat.floor_le x
+  have hlt : x < ((Rat.floor x : Int) : Rat) + 1 := by
+    have hstep := Rat.lt_floor_add_one x
+    grind
+  constructor
+  · rw [hc]; exact hle
+  · rw [hc]; exact hlt
+
+theorem floorClamped_monotone {x y : Rat} (h : x ≤ y) :
+    floorClamped x ≤ floorClamped y := by
+  unfold floorClamped
+  have hm : Rat.floor x ≤ Rat.floor y := Rat.floor_monotone h
+  by_cases hx : 0 ≤ Rat.floor x
+  · have hy : 0 ≤ Rat.floor y := by omega
+    have hmaxx : max 0 (Rat.floor x) = Rat.floor x := by
+      simp [Int.max_def, hx]
+    have hmaxy : max 0 (Rat.floor y) = Rat.floor y := by
+      simp [Int.max_def, hy]
+    rw [hmaxx, hmaxy]
+    have h1 := Int.toNat_of_nonneg hx
+    have h2 := Int.toNat_of_nonneg hy
+    omega
+  · have hx' : Rat.floor x < 0 := by omega
+    have hmaxx : max 0 (Rat.floor x) = 0 := by
+      simp [Int.max_def, hx]
+    rw [hmaxx]
+    exact Nat.zero_le _
+
+theorem floorClamped_natCast (n : Nat) : floorClamped (n : Rat) = n := by
+  unfold floorClamped
+  have hge : (n : Int) ≤ Rat.floor (n : Rat) := by
+    rw [Rat.le_floor_iff]
+    exact Rat.le_refl
+  have hlt : Rat.floor (n : Rat) < (n : Int) + 1 := by
+    rw [Rat.floor_lt_iff]
+    have hcast : (((n : Int) + 1 : Int) : Rat) = (n : Rat) + 1 := by
+      simp [Rat.intCast_add, Rat.intCast_natCast]
+    rw [hcast]
+    grind
+  have hfloor : Rat.floor (n : Rat) = (n : Int) := by omega
+  rw [hfloor]
+  simp [Int.max_def]
+
+theorem floorClamped_zero : floorClamped (0 : Rat) = 0 := by
+  simpa using floorClamped_natCast 0
+
+theorem questAdenaReward_zero_adena (rate : Rat) :
+    questAdenaReward 0 rate = 0 := by
+  unfold questAdenaReward
+  have h0 : ((0 : Nat) : Rat) * rate = 0 := by grind
+  rw [h0]
+  exact floorClamped_zero
+
+theorem questAdenaReward_zero_rate (adena : Nat) :
+    questAdenaReward adena 0 = 0 := by
+  unfold questAdenaReward
+  have h0 : (adena : Rat) * 0 = 0 := by grind
+  rw [h0]
+  exact floorClamped_zero
+
+theorem questAdenaReward_one_rate (adena : Nat) :
+    questAdenaReward adena 1 = adena := by
+  unfold questAdenaReward
+  have h1 : (adena : Rat) * 1 = (adena : Rat) := by grind
+  rw [h1]
+  exact floorClamped_natCast adena
+
+theorem questAdenaReward_of_integer_rate (adena k : Nat) :
+    questAdenaReward adena (k : Rat) = adena * k := by
+  unfold questAdenaReward
+  have hcast : (adena : Rat) * (k : Rat) = ((adena * k : Nat) : Rat) := by
+    rw [← Rat.natCast_mul adena k]
+  rw [hcast]
+  exact floorClamped_natCast (adena * k)
+
+theorem questAdenaReward_bounds_of_nonneg_rate {adena : Nat} {rate : Rat}
+    (hr : 0 ≤ rate) :
+    ((questAdenaReward adena rate : Nat) : Rat) ≤ (adena : Rat) * rate ∧
+      (adena : Rat) * rate < ((questAdenaReward adena rate : Nat) : Rat) + 1 := by
+  unfold questAdenaReward
+  have hx : 0 ≤ (adena : Rat) * rate :=
+    Rat.mul_nonneg Rat.natCast_nonneg hr
+  simpa using floorClamped_spec_of_nonneg hx
+
+theorem questAdenaReward_mono_adena {a₁ a₂ : Nat} {rate : Rat}
+    (ha : a₁ ≤ a₂) (hr : 0 ≤ rate) :
+    questAdenaReward a₁ rate ≤ questAdenaReward a₂ rate := by
+  unfold questAdenaReward
+  apply floorClamped_monotone
+  exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.mpr ha) hr
+
+theorem questAdenaReward_mono_rate {adena : Nat} {r₁ r₂ : Rat} (hr : r₁ ≤ r₂) :
+    questAdenaReward adena r₁ ≤ questAdenaReward adena r₂ := by
+  unfold questAdenaReward
+  apply floorClamped_monotone
+  exact Rat.mul_le_mul_of_nonneg_left hr Rat.natCast_nonneg
+
+theorem questAdenaEffectiveRate_override {preset rewardRate r : Rat} :
+    questAdenaEffectiveRate preset rewardRate (some r) = preset * r := rfl
+
+theorem questAdenaEffectiveRate_fallback {preset rewardRate : Rat} :
+    questAdenaEffectiveRate preset rewardRate none = preset * rewardRate := rfl
+
 end C4Spec.Proofs.Quest
