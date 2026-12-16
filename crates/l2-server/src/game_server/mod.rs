@@ -1583,6 +1583,7 @@ impl Drop for GameServer {
 mod request_wiring_tests;
 
 #[cfg(test)]
+mod combat_skills_tests;
 mod stats_regression_tests;
 
 #[cfg(test)]
