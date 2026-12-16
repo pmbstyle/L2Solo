@@ -13,7 +13,6 @@ const MAX_FRAME = 0xffff;
 
 // Since start, on the status line (PopulationStatus.packetRefusedText).
 const refused = { inbound: 0, outbound: 0, unterminated: 0 };
-const loggedOpcodes = new Set();
 
 function refusal(message, code) {
     const error = new Error(message);
@@ -45,24 +44,6 @@ function fits(data) {
     return data.length + HEADER_SIZE <= MAX_FRAME;
 }
 
-// The frame for an outbound server packet, or null when it is longer than a
-// frame can say: the packet is not sent (counted, the first per opcode
-// logged). Not a throw: many sends run in timers, where a throw ends the process.
-function pack(data) {
-    const size = data.length + HEADER_SIZE;
-    if (size > MAX_FRAME) {
-        refused.outbound += 1;
-        const opcode = data[0];
-        if (!loggedOpcodes.has(opcode)) {
-            loggedOpcodes.add(opcode);
-            utils.infoWarn('Packet', 'packet 0x%s of %d B is over the %d B frame: not sent (first for this opcode)',
-                Number(opcode).toString(16), size, MAX_FRAME);
-        }
-        return null;
-    }
-    return frame(data);
-}
-
 // A string field with no terminator before the end of the packet: the packet
 // fails instead of shifting every later field.
 function unterminated(offset) {
@@ -74,4 +55,7 @@ function refusals() {
     return { ...refused };
 }
 
-module.exports = { HEADER_SIZE, MAX_FRAME, body, frame, fits, pack, unterminated, refusals };
+// The outbound `pack` helper from the pre-cutover server is intentionally not
+// vendored here: it depended on the server logger (`utils`), and the client only
+// frames outbound client packets through `frame`/`fits`.
+module.exports = { HEADER_SIZE, MAX_FRAME, body, frame, fits, unterminated, refusals };

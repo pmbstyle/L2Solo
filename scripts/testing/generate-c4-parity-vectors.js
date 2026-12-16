@@ -16,7 +16,12 @@
  * value. Caps/brackets in the caps section encode public C4 reference rules.
  *
  * Usage:
- *   node scripts/testing/generate-c4-parity-vectors.js [--ref <git-ref>] [--out <file>]
+ *   node scripts/testing/generate-c4-parity-vectors.js [--ref 559c85a0b] [--out <file>]
+ *
+ * The generator is pinned to the designated pre-cutover JS reference 559c85a0b:
+ * its Formulas.js is pure JS. The final pre-cutover commit moved base-stat and
+ * skill helpers behind the native C4RulesNative addon, so other --ref values are
+ * rejected rather than executed with silently different behavior.
  */
 
 const { execFileSync } = require('node:child_process');
@@ -54,11 +59,17 @@ function parseArgs(argv) {
         if (arg === '--ref') opts.ref = next();
         else if (arg === '--out') opts.out = path.resolve(next());
         else if (arg === '-h' || arg === '--help') {
-            console.log('Usage: node scripts/testing/generate-c4-parity-vectors.js [--ref <git-ref>] [--out <file>]');
+            console.log('Usage: node scripts/testing/generate-c4-parity-vectors.js [--ref ' + DEFAULT_REF + '] [--out <file>]');
             process.exit(0);
         } else {
             throw new Error('Unknown option: ' + arg);
         }
+    }
+    if (opts.ref !== DEFAULT_REF) {
+        throw new Error('Unsupported --ref ' + opts.ref + ': only the designated pre-cutover JS reference '
+            + DEFAULT_REF + ' is supported. That reference keeps Formulas.js pure JS; the final pre-cutover '
+            + 'commit moved base-stat and skill helpers behind the native C4RulesNative addon, which this '
+            + 'dependency-free generator does not load.');
     }
     return opts;
 }
@@ -777,9 +788,11 @@ function main() {
             provenance: {
                 generator: 'scripts/testing/generate-c4-parity-vectors.js',
                 jsReferenceCommit: opts.ref,
-                jsReferenceNote: 'Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at this commit. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover the pure functions unchanged across both commits.',
+                jsReferenceNote: 'Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.',
+                formulaPinningNote: 'Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).',
+                generatorRuntimeNote: 'Committed fixture generated with the project runtime Node.js 22.23.0 (V8). Regenerating with another Node major can change last floating digits (Math.pow/round); Rust consumers compare with a 1e-9 relative tolerance, and Node 22.23.0 should be used for a byte-identical fixture diff.',
                 c4ReferenceNote: 'caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation.',
-                roundingNote: 'Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps and the live harness pins current runtime values.'
+                roundingNote: 'Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps, the live harness pins Gremlin x1 and level-up runtime values, and real-data Stakato vectors are pinned by this fixture and the Rust consumers.'
             },
             exp: expSection,
             combat: combatSection,

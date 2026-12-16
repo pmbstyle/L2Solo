@@ -419,27 +419,43 @@ async function waitForReady(proc, readyFile, logs, timeoutMs = 30000) {
     throw new Error('l2-server did not become ready in ' + timeoutMs + 'ms; log tail: ' + logs.text.slice(-800));
 }
 
-async function stopServer(proc) {
-    if (!proc) return;
+async function stopServer(proc, { strict = false, label = 'clean shutdown', logTail = null } = {}) {
+    if (!proc) return null;
     const exited = () => proc.exitCode !== null || proc.signalCode !== null;
-    if (exited()) return;
-    // Clean shutdown: stdin "quit" + EOF lets the native server flush hot WAL rows.
-    try {
-        if (proc.stdin && !proc.stdin.destroyed) {
-            proc.stdin.write('quit\n');
-            proc.stdin.end();
-        }
-    } catch (_) { /* ignore */ }
-    let deadline = Date.now() + 15000;
-    while (!exited() && Date.now() < deadline) await sleep(100);
-    if (exited()) return;
-    try { proc.kill('SIGTERM'); } catch (_) { /* ignore */ }
-    deadline = Date.now() + 3000;
-    while (!exited() && Date.now() < deadline) await sleep(100);
     if (!exited()) {
-        try { proc.kill('SIGKILL'); } catch (_) { /* ignore */ }
-        await sleep(300);
+        // Clean shutdown: stdin "quit" + EOF lets the native server flush hot WAL rows.
+        try {
+            if (proc.stdin && !proc.stdin.destroyed) {
+                proc.stdin.write('quit\n');
+                proc.stdin.end();
+            }
+        } catch (_) { /* ignore */ }
+        let deadline = Date.now() + 15000;
+        while (!exited() && Date.now() < deadline) await sleep(100);
+        if (!exited()) {
+            try { proc.kill('SIGTERM'); } catch (_) { /* ignore */ }
+            deadline = Date.now() + 3000;
+            while (!exited() && Date.now() < deadline) await sleep(100);
+        }
+        if (!exited()) {
+            try { proc.kill('SIGKILL'); } catch (_) { /* ignore */ }
+            await sleep(300);
+        }
     }
+    const state = {
+        exitCode: proc.exitCode,
+        signalCode: proc.signalCode,
+        clean: proc.signalCode === null && proc.exitCode === 0
+    };
+    if (strict) {
+        const tail = logTail ? '\n--- l2-server log tail ---\n' + logTail() : '';
+        assert.strictEqual(proc.signalCode, null,
+            label + ': server was terminated by signal ' + proc.signalCode
+            + ' instead of exiting cleanly on stdin quit/EOF' + tail);
+        assert.strictEqual(proc.exitCode, 0,
+            label + ': clean shutdown must exit with code 0, got ' + proc.exitCode + tail);
+    }
+    return state;
 }
 
 // ---------------------------------------------------------------------------
@@ -915,7 +931,13 @@ async function main() {
         result.evidence.reloginLevel = { level: reloginLevel.ui.state.level, exp: reloginLevel.ui.state.exp, sp: reloginLevel.ui.state.sp };
 
         // --- 7. Restart persistence: clean stop, relaunch on the same temp DB, login again.
-        await stopServer(proc);
+        const cleanShutdown = await stopServer(proc, {
+            strict: true,
+            label: 'clean restart',
+            logTail: () => logs.text.slice(-1500)
+        });
+        result.evidence.cleanShutdown = cleanShutdown;
+        check('clean shutdown exited with code 0 (no SIGTERM/SIGKILL fallback)', cleanShutdown);
         proc = null;
         try { fs.unlinkSync(readyFile); } catch (_) { /* not present */ }
         await sleep(300);
