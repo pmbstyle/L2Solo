@@ -776,41 +776,6 @@ impl GameRuntime {
         send_action_failed_in_world(state, conn_id, outbound);
     }
 
-    /// Handles `AddTradeItem` (`0x16`): native player-to-player escrow trade is not
-    /// implemented (see `on_trade_request`), so the request fails visibly.
-    pub(super) fn on_add_trade_item(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _trade_id: i32,
-        _object_id: i32,
-        _count: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `DismissParty` (`0x2b`): no native party companions exist yet.
-    pub(super) fn on_dismiss_party(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
-    /// Handles `OustPartyMember` (`0x2c`): no native party companions exist yet.
-    pub(super) fn on_oust_party_member(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _name: &str,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        send_action_failed_in_world(state, conn_id, outbound);
-    }
-
     /// Handles `PetRename` (`0x89`): pet inventory/rename has no native domain yet.
     pub(super) fn on_pet_rename(
         &self,

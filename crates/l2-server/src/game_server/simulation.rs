@@ -129,6 +129,8 @@ pub(super) struct WorldSim {
     /// Epoch milliseconds at simulation start; `WallClock` is monotonic, so
     /// wall-clock timestamps add this origin.
     pub epoch_origin_ms: i64,
+    /// Player party registry (runtime-only; C4 does not persist party membership).
+    pub parties: super::party::PartyRegistry,
 }
 
 impl WorldSim {
@@ -145,6 +147,7 @@ impl WorldSim {
             last_observer_publish_ms: 0,
             last_status_write_ms: 0,
             epoch_origin_ms,
+            parties: Default::default(),
         }
     }
 }

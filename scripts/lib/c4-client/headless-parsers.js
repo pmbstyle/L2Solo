@@ -145,6 +145,164 @@ function parseCharSelectInfo(entryOrBuffer) {
     return { count };
 }
 
+// ---------------------------------------------------------------------------
+// Party window / party position / trade escrow parsers
+// ---------------------------------------------------------------------------
+
+function readPartyMember(body, offset) {
+    const id = body.readInt32LE(offset);
+    offset += 4;
+    const name = readUcs2Z(body, offset);
+    offset = name.next;
+    const cp = body.readInt32LE(offset);
+    const maxCp = body.readInt32LE(offset + 4);
+    const hp = body.readInt32LE(offset + 8);
+    const maxHp = body.readInt32LE(offset + 12);
+    const mp = body.readInt32LE(offset + 16);
+    const maxMp = body.readInt32LE(offset + 20);
+    const level = body.readInt32LE(offset + 24);
+    const classId = body.readInt32LE(offset + 28);
+    const petFlag = body.readInt32LE(offset + 32);
+    const petObjectId = body.readInt32LE(offset + 36);
+    return {
+        member: { id, name: name.value, cp, maxCp, hp, maxHp, mp, maxMp, level, classId, petFlag, petObjectId },
+        next: offset + 40
+    };
+}
+
+function parsePartySmallWindowAll(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 13) return null;
+    const leaderId = body.readInt32LE(1);
+    const distribution = body.readInt32LE(5);
+    const count = body.readInt32LE(9);
+    const members = [];
+    let offset = 13;
+    for (let i = 0; i < count && offset + 8 <= body.length; i += 1) {
+        const parsed = readPartyMember(body, offset);
+        members.push(parsed.member);
+        offset = parsed.next;
+    }
+    return { leaderId, distribution, count, members };
+}
+
+function parsePartySmallWindowAdd(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 21) return null;
+    const leaderId = body.readInt32LE(1);
+    const distribution = body.readInt32LE(5);
+    const parsed = readPartyMember(body, 9);
+    return { leaderId, distribution, member: parsed.member };
+}
+
+function parsePartySmallWindowUpdate(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 13) return null;
+    const id = body.readInt32LE(1);
+    const name = readUcs2Z(body, 5);
+    const offset = name.next;
+    if (offset + 32 > body.length) return { id, name: name.value, truncated: true };
+    return {
+        id,
+        name: name.value,
+        cp: body.readInt32LE(offset),
+        maxCp: body.readInt32LE(offset + 4),
+        hp: body.readInt32LE(offset + 8),
+        maxHp: body.readInt32LE(offset + 12),
+        mp: body.readInt32LE(offset + 16),
+        maxMp: body.readInt32LE(offset + 20),
+        level: body.readInt32LE(offset + 24),
+        classId: body.readInt32LE(offset + 28)
+    };
+}
+
+function parsePartySmallWindowDelete(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 7) return null;
+    const id = body.readInt32LE(1);
+    const name = readUcs2Z(body, 5);
+    return { id, name: name.value };
+}
+
+function parsePartyMemberPosition(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 5) return null;
+    const count = body.readInt32LE(1);
+    const members = [];
+    let offset = 5;
+    for (let i = 0; i < count && offset + 16 <= body.length; i += 1) {
+        members.push({
+            id: body.readInt32LE(offset),
+            x: body.readInt32LE(offset + 4),
+            y: body.readInt32LE(offset + 8),
+            z: body.readInt32LE(offset + 12)
+        });
+        offset += 16;
+    }
+    return { count, members };
+}
+
+function parseSendTradeRequest(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    return { senderId: body.length >= 5 ? body.readInt32LE(1) : null };
+}
+
+function readTradeItemLine(body, offset) {
+    return {
+        type1: body.readInt16LE(offset),
+        objectId: body.readInt32LE(offset + 2),
+        itemId: body.readInt32LE(offset + 6),
+        amount: body.readInt32LE(offset + 10),
+        type2: body.readInt16LE(offset + 14),
+        bodyPart: body.readInt32LE(offset + 18),
+        enchant: body.readInt16LE(offset + 22),
+        next: offset + 28
+    };
+}
+
+function parseTradeStart(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 7) return null;
+    const partnerId = body.readInt32LE(1);
+    const count = body.readInt16LE(5);
+    const items = [];
+    let offset = 7;
+    for (let i = 0; i < count && offset + 28 <= body.length; i += 1) {
+        const line = readTradeItemLine(body, offset);
+        items.push(line);
+        offset = line.next;
+    }
+    return { partnerId, count, items };
+}
+
+function parseTradeAdd(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 31) return null;
+    const count = body.readInt16LE(1);
+    const line = readTradeItemLine(body, 3);
+    return { count, item: line };
+}
+
+function parseTradeUpdate(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    if (body.length < 3) return null;
+    const count = body.readInt16LE(1);
+    const items = [];
+    let offset = 3;
+    for (let i = 0; i < count && offset + 30 <= body.length; i += 1) {
+        const kind = body.readInt16LE(offset);
+        const line = readTradeItemLine(body, offset + 2);
+        items.push({ kind, ...line });
+        offset = line.next;
+    }
+    return { count, items };
+}
+
+function parseTradeDone(entryOrBuffer) {
+    const body = frameBody(entryOrBuffer);
+    return { result: body.length >= 5 ? body.readInt32LE(1) : null };
+}
+
 function summarizePacket(entry) {
     const body = frameBody(entry);
     const name = entry?.name || 'Unknown';
@@ -202,5 +360,15 @@ module.exports = {
     parseCharInfoHeader,
     parseNpcInfoHeader,
     parseCharSelectInfo,
+    parsePartySmallWindowAll,
+    parsePartySmallWindowAdd,
+    parsePartySmallWindowUpdate,
+    parsePartySmallWindowDelete,
+    parsePartyMemberPosition,
+    parseSendTradeRequest,
+    parseTradeStart,
+    parseTradeAdd,
+    parseTradeUpdate,
+    parseTradeDone,
     summarizePacket
 };

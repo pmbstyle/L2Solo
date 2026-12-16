@@ -67,6 +67,8 @@ mod movement;
 mod npc_dialog;
 mod npc_world;
 mod observer_bridge;
+mod party;
+mod party_rewards;
 mod packets;
 mod private_store;
 mod progression;
@@ -290,6 +292,18 @@ struct ConnSession {
     private_store: Option<PlayerPrivateStore>,
     active_merchant_trade: Option<ActiveMerchantTrade>,
     pending_clan_invite: Option<PendingClanInvite>,
+    /// Active party id while the character is in a player party.
+    party_id: Option<u64>,
+    /// Incoming party invitation (this session is the invite target).
+    pending_party_invite: Option<party::PendingPartyInvite>,
+    /// Outgoing party invitation (this session is the requestor).
+    outgoing_party_invite: Option<party::PendingPartyInvite>,
+    /// Incoming player trade request (this session is the target).
+    pending_trade_request: Option<trade::PendingTradeRequest>,
+    /// Outgoing player trade request (this session is the requestor).
+    outgoing_trade_request: Option<trade::PendingTradeRequest>,
+    /// Open player-to-player trade escrow for this session.
+    active_trade: Option<trade::ActiveTrade>,
     next_purchase_list_id: u32,
     next_shop_item_id: i32,
     quest_states: Vec<CharacterQuestRecord>,
@@ -354,6 +368,12 @@ impl ConnSession {
             private_store: None,
             active_merchant_trade: None,
             pending_clan_invite: None,
+            party_id: None,
+            pending_party_invite: None,
+            outgoing_party_invite: None,
+            pending_trade_request: None,
+            outgoing_trade_request: None,
+            active_trade: None,
             next_purchase_list_id: 0,
             next_shop_item_id: 10_000_000,
             quest_states: Vec::new(),
@@ -863,6 +883,9 @@ impl GameRuntime {
             GameRequest::TradeDone { response } => {
                 self.on_trade_done(state, conn_id, response, outbound);
             }
+            GameRequest::AnswerTradeRequest { response } => {
+                self.on_answer_trade_request(state, conn_id, response, outbound);
+            }
             GameRequest::AskForTeamUp { name, distribution } => {
                 self.on_ask_for_team_up(state, conn_id, &name, distribution, outbound);
             }
@@ -907,6 +930,9 @@ impl GameRuntime {
             }
             GameRequest::OustPartyMember { name } => {
                 self.on_oust_party_member(state, conn_id, &name, outbound);
+            }
+            GameRequest::RequestDismissParty => {
+                self.on_request_dismiss_party(state, conn_id, outbound);
             }
             GameRequest::Appeared => {
                 self.on_appeared(state, conn_id, outbound);
@@ -1234,6 +1260,8 @@ impl GameRuntime {
             &mut outbound,
         );
         bot_visibility::tick_bot_trades(&mut state);
+        party::tick_party(&mut state, now_ms, &mut outbound);
+        trade::tick_trades(&mut state, now_ms, &mut outbound);
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,

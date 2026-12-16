@@ -90,6 +90,32 @@ pub fn encode_trade_other_add(row: &[f64; TRADE_ITEM_F64_STRIDE]) -> Vec<u8> {
     w.finish(true)
 }
 
+/// Row stride for `TradeUpdate` (`TRADE_UPDATE_F64_STRIDE = 8`):
+/// `[kind, class1, id, self_id, available_amount, class2, body_part, enchant]`.
+/// `kind` is `3` when a stackable item still has a remainder in the owner's
+/// inventory after offering `count`, otherwise `2`.
+pub const TRADE_UPDATE_F64_STRIDE: usize = 8;
+
+/// C4 `TradeUpdate` (0x74): refreshes the owner's tradable inventory view in
+/// the trade window after adding an item (`TradeOwnAdd` + `TradeUpdate`).
+///
+/// Mirrors the C4 reference (`L2JLisvus TradeUpdate.writeImpl`): `count` rows,
+/// one per offered item, each with the remaining inventory amount (`kind` 3)
+/// or `kind` 2 when nothing remains/non-stackable. aCis/Interlude writes only
+/// the just-added row with `count = 1`; both span the same item line layout.
+pub fn encode_trade_update(rows: &[f64]) -> Vec<u8> {
+    let chunks = rows.as_chunks::<TRADE_UPDATE_F64_STRIDE>().0;
+    let count = chunks.len().min(i16::MAX as usize);
+    let mut w = PacketWriter::with_capacity(0x74, 16 + count * 44);
+    w.write_h(count as i16);
+    for row in &chunks[..count] {
+        w.write_h(js_num_to_wire_i16(row[0]));
+        let item = [row[1], row[2], row[3], row[4], row[5], row[6], row[7]];
+        write_trade_item(&mut w, &item);
+    }
+    w.finish(true)
+}
+
 /// Row stride for `WareHouseDepositList` / `WareHouseWithdrawalList` (`WAREHOUSE_ITEM_F64_STRIDE = 7`):
 /// `[class1, id, self_id, amount, class2, body_part, enchant]`.
 pub const WAREHOUSE_ITEM_F64_STRIDE: usize = 7;
@@ -515,5 +541,39 @@ mod tests {
         assert_eq!(mr.read_d().unwrap(), 1);
         assert_eq!(mr.read_d().unwrap(), 40);
         assert_eq!(mr.read_d().unwrap(), 1);
+    }
+
+    #[test]
+    fn trade_update_layout_matches_c4_wire() {
+        let rows = [
+            3.0, 4.0, 1001.0, 1835.0, 5.0, 5.0, 0.0, 7.0,
+            2.0, 0.0, 1002.0, 1060.0, 1.0, 0.0, 1.0, 0.0,
+        ];
+        let pkt = encode_trade_update(&rows);
+        let mut r = PacketReader::new(&pkt);
+        assert_eq!(r.opcode(), Some(0x74));
+        assert_eq!(r.read_h().unwrap(), 2);
+        assert_eq!(r.read_h().unwrap(), 3);
+        assert_eq!(r.read_h().unwrap(), 4);
+        assert_eq!(r.read_d().unwrap(), 1001);
+        assert_eq!(r.read_d().unwrap(), 1835);
+        assert_eq!(r.read_d().unwrap(), 5);
+        assert_eq!(r.read_h().unwrap(), 5);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 7);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 2);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 1002);
+        assert_eq!(r.read_d().unwrap(), 1060);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 0);
+        assert_eq!(r.read_h().unwrap(), 0);
     }
 }

@@ -218,6 +218,48 @@ pub fn encode_party_small_window_update(
     w.finish(true)
 }
 
+/// C4 `PartySmallWindowAdd` (0x4f): leader id, loot distribution, then one
+/// member row with the same layout as each `PartySmallWindowAll` row.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_party_small_window_add(
+    leader_id: i32,
+    distribution: i32,
+    id: i32,
+    name: &str,
+    cp: i32,
+    max_cp: i32,
+    hp: i32,
+    max_hp: i32,
+    mp: i32,
+    max_mp: i32,
+    lvl: i32,
+    class_id: i32,
+) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x4f, 64 + name.len() * 2);
+    w.write_d(leader_id)
+        .write_d(distribution)
+        .write_d(id)
+        .write_s(name)
+        .write_d(cp)
+        .write_d(max_cp)
+        .write_d(hp)
+        .write_d(max_hp)
+        .write_d(mp)
+        .write_d(max_mp)
+        .write_d(lvl)
+        .write_d(class_id)
+        .write_d(0)
+        .write_d(0);
+    w.finish(true)
+}
+
+/// C4 `PartySmallWindowDelete` (0x51): object id and name of the removed member.
+pub fn encode_party_small_window_delete(member_id: i32, name: &str) -> Vec<u8> {
+    let mut w = PacketWriter::with_capacity(0x51, 24 + name.len() * 2);
+    w.write_d(member_id).write_s(name);
+    w.finish(true)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn encode_pledge_show_info_update(
     clan_id: i32,
@@ -479,5 +521,63 @@ mod tests {
             (sr.read_d().unwrap(), sr.read_d().unwrap(), sr.read_d().unwrap()),
             (0, 3, 1177)
         );
+    }
+
+    #[test]
+    fn party_window_packets_match_c4_layouts() {
+        // PartySmallWindowAll: leader id, distribution, count, then member rows
+        // (the receiver is excluded by the caller).
+        let all = encode_party_small_window_all(
+            100,
+            3,
+            &["Bob"],
+            &[101, 10, 20, 30, 40, 50, 60, 7, 5],
+        );
+        let mut r = PacketReader::new(&all);
+        assert_eq!(r.opcode(), Some(0x4e));
+        assert_eq!(r.read_d().unwrap(), 100);
+        assert_eq!(r.read_d().unwrap(), 3);
+        assert_eq!(r.read_d().unwrap(), 1);
+        assert_eq!(r.read_d().unwrap(), 101);
+        assert_eq!(r.read_s().unwrap(), "Bob");
+        assert_eq!(r.read_d().unwrap(), 10);
+        assert_eq!(r.read_d().unwrap(), 20);
+        assert_eq!(r.read_d().unwrap(), 30);
+        assert_eq!(r.read_d().unwrap(), 40);
+        assert_eq!(r.read_d().unwrap(), 50);
+        assert_eq!(r.read_d().unwrap(), 60);
+        assert_eq!(r.read_d().unwrap(), 7);
+        assert_eq!(r.read_d().unwrap(), 5);
+        assert_eq!(r.read_d().unwrap(), 0);
+        assert_eq!(r.read_d().unwrap(), 0);
+
+        // PartySmallWindowAdd (0x4f): leader, distribution, then one member row.
+        let add = encode_party_small_window_add(100, 3, 101, "Bob", 10, 20, 30, 40, 50, 60, 7, 5);
+        let mut ar = PacketReader::new(&add);
+        assert_eq!(ar.opcode(), Some(0x4f));
+        assert_eq!(ar.read_d().unwrap(), 100);
+        assert_eq!(ar.read_d().unwrap(), 3);
+        assert_eq!(ar.read_d().unwrap(), 101);
+        assert_eq!(ar.read_s().unwrap(), "Bob");
+        for expected in [10, 20, 30, 40, 50, 60, 7, 5, 0, 0] {
+            assert_eq!(ar.read_d().unwrap(), expected);
+        }
+
+        // PartySmallWindowDelete (0x51): object id then name.
+        let del = encode_party_small_window_delete(101, "Bob");
+        let mut dr = PacketReader::new(&del);
+        assert_eq!(dr.opcode(), Some(0x51));
+        assert_eq!(dr.read_d().unwrap(), 101);
+        assert_eq!(dr.read_s().unwrap(), "Bob");
+
+        // PartySmallWindowUpdate (0x52): id, name, cp/maxCp/hp/maxHp/mp/maxMp/level/class.
+        let upd = encode_party_small_window_update(101, "Bob", 10, 20, 30, 40, 50, 60, 7, 5);
+        let mut ur = PacketReader::new(&upd);
+        assert_eq!(ur.opcode(), Some(0x52));
+        assert_eq!(ur.read_d().unwrap(), 101);
+        assert_eq!(ur.read_s().unwrap(), "Bob");
+        for expected in [10, 20, 30, 40, 50, 60, 7, 5] {
+            assert_eq!(ur.read_d().unwrap(), expected);
+        }
     }
 }

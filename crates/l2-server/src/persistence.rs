@@ -3556,6 +3556,28 @@ fn flush_pending_chars_in_tx(
     Ok(())
 }
 
+/// One item offered in a player-to-player trade (`AddTradeItem` line).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerTradeLineSpec {
+    pub object_id: i64,
+    pub self_id: u32,
+    pub amount: i64,
+    pub expected_enchant: i16,
+    pub stackable: bool,
+}
+
+/// Failure modes of [`WorldStore::settle_player_trade`]. The runtime maps every
+/// failure to a cancelled trade (`TradeDone(0)` on both sides, no item moved).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerTradeFailure {
+    InvalidTrade,
+    ItemChanged,
+    WeightLimit,
+    SlotsFull,
+    StackOverflow,
+    Storage,
+}
+
 impl WorldStore {
     fn item_default_name(&self, self_id: u32) -> String {
         self.world_data
@@ -5253,6 +5275,357 @@ impl WorldStore {
             total_adena: grand_total,
             lines: sold_lines,
         })
+    }
+
+    /// Atomically settles a two-sided player trade (`TradeDone` confirmed by
+    /// both parties): re-validates every offered line against the current
+    /// inventory, checks both receiving characters' inventory slot/weight/stack
+    /// limits after their own outgoing offers are released, then removes both
+    /// offers and delivers each side's items in one `IMMEDIATE` transaction.
+    ///
+    /// On any error nothing is committed and the caller cancels the trade; a
+    /// crash before commit also leaves both inventories untouched.
+    pub fn settle_player_trade(
+        &mut self,
+        a_char_id: i64,
+        b_char_id: i64,
+        a_items: &[PlayerTradeLineSpec],
+        b_items: &[PlayerTradeLineSpec],
+        a_max_load: f64,
+        b_max_load: f64,
+    ) -> Result<(), PlayerTradeFailure> {
+        const MAX_TRADE_LINES: usize = 64;
+        if a_char_id < 1
+            || b_char_id < 1
+            || a_char_id == b_char_id
+            || a_items.len() > MAX_TRADE_LINES
+            || b_items.len() > MAX_TRADE_LINES
+        {
+            return Err(PlayerTradeFailure::InvalidTrade);
+        }
+        for items in [a_items, b_items] {
+            let mut seen = HashSet::with_capacity(items.len());
+            for line in items {
+                if line.object_id < 1
+                    || line.self_id == 0
+                    || line.amount < 1
+                    || line.amount > i64::from(i32::MAX)
+                    || line.expected_enchant < 0
+                    || !seen.insert(line.object_id)
+                {
+                    return Err(PlayerTradeFailure::InvalidTrade);
+                }
+            }
+        }
+
+        struct ResolvedLine {
+            object_id: i64,
+            self_id: u32,
+            name: String,
+            source_amount: i64,
+            amount: i64,
+            enchant: i64,
+            stackable: bool,
+            pet_data: Option<String>,
+            mass: f64,
+        }
+        struct BagRow {
+            id: i64,
+            self_id: u32,
+            amount: i64,
+            enchant: i64,
+            pet_data: Option<String>,
+        }
+
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[a_char_id, b_char_id])
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        tx_require_character(&tx, a_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
+        tx_require_character(&tx, b_char_id).map_err(|_| PlayerTradeFailure::Storage)?;
+        let a_race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![a_char_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+        let b_race: i32 = tx
+            .query_row(
+                "SELECT race FROM characters WHERE id = ?1",
+                params![b_char_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| PlayerTradeFailure::Storage)?;
+
+        let resolve = |char_id: i64,
+                       items: &[PlayerTradeLineSpec]|
+         -> Result<Vec<ResolvedLine>, PlayerTradeFailure> {
+            let mut out = Vec::with_capacity(items.len());
+            for line in items {
+                let row: Option<(i64, String, i64, i64, i64, Option<String>)> = tx
+                    .query_row(
+                        "SELECT selfId, name, amount, enchant, equipped, petData FROM items \
+                         WHERE id = ?1 AND characterId = ?2",
+                        params![line.object_id, char_id],
+                        |r| {
+                            Ok((
+                                r.get(0)?,
+                                r.get(1)?,
+                                r.get(2)?,
+                                r.get(3)?,
+                                r.get(4)?,
+                                r.get(5)?,
+                            ))
+                        },
+                    )
+                    .optional()
+                    .map_err(|_| PlayerTradeFailure::Storage)?;
+                let Some((db_self_id, db_name, db_amount, db_enchant, db_equipped, pet_data)) =
+                    row
+                else {
+                    return Err(PlayerTradeFailure::ItemChanged);
+                };
+                if db_self_id != i64::from(line.self_id)
+                    || db_amount < line.amount
+                    || db_equipped != 0
+                    || db_enchant.max(0) != i64::from(line.expected_enchant)
+                {
+                    return Err(PlayerTradeFailure::ItemChanged);
+                }
+                let stackable = line.stackable && pet_data.is_none();
+                if !stackable && line.amount != 1 {
+                    return Err(PlayerTradeFailure::InvalidTrade);
+                }
+                let self_id = u32::try_from(db_self_id).unwrap_or(0);
+                let mass = world_data
+                    .as_deref()
+                    .and_then(|wd| wd.item_wire.get(&self_id))
+                    .map(|w| w.mass)
+                    .filter(|m| m.is_finite() && *m > 0.0)
+                    .unwrap_or(0.0);
+                out.push(ResolvedLine {
+                    object_id: line.object_id,
+                    self_id,
+                    name: db_name,
+                    source_amount: db_amount,
+                    amount: line.amount,
+                    enchant: db_enchant.max(0),
+                    stackable,
+                    pet_data,
+                    mass,
+                });
+            }
+            Ok(out)
+        };
+
+        let a_out = resolve(a_char_id, a_items)?;
+        let b_out = resolve(b_char_id, b_items)?;
+
+        let load_bag = |char_id: i64| -> Result<Vec<BagRow>, PlayerTradeFailure> {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, selfId, amount, enchant, petData FROM items \
+                     WHERE characterId = ?1 AND amount > 0 ORDER BY id",
+                )
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+            let rows = stmt
+                .query_map(params![char_id], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, Option<String>>(4)?,
+                    ))
+                })
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (id, self_id_raw, amount, enchant, pet_data) =
+                    row.map_err(|_| PlayerTradeFailure::Storage)?;
+                let self_id = u32::try_from(self_id_raw).unwrap_or(0);
+                out.push(BagRow {
+                    id,
+                    self_id,
+                    amount,
+                    enchant: enchant.max(0),
+                    pet_data,
+                });
+            }
+            Ok(out)
+        };
+
+        let a_bag = load_bag(a_char_id)?;
+        let b_bag = load_bag(b_char_id)?;
+
+        let check_receiver = |char_id: i64,
+                              race: i32,
+                              bag: &[BagRow],
+                              outgoing: &[ResolvedLine],
+                              incoming: &[ResolvedLine],
+                              max_load: f64|
+         -> Result<(), PlayerTradeFailure> {
+            let mut outgoing_qty: HashMap<i64, i64> = HashMap::with_capacity(outgoing.len());
+            for line in outgoing {
+                outgoing_qty.insert(line.object_id, line.amount);
+            }
+            let mut slots: usize = 0;
+            let mut load = 0.0f64;
+            let mut stacks: HashMap<(u32, i64), u64> = HashMap::new();
+            for row in bag {
+                let remaining = row.amount - outgoing_qty.get(&row.id).copied().unwrap_or(0);
+                if remaining <= 0 {
+                    continue;
+                }
+                let wire = world_data
+                    .as_deref()
+                    .and_then(|wd| wd.item_wire.get(&row.self_id));
+                let stackable = wire.is_some_and(|w| w.stackable) && row.pet_data.is_none();
+                if stackable {
+                    slots = slots.saturating_add(1);
+                    // Delivery merges an incoming stackable line into the target's
+                    // first (lowest-id) row for `(selfId, enchant)`. Keep that
+                    // row's amount for the overflow check: a duplicate later row
+                    // must neither overwrite it (false overflow) nor hide it.
+                    stacks
+                        .entry((row.self_id, row.enchant))
+                        .or_insert(remaining as u64);
+                } else {
+                    slots = slots.saturating_add(remaining as usize);
+                }
+                if let Some(w) = wire {
+                    if w.mass.is_finite() && w.mass > 0.0 {
+                        load += w.mass * (remaining as f64);
+                    }
+                }
+            }
+            for line in incoming {
+                if line.stackable {
+                    let key = (line.self_id, line.enchant);
+                    if let Some(prev) = stacks.get_mut(&key) {
+                        let merged = merge_stacks(*prev, line.amount as u64, MAX_STACK)
+                            .filter(|m| m.second == 0)
+                            .ok_or(PlayerTradeFailure::StackOverflow)?;
+                        *prev = merged.first;
+                    } else {
+                        if line.amount as u64 > MAX_STACK {
+                            return Err(PlayerTradeFailure::StackOverflow);
+                        }
+                        slots = slots.saturating_add(1);
+                        stacks.insert(key, line.amount as u64);
+                    }
+                } else {
+                    slots = slots.saturating_add(line.amount as usize);
+                }
+                load += line.mass * (line.amount as f64);
+            }
+            let slot_limit = tx_inventory_slot_limit(&tx, char_id, race)
+                .map_err(|_| PlayerTradeFailure::Storage)?;
+            if slots > slot_limit {
+                return Err(PlayerTradeFailure::SlotsFull);
+            }
+            if max_load.is_finite() && max_load > 0.0 && load > max_load {
+                return Err(PlayerTradeFailure::WeightLimit);
+            }
+            Ok(())
+        };
+
+        // The receiving side is A for B's offer and B for A's offer.
+        check_receiver(a_char_id, a_race, &a_bag, &a_out, &b_out, a_max_load)?;
+        check_receiver(b_char_id, b_race, &b_bag, &b_out, &a_out, b_max_load)?;
+
+        let remove_outgoing = |char_id: i64, lines: &[ResolvedLine]| -> Result<(), PlayerTradeFailure> {
+            for line in lines {
+                let remaining = line.source_amount - line.amount;
+                if remaining > 0 {
+                    tx.execute(
+                        "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                        params![remaining, line.object_id, char_id],
+                    )
+                    .map_err(|_| PlayerTradeFailure::Storage)?;
+                } else {
+                    tx.execute(
+                        "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                        params![line.object_id, char_id],
+                    )
+                    .map_err(|_| PlayerTradeFailure::Storage)?;
+                }
+            }
+            Ok(())
+        };
+
+        let deliver_incoming = |char_id: i64, lines: &[ResolvedLine]| -> Result<(), PlayerTradeFailure> {
+            for line in lines {
+                if line.stackable {
+                    let target: Option<(i64, i64)> = tx
+                        .query_row(
+                            "SELECT id, amount FROM items \
+                             WHERE characterId = ?1 AND selfId = ?2 AND enchant = ?3 \
+                               AND equipped = 0 AND petData IS NULL AND amount > 0 \
+                             ORDER BY id LIMIT 1",
+                            params![char_id, i64::from(line.self_id), line.enchant],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()
+                        .map_err(|_| PlayerTradeFailure::Storage)?;
+                    if let Some((dst_id, dst_amt)) = target {
+                        let merged = merge_stacks(dst_amt.max(0) as u64, line.amount as u64, MAX_STACK)
+                            .filter(|m| m.second == 0)
+                            .ok_or(PlayerTradeFailure::StackOverflow)?;
+                        tx.execute(
+                            "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                            params![merged.first as i64, dst_id, char_id],
+                        )
+                        .map_err(|_| PlayerTradeFailure::Storage)?;
+                    } else {
+                        tx.execute(
+                            "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                             VALUES (?1, ?2, ?3, ?4, NULL, 0, 0, ?5)",
+                            params![
+                                i64::from(line.self_id),
+                                line.name,
+                                line.amount,
+                                line.enchant,
+                                char_id
+                            ],
+                        )
+                        .map_err(|_| PlayerTradeFailure::Storage)?;
+                    }
+                } else {
+                    for _ in 0..line.amount {
+                        tx.execute(
+                            "INSERT INTO items(selfId, name, amount, enchant, petData, equipped, slot, characterId) \
+                             VALUES (?1, ?2, 1, ?3, ?4, 0, 0, ?5)",
+                            params![
+                                i64::from(line.self_id),
+                                line.name,
+                                line.enchant,
+                                line.pet_data,
+                                char_id
+                            ],
+                        )
+                        .map_err(|_| PlayerTradeFailure::Storage)?;
+                    }
+                }
+            }
+            Ok(())
+        };
+
+        // Release both offers first so same-item swaps net out correctly, then
+        // deliver each side's items to the partner.
+        remove_outgoing(a_char_id, &a_out)?;
+        remove_outgoing(b_char_id, &b_out)?;
+        deliver_incoming(a_char_id, &b_out)?;
+        deliver_incoming(b_char_id, &a_out)?;
+
+        tx.commit().map_err(|_| PlayerTradeFailure::Storage)?;
+        self.pending.remove(&a_char_id);
+        self.pending.remove(&b_char_id);
+        Ok(())
     }
 
     /// Reads all persisted rows in `character_quests` for `character_id`.
@@ -8073,6 +8446,511 @@ mod tests {
         assert_eq!((ch2.level, ch2.exp), (20, 835_855));
     }
 
+    // -----------------------------------------------------------------------
+    // Player-to-player trade settlement (`settle_player_trade`)
+    // -----------------------------------------------------------------------
+
+    fn trade_fixture(tag: &str) -> (TempDirGuard, WorldStore, i64, i64) {
+        let dir = TempDirGuard::new(tag);
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(world_data);
+        s.ensure_account("alice", "pw").unwrap();
+        s.ensure_account("bob", "pw").unwrap();
+        let mut a = spec("alice", "TradeA");
+        a.starter_items.clear();
+        let a_id = s.create_character(a).unwrap().id;
+        let mut b = spec("bob", "TradeB");
+        b.starter_items.clear();
+        let b_id = s.create_character(b).unwrap().id;
+        (dir, s, a_id, b_id)
+    }
+
+    fn trade_add_stack(
+        s: &mut WorldStore,
+        char_id: i64,
+        self_id: u32,
+        amount: i64,
+        stackable: bool,
+    ) -> i64 {
+        let name = s.item_default_name(self_id);
+        let rows = s
+            .add_item(
+                char_id,
+                AddItemSpec {
+                    self_id,
+                    name,
+                    amount,
+                    enchant: 0,
+                    slot: 0,
+                    stackable,
+                },
+            )
+            .unwrap();
+        rows[0].id
+    }
+
+    fn trade_item_total(s: &WorldStore, char_id: i64, self_id: u32) -> i64 {
+        s.character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|item| item.self_id == self_id)
+            .map(|item| item.amount)
+            .sum()
+    }
+
+    fn trade_item_rows(s: &WorldStore, char_id: i64, self_id: u32) -> Vec<(i64, i64)> {
+        let mut rows: Vec<(i64, i64)> = s
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .filter(|item| item.self_id == self_id)
+            .map(|item| (item.id, item.amount))
+            .collect();
+        rows.sort_unstable();
+        rows
+    }
+
+    fn trade_line(
+        object_id: i64,
+        self_id: u32,
+        amount: i64,
+        expected_enchant: i16,
+        stackable: bool,
+    ) -> PlayerTradeLineSpec {
+        PlayerTradeLineSpec {
+            object_id,
+            self_id,
+            amount,
+            expected_enchant,
+            stackable,
+        }
+    }
+
+    #[test]
+    fn settle_player_trade_nets_same_item_stacks_and_moves_non_stackables() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-netting");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 100, true);
+        let a_potion = trade_add_stack(&mut s, a_id, 1060, 10, true);
+        let a_dagger = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let b_adena = trade_add_stack(&mut s, b_id, 57, 50, true);
+        let b_potion = trade_add_stack(&mut s, b_id, 1060, 5, true);
+        let a_items = vec![
+            trade_line(a_adena, 57, 30, 0, true),
+            trade_line(a_potion, 1060, 6, 0, true),
+            trade_line(a_dagger, 10, 1, 0, false),
+        ];
+        let b_items = vec![
+            trade_line(b_adena, 57, 20, 0, true),
+            trade_line(b_potion, 1060, 2, 0, true),
+        ];
+        s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+            .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 57), 90, "A Adena 100-30+20");
+        assert_eq!(trade_item_total(&s, a_id, 1060), 6, "A potions 10-6+2");
+        assert_eq!(trade_item_total(&s, a_id, 10), 0, "A gave its dagger");
+        assert_eq!(trade_item_total(&s, b_id, 57), 60, "B Adena 50-20+30");
+        assert_eq!(trade_item_total(&s, b_id, 1060), 9, "B potions 5-2+6");
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 1, "B received the dagger");
+        assert_eq!(trade_item_rows(&s, a_id, 57), vec![(a_adena, 90)]);
+        assert_eq!(trade_item_rows(&s, b_id, 57), vec![(b_adena, 60)]);
+        assert_eq!(trade_item_rows(&s, b_id, 1060), vec![(b_potion, 9)]);
+        assert_eq!(trade_item_rows(&s, a_id, 1060), vec![(a_potion, 6)]);
+    }
+
+    #[test]
+    fn settle_player_trade_enforces_weight_after_outgoing_release() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-weight");
+        // Builtin item table: Dagger (10) mass 1160, Adena (57) mass 0.
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 10, true);
+        let a_dagger = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let a_items = vec![
+            trade_line(a_adena, 57, 5, 0, true),
+            trade_line(a_dagger, 10, 1, 0, false),
+        ];
+        // B (empty) has max load 1000 < 1160: rejected before any item moves.
+        let err = s
+            .settle_player_trade(a_id, b_id, &a_items, &[], 100_000.0, 1000.0)
+            .unwrap_err();
+        assert_eq!(err, PlayerTradeFailure::WeightLimit);
+        assert_eq!(trade_item_total(&s, a_id, 57), 10, "Adena offer not partially removed");
+        assert_eq!(trade_item_total(&s, a_id, 10), 1, "Dagger offer not removed");
+        assert_eq!(trade_item_total(&s, b_id, 57), 0);
+        assert_eq!(trade_item_total(&s, b_id, 10), 0);
+
+        // Outgoing offers release weight: swapping the same 1160-mass dagger
+        // each way fits in a 1200 max load only after each side's own offer is
+        // released.
+        let b_dagger = trade_add_stack(&mut s, b_id, 10, 1, false);
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[trade_line(a_dagger, 10, 1, 0, false)],
+            &[trade_line(b_dagger, 10, 1, 0, false)],
+            1200.0,
+            1200.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 10), 1);
+        assert_eq!(trade_item_total(&s, b_id, 10), 1);
+        assert_eq!(trade_item_rows(&s, a_id, 10).len(), 1);
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 1);
+        assert_eq!(trade_item_total(&s, a_id, 57), 10, "Adena untouched by dagger swap");
+    }
+
+    #[test]
+    fn settle_player_trade_enforces_slot_limit_including_equipped_rows() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-slots");
+        let a_dagger = trade_add_stack(&mut s, a_id, 10, 1, false);
+        // 80 daggers with one equipped = 80 inventory rows (slot cap 80).
+        let _ = trade_add_stack(&mut s, b_id, 10, 80, false);
+        let equipped = trade_item_rows(&s, b_id, 10)[0].0;
+        s.conn
+            .execute("UPDATE items SET equipped = 1 WHERE id = ?1", params![equipped])
+            .unwrap();
+        let err = s
+            .settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_dagger, 10, 1, 0, false)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err();
+        assert_eq!(err, PlayerTradeFailure::SlotsFull);
+        assert_eq!(trade_item_total(&s, a_id, 10), 1, "A keeps its dagger");
+        assert_eq!(trade_item_total(&s, b_id, 10), 80);
+
+        // Free one slot: the same incoming dagger now fits exactly at 80/80.
+        s.conn
+            .execute("DELETE FROM items WHERE id = ?1", params![equipped])
+            .unwrap();
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[trade_line(a_dagger, 10, 1, 0, false)],
+            &[],
+            100_000.0,
+            100_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 10), 0);
+        assert_eq!(trade_item_total(&s, b_id, 10), 80);
+    }
+
+    #[test]
+    fn settle_player_trade_handles_stack_overflow_and_duplicate_stack_rows() {
+        // Overflow check: receiver's first Adena row is near MAX_STACK.
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-stack");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 20, true);
+        let b_adena = trade_add_stack(&mut s, b_id, 57, MAX_STACK as i64 - 10, true);
+        let err = s
+            .settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 57, 20, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err();
+        assert_eq!(err, PlayerTradeFailure::StackOverflow);
+        assert_eq!(trade_item_rows(&s, b_id, 57), vec![(b_adena, MAX_STACK as i64 - 10)]);
+        assert_eq!(trade_item_total(&s, a_id, 57), 20);
+
+        // Duplicate stackable rows: delivery merges into the target's first
+        // (lowest-id) row, so that row's headroom decides overflow. A huge later
+        // row must not cause a false StackOverflow for a small incoming stack.
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-dup-stack");
+        let a2_adena = trade_add_stack(&mut s2, a2, 57, 100, true);
+        s2.conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', 10, 0, 0, 0, ?1)",
+                params![b2],
+            )
+            .unwrap();
+        let first = s2.conn.last_insert_rowid();
+        s2.conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+                params![MAX_STACK as i64 - 5, b2],
+            )
+            .unwrap();
+        let second = s2.conn.last_insert_rowid();
+        s2.settle_player_trade(
+            a2,
+            b2,
+            &[trade_line(a2_adena, 57, 100, 0, true)],
+            &[],
+            100_000.0,
+            100_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_total(&s2, a2, 57), 0);
+        assert_eq!(
+            trade_item_rows(&s2, b2, 57),
+            vec![(first, 110), (second, MAX_STACK as i64 - 5)]
+        );
+
+        // When the *first* row itself lacks headroom, the settlement is rejected
+        // and rolled back instead of failing after outgoing removal.
+        let (_dir3, mut s3, a3, b3) = trade_fixture("trade-dup-stack-overflow");
+        let a3_adena = trade_add_stack(&mut s3, a3, 57, 100, true);
+        s3.conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', ?1, 0, 0, 0, ?2)",
+                params![MAX_STACK as i64 - 5, b3],
+            )
+            .unwrap();
+        s3.conn
+            .execute(
+                "INSERT INTO items(selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (57, 'Adena', 10, 0, 0, 0, ?1)",
+                params![b3],
+            )
+            .unwrap();
+        assert_eq!(
+            s3.settle_player_trade(
+                a3,
+                b3,
+                &[trade_line(a3_adena, 57, 100, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::StackOverflow
+        );
+        assert_eq!(trade_item_total(&s3, a3, 57), 100);
+        assert_eq!(trade_item_total(&s3, b3, 57), MAX_STACK as i64 - 5 + 10);
+    }
+
+    #[test]
+    fn settle_player_trade_rejects_items_changed_after_add() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-changed");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 100, true);
+        let a_potion = trade_add_stack(&mut s, a_id, 1060, 10, true);
+        let a_dagger = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let b_adena = trade_add_stack(&mut s, b_id, 57, 50, true);
+        let a_items = vec![
+            trade_line(a_adena, 57, 30, 0, true),
+            trade_line(a_potion, 1060, 5, 0, true),
+            trade_line(a_dagger, 10, 1, 0, false),
+        ];
+        let b_items = vec![trade_line(b_adena, 57, 20, 0, true)];
+        let assert_no_move = |s: &WorldStore| {
+            assert_eq!(trade_item_total(s, a_id, 57), 100, "A Adena unchanged");
+            assert_eq!(trade_item_total(s, a_id, 1060), 10, "A potions unchanged");
+            assert_eq!(trade_item_total(s, b_id, 57), 50, "B Adena unchanged");
+            assert_eq!(trade_item_total(s, b_id, 1060), 0);
+        };
+
+        // Deleted after add: ItemChanged, nothing moves.
+        s.conn
+            .execute("DELETE FROM items WHERE id = ?1", params![a_dagger])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::ItemChanged
+        );
+        assert_no_move(&s);
+        s.conn
+            .execute(
+                "INSERT INTO items(id, selfId, name, amount, enchant, equipped, slot, characterId) \
+                 VALUES (?1, 10, 'Dagger', 1, 0, 0, 0, ?2)",
+                params![a_dagger, a_id],
+            )
+            .unwrap();
+
+        // Reduced below the offered count.
+        s.conn
+            .execute("UPDATE items SET amount = 29 WHERE id = ?1", params![a_adena])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::ItemChanged
+        );
+        assert_eq!(trade_item_total(&s, b_id, 57), 50);
+        s.conn
+            .execute("UPDATE items SET amount = 100 WHERE id = ?1", params![a_adena])
+            .unwrap();
+
+        // Equipped after being offered.
+        s.conn
+            .execute("UPDATE items SET equipped = 1 WHERE id = ?1", params![a_dagger])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::ItemChanged
+        );
+        assert_no_move(&s);
+        assert_eq!(trade_item_total(&s, a_id, 10), 1);
+        s.conn
+            .execute("UPDATE items SET equipped = 0 WHERE id = ?1", params![a_dagger])
+            .unwrap();
+
+        // Enchant changed after being offered.
+        s.conn
+            .execute("UPDATE items SET enchant = 2 WHERE id = ?1", params![a_dagger])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::ItemChanged
+        );
+        assert_no_move(&s);
+        s.conn
+            .execute("UPDATE items SET enchant = 0 WHERE id = ?1", params![a_dagger])
+            .unwrap();
+
+        // All original state restored: the settlement now succeeds.
+        s.settle_player_trade(a_id, b_id, &a_items, &b_items, 100_000.0, 100_000.0)
+            .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 57), 90);
+        assert_eq!(trade_item_total(&s, a_id, 1060), 5);
+        assert_eq!(trade_item_total(&s, b_id, 57), 60);
+        assert_eq!(trade_item_total(&s, b_id, 1060), 5);
+        assert_eq!(trade_item_total(&s, b_id, 10), 1);
+    }
+
+    #[test]
+    fn settle_player_trade_rolls_back_when_delivery_fails_mid_transaction() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-rollback");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 10, true);
+        // A's outgoing row is updated/deleted first; force the delivery INSERT
+        // into B to fail so the whole transaction must roll back.
+        s.conn
+            .execute_batch(&format!(
+                "CREATE TRIGGER fail_trade_delivery BEFORE INSERT ON items \
+                 WHEN NEW.characterId = {b_id} \
+                 BEGIN SELECT RAISE(ABORT, 'injected delivery failure'); END;"
+            ))
+            .unwrap();
+        let err = s
+            .settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 57, 10, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err();
+        assert_eq!(err, PlayerTradeFailure::Storage);
+        assert_eq!(
+            trade_item_rows(&s, a_id, 57),
+            vec![(a_adena, 10)],
+            "outgoing removal rolled back"
+        );
+        assert_eq!(trade_item_total(&s, b_id, 57), 0, "failed delivery inserted nothing");
+    }
+
+    #[test]
+    fn settle_player_trade_rejects_invalid_specs_and_allows_empty_swap() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-invalid");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 10, true);
+        let a_daggers = trade_add_stack(&mut s, a_id, 10, 2, false);
+        // Make one non-stackable row report amount 2 so the line-amount guard is
+        // reached (normal non-stackable rows are one copy each).
+        s.conn
+            .execute("UPDATE items SET amount = 2 WHERE id = ?1", params![a_daggers])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, a_id, &[], &[], 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "self trade"
+        );
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 57, 0, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "zero amount"
+        );
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 0, 1, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "zero self id"
+        );
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 57, 1, -1, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "negative expected enchant"
+        );
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_adena, 57, 1, 0, true), trade_line(a_adena, 57, 2, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "duplicate object id"
+        );
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_daggers, 10, 2, 0, false)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::InvalidTrade,
+            "non-stackable amount must be 1"
+        );
+        s.conn
+            .execute("UPDATE items SET amount = 1 WHERE id = ?1", params![a_daggers])
+            .unwrap();
+        assert_eq!(
+            s.settle_player_trade(a_id, 999_999, &[], &[], 100_000.0, 100_000.0)
+                .unwrap_err(),
+            PlayerTradeFailure::Storage,
+            "unknown character maps to Storage"
+        );
+        // C4 allows confirming an empty trade: a no-op settlement succeeds.
+        s.settle_player_trade(a_id, b_id, &[], &[], 100_000.0, 100_000.0)
+            .unwrap();
+        assert_eq!(trade_item_total(&s, a_id, 57), 10);
+        assert_eq!(trade_item_total(&s, a_id, 10), 2);
+    }
+
 }
 
 #[cfg(test)]
@@ -8191,4 +9069,5 @@ mod native_persistence_tests {
         assert_eq!(store.character_by_id(member).unwrap().class_id, 56);
         let _ = fs::remove_file(&db);
     }
+
 }

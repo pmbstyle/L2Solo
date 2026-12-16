@@ -1,7 +1,7 @@
 //! Player clan lifecycle (create / invite / join / leave / dissolve) and party invites.
 
 use l2_c4_protocol::game_requests::SetPledgeCrestOutcome;
-use l2_c4_protocol::game_responses::{encode_action_failed, encode_ask_for_team_up, encode_ask_join_pledge, encode_join_pledge, encode_manage_pledge_power, encode_pledge_crest, encode_pledge_info, encode_pledge_show_member_list_delete, encode_pledge_show_member_list_delete_all};
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_ask_join_pledge, encode_join_pledge, encode_manage_pledge_power, encode_pledge_crest, encode_pledge_info, encode_pledge_show_member_list_delete, encode_pledge_show_member_list_delete_all};
 use l2_c4_protocol::social_responses::{
     encode_pledge_show_info_update, encode_pledge_show_member_list_add,
     encode_pledge_show_member_list_all, encode_pledge_show_member_list_update,
@@ -640,60 +640,6 @@ impl GameRuntime {
         for cid in online_clan_conns(state, clan_id) {
             queue_send(&mut state.sessions, cid, &del_member, outbound);
         }
-    }
-
-    pub(super) fn on_ask_for_team_up(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        name: &str,
-        distribution: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        let fail = encode_action_failed();
-        let Some((_, speaker_name, _, _, _)) = actor_info(state, conn_id) else {
-            return;
-        };
-        let target = name.trim();
-        if target.is_empty() {
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-        let target_conn = state.sessions.iter().find_map(|(&cid, s)| {
-            if cid != conn_id
-                && s.phase == ConnPhase::InWorld
-                && s.actor
-                    .as_ref()
-                    .is_some_and(|a| a.name.eq_ignore_ascii_case(target))
-            {
-                Some(cid)
-            } else {
-                None
-            }
-        });
-        let Some(target_conn) = target_conn else {
-            // A visible hot bot answers with JoinParty(0) + a whisper instead of silence.
-            if super::bot_visibility::on_bot_ask_for_team_up(state, conn_id, target, outbound) {
-                return;
-            }
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        };
-        let pkt = encode_ask_for_team_up(&speaker_name, distribution);
-        queue_send(&mut state.sessions, target_conn, &pkt, outbound);
-    }
-
-    pub(super) fn on_answer_for_team_up(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        _answer: i32,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        // Human-to-human party invites have no pending companion invite in the JS
-        // server, so an answer without one is rejected the same way.
-        let fail = encode_action_failed();
-        queue_send(&mut state.sessions, conn_id, &fail, outbound);
     }
 
     /// Handles `RequestPledgeInfo` (`0x66`): replies `PledgeInfo` (`0x83`) for the

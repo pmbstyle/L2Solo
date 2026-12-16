@@ -1,0 +1,62 @@
+#![forbid(unsafe_code)]
+//! Pure-safe Rust domain core for L2Solo player parties.
+//!
+//! Two independent pieces with zero external dependencies:
+//! * [`shares`]: C4/L2J `PartyRewardMath` party EXP/SP bonus, level-cutoff
+//!   eligibility and squared-level share allocation (parity with the
+//!   pre-cutover JS reference and the `exp.party.*` fixture vectors).
+//! * [`roster`]: party membership state machine (max 9 players, leader
+//!   promotion/disband, oust/dismiss) used by the native GameServer session
+//!   party registry.
+//!
+//! No `napi`, no `unsafe`, no I/O: safe for worker threads and unit/golden/
+//! property tests.
+
+pub mod roster;
+pub mod shares;
+
+pub use roster::{
+    DismissOutcome, LeaveOutcome, OustOutcome, PartyError, PartyRoster,
+};
+pub use shares::{
+    comp_shares_experience, normalized_level, party_bonus, party_kill_rewards, scale_share,
+    shares_for_levels, valid_member_indexes, PartyKillReward, PartyShare, PARTY_EXP_SP_BONUS,
+    MAX_PARTY_MEMBERS, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
+};
+
+/// Exact JavaScript `Math.round(x)` semantics: rounds half towards +infinity,
+/// preserves `NaN` and infinities, avoids `(x + 0.5).floor()` drift at
+/// `0.5 - ulp` and `|x| >= 2^52`.
+#[inline]
+pub fn js_round(x: f64) -> f64 {
+    if !x.is_finite() || x == 0.0 || x.abs() >= 4_503_599_627_370_496.0 {
+        return x;
+    }
+    let t = x.trunc();
+    let frac = x - t;
+    if frac >= 0.5 {
+        t + 1.0
+    } else if frac < -0.5 {
+        t - 1.0
+    } else {
+        t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn js_round_matches_ecmascript_half_towards_positive_infinity() {
+        assert_eq!(js_round(2.5), 3.0);
+        assert_eq!(js_round(3.5), 4.0);
+        assert_eq!(js_round(-2.5), -2.0);
+        assert_eq!(js_round(-3.5), -3.0);
+        assert_eq!(js_round(0.49999999999999994), 0.0);
+        assert_eq!(js_round(-0.5), 0.0);
+        assert_eq!(js_round(65.0), 65.0);
+        assert!(js_round(f64::NAN).is_nan());
+        assert_eq!(js_round(f64::INFINITY), f64::INFINITY);
+    }
+}

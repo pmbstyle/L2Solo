@@ -2385,9 +2385,21 @@ mod tests {
         assert_eq!(restored.len(), 1);
         assert_eq!(restored[0].id, 1040);
 
-        // 3. Expiry on tick clock removes buff, emits empty AbnormalStatusUpdate, reverts p_def
+        // 3. Expiry on tick clock removes buff, emits empty AbnormalStatusUpdate, reverts p_def.
+        // Tick at the effect's actual expiry (land_at + duration): the cast can start
+        // a millisecond or more after t0 on a loaded host, and ticking at
+        // t0 + 4000 + 1_200_000 would then land just before the effect expires.
+        let expire_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .effects
+            .iter()
+            .find(|effect| effect.id == 1040)
+            .and_then(|effect| effect.expires_at_ms)
+            .expect("Shield has an expiry timestamp");
         out.clear();
-        tick_effects(&world_data, &store, &mut state, t0 + 4000 + 1_200_000, true, &mut out);
+        tick_effects(&world_data, &store, &mut state, expire_at, true, &mut out);
         let exp_pkts = packets_of(&out);
         let empty_abn = exp_pkts
             .iter()

@@ -4,3 +4,4 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+l2-party-core = { path = "../l2-party-core" }
