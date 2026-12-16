@@ -3008,17 +3008,20 @@ mod tests {
         // clamps to 1200 ms), so the expected EXP is a single kill reward.
         let now = 1_200i64;
         let expected = |killer: i32, mob: f64| {
-            mob_experience_rewards(100.0, 20.0, f64::from(killer), mob).0.round() as i64
+            let (exp, sp) =
+                mob_experience_rewards(100.0, 20.0, f64::from(killer), mob);
+            (exp.round() as i64, sp.round() as i64)
         };
 
         // Positive control: a gap of 3 has no gap factor in either formula.
         let close = cold_progress_bot(15, 12.0, 100.0, 20.0);
         let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0);
         assert_eq!(close_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!((close_delta.exp, close_delta.sp), (100, 20), "gap 3 literals");
         assert_eq!(
-            close_delta.exp,
+            (close_delta.exp, close_delta.sp),
             expected(15, 12.0),
-            "gap 3 exp must equal MobExperience.rewards once"
+            "gap 3 exp/sp must equal MobExperience.rewards once"
         );
 
         // Gap 7: MobExperience.rewards already applies (5/6)^(gap-5); the same
@@ -3026,20 +3029,25 @@ mod tests {
         let far = cold_progress_bot(15, 8.0, 100.0, 20.0);
         let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0);
         assert_eq!(far_delta.kills, 1, "fixture must resolve exactly one kill");
+        // Literal golden values for one 100 EXP / 20 SP kill at gap 7:
+        // exp 100*(5/6)^2 -> 69, sp 20*(5/6)^2 -> 14.
+        assert_eq!((far_delta.exp, far_delta.sp), (69, 14), "gap 7 literals");
         assert_eq!(
-            far_delta.exp,
+            (far_delta.exp, far_delta.sp),
             expected(15, 8.0),
-            "gap 7 exp must apply the level-gap factor exactly once"
+            "gap 7 exp/sp must apply the level-gap factor exactly once"
         );
 
         // Gap 10 (Deep Blue): the Deep Blue rule scales drop/spoil chance, not EXP.
         let deep = cold_progress_bot(20, 10.0, 100.0, 20.0);
         let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0);
         assert_eq!(deep_delta.kills, 1, "fixture must resolve exactly one kill");
+        // Literal golden values at gap 10: exp 100*(5/6)^5 -> 40, sp 20*(5/6)^5 -> 8.
+        assert_eq!((deep_delta.exp, deep_delta.sp), (40, 8), "gap 10 literals");
         assert_eq!(
-            deep_delta.exp,
+            (deep_delta.exp, deep_delta.sp),
             expected(20, 10.0),
-            "Deep Blue must not apply a drop-chance penalty to EXP"
+            "Deep Blue must not apply a drop-chance penalty to EXP/SP"
         );
     }
 
@@ -3174,6 +3182,74 @@ mod tests {
         assert!(
             living.bots[0].kills > 0,
             "hunting bot resolves its cold kills"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // New merchants created by make_bot and merchants restored through
+    // bot_life_state must not resolve cold kills or Adena on due resolves.
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn new_and_restored_merchants_do_not_cold_hunt() {
+        let (dir, store, world) = temp_dir("merchant-cold-natural");
+        let config = profession_config();
+        let now = 5_000_000i64;
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.spots = build_spots(&world);
+        living.next_wave_ms = now + 1_000_000;
+        living.next_party_ms = now + 1_000_000;
+        living.next_clan_review_ms = now + 1_000_000;
+        living.next_raid_review_ms = now + 1_000_000;
+        living.next_siege_tick_ms = now + 1_000_000;
+        living.next_market_ms = now + 1_000_000;
+        living.next_persist_ms = now + 1_000_000;
+
+        // New merchant: make_bot leaves the hunting-spot mob stats on the bot.
+        let mut bot = make_bot(&world, &[], &store, 0, "dwarf", 0, Some(10), now)
+            .expect("create new merchant");
+        assert_eq!(bot.activity, "merchant");
+        assert!(bot.mob_max_hp > 0.0 && bot.mob_level > 0.0);
+        bot.last_resolved_ms = now - 60_000;
+        bot.next_resolve_ms = now;
+        bot.kills = 0;
+        bot.adena = 0;
+        let id = bot.id;
+        living.by_id.insert(id, 0);
+        living.bots.push(bot);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        let new_merchant = &living.bots[0];
+        assert_eq!(
+            new_merchant.kills, 0,
+            "new merchant must not cold-hunt its stale spot"
+        );
+        assert_eq!(
+            new_merchant.adena, 0,
+            "new merchant must not gain cold kill Adena"
+        );
+
+        // Restore the merchant from bot_life_state and hit due resolves.
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(new_merchant, now + 5_000)])
+            .expect("persist merchant life row");
+        let mut restored = LivingWorld::default();
+        restored.tick(&world, &config, &store, now + 10_000, &[]);
+        restored.tick(&world, &config, &store, now + 20_000, &[]);
+        let restored_merchant = restored
+            .bots
+            .iter()
+            .find(|b| b.id == id)
+            .expect("merchant restored");
+        assert_eq!(restored_merchant.activity, "merchant");
+        assert_eq!(
+            restored_merchant.kills, 0,
+            "restored merchant must not resolve phantom cold kills"
+        );
+        assert_eq!(
+            restored_merchant.adena, 0,
+            "restored merchant must not gain phantom Adena"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
