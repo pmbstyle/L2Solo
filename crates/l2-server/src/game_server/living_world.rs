@@ -310,7 +310,9 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
             };
             // Cold bots hunt the same Strong Type-adjusted NPC values as the
             // pre-cutover JS cold path (`ColdCombatProfile.adjustedNpcStat` +
-            // `NpcColdRecord.max_hp_mul`): scaled max HP and base EXP/SP.
+            // `NpcColdRecord.max_hp_mul`): scaled max HP, reward EXP coefficient
+            // (`tmpl.exp`, a level^2 coefficient) and base SP. The pre-existing
+            // cold-bot level^2 approximation (issue 302) is unchanged.
             let max_hp_mul = tmpl.strong_type_max_hp_mul;
             spots.push(BotSpot {
                 key: format!("native_spot_{}_{}", spawn.self_id, spots.len()),
@@ -3288,6 +3290,9 @@ mod tests {
         // Pre-cutover JS cold bots read the Strong Type-adjusted NPC max HP and
         // reward scale (ColdCombatProfile.adjustedNpcStat + NpcColdRecord
         // max_hp_mul), so the native spot catalog must carry the same values.
+        // `BotSpot.npc_exp` holds the level^2 reward coefficient (`tmpl.exp`)
+        // scaled by Strong Type; the pre-existing cold-bot level^2 approximation
+        // (issue 302) is unchanged and is not fixed here.
         for (npc_id, expected_max_hp) in [
             (794_u32, 3186.0_f64),
             (798, 3740.0),
@@ -3307,7 +3312,7 @@ mod tests {
             assert_eq!(
                 spot.npc_exp,
                 tmpl.exp * tmpl.strong_type_max_hp_mul,
-                "cold spot {npc_id} base EXP"
+                "cold spot {npc_id} reward EXP coefficient"
             );
             assert_eq!(
                 spot.npc_sp,

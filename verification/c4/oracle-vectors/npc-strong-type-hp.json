@@ -819,7 +819,8 @@
           "data/Npcs/Skills/*.json",
           "data/Pets/c4-quest-npcs.json#skills",
           "data/Npcs/**",
-          "data/KnowledgeBase/skills.json"
+          "data/KnowledgeBase/skills.json",
+          "crates/l2-skills-core/src/skill_rules_data.rs#maxHpAdd"
         ],
         "relation": "max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd))",
         "strongTypeSkillIds": [
@@ -830,6 +831,9 @@
           4307,
           4310,
           4311
+        ],
+        "maxHpAddSkillIds": [
+          211
         ]
       },
       "expected": {
@@ -865,6 +869,9 @@
         },
         "strongTypeBindingRowCount": 588,
         "multiSkillNpcCount": 0,
+        "maxHpAddSkillIds": [
+          211
+        ],
         "passiveMaxHpAddBindingCount": 0,
         "baseMaxHpByNpc": {
           "37": 476,

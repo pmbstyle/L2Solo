@@ -68,7 +68,7 @@ Vector files cover:
 - `resurrect-restore.json`: WIT 1..99 x base powers 0,30,40,50,60,70,100 from the Lisvus formula and exact rational arithmetic.
 - `exp-table-comparison.json`: experience thresholds 1..78 against L2J Lisvus and L2J Mobius C4.
 - `npc-coefficient-comparison.json`: NPC coefficient vs stored full-EXP data and Strong Type multipliers (for example Blade Stakato 794, Water Giant 798, Gremlin 5198 and 1).
-- `npc-strong-type-hp.json`: Strong Type NPC combat max HP `max(1, Math.round(baseMaxHp * maxHpMul + 0))`: a full audit of all 588 Strong Type NPC rows (584 catalog + 4 quest NPCs; 7 maxHpMul skills and multiplier distribution; 0 permanent `maxHpAdd` bindings; per-NPC base/multiplier/effective HP) plus 14 data examples (794/798/5165-5167/784/783/919/920/921/5189/5198 control/377/1657) and 6 formula boundaries (half-point ties, min-1 clamp, max scaled value, 1.0x control).
+- `npc-strong-type-hp.json`: Strong Type NPC combat max HP `max(1, Math.round(baseMaxHp * maxHpMul + 0))`: a full audit of all 588 Strong Type NPC rows (584 catalog + 4 quest NPCs; 7 maxHpMul skills and multiplier distribution; 0 permanent `maxHpAdd` bindings, audited from raw NPC bindings plus the raw skill-rule table; per-NPC base/multiplier/effective HP) plus 14 data examples (794/798/5165-5167/784/783/919/920/921/5189/5198 control/377/1657) and 6 formula boundaries (half-point ties, min-1 clamp, max scaled value, 1.0x control).
 
 ## Coverage matrix and registry schema 2
 

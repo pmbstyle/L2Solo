@@ -1545,7 +1545,7 @@
       ]
     },
     "oracle-vectors/npc-strong-type-hp.json": {
-      "sha256": "fba43fa7e1b88c527a7b0efaae5c14a95b447cd7ec98e0d8df365f112ba4ee92",
+      "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
       "rules": [
         "npc.strong_type_max_hp"
       ],

@@ -346,13 +346,16 @@ equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot polic
 - **Strong Type reward scaling**: hot solo and party kill rewards now multiply base EXP/SP by the
   permanent NPC Strong Type `maxHpMul` (loaded from `data/Npcs/Skills/*.json`, e.g. Blade Stakato
   794 = 2x -> 4206 EXP / 274 SP; Water Giant 798 = 5224 / 362; Gremlin 5198 stays 29 / 2).
-- **Strong Type NPC combat max HP (#316, D3a)**: hot spawn/respawn, live max HP and overhit
-  `target_max_hp` now use `max(1, Math.round(baseMaxHp * maxHpMul + 0))` from the loaded permanent
-  `maxHpMul` (794 1593 -> 3186, 798 1870 -> 3740, 5165-5167 3054 -> 27486, 784 1279 -> 639.5 -> 640,
-  783 1220 -> 610, 919 541 -> 270.5 -> 271, Gremlin 5198 62 control unchanged); cold bot spots
-  scale max HP, base EXP and base SP by the same maxHpMul. C4Spec/Npc.lean proves the exact
+- **Strong Type NPC combat max HP (#316, D3a)**: hot spawn/respawn, the live max-HP snapshot read
+  by `StatusUpdate`/vitals consumers (`NpcInfo` carries no HP slot) and overhit `target_max_hp` now
+  use `max(1, Math.round(baseMaxHp * maxHpMul + 0))` from the loaded permanent `maxHpMul` (794 1593
+  -> 3186, 798 1870 -> 3740, 5165-5167 3054 -> 27486, 784 1279 -> 639.5 -> 640, 783 1220 -> 610,
+  919 541 -> 270.5 -> 271, Gremlin 5198 62 control unchanged); cold bot spots scale max HP, the
+  reward EXP coefficient (`tmpl.exp`, a level^2 coefficient) and SP by the same maxHpMul, while the
+  pre-existing cold-bot level^2 approximation remains issue 302. C4Spec/Npc.lean proves the exact
   round-half-up/min-1 model and `npc-strong-type-hp.json` audits all 588 Strong Type NPC rows plus
-  formula boundaries. Strong Type reward scaling remains the PR #434 fix above.
+  formula boundaries and the raw binding/skill-rule maxHpAdd scan. Strong Type reward scaling
+  remains the PR #434 fix above.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
 - **Quest Adena scaling (G-09)**: `General.questAdenaRate` (fallback `questRewardRate`) is now

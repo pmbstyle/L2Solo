@@ -1423,6 +1423,26 @@ function buildNpcComparison() {
   addFile("npc-coefficient-comparison.json", makeFile(["exp.strong_type_reward"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] }, vectors));
 }
 
+// Raw skill-rule scan for `maxHpAdd`: the KnowledgeBase semantic table does not
+// carry every passive rule (skill 211 Boost HP is absent from it), so the
+// maxHpAdd binding audit must also read the skill-rule table itself. This is a
+// static repo-data read, not a Rust call; it guards against silently missing
+// skill 211 if an NPC skill binding ever references it.
+function scanMaxHpAddSkillIds() {
+  const rel = "crates/l2-skills-core/src/skill_rules_data.rs";
+  const src = fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+  const ids = new Set();
+  for (const line of src.split("\n")) {
+    if (!line.includes("maxHpAdd")) continue;
+    const match = line.match(/skill_id:\s*(\d+)/);
+    if (match) ids.add(Number(match[1]));
+  }
+  if (src.includes("maxHpAdd") && ids.size === 0) {
+    throw new Error("maxHpAdd skill-rule scan failed to parse " + rel);
+  }
+  return [...ids].sort((a, b) => a - b);
+}
+
 // Strong Type combat max HP: independent data audit + pre-cutover JS formula
 // `max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd))`. The C4 NPC skill data
 // has no permanent maxHpAdd binding, so maxHpAdd is 0 for every row.
@@ -1450,6 +1470,8 @@ function collectNpcStrongTypeAudit() {
 
   const seen = new Set();
   const passiveMaxHpAddBindings = [];
+  const maxHpAddSkillIds = scanMaxHpAddSkillIds();
+  const maxHpAddSkillSet = new Set(maxHpAddSkillIds);
   const strongByNpc = new Map();
   const skillMultipliers = new Map();
   for (const binding of bindings) {
@@ -1458,12 +1480,21 @@ function collectNpcStrongTypeAudit() {
     seen.add(key);
     const def = kb.get(binding.skillId + ":" + binding.level);
     const semantic = def && def.semantic ? def.semantic : null;
+    const stats = semantic && semantic.stats ? semantic.stats : {};
+    const ruleHasMaxHpAdd = maxHpAddSkillSet.has(binding.skillId);
+    const kbPassiveMaxHpAdd = Boolean(
+      semantic && semantic.skillType === "passive"
+        && typeof stats.maxHpAdd === "number" && Number.isFinite(stats.maxHpAdd),
+    );
+    if (ruleHasMaxHpAdd || kbPassiveMaxHpAdd) {
+      passiveMaxHpAddBindings.push({
+        ...binding,
+        maxHpAdd: kbPassiveMaxHpAdd ? stats.maxHpAdd : null,
+        source: ruleHasMaxHpAdd ? "skill_rules_data" : "knowledgebase",
+      });
+    }
     // NpcSkills.passiveSkillsFor only feeds passive skills into EffectStats.
     if (!semantic || semantic.skillType !== "passive") continue;
-    const stats = semantic.stats || {};
-    if (typeof stats.maxHpAdd === "number" && Number.isFinite(stats.maxHpAdd)) {
-      passiveMaxHpAddBindings.push({ ...binding, maxHpAdd: stats.maxHpAdd });
-    }
     const maxHpMul = stats.maxHpMul;
     if (!(typeof maxHpMul === "number" && Number.isFinite(maxHpMul) && maxHpMul > 0)) continue;
     skillMultipliers.set(binding.skillId, maxHpMul);
@@ -1547,7 +1578,8 @@ function collectNpcStrongTypeAudit() {
   return {
     npcIds, strongTypeSkillIds, skillMultipliersBySkill, baseMaxHpByNpc, maxHpMulByNpc,
     effectiveMaxHpByNpc, multiplierDistribution, catalogStrongNpcCount, questStrongNpcCount,
-    strongTypeBindingRowCount, multiSkillNpcCount, passiveMaxHpAddBindings, templates, strongByNpc,
+    strongTypeBindingRowCount, multiSkillNpcCount, passiveMaxHpAddBindings, maxHpAddSkillIds,
+    templates, strongByNpc,
   };
 }
 
@@ -1594,9 +1626,13 @@ function buildNpcStrongTypeHp() {
     vectors.push(vec("npc.strong_type_max_hp", c.id, inputs, { product, effectiveMaxHp }, "f64+integer", citations, "reference_formula"));
   }
   vectors.push(vec("npc.strong_type_max_hp", "data-audit-all-strong-type-npcs", {
-    sourceFiles: ["data/Npcs/Skills/*.json", "data/Pets/c4-quest-npcs.json#skills", "data/Npcs/**", "data/KnowledgeBase/skills.json"],
+    sourceFiles: [
+      "data/Npcs/Skills/*.json", "data/Pets/c4-quest-npcs.json#skills", "data/Npcs/**",
+      "data/KnowledgeBase/skills.json", "crates/l2-skills-core/src/skill_rules_data.rs#maxHpAdd",
+    ],
     relation: "max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd))",
     strongTypeSkillIds: audit.strongTypeSkillIds,
+    maxHpAddSkillIds: audit.maxHpAddSkillIds,
   }, {
     strongNpcCount: audit.npcIds.length,
     catalogStrongNpcCount: audit.catalogStrongNpcCount,
@@ -1606,6 +1642,7 @@ function buildNpcStrongTypeHp() {
     multiplierDistribution: audit.multiplierDistribution,
     strongTypeBindingRowCount: audit.strongTypeBindingRowCount,
     multiSkillNpcCount: audit.multiSkillNpcCount,
+    maxHpAddSkillIds: audit.maxHpAddSkillIds,
     passiveMaxHpAddBindingCount: audit.passiveMaxHpAddBindings.length,
     baseMaxHpByNpc: audit.baseMaxHpByNpc,
     maxHpMulByNpc: audit.maxHpMulByNpc,

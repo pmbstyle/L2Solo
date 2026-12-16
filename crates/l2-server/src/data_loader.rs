@@ -3621,6 +3621,12 @@ mod tests {
         synthetic.max_hp = 100.0;
         synthetic.strong_type_max_hp_mul = 0.0;
         assert_eq!(synthetic.effective_max_hp(), 100.0, "non-positive mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::NAN;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "NaN mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::INFINITY;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "infinite mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::NEG_INFINITY;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "negative infinite mul falls back to 1");
         let gremlin_area = world
             .npc_spawns
             .iter()

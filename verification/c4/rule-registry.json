@@ -6932,7 +6932,7 @@
     {
       "id": "npc.strong_type_max_hp",
       "title": "Strong Type maxHpMul scales NPC combat max HP",
-      "description": "Permanent NPC Strong Type skills carry maxHpMul (4303=2x, 4304=3x, 4305=4x, 4306=5x, 4307=6x, 4310=9x, 4311=0.5x; 4302 Race adds no maxHpMul). Pre-cutover Npc.fetchMaxHp computes max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd)); C4 NPC permanent skill bindings have no maxHpAdd, so effective combat max HP is max(1, Math.round(baseMaxHp * maxHpMul)). The scaled value fills hot spawn/respawn HP, live max HP and OverhitInput.target_max_hp, and cold bot spots use the same scaled max HP plus scaled base EXP/SP. Strong Type reward scaling is tracked by exp.strong_type_reward (PR #434).",
+      "description": "Permanent NPC Strong Type skills carry maxHpMul (4303=2x, 4304=3x, 4305=4x, 4306=5x, 4307=6x, 4310=9x, 4311=0.5x; 4302 Race adds no maxHpMul). Pre-cutover Npc.fetchMaxHp computes max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd)); C4 NPC permanent skill bindings have no maxHpAdd, so effective combat max HP is max(1, Math.round(baseMaxHp * maxHpMul)). The scaled value fills hot spawn/respawn HP, the live max-HP snapshot consumed by StatusUpdate/vitals consumers (NpcInfo carries no HP slot), and OverhitInput.target_max_hp; cold bot spots use the same scaled max HP plus the scaled reward EXP coefficient (tmpl.exp, a level^2 coefficient) and SP. Strong Type reward scaling is tracked by exp.strong_type_reward (PR #434).",
       "formula": "effectiveMaxHp = max(1, round_half_up(baseMaxHp * maxHpMul + maxHpAdd)); maxHpAdd = 0 for C4 NPC permanent skill bindings; e.g. 794 1593*2 = 3186, 798 1870*2 = 3740, 5165-5167 3054*9 = 27486, 784 1279*1/2 = 639.5 -> 640, 783 1220*1/2 = 610, 919 541*1/2 = 270.5 -> 271",
       "authority": "pre-cutover L2Solo JS Npc.fetchMaxHp/effectAdjusted, EffectStats.multiplier/add and NpcSkills maxHpMultiplierFor > C4 NPC skill data (data/Npcs/Skills/*.json, data/Pets/c4-quest-npcs.json) and C4 skill semantics (data/KnowledgeBase/skills.json) > L2J Lisvus npcskills Strong Type row bindings; C4 client/public data",
       "referenceSources": [
@@ -7095,7 +7095,7 @@
             "path": "crates/l2-server/src/game_server/living_world.rs",
             "symbol": "build_spots",
             "lines": "298-330",
-            "notes": "lines 314-325 scale cold spot max HP, base EXP and base SP by Strong Type maxHpMul"
+            "notes": "lines 314-325 scale cold spot max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient) and base SP by Strong Type maxHpMul; pre-existing cold-bot level^2 approximation remains issue 302"
           }
         ]
       },
@@ -7133,7 +7133,7 @@
         {
           "classification": "implementation_bug",
           "severity": "high",
-          "summary": "Fixed in this branch (feat/c4-npc-strong-type-hp): hot spawn used raw tmpl.max_hp as f32 and ignored strong_type_max_hp_mul, so Blade Stakato 794 spawned with 1593 HP instead of 3186, Tasaba Lizardman 784 with 1279 instead of 640, Abyssal Jewel 5165 with 3054 instead of 27486, and Gremlin 5198 had no Strong Type; OverhitInput.target_max_hp also read the raw snapshot HP and cold bot spots used raw max HP/EXP/SP. Tests are RED on the pre-fix spawn/overhit/cold-spot code and GREEN after the fix.",
+          "summary": "Fixed in this branch (feat/c4-npc-strong-type-hp): hot spawn used raw tmpl.max_hp as f32 and ignored strong_type_max_hp_mul, so Blade Stakato 794 spawned with 1593 HP instead of 3186, Tasaba Lizardman 784 with 1279 instead of 640, and Abyssal Jewel 5165 with 3054 instead of 27486, while Gremlin 5198 is the 1.0x control outside the 588 Strong Type set (its 62 HP is unchanged); OverhitInput.target_max_hp also read the raw snapshot HP and cold bot spots used raw max HP, reward EXP coefficient and SP (unscaled for Strong Type). Tests are RED on the pre-fix spawn/overhit/cold-spot code and GREEN after the fix.",
           "citations": [
             "l2solo-js-npc",
             "l2solo-js-npc-skills",
@@ -7149,17 +7149,17 @@
         {
           "classification": "simplification",
           "severity": "low",
-          "summary": "C4 permanent NPC skill bindings have no maxHpAdd (skill 211 is the only passive maxHpAdd skill and is not bound to any NPC; audit records 0 bindings), so the runtime and C4Spec model the maxHpAdd = 0 arm of JS effectAdjusted. The generic effectAdjustedMaxHp model still covers maxHpAdd for future data."
+          "summary": "C4 permanent NPC skill bindings have no maxHpAdd: the audit scans every raw NPC skill binding plus the raw skill-rule table (maxHpAddSkillIds: [211], the Boost HP passive), because skill 211 is absent from the KnowledgeBase semantic table; 0 bindings reference any maxHpAdd skill. The runtime and C4Spec model the maxHpAdd = 0 arm of JS effectAdjusted; the generic effectAdjustedMaxHp model still covers maxHpAdd for future data."
         },
         {
           "classification": "simplification",
           "severity": "low",
-          "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots (max HP, base EXP and base SP scaled by Strong Type maxHpMul); the existing cold-bot level^2 approximation remains issue 302."
+          "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots: max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient) and base SP are scaled by Strong Type maxHpMul. The pre-existing native cold-bot level^2 approximation (mob_exp is consumed without the level^2 factor) remains issue 302."
         },
         {
-          "classification": "reference_divergence",
+          "classification": "documented_exception",
           "severity": "low",
-          "summary": "The pre-cutover Npc.fetchMaxHp formula is applied to every hot NPC, so fractional template base maxHp values round as in JS even at 1.0x (for example quest content rows with 2444.46819 HP become 2444); integer-base 1.0x controls such as Gremlin 5198 (62) are unchanged."
+          "summary": "JS-parity behavior (not a reference divergence): the pre-cutover Npc.fetchMaxHp formula is applied to every hot NPC, so fractional template base maxHp values round with JS Math.round even at 1.0x. Round-ups include Dicor 12056 (19819.52 -> 19820), Raikel/Riba 12170/12172 (10241.56 -> 10242) and the 17 default teleporters 12325-12341 (1724.68 -> 1725); round-downs include quest-content rows and Temp/Mass Teleporters and Teleport Cubes with 2444.46819 -> 2444 (and Royal Gatekeepers 3862.31 -> 3862). Integer-base 1.0x controls such as Gremlin 5198 (62) are unchanged."
         }
       ],
       "citationIds": [
@@ -7220,13 +7220,13 @@
           "ensureNpcCold"
         ]
       },
-      "dataAudit": "Full audit in oracle-vectors/npc-strong-type-hp.json: 588 Strong Type NPCs (584 catalog templates + 4 quest NPCs 919/920/921/5189), 7 maxHpMul skills (4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5), multiplier distribution 2x 222, 4x 149, 0.5x 95, 5x 54, 3x 41, 6x 24, 9x 3, 0 passive maxHpAdd bindings; examples 794 1593->3186, 798 1870->3740, 5165-5167 3054->27486, 784 1279->639.5->640, 783 1220->610, 919 541->270.5->271, 5189 2245->1122.5->1123 and Gremlin 5198 1.0x control 62.",
+      "dataAudit": "Full audit in oracle-vectors/npc-strong-type-hp.json: 588 Strong Type NPCs (584 catalog templates + 4 quest NPCs 919/920/921/5189), 7 maxHpMul skills (4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5), multiplier distribution 2x 222, 4x 149, 0.5x 95, 5x 54, 3x 41, 6x 24, 9x 3, 0 passive maxHpAdd bindings (audit scans raw NPC bindings plus the raw skill-rule table; skill 211 is the only maxHpAdd skill and is unbound); examples 794 1593->3186, 798 1870->3740, 5165-5167 3054->27486, 784 1279->639.5->640, 783 1220->610, 919 541->270.5->271, 5189 2245->1122.5->1123 and Gremlin 5198 1.0x control 62.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Npc.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
-      "gapNotes": "Hot spawn/respawn HP, live max HP and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, base EXP and base SP. Reward scaling was fixed in PR #434. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.",
+      "gapNotes": "Hot spawn/respawn HP, the live max-HP snapshot read by StatusUpdate/vitals consumers (NpcInfo carries no HP slot) and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient; the pre-existing cold-bot level^2 approximation remains issue 302) and SP. Reward scaling was fixed in PR #434. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.",
       "gapStatus": "closed",
       "owner": "m4-npc",
       "issue": "https://github.com/TON14/L2Solo/issues/316",
@@ -7426,7 +7426,7 @@
       ]
     },
     "oracle-vectors/npc-strong-type-hp.json": {
-      "sha256": "fba43fa7e1b88c527a7b0efaae5c14a95b447cd7ec98e0d8df365f112ba4ee92",
+      "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
       "rules": [
         "npc.strong_type_max_hp"
       ],
