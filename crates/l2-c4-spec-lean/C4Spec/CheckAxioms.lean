@@ -13,6 +13,7 @@ import C4Spec.Proofs.Restart
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots
+import C4Spec.Proofs.Warehouse
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -529,3 +530,52 @@ import C4Spec.Proofs.Shots
 #print axioms C4Spec.Proofs.Restart.gatekeeperOffset_known
 #print axioms C4Spec.Proofs.Restart.gatekeeperDestination_spec
 #print axioms C4Spec.Proofs.Restart.gatekeeperDestination_known
+
+/-! D2-4 personal warehouse capacity and ExStorageMaxCount -/
+#print axioms C4Spec.Proofs.Warehouse.clampExpandLevel_le_eight
+#print axioms C4Spec.Proofs.Warehouse.clampExpandLevel_known
+#print axioms C4Spec.Proofs.Warehouse.clampExpandLevel_mono
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_eq_at
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_def
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_nonDwarf_zero
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_dwarf_zero
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_nonDwarf_max
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_dwarf_max
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_nonDwarf_bounds
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_dwarf_bounds
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_mono_level
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacityAt_step
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_zero
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_zero
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_max
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_max
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_clamped_high
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_negative_level
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_nonDwarf_bounds
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_dwarf_bounds
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_bounds
+#print axioms C4Spec.Proofs.Warehouse.warehouseCapacity_monotone
+#print axioms C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_none
+#print axioms C4Spec.Proofs.Warehouse.effectiveWarehouseCapacity_some
+#print axioms C4Spec.Proofs.Warehouse.legacyWarehouseSlotsValid_known
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositFits_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositFits_merge
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_iff
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositFits_new_row_at_capacity
+#print axioms C4Spec.Proofs.Warehouse.warehouseDepositFits_mono_capacity
+#print axioms C4Spec.Proofs.Warehouse.inventoryWithdrawFits_merge
+#print axioms C4Spec.Proofs.Warehouse.inventoryWithdrawFits_new_row_at_capacity
+#print axioms C4Spec.Proofs.Warehouse.inventoryCapacity_bounds
+#print axioms C4Spec.Proofs.Warehouse.inventoryCapacity_max
+#print axioms C4Spec.Proofs.Warehouse.clanWarehouseLimit_bounds
+#print axioms C4Spec.Proofs.Warehouse.clanWarehouseLimit_known
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_inventory
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_warehouse
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_clanWarehouse
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_privateSell
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_privateBuy
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarfRecipe
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_commonRecipe
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_human_default
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarf_expanded
+#print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_legacy_override

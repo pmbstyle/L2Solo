@@ -945,7 +945,7 @@
     },
     "GameServer.playerWarehouseSlots": {
       "label": "Espacios del almacén personal",
-      "description": "Cantidad de espacios de 1 a 1000 compartidos por los personajes de la misma cuenta. Los bots tienen almacenes separados."
+      "description": "Espacios del almacén personal compartidos por los personajes de la misma cuenta. Déjalo vacío para usar la fórmula C4 según la raza y Expandir almacén (100, 120 para enanos, +6 por nivel, máx. 148/168). Introduce un número entero de 1 a 1000 para fijar una capacidad plana (el valor predeterminado anterior era 300). Los bots tienen almacenes separados."
     },
     "AuthServer.hostname": {
       "label": "Dirección de escucha",

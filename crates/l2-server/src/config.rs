@@ -132,6 +132,10 @@ pub struct GameConfig {
     pub protocol: i32,
     pub xor_key: [u8; 8],
     pub allow_direct_zero_auth: bool,
+    /// `[GameServer] playerWarehouseSlots`: optional legacy flat personal
+    /// warehouse capacity override (1..=1000, matching pre-cutover JS).
+    /// `None` (blank/unset in INI) uses the C4 race/Expand Storage formula.
+    pub player_warehouse_slots: Option<u16>,
 }
 
 impl Default for GameConfig {
@@ -146,6 +150,7 @@ impl Default for GameConfig {
             protocol: 656,
             xor_key: [0u8; 8],
             allow_direct_zero_auth: false,
+            player_warehouse_slots: None,
         }
     }
 }
@@ -814,6 +819,23 @@ fn build_server_config(
     if let Some(v) = get_opt(ini, "GameServer", "pvp") {
         cfg.game.pvp = parse_bool("GameServer", "pvp", v)?;
     }
+    // Blank/unset keeps the C4 race/Expand Storage formula (None); an explicit
+    // 1..=1000 value keeps the legacy flat per-account capacity (pre-cutover JS
+    // accepted the same range and silently fell back to 300 on invalid values;
+    // native startup rejects invalid configuration instead).
+    if let Some(v) = get_opt(ini, "GameServer", "playerWarehouseSlots") {
+        let slots = parse_u16("GameServer", "playerWarehouseSlots", v)?;
+        if !crate::warehouse_limits::legacy_player_warehouse_slots_valid(slots) {
+            return Err(ConfigError::InvalidValue {
+                section: "GameServer".to_string(),
+                key: "playerWarehouseSlots".to_string(),
+                value: v.to_string(),
+                reason: "must be in 1..=1000; leave blank to use the C4 race/Expand Storage formula"
+                    .to_string(),
+            });
+        }
+        cfg.game.player_warehouse_slots = Some(slots);
+    }
     if let Some(v) = get_opt(ini, "GameServer", "allowDirectZeroAuth") {
         cfg.game.allow_direct_zero_auth = parse_bool("GameServer", "allowDirectZeroAuth", v)?;
     }
@@ -1177,6 +1199,7 @@ mod tests {
         assert_eq!(cfg.game.protocol, 656);
         assert_eq!(cfg.game.xor_key, [0u8; 8]);
         assert!(!cfg.game.allow_direct_zero_auth);
+        assert_eq!(cfg.game.player_warehouse_slots, None);
 
         assert_eq!(cfg.general.max_level, 78);
         assert_eq!(cfg.general.progression_preset, "x1");
@@ -1200,6 +1223,39 @@ mod tests {
         assert_eq!(cfg.storage.checkpoint_interval_ms, 5000);
         assert_eq!(cfg.runtime.tick_hz, 32);
         assert_eq!(cfg.runtime.world_time_scale, 1.0);
+    }
+
+    #[test]
+    fn parses_player_warehouse_slots_override_policy() {
+        let dir = make_temp_dir("warehouse_slots");
+        for (value, expected) in [
+            ("", None),
+            ("1", Some(1)),
+            ("300", Some(300)),
+            ("1000", Some(1000)),
+        ] {
+            let ini = dir.join("slots.ini");
+            fs::write(&ini, format!("[GameServer]\nplayerWarehouseSlots = {value}\n"))
+                .expect("write ini");
+            let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+                .expect("load config");
+            assert_eq!(cfg.game.player_warehouse_slots, expected, "value {value:?}");
+        }
+        for value in ["0", "1001", "-1", "abc", "300.5"] {
+            let ini = dir.join("slots-invalid.ini");
+            fs::write(&ini, format!("[GameServer]\nplayerWarehouseSlots = {value}\n"))
+                .expect("write ini");
+            let err = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+                .expect_err("invalid legacy override must be rejected");
+            match err {
+                ConfigError::InvalidValue { section, key, .. } => {
+                    assert_eq!(section, "GameServer");
+                    assert_eq!(key, "playerWarehouseSlots");
+                }
+                other => panic!("unexpected error for {value:?}: {other:?}"),
+            }
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

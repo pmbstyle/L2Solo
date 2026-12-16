@@ -16,7 +16,7 @@ use l2_items_core::paperdoll::is_castle_regalia;
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
-use crate::persistence::{ItemRecord, PrivateStoreBuyLineSpec, DEFAULT_PLAYER_WAREHOUSE_SLOTS};
+use crate::persistence::{ItemRecord, PrivateStoreBuyLineSpec};
 
 use super::aoi::broadcast_to_player_and_viewers;
 use super::items::refresh_actor_equipment_and_stats;
@@ -76,12 +76,7 @@ fn skill_level(session: &ConnSession, skill_id: i32) -> i32 {
 
 #[inline]
 pub(super) fn sell_limit(race: i32, expand_trade_level: i32) -> i32 {
-    3 + i32::from(race == 4) + expand_trade_level.clamp(0, 8)
-}
-
-#[inline]
-pub(super) fn buy_limit(race: i32, expand_trade_level: i32) -> i32 {
-    4 + i32::from(race == 4) + expand_trade_level.clamp(0, 8)
+    crate::warehouse_limits::private_sell_limit(race, expand_trade_level)
 }
 
 #[inline]
@@ -127,20 +122,26 @@ pub(super) fn send_ex_storage_max_count(
     conn_id: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    let legacy_warehouse_slots = state.sim.config.player_warehouse_slots;
     let Some(pkt) = state.sessions.get(&conn_id).and_then(|s| {
         let actor = s.actor.as_ref()?;
-        let expand_trade = skill_level(s, EXPAND_TRADE_SKILL_ID);
-        let expand_wh = skill_level(s, EXPAND_WAREHOUSE_SKILL_ID);
-        let expand_dwarf = skill_level(s, EXPAND_DWARVEN_CRAFT_SKILL_ID);
-        let expand_common = skill_level(s, EXPAND_COMMON_CRAFT_SKILL_ID);
+        let caps = crate::warehouse_limits::ex_storage_max_count(
+            actor.race,
+            actor.expand_inventory_level,
+            skill_level(s, EXPAND_TRADE_SKILL_ID),
+            skill_level(s, EXPAND_WAREHOUSE_SKILL_ID),
+            skill_level(s, EXPAND_DWARVEN_CRAFT_SKILL_ID),
+            skill_level(s, EXPAND_COMMON_CRAFT_SKILL_ID),
+            legacy_warehouse_slots,
+        );
         Some(encode_ex_storage_max_count(
-            inventory_limit(actor.race, actor.expand_inventory_level),
-            DEFAULT_PLAYER_WAREHOUSE_SLOTS as i32,
-            20 + expand_wh * 6,
-            sell_limit(actor.race, expand_trade),
-            buy_limit(actor.race, expand_trade),
-            50 + expand_dwarf * 6,
-            50 + expand_common * 6,
+            caps.inventory,
+            caps.warehouse,
+            caps.clan_warehouse,
+            caps.private_sell,
+            caps.private_buy,
+            caps.dwarf_recipe,
+            caps.common_recipe,
         ))
     }) else {
         return;

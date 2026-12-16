@@ -945,7 +945,7 @@
     },
     "GameServer.playerWarehouseSlots": {
       "label": "Espaços no armazém pessoal",
-      "description": "Número de espaços de 1 a 1000 compartilhados pelos personagens da mesma conta. Os armazéns de bots são separados."
+      "description": "Espaços do armazém pessoal compartilhados pelos personagens da mesma conta. Deixe em branco para usar a fórmula C4 conforme a raça e Expandir armazém (100, 120 para anões, +6 por nível, máx. 148/168). Informe um número inteiro de 1 a 1000 para fixar uma capacidade plana (o padrão anterior era 300). Os armazéns de bots são separados."
     },
     "AuthServer.hostname": {
       "label": "Endereço de escuta",

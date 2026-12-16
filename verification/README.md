@@ -71,9 +71,9 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `crates/l2-planner-lean/` | Root `PlannerLean.lean`, Aeneas-generated `PlannerLean/L2PlannerVerified.lean` (drift-checked), 9 Lean theorems in `PlannerLean/Proofs.lean`, and `PlannerLean/CheckAxioms.lean` auditing all 9. |
 | `crates/l2-wish-verified/` | Pure safe Rust WishNetwork discrete invariants (stock allocation, merges, batch/draw ceilings, branch cap, rank ordering, expected-cost scaling). |
 | `crates/l2-wish-lean/` | Root `WishLean.lean`, Aeneas-generated `WishLean/L2WishVerified.lean` (drift-checked), 11 Lean theorems in `WishLean/Proofs.lean`, and `WishLean/CheckAxioms.lean` auditing all 11. |
-| `crates/l2-c4-spec-lean/` | Hand-written clean-room C4 reference specification (Lean 4.36, no Aeneas, no Mathlib): progression cap/award/level, EXP base/gap/overhit/pipeline, party bonus/cutoff/shares, death penalty brackets/contexts (including a custom explicit no-penalty reason), resurrection restore percent/WIT scope/mass selection/pet revive/death restoration/entitlement lifecycle, quest scaling and Adena floor scaling, karma wash/loss, PvP kill outcome/tally, Deep Blue gap/penalty/Adena normalization, spoil 4-decimal rounding/guaranteed/remainder, Strong Type NPC max HP round-half-up/max(1) scaling, player trade raw-row/weight give-away allowance plus MAX_STACK merge cap, D2-1 castle shop tax/treasury/quote rules, D3b shot grade/load/consume/multiplier rules and D4 movement/restart components; 510 proven theorems in `C4Spec/Proofs/`, `C4Spec/CheckAxioms.lean` audits them all. |
+| `crates/l2-c4-spec-lean/` | Hand-written clean-room C4 reference specification (Lean 4.36, no Aeneas, no Mathlib): progression cap/award/level, EXP base/gap/overhit/pipeline, party bonus/cutoff/shares, death penalty brackets/contexts (including a custom explicit no-penalty reason), resurrection restore percent/WIT scope/mass selection/pet revive/death restoration/entitlement lifecycle, quest scaling and Adena floor scaling, karma wash/loss, PvP kill outcome/tally, Deep Blue gap/penalty/Adena normalization, spoil 4-decimal rounding/guaranteed/remainder, Strong Type NPC max HP round-half-up/max(1) scaling, player trade raw-row/weight give-away allowance plus MAX_STACK merge cap, D2-1 castle shop tax/treasury/quote rules, D3b shot grade/load/consume/multiplier rules, D4 movement/restart components and D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission rules; 557 proven theorems in `C4Spec/Proofs/`, `C4Spec/CheckAxioms.lean` audits them all. |
 | `crates/l2-c4-refinement-lean/` | Aeneas bridge importing `C4Spec` plus the generated `l2-progression-lean`, `l2-c4-rules-lean` and `l2-economy-lean` models; proves 9 refinement theorems for progression and death-penalty rules (`C4Refinement/Progression.lean`, `C4Refinement/DeathPenalty.lean`). |
-| `verification/c4/` | C4 reference registry (D1 progression/rewards, M2-2 death-context/karma/PK-drop, D2a economy/inventory/drop foundation, D2-5 trade receiver capacity, D2 data-invariant baseline, D3a Strong Type NPC combat max HP, D3a combat crit/modifier, M2-3 resurrection batch, D2-1 castle shop tax/treasury, D3b hot shot load/consume/multipliers and D4 restart destination/ValidatePosition/fall slice), public citations, machine-checkable oracle vectors, deterministic generator, citation/vector drift checker, D1–D8 coverage matrix with schema/status checker, gap report and Lean asset inventory (`README.md`, `rule-registry.json`, `citations.json`, `oracle-vectors/`, `gen-oracle-vectors.mjs`, `check-citations.py`, `coverage-matrix.json`, `coverage-matrix.md`, `check-coverage.py`, `gap-report.md`, `lean-assets.md`, `data-audit/` with `check_item_inventory_integrity.mjs`, `d2-baseline.json` and `README.md`). |
+| `verification/c4/` | C4 reference registry (D1 progression/rewards, M2-2 death-context/karma/PK-drop, D2a economy/inventory/drop foundation, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2 data-invariant baseline, D3a Strong Type NPC combat max HP, D3a combat crit/modifier, M2-3 resurrection batch, D2-1 castle shop tax/treasury, D3b hot shot load/consume/multipliers and D4 restart destination/ValidatePosition/fall slice), public citations, machine-checkable oracle vectors, deterministic generator, citation/vector drift checker, D1–D8 coverage matrix with schema/status checker, gap report and Lean asset inventory (`README.md`, `rule-registry.json`, `citations.json`, `oracle-vectors/`, `gen-oracle-vectors.mjs`, `check-citations.py`, `coverage-matrix.json`, `coverage-matrix.md`, `check-coverage.py`, `gap-report.md`, `lean-assets.md`, `data-audit/` with `check_item_inventory_integrity.mjs`, `d2-baseline.json` and `README.md`). |
 | `verification/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check for all 8 keys: `extract-lean.sh <progression|c4-rules|economy|combat|stat|geodata|planner|wish> [--check]` (`--help` lists the keys). |
 | `verification/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh` for the original three cores; the five promoted keys are invoked through `extract-lean.sh` directly. |
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit; optional arg `progression` (default), `c4-rules`, `economy`, `combat`, `stat`, `geodata`, `planner`, `wish`, `c4-spec`, `c4-refinement`, `c4` (both C4 targets), `all` (original canonical three cores), or `all-promoted` (all 8 promoted pairs). |
@@ -231,11 +231,12 @@ by the JS parity / regression suites and `verification/c4` oracle vectors, not b
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification of the C4 progression,
 reward, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D2-1 castle
-shop tax/treasury, D3b shot stock/load/multiplier and D4 movement/restart component rules that does **not** depend on Aeneas or
-Mathlib. It models exact integers/rationals and proves 510 properties of those models
+shop tax/treasury, D3b shot stock/load/multiplier, D4 movement/restart component and D2-4 personal
+warehouse capacity/Expand Storage/ExStorage/admission rules that does **not** depend on Aeneas or
+Mathlib. It models exact integers/rationals and proves 557 properties of those models
 (`C4Spec/Progression.lean`,
 `Rewards.lean`, `Party.lean`, `DeathPenalty.lean`, `Resurrect.lean`, `Quest.lean`,
-`Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`, `Trade.lean`, `Economy.lean`, `Shots.lean`, `Movement.lean`, `Restart.lean`): award conservation and clamping, level
+`Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`, `Trade.lean`, `Economy.lean`, `Shots.lean`, `Movement.lean`, `Restart.lean`, `Warehouse.lean`): award conservation and clamping, level
 resolution/monotonicity, gap-factor bounds/antitonicity, overhit bounds, party bonus/cutoff/share
 invariants, death-loss brackets/rounding/interval and no-penalty predicates, resurrection bounds,
 quest EXP/SP and Adena floor-scaling laws, karma wash/loss bounds, PvP/PK kill-outcome and tally
@@ -245,7 +246,7 @@ maxHpMul))` half-point tie/min-1/monotonicity laws, player trade raw-row/weight 
 row-freed and MAX_STACK merge-cap laws, and castle tax quote/display/charge, quote invalidation,
 Aden tribute and per-treasury cap laws, and shot grade tables, compatibility, action selection,
 weapon cost, grade flags, charge/discharge state machine and P.Atk/M.Atk/heal/effect-land/cast-time
-multipliers, and D4 fall threshold/damage/HP-floor, immobile-tolerance, underground-snap and restart karma/chaotic-index/gatekeeper-offset components. `crates/l2-c4-refinement-lean` bridges the generated
+multipliers, D4 fall threshold/damage/HP-floor, immobile-tolerance, underground-snap and restart karma/chaotic-index/gatekeeper-offset components, and personal warehouse C4 capacity/Expand Storage/ExStorage/admission laws. `crates/l2-c4-refinement-lean` bridges the generated
 Lean models to `C4Spec` and proves 9 refinement theorems for the discrete progression and
 death-penalty rules.
 
@@ -263,7 +264,7 @@ recorded in [`verification/c4/gap-report.md`](c4/gap-report.md) and
 domain area.
 
 ```bash
-# C4 spec build + no-sorry scan + 510-theorem axiom audit (no Aeneas needed)
+# C4 spec build + no-sorry scan + 557-theorem axiom audit (no Aeneas needed)
 bash verification/check-proofs.sh c4-spec
 # Aeneas bridge build + 9-theorem axiom audit
 bash verification/check-proofs.sh c4-refinement

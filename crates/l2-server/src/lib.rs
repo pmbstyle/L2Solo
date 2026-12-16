@@ -14,6 +14,7 @@ pub mod observer;
 pub mod persistence;
 pub mod rsa_raw;
 pub mod server;
+pub mod warehouse_limits;
 
 pub use config::{CliOverrides, ServerConfig};
 pub use server::{ServerError, ServerRuntime, ServerStartSummary};

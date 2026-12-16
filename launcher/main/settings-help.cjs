@@ -26,7 +26,7 @@ const help = {
         id: 'Server identifier sent in the client server list. Keep it stable for this world; it does not change the world database.',
         maxOnline: 'Player capacity advertised in the client server list. It is separate from the dynamic-bot target and does not enlarge the launcher bot-population bar.',
         pvp: 'PvP flag advertised for this server in the client server list. This flag is not a control for autonomous bot aggression.',
-        playerWarehouseSlots: 'Number of personal warehouse slots shared by characters on one player account, from 1 to 1000. Bot warehouses remain separate.'
+        playerWarehouseSlots: 'Personal warehouse slots shared by characters on one player account. Leave blank to use the C4 race/Expand Storage formula (100 slots, dwarf 120, plus 6 per Expand Storage skill level, max 148/168). Enter a whole number from 1 to 1000 to override it with a flat capacity (the pre-cutover default was 300). Bot warehouses remain separate.'
     },
     General: {
         protocol: 'Game-client protocol version accepted by the server. Chronicle 4 uses 656; a mismatching client cannot enter the world.',

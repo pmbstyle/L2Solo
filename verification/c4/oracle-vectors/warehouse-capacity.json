@@ -1,0 +1,1423 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "warehouse.capacity"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-default-config",
+      "l2solo-js-inventory-limits",
+      "l2solo-js-personal-warehouse-limits",
+      "l2solo-js-private-store-limits",
+      "l2solo-js-response-index",
+      "lisvus-config",
+      "lisvus-pc-warehouse",
+      "lisvus-pc-warehouse-limit",
+      "lisvus-skills-xml-1300-1399"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "capacity-race0-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "C4 non-dwarf base: 100 slots at Expand Storage level 0 (pre-cutover JS forActor returns 300 only for player sessions via the flat playerCapacity override; the native default now follows this C4 formula)."
+    },
+    {
+      "id": "capacity-race1-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 1,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race2-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 2,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race3-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 3,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 120
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race5-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 5,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race7-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 7,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race-1-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": -1,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level-1",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": -1
+      },
+      "expected": {
+        "capacity": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level1",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 1
+      },
+      "expected": {
+        "capacity": 106
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level2",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 2
+      },
+      "expected": {
+        "capacity": 112
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level4",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 4
+      },
+      "expected": {
+        "capacity": 124
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race0-level8",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "C4 non-dwarf maximum: 100 base + 8 * 6 = 148 slots."
+    },
+    {
+      "id": "capacity-race0-level9",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 9
+      },
+      "expected": {
+        "capacity": 148
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level-1",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": -1
+      },
+      "expected": {
+        "capacity": 120
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level1",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 1
+      },
+      "expected": {
+        "capacity": 126
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level4",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 4
+      },
+      "expected": {
+        "capacity": 144
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "capacity-race4-level8",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 168
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "C4 dwarf maximum: 120 base + 8 * 6 = 168 slots."
+    },
+    {
+      "id": "capacity-race4-level9",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 9
+      },
+      "expected": {
+        "capacity": 168
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "max-capacity-148-168",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 8
+      },
+      "expected": {
+        "capacity": 148,
+        "maxCapacityNoDwarf": 148,
+        "maxCapacityDwarf": 168
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "legacy-override-1-race0-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 0,
+        "legacyPlayerWarehouseSlots": 1
+      },
+      "expected": {
+        "capacity": 1,
+        "legacyValid": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula."
+    },
+    {
+      "id": "legacy-override-300-race0-level0",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 0,
+        "legacyPlayerWarehouseSlots": 300
+      },
+      "expected": {
+        "capacity": 300,
+        "legacyValid": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula."
+    },
+    {
+      "id": "legacy-override-300-race4-level8",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 8,
+        "legacyPlayerWarehouseSlots": 300
+      },
+      "expected": {
+        "capacity": 300,
+        "legacyValid": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula."
+    },
+    {
+      "id": "legacy-override-1-race4-level8",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "skillLevel": 8,
+        "legacyPlayerWarehouseSlots": 1
+      },
+      "expected": {
+        "capacity": 1,
+        "legacyValid": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula."
+    },
+    {
+      "id": "legacy-override-1000-race0-level8",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 8,
+        "legacyPlayerWarehouseSlots": 1000
+      },
+      "expected": {
+        "capacity": 1000,
+        "legacyValid": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula."
+    },
+    {
+      "id": "player-default-policy-c4-vs-js-300",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "skillLevel": 0
+      },
+      "expected": {
+        "capacity": 100,
+        "preCutoverJsPlayerDefault": 300
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Recorded policy decision: native L2Solo now defaults to the C4 race/Expand Storage formula (100 for a non-dwarf at level 0), while pre-cutover JS PersonalWarehouseLimits.playerCapacity() defaulted to the flat configurable playerWarehouseSlots=300 for player sessions. Setting playerWarehouseSlots=300 explicitly restores the legacy flat capacity."
+    },
+    {
+      "id": "exstorage-human-default",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": 0,
+        "expandTrade": 0,
+        "expandStorage": 0,
+        "expandDwarvenCraft": 0,
+        "expandCommonCraft": 0
+      },
+      "expected": {
+        "inventory": 80,
+        "warehouse": 100,
+        "clanWarehouse": 20,
+        "privateSell": 3,
+        "privateBuy": 4,
+        "dwarfRecipe": 50,
+        "commonRecipe": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-dwarf-expanded",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "expandInventory": 8,
+        "expandTrade": 8,
+        "expandStorage": 8,
+        "expandDwarvenCraft": 8,
+        "expandCommonCraft": 8
+      },
+      "expected": {
+        "inventory": 148,
+        "warehouse": 168,
+        "clanWarehouse": 68,
+        "privateSell": 12,
+        "privateBuy": 13,
+        "dwarfRecipe": 98,
+        "commonRecipe": 98
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-human-storage-4",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": 0,
+        "expandTrade": 0,
+        "expandStorage": 4,
+        "expandDwarvenCraft": 0,
+        "expandCommonCraft": 0
+      },
+      "expected": {
+        "inventory": 80,
+        "warehouse": 124,
+        "clanWarehouse": 44,
+        "privateSell": 3,
+        "privateBuy": 4,
+        "dwarfRecipe": 50,
+        "commonRecipe": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-human-mixed",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": 2,
+        "expandTrade": 1,
+        "expandStorage": 8,
+        "expandDwarvenCraft": 3,
+        "expandCommonCraft": 5
+      },
+      "expected": {
+        "inventory": 92,
+        "warehouse": 148,
+        "clanWarehouse": 68,
+        "privateSell": 4,
+        "privateBuy": 5,
+        "dwarfRecipe": 68,
+        "commonRecipe": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-dwarf-mixed",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "expandInventory": 2,
+        "expandTrade": 3,
+        "expandStorage": 5,
+        "expandDwarvenCraft": 1,
+        "expandCommonCraft": 7
+      },
+      "expected": {
+        "inventory": 112,
+        "warehouse": 150,
+        "clanWarehouse": 50,
+        "privateSell": 7,
+        "privateBuy": 8,
+        "dwarfRecipe": 56,
+        "commonRecipe": 92
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-clamped-high",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": 9,
+        "expandTrade": 9,
+        "expandStorage": 9,
+        "expandDwarvenCraft": 9,
+        "expandCommonCraft": 9
+      },
+      "expected": {
+        "inventory": 128,
+        "warehouse": 148,
+        "clanWarehouse": 68,
+        "privateSell": 11,
+        "privateBuy": 12,
+        "dwarfRecipe": 98,
+        "commonRecipe": 98
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-clamped-negative",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": -1,
+        "expandTrade": -1,
+        "expandStorage": -1,
+        "expandDwarvenCraft": -1,
+        "expandCommonCraft": -1
+      },
+      "expected": {
+        "inventory": 80,
+        "warehouse": 100,
+        "clanWarehouse": 20,
+        "privateSell": 3,
+        "privateBuy": 4,
+        "dwarfRecipe": 50,
+        "commonRecipe": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-legacy-300-human",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 0,
+        "expandInventory": 0,
+        "expandTrade": 0,
+        "expandStorage": 8,
+        "expandDwarvenCraft": 0,
+        "expandCommonCraft": 0,
+        "legacyPlayerWarehouseSlots": 300
+      },
+      "expected": {
+        "inventory": 80,
+        "warehouse": 300,
+        "clanWarehouse": 68,
+        "privateSell": 3,
+        "privateBuy": 4,
+        "dwarfRecipe": 50,
+        "commonRecipe": 50
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "exstorage-legacy-300-dwarf",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "integer",
+      "inputs": {
+        "race": 4,
+        "expandInventory": 8,
+        "expandTrade": 8,
+        "expandStorage": 8,
+        "expandDwarvenCraft": 8,
+        "expandCommonCraft": 8,
+        "legacyPlayerWarehouseSlots": 300
+      },
+      "expected": {
+        "inventory": 148,
+        "warehouse": 300,
+        "clanWarehouse": 68,
+        "privateSell": 12,
+        "privateBuy": 13,
+        "dwarfRecipe": 98,
+        "commonRecipe": 98
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369)."
+    },
+    {
+      "id": "deposit-new-row-99-of-100",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 100,
+        "occupied": 99,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-new-row-at-capacity-100",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 100,
+        "occupied": 100,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-merge-at-capacity-100",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 100,
+        "occupied": 100,
+        "newSlots": 0
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-merge-legacy-over-capacity",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 100,
+        "occupied": 101,
+        "newSlots": 0
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-new-row-147-of-148",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 148,
+        "occupied": 147,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-new-row-at-capacity-148",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 148,
+        "occupied": 148,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-new-row-167-of-168",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 168,
+        "occupied": 167,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "deposit-new-row-at-capacity-168",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 168,
+        "occupied": 168,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "withdraw-new-row-79-of-80",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 80,
+        "occupied": 79,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "withdraw-new-row-at-inventory-capacity-80",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 80,
+        "occupied": 80,
+        "newSlots": 1
+      },
+      "expected": {
+        "fits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "withdraw-merge-at-inventory-capacity",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 80,
+        "occupied": 80,
+        "newSlots": 0
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "withdraw-two-new-rows-147-of-148",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 148,
+        "occupied": 147,
+        "newSlots": 2
+      },
+      "expected": {
+        "fits": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    },
+    {
+      "id": "withdraw-two-new-rows-146-of-148",
+      "ruleId": "warehouse.capacity",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "capacity": 148,
+        "occupied": 146,
+        "newSlots": 2
+      },
+      "expected": {
+        "fits": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-personal-warehouse-limits",
+          "l2solo-js-response-index",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-private-store-limits",
+          "l2solo-js-default-config",
+          "lisvus-pc-warehouse",
+          "lisvus-pc-warehouse-limit",
+          "lisvus-config",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      },
+      "notes": "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity."
+    }
+  ]
+}

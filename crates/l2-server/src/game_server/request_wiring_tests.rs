@@ -607,7 +607,11 @@ fn live_skills_list_armor_sets_cool_time_and_shortcuts_over_tcp() {
     let mut exr = PacketReader::new(&ex2);
     assert_eq!(exr.read_h().unwrap(), 0x2e);
     assert_eq!(exr.read_d().unwrap(), 80, "human inventory limit");
-    assert_eq!(exr.read_d().unwrap(), 300, "player warehouse limit");
+    assert_eq!(
+        exr.read_d().unwrap(),
+        100,
+        "player warehouse limit (C4 non-dwarf base 100 + 6 * Expand Storage 1371 level)"
+    );
     assert_eq!(exr.read_d().unwrap(), 20, "clan warehouse limit");
     assert_eq!(exr.read_d().unwrap(), 3, "private sell limit");
     assert_eq!(exr.read_d().unwrap(), 4, "private buy limit");

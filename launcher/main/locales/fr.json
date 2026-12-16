@@ -945,7 +945,7 @@
     },
     "GameServer.playerWarehouseSlots": {
       "label": "Places dans l’entrepôt personnel",
-      "description": "Nombre de places, de 1 à 1000, partagées par les personnages d’un même compte. Les bots disposent d’entrepôts séparés."
+      "description": "Places de l’entrepôt personnel partagées par les personnages d’un même compte. Laissez vide pour appliquer la formule C4 selon la race et l’extension d’entrepôt (100, 120 pour les nains, +6 par niveau, max 148/168). Saisissez un entier de 1 à 1000 pour imposer une capacité fixe (l’ancienne valeur par défaut était 300). Les bots disposent d’entrepôts séparés."
     },
     "AuthServer.hostname": {
       "label": "Adresse d’écoute",

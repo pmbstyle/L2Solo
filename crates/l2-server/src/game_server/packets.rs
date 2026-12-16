@@ -194,8 +194,7 @@ pub(super) fn build_char_selected_packet(
 
 /// C4 inventory capacity matching `InventoryLimits.capacity(race, expandLevel)`.
 pub(super) fn inventory_limit(race: i32, expand_inventory_level: i32) -> i32 {
-    let base = if race == 4 { 100 } else { 80 };
-    base + expand_inventory_level.clamp(0, 8) * 6
+    crate::warehouse_limits::inventory_capacity(race, expand_inventory_level) as i32
 }
 
 #[cfg(test)]

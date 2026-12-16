@@ -15,9 +15,10 @@ use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
-    ItemRecord, WarehouseError, WarehouseLineSpec, DEFAULT_PLAYER_WAREHOUSE_SLOTS,
-    MAX_WAREHOUSE_LINES, WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
+    ItemRecord, WarehouseError, WarehouseLineSpec, MAX_WAREHOUSE_LINES,
+    WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
 };
+use crate::warehouse_limits::{effective_personal_warehouse_capacity, EXPAND_STORAGE_SKILL_ID};
 
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
@@ -314,14 +315,27 @@ impl GameRuntime {
         pairs_flat_opt: Option<Vec<i32>>,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((char_id, username, active_wh)) = state.sessions.get(&conn_id).and_then(|s| {
-            if s.phase != ConnPhase::InWorld {
-                return None;
-            }
-            let actor = s.actor.as_ref()?;
-            let username = s.username.as_ref()?.clone();
-            Some((actor.char_id, username, s.active_warehouse))
-        }) else {
+        let legacy_warehouse_slots = state.sim.config.player_warehouse_slots;
+        let Some((char_id, username, active_wh, race, expand_storage_level)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                if s.phase != ConnPhase::InWorld {
+                    return None;
+                }
+                let actor = s.actor.as_ref()?;
+                let username = s.username.as_ref()?.clone();
+                let expand_storage_level = s
+                    .known_skills
+                    .get(&EXPAND_STORAGE_SKILL_ID)
+                    .map_or(0, |&(level, _)| level);
+                Some((
+                    actor.char_id,
+                    username,
+                    s.active_warehouse,
+                    actor.race,
+                    expand_storage_level,
+                ))
+            })
+        else {
             return;
         };
 
@@ -383,11 +397,16 @@ impl GameRuntime {
             if !valid {
                 Err(WarehouseError::InvalidTransfer)
             } else {
+                let player_wh_capacity = effective_personal_warehouse_capacity(
+                    race,
+                    expand_storage_level,
+                    legacy_warehouse_slots,
+                );
                 st.warehouse_deposit_batch(
                     char_id,
                     &username,
                     &lines,
-                    DEFAULT_PLAYER_WAREHOUSE_SLOTS,
+                    player_wh_capacity,
                     WAREHOUSE_DEPOSIT_FEE_PER_SLOT,
                 )
                 .map(|_| ())
@@ -953,5 +972,321 @@ mod tests {
             extract_packets(&out).iter().map(|p| p[0]).collect::<Vec<_>>(),
             vec![0x25]
         );
+    }
+
+    fn read_ex_storage_fields(raw: &[u8]) -> [i32; 7] {
+        assert_eq!(raw[0], 0xfe, "expected ExStorageMaxCount (0xfe)");
+        let mut r = PacketReader::new(raw);
+        assert_eq!(r.read_h().unwrap(), 0x2e);
+        [
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+        ]
+    }
+
+    fn ex_storage_for(_runtime: &GameRuntime, state: &mut WorldState, conn_id: u64) -> [i32; 7] {
+        let mut out = Vec::new();
+        super::super::private_store::send_ex_storage_max_count(state, conn_id, &mut out);
+        let packets = extract_packets(&out);
+        assert_eq!(packets.len(), 1, "expected one ExStorageMaxCount packet");
+        read_ex_storage_fields(&packets[0])
+    }
+
+    fn warehouse_len(runtime: &GameRuntime, char_id: i64) -> usize {
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .fetch_account_warehouse_items(char_id, "headless_1")
+            .unwrap()
+            .len()
+    }
+
+    fn adena_of(runtime: &GameRuntime, char_id: i64) -> i64 {
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 57)
+            .unwrap()
+            .amount
+    }
+
+    #[test]
+    fn warehouse_c4_capacity_policy_and_ex_storage_fields() {
+        let (_temp, runtime, conn_id, char_id, wilford_id) = setup_wilford_runtime();
+        let mut state = runtime.state.lock().unwrap();
+
+        // 1. ExStorageMaxCount composition through the real packet path.
+        assert_eq!(
+            ex_storage_for(&runtime, &mut state, conn_id),
+            [80, 100, 20, 3, 4, 50, 50],
+            "human default: inventory 80, warehouse 100, clan 20, sell 3, buy 4, recipes 50"
+        );
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            let actor = sess.actor.as_mut().unwrap();
+            actor.race = 4;
+            actor.expand_inventory_level = 8;
+            sess.known_skills.insert(1370, (8, true));
+            sess.known_skills.insert(1371, (8, true));
+            sess.known_skills.insert(1368, (3, true));
+            sess.known_skills.insert(1369, (5, true));
+        }
+        assert_eq!(
+            ex_storage_for(&runtime, &mut state, conn_id),
+            [148, 168, 68, 12, 13, 68, 80],
+            "dwarf with all Expand skills: inventory 148, warehouse 168, clan 68, sell 12, buy 13, recipes 68/80"
+        );
+        state.sim.config.player_warehouse_slots = Some(300);
+        assert_eq!(
+            ex_storage_for(&runtime, &mut state, conn_id),
+            [148, 300, 68, 12, 13, 68, 80],
+            "legacy playerWarehouseSlots override replaces the C4 warehouse field only"
+        );
+        state.sim.config.player_warehouse_slots = None;
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            let actor = sess.actor.as_mut().unwrap();
+            actor.race = 0;
+            actor.expand_inventory_level = 0;
+            sess.known_skills.remove(&1370);
+            sess.known_skills.remove(&1371);
+            sess.known_skills.remove(&1368);
+            sess.known_skills.remove(&1369);
+        }
+        assert_eq!(ex_storage_for(&runtime, &mut state, conn_id), [80, 100, 20, 3, 4, 50, 50]);
+
+        // 2. Open the warehouse so deposits are allowed.
+        let mut talk_out = Vec::new();
+        super::super::npc_dialog::on_npc_talk(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            wilford_id,
+            &mut talk_out,
+        );
+        let mut open_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "warehouse deposit", &mut open_out);
+
+        // Seed 99 distinct non-stackable warehouse rows (C4 human base capacity is 100).
+        let mut seeded_ids = Vec::new();
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for idx in 0..99u32 {
+                let self_id = 9000 + idx;
+                let item = st
+                    .add_item(
+                        char_id,
+                        AddItemSpec {
+                            self_id,
+                            name: format!("Warehouse Filler {idx}"),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 7,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap()
+                    .pop()
+                    .unwrap();
+                seeded_ids.push((item.id, self_id));
+            }
+        }
+        let seed_lines: Vec<WarehouseLineSpec> = seeded_ids
+            .iter()
+            .map(|&(item_id, self_id)| WarehouseLineSpec {
+                item_id,
+                self_id,
+                amount: 1,
+                stackable: false,
+            })
+            .collect();
+        runtime
+            .store
+            .lock()
+            .unwrap()
+            .warehouse_deposit_batch(
+                char_id,
+                "headless_1",
+                &seed_lines,
+                crate::warehouse_limits::personal_warehouse_capacity(0, 0),
+                0,
+            )
+            .unwrap();
+        assert_eq!(warehouse_len(&runtime, char_id), 99);
+
+        // Extra in-bag items not seeded into the warehouse, used for new-row
+        // deposit attempts at/above the capacity boundary.
+        let extra_ids: Vec<i64> = {
+            let mut st = runtime.store.lock().unwrap();
+            let mut ids = Vec::new();
+            for idx in 0..6u32 {
+                let item = st
+                    .add_item(
+                        char_id,
+                        AddItemSpec {
+                            self_id: 9100 + idx,
+                            name: format!("Capacity Probe {idx}"),
+                            amount: 1,
+                            enchant: 0,
+                            slot: 7,
+                            stackable: false,
+                        },
+                    )
+                    .unwrap()
+                    .pop()
+                    .unwrap();
+                ids.push(item.id);
+            }
+            ids
+        };
+
+        let potion_id = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1060)
+            .unwrap()
+            .id;
+
+        // 3. Deposit one potion: fills slot 100 exactly, pays 30 Adena fee.
+        let mut dep_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![potion_id as i32, 1]),
+            &mut dep_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 100);
+        assert_eq!(adena_of(&runtime, char_id), 4970);
+        let adena_at_capacity = adena_of(&runtime, char_id);
+
+        // 4. A new row at capacity is refused with ActionFailed; no fee is charged.
+        let new_item_id = extra_ids[0];
+        let mut full_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![new_item_id as i32, 1]),
+            &mut full_out,
+        );
+        assert_eq!(
+            extract_packets(&full_out)
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>(),
+            vec![0x25],
+            "new warehouse row at exact C4 capacity should fail with ActionFailed only"
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 100);
+        assert_eq!(adena_of(&runtime, char_id), adena_at_capacity);
+
+        // 5. Merging into an existing stackable row costs 0 new slots and is
+        // allowed at capacity; the per-line 30 Adena fee is still charged.
+        let mut merge_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![potion_id as i32, 1]),
+            &mut merge_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 100);
+        assert_eq!(adena_of(&runtime, char_id), adena_at_capacity - 30);
+        {
+            let st = runtime.store.lock().unwrap();
+            let wh = st.fetch_account_warehouse_items(char_id, "headless_1").unwrap();
+            let potion_row = wh.iter().find(|i| i.self_id == 1060).unwrap();
+            assert_eq!(potion_row.amount, 2, "merge into existing warehouse stack");
+        }
+
+        // 6. Expand Storage (1371) raises the capacity from 100 to 148 for a
+        // human and 168 for a dwarf; the deposit handler uses that formula.
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .unwrap()
+            .known_skills
+            .insert(1371, (8, true));
+        assert_eq!(ex_storage_for(&runtime, &mut state, conn_id)[1], 148);
+        let mut exp_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![extra_ids[1] as i32, 1]),
+            &mut exp_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 101, "1371 level 8 allows slot 101");
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.actor.as_mut().unwrap().race = 4;
+        }
+        assert_eq!(ex_storage_for(&runtime, &mut state, conn_id)[1], 168);
+        let mut dwarf_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![extra_ids[2] as i32, 1]),
+            &mut dwarf_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 102, "dwarf 1371 level 8 allows slots past 148");
+
+        // 7. Legacy config override: a smaller flat capacity blocks new rows,
+        // while merging into an existing row still succeeds (even over capacity).
+        state.sim.config.player_warehouse_slots = Some(1);
+        assert_eq!(ex_storage_for(&runtime, &mut state, conn_id)[1], 1);
+        let mut override_new_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![extra_ids[3] as i32, 1]),
+            &mut override_new_out,
+        );
+        assert_eq!(
+            extract_packets(&override_new_out)
+                .iter()
+                .map(|p| p[0])
+                .collect::<Vec<_>>(),
+            vec![0x25],
+            "legacy override capacity 1 blocks a new row"
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 102);
+        let mut override_merge_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![potion_id as i32, 1]),
+            &mut override_merge_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 102);
+        {
+            let st = runtime.store.lock().unwrap();
+            let wh = st.fetch_account_warehouse_items(char_id, "headless_1").unwrap();
+            assert_eq!(wh.iter().find(|i| i.self_id == 1060).unwrap().amount, 3);
+        }
+        state.sim.config.player_warehouse_slots = Some(300);
+        assert_eq!(ex_storage_for(&runtime, &mut state, conn_id)[1], 300);
+        let mut legacy_300_out = Vec::new();
+        runtime.on_warehouse_deposit(
+            &mut state,
+            conn_id,
+            Some(vec![extra_ids[3] as i32, 1]),
+            &mut legacy_300_out,
+        );
+        assert_eq!(warehouse_len(&runtime, char_id), 103, "legacy 300 override allows new rows past 148");
     }
 }

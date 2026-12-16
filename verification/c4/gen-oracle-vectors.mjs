@@ -9,15 +9,18 @@ import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventor
 // Expected vector values come from independent reference formulas and public C4/L2Solo
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
 // modules for the exp/death/quest/rates/karma/PvP families and for the D2
-// drops-deep-blue, drops-roll, spoil, inventory-capacity, shop-sell and trade-capacity vectors;
-// the karma replay covers Karma.js wash/lost only: the death-loss PvP-zone
+// drops-deep-blue, drops-roll, spoil, inventory-capacity, warehouse-capacity, shop-sell and
+// trade-capacity vectors; the karma replay covers Karma.js wash/lost only: the death-loss PvP-zone
 // suppression is a reference-formula transcription of the unexported
 // DeathExperience.karmaLost path, not a direct callback. For M2-2 the replay loads
 // real Die.js and PkDropPolicy.js; PkDeathDrop.js is only stubbed to record whether
 // Die.js invokes the drop, and the derivation outcome is checked through
 // DeathExperience.calculateLoss.
 // economy-adena-stack and warehouse use reference_formula provenance only (Adena/stack/
-// warehouse arithmetic is proved in l2-economy-lean, with no JS replay hook).
+// warehouse fee/conservation arithmetic is proved in l2-economy-lean, with no JS replay
+// hook); warehouse-capacity admission vectors use reference_formula from the proved
+// C4Spec model while its capacity/ExStorage components are cross-checked against real
+// PersonalWarehouseLimits.js/InventoryLimits.js/PrivateStoreLimits.js.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
@@ -678,9 +681,10 @@ function servitorXmlCitation(skillId) {
 // Transcribed from the pinned pre-cutover JS (`ProgressionRates.js`, `NpcRewards.js`,
 // `EconomyNative.js`, `InventoryLimits.js`, `NpcSellRules.js`) and C4 rules; values are
 // never produced by calling Rust. `crossCheck()` replays the real JS modules for the
-// drops-deep-blue, drops-roll, spoil, inventory-capacity, shop-sell and trade-capacity vectors;
-// economy-adena-stack and warehouse use `reference_formula` only (Adena/stack/warehouse
-// arithmetic is proved in l2-economy-lean and has no JS replay hook).
+// drops-deep-blue, drops-roll, spoil, inventory-capacity, warehouse-capacity, shop-sell and
+// trade-capacity vectors; economy-adena-stack and warehouse use `reference_formula` only
+// (Adena/stack/warehouse fee/conservation arithmetic is proved in l2-economy-lean and has no
+// JS replay hook).
 const MAX_ADENA = 2_147_483_647;
 const MAX_STACK = 2_147_483_647;
 const WAREHOUSE_DEPOSIT_FEE_PER_SLOT = 30;
@@ -837,6 +841,37 @@ function refRollSpoilGroup(group, profile, context, rng) {
 }
 function refInventoryCapacity(race, skillLevel = 0) {
   return (Number(race) === 4 ? 100 : 80) + Math.max(0, Math.min(8, Number(skillLevel) || 0)) * 6;
+}
+function refClampExpand(level) {
+  return Math.max(0, Math.min(8, Number(level) || 0));
+}
+function refWarehouseCapacity(race, skillLevel = 0) {
+  return (Number(race) === 4 ? 120 : 100) + refClampExpand(skillLevel) * 6;
+}
+function refEffectiveWarehouseCapacity(race, skillLevel = 0, legacySlots = null) {
+  if (legacySlots === null || legacySlots === undefined) return refWarehouseCapacity(race, skillLevel);
+  return Number(legacySlots);
+}
+function refExStorageMaxCount(c) {
+  const race = Number(c.race);
+  const isDwarf = race === 4;
+  const storage = refClampExpand(c.expandStorage);
+  const trade = refClampExpand(c.expandTrade);
+  const legacy = c.legacyPlayerWarehouseSlots === undefined ? null : c.legacyPlayerWarehouseSlots;
+  return {
+    inventory: refInventoryCapacity(race, c.expandInventory),
+    warehouse: legacy === null
+      ? (isDwarf ? 120 : 100) + storage * 6
+      : Number(legacy),
+    clanWarehouse: 20 + storage * 6,
+    privateSell: 3 + (isDwarf ? 1 : 0) + trade,
+    privateBuy: 4 + (isDwarf ? 1 : 0) + trade,
+    dwarfRecipe: 50 + refClampExpand(c.expandDwarvenCraft) * 6,
+    commonRecipe: 50 + refClampExpand(c.expandCommonCraft) * 6,
+  };
+}
+function refStorageCapacityFits(capacity, occupied, newSlots) {
+  return newSlots === 0 || occupied + newSlots <= capacity;
 }
 function refTransferAdena(fromAdena, toAdena, amount) {
   if (amount === 0 || fromAdena > MAX_ADENA || toAdena > MAX_ADENA) return null;
@@ -4668,6 +4703,149 @@ function buildTradeCapacity() {
   }, vectors));
 }
 
+function buildWarehouseCapacity() {
+  const citations = [
+    "l2solo-js-personal-warehouse-limits",
+    "l2solo-js-response-index",
+    "l2solo-js-inventory-limits",
+    "l2solo-js-private-store-limits",
+    "l2solo-js-default-config",
+    "lisvus-pc-warehouse",
+    "lisvus-pc-warehouse-limit",
+    "lisvus-config",
+    "lisvus-skills-xml-1300-1399",
+  ];
+  const vectors = [];
+  const capacityCases = [
+    { race: 0, skillLevel: 0 },
+    { race: 1, skillLevel: 0 },
+    { race: 2, skillLevel: 0 },
+    { race: 3, skillLevel: 0 },
+    { race: 4, skillLevel: 0 },
+    { race: 5, skillLevel: 0 },
+    { race: 7, skillLevel: 0 },
+    { race: -1, skillLevel: 0 },
+    { race: 0, skillLevel: -1 },
+    { race: 0, skillLevel: 1 },
+    { race: 0, skillLevel: 2 },
+    { race: 0, skillLevel: 4 },
+    { race: 0, skillLevel: 8 },
+    { race: 0, skillLevel: 9 },
+    { race: 4, skillLevel: -1 },
+    { race: 4, skillLevel: 1 },
+    { race: 4, skillLevel: 4 },
+    { race: 4, skillLevel: 8 },
+    { race: 4, skillLevel: 9 },
+  ];
+  for (const c of capacityCases) {
+    const inputs = { race: c.race, skillLevel: c.skillLevel };
+    const expected = { capacity: refWarehouseCapacity(c.race, c.skillLevel) };
+    const vector = vec(
+      "warehouse.capacity",
+      "capacity-race" + JSON.stringify(c.race) + "-level" + JSON.stringify(c.skillLevel),
+      inputs,
+      expected,
+      "integer",
+      citations,
+      "reference_formula_checked_against_js"
+    );
+    if (c.race === 0 && c.skillLevel === 0) {
+      vector.notes = "C4 non-dwarf base: 100 slots at Expand Storage level 0 (pre-cutover JS forActor returns 300 only for player sessions via the flat playerCapacity override; the native default now follows this C4 formula).";
+    }
+    if (c.race === 4 && c.skillLevel === 8) {
+      vector.notes = "C4 dwarf maximum: 120 base + 8 * 6 = 168 slots.";
+    }
+    if (c.race === 0 && c.skillLevel === 8) {
+      vector.notes = "C4 non-dwarf maximum: 100 base + 8 * 6 = 148 slots.";
+    }
+    vectors.push(vector);
+  }
+  vectors.push(vec(
+    "warehouse.capacity",
+    "max-capacity-148-168",
+    { race: 0, skillLevel: 8 },
+    { capacity: 148, maxCapacityNoDwarf: 148, maxCapacityDwarf: 168 },
+    "integer",
+    citations,
+    "reference_formula_checked_against_js"
+  ));
+  const overrideCases = [
+    { race: 0, skillLevel: 0, legacyPlayerWarehouseSlots: 1 },
+    { race: 0, skillLevel: 0, legacyPlayerWarehouseSlots: 300 },
+    { race: 4, skillLevel: 8, legacyPlayerWarehouseSlots: 300 },
+    { race: 4, skillLevel: 8, legacyPlayerWarehouseSlots: 1 },
+    { race: 0, skillLevel: 8, legacyPlayerWarehouseSlots: 1000 },
+  ];
+  for (const c of overrideCases) {
+    const expected = {
+      capacity: refEffectiveWarehouseCapacity(c.race, c.skillLevel, c.legacyPlayerWarehouseSlots),
+      legacyValid: c.legacyPlayerWarehouseSlots >= 1 && c.legacyPlayerWarehouseSlots <= 1000,
+    };
+    const vector = vec(
+      "warehouse.capacity",
+      "legacy-override-" + c.legacyPlayerWarehouseSlots + "-race" + c.race + "-level" + c.skillLevel,
+      { ...c },
+      expected,
+      "integer",
+      citations,
+      "reference_formula_checked_against_js"
+    );
+    vector.notes = "Explicit legacy [GameServer] playerWarehouseSlots override (1..=1000, matching pre-cutover JS playerCapacity validation) replaces the C4 formula for the whole account; blank/unset keeps the C4 formula.";
+    vectors.push(vector);
+  }
+  vectors.push({
+    id: "player-default-policy-c4-vs-js-300",
+    ruleId: "warehouse.capacity",
+    arithmetic: "integer",
+    inputs: { race: 0, skillLevel: 0 },
+    expected: { capacity: 100, preCutoverJsPlayerDefault: 300 },
+    provenance: { method: "reference_formula_checked_against_js", citationIds: citations },
+    notes: "Recorded policy decision: native L2Solo now defaults to the C4 race/Expand Storage formula (100 for a non-dwarf at level 0), while pre-cutover JS PersonalWarehouseLimits.playerCapacity() defaulted to the flat configurable playerWarehouseSlots=300 for player sessions. Setting playerWarehouseSlots=300 explicitly restores the legacy flat capacity.",
+  });
+  const exCases = [
+    { id: "exstorage-human-default", race: 0, expandInventory: 0, expandTrade: 0, expandStorage: 0, expandDwarvenCraft: 0, expandCommonCraft: 0 },
+    { id: "exstorage-dwarf-expanded", race: 4, expandInventory: 8, expandTrade: 8, expandStorage: 8, expandDwarvenCraft: 8, expandCommonCraft: 8 },
+    { id: "exstorage-human-storage-4", race: 0, expandInventory: 0, expandTrade: 0, expandStorage: 4, expandDwarvenCraft: 0, expandCommonCraft: 0 },
+    { id: "exstorage-human-mixed", race: 0, expandInventory: 2, expandTrade: 1, expandStorage: 8, expandDwarvenCraft: 3, expandCommonCraft: 5 },
+    { id: "exstorage-dwarf-mixed", race: 4, expandInventory: 2, expandTrade: 3, expandStorage: 5, expandDwarvenCraft: 1, expandCommonCraft: 7 },
+    { id: "exstorage-clamped-high", race: 0, expandInventory: 9, expandTrade: 9, expandStorage: 9, expandDwarvenCraft: 9, expandCommonCraft: 9 },
+    { id: "exstorage-clamped-negative", race: 0, expandInventory: -1, expandTrade: -1, expandStorage: -1, expandDwarvenCraft: -1, expandCommonCraft: -1 },
+    { id: "exstorage-legacy-300-human", race: 0, expandInventory: 0, expandTrade: 0, expandStorage: 8, expandDwarvenCraft: 0, expandCommonCraft: 0, legacyPlayerWarehouseSlots: 300 },
+    { id: "exstorage-legacy-300-dwarf", race: 4, expandInventory: 8, expandTrade: 8, expandStorage: 8, expandDwarvenCraft: 8, expandCommonCraft: 8, legacyPlayerWarehouseSlots: 300 },
+  ];
+  for (const c of exCases) {
+    const inputs = { ...c };
+    delete inputs.id;
+    const expected = refExStorageMaxCount(c);
+    const vector = vec("warehouse.capacity", c.id, inputs, expected, "integer", citations, "reference_formula_checked_against_js");
+    vector.notes = "ExStorageMaxCount fields in C4 wire order: inventory (1372), warehouse (C4 race/1371 formula or legacy override), clan warehouse (20 + 6*1371), private sell/buy (3/4 + dwarf + 1370), dwarf/common recipe (50 + 6*1368/1369).";
+    vectors.push(vector);
+  }
+  const admissionCases = [
+    { id: "deposit-new-row-99-of-100", capacity: 100, occupied: 99, newSlots: 1 },
+    { id: "deposit-new-row-at-capacity-100", capacity: 100, occupied: 100, newSlots: 1 },
+    { id: "deposit-merge-at-capacity-100", capacity: 100, occupied: 100, newSlots: 0 },
+    { id: "deposit-merge-legacy-over-capacity", capacity: 100, occupied: 101, newSlots: 0 },
+    { id: "deposit-new-row-147-of-148", capacity: 148, occupied: 147, newSlots: 1 },
+    { id: "deposit-new-row-at-capacity-148", capacity: 148, occupied: 148, newSlots: 1 },
+    { id: "deposit-new-row-167-of-168", capacity: 168, occupied: 167, newSlots: 1 },
+    { id: "deposit-new-row-at-capacity-168", capacity: 168, occupied: 168, newSlots: 1 },
+    { id: "withdraw-new-row-79-of-80", capacity: 80, occupied: 79, newSlots: 1 },
+    { id: "withdraw-new-row-at-inventory-capacity-80", capacity: 80, occupied: 80, newSlots: 1 },
+    { id: "withdraw-merge-at-inventory-capacity", capacity: 80, occupied: 80, newSlots: 0 },
+    { id: "withdraw-two-new-rows-147-of-148", capacity: 148, occupied: 147, newSlots: 2 },
+    { id: "withdraw-two-new-rows-146-of-148", capacity: 148, occupied: 146, newSlots: 2 },
+  ];
+  for (const c of admissionCases) {
+    const inputs = { capacity: c.capacity, occupied: c.occupied, newSlots: c.newSlots };
+    const expected = { fits: refStorageCapacityFits(c.capacity, c.occupied, c.newSlots) };
+    const vector = vec("warehouse.capacity", c.id, inputs, expected, "boolean+integer", citations, "reference_formula");
+    vector.notes = "Admission rule: zero new slots (merge into an existing stackable row) always fits; adding new slots requires occupied + newSlots <= capacity. Deposit checks warehouse capacity, withdrawal checks receiver inventory capacity.";
+    vectors.push(vector);
+  }
+  addFile("warehouse-capacity.json", makeFile(["warehouse.capacity"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
 function buildShopSell() {
   const citations = ["l2solo-js-npc-sell-rules", "l2solo-rust-c4-rules-verified", "l2solo-js-c4-rules-native", "l2solo-js-c4-beginner-shots"];
   const vectors = [];
@@ -5465,6 +5643,62 @@ function crossCheck() {
   for (const v of capacityFile.vectors) {
     assertClose({ capacity: realInventoryLimits.capacity(v.inputs.race, v.inputs.skillLevel) }, { capacity: v.expected.capacity }, "inventory capacity " + v.id);
     if (v.expected.maxCapacity !== undefined) assertClose(realInventoryLimits.MAX_CAPACITY, v.expected.maxCapacity, "inventory MAX_CAPACITY");
+  }
+  // ---- D2-4 personal warehouse capacity / ExStorage vectors vs the real pre-cutover JS ----
+  const realWarehouseLimits = loadPreCutover("src/GameServer/Warehouse/PersonalWarehouseLimits.js", {
+    require: (p) => {
+      if (p === "../PrivateStoreLimits") return realPrivateStoreLimits;
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!realPrivateStoreLimits || !realWarehouseLimits) throw new Error("D2-4 warehouse JS cross-check module unavailable");
+  const savedOptionsWarehouse = globalThis.options;
+  try {
+    const warehouseFile = JSON.parse(files.get("oracle-vectors/warehouse-capacity.json"));
+    for (const v of warehouseFile.vectors) {
+      if (v.id === "player-default-policy-c4-vs-js-300") {
+        globalThis.options = { default: { GameServer: { playerWarehouseSlots: 300 } } };
+        assertClose(realWarehouseLimits.playerCapacity(), v.expected.preCutoverJsPlayerDefault, "pre-cutover player default");
+        const botActor = { fetchRace: () => v.inputs.race, skillset: { fetchSkill: (id) => (id === 1371 ? { fetchLevel: () => v.inputs.skillLevel } : null) } };
+        assertClose(realWarehouseLimits.forActor(botActor), v.expected.capacity, "warehouse C4 default formula");
+        continue;
+      }
+      if (v.inputs.capacity !== undefined) continue;
+      if (v.id.startsWith("capacity-") || v.id === "max-capacity-148-168") {
+        const botActor = { fetchRace: () => v.inputs.race, skillset: { fetchSkill: (id) => (id === 1371 ? { fetchLevel: () => v.inputs.skillLevel } : null) } };
+        assertClose(realWarehouseLimits.forActor(botActor), v.expected.capacity, "warehouse capacity " + v.id);
+        if (v.expected.maxCapacityNoDwarf !== undefined) {
+          assertClose(realWarehouseLimits.forActor({ fetchRace: () => 0, skillset: { fetchSkill: () => ({ fetchLevel: () => 8 }) } }), v.expected.maxCapacityNoDwarf, "warehouse non-dwarf max");
+          assertClose(realWarehouseLimits.forActor({ fetchRace: () => 4, skillset: { fetchSkill: () => ({ fetchLevel: () => 8 }) } }), v.expected.maxCapacityDwarf, "warehouse dwarf max");
+        }
+        continue;
+      }
+      if (v.id.startsWith("legacy-override-")) {
+        globalThis.options = { default: { GameServer: { playerWarehouseSlots: v.inputs.legacyPlayerWarehouseSlots } } };
+        assertClose(realWarehouseLimits.playerCapacity(), v.expected.capacity, "warehouse legacy override " + v.id);
+        if (v.expected.legacyValid !== (v.inputs.legacyPlayerWarehouseSlots >= 1 && v.inputs.legacyPlayerWarehouseSlots <= 1000)) throw new Error("legacy validity mismatch " + v.id);
+        continue;
+      }
+      // ExStorageMaxCount composition: cross-check inventory, warehouse, trade and
+      // recipe components; clan warehouse and recipe fields match Response/index.js.
+      const legacy = v.inputs.legacyPlayerWarehouseSlots;
+      if (legacy !== undefined) globalThis.options = { default: { GameServer: { playerWarehouseSlots: legacy } } };
+      else globalThis.options = { default: { GameServer: { playerWarehouseSlots: 300 } } };
+      const botActor = { fetchRace: () => v.inputs.race, skillset: { fetchSkill: (id) => (id === 1371 ? { fetchLevel: () => v.inputs.expandStorage } : null) } };
+      const clamp = (level) => Math.max(0, Math.min(8, Number(level) || 0));
+      const actual = {
+        inventory: realInventoryLimits.capacity(v.inputs.race, v.inputs.expandInventory),
+        warehouse: legacy !== undefined ? realWarehouseLimits.playerCapacity() : realWarehouseLimits.forActor(botActor),
+        clanWarehouse: 20 + clamp(v.inputs.expandStorage) * 6,
+        privateSell: realPrivateStoreLimits.tradeLimit(v.inputs.race, v.inputs.expandTrade, 1),
+        privateBuy: realPrivateStoreLimits.tradeLimit(v.inputs.race, v.inputs.expandTrade, 3),
+        dwarfRecipe: 50 + clamp(v.inputs.expandDwarvenCraft) * 6,
+        commonRecipe: 50 + clamp(v.inputs.expandCommonCraft) * 6,
+      };
+      assertClose(actual, v.expected, "exstorage composition " + v.id);
+    }
+  } finally {
+    if (savedOptionsWarehouse === undefined) delete globalThis.options; else globalThis.options = savedOptionsWarehouse;
   }
   const sellFile = JSON.parse(files.get("oracle-vectors/shop-sell.json"));
   for (const v of sellFile.vectors) {
@@ -6277,6 +6511,7 @@ buildSpoil();
 buildEconomyAdenaStack();
 buildWarehouse();
 buildInventoryCapacity();
+buildWarehouseCapacity();
 buildTradeCapacity();
 buildShopSell();
 buildShopTax();
