@@ -71,7 +71,7 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `crates/l2-planner-lean/` | Root `PlannerLean.lean`, Aeneas-generated `PlannerLean/L2PlannerVerified.lean` (drift-checked), 9 Lean theorems in `PlannerLean/Proofs.lean`, and `PlannerLean/CheckAxioms.lean` auditing all 9. |
 | `crates/l2-wish-verified/` | Pure safe Rust WishNetwork discrete invariants (stock allocation, merges, batch/draw ceilings, branch cap, rank ordering, expected-cost scaling). |
 | `crates/l2-wish-lean/` | Root `WishLean.lean`, Aeneas-generated `WishLean/L2WishVerified.lean` (drift-checked), 11 Lean theorems in `WishLean/Proofs.lean`, and `WishLean/CheckAxioms.lean` auditing all 11. |
-| `crates/l2-c4-spec-lean/` | Hand-written clean-room C4 reference specification (Lean 4.36, no Aeneas, no Mathlib): progression cap/award/level, EXP base/gap/overhit/pipeline, party bonus/cutoff/shares, death penalty brackets/contexts, resurrection restore percent, quest scaling and Adena floor scaling, karma wash/loss, PvP kill outcome/tally, Deep Blue gap/penalty/Adena normalization and spoil 4-decimal rounding/guaranteed/remainder; 334 proven theorems in `C4Spec/Proofs/`, `C4Spec/CheckAxioms.lean` audits them all. |
+| `crates/l2-c4-spec-lean/` | Hand-written clean-room C4 reference specification (Lean 4.36, no Aeneas, no Mathlib): progression cap/award/level, EXP base/gap/overhit/pipeline, party bonus/cutoff/shares, death penalty brackets/contexts, resurrection restore percent, quest scaling and Adena floor scaling, karma wash/loss, PvP kill outcome/tally, Deep Blue gap/penalty/Adena normalization, spoil 4-decimal rounding/guaranteed/remainder and Strong Type NPC max HP round-half-up/max(1) scaling; 349 proven theorems in `C4Spec/Proofs/`, `C4Spec/CheckAxioms.lean` audits them all. |
 | `crates/l2-c4-refinement-lean/` | Aeneas bridge importing `C4Spec` plus the generated `l2-progression-lean`, `l2-c4-rules-lean` and `l2-economy-lean` models; proves 9 refinement theorems for progression and death-penalty rules (`C4Refinement/Progression.lean`, `C4Refinement/DeathPenalty.lean`). |
 | `verification/c4/` | C4 reference registry (D1 progression/rewards and D2a economy/inventory/drop foundation), public citations, machine-checkable oracle vectors, deterministic generator, citation/vector drift checker, D1–D8 coverage matrix with schema/status checker, gap report and Lean asset inventory (`README.md`, `rule-registry.json`, `citations.json`, `oracle-vectors/`, `gen-oracle-vectors.mjs`, `check-citations.py`, `coverage-matrix.json`, `coverage-matrix.md`, `check-coverage.py`, `gap-report.md`, `lean-assets.md`). |
 | `verification/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check for all 8 keys: `extract-lean.sh <progression|c4-rules|economy|combat|stat|geodata|planner|wish> [--check]` (`--help` lists the keys). |
@@ -226,20 +226,23 @@ by the JS parity / regression suites and `verification/c4` oracle vectors, not b
 ## C4 clean-room reference model (progression & rewards)
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification of the C4 progression,
-reward and D2 drop/spoil rules that does **not** depend on Aeneas or Mathlib. It models exact
-integers/rationals and proves 334 properties of those models (`C4Spec/Progression.lean`,
+reward, D2 drop/spoil and D3a Strong Type NPC max HP rules that does **not** depend on Aeneas or
+Mathlib. It models exact integers/rationals and proves 349 properties of those models
+(`C4Spec/Progression.lean`,
 `Rewards.lean`, `Party.lean`, `DeathPenalty.lean`, `Resurrect.lean`, `Quest.lean`,
-`Karma.lean`, `Pvp.lean`, `Drops.lean`): award conservation and clamping, level
+`Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`): award conservation and clamping, level
 resolution/monotonicity, gap-factor bounds/antitonicity, overhit bounds, party bonus/cutoff/share
 invariants, death-loss brackets/rounding/interval and no-penalty predicates, resurrection bounds,
 quest EXP/SP and Adena floor-scaling laws, karma wash/loss bounds, PvP/PK kill-outcome and tally
 transitions, Deep Blue gap/penalty/Adena-normalization laws and spoil 4-decimal round-half-up,
-guaranteed/remainder split and yield bounds. `crates/l2-c4-refinement-lean` bridges the generated
+guaranteed/remainder split and yield bounds, and Strong Type NPC max HP `max(1, roundHalfUp(base *
+maxHpMul))` half-point tie/min-1/monotonicity laws. `crates/l2-c4-refinement-lean` bridges the generated
 Lean models to `C4Spec` and proves 9 refinement theorems for the discrete progression and
 death-penalty rules.
 
 Runtime `f64` behavior (base EXP multiplication, `powf` gap factor, overhit/party/quest/resurrection
-rounding, WIT stat lookup, drop/spoil rates, Deep Blue level gaps and RNG draws) is deliberately
+rounding, WIT stat lookup, drop/spoil rates, Deep Blue level gaps, Strong Type max HP base/mul
+products and RNG draws) is deliberately
 classified **tested-only** and pinned by independent
 oracle vectors in `verification/c4/oracle-vectors/`, generated from public C4 references and the
 pre-cutover JS reference (never from Rust). Reference divergences and fixed player-core gaps are
@@ -250,7 +253,7 @@ recorded in [`verification/c4/gap-report.md`](c4/gap-report.md) and
 domain area.
 
 ```bash
-# C4 spec build + no-sorry scan + 334-theorem axiom audit (no Aeneas needed)
+# C4 spec build + no-sorry scan + 349-theorem axiom audit (no Aeneas needed)
 bash verification/check-proofs.sh c4-spec
 # Aeneas bridge build + 9-theorem axiom audit
 bash verification/check-proofs.sh c4-refinement

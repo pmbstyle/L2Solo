@@ -7,6 +7,7 @@ import C4Spec.Proofs.Quest
 import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
+import C4Spec.Proofs.Npc
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -346,3 +347,18 @@ import C4Spec.Proofs.Drops
 #print axioms C4Spec.Proofs.Drops.spoilYieldMin_eq_zero_of_no_guarantee
 #print axioms C4Spec.Proofs.Drops.spoilYieldMax_eq_zero_of_zero_units
 #print axioms C4Spec.Proofs.Drops.spoilYieldMin_le_max
+#print axioms C4Spec.Proofs.Npc.effectAdjustedMaxHp_eq
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_eq
+#print axioms C4Spec.Proofs.Npc.effectAdjustedMaxHp_ge_one
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_ge_one
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_natCast
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_one_mul
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_half_eq
+#print axioms C4Spec.Proofs.Npc.roundHalfUp_half_nat
+#print axioms C4Spec.Proofs.Npc.roundHalfUpClamped_half_nat
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_half
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHpHalf_tie_rounds_up
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_mono_base
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_mono_mul
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_min_clamp
+#print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_known_values

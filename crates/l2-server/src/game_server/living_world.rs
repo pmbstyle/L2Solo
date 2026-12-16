@@ -308,6 +308,12 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
             let Some(coord) = spawn.coords.first() else {
                 continue;
             };
+            // Cold bots hunt the same Strong Type-adjusted NPC values as the
+            // pre-cutover JS cold path (`ColdCombatProfile.adjustedNpcStat` +
+            // `NpcColdRecord.max_hp_mul`): scaled max HP, reward EXP coefficient
+            // (`tmpl.exp`, a level^2 coefficient) and base SP. The pre-existing
+            // cold-bot level^2 approximation (issue 302) is unchanged.
+            let max_hp_mul = tmpl.strong_type_max_hp_mul;
             spots.push(BotSpot {
                 key: format!("native_spot_{}_{}", spawn.self_id, spots.len()),
                 x: coord.loc_x,
@@ -316,9 +322,9 @@ fn build_spots(world: &LoadedWorldData) -> Vec<BotSpot> {
                 npc_id: spawn.self_id,
                 npc_name: tmpl.name.clone(),
                 npc_level: f64::from(tmpl.level),
-                npc_exp: tmpl.exp,
-                npc_sp: tmpl.sp as f64,
-                npc_max_hp: tmpl.max_hp.max(1.0),
+                npc_exp: tmpl.exp * max_hp_mul,
+                npc_sp: tmpl.sp as f64 * max_hp_mul,
+                npc_max_hp: tmpl.effective_max_hp(),
             });
         }
     }
@@ -3273,6 +3279,47 @@ mod tests {
             "hunting bot resolves its cold kills"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cold_spots_apply_strong_type_max_hp_mul() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let spots = build_spots(&world);
+        let spot_for = |npc_id: u32| spots.iter().find(|spot| spot.npc_id == npc_id);
+        // Pre-cutover JS cold bots read the Strong Type-adjusted NPC max HP and
+        // reward scale (ColdCombatProfile.adjustedNpcStat + NpcColdRecord
+        // max_hp_mul), so the native spot catalog must carry the same values.
+        // `BotSpot.npc_exp` holds the level^2 reward coefficient (`tmpl.exp`)
+        // scaled by Strong Type; the pre-existing cold-bot level^2 approximation
+        // (issue 302) is unchanged and is not fixed here.
+        for (npc_id, expected_max_hp) in [
+            (794_u32, 3186.0_f64),
+            (798, 3740.0),
+            (5165, 27486.0),
+            // 5199 Crimson Werewolf is the 1.0x control: same base 1279 HP as
+            // Tasaba Lizardman 784 but without a Strong Type maxHpMul.
+            (5199, 1279.0),
+        ] {
+            let spot = spot_for(npc_id).unwrap_or_else(|| panic!("cold spot {npc_id}"));
+            let tmpl = world.npc_templates.get(&npc_id).expect("npc template");
+            if npc_id == 5199 {
+                assert_eq!(tmpl.strong_type_max_hp_mul, 1.0);
+            } else {
+                assert!(tmpl.strong_type_max_hp_mul != 1.0);
+            }
+            assert_eq!(spot.npc_max_hp, expected_max_hp, "cold spot {npc_id} max HP");
+            assert_eq!(
+                spot.npc_exp,
+                tmpl.exp * tmpl.strong_type_max_hp_mul,
+                "cold spot {npc_id} reward EXP coefficient"
+            );
+            assert_eq!(
+                spot.npc_sp,
+                tmpl.sp as f64 * tmpl.strong_type_max_hp_mul,
+                "cold spot {npc_id} base SP"
+            );
+        }
     }
 
     // New merchants created by make_bot and merchants restored through

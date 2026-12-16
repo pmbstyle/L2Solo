@@ -4048,6 +4048,93 @@ mod tests {
     }
 
     #[test]
+    fn overhit_on_strong_type_npc_uses_scaled_max_hp() {
+        // Real Blade Stakato 794: base max HP 1593, Strong Type 4303 = 2x ->
+        // 3186; base EXP 41^2 * 1.251041046996 = 2103.000000000276 -> 4206.
+        // A 3300 hit overkills by 114; the overhit denominator is the scaled
+        // max HP (ratio 114/3186), so bonus = round(4206 * 114/3186) = 150 and
+        // solo EXP = 4356 / SP = 274. Raw 1593 HP would cap the ratio at 1/4.
+        let (world_data, store, mut state, player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let template = real_npc_template(794);
+        assert_eq!(template.max_hp, 1593.0);
+        assert_eq!(template.strong_type_max_hp_mul, 2.0);
+        let blueprint = Arc::new(super::super::npc_world::SpawnBlueprint {
+            template: Arc::new(template),
+            fixed_coord: Some(NpcSpawnCoord {
+                loc_x: -71320,
+                loc_y: 258271,
+                loc_z: -3104,
+                head: 0,
+            }),
+            bounds: Arc::from(Vec::<NpcTerritoryBound>::new()),
+            respawn_sec: 1,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+            aggro_radius: 0.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let (npc_id, _, _, _) = super::super::npc_world::spawn_instance_from_blueprint(
+            &mut state.npc_world,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+            &blueprint,
+        )
+        .expect("spawn real Blade Stakato 794");
+        let snap = state.hot_world.get_entity(npc_id).expect("stakato snapshot");
+        assert_eq!((snap.hp, snap.max_hp), (3186.0, 3186.0));
+
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats_overhit(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            npc_id,
+            3300,
+            t0,
+            true,
+            &mut out,
+        );
+        assert_eq!(dealt, 3186);
+        assert!(state.npc_world.npcs.get(&npc_id).unwrap().dead);
+        assert!(
+            state.npc_world.overhit_context.is_empty(),
+            "kill reward must consume the overhit context"
+        );
+        let texts = console_texts(&out);
+        assert!(
+            texts.contains(&(361, vec![])),
+            "eligible overhit must emit SystemMessage/ConsoleText 361: {texts:?}"
+        );
+        let earned = texts
+            .iter()
+            .find(|(id, _)| *id == 95)
+            .unwrap_or_else(|| panic!("missing ConsoleText 95 in {texts:?}"));
+        assert_eq!(
+            earned.1,
+            vec![4356, 274],
+            "overhit bonus must use scaled max HP 3186 (4206 + 150 = 4356 EXP, 274 SP)"
+        );
+        let uis = player_user_info_states(&out, player_id as i32);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (20, (LEVEL_20_EXP + 4356) as i32, 274)
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (20, LEVEL_20_EXP + 4356, 274)
+            );
+        }
+    }
+
+    #[test]
 fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         // Positive: Gremlin max HP 10, skill damage 50 -> overhit 40, target max
         // HP 10 -> bonus ratio capped 0.25. Base EXP 29 -> bonus round(29*0.25)=7

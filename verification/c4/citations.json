@@ -526,12 +526,14 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Npc/Npc.js",
       "symbols": [
+        "fetchMaxHp",
+        "effectAdjusted",
         "fetchRewardMaxHpMultiplier",
         "fetchAcquiredExp",
         "fetchRewardSp"
       ],
       "contentSha256": "dba04e2569b62cd1b8e2cda17826b169c979c86f123c9046e43588c2bd8793ce",
-      "notes": "Pre-cutover JS hot NPC reward getters multiply by the permanent Strong Type maxHpMul."
+      "notes": "Pre-cutover JS NPC actor: fetchMaxHp applies effectAdjusted(maxHp) = max(1, Math.round(base*maxHpMul+maxHpAdd)); reward getters multiply by the permanent Strong Type maxHpMul."
     },
     "l2solo-js-npc-skills": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js",
@@ -540,10 +542,12 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Npc/NpcSkills.js",
       "symbols": [
-        "templateMaxHpMultiplierFor"
+        "maxHpMultiplierFor",
+        "templateMaxHpMultiplierFor",
+        "passiveSkillsFor"
       ],
       "contentSha256": "36223ba204d47577828b979dadab57a8525d84eb3ece9c1419d78772f80bb9b6",
-      "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver."
+      "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver (passive skills only; positive finite maxHpMul values multiplied)."
     },
     "l2solo-js-model-npc": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Model/Npc.js",
@@ -614,10 +618,12 @@
       "symbols": [
         "Gremlin 5198",
         "Blade Stakato 794",
-        "Water Giant 798"
+        "Water Giant 798",
+        "maxHp 794=1593",
+        "maxHp 798=1870"
       ],
       "contentSha256": "9ef7a2f901ee1f50cd4c0c03051614a6ecc85dea7145ac9c2e79f64740c4b7d0",
-      "notes": "Pre-cutover L2Solo NPC data; rewards.exp stores the level^2 coefficient."
+      "notes": "Pre-cutover L2Solo NPC data; rewards.exp stores the level^2 coefficient, vitals.maxHp stores the base combat max HP for 794/798/5198."
     },
     "l2solo-js-npc-skills-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_mobius_monsters.json",
@@ -639,10 +645,14 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "data/Npcs/c4_legacy_monsters.json",
       "symbols": [
-        "Gremlin 1"
+        "Gremlin 1",
+        "Abyssal Jewel 5165",
+        "Abyssal Jewel 5166",
+        "Abyssal Jewel 5167",
+        "maxHp 5165-5167=3054"
       ],
       "contentSha256": "6569c7fb4568b4d731ce4f4bf94d51a9b45945669af96371b41a93fd7cabde2a",
-      "notes": "Pre-cutover legacy NPC row for Gremlin 1 (exp 29)."
+      "notes": "Pre-cutover L2Solo legacy NPC rows; Abyssal Jewel 5165-5167 carry base maxHp 3054 and Strong Type 4310 (9x)."
     },
     "l2solo-js-npcs-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/npcs.json",
@@ -1224,6 +1234,124 @@
       ],
       "contentSha256": "10d3071f8921c134174262fef3b12c72aa144422f34089ad4a342c27bde26ea8",
       "notes": "Pre-cutover JS periodic effect ticker: DoT ticks route through applyDamage -> receivedHit, which records dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not record attacker levels."
+    },
+    "l2solo-js-effect-stats": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStats.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Effects/EffectStats.js",
+      "symbols": [
+        "multiplier",
+        "add",
+        "resolveSnapshot"
+      ],
+      "contentSha256": "5dfd5e617a5ed4fbf8f94b4dab486fc861e07a26e40f4679a377ce34e17fcda4",
+      "notes": "Pre-cutover JS effect stat snapshot: Npc.fetchMaxHp reads EffectStats.multiplier(maxHpMul) and EffectStats.add(maxHpAdd) through effectAdjusted."
+    },
+    "l2solo-js-skill-knowledgebase": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/KnowledgeBase/skills.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/KnowledgeBase/skills.json",
+      "symbols": [
+        "4303 Strong Type",
+        "4304 Strong Type",
+        "4305 Strong Type",
+        "4306 Strong Type",
+        "4307 Strong Type",
+        "4310 Strong Type",
+        "4311 Feeble Type",
+        "4302 Race"
+      ],
+      "contentSha256": "a02a7897bad3d2fe341f08b9164132f8cc79938aa18e939950cecd17ace7075b",
+      "notes": "Pre-cutover C4 skill semantic table: Strong Type 4303/4304/4305/4306/4307/4310 carry maxHpMul 2/3/4/5/6/9 and 4311 Feeble Type carries 0.5; Race 4302 has no maxHpMul stat."
+    },
+    "l2solo-js-strong-type-half-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_fields_of_silence_and_whispers.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/Skills/c4_fields_of_silence_and_whispers.json",
+      "symbols": [
+        "npcId 784 skillId 4311",
+        "npcId 783 skillId 4311"
+      ],
+      "contentSha256": "da55bd2f619e000393c90f49c4d71f5897afbe0741a5cd5bcd5154cccf271dcf",
+      "notes": "Pre-cutover L2Solo NPC skill table: Tasaba Lizardman 784 and Dread Wolf 783 carry Feebleness 4311 (maxHpMul 0.5)."
+    },
+    "l2solo-js-strong-type-legacy-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_legacy_monsters.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/Skills/c4_legacy_monsters.json",
+      "symbols": [
+        "npcId 5165 skillId 4310",
+        "npcId 5166 skillId 4310",
+        "npcId 5167 skillId 4310"
+      ],
+      "contentSha256": "f7836112adad511ef8185ab697a202a0b94da64c018d7e1fd7791e302eee4d48",
+      "notes": "Pre-cutover L2Solo NPC skill table: Abyssal Jewel 5165-5167 carry Strong Type 4310 (maxHpMul 9)."
+    },
+    "l2solo-js-half-npc-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_fields_of_silence_and_whispers.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_fields_of_silence_and_whispers.json",
+      "symbols": [
+        "Tasaba Lizardman 784",
+        "Dread Wolf 783",
+        "maxHp 784=1279",
+        "maxHp 783=1220"
+      ],
+      "contentSha256": "62d9206f532597c3ce874f815516193aee449847afad6f7f6a23a5d8494ee70d",
+      "notes": "Pre-cutover L2Solo NPC data: Tasaba Lizardman 784 base maxHp 1279 (0.5x -> 639.5 -> 640) and Dread Wolf 783 base maxHp 1220 (0.5x -> 610)."
+    },
+    "l2solo-js-quest-npcs-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Pets/c4-quest-npcs.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Pets/c4-quest-npcs.json",
+      "symbols": [
+        "919 Maille Lizardman",
+        "920 Maille Lizardman Scout",
+        "921 Maille Lizardman Guard",
+        "5189 Soul of Tree Guardian",
+        "skills 4311"
+      ],
+      "contentSha256": "f43a6c71943398d18446efff039770eba451b043e159701be892e3cd62110ad2",
+      "notes": "Pre-cutover L2Solo quest NPC templates and Strong Type 4311 (0.5x) skill rows for 919/920/921/5189 (base maxHp 541/611/687/2245)."
+    },
+    "l2solo-js-cold-combat-profile": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/ColdCombatProfile.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Bot/Population/ColdCombatProfile.js",
+      "symbols": [
+        "npcCombatStats",
+        "adjustedNpcStat",
+        "npcPassiveMultiplier"
+      ],
+      "contentSha256": "4c041fb6d08316bd1a4b7ed72e4f8f9cad1d18a2a5fee7cdc1e71dbb6fe12142",
+      "notes": "Pre-cutover JS cold NPC combat profile: adjustedNpcStat applies passive maxHpMul with max(1, Math.round(base*maxHpMul+maxHpAdd)) to cold mob maxHp."
+    },
+    "l2solo-js-world-data-native": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/WorldDataNative.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/WorldDataNative.js",
+      "symbols": [
+        "ensureNpcCold",
+        "registerNpcInState"
+      ],
+      "contentSha256": "baf61c9bdebde9ade82f27d28fd7955c1e465c91e18a1b9b014b06afd42fe350",
+      "notes": "Pre-cutover JS cold adapter: ensureNpcCold registers per-NPC max_hp_mul from NpcSkills.templateMaxHpMultiplierFor for cold rewards; native production cold bots instead consume living_world::build_spots."
     }
   },
   "oracleVectorFiles": {
@@ -1398,7 +1526,7 @@
       ]
     },
     "oracle-vectors/npc-coefficient-comparison.json": {
-      "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
+      "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
       "rules": [
         "exp.strong_type_reward"
       ],
@@ -1414,6 +1542,28 @@
         "mobius-npc-18300",
         "mobius-npc-20000",
         "mobius-npc-20700"
+      ]
+    },
+    "oracle-vectors/npc-strong-type-hp.json": {
+      "sha256": "6d7379779fedb55b3f0af3c591c19fc95beabfb56406b6a23e5ed003753404b5",
+      "rules": [
+        "npc.strong_type_max_hp"
+      ],
+      "citationIds": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
       ]
     },
     "oracle-vectors/progression-cap.json": {

@@ -11,6 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use l2_cold_world_core::rng::js_round;
 use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
@@ -240,6 +241,7 @@ pub struct NpcTemplate {
     pub exp: f64,
     pub sp: i64,
     /// Permanent C4 Strong Type `maxHpMul` (1.0 when the NPC has none).
+    /// Hot NPC spawn applies it to `max_hp` via [`NpcTemplate::effective_max_hp`];
     /// `Npc.fetchAcquiredExp` / `fetchRewardSp` multiply the template EXP/SP
     /// by this before the level-gap factor is applied.
     pub strong_type_max_hp_mul: f64,
@@ -257,6 +259,27 @@ impl NpcTemplate {
     #[inline]
     pub fn is_killable(&self) -> bool {
         self.is_attackable() || self.kind == "Summon"
+    }
+
+    /// Pre-cutover `Npc.fetchMaxHp`: `Math.max(1, Math.round(base * maxHpMul + maxHpAdd))`.
+    ///
+    /// C4 NPC skill bindings carry no permanent `maxHpAdd` (skill 211 is the only
+    /// `maxHpAdd` passive and is not bound to an NPC), so the Strong Type rule is
+    /// `max(1, Math.round(base * maxHpMul + 0))`. The product is rounded in f64
+    /// exactly like JavaScript before the hot `f32` snapshot receives an integer
+    /// HP value, so a 0.5x tie such as `1279 * 0.5 = 639.5` becomes `640` instead
+    /// of being truncated. Non-positive/non-finite multipliers fall back to 1.0,
+    /// matching `NpcSkills.maxHpMultiplierFor`'s positive-only accumulation.
+    #[inline]
+    pub fn effective_max_hp(&self) -> f64 {
+        let max_hp_mul = if self.strong_type_max_hp_mul.is_finite()
+            && self.strong_type_max_hp_mul > 0.0
+        {
+            self.strong_type_max_hp_mul
+        } else {
+            1.0
+        };
+        js_round(self.max_hp * max_hp_mul).max(1.0)
     }
 
     /// C4 client display template ID (`(displayId ?? selfId) + 1_000_000`).
@@ -3525,6 +3548,85 @@ mod tests {
                 "{name} {npc_id} quest Strong Type 4311 must resolve maxHpMul 0.5"
             );
         }
+        // Strong Type combat max HP: pre-cutover Npc.fetchMaxHp is
+        // max(1, Math.round(base * maxHpMul + 0)); C4 NPC data has no permanent
+        // maxHpAdd. 784 is a half-point tie (1279 * 0.5 = 639.5 -> 640).
+        for (npc_id, expected_max_hp) in [
+            (794_u32, 3186.0_f64),
+            (798, 3740.0),
+            (5165, 27486.0),
+            (5166, 27486.0),
+            (5167, 27486.0),
+            (784, 640.0),
+            (783, 610.0),
+            (919, 271.0),
+            (920, 306.0),
+            (921, 344.0),
+            (5189, 1123.0),
+            (5198, 62.0),
+        ] {
+            let template = world
+                .npc_templates
+                .get(&npc_id)
+                .unwrap_or_else(|| panic!("NPC {npc_id} template"));
+            assert_eq!(
+                template.effective_max_hp(),
+                expected_max_hp,
+                "NPC {npc_id} Strong Type effective max HP"
+            );
+        }
+        // 588 loaded templates carry a Strong Type maxHpMul: 584 from
+        // data/Npcs/Skills and 4 quest NPCs from data/Pets/c4-quest-npcs.json.
+        let strong: Vec<_> = world
+            .npc_templates
+            .values()
+            .filter(|template| template.strong_type_max_hp_mul != 1.0)
+            .collect();
+        assert_eq!(strong.len(), 588, "expected 588 Strong Type NPC templates");
+        for (mul, expected) in [
+            (0.5_f64, 95_usize),
+            (2.0, 222),
+            (3.0, 41),
+            (4.0, 149),
+            (5.0, 54),
+            (6.0, 24),
+            (9.0, 3),
+        ] {
+            assert_eq!(
+                strong
+                    .iter()
+                    .filter(|template| template.strong_type_max_hp_mul == mul)
+                    .count(),
+                expected,
+                "Strong Type {mul}x template count"
+            );
+        }
+        // Formula boundaries: round-half-up, min-1 clamp and invalid-mul fallback.
+        let mut synthetic = world
+            .npc_templates
+            .get(&5198)
+            .expect("Gremlin template")
+            .as_ref()
+            .clone();
+        synthetic.max_hp = 1.0;
+        synthetic.strong_type_max_hp_mul = 0.2;
+        assert_eq!(synthetic.effective_max_hp(), 1.0, "tiny base clamps to 1");
+        synthetic.max_hp = 3.0;
+        synthetic.strong_type_max_hp_mul = 0.5;
+        assert_eq!(synthetic.effective_max_hp(), 2.0, "1.5 rounds half up to 2");
+        synthetic.max_hp = 1277.0;
+        assert_eq!(synthetic.effective_max_hp(), 639.0, "638.5 rounds half up to 639");
+        synthetic.max_hp = 2.0;
+        assert_eq!(synthetic.effective_max_hp(), 1.0, "2 * 0.5 = 1");
+        synthetic.max_hp = 100.0;
+        synthetic.strong_type_max_hp_mul = 0.0;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "non-positive mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::NAN;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "NaN mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::INFINITY;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "infinite mul falls back to 1");
+        synthetic.strong_type_max_hp_mul = f64::NEG_INFINITY;
+        assert_eq!(synthetic.effective_max_hp(), 100.0, "negative infinite mul falls back to 1");
         let gremlin_area = world
             .npc_spawns
             .iter()

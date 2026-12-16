@@ -65,7 +65,7 @@
           "l2solo-js-npc-skills"
         ]
       },
-      "notes": "Current l2-server hot progression.rs and party_rewards.rs award baseExpWithoutStrongType because they omit the Strong Type maxHpMul multiplier; cold rewards.rs applies max_hp_mul."
+      "notes": "Strong Type reward scaling is applied by l2-server hot progression.rs/party_rewards.rs (PR #434) and cold progression; hot NPC combat max HP and cold spot scaling are registered under npc.strong_type_max_hp."
     },
     {
       "id": "npc-798",
@@ -108,7 +108,7 @@
           "l2solo-js-npc-skills"
         ]
       },
-      "notes": "Current l2-server hot progression.rs and party_rewards.rs award baseExpWithoutStrongType because they omit the Strong Type maxHpMul multiplier; cold rewards.rs applies max_hp_mul."
+      "notes": "Strong Type reward scaling is applied by l2-server hot progression.rs/party_rewards.rs (PR #434) and cold progression; hot NPC combat max HP and cold spot scaling are registered under npc.strong_type_max_hp."
     },
     {
       "id": "npc-5198",

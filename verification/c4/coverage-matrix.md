@@ -4,13 +4,13 @@
 
 Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `32078e574d874a6850332e8a6921796d47c5b115`
 
-Scope: C4 reference model v1.0 coverage across domains D1-D8; D1 and D2a vertical slices registered
+Scope: C4 reference model v1.0 coverage across domains D1-D8; D1, D2a and D3a (Strong Type NPC combat max HP) vertical slices registered
 
 ## Summary
 
 - Rows: **101**
-- Registry rules mapped: **38**
-- Open-gap rows: **54**
+- Registry rules mapped: **39**
+- Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
 - Domains present: **8/8**
@@ -22,13 +22,13 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1 and D2a vertica
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 33 | 26 | 7 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 20 | 12 | 8 | 0 | 0 |
-| D3 | Combat / stats / skills / effects / enchant | 12 | 0 | 12 | 0 | 0 |
+| D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **101** | **38** | **54** | **2** | **7** |
+| **Total** | | **101** | **39** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,11 +36,11 @@ Scope: C4 reference model v1.0 coverage across domains D1-D8; D1 and D2a vertica
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 27 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 28 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
-| `open-gap` | 54 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+| `open-gap` | 53 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
 
 ### Status vocabulary for Lean, refinement and gap fields
 
@@ -171,7 +171,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::progression_for_fight`; runtime: `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`, `crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `data/Npcs/Skills/c4_mobius_monsters.json`; symbols `fetchRewardMaxHpMultiplier`, `templateMaxHpMultiplierFor`
 - Data audit: NPC Strong Type skill data (4303..4311) in data/Npcs/Skills and quest NPC skill rows audited; effective EXP/SP pinned for NPCs 794, 798, 5198 and quest NPC 919.
-- Gap status: `closed` - G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded; hot NPC combat max HP is tracked separately in issue 316 under D3.
+- Gap status: `closed` - G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded. Hot NPC combat max HP and cold spot scaling are covered by npc.strong_type_max_hp (issue 316).
 - Issue: none
 - Cross domains: D3
 
@@ -1269,7 +1269,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | Weapons, armor and Special Abilities | `D3.weapons-armor-sa` |
 | Enchant and upgrade rules | `D3.enchant-upgrade` |
 | PvP damage | `D3.pvp-damage` |
-| Strong Type NPC combat max HP | `D3.strong-type-npc-max-hp` |
+| Strong Type NPC combat max HP | `npc.strong_type_max_hp` |
 | Bitfields, requirements and bv_decide candidates | `D3.bitfields-requirements` |
 
 #### Rows
@@ -1286,7 +1286,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | planned | lead | [#321](https://github.com/TON14/L2Solo/issues/321) |
 | `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | planned | lead | - |
-| `D3.strong-type-npc-max-hp` | - | Strong Type NPC combat max HP | open-gap | yes | not-modeled | none | - | open | lead | [#316](https://github.com/TON14/L2Solo/issues/316) |
+| `npc.strong_type_max_hp` | `npc.strong_type_max_hp` | Strong Type NPC combat max HP | tested-only | yes | proven | none | 1 | closed | m4-npc | [#316](https://github.com/TON14/L2Solo/issues/316) |
 | `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | planned | lead | - |
 
 #### Row details
@@ -1498,26 +1498,25 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Cross domains: D5
 - Plan: Model PvP damage modifiers and caps (PvP damage reduction, flags/relation) and cross-link D5; add vectors once player-vs-player targeting and rules are mapped; register rule ids.
 
-##### `D3.strong-type-npc-max-hp` - Strong Type NPC combat max HP scaling
+##### `npc.strong_type_max_hp` - Strong Type maxHpMul scales NPC combat max HP
 
-- Rule mapping: planned area or boundary (no registry rule yet)
+- Rule mapping: registry rule `npc.strong_type_max_hp`
 - Area: Strong Type NPC combat max HP
 - In scope: yes
-- Formula: effectiveNpcMaxHp = baseNpcMaxHp * maxHpMul(Strong Type skill 4303..4311)
-- Model: Planned: apply loaded Strong Type maxHpMul to hot NPC spawn/effective max HP consistently with the cold path and pre-cutover JS fetchMaxHp; not yet modelled.
-- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-server npc_world/NpcTemplate + l2-hot-world-core; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
-- Lean: status `not-modeled`
+- Formula: effectiveMaxHp = max(1, round_half_up(baseMaxHp * maxHpMul + maxHpAdd)); maxHpAdd = 0 for C4 NPC permanent skill bindings; e.g. 794 1593*2 = 3186, 798 1870*2 = 3740, 5165-5167 3054*9 = 27486, 784 1279*1/2 = 639.5 -> 640, 783 1220*1/2 = 610, 919 541*1/2 = 270.5 -> 271
+- Model: C4Spec.Npc.effectAdjustedMaxHp/strongTypeMaxHp exact-rational round-half-up and max(1) model; runtime f64/f32 representation and JSON skill lookup tested-only.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference; Strong Type maxHpMul data from data/Npcs/Skills and data/Pets/c4-quest-npcs with C4 skill semantics
+- Semantic owner: l2-server NpcTemplate/spawn + living_world cold spots (C4Spec model); row owner: m4-npc
+- Public citations: `l2solo-js-cold-combat-profile`, `l2solo-js-effect-stats`, `l2solo-js-half-npc-data`, `l2solo-js-legacy-npc-data`, `l2solo-js-npc`, `l2solo-js-npc-data`, `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-skill-knowledgebase`, `l2solo-js-strong-type-half-skills-data`, `l2solo-js-strong-type-legacy-skills-data`, `l2solo-js-world-data-native`, `lisvus-npcskills-sql`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Npc.lean`; status `proven`; theorems `C4Spec.Proofs.Npc.effectAdjustedMaxHp_eq`, `C4Spec.Proofs.Npc.strongTypeMaxHp_eq`, `C4Spec.Proofs.Npc.effectAdjustedMaxHp_ge_one`, `C4Spec.Proofs.Npc.strongTypeMaxHp_ge_one`, `C4Spec.Proofs.Npc.strongTypeMaxHp_natCast`, `C4Spec.Proofs.Npc.strongTypeMaxHp_one_mul`, `C4Spec.Proofs.Npc.strongTypeMaxHp_half_eq`, `C4Spec.Proofs.Npc.roundHalfUp_half_nat`, `C4Spec.Proofs.Npc.roundHalfUpClamped_half_nat`, `C4Spec.Proofs.Npc.strongTypeMaxHp_half`, `C4Spec.Proofs.Npc.strongTypeMaxHpHalf_tie_rounds_up`, `C4Spec.Proofs.Npc.strongTypeMaxHp_mono_base`, `C4Spec.Proofs.Npc.strongTypeMaxHp_mono_mul`, `C4Spec.Proofs.Npc.strongTypeMaxHp_min_clamp`, `C4Spec.Proofs.Npc.strongTypeMaxHp_known_values`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Hot NpcTemplate.max_hp is loaded from data and used for spawn HP without Strong Type scaling; cold path carries max_hp_mul. Tracked in issue 316.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/Model/Npc.js, src/GameServer/Effects/EffectStats.js
-- Data audit: Audited: Strong Type 4303..4311 multipliers map 584 NPCs in data/Npcs/Skills; Blade Stakato 794 1593 x2 = 3186 and Water Giant 798 1870 x2 = 3740; add oracle vectors.
-- Gap status: `open`
+- Oracle vectors: `oracle-vectors/npc-strong-type-hp.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rng.rs::js_round`; runtime: `crates/l2-server/src/data_loader.rs::NpcTemplate::effective_max_hp`, `crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls`, `crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint`, `crates/l2-server/src/game_server/living_world.rs::build_spots`, `crates/l2-server/src/game_server/combat.rs::apply_damage_to_npc`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Bot/Population/ColdCombatProfile.js`, `src/GameServer/WorldDataNative.js`, `data/Npcs/Skills/c4_mobius_monsters.json`, `data/Npcs/Skills/c4_fields_of_silence_and_whispers.json`, `data/Npcs/Skills/c4_legacy_monsters.json`, `data/Pets/c4-quest-npcs.json`, `data/KnowledgeBase/skills.json`; symbols `fetchMaxHp`, `effectAdjusted`, `multiplier`, `add`, `maxHpMultiplierFor`, `templateMaxHpMultiplierFor`, `adjustedNpcStat`, `ensureNpcCold`
+- Data audit: Full audit in oracle-vectors/npc-strong-type-hp.json: 588 Strong Type NPCs (584 catalog templates + 4 quest NPCs 919/920/921/5189), 7 maxHpMul skills (4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5), multiplier distribution 2x 222, 4x 149, 0.5x 95, 5x 54, 3x 41, 6x 24, 9x 3, 0 passive maxHpAdd bindings (audit scans raw NPC bindings plus the raw skill-rule table; skill 211 is the only maxHpAdd skill and is unbound); examples 794 1593->3186, 798 1870->3740, 5165-5167 3054->27486, 784 1279->639.5->640, 783 1220->610, 919 541->270.5->271, 5189 2245->1122.5->1123 and Gremlin 5198 1.0x control 62.
+- Gap status: `closed` - Hot spawn/respawn HP, the live max-HP snapshot read by StatusUpdate/vitals consumers (NpcInfo carries no HP slot) and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, the reward EXP coefficient (tmpl.exp, a level^2 coefficient; the pre-existing cold-bot level^2 approximation remains issue 302) and SP. Reward scaling was fixed in PR #434. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.
 - Issue: [#316](https://github.com/TON14/L2Solo/issues/316)
-- Cross domains: D1
-- Plan: Apply the loaded Strong Type maxHpMul to hot NPC spawn/effective max HP (cold path already carries max_hp_mul); add RED-to-GREEN tests and data vectors for 4303..4311 multipliers; tracked in issue 316.
+- Cross domains: D1, D4, D7
 
 ##### `D3.bitfields-requirements` - Bitfields, requirements and bv_decide candidates
 
@@ -2119,20 +2118,20 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Area: NPC skills, spawns and templates
 - In scope: yes
 - Formula: TBD: NPC template, skill and spawn data/rule invariants (including Strong Type multipliers and quest NPC skills)
-- Model: Planned: NPC data-invariant audit; combat max HP rule is tracked in D3.strong-type-npc-max-hp.
+- Model: Planned: NPC data-invariant audit; Strong Type NPC combat max HP is registered as D3 npc.strong_type_max_hp.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-world-data NPC loaders and l2-server NPC templates; row owner: lead
 - Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Oracle vectors: none - npc-strong-type-hp.json belongs to the D3 npc.strong_type_max_hp rule; the remaining NPC template/skill/spawn data invariants still need their own vectors.
 - Rust implementation: Discovery target: l2-world-data NPC templates/skills/spawns and l2-server NpcTemplate loading.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Model/Npc.js, src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/World/Generics/SpawnNpcs.js, src/GameServer/World/DayNightSpawnManager.js
-- Data audit: Planned: audit NPC template/skill/spawn tables including Strong Type and quest NPC skill rows.
+- Data audit: Partial: Strong Type NPC skill bindings and base max HP audited in oracle-vectors/npc-strong-type-hp.json (588 NPCs = 584 catalog + 4 quest, 7 maxHpMul skills, 0 maxHpAdd bindings; per-NPC base/multiplier/effective max HP). Remaining: full NPC skill binding/template/spawn catalogue audit.
 - Gap status: `planned`
 - Issue: none
 - Cross domains: D3, D4, D8
-- Plan: Audit NPC template/skill/spawn data against public C4 data; cross-link D3 Strong Type NPC max HP (issue 316) and D8 tables; add data audit vectors and register rule ids.
+- Plan: Audit NPC template/skill/spawn data against public C4 data; D3 npc.strong_type_max_hp (issue 316) now covers Strong Type runtime max HP and npc-strong-type-hp.json audits the 588 Strong Type bindings; remaining: full NPC skill catalogue/execution (#191/#192), spawn data audit and D8 tables.
 
 ##### `D7.data-content-audits` - Data/content audits
 

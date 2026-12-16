@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 334 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death, resurrection, quest, karma, PvP and D2 Deep Blue/spoil deterministic rules, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 349 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death, resurrection, quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -285,9 +285,9 @@ withdraw functions (not a Rust export).
 ### 8.1 Proven in Lean 4
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression, rewards and D2 drop/spoil rules for exact integers/rationals.
+C4 progression, rewards, D2 drop/spoil and D3a Strong Type NPC max HP rules for exact integers/rationals.
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**334** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**349** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -301,6 +301,7 @@ or none).
 | `C4Spec/Karma.lean` | karma constants, PK-kill karma formula (max(1)-normalized levels), EXP-driven wash/lost cap | `pkKillKarma_le_max/ge_min`, `pkKillKarma_eq_min_of_low_pk`, `pkKillKarma_known_values` (incl. level-0 normalization), `karmaWashForExperience_spec/mono`, `karmaLostForExperience_le_held/le_wash`, `karmaLostForExperience_eq_held_of_wash_ge` |
 | `C4Spec/Pvp.lean` | PvP flag predicate, kill-outcome matrix, PvP/PK/karma tally transitions | `flagsAttacker_true_iff`, `killOutcome_flagged_white_pair`, `killOutcome_mutual_war`, `killOutcome_karma_victim`, `killOutcome_summon_white_unflagged`, `killOutcome_not_player`, `tallyAfterKill_pk/pvp/karma`, `tallyAfterKill_karma_reads_before_pk`, `tallyAfterKill_karma_le_max` |
 | `C4Spec/Drops.lean` | Deep Blue gap/penalty/`/3` multiplier/0.0001% floor/Adena normalization; spoil 4-decimal round-half-up, guaranteed/remainder split and yield bounds | `deepBlueRule_gap8_inactive`, `deepBlueRule_gap9`, `deepBlueRule_gap10`, `deepBlueRule_gap20_zero_multiplier`, `deepBlueRule_multi_attacker_eq`, `deepBluePenaltyPercent_mono`, `deepBlueChanceMultiplier_antitone`, `deepBlueRate_adena_preset_cancels`, `spoilChanceUnits_tie_rounds_up`, `spoilChanceUnits_below_tie_rounds_down`, `spoilGuaranteed_add_remainder`, `spoilYieldMin_le_max` |
+| `C4Spec/Npc.lean` | Strong Type NPC max HP: `max(1, roundHalfUp(base * maxHpMul + maxHpAdd))` with C4 `maxHpAdd = 0`, half-point ties and min-1 clamp | `strongTypeMaxHp_eq`, `strongTypeMaxHp_natCast`, `strongTypeMaxHp_half`, `roundHalfUp_half_nat`, `roundHalfUpClamped_half_nat`, `strongTypeMaxHp_mono_base/mul`, `strongTypeMaxHp_min_clamp`, `strongTypeMaxHp_known_values` (794/798/3054x9/784/783/541/62/1/3) |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -314,21 +315,24 @@ proofs cover the integer formulas and outcome/tally matrix, but their Rust runti
 have no Aeneas model and their registry rules also stay `tested-only`. C4Spec/Drops clean-room
 proofs cover the deterministic rational/integer Deep Blue and spoil rounding rules; the runtime
 f64 rates, level arithmetic and RNG draws have no Aeneas model and stay `tested-only`.
+C4Spec/Npc clean-room proofs cover the exact rational/integer Strong Type max HP scaling and
+round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot snapshot and JSON
+skill lookup have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 38 rules (27 classified `tested-only`, 11 `proven`:
+`verification/c4/rule-registry.json` has 39 rules (28 classified `tested-only`, 11 `proven`:
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
 table, `progression.max_level` / `progression.exp_cap_award` / `progression.level_resolution`
 proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `adena.wire_cap` / `stack.split_merge_cap` / `warehouse.deposit_fee` /
 `warehouse.deposit_withdraw_conservation` rules proven via `l2-economy-lean`, and
 `shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`).
-`verification/c4/oracle-vectors/` contains 24 files / 1408 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 25 files / 1429 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 101 rows — 38 registry rules, 54 open-gap/residual areas, 2
+`coverage-matrix.md`) maps all 101 rows — 39 registry rules, 53 open-gap/residual areas, 2
 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
@@ -342,6 +346,16 @@ equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot polic
 - **Strong Type reward scaling**: hot solo and party kill rewards now multiply base EXP/SP by the
   permanent NPC Strong Type `maxHpMul` (loaded from `data/Npcs/Skills/*.json`, e.g. Blade Stakato
   794 = 2x -> 4206 EXP / 274 SP; Water Giant 798 = 5224 / 362; Gremlin 5198 stays 29 / 2).
+- **Strong Type NPC combat max HP (#316, D3a)**: hot spawn/respawn, the live max-HP snapshot read
+  by `StatusUpdate`/vitals consumers (`NpcInfo` carries no HP slot) and overhit `target_max_hp` now
+  use `max(1, Math.round(baseMaxHp * maxHpMul + 0))` from the loaded permanent `maxHpMul` (794 1593
+  -> 3186, 798 1870 -> 3740, 5165-5167 3054 -> 27486, 784 1279 -> 639.5 -> 640, 783 1220 -> 610,
+  919 541 -> 270.5 -> 271, Gremlin 5198 62 control unchanged); cold bot spots scale max HP, the
+  reward EXP coefficient (`tmpl.exp`, a level^2 coefficient) and SP by the same maxHpMul, while the
+  pre-existing cold-bot level^2 approximation remains issue 302. C4Spec/Npc.lean proves the exact
+  round-half-up/min-1 model and `npc-strong-type-hp.json` audits all 588 Strong Type NPC rows plus
+  formula boundaries and the raw binding/skill-rule maxHpAdd scan. Strong Type reward scaling
+  remains the PR #434 fix above.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
 - **Quest Adena scaling (G-09)**: `General.questAdenaRate` (fallback `questRewardRate`) is now
@@ -366,8 +380,7 @@ equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot polic
   inventory capacity and NPC sale price/eligibility.
 
 Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
-context wiring and PvP player-vs-player kill credit (tracked by issue 295), hot NPC combat max HP
-not yet using Strong Type scaling, servitor EXP penalty runtime hook (pure rule proven, no call
+context wiring and PvP player-vs-player kill credit (tracked by issue 295), servitor EXP penalty runtime hook (pure rule proven, no call
 site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only
 `L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
 DoT attacker-level recording (issue 293), NPC castle tax/treasury (issue 317), recipe item
