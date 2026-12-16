@@ -667,7 +667,10 @@ pub fn effect_land_chance(
         num_or(attacker_level, 1.0),
         num_or(target_level, 1.0),
         if magic_level.is_finite() { magic_level } else { 0.0 },
-        if eff_level_depend.is_finite() { eff_level_depend } else { 0.0 },
+        // The caller resolves the C4 per-effect default (1 for paralyze/fear,
+        // otherwise 2) into eff_level_depend. An explicit finite 0 disables the
+        // level penalty; a missing/non-finite value still falls back to 2.
+        if eff_level_depend.is_finite() { eff_level_depend } else { 2.0 },
         resist_modifier,
         stat_code,
         stat_val,

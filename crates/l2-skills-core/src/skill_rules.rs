@@ -298,7 +298,9 @@ pub struct SkillSemantic {
     pub ss_boost: Option<f64>,
     pub base_land_rate: Option<f64>,
     pub base_crit_rate: Option<f64>,
-    pub level_depend: f64,
+    /// Explicit C4 `level_depend` (None when the skill data omits it, so the
+    /// effect-land caller can apply the per-effect default of 1/2).
+    pub level_depend: Option<f64>,
     pub magic_level: Option<f64>,
     pub blow_chance: Option<f64>,
     pub heal_power: Option<f64>,
@@ -893,7 +895,7 @@ pub fn resolve_rule(
             .or_else(|| get_num(NumProp::BaseLandRate))
             .or(inf.base_land_rate),
         base_crit_rate: get_num(NumProp::BaseCritRate),
-        level_depend: get_num(NumProp::LevelDepend).unwrap_or(0.0),
+        level_depend: get_num(NumProp::LevelDepend),
         magic_level: get_arr(ArrProp::MagicLevelByLevel).or_else(|| get_num(NumProp::MagicLevel)),
         blow_chance: get_num(NumProp::BlowChance).or(inf.blow_chance),
         heal_power: get_arr(ArrProp::HealPowerByLevel).or_else(|| get_num(NumProp::HealPower)),

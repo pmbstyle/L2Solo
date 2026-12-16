@@ -667,6 +667,24 @@ mod tests {
         assert!((wit_ch - 12.8886396).abs() < 1e-5, "WIT resist mismatch: {}", wit_ch);
         assert!((none_ch - 52.0).abs() < 1e-9, "NONE resist mismatch: {}", none_ch);
 
+        // levelDepend: explicit 0 disables the level penalty; missing/non-finite
+        // still resolves to the C4 default 2; explicit 2 applies the penalty.
+        let zero_dep = effect_land_chance(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 0.0, 1.0,
+            RESIST_STAT_NONE, None,
+        );
+        let two_dep = effect_land_chance(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 2.0, 1.0,
+            RESIST_STAT_NONE, None,
+        );
+        let nan_dep = effect_land_chance(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, f64::NAN, 1.0,
+            RESIST_STAT_NONE, None,
+        );
+        assert!((zero_dep - 80.0).abs() < 1e-9, "explicit levelDepend 0 got {zero_dep}");
+        assert!((two_dep - 40.0).abs() < 1e-9, "levelDepend 2 got {two_dep}");
+        assert!((nan_dep - two_dep).abs() < 1e-9, "non-finite levelDepend must default to 2, got {nan_dep}");
+
         let mut fast = FastRng::from_seed(42);
         let v = fast.next_f64();
         assert!((0.0..1.0).contains(&v));

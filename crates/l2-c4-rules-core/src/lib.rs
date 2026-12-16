@@ -182,6 +182,61 @@ pub fn debuff_stat_resist_multiplier(resist_stat: u8, target_stat_val: i32) -> f
     }
 }
 
+/// C4 debuff base-stat resistance code by trait/effect token
+/// (`HitRules.debuffResistStat`): shock/stun/bleed resist via CON,
+/// poison/mental/derangement/silence/mute/fear/cancel/curse via MEN,
+/// sleep/hold/root/paralyze/petrify via WIT.
+#[inline]
+pub fn debuff_resist_stat_code(trait_name: &str, effect: &str) -> u8 {
+    let t = trait_name.trim().to_ascii_lowercase();
+    let e = effect.trim().to_ascii_lowercase();
+    let token = if t.is_empty() { e.as_str() } else { t.as_str() };
+    match token {
+        "shock" | "stun" | "bleed" => STAT_CON,
+        "poison" | "mental" | "derangement" | "silence" | "mute" | "fear" | "cancel"
+        | "warrior_bane" | "mage_bane" | "curse" => STAT_MEN,
+        "sleep" | "hold" | "root" | "paralyze" | "petrify" => STAT_WIT,
+        _ => {
+            match e.as_str() {
+                "shock" | "stun" | "bleed" => STAT_CON,
+                "poison" | "mental" | "derangement" | "silence" | "mute" | "fear"
+                | "cancel" | "warrior_bane" | "mage_bane" | "curse" => STAT_MEN,
+                "sleep" | "hold" | "root" | "paralyze" | "petrify" => STAT_WIT,
+                _ => STAT_NONE,
+            }
+        }
+    }
+}
+
+/// Effective C4 effect-land `levelDepend` (`HitRules.effectLandChance`):
+/// preserve an explicit finite value (including 0, which disables the level
+/// difference penalty), otherwise default to 1 for paralyze/fear and 2 for
+/// every other effect.
+#[inline]
+pub fn resolve_effect_level_depend(
+    explicit: Option<f64>,
+    effect: &str,
+    effect_trait: &str,
+    trait_name: &str,
+) -> f64 {
+    if let Some(v) = explicit {
+        if v.is_finite() {
+            return v;
+        }
+    }
+    let e = effect.trim().to_ascii_lowercase();
+    let et = if effect_trait.trim().is_empty() {
+        trait_name.trim().to_ascii_lowercase()
+    } else {
+        effect_trait.trim().to_ascii_lowercase()
+    };
+    if matches!(e.as_str(), "paralyze" | "fear") || matches!(et.as_str(), "paralyze" | "fear") {
+        1.0
+    } else {
+        2.0
+    }
+}
+
 /// Canonical Chronicle 4 `calcSkillEffectSuccessRate` with target CON/MEN/WIT base-stat
 /// resistance and post-resist `[1, 99]` clamping (while preserving `0%` immunity when `resist_modifier <= 0`).
 #[allow(clippy::too_many_arguments)]
@@ -497,5 +552,32 @@ mod tests {
             STAT_NONE, 20,
         );
         assert!((fallback - two).abs() < 1e-9, "got {fallback}");
+    }
+
+    #[test]
+    fn debuff_resist_stat_and_effect_level_depend_match_c4_defaults() {
+        // Trait tokens map to the C4 base stat that resists them.
+        assert_eq!(debuff_resist_stat_code("shock", "stun"), STAT_CON);
+        assert_eq!(debuff_resist_stat_code("bleed", "bleed"), STAT_CON);
+        assert_eq!(debuff_resist_stat_code("poison", "poison"), STAT_MEN);
+        assert_eq!(debuff_resist_stat_code("derangement", "slow"), STAT_MEN);
+        assert_eq!(debuff_resist_stat_code("fear", "fear"), STAT_MEN);
+        assert_eq!(debuff_resist_stat_code("sleep", "sleep"), STAT_WIT);
+        assert_eq!(debuff_resist_stat_code("root", "root"), STAT_WIT);
+        assert_eq!(debuff_resist_stat_code("paralyze", "paralyze"), STAT_WIT);
+        // Effect token is the fallback when the trait is empty/unknown.
+        assert_eq!(debuff_resist_stat_code("", "stun"), STAT_CON);
+        assert_eq!(debuff_resist_stat_code("refresh", "sleep"), STAT_WIT);
+        assert_eq!(debuff_resist_stat_code("buff", "might"), STAT_NONE);
+
+        // Missing levelDepend defaults to 1 for paralyze/fear and 2 otherwise.
+        assert_eq!(resolve_effect_level_depend(None, "paralyze", "", "paralyze"), 1.0);
+        assert_eq!(resolve_effect_level_depend(None, "fear", "fear", ""), 1.0);
+        assert_eq!(resolve_effect_level_depend(None, "", "paralyze", ""), 1.0);
+        assert_eq!(resolve_effect_level_depend(None, "stun", "shock", ""), 2.0);
+        // Explicit finite values (including 0) win over the default.
+        assert_eq!(resolve_effect_level_depend(Some(0.0), "stun", "shock", ""), 0.0);
+        assert_eq!(resolve_effect_level_depend(Some(3.0), "stun", "shock", ""), 3.0);
+        assert_eq!(resolve_effect_level_depend(Some(f64::NAN), "paralyze", "", ""), 1.0);
     }
 }
