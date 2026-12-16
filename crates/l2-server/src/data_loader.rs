@@ -1281,23 +1281,6 @@ fn get_f64_or(obj: &JsonValue, key: &str, default: f64) -> f64 {
     obj.get(key).and_then(JsonValue::as_f64).unwrap_or(default)
 }
 
-/// Reads an integer field that may be encoded as an integral JSON float.
-///
-/// The Grand Boss overlay (`data/RaidBoss/c4_grand_bosses.json`) stores base
-/// stats and speeds as fractional JSON numbers (`60.0`), while the ordinary
-/// NPC files store them as JSON integers. The JSON wrapper's `as_i64` returns
-/// `None` for fractional numbers, so fall back to `as_f64` truncated toward
-/// zero to match pre-cutover JS numeric coercion.
-fn get_i64_or(obj: &JsonValue, key: &str, default: i64) -> i64 {
-    obj.get(key)
-        .and_then(|value| {
-            value
-                .as_i64()
-                .or_else(|| value.as_f64().filter(|v| v.is_finite()).map(|v| v as i64))
-        })
-        .unwrap_or(default)
-}
-
 type LoadedTemplates = (HashMap<u32, ClassTemplate>, HashMap<u32, ClassMotionMeta>);
 
 fn load_templates(path: &Path) -> Result<LoadedTemplates, DataLoadError> {
@@ -2285,7 +2268,7 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         .and_then(JsonValue::as_str)
         .unwrap_or("")
         .to_string();
-    let level = get_i64_or(tmpl, "level", 1) as i32;
+    let level = tmpl.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32;
     let hostile = tmpl
         .get("hostile")
         .and_then(JsonValue::as_bool)
@@ -2304,12 +2287,12 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         level,
         hostile,
         raid_boss,
-        base_str: base.map(|b| get_i64_or(b, "str", 40)).unwrap_or(40) as i32,
-        base_dex: base.map(|b| get_i64_or(b, "dex", 30)).unwrap_or(30) as i32,
-        base_con: base.map(|b| get_i64_or(b, "con", 43)).unwrap_or(43) as i32,
-        base_int: base.map(|b| get_i64_or(b, "int", 21)).unwrap_or(21) as i32,
-        base_wit: base.map(|b| get_i64_or(b, "wit", 20)).unwrap_or(20) as i32,
-        base_men: base.map(|b| get_i64_or(b, "men", 10)).unwrap_or(10) as i32,
+        base_str: base.and_then(|b| b.get("str")).and_then(JsonValue::as_i64).unwrap_or(40) as i32,
+        base_dex: base.and_then(|b| b.get("dex")).and_then(JsonValue::as_i64).unwrap_or(30) as i32,
+        base_con: base.and_then(|b| b.get("con")).and_then(JsonValue::as_i64).unwrap_or(43) as i32,
+        base_int: base.and_then(|b| b.get("int")).and_then(JsonValue::as_i64).unwrap_or(21) as i32,
+        base_wit: base.and_then(|b| b.get("wit")).and_then(JsonValue::as_i64).unwrap_or(20) as i32,
+        base_men: base.and_then(|b| b.get("men")).and_then(JsonValue::as_i64).unwrap_or(10) as i32,
         p_atk: stats.map(|s| get_f64_or(s, "pAtk", 4.0)).unwrap_or(4.0),
         p_atk_rnd: stats.map(|s| get_f64_or(s, "pAtkRnd", 10.0)).unwrap_or(10.0),
         p_def: stats.map(|s| get_f64_or(s, "pDef", 40.0)).unwrap_or(40.0),
@@ -2318,17 +2301,26 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         accur: stats.map(|s| get_f64_or(s, "accur", 0.0)).unwrap_or(0.0),
         evasion: stats.map(|s| get_f64_or(s, "evasion", 0.0)).unwrap_or(0.0),
         crit: stats.map(|s| get_f64_or(s, "crit", 40.0)).unwrap_or(40.0),
-        atk_spd: stats.map(|s| get_i64_or(s, "atkSpd", 253)).unwrap_or(253) as i32,
-        cast_spd: stats.map(|s| get_i64_or(s, "castSpd", 333)).unwrap_or(333) as i32,
+        atk_spd: stats
+            .and_then(|s| s.get("atkSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(253) as i32,
+        cast_spd: stats
+            .and_then(|s| s.get("castSpd"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(333) as i32,
         atk_radius: stats
-            .map(|s| get_i64_or(s, "atkRadius", 40))
+            .and_then(|s| s.get("atkRadius"))
+            .and_then(JsonValue::as_i64)
             .unwrap_or(40) as i32,
         walk_spd: speed
-            .map(|s| get_i64_or(s, "walk", 20))
+            .and_then(|s| s.get("walk"))
+            .and_then(JsonValue::as_i64)
             .unwrap_or(20)
             .max(1) as i32,
         run_spd: speed
-            .map(|s| get_i64_or(s, "run", 50))
+            .and_then(|s| s.get("run"))
+            .and_then(JsonValue::as_i64)
             .unwrap_or(50)
             .max(1) as i32,
         max_hp: vitals.map(|v| get_f64_or(v, "maxHp", 50.0)).unwrap_or(50.0).max(1.0),
@@ -2336,19 +2328,33 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
         rev_hp: vitals.map(|v| get_f64_or(v, "revHp", 2.0)).unwrap_or(2.0).max(0.0),
         rev_mp: vitals.map(|v| get_f64_or(v, "revMp", 0.9)).unwrap_or(0.9).max(0.0),
         corpse_time_ms: vitals
-            .map(|v| get_i64_or(v, "corpseTime", 7000))
+            .and_then(|v| v.get("corpseTime"))
+            .and_then(JsonValue::as_i64)
             .unwrap_or(7000)
             .max(0) as u64,
         radius: collision.map(|c| get_f64_or(c, "radius", 8.0)).unwrap_or(8.0),
         size: collision.map(|c| get_f64_or(c, "size", 16.0)).unwrap_or(16.0),
-        weapon: equip.map(|e| get_i64_or(e, "weapon", 0)).unwrap_or(0) as i32,
-        shield: equip.map(|e| get_i64_or(e, "shield", 0)).unwrap_or(0) as i32,
-        armor: equip.map(|e| get_i64_or(e, "armor", 0)).unwrap_or(0) as i32,
+        weapon: equip
+            .and_then(|e| e.get("weapon"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        shield: equip
+            .and_then(|e| e.get("shield"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
+        armor: equip
+            .and_then(|e| e.get("armor"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32,
         reuse_time: equip
-            .map(|e| get_i64_or(e, "reuseTime", 0))
+            .and_then(|e| e.get("reuseTime"))
+            .and_then(JsonValue::as_i64)
             .unwrap_or(0) as i32,
         exp: rewards.map(|r| get_f64_or(r, "exp", 0.0)).unwrap_or(0.0),
-        sp: rewards.map(|r| get_i64_or(r, "sp", 0)).unwrap_or(0),
+        sp: rewards
+            .and_then(|r| r.get("sp"))
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0),
         strong_type_max_hp_mul: 1.0,
         undead: traits
             .and_then(|t| t.get("undead"))
@@ -3936,39 +3942,42 @@ mod tests {
             assert_eq!(loaded.kind, template.get("kind").and_then(JsonValue::as_str).unwrap());
             assert_eq!(loaded.name, template.get("name").and_then(JsonValue::as_str).unwrap());
             assert_eq!(loaded.title, template.get("title").and_then(JsonValue::as_str).unwrap());
-            assert_eq!(loaded.level, get_i64_or(template, "level", 1) as i32);
+            assert_eq!(loaded.level, template.get("level").and_then(JsonValue::as_i64).unwrap_or(1) as i32);
             assert_eq!(loaded.hostile, template.get("hostile").and_then(JsonValue::as_bool).unwrap_or(false));
             assert_eq!(loaded.raid_boss, template.get("raidBoss").and_then(JsonValue::as_bool).unwrap_or(false));
-            assert_eq!(loaded.base_str, get_i64_or(base, "str", 40) as i32);
-            assert_eq!(loaded.base_dex, get_i64_or(base, "dex", 30) as i32);
-            assert_eq!(loaded.base_con, get_i64_or(base, "con", 43) as i32);
-            assert_eq!(loaded.base_int, get_i64_or(base, "int", 21) as i32);
-            assert_eq!(loaded.base_wit, get_i64_or(base, "wit", 20) as i32);
-            assert_eq!(loaded.base_men, get_i64_or(base, "men", 10) as i32);
+            assert_eq!(loaded.base_str, base.get("str").and_then(JsonValue::as_i64).unwrap_or(40) as i32);
+            assert_eq!(loaded.base_dex, base.get("dex").and_then(JsonValue::as_i64).unwrap_or(30) as i32);
+            assert_eq!(loaded.base_con, base.get("con").and_then(JsonValue::as_i64).unwrap_or(43) as i32);
+            assert_eq!(loaded.base_int, base.get("int").and_then(JsonValue::as_i64).unwrap_or(21) as i32);
+            assert_eq!(loaded.base_wit, base.get("wit").and_then(JsonValue::as_i64).unwrap_or(20) as i32);
+            assert_eq!(loaded.base_men, base.get("men").and_then(JsonValue::as_i64).unwrap_or(10) as i32);
             assert_eq!(loaded.p_atk, get_f64_or(stats, "pAtk", 4.0));
             assert_eq!(loaded.p_atk_rnd, get_f64_or(stats, "pAtkRnd", 10.0));
             assert_eq!(loaded.p_def, get_f64_or(stats, "pDef", 40.0));
             assert_eq!(loaded.m_atk, get_f64_or(stats, "mAtk", 3.0));
             assert_eq!(loaded.m_def, get_f64_or(stats, "mDef", 30.0));
             assert_eq!(loaded.accur, get_f64_or(stats, "accur", 0.0));
-            assert_eq!(loaded.atk_spd, get_i64_or(stats, "atkSpd", 253) as i32);
-            assert_eq!(loaded.cast_spd, get_i64_or(stats, "castSpd", 333) as i32);
-            assert_eq!(loaded.atk_radius, get_i64_or(stats, "atkRadius", 40) as i32);
-            assert_eq!(loaded.walk_spd, get_i64_or(speed, "walk", 20).max(1) as i32);
-            assert_eq!(loaded.run_spd, get_i64_or(speed, "run", 50).max(1) as i32);
+            assert_eq!(loaded.atk_spd, stats.get("atkSpd").and_then(JsonValue::as_i64).unwrap_or(253) as i32);
+            assert_eq!(loaded.cast_spd, stats.get("castSpd").and_then(JsonValue::as_i64).unwrap_or(333) as i32);
+            assert_eq!(loaded.atk_radius, stats.get("atkRadius").and_then(JsonValue::as_i64).unwrap_or(40) as i32);
+            assert_eq!(loaded.walk_spd, speed.get("walk").and_then(JsonValue::as_i64).unwrap_or(20).max(1) as i32);
+            assert_eq!(loaded.run_spd, speed.get("run").and_then(JsonValue::as_i64).unwrap_or(50).max(1) as i32);
             assert_eq!(loaded.max_hp, get_f64_or(vitals, "maxHp", 50.0));
             assert_eq!(loaded.max_mp, get_f64_or(vitals, "maxMp", 30.0));
             assert_eq!(loaded.rev_hp, get_f64_or(vitals, "revHp", 2.0));
             assert_eq!(loaded.rev_mp, get_f64_or(vitals, "revMp", 0.9));
-            assert_eq!(loaded.corpse_time_ms, get_i64_or(vitals, "corpseTime", 7000).max(0) as u64);
+            assert_eq!(
+                loaded.corpse_time_ms,
+                vitals.get("corpseTime").and_then(JsonValue::as_i64).unwrap_or(7000).max(0) as u64
+            );
             assert_eq!(loaded.radius, get_f64_or(collision, "radius", 8.0));
             assert_eq!(loaded.size, get_f64_or(collision, "size", 16.0));
-            assert_eq!(loaded.weapon, get_i64_or(equip, "weapon", 0) as i32);
-            assert_eq!(loaded.shield, get_i64_or(equip, "shield", 0) as i32);
-            assert_eq!(loaded.armor, get_i64_or(equip, "armor", 0) as i32);
-            assert_eq!(loaded.reuse_time, get_i64_or(equip, "reuseTime", 0) as i32);
+            assert_eq!(loaded.weapon, equip.get("weapon").and_then(JsonValue::as_i64).unwrap_or(0) as i32);
+            assert_eq!(loaded.shield, equip.get("shield").and_then(JsonValue::as_i64).unwrap_or(0) as i32);
+            assert_eq!(loaded.armor, equip.get("armor").and_then(JsonValue::as_i64).unwrap_or(0) as i32);
+            assert_eq!(loaded.reuse_time, equip.get("reuseTime").and_then(JsonValue::as_i64).unwrap_or(0) as i32);
             assert_eq!(loaded.exp, get_f64_or(rewards, "exp", 0.0));
-            assert_eq!(loaded.sp, get_i64_or(rewards, "sp", 0));
+            assert_eq!(loaded.sp, rewards.get("sp").and_then(JsonValue::as_i64).unwrap_or(0));
             // No permanent Strong Type binding covers these ids, so the overlay
             // base max HP must not be scaled a second time.
             assert_eq!(loaded.strong_type_max_hp_mul, 1.0, "{self_id} Strong Type must stay 1.0");
@@ -3991,6 +4000,63 @@ mod tests {
             assert_ne!(loaded.max_hp, placeholder_hp, "{self_id} placeholder maxHp must be displaced");
             assert_ne!(loaded.p_atk, placeholder_patk, "{self_id} placeholder pAtk must be displaced");
         }
+    }
+
+    #[test]
+    fn npc_template_integral_float_fields_parse_and_fractional_values_fall_back() {
+        // `JsonValue::Number` is always f64; `as_i64` accepts only finite integral
+        // values. The Grand Boss overlay encodes integer fields as `60.0`/`278.0`
+        // and must parse exactly, while non-integral values are rejected rather
+        // than truncated and fall back to the existing field defaults.
+        let integral = parse_json(
+            r#"{
+                "selfId": 999001,
+                "template": {"name": "Integral", "level": 40.0, "hostile": false, "raidBoss": true},
+                "base": {"str": 60.0, "con": 57.0, "dex": 73.0, "int": 76.0, "wit": 70.0, "men": 80.0},
+                "stats": {"atkSpd": 278.0, "castSpd": 1972.0, "atkRadius": 40.0},
+                "speed": {"walk": 129.0, "run": 372.0},
+                "vitals": {"corpseTime": 300000.0},
+                "equipment": {"weapon": 75.0, "shield": 0.0, "armor": 0.0, "reuseTime": 0.0},
+                "rewards": {"exp": 1362.209375, "sp": 140740.0}
+            }"#,
+        )
+        .expect("valid integral-float NPC JSON");
+        let tmpl = parse_npc_template(&integral).expect("integral floats parse");
+        assert_eq!(tmpl.level, 40);
+        assert_eq!((tmpl.base_str, tmpl.base_con, tmpl.base_dex), (60, 57, 73));
+        assert_eq!((tmpl.base_int, tmpl.base_wit, tmpl.base_men), (76, 70, 80));
+        assert_eq!((tmpl.atk_spd, tmpl.cast_spd, tmpl.atk_radius), (278, 1972, 40));
+        assert_eq!((tmpl.walk_spd, tmpl.run_spd), (129, 372));
+        assert_eq!(tmpl.corpse_time_ms, 300000);
+        assert_eq!((tmpl.weapon, tmpl.shield, tmpl.armor, tmpl.reuse_time), (75, 0, 0, 0));
+        assert_eq!((tmpl.exp, tmpl.sp), (1362.209375, 140740));
+        assert!(tmpl.raid_boss);
+        // Positive control for the existing `as_i64` coercion.
+        assert_eq!(JsonValue::Number(278.0).as_i64(), Some(278));
+        assert_eq!(JsonValue::Number(278.5).as_i64(), None);
+
+        let fractional = parse_json(
+            r#"{
+                "selfId": 999002,
+                "template": {"name": "Fractional", "level": 29.5},
+                "base": {"str": 61.5},
+                "stats": {"atkSpd": 282.5, "castSpd": 257.5, "atkRadius": 41.5},
+                "speed": {"walk": 44.5, "run": 66.5},
+                "vitals": {"corpseTime": 7000.5},
+                "equipment": {"weapon": 75.5},
+                "rewards": {"sp": 1.5}
+            }"#,
+        )
+        .expect("valid fractional NPC JSON");
+        let tmpl = parse_npc_template(&fractional).expect("fractional fields fall back");
+        assert_eq!(tmpl.level, 1, "fractional level falls back to 1");
+        assert_eq!(tmpl.base_str, 40, "fractional base stat falls back to 40");
+        assert_eq!((tmpl.atk_spd, tmpl.cast_spd, tmpl.atk_radius), (253, 333, 40));
+        assert_eq!((tmpl.walk_spd, tmpl.run_spd), (20, 50));
+        assert_eq!(tmpl.corpse_time_ms, 7000);
+        assert_eq!((tmpl.weapon, tmpl.shield, tmpl.armor, tmpl.reuse_time), (0, 0, 0, 0));
+        assert_eq!(tmpl.sp, 0, "fractional SP falls back to 0");
+        assert_eq!(tmpl.exp, 0.0);
     }
 
     #[test]

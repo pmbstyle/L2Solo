@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice, D7 Grand Boss overlay template slice, D7 Grand Boss overlay template slice",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-4 warehouse capacity/Expand Storage, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers, D4 restart destination/ValidatePosition/fall-damage world slice, D7 Grand Boss overlay template slice",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -13304,14 +13304,8 @@
           {
             "path": "crates/l2-server/src/data_loader.rs",
             "symbol": "apply_grand_boss_npc_overlay",
-            "lines": "2864-2896",
+            "lines": "2870-2902",
             "notes": "replaces the 12 overlay ids and inserts the overlay rows after base/dynamic NPC loading and before Strong Type scaling"
-          },
-          {
-            "path": "crates/l2-server/src/data_loader.rs",
-            "symbol": "get_i64_or",
-            "lines": "1291-1299",
-            "notes": "reads integral JSON floats used by the overlay base stats and speeds"
           },
           {
             "path": "crates/l2-server/src/data_loader.rs",
@@ -13322,8 +13316,8 @@
           {
             "path": "crates/l2-server/src/data_loader.rs",
             "symbol": "parse_npc_template",
-            "lines": "2260-2358",
-            "notes": "maps overlay template fields into NpcTemplate"
+            "lines": "2243-2364",
+            "notes": "maps overlay template fields into NpcTemplate; the existing JsonValue::as_i64 already accepts the overlay integral f64 values, while non-integral values fall back to the field defaults"
           },
           {
             "path": "crates/l2-server/src/game_server/npc_world.rs",
@@ -13438,7 +13432,6 @@
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay",
-          "crates/l2-server/src/data_loader.rs::get_i64_or",
           "crates/l2-server/src/data_loader.rs::load_from_dir",
           "crates/l2-server/src/data_loader.rs::parse_npc_template",
           "crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint",
