@@ -6,6 +6,8 @@
 //! shield-set passive skill ids; `RequestSkillCoolTime` replies with `SkillCoolTime`
 //! (`0xc1`) built from the live reuse deadlines.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use l2_c4_protocol::game_responses::encode_skill_cool_time;
 use l2_c4_protocol::social_responses::encode_skills_list;
 use l2_items_core::armor_sets::{active_set_indices, resolve_skill, ARMOR_SETS};
@@ -79,29 +81,59 @@ pub(super) fn build_skills_list_packet(
     encode_skills_list(&entries)
 }
 
-/// Serializes active reuse deadlines into the JS-compatible
-/// `characters.skillCooldowns` JSON array: `[{id, until, level, duration}, ...]`
-/// ordered by skill id. Expired entries are omitted and `duration` keeps the
-/// original reuse duration when it is longer than the remaining time
-/// (`SkillReuse.entries`).
+fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|delta| delta.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Cooldown row level for API/packet metadata: prefer the level captured with
+/// the reuse row (JS SkillReuse preserves it), then the learned skill level.
+fn cooldown_level(session: &ConnSession, skill_id: u32) -> i32 {
+    session
+        .skill_reuse_level
+        .get(&skill_id)
+        .copied()
+        .filter(|&level| level > 0)
+        .or_else(|| {
+            session
+                .known_skills
+                .get(&(skill_id as i32))
+                .map(|&(level, _)| level)
+                .filter(|&level| level > 0)
+        })
+        .unwrap_or(1)
+}
+
+/// Serializes active reuse deadlines into JS-compatible `characters.skillCooldowns`
+/// JSON. The session maps use the server's monotonic uptime milliseconds, while
+/// the persisted `until` is Unix epoch milliseconds (like `SkillReuse` in the JS
+/// server and `effects.rs` `expiresAt`); conversion happens only at this
+/// persistence boundary.
 pub(super) fn serialize_skill_cooldowns(session: &ConnSession, now_ms: u64) -> String {
+    serialize_skill_cooldowns_at(session, now_ms, unix_now_ms())
+}
+
+fn serialize_skill_cooldowns_at(
+    session: &ConnSession,
+    now_ms: u64,
+    unix_now_ms: u64,
+) -> String {
     let mut rows: Vec<(u32, u64, i32, u64)> = session
         .skill_reuse_until
         .iter()
         .filter(|(_, &until)| until > now_ms)
         .map(|(&skill_id, &until)| {
             let remaining_ms = until.saturating_sub(now_ms);
+            let until_epoch = unix_now_ms.saturating_add(remaining_ms);
             let stored_duration = session
                 .skill_reuse_duration_ms
                 .get(&skill_id)
                 .copied()
                 .unwrap_or(0);
-            let level = session
-                .known_skills
-                .get(&(skill_id as i32))
-                .map(|&(level, _)| level.max(1))
-                .unwrap_or(1);
-            (skill_id, until, level, stored_duration.max(remaining_ms))
+            let level = cooldown_level(session, skill_id);
+            (skill_id, until_epoch, level, stored_duration.max(remaining_ms))
         })
         .collect();
     rows.sort_by_key(|row| row.0);
@@ -120,17 +152,36 @@ pub(super) fn serialize_skill_cooldowns(session: &ConnSession, now_ms: u64) -> S
 }
 
 /// Restores active reuse deadlines from the JS-compatible `skillCooldowns` JSON
-/// (`SkillReuse.restore`): positive integer ids, finite `until` strictly in the
-/// future, level defaults to 1, and `duration` is at least the remaining time.
-/// Invalid JSON or rows are ignored and any previous state is cleared.
+/// (`SkillReuse.restore`): positive integer ids, finite epoch `until` strictly in
+/// the future relative to Unix now, level defaults to 1, and `duration` is at
+/// least the remaining time. Rows expired while offline are dropped; invalid
+/// JSON or rows are ignored and any previous state is cleared.
 pub(super) fn restore_skill_cooldowns(session: &mut ConnSession, raw: &str, now_ms: u64) {
+    restore_skill_cooldowns_at(session, raw, now_ms, unix_now_ms());
+}
+
+fn restore_skill_cooldowns_at(
+    session: &mut ConnSession,
+    raw: &str,
+    now_ms: u64,
+    unix_now_ms: u64,
+) {
     session.skill_reuse_until.clear();
     session.skill_reuse_duration_ms.clear();
+    session.skill_reuse_level.clear();
     let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw) else {
         return;
     };
     let Some(rows) = parsed.as_array() else {
         return;
+    };
+    let floor_non_negative = |value: &serde_json::Value| -> Option<u64> {
+        value.as_u64().or_else(|| {
+            value
+                .as_f64()
+                .filter(|number| number.is_finite() && *number >= 0.0)
+                .map(|number| number.floor() as u64)
+        })
     };
     for row in rows {
         let Some(obj) = row.as_object() else {
@@ -143,33 +194,35 @@ pub(super) fn restore_skill_cooldowns(session: &mut ConnSession, raw: &str, now_
         let Some(id) = id else {
             continue;
         };
-        let until = obj.get("until").and_then(|value| {
-            value.as_u64().or_else(|| {
-                value
-                    .as_f64()
-                    .filter(|number| number.is_finite() && *number >= 0.0)
-                    .map(|number| number.floor() as u64)
-            })
-        });
-        let Some(until) = until.filter(|until| *until > now_ms) else {
+        let until_epoch = obj.get("until").and_then(floor_non_negative);
+        let Some(until_epoch) = until_epoch.filter(|until| *until > unix_now_ms) else {
             continue;
         };
+        let remaining_ms = until_epoch - unix_now_ms;
         let stored_duration = obj
             .get("duration")
-            .and_then(serde_json::Value::as_u64)
-            .or_else(|| {
-                obj.get("duration").and_then(|value| {
+            .and_then(floor_non_negative)
+            .unwrap_or(0);
+        let level = obj
+            .get("level")
+            .and_then(|value| {
+                value.as_i64().or_else(|| {
                     value
                         .as_f64()
                         .filter(|number| number.is_finite() && *number >= 0.0)
-                        .map(|number| number.floor() as u64)
+                        .map(|number| number.floor() as i64)
                 })
             })
-            .unwrap_or(0);
-        session.skill_reuse_until.insert(id as u32, until);
+            .filter(|level| *level > 0 && *level <= i64::from(i32::MAX))
+            .map(|level| level as i32)
+            .unwrap_or(1);
+        session
+            .skill_reuse_until
+            .insert(id as u32, now_ms.saturating_add(remaining_ms));
         session
             .skill_reuse_duration_ms
-            .insert(id as u32, stored_duration.max(until.saturating_sub(now_ms)));
+            .insert(id as u32, stored_duration.max(remaining_ms));
+        session.skill_reuse_level.insert(id as u32, level);
     }
 }
 
@@ -191,12 +244,7 @@ pub(super) fn build_skill_cool_time_entries(session: &ConnSession, now_ms: u64) 
             .copied()
             .unwrap_or(0)
             .max(remaining_ms);
-        let level = session
-            .known_skills
-            .get(&skill_id)
-            .map(|&(lv, _)| lv)
-            .filter(|&lv| lv > 0)
-            .unwrap_or(1);
+        let level = cooldown_level(session, skill_id_u32);
         let duration_sec = (duration_ms / 1000).min(i64::from(i32::MAX) as u64) as i32;
         let remaining_sec = (remaining_ms / 1000).min(i64::from(i32::MAX) as u64) as i32;
         rows.push((skill_id, level, duration_sec, remaining_sec));
@@ -396,58 +444,87 @@ mod tests {
     }
 
     #[test]
-    fn skill_cooldowns_serialize_and_restore_js_compatible_json() {
-        let now_ms = 1_700_000_000_000u64;
+    fn skill_cooldowns_serialize_and_restore_epoch_metadata_and_restart() {
+        let wall_now = 1_000_000u64;
+        let unix_now = 1_700_000_000_000u64;
         let mut session = ConnSession::new([0u8; 8]);
         session.known_skills.insert(1216, (2, false));
-        session.skill_reuse_until.insert(1216, now_ms + 6_500);
+        session.skill_reuse_until.insert(1216, wall_now + 6_500);
         session.skill_reuse_duration_ms.insert(1216, 10_000);
-        session.skill_reuse_until.insert(1177, now_ms + 3_000);
-        session.skill_reuse_until.insert(9999, now_ms); // expired -> omitted
+        session.skill_reuse_level.insert(1216, 3);
+        session.skill_reuse_until.insert(1177, wall_now + 3_000);
+        session.skill_reuse_until.insert(9999, wall_now); // expired -> omitted
 
-        let json = serialize_skill_cooldowns(&session, now_ms);
+        let json = serialize_skill_cooldowns_at(&session, wall_now, unix_now);
         let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
         let rows = parsed.as_array().expect("JSON array");
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["id"].as_i64(), Some(1177));
-        assert_eq!(rows[0]["until"].as_u64(), Some(now_ms + 3_000));
+        assert_eq!(
+            rows[0]["until"].as_u64(),
+            Some(unix_now + 3_000),
+            "until is Unix epoch ms, not server uptime"
+        );
         assert_eq!(rows[0]["level"].as_i64(), Some(1), "unknown skill level falls back to 1");
         assert_eq!(rows[0]["duration"].as_u64(), Some(3_000), "remaining pays when no stored duration");
         assert_eq!(rows[1]["id"].as_i64(), Some(1216));
-        assert_eq!(rows[1]["level"].as_i64(), Some(2));
+        assert_eq!(rows[1]["until"].as_u64(), Some(unix_now + 6_500));
+        assert_eq!(rows[1]["level"].as_i64(), Some(3), "cooldown row level metadata is preserved");
         assert_eq!(rows[1]["duration"].as_u64(), Some(10_000), "stored duration preserved");
 
-        let mut restored = ConnSession::new([0u8; 8]);
-        restored.known_skills.insert(1216, (2, false));
-        restore_skill_cooldowns(&mut restored, &json, now_ms);
-        assert_eq!(restored.skill_reuse_until.get(&1216), Some(&(now_ms + 6_500)));
-        assert_eq!(restored.skill_reuse_until.get(&1177), Some(&(now_ms + 3_000)));
-        assert_eq!(restored.skill_reuse_duration_ms.get(&1216), Some(&10_000));
-        assert_eq!(restored.skill_reuse_duration_ms.get(&1177), Some(&3_000));
+        // Fresh WallClock restart: uptime restarts at 500 ms while Unix advanced 1 s.
+        // The restored deadline must be relative to the fresh uptime, not the old one.
+        let mut fresh = ConnSession::new([0u8; 8]);
+        fresh.known_skills.insert(1216, (2, false));
+        restore_skill_cooldowns_at(&mut fresh, &json, 500, unix_now + 1_000);
+        assert_eq!(fresh.skill_reuse_until.get(&1216), Some(&(500 + 5_500)));
+        assert_eq!(fresh.skill_reuse_until.get(&1177), Some(&(500 + 2_000)));
+        assert_eq!(fresh.skill_reuse_level.get(&1216), Some(&3));
+        assert_eq!(fresh.skill_reuse_level.get(&1177), Some(&1));
         assert_eq!(
-            build_skill_cool_time_entries(&restored, now_ms),
-            vec![1177, 1, 3, 3, 1216, 2, 10, 6]
+            build_skill_cool_time_entries(&fresh, 500),
+            vec![1177, 1, 3, 2, 1216, 3, 10, 5]
         );
 
-        // JS-style rows: missing level defaults to 1; expired, negative-id and
-        // missing-until rows are dropped; stored duration wins when longer.
+        // JS DB rows use epoch ms: future rows restore, expired/boundary/missing
+        // rows drop, stored duration wins, and level 0 defaults to 1.
         let legacy = format!(
-            r#"[{{"id":1177,"until":{},"level":3,"duration":5000}},{{"id":1216,"until":{},"level":1,"duration":1}},{{"id":-1,"until":{}}},{{"id":3000,"until":{},"level":0}},{{"id":4000,"duration":1000}}]"#,
-            now_ms + 4_000,
-            now_ms - 1,
-            now_ms + 9_000,
-            now_ms + 2_000
+            r#"[{{"id":1177,"until":{},"level":3,"duration":5000}},{{"id":1216,"until":{},"level":1,"duration":1}},{{"id":-1,"until":{}}},{{"id":3000,"until":{},"level":0}},{{"id":4000,"duration":1000}},{{"id":4500,"until":{}}}]"#,
+            unix_now + 4_000,
+            unix_now - 1,
+            unix_now + 9_000,
+            unix_now + 2_000,
+            unix_now
         );
-        restore_skill_cooldowns(&mut restored, &legacy, now_ms);
-        assert_eq!(restored.skill_reuse_until.len(), 2);
-        assert_eq!(restored.skill_reuse_until.get(&1177), Some(&(now_ms + 4_000)));
-        assert_eq!(restored.skill_reuse_duration_ms.get(&1177), Some(&5_000));
-        assert_eq!(restored.skill_reuse_until.get(&3000), Some(&(now_ms + 2_000)));
-        assert_eq!(restored.skill_reuse_duration_ms.get(&3000), Some(&2_000));
+        restore_skill_cooldowns_at(&mut fresh, &legacy, 100_000, unix_now);
+        assert_eq!(fresh.skill_reuse_until.len(), 2);
+        assert_eq!(fresh.skill_reuse_until.get(&1177), Some(&(100_000 + 4_000)));
+        assert_eq!(fresh.skill_reuse_until.get(&3000), Some(&(100_000 + 2_000)));
+        assert_eq!(fresh.skill_reuse_duration_ms.get(&1177), Some(&5_000));
+        assert_eq!(fresh.skill_reuse_duration_ms.get(&3000), Some(&2_000));
+        assert_eq!(fresh.skill_reuse_level.get(&1177), Some(&3));
+        assert_eq!(fresh.skill_reuse_level.get(&3000), Some(&1));
+
+        // Expired JS epoch rows are rejected on restore and serialize to [] so the
+        // logout flush clears the DB column instead of re-saving stale entries.
+        let expired_epoch = format!(
+            r#"[{{"id":1216,"until":{},"level":1,"duration":9999}}]"#,
+            unix_now - 1
+        );
+        restore_skill_cooldowns_at(&mut fresh, &expired_epoch, 100_000, unix_now);
+        assert!(fresh.skill_reuse_until.is_empty());
+        assert!(fresh.skill_reuse_duration_ms.is_empty());
+        assert!(fresh.skill_reuse_level.is_empty());
+        assert_eq!(
+            serialize_skill_cooldowns_at(&fresh, 100_000, unix_now),
+            "[]",
+            "expired-only state serializes empty so the logout flush clears the DB row"
+        );
 
         // Invalid JSON clears the maps instead of panicking (JS restore try/catch).
-        restore_skill_cooldowns(&mut restored, "not-json", now_ms);
-        assert!(restored.skill_reuse_until.is_empty());
-        assert!(restored.skill_reuse_duration_ms.is_empty());
+        restore_skill_cooldowns_at(&mut fresh, "not-json", 100_000, unix_now);
+        assert!(fresh.skill_reuse_until.is_empty());
+        assert!(fresh.skill_reuse_duration_ms.is_empty());
+        assert!(fresh.skill_reuse_level.is_empty());
     }
 }

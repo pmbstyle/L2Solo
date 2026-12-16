@@ -437,6 +437,7 @@ fn begin_skill_cast(
         session
             .skill_reuse_duration_ms
             .insert(skill_id, reuse_ms);
+        session.skill_reuse_level.insert(skill_id, skill_level);
     }
 
     let px = f64_to_i32(f64::from(psnap.x));

@@ -290,6 +290,8 @@ struct ConnSession {
     skill_reuse_until: HashMap<u32, u64>,
     /// Original reuse duration (ms) per skill id, for `SkillCoolTime` UI duration.
     skill_reuse_duration_ms: HashMap<u32, u64>,
+    /// Cooldown row level metadata preserved across persistence (JS SkillReuse row level).
+    skill_reuse_level: HashMap<u32, i32>,
     /// Last reported Expertise penalty grade (`C4GradePenalty.penalty`); used to
     /// emit `EtcStatusUpdate` only when the grade changes.
     expertise_penalty: i32,
@@ -337,6 +339,7 @@ impl ConnSession {
             active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
             skill_reuse_duration_ms: HashMap::new(),
+            skill_reuse_level: HashMap::new(),
             expertise_penalty: 0,
             effects: Vec::new(),
             next_effect_expiry_ms: None,

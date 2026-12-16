@@ -3,7 +3,7 @@
 //! families, and clan management packets.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use l2_c4_protocol::wire::PacketReader;
 use l2_hot_world_core::FLAG_MOVING;
@@ -747,7 +747,15 @@ fn live_skill_cooldowns_persist_across_relogin_over_tcp() {
     assert_eq!(rows.len(), 1, "persisted rows: {persisted}");
     assert_eq!(rows[0]["id"].as_i64(), Some(1216));
     assert_eq!(rows[0]["level"].as_i64(), Some(1));
-    assert!(rows[0]["until"].as_u64().unwrap() > 0);
+    let epoch_now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let until = rows[0]["until"].as_u64().unwrap();
+    assert!(
+        until > epoch_now && until <= epoch_now + 60_000,
+        "persisted until must be Unix epoch ms in the near future, got {until} vs {epoch_now}"
+    );
     assert!(rows[0]["duration"].as_u64().unwrap() >= 1);
 
     // Relogin within the 10 s window restores the cooldown into ItemWorld and the
@@ -784,6 +792,94 @@ fn live_skill_cooldowns_persist_across_relogin_over_tcp() {
 
     send_logout(&mut c2);
     let _ = c2.recv_until_opcode(0x7e);
+
+    // JS DB rows use Unix epoch until and may carry their own cooldown level.
+    // A future epoch row restores relative to the current server uptime.
+    let epoch_now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let js_future = format!(
+        r#"[{{"id":1216,"until":{},"level":2,"duration":30000}}]"#,
+        epoch_now + 30_000
+    );
+    env.store
+        .lock()
+        .unwrap()
+        .save_character_skill_cooldowns(char_id, &js_future)
+        .unwrap();
+    let mut c3 = connect_and_select(env.port, "headless_1", 0);
+    c3.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c3);
+    let login_cool3 = c3.recv_until_opcode(0xc1);
+    let mut lr3 = PacketReader::new(&login_cool3);
+    assert_eq!(lr3.read_d().unwrap(), 1, "future JS epoch row restores");
+    assert_eq!(lr3.read_d().unwrap(), 1216);
+    assert_eq!(lr3.read_d().unwrap(), 2, "cooldown row level metadata restored");
+    let duration_sec3 = lr3.read_d().unwrap();
+    let remaining_sec3 = lr3.read_d().unwrap();
+    assert!(
+        duration_sec3 >= remaining_sec3 && remaining_sec3 >= 15,
+        "JS epoch row duration {duration_sec3} / remaining {remaining_sec3}"
+    );
+    send_logout(&mut c3);
+    let _ = c3.recv_until_opcode(0x7e);
+    let persisted3 = env
+        .store
+        .lock()
+        .unwrap()
+        .fetch_character_skill_cooldowns(char_id);
+    let parsed3: serde_json::Value =
+        serde_json::from_str(&persisted3).expect("persisted JS row must stay JSON");
+    let rows3 = parsed3.as_array().expect("JSON array");
+    assert_eq!(rows3.len(), 1, "relogin/logout round-trip keeps the row");
+    assert_eq!(rows3[0]["level"].as_i64(), Some(2));
+    let epoch_after = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let until3 = rows3[0]["until"].as_u64().unwrap();
+    assert!(
+        until3 > epoch_after && until3 <= epoch_after + 60_000,
+        "re-persisted until must still be Unix epoch ms, got {until3} vs {epoch_after}"
+    );
+
+    // An expired epoch row (e.g. character offline past the reuse deadline) must
+    // not restore, and the logout flush clears the stale DB row to [].
+    let expired_now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    let expired = format!(
+        r#"[{{"id":1216,"until":{},"level":1,"duration":9999}}]"#,
+        expired_now - 1_000
+    );
+    env.store
+        .lock()
+        .unwrap()
+        .save_character_skill_cooldowns(char_id, &expired)
+        .unwrap();
+    let mut c4 = connect_and_select(env.port, "headless_1", 0);
+    c4.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c4);
+    let login_cool4 = c4.recv_until_opcode(0xc1);
+    let mut lr4 = PacketReader::new(&login_cool4);
+    assert_eq!(
+        lr4.read_d().unwrap(),
+        0,
+        "expired JS epoch cooldown must not restore"
+    );
+    send_logout(&mut c4);
+    let _ = c4.recv_until_opcode(0x7e);
+    let cleared = env
+        .store
+        .lock()
+        .unwrap()
+        .fetch_character_skill_cooldowns(char_id);
+    assert_eq!(
+        cleared, "[]",
+        "expired cooldown row is cleared from the DB on logout"
+    );
 }
 
 // ---------------------------------------------------------------------------
