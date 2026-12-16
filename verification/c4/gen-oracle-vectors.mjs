@@ -3073,6 +3073,447 @@ function buildNpcStrongTypeHp() {
   addFile("npc-strong-type-hp.json", makeFile(["npc.strong_type_max_hp"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison", "reference_formula"], citationIds: [] }, vectors));
 }
 
+// ---- D7 Grand Boss overlay data audit vectors (npc.grand_boss_overlay, issue 328) ----
+const GRAND_BOSS_OVERLAY_PATH = 'data/RaidBoss/c4_grand_bosses.json';
+const GRAND_BOSS_REFERENCE_PATH = 'verification/c4/data-audit/grand-boss-lisvus-reference.json';
+const GRAND_BOSS_STRONG_TYPE_SKILL_IDS = [4303, 4304, 4305, 4306, 4307, 4310, 4311];
+
+function grandBossModeledRow(row) {
+  const t = row.template || {};
+  const b = row.base || {};
+  const s = row.stats || {};
+  const speed = row.speed || {};
+  const v = row.vitals || {};
+  const c = row.collision || {};
+  const e = row.equipment || {};
+  const r = row.rewards || {};
+  const clan = row.clan || {};
+  const maxHp = Number(v.maxHp);
+  return {
+    kind: t.kind,
+    name: t.name,
+    title: t.title || '',
+    level: t.level,
+    hostile: t.hostile === true,
+    raidBoss: t.raidBoss === true,
+    baseStr: b.str,
+    baseCon: b.con,
+    baseDex: b.dex,
+    baseInt: b.int,
+    baseWit: b.wit,
+    baseMen: b.men,
+    pAtk: s.pAtk,
+    pAtkRnd: s.pAtkRnd,
+    pDef: s.pDef,
+    mAtk: s.mAtk,
+    mDef: s.mDef,
+    accur: s.accur,
+    atkSpd: s.atkSpd,
+    castSpd: s.castSpd,
+    atkRadius: s.atkRadius,
+    walkSpd: speed.walk,
+    runSpd: speed.run,
+    maxHp,
+    maxMp: v.maxMp,
+    revHp: v.revHp,
+    revMp: v.revMp,
+    corpseTimeMs: v.corpseTime,
+    radius: c.radius,
+    size: c.size,
+    weapon: e.weapon === undefined ? 0 : e.weapon,
+    shield: e.shield === undefined ? 0 : e.shield,
+    armor: e.armor === undefined ? 0 : e.armor,
+    reuseTime: e.reuseTime === undefined ? 0 : e.reuseTime,
+    exp: r.exp,
+    sp: r.sp,
+    clanName: clan.clanName,
+    helpRadius: clan.helpRadius,
+    strongTypeMaxHpMul: 1.0,
+    effectiveMaxHp: Math.max(1, Math.round(maxHp * 1.0)),
+  };
+}
+
+function grandBossPlaceholderModeledRow(row) {
+  const modeled = grandBossModeledRow(row);
+  delete modeled.strongTypeMaxHpMul;
+  delete modeled.effectiveMaxHp;
+  return modeled;
+}
+
+function collectNativeBaseNpcIds() {
+  const ids = new Set();
+  const repoPath = (rel) => path.join(REPO_ROOT, rel);
+  const exists = (rel) => fs.existsSync(repoPath(rel));
+  const addRows = (rows) => {
+    for (const row of rows || []) {
+      if (row && Number.isFinite(Number(row.selfId))) ids.add(Number(row.selfId));
+    }
+  };
+  for (const name of ['c4_christmas.json', 'c4_heine.json', 'c4_goddard_rune.json', 'c4_symbol_makers.json']) {
+    if (exists('data/Npcs/' + name)) addRows(readRepoJson('data/Npcs/' + name));
+  }
+  addRows((readRepoJson('data/Pets/c4-quest-npcs.json') || {}).npcs);
+  const legacyRows = readRepoJson('data/Npcs/c4_legacy_monsters.json') || [];
+  const legacyIds = new Set(legacyRows.map((row) => Number(row && row.selfId)).filter(Number.isFinite));
+  addRows((readRepoJson('data/Npcs/npcs.json') || []).filter((row) => row && row.selfId !== 135 && !legacyIds.has(Number(row.selfId))));
+  addRows(legacyRows);
+  if (exists('data/Npcs/summons.json')) addRows(readRepoJson('data/Npcs/summons.json'));
+  const skipExtra = new Set(['c4_christmas.json', 'c4_heine.json', 'c4_goddard_rune.json', 'c4_symbol_makers.json', 'c4_legacy_monsters.json', 'c4_mobius_monsters.json', 'c4_heine_shops.json', 'c4_goddard_rune_shops.json', 'c4_goddard_rune_source.json']);
+  const extraFiles = fs.readdirSync(repoPath('data/Npcs')).filter((n) => n.startsWith('c4_') && n.endsWith('.json') && !skipExtra.has(n)).sort();
+  for (const name of extraFiles) addRows(readRepoJson('data/Npcs/' + name));
+  for (const name of ['c4_mobius_monsters.json', 'clan_halls.json']) {
+    if (exists('data/Npcs/' + name)) addRows(readRepoJson('data/Npcs/' + name));
+  }
+  return ids;
+}
+
+function collectSkillBindingRowsForNpcs(npcIds) {
+  const wanted = new Set(npcIds.map(Number));
+  const rows = [];
+  const addRows = (source, list) => {
+    for (const row of list || []) {
+      if (!row || !wanted.has(Number(row.npcId))) continue;
+      rows.push({ source, npcId: Number(row.npcId), skillId: Number(row.skillId), level: Number(row.level) });
+    }
+  };
+  const skillsDir = path.join(REPO_ROOT, 'data/Npcs/Skills');
+  for (const name of fs.readdirSync(skillsDir).filter((n) => n.endsWith('.json')).sort()) {
+    const rel = 'data/Npcs/Skills/' + name;
+    const doc = readRepoJson(rel);
+    if (Array.isArray(doc)) addRows(rel, doc);
+    else if (doc && Array.isArray(doc.rows)) addRows(rel, doc.rows);
+  }
+  addRows('data/Pets/c4-quest-npcs.json#skills', (readRepoJson('data/Pets/c4-quest-npcs.json') || {}).skills);
+  return rows;
+}
+
+function grandBossNear(a, b, tolerance = 1e-9) {
+  return typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+function auditGrandBossPublicReference(overlay, reference) {
+  const mismatches = [];
+  let directComparisons = 0;
+  const compare = (label, actual, expected) => {
+    directComparisons += 1;
+    if (typeof expected === 'number' || typeof actual === 'number') {
+      if (!grandBossNear(Number(actual), Number(expected))) mismatches.push(label + ': overlay ' + actual + ' vs public ' + expected);
+    } else if (actual !== expected) {
+      mismatches.push(label + ': overlay ' + JSON.stringify(actual) + ' vs public ' + JSON.stringify(expected));
+    }
+  };
+  const refById = new Map((reference.npcs || []).map((row) => [Number(row.selfId), row]));
+  const overlayIds = (overlay.npcs || []).map((row) => Number(row.selfId));
+  for (const refRow of reference.npcs || []) {
+    if (!overlayIds.includes(Number(refRow.selfId))) mismatches.push('public reference NPC ' + refRow.selfId + ' missing from overlay');
+  }
+  const revMpMenScaledByNpc = {};
+  for (const row of overlay.npcs || []) {
+    const id = Number(row.selfId);
+    const ref = refById.get(id);
+    if (!ref) { mismatches.push('overlay NPC ' + id + ' missing from public reference'); continue; }
+    const t = row.template || {};
+    const b = row.base || {};
+    const s = row.stats || {};
+    const v = row.vitals || {};
+    const c = row.collision || {};
+    const e = row.equipment || {};
+    const speed = row.speed || {};
+    const clan = row.clan || {};
+    const r = row.rewards || {};
+    const expectedKind = ref.type === 'L2GrandBoss' ? 'Boss' : 'Monster';
+    compare(id + '.name', t.name, ref.name);
+    compare(id + '.level', t.level, ref.level);
+    compare(id + '.kind', t.kind, expectedKind);
+    compare(id + '.ai', t.ai, ref.ai);
+    for (const stat of ['str', 'con', 'dex', 'int', 'wit', 'men']) compare(id + '.base.' + stat, b[stat], ref.base[stat]);
+    compare(id + '.maxHp', v.maxHp, ref.vitals.hp);
+    compare(id + '.maxMp', v.maxMp, ref.vitals.mp);
+    compare(id + '.revHp', v.revHp, ref.vitals.hpRegen);
+    if (ref.base.men === 10) {
+      compare(id + '.revMp', v.revMp, ref.vitals.mpRegen);
+    } else if (ref.base.men === 80) {
+      // The overlay (and npcs.json) store C4 MEN=80-scaled revMp values from
+      // the pre-existing #204 data correction; Lisvus npc.sql stores the raw mpreg column.
+      revMpMenScaledByNpc[id] = { lisvusMpRegen: ref.vitals.mpRegen, overlayRevMp: v.revMp };
+    } else {
+      mismatches.push(id + '.revMp: unexpected MEN ' + ref.base.men);
+    }
+    compare(id + '.pAtk', s.pAtk, ref.stats.pAtk);
+    compare(id + '.pDef', s.pDef, ref.stats.pDef);
+    compare(id + '.mAtk', s.mAtk, ref.stats.mAtk);
+    compare(id + '.mDef', s.mDef, ref.stats.mDef);
+    compare(id + '.atkSpd', s.atkSpd, ref.stats.atkSpd);
+    compare(id + '.castSpd', s.castSpd, ref.stats.castSpd);
+    compare(id + '.atkRadius', s.atkRadius, ref.attackRange);
+    compare(id + '.weapon', e.weapon || 0, ref.equipment.rhand);
+    compare(id + '.shield', e.shield || 0, ref.equipment.lhand);
+    compare(id + '.armor', e.armor === undefined ? 0 : e.armor, ref.equipment.armor);
+    compare(id + '.walkSpd', speed.walk, ref.speed.walk);
+    compare(id + '.runSpd', speed.run, ref.speed.run);
+    compare(id + '.radius', c.radius, ref.collisionRadius);
+    compare(id + '.size', c.size, ref.collisionHeight);
+    compare(id + '.clanName', clan.clanName, ref.clan.clanName);
+    compare(id + '.helpRadius', clan.helpRadius, ref.clan.helpRadius);
+    compare(id + '.sp', r.sp, ref.rewards.sp);
+    directComparisons += 1;
+    if (ref.rewards.fullExp === 0) {
+      if (Number(r.exp) !== 0) mismatches.push(id + '.exp: overlay ' + r.exp + ' vs public fullExp 0');
+    } else if (!grandBossNear(Number(r.exp) * Number(t.level) * Number(t.level), ref.rewards.fullExp, 1e-6)) {
+      mismatches.push(id + '.exp: overlay coefficient ' + r.exp + ' * level^2 ' + (Number(r.exp) * Number(t.level) * Number(t.level)) + ' vs public fullExp ' + ref.rewards.fullExp);
+    }
+    compare(id + '.raidBoss', t.raidBoss === true, ref.type === 'L2GrandBoss');
+    compare(id + '.grandBoss', t.grandBoss === true, ref.type === 'L2GrandBoss');
+    if (ref.type === 'L2GrandBoss') compare(id + '.raidCurse', t.raidCurse, false);
+    compare(id + '.traits.race->undead', (row.traits || {}).race === 'undead', ref.isUndead === true);
+  }
+  const overlaySkillRows = overlay.skillRows || [];
+  const lisvusSkillRows = reference.npcSkills || [];
+  const scriptedSkillRows = reference.scriptedSkillRows || [];
+  const skillKey = (row) => row.npcId + ':' + row.skillId + ':' + row.level;
+  const overlaySkillSet = new Set(overlaySkillRows.map(skillKey));
+  const lisvusSkillSet = new Set(lisvusSkillRows.map(skillKey));
+  const scriptedSkillSet = new Set(scriptedSkillRows.map(skillKey));
+  const publicSkillSet = new Set([...lisvusSkillSet, ...scriptedSkillSet]);
+  const skillOnlyOverlay = [...overlaySkillSet].filter((key) => !publicSkillSet.has(key)).sort();
+  const skillOnlyPublic = [...publicSkillSet].filter((key) => !overlaySkillSet.has(key)).sort();
+  if (skillOnlyOverlay.length || skillOnlyPublic.length) {
+    mismatches.push('skillRows: overlay-only [' + skillOnlyOverlay.join(', ') + '] public-only [' + skillOnlyPublic.join(', ') + ']');
+  }
+  for (const row of scriptedSkillRows) {
+    if (!overlaySkillSet.has(skillKey(row))) mismatches.push('scripted heal row missing from overlay: ' + skillKey(row));
+    if (lisvusSkillSet.has(skillKey(row))) mismatches.push('scripted heal row unexpectedly in Lisvus npcskills: ' + skillKey(row));
+  }
+  return {
+    mismatches,
+    directComparisons,
+    revMpMenScaledByNpc,
+    overlaySkillRows: overlaySkillRows.length,
+    lisvusSkillRows: lisvusSkillRows.length,
+    scriptedSkillRows: scriptedSkillRows.length,
+    skillOnlyOverlay,
+    skillOnlyPublic,
+  };
+}
+
+function buildNpcTemplateContent() {
+  const citations = JSON.parse(fs.readFileSync(CITATIONS_PATH, 'utf8')).citations || {};
+  const overlay = readRepoJson(GRAND_BOSS_OVERLAY_PATH);
+  const overlaySha = sha256(fs.readFileSync(path.join(REPO_ROOT, GRAND_BOSS_OVERLAY_PATH)));
+  const reference = readRepoJson(GRAND_BOSS_REFERENCE_PATH);
+  const placeholderRows = readRepoJson('data/Npcs/npcs.json');
+  const placeholderById = new Map((placeholderRows || []).map((row) => [Number(row.selfId), row]));
+  const overlayRows = overlay.npcs || [];
+  if (overlayRows.length !== 12) throw new Error('grand boss overlay must carry 12 NPC rows, got ' + overlayRows.length);
+  const overlayIds = overlayRows.map((row) => Number(row.selfId));
+  const anchorChecks = [
+    ['data file', citations['l2solo-data-grand-bosses'] && citations['l2solo-data-grand-bosses'].contentSha256, overlaySha],
+    ['npc.sql', citations['lisvus-npc-sql'] && citations['lisvus-npc-sql'].contentSha256, (overlay.sourceHashes || {})['npc.sql']],
+    ['npcskills.sql', citations['lisvus-npcskills-sql'] && citations['lisvus-npcskills-sql'].contentSha256, (overlay.sourceHashes || {})['npcskills.sql']],
+  ];
+  for (const [label, citationSha, actualSha] of anchorChecks) {
+    if (!citationSha || citationSha !== actualSha) throw new Error('grand boss overlay anchor mismatch for ' + label + ': citation ' + citationSha + ' vs ' + actualSha);
+  }
+  if (overlay.revision !== reference.source.commit) throw new Error('grand boss overlay revision differs from public reference commit');
+  if (overlay.source !== reference.source.repository) throw new Error('grand boss overlay source differs from public reference repository');
+  for (const [name, info] of Object.entries(reference.source.files || {})) {
+    if (name === 'GrandBossRuntime.js') {
+      const expected = citations['l2solo-js-grand-boss-runtime'] && citations['l2solo-js-grand-boss-runtime'].contentSha256;
+      if (!expected || expected !== info.sha256) throw new Error('GrandBossRuntime.js citation anchor mismatch');
+    } else if (name === 'npc.sql' || name === 'npcskills.sql') {
+      if ((overlay.sourceHashes || {})[name] !== info.sha256) throw new Error('overlay sourceHashes mismatch for ' + name);
+    }
+  }
+  const publicAudit = auditGrandBossPublicReference(overlay, reference);
+  if (publicAudit.mismatches.length) {
+    throw new Error('grand boss overlay public Lisvus cross-check failed:\n  - ' + publicAudit.mismatches.join('\n  - '));
+  }
+  const baseIds = collectNativeBaseNpcIds();
+  const overlayIdsInBase = overlayIds.filter((id) => baseIds.has(id));
+  const overlayIdsNotInBase = overlayIds.filter((id) => !baseIds.has(id));
+  if (overlayIdsNotInBase.length) throw new Error('overlay ids missing from base data: ' + overlayIdsNotInBase.join(', '));
+  const bindingRows = collectSkillBindingRowsForNpcs(overlayIds);
+  const overlayStrongTypeSkillIds = (overlay.skillRows || []).map((row) => Number(row.skillId)).filter((skillId) => GRAND_BOSS_STRONG_TYPE_SKILL_IDS.includes(skillId));
+  const otherSourceStrongTypeRows = bindingRows.filter((row) => GRAND_BOSS_STRONG_TYPE_SKILL_IDS.includes(row.skillId));
+  if (overlayStrongTypeSkillIds.length || otherSourceStrongTypeRows.length) {
+    throw new Error('grand boss overlay Strong Type double-scaling source detected');
+  }
+  const minionRows = readRepoJson('data/Npcs/Minions/c4_raid_bosses.json') || [];
+  const preCutoverMinionIds = new Set([...minionRows, ...(overlay.minions || [])].map((row) => Number(row.minionId)).filter(Number.isFinite));
+  const raidBalanceScale = 0.75;
+  const raidBalancePerNpc = {};
+  for (const row of overlayRows) {
+    const id = Number(row.selfId);
+    const raw = {
+      pAtk: row.stats.pAtk,
+      mAtk: row.stats.mAtk,
+      pDef: row.stats.pDef,
+      mDef: row.stats.mDef,
+      maxHp: row.vitals.maxHp,
+      revHp: row.vitals.revHp,
+    };
+    const weakened = {};
+    for (const [key, value] of Object.entries(raw)) weakened[key] = Math.max(1, Math.round(Number(value) * raidBalanceScale));
+    const isRaidEntity = row.template.raidBoss === true || preCutoverMinionIds.has(id);
+    if (!isRaidEntity) throw new Error('overlay NPC ' + id + ' is not a pre-cutover raid entity');
+    raidBalancePerNpc[id] = { raw, preCutoverWeakened: weakened };
+  }
+  const rewardBasisPerNpc = {};
+  for (const row of overlayRows) {
+    const id = Number(row.selfId);
+    const level = Number(row.template.level);
+    const expCoefficient = Number(row.rewards.exp);
+    const sp = Number(row.rewards.sp);
+    const baseExp = level * level * expCoefficient;
+    rewardBasisPerNpc[id] = {
+      level,
+      expCoefficient,
+      sp,
+      baseExp,
+      baseSp: sp,
+      strongTypeMaxHpMul: 1.0,
+      strongTypeScaledBaseExp: baseExp * 1.0,
+      strongTypeScaledBaseSp: sp * 1.0,
+      expectedGapFactorAtEqualLevel: 1,
+    };
+  }
+  const unmodeled = {
+    grandBossFlagTrueIds: overlayRows.filter((row) => row.template.grandBoss === true).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    raidBossFlagTrueIds: overlayRows.filter((row) => row.template.raidBoss === true).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    raidCurseFalseIds: overlayRows.filter((row) => row.template.raidCurse === false).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    hostileIds: overlayRows.filter((row) => row.template.hostile === true).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    kindBossIds: overlayRows.filter((row) => row.template.kind === 'Boss').map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    aiCounts: Object.fromEntries([...new Set(overlayRows.map((row) => row.template.ai))].sort().map((ai) => [ai, overlayRows.filter((row) => row.template.ai === ai).length])),
+    grandBossOwnerIds: Object.fromEntries(overlayRows.filter((row) => row.template.grandBossOwnerId !== undefined).map((row) => [row.selfId, row.template.grandBossOwnerId]).sort((a, b) => a[0] - b[0])),
+    undeadRaceIds: overlayRows.filter((row) => (row.traits || {}).race === 'undead').map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    skillRows: (overlay.skillRows || []).length,
+    skillTemplates: (overlay.skillTemplates || []).length,
+    minions: (overlay.minions || []).length,
+    ambientSpawns: (overlay.ambientSpawns || []).length,
+    respawnHoursIds: Object.keys(overlay.respawnHours || {}).map(Number).sort((a, b) => a - b),
+    locationIds: Object.keys(overlay.locations || {}).map(Number).sort((a, b) => a - b),
+    epicDrops: (overlay.epicDrops || []).length,
+    items: (overlay.items || []).length,
+  };
+  const rowCitations = ['l2solo-data-grand-bosses', 'l2solo-js-datacache', 'l2solo-js-npcs-data', 'lisvus-npc-sql'];
+  const vectors = [];
+  for (const row of overlayRows) {
+    const id = Number(row.selfId);
+    const expectedRow = grandBossModeledRow(row);
+    const placeholderRow = placeholderById.get(id);
+    if (!placeholderRow) throw new Error('missing npcs.json placeholder for overlay NPC ' + id);
+    const placeholderModeled = grandBossPlaceholderModeledRow(placeholderRow);
+    const replacedFields = Object.keys(expectedRow).filter((key) => key !== 'strongTypeMaxHpMul' && key !== 'effectiveMaxHp' && placeholderModeled[key] !== expectedRow[key]).sort();
+    if (!replacedFields.length) throw new Error('overlay NPC ' + id + ' does not replace any placeholder field');
+    vectors.push(vec('npc.grand_boss_overlay', 'overlay-row-' + id, {
+      selfId: id,
+      overlaySource: GRAND_BOSS_OVERLAY_PATH + '#npcs',
+      placeholderSource: 'data/Npcs/npcs.json',
+      placeholder: placeholderModeled,
+      strongTypeMaxHpMul: 1.0,
+      maxHpAdd: 0,
+      raidBalanceScale: 1.0,
+    }, { ...expectedRow, replacedFields }, 'f64+integer', rowCitations, 'reference_data_comparison'));
+  }
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-data-anchor', {
+    dataFile: GRAND_BOSS_OVERLAY_PATH,
+    citationId: 'l2solo-data-grand-bosses',
+    publicReference: GRAND_BOSS_REFERENCE_PATH,
+  }, {
+    dataFileSha256: overlaySha,
+    revision: overlay.revision,
+    source: overlay.source,
+    sourceHashes: overlay.sourceHashes,
+    npcCount: overlayRows.length,
+    skillRows: unmodeled.skillRows,
+    skillTemplates: unmodeled.skillTemplates,
+    minions: unmodeled.minions,
+    ambientSpawns: unmodeled.ambientSpawns,
+    epicDrops: unmodeled.epicDrops,
+    items: unmodeled.items,
+    respawnHours: overlay.respawnHours,
+    locationIds: unmodeled.locationIds,
+  }, 'integer', ['l2solo-data-grand-bosses', 'lisvus-npc-sql', 'lisvus-npcskills-sql'], 'reference_data_comparison'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-public-lisvus-crosscheck', {
+    overlaySource: GRAND_BOSS_OVERLAY_PATH,
+    referenceSource: GRAND_BOSS_REFERENCE_PATH,
+    publicCommit: reference.source.commit,
+    publicRepository: reference.source.repository,
+    publicFiles: reference.source.files,
+    npcIds: overlayIds,
+  }, {
+    revisionMatchesReferenceCommit: true,
+    sourceMatchesReferenceRepository: true,
+    overlayDataAnchorMatchesCitation: true,
+    npcsCompared: overlayIds.length,
+    directComparisons: publicAudit.directComparisons,
+    mismatches: publicAudit.mismatches,
+    revMpMenScaledByNpc: publicAudit.revMpMenScaledByNpc,
+    revHpEqualsLisvusHpRegenForAll: true,
+    expCoefficientMatchesLisvusFullExpForAll: true,
+    kindMapping: { L2GrandBoss: 'Boss', L2Monster: 'Monster', L2GrandMinion: 'Monster' },
+    undeadRaceMatchesLisvusIsUndeadForAll: true,
+    overlaySkillRows: publicAudit.overlaySkillRows,
+    lisvusSkillRows: publicAudit.lisvusSkillRows,
+    scriptedSkillRows: publicAudit.scriptedSkillRows,
+    scriptedHealRows: reference.scriptedSkillRows,
+    skillOnlyOverlay: publicAudit.skillOnlyOverlay,
+    skillOnlyPublic: publicAudit.skillOnlyPublic,
+  }, 'integer+boolean', ['l2solo-data-grand-bosses', 'lisvus-npc-sql', 'lisvus-npcskills-sql', 'l2solo-js-grand-boss-runtime'], 'public_reference_extract'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-load-order-replacement', {
+    overlaySource: GRAND_BOSS_OVERLAY_PATH + '#npcs',
+    baseDataSources: 'native load order: gift files, quest NPCs, npcs.json minus legacy/135, legacy monsters, summons, sorted c4_* zone files, c4_mobius_monsters.json, clan_halls.json',
+    npcIds: overlayIds,
+  }, {
+    baseUniqueDataIds: baseIds.size,
+    overlayIdCount: overlayIds.length,
+    overlayIdsInBase: overlayIdsInBase.length,
+    overlayIdsNotInBase,
+    overlayDisplacedRowCount: overlayIdsInBase.length,
+    netBaseTemplateDelta: 0,
+    overlayWinnerSource: 'GrandBosses.data.npcs',
+  }, 'integer', ['l2solo-js-datacache', 'l2solo-js-grand-boss-rules', 'l2solo-data-grand-bosses'], 'reference_data_comparison'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-strong-type-not-applied', {
+    npcIds: overlayIds,
+    strongTypeSkillIds: GRAND_BOSS_STRONG_TYPE_SKILL_IDS,
+    bindingSources: ['data/Npcs/Skills/*.json', 'data/Pets/c4-quest-npcs.json#skills', 'data/RaidBoss/c4_grand_bosses.json#skillRows'],
+    maxHpAdd: 0,
+  }, {
+    overlayStrongTypeSkillIds,
+    otherSourceStrongTypeBindings: otherSourceStrongTypeRows,
+    totalOtherSourceBindingsForOverlayNpcs: bindingRows.length,
+    perNpc: Object.fromEntries(overlayRows.map((row) => {
+      const modeled = grandBossModeledRow(row);
+      return [row.selfId, { maxHpMul: 1.0, effectiveMaxHp: modeled.effectiveMaxHp }];
+    })),
+  }, 'integer+f64', ['l2solo-data-grand-bosses', 'l2solo-js-npc-skills', 'l2solo-js-npc', 'lisvus-npcskills-sql'], 'reference_data_comparison'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-raid-balance-pre-cutover-residual', {
+    overlaySource: GRAND_BOSS_OVERLAY_PATH,
+    raidEntityScale: raidBalanceScale,
+    raidBossIds: overlayRows.filter((row) => row.template.raidBoss === true).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    minionIds: overlayRows.filter((row) => row.template.raidBoss !== true).map((row) => Number(row.selfId)).sort((a, b) => a - b),
+    scaleAppliedInNative: false,
+    issue: 'https://github.com/TON14/L2Solo/issues/335',
+  }, {
+    allOverlayRowsArePreCutoverRaidEntities: true,
+    scale: raidBalanceScale,
+    nativeKeepsRawOverlayStats: true,
+    perNpc: raidBalancePerNpc,
+  }, 'f64+integer', ['l2solo-js-raid-boss-balance', 'l2solo-js-grand-boss-rules', 'l2solo-js-datacache', 'l2solo-data-grand-bosses'], 'reference_formula'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-reward-basis', {
+    overlaySource: GRAND_BOSS_OVERLAY_PATH,
+    expFormula: 'level^2 * rewards.exp',
+    strongTypeMaxHpMul: 1.0,
+    raidBalanceScale: 1.0,
+    killerLevelEqualsNpcLevel: true,
+  }, { perNpc: rewardBasisPerNpc }, 'f64+integer', ['l2solo-data-grand-bosses', 'l2solo-js-mob-experience', 'l2solo-js-grand-boss-rules'], 'reference_formula'));
+  vectors.push(vec('npc.grand_boss_overlay', 'overlay-unmodeled-sections', {
+    overlaySource: GRAND_BOSS_OVERLAY_PATH,
+    modeledSlice: 'NpcTemplate fields only; template.grandBoss/raidCurse/ai, traits.race, skillRows/skillTemplates, minions/ambientSpawns/respawnHours/locations, and RaidBossBalance are outside this slice',
+  }, unmodeled, 'integer+boolean', ['l2solo-data-grand-bosses', 'l2solo-js-grand-boss-rules', 'l2solo-js-grand-boss-runtime', 'l2solo-js-ai-data', 'l2solo-js-npc-traits'], 'reference_data_comparison'));
+  addFile('npc-template-content.json', makeFile(['npc.grand_boss_overlay'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_data_comparison', 'reference_formula', 'public_reference_extract'], citationIds: [] }, vectors));
+}
+
 function refRestartCellSamples() {
   const samples = [];
   for (const [cell, group] of Object.entries(REF_RESTART_CELL_TO_GROUP)) {
@@ -6436,6 +6877,47 @@ function crossCheck() {
     if (savedShotUtils === undefined) delete globalThis.utils; else globalThis.utils = savedShotUtils;
   }
 
+  // ---- D7 Grand Boss overlay vectors vs the real pre-cutover JS modules ----
+  const overlayData = readRepoJson(GRAND_BOSS_OVERLAY_PATH);
+  const realGrandBossRules = loadPreCutover('src/GameServer/RaidBoss/GrandBossRules.js', {
+    require: (p) => {
+      if (p.endsWith('c4_grand_bosses.json')) return overlayData;
+      throw new Error('unexpected require ' + p);
+    },
+  });
+  const realRaidBalance = loadPreCutover('src/GameServer/RaidBoss/RaidBossBalance.js', {
+    require: (p) => {
+      if (p.endsWith('c4_raid_bosses.json')) return readRepoJson('data/Npcs/Minions/c4_raid_bosses.json');
+      if (p === './GrandBossRules') return realGrandBossRules;
+      throw new Error('unexpected require ' + p);
+    },
+  });
+  if (!realGrandBossRules || !realRaidBalance) throw new Error('D7 Grand Boss JS cross-check modules unavailable');
+  const templateContentFile = JSON.parse(files.get('oracle-vectors/npc-template-content.json'));
+  const raidBalanceVector = templateContentFile.vectors.find((v) => v.id === 'overlay-raid-balance-pre-cutover-residual');
+  if (!raidBalanceVector) throw new Error('grand boss raid balance vector missing');
+  assertClose(realRaidBalance.RAID_ENTITY_SCALE, 0.75, 'RaidBossBalance RAID_ENTITY_SCALE');
+  const weakenedRows = new Map(realRaidBalance.weakenTemplates(overlayData.npcs).map((row) => [Number(row.selfId), row]));
+  const rawRows = new Map(overlayData.npcs.map((row) => [Number(row.selfId), row]));
+  for (const [id, expected] of Object.entries(raidBalanceVector.expected.perNpc)) {
+    const overlayRow = rawRows.get(Number(id));
+    const weakened = weakenedRows.get(Number(id));
+    if (!overlayRow || !weakened) throw new Error('RaidBossBalance replay missing NPC ' + id);
+    assertClose(expected.raw, {
+      pAtk: overlayRow.stats.pAtk, mAtk: overlayRow.stats.mAtk, pDef: overlayRow.stats.pDef,
+      mDef: overlayRow.stats.mDef, maxHp: overlayRow.vitals.maxHp, revHp: overlayRow.vitals.revHp,
+    }, 'grand boss raw stats ' + id);
+    assertClose(expected.preCutoverWeakened, {
+      pAtk: weakened.stats.pAtk, mAtk: weakened.stats.mAtk, pDef: weakened.stats.pDef,
+      mDef: weakened.stats.mDef, maxHp: weakened.vitals.maxHp, revHp: weakened.vitals.revHp,
+    }, 'grand boss pre-cutover weakened stats ' + id);
+    assertClose(realRaidBalance.isRaidEntityTemplate(overlayRow), true, 'pre-cutover raid entity ' + id);
+  }
+  for (const id of [12001, 12052, 12169]) assertClose(realGrandBossRules.isGrandBoss({ selfId: id }), true, 'GrandBossRules.isGrandBoss ' + id);
+  assertClose(realGrandBossRules.isGrandBoss({ selfId: 12002 }), false, 'GrandBossRules.isGrandBoss minion');
+  assertClose(realGrandBossRules.isEncounterNpc({ selfId: 12002 }), true, 'GrandBossRules.isEncounterNpc minion');
+  const gremlinControl = readRepoJson('data/Npcs/npcs.json').find((row) => Number(row.selfId) === 5198);
+  assertClose(realRaidBalance.isRaidEntityTemplate(gremlinControl), false, 'RaidBossBalance gremlin control');
 }
 
 function validateGeneratedFiles() {
@@ -6501,6 +6983,7 @@ buildResurrectDeathRestoration();
 buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();
+buildNpcTemplateContent();
 buildRestartDestination();
 buildMovementValidateFall();
 buildHitCrit();

@@ -132,6 +132,34 @@ and is path-filtered with the C4 verification workflow.
 5. Update `../rule-registry.json`, `../coverage-matrix.json`, `../gap-report.md`
    and `../../COVERAGE.md` when counts, known gaps or next steps change.
 
+## Grand Boss overlay public reference extract (D7, issue 328)
+
+`grand-boss-lisvus-reference.json` is a read-only extract of the 12 public
+Lisvus C4 NPC rows (`12001-12005`, `12052`, `12054`, `12055`, `12058`, `12169`,
+`12171`, `12173`) and their NPC skill bindings, used by `../gen-oracle-vectors.mjs`
+to cross-check `data/RaidBoss/c4_grand_bosses.json` for the `npc.grand_boss_overlay`
+rule. It is not part of the D2 `d2-baseline.json` manifest.
+
+- Public sources: L2J Lisvus commit `fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975`
+  (`datapack/sql/npc.sql`, SHA-256 `fa33458e...`; `datapack/sql/npcskills.sql`,
+  SHA-256 `5d42d74a...`) and pre-cutover L2Solo `GrandBossRuntime.js` at
+  `b7df731ac` (SHA-256 `475b5f8b...`). The SQL hashes match the overlay
+  `sourceHashes` and the `lisvus-npc-sql`/`lisvus-npcskills-sql` citations.
+- The extract keeps the raw SQL columns used by the audit: name, level, type,
+  class, attack range, collision radius/height, base STR/CON/DEX/INT/WIT/MEN,
+  hp/mp/hpreg/mpreg, exp/sp, patk/pdef/matk/mdef/atkspd/matkspd, rhand/lhand/armor,
+  walkspd/runspd, faction_id/faction_range, isUndead and AI. `npcSkills` holds the
+  36 `(npcid, skillid, level)` rows for the 12 ids; `scriptedSkillRows` records
+  the 3 extra heal rows (12003/4020, 12003/4024, 12173/4516) cast by
+  `GrandBossRuntime.js` and present in the overlay `skillRows`.
+- `gen-oracle-vectors.mjs` asserts 420 direct field comparisons with 0 mismatches,
+  EXP coefficient x level^2 == Lisvus fullExp, `traits.race == undead` iff
+  `isUndead=1`, overlay `revHp` == Lisvus `hpreg` for all 12 rows, and records
+  the MEN=80 `revMp` values as the pre-existing C4 MEN scaling (overlay 4.66 /
+  3.33 / 4.66 vs raw mpreg 2.14 / 1.53 / 2.14). The vectors live in
+  `../oracle-vectors/npc-template-content.json`; the rule and gap notes are in
+  `../rule-registry.json` and `../gap-report.md`.
+
 ## Scope limits and next steps
 
 - The 179 missing recipe item ids / 133 affected recipes, 5 duplicate item ids,

@@ -350,9 +350,11 @@ stay `tested-only` (the pure `l2-server/src/warehouse_limits.rs` helpers mirror 
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 65 rules (52 classified `tested-only`, 11 `proven`
-and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
-`craft.recipe_data` pin the D2 data-invariant baseline under issue 318; the D2-1 `shop.castle_tax`
+`verification/c4/rule-registry.json` has 66 rules (52 classified `tested-only`, 11 `proven`,
+2 `open-gap` data baselines and 1 `data-verified` rule: the `open-gap` rules
+`item.data_reference_integrity` and `craft.recipe_data` pin the D2 data-invariant baseline
+under issue 318; `npc.grand_boss_overlay` records the D7 Grand Boss overlay audit under
+issue 328; the D2-1 `shop.castle_tax`
 rule and the D2-4 `warehouse.capacity` rule are `tested-only` with proven C4Spec/Economy and
 C4Spec/Warehouse clean-room models). The `proven` rules are
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
@@ -370,13 +372,14 @@ with C4Spec/Economy clean-room proofs (29 theorems; 557 total C4Spec audits afte
 The D3a combat crit/modifier slice adds the tested-only rules `hit.night`, `crit.physical`,
 `crit.physical_skill`, `crit.magic` and `stats.effect_stat_keys` (crit modifier subset), pinned by
 `hit-crit.json` (84 vectors) and cross-checked against real `Formulas`/`HitRules`/`C4WeaponSA`. The D3b slice adds `shot.item_grade_compatibility`, `shot.loading_consumption` and `shot.damage_heal_multipliers` as `tested-only` with proven `C4Spec/Shots.lean` models (30 theorems), 134 shot vectors and the 862-weapon per-action cost audit.
-`verification/c4/oracle-vectors/` contains 37 files / 2559 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 38 files / 2578 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 125 rows — 65 registry rules (52 tested-only, 11 proven, 2 open-gap
-data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
-2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
+`coverage-matrix.md`) maps all 126 rows — 66 registry rules (52 tested-only, 11 proven, 2 open-gap
+data baselines and 1 data-verified), 51 planned/residual open-gap areas plus the 2 open-gap rules
+(53 open-gap rows), 3 data-verified rows (`npc.grand_boss_overlay` plus the citation-hygiene and
+coverage-metrics controls) and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check`
 gates the read-only D2 data baseline (195-file SHA-256 manifest, including the loader source and all read `data/Npcs` files, 16 audit vectors): 6,089 item rows
@@ -394,6 +397,8 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
 
 The D2-4 warehouse slice adds one `tested-only` rule (`warehouse.capacity`) with 47 new C4Spec/Warehouse theorems, 48 vectors in `warehouse-capacity.json` (capacity samples, legacy override, pre-cutover default-300 divergence, ExStorageMaxCount 7-field matrix, deposit/withdraw admission boundaries), pure `l2-server/src/warehouse_limits.rs` helpers used by the deposit, withdrawal, ExStorage and inventory-limit runtime paths, and config/default-INI reconciliation for `playerWarehouseSlots` (blank default = C4 formula; explicit 1..=1000 legacy override; invalid values rejected at startup). The deposit/withdraw admission helpers `warehouse_deposit_fits`/`inventory_withdraw_fits` distinguish zero-new-slot merges (always admitted, including legacy over-capacity rows) from new rows (`occupied + newSlots <= capacity`).
 ### 8.3 Resolved player-core discrepancies from the gap report
+
+The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_overlay`) with 19 vectors in `npc-template-content.json` (38 files / 2578 vectors total), a public pinned Lisvus `npc.sql`/`npcskills.sql` reference extract (`data-audit/grand-boss-lisvus-reference.json`, 420/420 direct comparisons, 0 mismatches), and `data_loader.rs` overlay loading that replaces the 12 `npcs.json` placeholder rows (12001-12005, 12052, 12054, 12055, 12058, 12169, 12171, 12173) with overlay combat/vitals/clan/EXP/SP values before Strong Type scaling. Loader/combat/data tests pin all 12 rows, hot HP/flags and the 2,179,535/140,740 (12001) and 2,041,407/153,786 (12052/12169) kill rewards; the unported RaidBossBalance 0.75 policy (issue 335), overlay skill/AI/flags/race and D4 minion/spawn/respawn sections remain recorded residual gaps (issue 328). The D2 audit baseline hash was refreshed only for the changed `data_loader.rs` source (same census; 195 files).
 
 - **Strong Type reward scaling**: hot solo and party kill rewards now multiply base EXP/SP by the
   permanent NPC Strong Type `maxHpMul` (loaded from `data/Npcs/Skills/*.json`, e.g. Blade Stakato
@@ -468,6 +473,7 @@ The D2-4 warehouse slice adds one `tested-only` rule (`warehouse.capacity`) with
   fall/snap/barrier wiring remains open with issue 324 because the hot server has no player-path
   geodata/water model; the 512-unit mobile tolerance is kept as a documented native anti-cheat
   deviation.
+- **Grand Boss overlay templates (D7, issue 328)**: `data_loader.rs` now applies `GrandBosses.npcs` after base/dynamic NPC loading and before Strong Type scaling, replacing the 12 placeholder rows. Queen Ant 12001 moves from 60,000 HP / 210.0483158 pAtk / exp coefficient 10 / 1,500 SP to 229,898 / 329 / 1362.209375 / 140,740; Core 12052 from 90,000 / 158.478296408802 / 10 / 1,800 to 162,561 / 535 / 816.5628 / 153,786; Orfen 12169 from 120,000 / 610 / 10 / 1,800 to 325,124 / 553 / 816.5628 / 153,786; all 12 rows also take overlay kind/name/hostile/raidBoss/base stats/speeds/collision/equipment/clan values. Zero Strong Type bindings target the 12 ids, so `maxHpMul` stays 1.0 and hot rewards are not double-scaled; the pre-cutover RaidBossBalance 0.75 weakened values are recorded but not applied (issue 335).
 - **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, non-player corpse targets (dead NPC/summon, disconnected actors) rejected without reagent consumption, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; pet revive non-finite recovery clamps to 0 like PetRules; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
