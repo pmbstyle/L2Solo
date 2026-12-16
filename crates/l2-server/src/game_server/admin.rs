@@ -3652,4 +3652,75 @@ mod tests {
         );
     }
 
+    #[test]
+    fn login_clamps_stored_cp_above_effective_max_and_logout_persists_clamped() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            let ch = st
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "AdmCpClamp".to_string(),
+                    class_id: 10,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 100.0,
+                    max_hp: 100.0,
+                    mp: 50.0,
+                    max_mp: 50.0,
+                    cp: 9999.0,
+                    max_cp: 9999.0,
+                    loc_x: 100,
+                    loc_y: 100,
+                    loc_z: 0,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            // Legacy/JS-like over-cap CP stored in the row.
+            st.record_vitals(ch.id, 100.0, 100.0, 50.0, 50.0, 9999.0, true)
+                .unwrap();
+            ch.id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(
+            login_ui.cp, login_ui.max_cp,
+            "login must clamp over-cap stored CP to the effective max"
+        );
+        assert!(login_ui.cp > 0);
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert!(
+            snap.cp <= snap.max_cp + 1e-4,
+            "hot-world CP must not exceed max CP on login"
+        );
+        // Logout persists the clamped live CP instead of the over-cap stored row.
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            stored.cp <= f64::from(login_ui.max_cp) + 1.0,
+            "logout must persist clamped CP, got {}",
+            stored.cp
+        );
+    }
 }

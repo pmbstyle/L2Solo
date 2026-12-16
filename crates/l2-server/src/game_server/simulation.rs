@@ -148,3 +148,18 @@ impl WorldSim {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_server_threads_progression_content_cap() {
+        let mut cfg = ServerConfig::default();
+        cfg.general.max_level = 60;
+        cfg.progression.content_cap = Some(40);
+        let sim = SimulationConfig::from_server(&cfg);
+        assert_eq!(sim.progression.content_cap, Some(40));
+        assert_eq!(sim.effective_max_level(), 40);
+    }
+}
