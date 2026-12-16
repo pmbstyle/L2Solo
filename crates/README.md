@@ -45,6 +45,8 @@ desktop launcher IPC messages (`launcher:listening`, `launcher:initialized`,
 | 4 | `crates/l2-planner-verified` | `crates/l2-planner-lean` (9 theorems) | `crates/l2-planner-core` |
 | 5 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` (9 theorems) | `crates/l2-geodata-core` |
 | 6 | `crates/l2-progression-verified` | `crates/l2-progression-lean` (10 theorems) | player-kill EXP reward path (`crates/l2-server`); quest/cold/admin follow-ups |
+| 7 | `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` (19 theorems) | `crates/l2-c4-rules-core` (stat caps, base-stat index, enchant scaling/chances, NPC sell floor, weight-penalty/henna/servitor/raid-curse rules) |
+| 8 | `crates/l2-economy-verified` | `crates/l2-economy-lean` (8 function theorems + 1 composition) | `crates/l2-persist-core` (Adena/stack/warehouse) and `crates/l2-server` (enchant, persistence) |
 
 The standalone native server lives in `crates/l2-server` and composes the core
 crates (`l2-c4-protocol`, `l2-net-tokio`, `l2-world-data`, `l2-hot-world-core`,
@@ -64,8 +66,11 @@ lake -d crates/l2-stat-lean    -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-planner-lean -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-geodata-lean -KaeneasDir=/path/to/aeneas/backends/lean build
 lake -d crates/l2-progression-lean -KaeneasDir=/path/to/aeneas/backends/lean build
+lake -d crates/l2-c4-rules-lean  -KaeneasDir=/path/to/aeneas/backends/lean build
+lake -d crates/l2-economy-lean    -KaeneasDir=/path/to/aeneas/backends/lean build
 ```
 
-The progression pipeline (Charon + Aeneas extraction, drift check, Lean proofs,
-no-sorry/#print-axioms audit, JS parity vectors) has its own script and workflow:
-see [`verification/README.md`](../verification/README.md).
+The Charon + Aeneas extraction, drift checks, Lean proofs, no-sorry/#print-axioms audits
+and JS parity vectors for the verified cores have their own scripts and path-filtered
+workflow: see [`verification/README.md`](../verification/README.md) and
+[`verification/COVERAGE.md`](../verification/COVERAGE.md).

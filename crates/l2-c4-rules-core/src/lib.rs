@@ -6,7 +6,7 @@
 
 pub use l2_c4_rules_verified::{
     armor_enchant_def_bonus, base_stat_bonus_pct, clamp_base_stat_index, clamp_cast_spd,
-    clamp_crit_rate, clamp_patk_spd, clamp_run_spd, death_exp_loss_bps,
+    clamp_crit_rate, clamp_patk_spd, clamp_run_spd, death_exp_loss, death_exp_loss_bps,
     default_weapon_enchant_chance_pct, henna_cancel_fee, henna_slots_for_lineage_len,
     npc_buy_price, raid_curse_applies, servitor_exp_penalty_pct, weapon_enchant_matk_bonus,
     weapon_enchant_patk_bonus, weight_penalty_blocks_combat, weight_penalty_blocks_move,

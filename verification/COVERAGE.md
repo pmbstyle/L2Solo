@@ -1,7 +1,25 @@
-# Verification coverage report — EXP / level progression
+# Verification coverage report — EXP progression, C4 rules, and economy/inventory
 
 This report is deliberately explicit about what is machine-proven, what is only tested, and what is
 outside the Aeneas scope. No claim below is stronger than the linked theorem or test.
+
+## 0. Scope overview
+
+| Verified crate | Lean crate | Theorems | Report section | Runtime wiring summary |
+|---|---|---|---|---|
+| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | §1–§5 | Player-kill EXP path (`l2-server/src/game_server/progression.rs`); quest/cold/admin still follow-ups. |
+| `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 19 | §6 | Re-exported by `l2-c4-rules-core`; called by stat/enchant/price/weight rule paths (see §6.3). |
+| `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | §7 | Called by `l2-persist-core` (Adena/stack) and `l2-server` (enchant, warehouse/persistence; see §7.3). |
+
+Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
+work); §6 covers `l2-c4-rules-verified` and §7 covers `l2-economy-verified`.
+
+**Authoritative JS reference:** the commit immediately before the native Rust cutover
+(`2dc729593^`, also `b7df731ac`) is the reference for behavior; the older snapshot `559c85a0b`
+predates later C4 rule fixes. In particular, the latest pre-cutover `DeathExperience` delegates the
+death EXP rate to `C4RulesNative.deathExpLossBps` (10% / 7% / 4% level brackets, quartered in clan
+war / Seven Signs festival), while `559c85a0b` still had the older linear `6.5 - 0.07 * level` taper.
+The C4 brackets are canonical (see §6.2).
 
 ## 1. Proven in Lean 4 (Aeneas-extracted from `crates/l2-progression-verified/src/lib.rs`)
 
@@ -118,3 +136,130 @@ rows whose real-data expectations are embedded in `exp.acquiredExp`, `exp.mobRew
 `exp.soloKill`. Our 20,471-row `js_progression_vectors.tsv` is the broad authoritative integer-core
 matrix; the QA fixture is the compact end-to-end float/integer golden set (no duplicate consumers
 are planned).
+
+
+## 6. C4 rules — `l2-c4-rules-verified` / `crates/l2-c4-rules-lean`
+
+The Lean 4 model `crates/l2-c4-rules-lean/C4Lean/L2C4RulesVerified.lean` is Aeneas-extracted from
+`crates/l2-c4-rules-verified/src/lib.rs` and drift-checked byte-for-byte by
+`verification/extract-lean.sh c4-rules --check`. It contains no `sorry`/`admit` and no non-standard
+axioms. All 19 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/CheckAxioms.lean`
+(`verification/check-proofs.sh c4-rules`), and depend only on `propext`, `Classical.choice`,
+`Quot.sound`.
+
+### 6.1 Proven in Lean 4
+
+| Rust function | Theorem(s) | Proven properties |
+|---|---|---|
+| `clamp_crit_rate` | `clamp_crit_rate_spec` | Result always in `[0, 500]`; total for all `i32`. |
+| `clamp_patk_spd` / `clamp_cast_spd` / `clamp_run_spd` | `clamp_patk_spd_spec`, `clamp_cast_spd_spec`, `clamp_run_spd_spec` | Result always in `[1, 1500]` / `[1, 1999]` / `[0, 250]`; total. |
+| `clamp_base_stat_index` | `clamp_base_stat_index_spec` | Result in `[1, 99]`; input `≤ 1` maps to `1`; input `≥ 99` maps to `99`; every strictly interior input passes through unchanged (`1 < stat_val < 99 → idx = stat_val.toNat`). |
+| `death_exp_loss_bps` | `death_exp_loss_bps_spec` | Exact C4 death EXP loss in basis points: `1000` (L1–19), `700` (L20–39), `400` (L40+); clan-war/festival quartering = `floor(base/4)` → `250` / `175` / `100`; always `≤ 1000` bps. Matches the canonical C4 reference / latest pre-cutover `C4RulesNative.deathExpLossBps` (NOT the older linear taper in `559c85a0b`). |
+| `death_exp_loss` | `death_exp_loss_spec` | Exact C4 death EXP loss from a level interval and bps rate: the theorem post pins the exact value `loss = (interval*2*bps + 10000) / 20000` (equal to `floor((2*interval*bps + 10000)/20000)` = `Math.round(interval * bps / 10000)`, so exact half-up ties round up; e.g. level-2 interval 295 at 10% gives 30), together with `loss ≤ interval` and the rounding bracket; returns `none` exactly when `bps > 10000` or `interval > 900_000_000_000_000` (safe `u64` bound; the largest C4 level interval is 360,000,000). Combined with `death_exp_loss_bps` this proves the full interval + bracket + rounding model; parity over all 78 levels × {normal, quarter} matches the latest pre-cutover JS for 156/156 cases (8 exact .5 ties included), pinned by `c4_reference_vectors.json` `deathExp` + `c4_reference_vectors.rs`. |
+| `weight_penalty_grade` | `weight_penalty_grade_spec`, `weight_penalty_grade_thresholds` | Grade `≤ 4`; grade `0` when load or capacity is zero; grade `4` when `load ≥ max_load`; exact thresholds via cross-multiplied integer arithmetic: grade 0 ↔ `2L < M`, grade 1 ↔ `M ≤ 2L ∧ 3L < 2M`, grade 2 ↔ `2M ≤ 3L ∧ 5L < 4M`, grade 3 ↔ `4M ≤ 5L ∧ L < M`, grade 4 ↔ `M ≤ L` (50% / 66.7% / 80% / 100% boundaries). |
+| `weight_penalty_run_spd_pct` / `weight_penalty_regen_pct` | `weight_penalty_run_spd_pct_spec`, `weight_penalty_regen_pct_spec` | Movement multiplier is always one of `{100, 50, 0}`; regeneration multiplier is always one of `{100, 50, 10}`; both `≤ 100`. (Exact grade→value mapping is pinned by the parity vectors and the crate unit tests.) |
+| `weight_penalty_blocks_combat` / `weight_penalty_blocks_move` | `weight_penalty_blocks_combat_spec`, `weight_penalty_blocks_move_spec` | Combat blocked iff `grade ≥ 3`; movement blocked iff `grade ≥ 4`. |
+| `default_weapon_enchant_chance_pct` | `default_weapon_enchant_chance_spec` | `66` for fighter weapons, `40` for magic weapons. |
+| `servitor_exp_penalty_pct` | `servitor_exp_penalty_spec` | Always `≤ 90` and always one of the canonical values `{0, 5, 10, 15, 30, 90}`. |
+| `henna_slots_for_lineage_len` | `henna_slots_spec` | Always `≤ 3`; `0` for lineage length `≤ 1`, `2` for length `2`, `3` for length `≥ 3`. |
+| `henna_cancel_fee` | `henna_cancel_fee_spec` | Fee is exactly `wear_fee / 5` and never exceeds the wear fee. |
+| `raid_curse_applies` | `raid_curse_applies_spec` (plus proved helper `i32_saturating_add_eq`) | For boss levels where the saturating add cannot clamp (`boss ≤ i32::MAX - 8`), applies exactly iff `attacker_level > boss_level + 8`; total for all `i32`. |
+| `npc_buy_price` | `npc_buy_price_spec` | Non-positive base price maps to `0`; positive base price yields `1 ≤ price ≤ base`; total for all `i64`. |
+
+### 6.2 Tested only / not formally proven
+
+| Area | Evidence | Why not proven |
+|---|---|---|
+| `base_stat_bonus_pct` table lookups (6 stats × values 1..99) | Crate unit tests (`canonical_base_stat_tables_match_c4_landmarks`), the index-bounds theorem above, C4 reference tables cross-checked against public C4 reference data (all 594 entries; embedded reference data, not an independent derivation), and C4-reference vectors `baseStatBonus` in `c4_reference_vectors.json` (see `c4-parity-vectors.md` §5) | Aeneas extraction includes the 600-entry `[i16; 100]` tables, but a Lean table-value proof over array literals is heavy; the value table is data, not arithmetic logic. |
+| `weapon_enchant_patk_bonus` / `weapon_enchant_matk_bonus` / `armor_enchant_def_bonus` exact scaling | Crate unit tests (`enchant_scaling_handles_1h_2h_and_bow`), behavior-equivalence regression test `enchant_scaling_matches_original_saturating_semantics` over overflow-edge levels, and C4-reference vectors `enchantScaling.patk` / `enchantScaling.matk` / `enchantScaling.armor` in `c4_reference_vectors.json` | The extracted functions are axiom-free (the previous `i32::saturating_mul` external was removed by a behavior-identical i64+clamp refactor in `l2-c4-rules-verified/src/lib.rs`), but their cast/overflow reasoning is currently covered by tests and vectors, not by a Lean theorem; a follow-up can prove the exact `min(steps * per_step, i32::MAX)` formula. |
+| `base_stat_bonus_pct` totality/bounds in Lean | Index argument proven in `[1, 99]`; extraction has no axiom/sorry; crate unit tests, the C4 reference cross-check and C4-reference vectors cover every table row | The post-index value bound needs a table-range lemma over the extracted arrays (follow-up; not claimed). |
+| `base_stat_mod`, `enchant_stat_bonus`, `is_magic_weapon`, `calc_skill_effect_success_rate`, `calc_resurrect_restore_pct`, `debuff_stat_resist_multiplier`, `magic_resist_outcome`, etc. in `l2-c4-rules-core` | Crate unit tests + parity vectors in `c4_parity_vectors.rs` | These are `f64` wrappers / catalog lookups (Aeneas `f64` blocker, §3); the integer rules they call are the verified functions above. |
+
+### 6.3 Runtime wiring
+
+- `l2-c4-rules-core` re-exports every verified rule and calls the verified primitives at runtime:
+  `base_stat_mod` → `base_stat_bonus_pct`; `enchant_stat_bonus` → `weapon_enchant_patk_bonus`,
+  `weapon_enchant_matk_bonus`, `armor_enchant_def_bonus`; `npc_buy_price`, clamps and the
+  weight-penalty helpers are re-exported as the single source of truth.
+- `l2-hot-combat-core` calls `clamp_patk_spd` / `clamp_cast_spd` / `clamp_run_spd` for hard caps;
+  `l2-server` calls `armor_enchant_def_bonus` from packet/stat assembly and `npc_buy_price` from
+  `shop.rs`; `l2-bot-party-core::party_loot_pvp` mirrors the weight-penalty thresholds for the
+  pre-cutover C4 float API.
+- `death_exp_loss_bps` and `death_exp_loss` are the designated canonical helpers for the death-penalty
+  track (level brackets + interval/rounding); they have C4-reference vector consumers and the runtime
+  death-penalty runner wiring is a follow-up tracked in the death/PvP item. No claim of runtime wiring
+  is made here until that lands.
+- All verified exports are covered by the crate unit tests, the C4 parity and C4-reference vector
+  consumers (`crates/l2-server/tests/c4_parity_vectors.rs`, `c4_reference_vectors.rs`) and the cargo
+  workspace build.
+
+### 6.4 Limitations
+
+1. The Lean proofs cover the integer rule functions; table data (base-stat bonus arrays, magic
+   weapon ID list) and `f64` formatting/presentation stay tested-only. The base-stat tables are
+   embedded canonical C4 reference data cross-checked against the reference for all 594 entries;
+   they are not independently derived by the vector generator.
+2. `raid_curse_applies_spec` is stated for boss levels up to `i32::MAX - 8`; larger boss levels
+   saturate to `i32::MAX` and therefore never trigger the curse for an `i32` attacker (total
+   behavior is still extracted and axiom-free, but the theorem does not enumerate that saturated
+   case).
+3. The `npc_buy_price` theorem proves total behavior, `0` for non-positive base prices and
+   `1 ≤ price ≤ base` for positive base prices; it does not pin the exact quotient
+   `price = max(1, base / 2)` (for example `base = 3` allows any `1..=3` in the post). The exact
+   quotient/minimum behavior is pinned by crate unit tests and the `prices.npcBuyPrice` parity
+   vectors, not by Lean.
+4. `death_exp_loss` is proven for `interval ≤ 900_000_000_000_000` (well above the largest C4 level
+   interval 360,000,000); larger inputs return `none` by design to avoid `u64` overflow.
+5. The generated Lean model is larger than the progression model (600-entry tables); extraction
+   drift and axiom audits run in the same path-filtered workflow, never in normal `cargo test`.
+
+## 7. Economy / inventory / enchant — `l2-economy-verified` / `crates/l2-economy-lean`
+
+The Lean 4 model `crates/l2-economy-lean/EconomyLean/L2EconomyVerified.lean` is Aeneas-extracted
+from `crates/l2-economy-verified/src/lib.rs` and drift-checked by
+`verification/extract-lean.sh economy --check`. It contains no `sorry`/`admit` and no non-standard
+axioms. All 9 theorems live in `EconomyLean/Proofs.lean`, are audited by
+`EconomyLean/CheckAxioms.lean`, and depend only on the standard axioms. Eight theorems are about
+the eight public Rust functions; the ninth (`deposit_then_withdraw_spec`) is about
+`deposit_then_withdraw`, a Lean-defined composition helper built from the verified deposit and
+withdraw functions (not a Rust export).
+
+### 7.1 Proven in Lean 4
+
+| Rust function | Theorem(s) | Proven properties |
+|---|---|---|
+| `transfer_adena` | `transfer_adena_spec` | Never panics/overflows; whenever it returns `some res`: exact Adena conservation (`from + to`), strict progress on both sides, and both balances stay `≤ MAX_ADENA` (2,147,483,647). Rejections return `none`. |
+| `split_stack` | `split_stack_spec` | No underflow; `some res` ⇒ exact item conservation, non-empty take (`0 < second`), strict progress, both parts `≤ MAX_STACK`. |
+| `merge_stacks` | `merge_stacks_spec` | No overflow; `some res` ⇒ exact conservation, destination `≤ max_stack` and `≤ MAX_STACK`, monotonic fill (`dst ≤ first`), no item creation (`second ≤ src`). |
+| `warehouse_deposit_fee` | `warehouse_deposit_fee_spec` | `some fee` ⇒ `fee = slot_count * 30` Adena and `fee ≤ MAX_ADENA`; overflow returns `none`. |
+| `warehouse_deposit` | `warehouse_deposit_spec` | No overflow/underflow; `some res` ⇒ exact item conservation (`inv_item + wh_item`), exact fee accounting (`inv_adena + fee = st.inv_adena`), warehouse Adena untouched, and both Adena balances (`inv_adena`, `wh_adena`) and both item stacks stay within `MAX_ADENA` / `MAX_STACK`. |
+| `warehouse_withdraw` | `warehouse_withdraw_spec` | No overflow/underflow; `some res` ⇒ exact item conservation, both Adena balances untouched and within `MAX_ADENA`, both item stacks within `MAX_STACK`. |
+| `apply_enchant` | `apply_enchant_spec` | No `u16` overflow; `some res` ⇒ result level `≤ MAX_ENCHANT_HARD_LIMIT` (32,767); safe zone (`level < safe_level`) never breaks and increments by one; blessed scrolls never break; a broken item always resets to `+0`. |
+| `deposit_then_withdraw` (Lean-defined composition helper, not a Rust export) | `deposit_then_withdraw_spec` | Two-step deposit→withdraw never panics and conserves total items and Adena fee accounting across both atomic transactions. |
+| `siege_mass_teleporter_delay_ms` | `siege_mass_teleporter_delay_spec` | Delay is 30,000 ms normally and 480,000 ms when every Life Control Tower is destroyed. |
+
+### 7.2 Tested only / not formally proven
+
+| Area | Evidence | Why not proven |
+|---|---|---|
+| Enchant roll probabilities (weapon 66%/40%, armor 52%, accessory 54%) and item destruction/breakage probability | `l2-c4-rules-verified` chance constants + crate unit tests; `c4_reference_vectors` `enchantScaling.chance` + `c4_parity_vectors` caps; runtime `EnchantItem` tests | Probability rolls and RNG wiring are runtime concerns; `apply_enchant` proves the deterministic post-roll state transition. |
+| Full warehouse/persistence flow (SQLite rows, fee charging, trade escrow, stack serialization) | `l2-persist-core` tests, `l2-server` persistence tests, and `c4_reference_vectors.json` `economy` vectors (transfer/split/merge/fee/deposit/withdraw/enchant) | Persistence/transaction wiring is outside pure integer core; the core is called by the runtime and proven here. |
+| `MAX_ADENA` / `MAX_STACK` wire caps as protocol encoding limits | Unit tests + protocol tests | The constants and their use in the verified core are proven; protocol encoder behavior is covered by protocol tests. |
+
+### 7.3 Runtime wiring
+
+- `l2-persist-core` (`codec.rs`, `cow_store.rs`) calls `transfer_adena`, `MAX_ADENA` and `MAX_STACK`
+  for persisted wallet/item transfers and validation.
+- `l2-server/src/persistence.rs` calls `merge_stacks`, `split_stack`, `warehouse_deposit_fee`,
+  `MAX_ADENA` and `MAX_STACK`; `l2-server/src/game_server/enchant.rs` calls `apply_enchant`.
+- `l2-c4-rules-verified` and `l2-economy-verified` are workspace members compiled by normal
+  `cargo test --workspace`; the Lean crates are isolated from Cargo.
+
+### 7.4 Limitations
+
+1. `warehouse_deposit_fee_spec` proves the fee formula for the C4 per-line fee of 30 Adena; a future
+   C4 config override would need the constant parametrized and re-proven.
+2. `apply_enchant` models one scroll step; multi-step/enchant-table orchestration and the
+   `safe_level`/max-level policy source (catalog + config) remain runtime-tested.
+3. The generated extracted model includes trait-impl boilerplate (`Clone`/`Debug`/`PartialEq`)
+   that is not part of the proven surface.
