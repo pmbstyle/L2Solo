@@ -2,32 +2,35 @@
 //!
 //! Mirrors the pre-cutover `NpcDied` reward chain for parties:
 //! `rewardParticipants` (living online party members within
-//! `PARTY_REWARD_RADIUS` of the corpse) -> `MobExperience.rewards` with
-//! `rewardLevel = max(participant levels, killer level)` ->
-//! `PartyRewardMath.sharesForLevels` (squared-level weights, party bonus,
-//! level cutoff) -> per-member `ExperienceReward` (round(share * expRate *
-//! expMul), round(share * spRate), progression cap, persistence and packets).
+//! `PARTY_REWARD_RADIUS` of the corpse) -> `kill_base_rewards` with
+//! `rewardLevel = max(participant levels, killer level)` (`MobExperience.rewards`
+//! gap factor + `OverhitReward.consume` overhit bonus, consuming the recorded
+//! overhit context once at the killer) -> `PartyRewardMath.sharesForLevels`
+//! (squared-level weights, party bonus, level cutoff) -> per-member
+//! `scale_kill_reward` (round(share * expRate * expMul), round(share * spRate))
+//! -> progression cap, persistence, karma wash on accepted EXP and packets.
 //!
-//! A killer without eligible party companions delegates to the solo pipeline
-//! (`progression::grant_kill_experience`) so solo overhit/karma behaviour stays
-//! in one place.
+//! The shared progression helpers (`take_overhit_input`, `actor_exp_mul`,
+//! `apply_karma_wash_after_exp_gain`, `apply_level_up_sequence` and
+//! `send_exp_change_actor_refresh`) keep party rewards step-for-step with the
+//! solo pipeline; `SystemMessage 361` is sent once to the killer when the
+//! overhit bonus is eligible. A killer without eligible party companions
+//! delegates to `progression::grant_kill_experience`.
 
-use l2_c4_protocol::game_responses::{encode_console_text, encode_social_action, ConsoleParam};
+use l2_c4_protocol::game_responses::{encode_console_text, ConsoleParam};
 use l2_cold_world_core::rewards::{
-    calc_acquired_exp, mob_experience_rewards, progression_preset_multiplier,
+    calc_acquired_exp, kill_base_rewards, progression_preset_multiplier, scale_kill_reward,
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
-    scale_share, shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
+    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
 };
 use l2_progression_verified::resolve_exp_progression;
 
 use super::*;
 
 const CONSOLE_EARNED_EXP_AND_SP: i32 = 95;
-const CONSOLE_LEVEL_UP: i32 = 96;
-const SOCIAL_ACTION_LEVEL_UP: i32 = 15;
 
 /// Resolves the player character that owns a lethal hit (direct player attack
 /// or a summon's owner), plus its live session connection.
@@ -229,6 +232,9 @@ pub(super) fn grant_party_kill_experience(
             .and_then(|session| session.actor.as_ref().map(|actor| actor.level.max(1)))
             .unwrap_or(1),
     );
+    // Consume the overhit context once for the whole party kill; the bonus is
+    // applied to the gap-adjusted base EXP before party shares (C4 order).
+    let overhit = super::progression::take_overhit_input(state, attacker_id, npc_id);
     let levels: Vec<f64> = participants
         .iter()
         .map(|(_, _, level)| f64::from(*level))
@@ -239,15 +245,21 @@ pub(super) fn grant_party_kill_experience(
         .fold(killer_level, f64::max);
     let base_exp = calc_acquired_exp(npc_level, npc_exp);
     let base_sp = npc_sp as f64;
-    let (gap_exp, gap_sp) = mob_experience_rewards(
+    let (adjusted_exp, gap_sp, overhit_outcome) = kill_base_rewards(
         base_exp,
         base_sp,
         reward_level,
         f64::from(npc_level),
+        overhit,
     );
-    let shares = shares_for_levels(&levels, gap_exp, gap_sp);
+    let shares = shares_for_levels(&levels, adjusted_exp, gap_sp);
     if shares.is_empty() {
         return;
+    }
+    // `SystemMessage 361` (overhit bonus) is sent once to the killer only.
+    if overhit_outcome.eligible {
+        let overhit_pkt = encode_console_text(super::death::SYSTEM_MESSAGE_OVERHIT, &[]);
+        queue_send(&mut state.sessions, killer_conn, &overhit_pkt, outbound);
     }
     let general = &state.sim.config.general;
     let preset = progression_preset_multiplier(&general.progression_preset);
@@ -265,25 +277,11 @@ pub(super) fn grant_party_kill_experience(
         else {
             continue;
         };
-        let exp_mul = {
-            let base_mods = state
-                .sessions
-                .get(&member_conn)
-                .map(|session| super::effects::compute_modifiers(&session.effects, now_ms))
-                .unwrap_or_default();
-            let seated = state
-                .sessions
-                .get(&member_conn)
-                .and_then(|session| session.actor.as_ref().map(|actor| actor.seated))
-                .unwrap_or(false);
-            super::stat_sources::resolve_stat_additions(world_data, &ch_before, &base_mods, seated)
-                .additions
-                .mods
-                .exp_mul
-        };
-        let (granted_exp, granted_sp) = scale_share(
-            share.exp,
-            share.sp,
+        let exp_mul =
+            super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
+        let (granted_exp, granted_sp) = scale_kill_reward(
+            share.exp as f64,
+            share.sp as f64,
             exp_rate,
             sp_rate,
             exp_mul,
@@ -330,118 +328,39 @@ pub(super) fn grant_party_kill_experience(
             ],
         );
         queue_send(&mut state.sessions, member_conn, &earned_pkt, outbound);
+        let _ = super::progression::apply_karma_wash_after_exp_gain(
+            world_data,
+            store,
+            state,
+            member_conn,
+            &ch_before,
+            accepted_exp,
+            outbound,
+        );
 
         if level_up {
-            let skills = {
-                let Ok(mut st) = store.lock() else {
-                    continue;
-                };
-                super::progression::award_skills_for_class_and_level(
-                    &mut st,
-                    world_data,
-                    member_char,
-                    ch_before.class_id,
-                    new_level,
-                )
-            };
-            if let Some(session) = state.sessions.get_mut(&member_conn) {
-                session.known_skills.clear();
-                for &(self_id, level, passive) in &skills {
-                    session.known_skills.insert(self_id, (level, passive));
-                }
-            }
-            let Some(ch_after) =
-                super::progression::load_actor_record_for_refresh(store, state, member_conn, member_char)
-            else {
-                continue;
-            };
-            let Some((ch_after, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-                super::progression::refresh_actor_after_progression_change(
-                    world_data,
-                    store,
-                    state,
-                    member_conn,
-                    ch_after,
-                    outbound,
-                )
-            else {
-                continue;
-            };
-            let social = encode_social_action(member_char as i32, SOCIAL_ACTION_LEVEL_UP);
-            broadcast_to_player_and_viewers(state, member_conn, &social, outbound);
-            let level_up_pkt = encode_console_text(CONSOLE_LEVEL_UP, &[]);
-            queue_send(&mut state.sessions, member_conn, &level_up_pkt, outbound);
-            queue_send(&mut state.sessions, member_conn, &user_info_pkt, outbound);
-            if let Ok(st) = store.lock() {
-                super::progression::send_skills_and_shortcut_refresh(
-                    &st,
-                    state,
-                    member_conn,
-                    member_char,
-                    &skills,
-                    outbound,
-                );
-            }
-            super::private_store::send_ex_storage_max_count(state, member_conn, outbound);
-            super::progression::send_full_status_update(
+            let _ = super::progression::apply_level_up_sequence(
+                world_data,
+                store,
                 state,
                 member_conn,
-                &ch_after,
-                &view,
-                max_hp,
-                max_hp,
-                max_mp,
-                max_mp,
-                max_cp,
-                max_cp,
-                true,
+                member_char,
+                ch_before.class_id,
+                new_level,
                 outbound,
             );
             continue;
         }
 
-        // Non-level-up kill: same refresh order as the solo pipeline (95 ->
-        // UserInfo -> full StatusUpdate).
-        let Some(mut ch_after) =
-            super::progression::load_actor_record_for_refresh(store, state, member_conn, member_char)
-        else {
-            continue;
-        };
-        if let Some(snap) = state.hot_world.get_entity(member_char as u32) {
-            ch_after.hp = f64::from(snap.hp);
-            ch_after.max_hp = f64::from(snap.max_hp);
-            ch_after.mp = f64::from(snap.mp);
-            ch_after.max_mp = f64::from(snap.max_mp);
-            ch_after.cp = f64::from(snap.cp);
-            ch_after.max_cp = f64::from(snap.max_cp);
-        }
-        let Some((user_info_pkt, view, max_hp, max_mp, max_cp)) =
-            super::progression::build_actor_user_info_with_effects(
-                state,
-                member_conn,
-                world_data,
-                &ch_after,
-                now_ms,
-            )
-        else {
-            continue;
-        };
-        queue_send(&mut state.sessions, member_conn, &user_info_pkt, outbound);
-        if let Some(session) = state.sessions.get_mut(&member_conn) {
-            session.actor = Some(view.clone());
-        }
-        super::progression::send_full_status_update(
+        // Non-level-up kill: 95 -> karma wash -> UserInfo + full StatusUpdate,
+        // matching the solo pipeline.
+        super::progression::send_exp_change_actor_refresh(
+            world_data,
+            store,
             state,
             member_conn,
-            &ch_after,
-            &view,
-            ch_after.hp,
-            max_hp,
-            ch_after.mp,
-            max_mp,
-            ch_after.cp,
-            max_cp,
-            true,
+            member_char,
+            now_ms,
             outbound,
         );
     }
@@ -455,6 +374,7 @@ mod tests {
     };
     use crate::persistence::{NewCharacterSpec, WorldStore};
     use l2_c4_protocol::unframe_body;
+    use l2_cold_world_core::rewards::OverhitInput;
     use l2_hot_combat_core::EffectKind;
     use l2_hot_world_core::{
         EntitySpec, HotWorldEngine, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER,
@@ -493,14 +413,14 @@ mod tests {
         }
     }
 
-    fn test_mob() -> NpcTemplate {
+    fn test_mob(level: i32, exp: f64, sp: i64) -> NpcTemplate {
         NpcTemplate {
             self_id: TEST_MOB_SELF_ID,
             display_id: None,
             kind: "Monster".to_string(),
             name: "PartyTestMob".to_string(),
             title: String::new(),
-            level: MOB_LEVEL,
+            level,
             hostile: true,
             raid_boss: false,
             base_str: 40,
@@ -533,8 +453,8 @@ mod tests {
             shield: 0,
             armor: 0,
             reuse_time: 0,
-            exp: MOB_BASE_EXP,
-            sp: MOB_BASE_SP,
+            exp,
+            sp,
             undead: false,
         }
     }
@@ -569,10 +489,21 @@ mod tests {
     /// in-world character per entry in `member_levels` (leader first) and a
     /// registered party containing all of them.
     fn fixture(member_levels: &[i32], exp_seeds: &[i64], max_level: u32) -> PartyFixture {
+        fixture_with_mob(member_levels, exp_seeds, max_level, MOB_LEVEL, MOB_BASE_EXP, MOB_BASE_SP)
+    }
+
+    fn fixture_with_mob(
+        member_levels: &[i32],
+        exp_seeds: &[i64],
+        max_level: u32,
+        mob_level: i32,
+        mob_exp: f64,
+        mob_sp: i64,
+    ) -> PartyFixture {
         assert_eq!(member_levels.len(), exp_seeds.len());
         assert!(!member_levels.is_empty() && member_levels.len() <= 4);
         let mut world_data = LoadedWorldData::minimal_builtin();
-        world_data.add_test_npc(test_mob(), spawn_area());
+        world_data.add_test_npc(test_mob(mob_level, mob_exp, mob_sp), spawn_area());
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut npc_world = NpcWorld::new(7);
@@ -763,8 +694,11 @@ mod tests {
             .collect()
     }
 
+    type ConsoleParams = Vec<(i32, i32)>;
+    type EarnedMessage = (u64, i32, ConsoleParams);
+
     /// `(conn, text_id, params)` for every `ConsoleText 95` (earned EXP/SP).
-    fn earned_messages(out: &[OutboundCmd]) -> Vec<(u64, i32, Vec<(i32, i32)>)> {
+    fn earned_messages(out: &[OutboundCmd]) -> Vec<EarnedMessage> {
         let conns: BTreeSet<u64> = out
             .iter()
             .filter_map(|cmd| match cmd {
@@ -797,6 +731,13 @@ mod tests {
             dispellable: true,
             toggle: false,
             stats: vec![("expMul".to_string(), mul)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
             expires_at_ms: None,
             sequence: 1,
         });
@@ -990,4 +931,133 @@ mod tests {
         let killer_ops = opcodes_for(&out, 2);
         assert!(!killer_ops.contains(&0x2d), "killer does not level up: {killer_ops:?}");
     }
+
+    #[test]
+    fn party_kill_overhit_bonus_applies_before_shares_and_notifies_killer_once() {
+        // 29 base EXP and overhit ratio min(0.25, 100/100)=0.25 -> bonus
+        // round(29*0.25)=7 -> adjusted 36; 3-member share = round(36*1.39/3)
+        // = 17 EXP / 1 SP.
+        let mut f = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
+        let now = f.state.wall_clock.now_ms();
+        f.state.npc_world.overhit_context.insert(
+            f.mob_id,
+            (
+                f.chars[1] as u32,
+                OverhitInput {
+                    eligible: true,
+                    overhit_damage: 100.0,
+                    target_max_hp: 100.0,
+                },
+            ),
+        );
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.chars[1] as u32,
+            f.mob_id,
+            now,
+            &mut out,
+        );
+        for &char_id in &f.chars {
+            assert_eq!(exp_state(&f.store, char_id), (1, 17, 1), "char {char_id}");
+        }
+        assert!(f.state.npc_world.overhit_context.is_empty(), "overhit context consumed");
+        let killer_texts = console_texts_for(&out, 2);
+        assert_eq!(
+            killer_texts.iter().filter(|(id, _)| *id == 361).count(),
+            1,
+            "killer gets SystemMessage 361 once: {killer_texts:?}"
+        );
+        for conn in [1u64, 3] {
+            assert!(
+                !console_texts_for(&out, conn).iter().any(|(id, _)| *id == 361),
+                "conn {conn} must not get 361"
+            );
+        }
+        let earned = earned_messages(&out);
+        assert_eq!(earned.len(), 3, "{earned:?}");
+        assert!(
+            earned
+                .iter()
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 17), (1, 1)]),
+            "{earned:?}"
+        );
+
+        // Ineligible overhit context: no bonus and no 361 (normal 13/1 shares).
+        let mut f2 = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
+        let now2 = f2.state.wall_clock.now_ms();
+        f2.state.npc_world.overhit_context.insert(
+            f2.mob_id,
+            (
+                f2.chars[1] as u32,
+                OverhitInput {
+                    eligible: false,
+                    overhit_damage: 100.0,
+                    target_max_hp: 100.0,
+                },
+            ),
+        );
+        let mut out2 = Vec::new();
+        grant_party_kill_experience(
+            &f2.world_data,
+            &f2.store,
+            &mut f2.state,
+            f2.chars[1] as u32,
+            f2.mob_id,
+            now2,
+            &mut out2,
+        );
+        for &char_id in &f2.chars {
+            assert_eq!(exp_state(&f2.store, char_id), (1, 13, 1), "char {char_id}");
+        }
+        assert!(!console_texts_for(&out2, 2).iter().any(|(id, _)| *id == 361));
+    }
+
+    #[test]
+    fn party_kill_washes_karma_per_member_from_accepted_exp() {
+        // Level-20 members vs a level-20 mob with template EXP 1.0: acquired base
+        // = 20^2 * 1.0 = 400; 2-member bonus 1.3 -> 260 EXP / 1 SP each. Karma
+        // wash = floor(260/260) = 1 per member.
+        let mut f = fixture_with_mob(&[20, 20], &[0, 0], crate::config::C4_MAX_LEVEL, 20, 1.0, 1);
+        {
+            let mut st = f.store.lock().unwrap();
+            st.update_character_pvp_pk_karma(f.chars[0], 0, 0, 5).unwrap();
+            st.update_character_pvp_pk_karma(f.chars[1], 0, 0, 3).unwrap();
+        }
+        let now = f.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &f.world_data,
+            &f.store,
+            &mut f.state,
+            f.chars[1] as u32,
+            f.mob_id,
+            now,
+            &mut out,
+        );
+        {
+            let st = f.store.lock().unwrap();
+            let a = st.character_by_id(f.chars[0]).unwrap();
+            let b = st.character_by_id(f.chars[1]).unwrap();
+            assert_eq!(a.level, 20);
+            assert_eq!(a.exp, 260, "A accepted its full 260 share");
+            assert_eq!(a.sp, 1);
+            assert_eq!(a.karma, 4, "A washed 1 karma from 260 accepted EXP");
+            assert_eq!(b.level, 20);
+            assert_eq!(b.exp, 260, "B accepted its full 260 share");
+            assert_eq!(b.sp, 1);
+            assert_eq!(b.karma, 2, "B washed 1 karma from 260 accepted EXP");
+        }
+        let earned = earned_messages(&out);
+        assert_eq!(earned.len(), 2, "{earned:?}");
+        assert!(
+            earned
+                .iter()
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 260), (1, 1)]),
+            "{earned:?}"
+        );
+    }
+
 }
