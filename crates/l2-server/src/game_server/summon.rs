@@ -744,6 +744,7 @@ pub(super) fn unsummon_by_id(
     }
     state.npc_world.npcs.remove(&npc_id);
     state.npc_world.npc_effects.remove(&npc_id);
+    state.npc_world.drop_attacker_levels.remove(&npc_id);
     if state.npc_world.active_combat_set.remove(&npc_id) {
         state
             .npc_world

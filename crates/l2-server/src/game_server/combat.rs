@@ -310,6 +310,9 @@ fn apply_damage_to_npc(
             if state.npc_world.owner_to_summon.get(&s.owner_char_id).copied() == Some(npc_id) {
                 state.npc_world.owner_to_summon.remove(&s.owner_char_id);
             }
+            // Summons never carry spoil drop context; release it with the
+            // summon record instead of waiting for corpse decay.
+            state.npc_world.drop_attacker_levels.remove(&npc_id);
         }
         let _ = state
             .hot_world
