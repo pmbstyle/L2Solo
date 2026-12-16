@@ -263,8 +263,8 @@ pub fn encode_char_info(
 /// `14..=17` state_run, state_attack, dead_state, state_invisible;
 /// `18` abnormal_mask.
 pub const NPC_INFO_INTS_LEN: usize = 19;
-/// Fixed `f64` slot layout for `encode_npc_info`: `[atk_spd_mult, radius, size]`.
-pub const NPC_INFO_F64S_LEN: usize = 3;
+/// Fixed `f64` slot layout for `encode_npc_info`: `[atk_spd_mult, radius, size, move_spd_mult]`.
+pub const NPC_INFO_F64S_LEN: usize = 4;
 
 pub fn encode_npc_info(
     ints: &[i32; NPC_INFO_INTS_LEN],
@@ -293,7 +293,7 @@ pub fn encode_npc_info(
         .write_d(walk)
         .write_d(run)
         .write_d(walk)
-        .write_f(1.1) // move multiplier
+        .write_f(f64s[3]) // move multiplier
         .write_f(f64s[0]) // atk_spd_mult
         .write_f(f64s[1]) // radius
         .write_f(f64s[2]) // size
@@ -597,7 +597,7 @@ mod tests {
         let mut ni = [0i32; NPC_INFO_INTS_LEN];
         ni[0] = 3_000_001;
         ni[1] = 1_007_001;
-        let nbuf = encode_npc_info(&ni, &[1.0, 8.0, 24.0], "Guard", "Town");
+        let nbuf = encode_npc_info(&ni, &[1.0, 8.0, 24.0, 1.0], "Guard", "Town");
         let mut nr = PacketReader::new(&nbuf);
         assert_eq!(nr.opcode(), Some(0x16));
         assert_eq!(nr.read_d().unwrap(), 3_000_001);

@@ -1668,6 +1668,7 @@ mod tests {
                 head: 0,
                 dead: false,
                 state_run: false,
+            show_summon_animation: false,
                 state_attack: false,
                 combat: None,
                 spoil: None,
