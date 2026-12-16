@@ -16,6 +16,18 @@ use super::*;
 const CONSOLE_ACTOR_HIT: i32 = 35;
 const CONSOLE_MISSED_HIT: i32 = 43;
 
+/// Result of the cast-damage dispatch hook (`try_handle_cast_damage`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CastDamageResult {
+    /// This landing is not one of the blow/charge branches; run the generic formula.
+    NotHandled,
+    /// The landing was fully resolved here.
+    Handled,
+    /// Landing was rejected before damage/effects (missing required charges);
+    /// the cast ends without clearing a loaded shot or running finish steps.
+    Rejected,
+}
+
 /// Defender terms for a blow: P.Def, shield block and the facing heading used by
 /// `isBehindTarget` / `isFacing`.
 struct BlowTarget {
@@ -111,9 +123,7 @@ fn apply_cast_hit(
     }
 }
 
-/// Entry hook from the top of `skills::apply_skill_damage`. Returns `true` when
-/// this cast's landing was fully handled here (blow, charge grant, or
-/// charge-spender damage) and the generic formula must not run.
+/// Entry hook from the top of `skills::apply_skill_damage`.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn try_handle_cast_damage(
     world_data: &LoadedWorldData,
@@ -124,12 +134,12 @@ pub(super) fn try_handle_cast_damage(
     cast: &PlayerActiveCast,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) -> bool {
+) -> CastDamageResult {
     let Some(def) = world_data.skill_def(cast.skill_id) else {
-        return false;
+        return CastDamageResult::NotHandled;
     };
     let Some(level_def) = def.resolve_level_def(cast.skill_level) else {
-        return false;
+        return CastDamageResult::NotHandled;
     };
     let semantic = resolve_rule(
         cast.skill_id as i32,
@@ -151,7 +161,7 @@ pub(super) fn try_handle_cast_damage(
             apply_blow_damage(
                 world_data, store, state, conn_id, player_id, cast, &semantic, now_ms, outbound,
             );
-            true
+            CastDamageResult::Handled
         }
         "charge" => {
             let max_charges = semantic
@@ -167,14 +177,17 @@ pub(super) fn try_handle_cast_damage(
                 now_ms,
                 outbound,
             );
-            true
+            CastDamageResult::Handled
         }
         _ if required_charges > 0 && !cast.magic_skill => {
-            apply_charge_spender_damage(
+            if apply_charge_spender_damage(
                 world_data, store, state, conn_id, player_id, cast, required_charges, now_ms,
                 outbound,
-            );
-            true
+            ) {
+                CastDamageResult::Handled
+            } else {
+                CastDamageResult::Rejected
+            }
         }
         _ => {
             let charge_on_use = semantic.charge_on_use.unwrap_or(0.0);
@@ -189,7 +202,7 @@ pub(super) fn try_handle_cast_damage(
                     outbound,
                 );
             }
-            false
+            CastDamageResult::NotHandled
         }
     }
 }
@@ -344,7 +357,7 @@ fn apply_charge_spender_damage(
     required_charges: i32,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     let Some((combat_stats, target_p_def, npc_attackable)) = state
         .sessions
         .get(&conn_id)
@@ -365,7 +378,7 @@ fn apply_charge_spender_damage(
             Some((actor.combat, target_p_def, npc_attackable))
         })
     else {
-        return;
+        return true;
     };
     // ChargeLifecycle.consume: the damage multiplier reads the count before the
     // required charges are spent (C4SkillEffects uses activeSkillChargeCount).
@@ -374,7 +387,7 @@ fn apply_charge_spender_damage(
     if !ok {
         let fail = encode_action_failed();
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return;
+        return false;
     }
     let charge_count = previous.max(required_charges);
     let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
@@ -414,4 +427,5 @@ fn apply_charge_spender_damage(
         now_ms,
         outbound,
     );
+    true
 }

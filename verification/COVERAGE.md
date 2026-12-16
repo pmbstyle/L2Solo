@@ -323,7 +323,7 @@ round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot sn
 skill lookup have no Aeneas model and stay `tested-only`.
 C4Spec/Trade clean-room proofs cover the exact integer/rational raw-row allowance, row-freed
 predicate, weight allowance and MAX_STACK merge cap; the runtime f64 load sum, SQLite slot-limit
-reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count stays **450**.
+reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count is **480** after the 30 C4Spec/Shots theorems (450 at D3a).
 C4Spec/Economy clean-room proofs cover the exact integer castle tax quote, per-item display vs
 aggregate charge, quote invalidation, Aden tribute and per-treasury cap model; the Rust pure
 helpers have no Aeneas refinement, and the SQLite transaction, wall-clock minute buckets and

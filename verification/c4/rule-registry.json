@@ -2936,13 +2936,13 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "465-701",
+            "lines": "469-733",
             "notes": "resurrect_recovery_percent resolves 1016/1254 WIT scaling and raw scroll power; caster_wit comes from the effective combat view"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933",
+            "lines": "1906-2004",
             "notes": "single-target 1016/2014/2049/2062 revive; 1254/2179 rejected before cast"
           }
         ]
@@ -3171,22 +3171,22 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "465-701"
+            "lines": "469-733"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "should_consume_skill_items",
-            "lines": "162-167",
+            "lines": "166-171",
             "notes": "scroll casts 2014/2049/2062 consume items 737/3936/3959 at landing"
           }
         ]
@@ -3389,17 +3389,17 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "735-1012"
+            "lines": "767-1044"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           }
         ]
       },
@@ -3611,17 +3611,17 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "735-1012"
+            "lines": "767-1044"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           }
         ]
       },
@@ -3845,7 +3845,7 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           },
           {
             "path": "crates/l2-server/src/game_server/interaction.rs",
@@ -6587,7 +6587,7 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "attacker_drop_levels",
-            "lines": "212-246"
+            "lines": "216-250"
           },
           {
             "path": "crates/l2-server/src/game_server/npc_world.rs",
@@ -9440,8 +9440,8 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "apply_damage_to_npc",
-            "lines": "249-465",
-            "notes": "line 335 captures OverhitInput.target_max_hp from the scaled snapshot max_hp"
+            "lines": "253-470",
+            "notes": "line 339 captures OverhitInput.target_max_hp from the scaled snapshot max_hp"
           },
           {
             "path": "crates/l2-server/src/game_server/living_world.rs",
@@ -11115,7 +11115,7 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "start_player_melee_swing",
-            "lines": "1132-1288"
+            "lines": "1132-1300"
           }
         ]
       },
@@ -11387,17 +11387,17 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "start_player_melee_swing",
-            "lines": "1132-1288"
+            "lines": "1132-1300"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "444-701"
+            "lines": "469-733"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "tick_player_skill_cast",
-            "lines": "1111-1443"
+            "lines": "1143-1491"
           }
         ]
       },
@@ -11647,54 +11647,54 @@
           {
             "path": "crates/l2-hot-combat-core/src/lib.rs",
             "symbol": "calc_melee_damage",
-            "lines": "743-778"
+            "lines": "809-844"
           },
           {
             "path": "crates/l2-hot-combat-core/src/lib.rs",
             "symbol": "calc_blow_damage",
-            "lines": "827-848"
+            "lines": "893-914"
           },
           {
             "path": "crates/l2-hot-combat-core/src/lib.rs",
             "symbol": "calc_magic_damage",
-            "lines": "1122-1142"
+            "lines": "1196-1216"
           },
           {
             "path": "crates/l2-hot-combat-core/src/lib.rs",
             "symbol": "calc_skill_hit_time",
-            "lines": "1032-1052"
+            "lines": "1106-1126"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "start_player_melee_swing",
-            "lines": "1132-1288"
+            "lines": "1132-1300"
           },
           {
             "path": "crates/l2-server/src/game_server/blow_skills.rs",
             "symbol": "apply_blow_damage",
-            "lines": "212-334"
+            "lines": "213-345"
           },
           {
             "path": "crates/l2-server/src/game_server/blow_skills.rs",
             "symbol": "apply_charge_spender_damage",
-            "lines": "339-413"
+            "lines": "350-431"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "444-701"
+            "lines": "469-733"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "compute_skill_damage",
-            "lines": "1466-1518"
+            "lines": "1514-1577"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "tick_player_skill_cast",
-            "lines": "1111-1443"
+            "lines": "1143-1491"
           },
           {
             "path": "crates/l2-server/src/game_server/effects.rs",

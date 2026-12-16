@@ -1398,6 +1398,7 @@ pub(super) fn tick_player_skill_cast(
                 );
             }
 
+            let mut landing_rejected = false;
             if cast.is_summon_skill {
                 if let Some((def, level_def)) = world_data
                     .skill_def(cast.skill_id)
@@ -1425,7 +1426,7 @@ pub(super) fn tick_player_skill_cast(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
             } else if cast.is_damage_skill {
-                apply_skill_damage(
+                landing_rejected = !apply_skill_damage(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
             } else if cast.is_resurrect_skill {
@@ -1438,7 +1439,7 @@ pub(super) fn tick_player_skill_cast(
                     world_data, store, state, conn_id, player_id, &cast, outbound,
                 );
             }
-            if cast.is_effect_skill {
+            if cast.is_effect_skill && !landing_rejected {
                 // `C4SkillEffects` DAMAGE_EFFECT: the damage branch calls
                 // `prepareSkillDamage`, which clears the loaded shot before
                 // `resistEffect`; pure EFFECT and DRAIN branches roll first.
@@ -1457,6 +1458,16 @@ pub(super) fn tick_player_skill_cast(
                     state.npc_world.show_monster_level,
                     outbound,
                 );
+            }
+
+            // A charge-spender landing rejected for missing charges ends here:
+            // JS consumes charges before damage/clear and returns without
+            // clearing the loaded shot or running finish/recovery steps.
+            if landing_rejected {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                return;
             }
 
             // `C4SkillEffects.clearLoadedShot` / `Attack.finishRemoteCast`: magic
@@ -1575,26 +1586,28 @@ fn apply_skill_damage(
     cast: &PlayerActiveCast,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     // Blow skills (`Formulas.calcBlowDamage` + land roll) and sonic/force charge
     // skills have their own landing rules; everything else uses the generic
     // physical / magic formula below.
-    if super::blow_skills::try_handle_cast_damage(
+    match super::blow_skills::try_handle_cast_damage(
         world_data, store, state, conn_id, player_id, cast, now_ms, outbound,
     ) {
-        return;
+        super::blow_skills::CastDamageResult::Handled => return true,
+        super::blow_skills::CastDamageResult::Rejected => return false,
+        super::blow_skills::CastDamageResult::NotHandled => {}
     }
     let Some((attacker_level, combat_stats)) = state
         .sessions
         .get(&conn_id)
         .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat)))
     else {
-        return;
+        return true;
     };
     let Some((target_level, target_m_def, target_p_def, npc_attackable)) =
         skill_target_defense(state, cast.target_id)
     else {
-        return;
+        return true;
     };
     let damage = compute_skill_damage(
         attacker_level,
@@ -1651,6 +1664,7 @@ fn apply_skill_damage(
             outbound,
         );
     }
+    true
 }
 
 /// C4 HP-drain cast (C4SkillEffects.applyDrain + Attack.applyRemoteCastEffect):
@@ -3231,5 +3245,107 @@ mod tests {
         crate::game_server::summon::consume_npc_corpse(&mut state, dead_summon_id, &mut out);
         assert!(state.npc_world.npcs.contains_key(&dead_summon_id));
         assert!(packets_of(&out).is_empty());
+    }
+    #[test]
+    fn spiritshot_scales_magic_next_action_cooldown() {
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(500.0, -90400);
+        let def = world_data.skill_def(1177).expect("Wind Strike");
+        let level_def = def.resolve_level_def(1).expect("Wind Strike level 1");
+        let mut semantic = resolve_rule(
+            1177,
+            1,
+            &def.name,
+            level_def.power,
+            f64::from(def.buff),
+            def.spell,
+            f64::from(def.distance),
+        );
+        // No current C4 skill data has a magic cast with a positive
+        // nextActionAttack cooldown (positive rows are physical; magic 279 has
+        // 0), so drive the cooldown branch with a magic next-action semantic.
+        semantic.next_action_attack = true;
+        semantic.cool_time = Some(3000.0);
+        semantic.static_hit_time = false;
+        let now_ms = state.wall_clock.now_ms();
+        let cast_spd = f64::from(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .actor
+                .as_ref()
+                .unwrap()
+                .cast_spd,
+        );
+        let scaled = ((3000.0 * 333.0) / cast_spd.max(1.0)).floor().max(0.0);
+        assert!(scaled > 100.0, "fixture cast speed {cast_spd}");
+
+        let mut out = Vec::new();
+        state.sessions.get_mut(&1).unwrap().spiritshot_loaded = false;
+        begin_skill_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            player_id,
+            1177,
+            1,
+            mob_id,
+            def,
+            level_def,
+            &semantic,
+            now_ms,
+            &mut out,
+        );
+        let plain = state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .take()
+            .expect("plain cast");
+        assert!(plain.magic_skill);
+        assert_eq!(plain.cool_end_ms - plain.land_at_ms, scaled as u64);
+
+        out.clear();
+        state.sessions.get_mut(&1).unwrap().spiritshot_loaded = true;
+        begin_skill_cast(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            player_id,
+            1177,
+            1,
+            mob_id,
+            def,
+            level_def,
+            &semantic,
+            now_ms,
+            &mut out,
+        );
+        let shot = state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .take()
+            .expect("spiritshot cast");
+        let expected_shot_cool = (scaled * 0.70).floor() as u64;
+        assert_eq!(shot.cool_end_ms - shot.land_at_ms, expected_shot_cool);
+        assert!(
+            expected_shot_cool < scaled as u64,
+            "spiritshot must reduce the next-action cooldown"
+        );
+        assert!(
+            shot.land_at_ms - now_ms < plain.land_at_ms - now_ms,
+            "spiritshot also reduces the magic cast hit time"
+        );
+        assert!(
+            state.sessions.get(&1).unwrap().spiritshot_loaded,
+            "the loaded shot stays set until landing"
+        );
     }
 }
