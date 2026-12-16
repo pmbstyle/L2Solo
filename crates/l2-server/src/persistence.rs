@@ -449,7 +449,7 @@ fn allocate_clan_crest_id(tx: &Transaction<'_>, base_seed: u64) -> io::Result<i3
 #[derive(Clone, Debug, Default)]
 struct PendingHot {
     location: Option<(i32, i32, i32, i32)>,
-    vitals: Option<(f64, f64, f64, f64)>,
+    vitals: Option<(f64, f64, f64, f64, f64)>,
     experience: Option<(i32, i64, i64)>,
     item_amounts: HashMap<i64, i64>,
 }
@@ -660,17 +660,22 @@ impl WorldStore {
         let class_id: i32 = r.get(4)?;
         let level: i32 = r.get(10)?;
         let stored_cp: Option<f64> = r.get(15)?;
-        let stored_cp_val = stored_cp.unwrap_or(0.0);
         let (cp, max_cp) = if let Some(wd) = &self.world_data {
             let (_, _, sim_max_cp) = wd.vitals_for(class_id.max(0) as u32, level.max(1) as u32);
-            let init_cp = if stored_cp_val <= 0.0 && sim_max_cp > 0.0 {
-                sim_max_cp
-            } else {
-                stored_cp_val.min(sim_max_cp)
+            // NULL means the row predates CP persistence: fill the base maximum.
+            // A stored finite value (including an explicit 0) is restored exactly
+            // and clamped to the effective maximum where it is consumed.
+            let init_cp = match stored_cp {
+                Some(value) if value.is_finite() => value.max(0.0),
+                _ => sim_max_cp,
             };
             (init_cp, sim_max_cp)
         } else {
-            (stored_cp_val, stored_cp_val)
+            let stored = stored_cp
+                .filter(|value| value.is_finite())
+                .map(|value| value.max(0.0))
+                .unwrap_or(0.0);
+            (stored, stored)
         };
         Ok(CharacterRecord {
             id: r.get(0)?,
@@ -720,11 +725,12 @@ impl WorldStore {
             ch.loc_z = z;
             ch.head = head;
         }
-        if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+        if let Some((hp, max_hp, mp, max_mp, cp)) = p.vitals {
             ch.hp = hp;
             ch.max_hp = max_hp;
             ch.mp = mp;
             ch.max_mp = max_mp;
+            ch.cp = cp;
         }
         if let Some((level, exp, sp)) = p.experience {
             ch.level = level;
@@ -2225,6 +2231,7 @@ impl WorldStore {
         self.after_record(wait_durable)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn record_vitals(
         &mut self,
         character_id: i64,
@@ -2232,16 +2239,25 @@ impl WorldStore {
         max_hp: f64,
         mp: f64,
         max_mp: f64,
+        cp: f64,
         wait_durable: bool,
     ) -> io::Result<u64> {
-        if !hp.is_finite() || !max_hp.is_finite() || !mp.is_finite() || !max_mp.is_finite() {
+        if !hp.is_finite()
+            || !max_hp.is_finite()
+            || !mp.is_finite()
+            || !max_mp.is_finite()
+            || !cp.is_finite()
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "non-finite vitals value",
             ));
         }
         self.require_character(character_id)?;
-        self.pending.entry(character_id).or_default().vitals = Some((hp, max_hp, mp, max_mp));
+        self.pending
+            .entry(character_id)
+            .or_default()
+            .vitals = Some((hp, max_hp, mp, max_mp, cp));
         self.after_record(wait_durable)
     }
 
@@ -2306,10 +2322,10 @@ impl WorldStore {
                 params![x, y, z, head, id],
             )?;
         }
-        if let Some((hp, max_hp, mp, max_mp)) = p.vitals {
+        if let Some((hp, max_hp, mp, max_mp, cp)) = p.vitals {
             tx.execute(
-                "UPDATE characters SET hp = ?1, maxHp = ?2, mp = ?3, maxMp = ?4 WHERE id = ?5",
-                params![hp, max_hp, mp, max_mp, id],
+                "UPDATE characters SET hp = ?1, maxHp = ?2, mp = ?3, maxMp = ?4, cp = ?5 WHERE id = ?6",
+                params![hp, max_hp, mp, max_mp, cp, id],
             )?;
         }
         if let Some((level, exp, sp)) = p.experience {
@@ -5798,7 +5814,7 @@ mod tests {
             let ch = s.create_character(spec("alice", "Hero")).unwrap();
             id = ch.id;
             s.record_location(id, 1, 2, 3, 4, false).unwrap();
-            s.record_vitals(id, 10.0, 80.0, 5.0, 30.0, false).unwrap();
+            s.record_vitals(id, 10.0, 80.0, 5.0, 30.0, 32.0, false).unwrap();
             s.record_experience(id, 2, 500, 40, false).unwrap();
             s.record_item_amount(id, ch.items[0].id, 77, false).unwrap();
             // Pending values are visible before the flush.
@@ -6031,6 +6047,49 @@ mod tests {
         drop(s);
         let (s, _) = WorldStore::open(&dir.db()).unwrap();
         assert_eq!(s.fetch_character_skill_cooldowns(hero.id), saved);
+    }
+
+    #[test]
+    fn record_vitals_persists_cp_and_explicit_zero_restores_exactly() {
+        let dir = TempDirGuard::new("cp-persist");
+        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        let (_, _, max_cp) = world_data.vitals_for(0, 1);
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(world_data);
+        s.ensure_account("alice", "pw").unwrap();
+        let mut sp = spec("alice", "CpHero");
+        sp.cp = 0.0;
+        sp.max_cp = 0.0;
+        let created = s.create_character(sp).unwrap();
+
+        // NULL stored cp initializes to the class base max.
+        assert!((s.character_by_id(created.id).unwrap().cp - max_cp).abs() < 1e-6);
+
+        // An explicit stored zero is restored exactly (JS CharacterStatus restores 0).
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("UPDATE characters SET cp = 0 WHERE id = ?1", params![created.id])
+            .unwrap();
+        assert_eq!(s.character_by_id(created.id).unwrap().cp, 0.0);
+
+        // record_vitals carries cp through the pending overlay and the flush.
+        s.record_vitals(created.id, 40.0, 80.0, 20.0, 30.0, 0.0, false)
+            .unwrap();
+        let pending = s.character_by_id(created.id).unwrap();
+        assert_eq!(pending.cp, 0.0);
+        assert_eq!(pending.hp, 40.0);
+        s.flush_hot_wal().unwrap();
+        let persisted = s.character_by_id(created.id).unwrap();
+        assert_eq!(persisted.cp, 0.0);
+        assert_eq!(persisted.hp, 40.0);
+        assert_eq!(persisted.mp, 20.0);
+
+        s.record_vitals(created.id, 55.0, 80.0, 25.0, 30.0, 12.5, true)
+            .unwrap();
+        let loaded = s.character_by_id(created.id).unwrap();
+        assert!((loaded.cp - 12.5).abs() < 1e-9);
+        assert!((loaded.hp - 55.0).abs() < 1e-9);
+        assert!((loaded.mp - 25.0).abs() < 1e-9);
     }
 
     #[test]

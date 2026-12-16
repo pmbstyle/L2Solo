@@ -467,6 +467,7 @@ impl GameRuntime {
                 f64::from(snap.max_hp),
                 f64::from(snap.mp),
                 f64::from(snap.max_mp),
+                f64::from(snap.cp),
                 true,
             );
         }

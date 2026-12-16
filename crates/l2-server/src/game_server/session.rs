@@ -127,6 +127,7 @@ pub(super) fn despawn_session_actor(
             f64::from(snap.max_hp),
             f64::from(snap.mp),
             f64::from(snap.max_mp),
+            f64::from(snap.cp),
         )
     });
 
@@ -139,10 +140,10 @@ pub(super) fn despawn_session_actor(
     state.last_committed_pos.remove(&char_id);
     super::private_store::clear_viewer_windows(state, char_id);
 
-    if let Some((lx, ly, lz, hp, max_hp, mp, max_mp)) = live_state {
+    if let Some((lx, ly, lz, hp, max_hp, mp, max_mp, cp)) = live_state {
         if let Ok(mut st) = store.lock() {
             let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
-            let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, true);
+            let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, cp, true);
             let _ = st.save_character_effects(char_id, &effects_json);
             let _ = st.save_character_skill_cooldowns(char_id, &cooldowns_json);
         }

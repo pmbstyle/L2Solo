@@ -3498,4 +3498,84 @@ mod tests {
             "Cleric at level 20 must have learned Expertise (239)"
         );
     }
+
+    #[test]
+    fn progression_and_logout_persist_live_cp_exactly() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmCp1",
+            10,
+            1,
+            100,
+            100,
+            0,
+        );
+
+        // Admin progression fills vitals and persists the effective CP with the
+        // other vitals (previously CP stayed at its pre-progression value).
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut out);
+        let pkts = packets_for(&out, 1);
+        let ui = parse_user_info_probe(pkts.iter().find(|p| p[0] == 0x04).unwrap());
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(ui.cp > 40, "CP should fill beyond the spawn value, got {}", ui.cp);
+        assert!(
+            (stored.cp - f64::from(ui.cp)).abs() <= 1.0,
+            "stored CP {} vs UserInfo {} (wire truncation tolerance)",
+            stored.cp,
+            ui.cp
+        );
+        assert!(
+            (stored.cp - f64::from(ui.max_cp)).abs() <= 1.0,
+            "stored CP should equal the effective max CP"
+        );
+
+        // A live CP change is written by the logout/despawn save path.
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        state
+            .hot_world
+            .set_vitals(
+                p1 as u32,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                17.5,
+                snap.max_cp,
+            );
+        let mut logout_out = Vec::new();
+        runtime.on_logout(&mut state, 1, &mut logout_out);
+        let stored = runtime.store.lock().unwrap().character_by_id(p1).unwrap();
+        assert!(
+            (stored.cp - 17.5).abs() < 1e-6,
+            "logout must persist live CP, got {}",
+            stored.cp
+        );
+
+        // Relogin restores that exact stored CP instead of the class base maximum.
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(p1);
+        state.sessions.insert(2, session);
+        let mut login_out = Vec::new();
+        runtime.on_enter_world(&mut state, 2, &mut login_out);
+        let login_pkts = packets_for(&login_out, 2);
+        let login_ui = parse_user_info_probe(
+            login_pkts
+                .iter()
+                .rev()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(login_ui.cp, 17, "stored CP 17.5 restores and truncates to 17");
+        assert!(login_ui.max_cp > 17, "effective max CP is larger than restored CP");
+        let snap = state.hot_world.get_entity(p1 as u32).unwrap();
+        assert!((f64::from(snap.cp) - 17.5).abs() < 0.01);
+    }
 }
