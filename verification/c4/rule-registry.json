@@ -9,12 +9,12 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards and D2a economy/inventory/drop foundation",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation and D3a Strong Type NPC combat max HP",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 334,
+      "specTheoremAudits": 349,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (334 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor and C4Spec.Drops Deep Blue/spoil proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp and Drops have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (349 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil and C4Spec.Npc Strong Type max HP proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp and Drops have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -138,7 +138,7 @@
           "C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast"
         ],
         "status": "proven",
-        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (334 spec theorem audits). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
+        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (349 spec theorem audits, including C4Spec/Npc Strong Type max HP proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
       },
       "knownDivergences": [
         {
@@ -405,7 +405,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded; hot NPC combat max HP is tracked separately in issue 316 under D3.",
+      "gapNotes": "G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded. Hot NPC combat max HP and cold spot scaling are covered by npc.strong_type_max_hp (issue 316).",
       "owner": "lead",
       "issue": null
     },
@@ -6928,6 +6928,311 @@
       "gapNotes": "Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only.",
       "owner": "m3-d2",
       "issue": null
+    },
+    {
+      "id": "npc.strong_type_max_hp",
+      "title": "Strong Type maxHpMul scales NPC combat max HP",
+      "description": "Permanent NPC Strong Type skills carry maxHpMul (4303=2x, 4304=3x, 4305=4x, 4306=5x, 4307=6x, 4310=9x, 4311=0.5x; 4302 Race adds no maxHpMul). Pre-cutover Npc.fetchMaxHp computes max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd)); C4 NPC permanent skill bindings have no maxHpAdd, so effective combat max HP is max(1, Math.round(baseMaxHp * maxHpMul)). The scaled value fills hot spawn/respawn HP, live max HP and OverhitInput.target_max_hp, and cold bot spots use the same scaled max HP plus scaled base EXP/SP. Strong Type reward scaling is tracked by exp.strong_type_reward (PR #434).",
+      "formula": "effectiveMaxHp = max(1, round_half_up(baseMaxHp * maxHpMul + maxHpAdd)); maxHpAdd = 0 for C4 NPC permanent skill bindings; e.g. 794 1593*2 = 3186, 798 1870*2 = 3740, 5165-5167 3054*9 = 27486, 784 1279*1/2 = 639.5 -> 640, 783 1220*1/2 = 610, 919 541*1/2 = 270.5 -> 271",
+      "authority": "pre-cutover L2Solo JS Npc.fetchMaxHp/effectAdjusted, EffectStats.multiplier/add and NpcSkills maxHpMultiplierFor > C4 NPC skill data (data/Npcs/Skills/*.json, data/Pets/c4-quest-npcs.json) and C4 skill semantics (data/KnowledgeBase/skills.json) > L2J Lisvus npcskills Strong Type row bindings; C4 client/public data",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-npc",
+          "symbol": "fetchMaxHp / effectAdjusted",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/Npc.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Npc.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-stats",
+          "symbol": "multiplier / add",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectStats.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStats.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills",
+          "symbol": "maxHpMultiplierFor / templateMaxHpMultiplierFor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcSkills.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js"
+        },
+        {
+          "citationId": "l2solo-js-skill-knowledgebase",
+          "symbol": "4303..4311 maxHpMul",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/KnowledgeBase/skills.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/KnowledgeBase/skills.json"
+        },
+        {
+          "citationId": "l2solo-js-npc-data",
+          "symbol": "maxHp 794=1593, 798=1870, 5198=62",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_mobius_monsters.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_mobius_monsters.json"
+        },
+        {
+          "citationId": "l2solo-js-half-npc-data",
+          "symbol": "maxHp 784=1279, 783=1220",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_fields_of_silence_and_whispers.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_fields_of_silence_and_whispers.json"
+        },
+        {
+          "citationId": "l2solo-js-legacy-npc-data",
+          "symbol": "maxHp 5165-5167=3054",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/c4_legacy_monsters.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_legacy_monsters.json"
+        },
+        {
+          "citationId": "l2solo-js-quest-npcs-data",
+          "symbol": "npcs 919/920/921/5189 and Strong Type 4311",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Pets/c4-quest-npcs.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Pets/c4-quest-npcs.json"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills-data",
+          "symbol": "npcId 794/798 skillId 4303",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/Skills/c4_mobius_monsters.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_mobius_monsters.json"
+        },
+        {
+          "citationId": "l2solo-js-strong-type-half-skills-data",
+          "symbol": "npcId 783/784 skillId 4311",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/Skills/c4_fields_of_silence_and_whispers.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_fields_of_silence_and_whispers.json"
+        },
+        {
+          "citationId": "l2solo-js-strong-type-legacy-skills-data",
+          "symbol": "npcId 5165-5167 skillId 4310",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/Skills/c4_legacy_monsters.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_legacy_monsters.json"
+        },
+        {
+          "citationId": "l2solo-js-cold-combat-profile",
+          "symbol": "adjustedNpcStat / npcCombatStats",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/ColdCombatProfile.js"
+        },
+        {
+          "citationId": "l2solo-js-world-data-native",
+          "symbol": "ensureNpcCold",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/WorldDataNative.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/WorldDataNative.js"
+        },
+        {
+          "citationId": "lisvus-npcskills-sql",
+          "symbol": "Strong Type skill rows",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/sql/npcskills.sql",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npcskills.sql"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "src/GameServer/WorldDataNative.js",
+          "data/Npcs/Skills/c4_mobius_monsters.json",
+          "data/Npcs/Skills/c4_fields_of_silence_and_whispers.json",
+          "data/Npcs/Skills/c4_legacy_monsters.json",
+          "data/Pets/c4-quest-npcs.json",
+          "data/KnowledgeBase/skills.json"
+        ],
+        "symbols": [
+          "fetchMaxHp",
+          "effectAdjusted",
+          "multiplier",
+          "add",
+          "maxHpMultiplierFor",
+          "templateMaxHpMultiplierFor",
+          "adjustedNpcStat",
+          "ensureNpcCold"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rng.rs",
+            "symbol": "js_round",
+            "lines": "107-120"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "NpcTemplate::effective_max_hp",
+            "lines": "274-283"
+          },
+          {
+            "path": "crates/l2-server/src/data_loader.rs",
+            "symbol": "apply_npc_strong_type_max_hp_muls",
+            "lines": "2968-2981"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/npc_world.rs",
+            "symbol": "spawn_instance_from_blueprint",
+            "lines": "390-482",
+            "notes": "lines 425-434 apply effective_max_hp() to hp/max_hp so respawns reuse the scaled value"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "apply_damage_to_npc",
+            "lines": "249-465",
+            "notes": "line 335 captures OverhitInput.target_max_hp from the scaled snapshot max_hp"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/living_world.rs",
+            "symbol": "build_spots",
+            "lines": "298-330",
+            "notes": "lines 314-325 scale cold spot max HP, base EXP and base SP by Strong Type maxHpMul"
+          }
+        ]
+      },
+      "arithmetic": "f64 base/multiplier product with JS Math.round (round-half-up) and max(1) clamp, stored as integer-valued f32 in the hot snapshot; exact-rational C4Spec model",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Npc.lean",
+        "definitions": [
+          "C4Spec.Npc.effectAdjustedMaxHp",
+          "C4Spec.Npc.strongTypeMaxHp",
+          "C4Spec.Npc.strongTypeMaxHpHalf"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Npc.effectAdjustedMaxHp_eq",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_eq",
+          "C4Spec.Proofs.Npc.effectAdjustedMaxHp_ge_one",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_ge_one",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_natCast",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_one_mul",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_half_eq",
+          "C4Spec.Proofs.Npc.roundHalfUp_half_nat",
+          "C4Spec.Proofs.Npc.roundHalfUpClamped_half_nat",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_half",
+          "C4Spec.Proofs.Npc.strongTypeMaxHpHalf_tie_rounds_up",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_mono_base",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_mono_mul",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_min_clamp",
+          "C4Spec.Proofs.Npc.strongTypeMaxHp_known_values"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Npc.lean models max(1, roundHalfUp(base * maxHpMul + maxHpAdd)) over exact rationals, including the half-point tie and min-1 clamp; C4Spec/CheckAxioms.lean audits all 15 Npc theorems. Runtime f64/f32 representation and JSON skill lookup remain tested-only through npc-strong-type-hp.json (no Aeneas implementation for Npc)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-npc-strong-type-hp): hot spawn used raw tmpl.max_hp as f32 and ignored strong_type_max_hp_mul, so Blade Stakato 794 spawned with 1593 HP instead of 3186, Tasaba Lizardman 784 with 1279 instead of 640, Abyssal Jewel 5165 with 3054 instead of 27486, and Gremlin 5198 had no Strong Type; OverhitInput.target_max_hp also read the raw snapshot HP and cold bot spots used raw max HP/EXP/SP. Tests are RED on the pre-fix spawn/overhit/cold-spot code and GREEN after the fix.",
+          "citations": [
+            "l2solo-js-npc",
+            "l2solo-js-npc-skills",
+            "l2solo-js-cold-combat-profile",
+            "l2solo-js-world-data-native"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 multiplication, JS Math.round and the f32 hot snapshot are tested-only; C4Spec/Npc.lean proves the exact rational round-half-up/max(1) model and npc-strong-type-hp.json pins all 588 data rows plus formula boundaries."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "C4 permanent NPC skill bindings have no maxHpAdd (skill 211 is the only passive maxHpAdd skill and is not bound to any NPC; audit records 0 bindings), so the runtime and C4Spec model the maxHpAdd = 0 arm of JS effectAdjusted. The generic effectAdjustedMaxHp model still covers maxHpAdd for future data."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Native production cold bots run through living_world::build_spots and do not register or read l2-cold-world-core NpcColdRecord/progression_for_fight; the D3a observation that NpcColdRecord.max_hp_mul is only registered by a test is true for that pure-core/test seam, which production does not consume. Cold parity is fixed in build_spots (max HP, base EXP and base SP scaled by Strong Type maxHpMul); the existing cold-bot level^2 approximation remains issue 302."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "The pre-cutover Npc.fetchMaxHp formula is applied to every hot NPC, so fractional template base maxHp values round as in JS even at 1.0x (for example quest content rows with 2444.46819 HP become 2444); integer-base 1.0x controls such as Gremlin 5198 (62) are unchanged."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-server NpcTemplate/spawn + living_world cold spots (C4Spec model)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference; Strong Type maxHpMul data from data/Npcs/Skills and data/Pets/c4-quest-npcs with C4 skill semantics",
+      "model": "C4Spec.Npc.effectAdjustedMaxHp/strongTypeMaxHp exact-rational round-half-up and max(1) model; runtime f64/f32 representation and JSON skill lookup tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rng.rs::js_round"
+        ],
+        "runtime": [
+          "crates/l2-server/src/data_loader.rs::NpcTemplate::effective_max_hp",
+          "crates/l2-server/src/data_loader.rs::apply_npc_strong_type_max_hp_muls",
+          "crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint",
+          "crates/l2-server/src/game_server/living_world.rs::build_spots",
+          "crates/l2-server/src/game_server/combat.rs::apply_damage_to_npc"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Bot/Population/ColdCombatProfile.js",
+          "src/GameServer/WorldDataNative.js",
+          "data/Npcs/Skills/c4_mobius_monsters.json",
+          "data/Npcs/Skills/c4_fields_of_silence_and_whispers.json",
+          "data/Npcs/Skills/c4_legacy_monsters.json",
+          "data/Pets/c4-quest-npcs.json",
+          "data/KnowledgeBase/skills.json"
+        ],
+        "symbols": [
+          "fetchMaxHp",
+          "effectAdjusted",
+          "multiplier",
+          "add",
+          "maxHpMultiplierFor",
+          "templateMaxHpMultiplierFor",
+          "adjustedNpcStat",
+          "ensureNpcCold"
+        ]
+      },
+      "dataAudit": "Full audit in oracle-vectors/npc-strong-type-hp.json: 588 Strong Type NPCs (584 catalog templates + 4 quest NPCs 919/920/921/5189), 7 maxHpMul skills (4303=2, 4304=3, 4305=4, 4306=5, 4307=6, 4310=9, 4311=0.5), multiplier distribution 2x 222, 4x 149, 0.5x 95, 5x 54, 3x 41, 6x 24, 9x 3, 0 passive maxHpAdd bindings; examples 794 1593->3186, 798 1870->3740, 5165-5167 3054->27486, 784 1279->639.5->640, 783 1220->610, 919 541->270.5->271, 5189 2245->1122.5->1123 and Gremlin 5198 1.0x control 62.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Npc.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapNotes": "Hot spawn/respawn HP, live max HP and overhit target_max_hp now use max(1, round_half_up(base * maxHpMul + 0)); cold bot spots scale max HP, base EXP and base SP. Reward scaling was fixed in PR #434. C4Spec proves the exact rational rounding/clamp model; f64/f32 and skill lookup stay tested-only. Native production cold bots do not consume NpcColdRecord/progression_for_fight; see knownDivergences.",
+      "gapStatus": "closed",
+      "owner": "m4-npc",
+      "issue": "https://github.com/TON14/L2Solo/issues/316",
+      "oracleVectors": [
+        "oracle-vectors/npc-strong-type-hp.json"
+      ]
     }
   ],
   "oracleVectorHashes": {
@@ -7102,7 +7407,7 @@
       ]
     },
     "oracle-vectors/npc-coefficient-comparison.json": {
-      "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
+      "sha256": "a3e4be45a22e91285964730c99f10b32f8ea2cc74fb23af3cf823f1ab62c0688",
       "rules": [
         "exp.strong_type_reward"
       ],
@@ -7118,6 +7423,28 @@
         "mobius-npc-18300",
         "mobius-npc-20000",
         "mobius-npc-20700"
+      ]
+    },
+    "oracle-vectors/npc-strong-type-hp.json": {
+      "sha256": "fba43fa7e1b88c527a7b0efaae5c14a95b447cd7ec98e0d8df365f112ba4ee92",
+      "rules": [
+        "npc.strong_type_max_hp"
+      ],
+      "citationIds": [
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-effect-stats",
+        "l2solo-js-half-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-strong-type-half-skills-data",
+        "l2solo-js-strong-type-legacy-skills-data",
+        "l2solo-js-world-data-native",
+        "lisvus-npcskills-sql"
       ]
     },
     "oracle-vectors/progression-cap.json": {

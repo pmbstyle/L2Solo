@@ -387,7 +387,7 @@ pub(super) fn sample_territory_point(
     ((sx / count) as i32, (sy / count) as i32, z)
 }
 
-fn spawn_instance_from_blueprint(
+pub(super) fn spawn_instance_from_blueprint(
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
@@ -423,11 +423,14 @@ fn spawn_instance_from_blueprint(
         flags |= FLAG_TOWN_GUARD;
     }
 
+    // Pre-cutover `Npc.fetchMaxHp`: base template HP after the permanent Strong
+    // Type `maxHpMul` with JS `Math.round` and the `max(1, ...)` floor.
+    let max_hp = tmpl.effective_max_hp() as f32;
     let spec = EntitySpec {
         entity_id: npc_id,
         flags,
-        hp: tmpl.max_hp as f32,
-        max_hp: tmpl.max_hp as f32,
+        hp: max_hp,
+        max_hp,
         mp: tmpl.max_mp as f32,
         max_mp: tmpl.max_mp as f32,
         cp: 0.0,
@@ -803,6 +806,44 @@ mod tests {
             spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
         assert!(count > 25_000, "expected >25k spawned NPCs, got {count}");
         assert_eq!(hot_world.len(), count);
+
+        // Strong Type maxHpMul reaches the hot snapshot and spawn HP for the
+        // known C4 rows; Gremlin 5198 is the 1.0x control. Respawns reuse the
+        // same spawn path and therefore the same scaled values.
+        for (self_id, expected_max_hp) in [
+            (794_u32, 3186.0_f32),
+            (798, 3740.0),
+            (5165, 27486.0),
+            (5166, 27486.0),
+            (783, 610.0),
+            (784, 640.0),
+            (919, 271.0),
+            (920, 306.0),
+            (921, 344.0),
+            (5198, 62.0),
+        ] {
+            let spawned: Vec<u32> = npc_world
+                .npcs
+                .values()
+                .filter(|n| n.template.self_id == self_id)
+                .map(|n| n.id)
+                .collect();
+            assert!(
+                !spawned.is_empty(),
+                "expected at least one spawned NPC {self_id}"
+            );
+            for id in spawned {
+                let snap = hot_world.get_entity(id).expect("spawned entity snapshot");
+                assert_eq!(
+                    snap.max_hp, expected_max_hp,
+                    "NPC {self_id} hot max_hp must apply Strong Type maxHpMul with JS rounding"
+                );
+                assert_eq!(
+                    snap.hp, expected_max_hp,
+                    "NPC {self_id} spawn HP must fill the scaled max HP"
+                );
+            }
+        }
 
         let nearby = aoi_grid.query_radius(-71338.0, 258271.0, 600.0);
         let gremlins: Vec<u32> = nearby

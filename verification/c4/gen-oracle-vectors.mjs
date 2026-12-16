@@ -1415,12 +1415,203 @@ function buildNpcComparison() {
       allEffectiveExpAgreeAfterRounding: roundedEffectiveExp === r.lisvus.effectiveExp && roundedEffectiveExp === r.mobius.effectiveExp,
       allEffectiveSpAgree: effectiveSp === r.lisvus.effectiveSp && effectiveSp === r.mobius.effectiveSp
     };
-    const notes = multiplier !== 1 ? "Current l2-server hot progression.rs and party_rewards.rs award baseExpWithoutStrongType because they omit the Strong Type maxHpMul multiplier; cold rewards.rs applies max_hp_mul." : undefined;
+    const notes = multiplier !== 1 ? "Strong Type reward scaling is applied by l2-server hot progression.rs/party_rewards.rs (PR #434) and cold progression; hot NPC combat max HP and cold spot scaling are registered under npc.strong_type_max_hp." : undefined;
     const vector = vec("exp.strong_type_reward", "npc-" + r.selfId, inputs, expected, "f64+integer", [...r.citations, "l2solo-js-npc", "l2solo-js-npc-skills"], "reference_data_comparison");
     if (notes) vector.notes = notes;
     return vector;
   });
   addFile("npc-coefficient-comparison.json", makeFile(["exp.strong_type_reward"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] }, vectors));
+}
+
+// Strong Type combat max HP: independent data audit + pre-cutover JS formula
+// `max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd))`. The C4 NPC skill data
+// has no permanent maxHpAdd binding, so maxHpAdd is 0 for every row.
+function collectNpcStrongTypeAudit() {
+  const kb = new Map();
+  for (const row of readRepoJson("data/KnowledgeBase/skills.json")) {
+    if (row && typeof row.id === "number" && typeof row.level === "number") kb.set(row.id + ":" + row.level, row);
+  }
+  const bindings = [];
+  const addBindings = (rows, sourcePath) => {
+    for (const row of rows || []) {
+      if (!row || typeof row.npcId !== "number" || typeof row.skillId !== "number") continue;
+      const level = Number.isFinite(row.level) ? Math.max(1, Math.trunc(row.level)) : 1;
+      bindings.push({ npcId: row.npcId, skillId: row.skillId, level, sourcePath });
+    }
+  };
+  const skillsDir = path.join(REPO_ROOT, "data/Npcs/Skills");
+  for (const name of fs.readdirSync(skillsDir).filter((n) => n.endsWith(".json")).sort()) {
+    const root = readRepoJson("data/Npcs/Skills/" + name);
+    const arr = Array.isArray(root) ? root : (root && Array.isArray(root.rows) ? root.rows : null);
+    if (arr) addBindings(arr, "data/Npcs/Skills/" + name);
+  }
+  const questNpcs = readRepoJson("data/Pets/c4-quest-npcs.json");
+  addBindings(questNpcs.skills || [], "data/Pets/c4-quest-npcs.json");
+
+  const seen = new Set();
+  const passiveMaxHpAddBindings = [];
+  const strongByNpc = new Map();
+  const skillMultipliers = new Map();
+  for (const binding of bindings) {
+    const key = binding.npcId + ":" + binding.skillId + ":" + binding.level;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const def = kb.get(binding.skillId + ":" + binding.level);
+    const semantic = def && def.semantic ? def.semantic : null;
+    // NpcSkills.passiveSkillsFor only feeds passive skills into EffectStats.
+    if (!semantic || semantic.skillType !== "passive") continue;
+    const stats = semantic.stats || {};
+    if (typeof stats.maxHpAdd === "number" && Number.isFinite(stats.maxHpAdd)) {
+      passiveMaxHpAddBindings.push({ ...binding, maxHpAdd: stats.maxHpAdd });
+    }
+    const maxHpMul = stats.maxHpMul;
+    if (!(typeof maxHpMul === "number" && Number.isFinite(maxHpMul) && maxHpMul > 0)) continue;
+    skillMultipliers.set(binding.skillId, maxHpMul);
+    const entry = strongByNpc.get(binding.npcId) || { maxHpMul: 1, rows: [] };
+    entry.maxHpMul *= maxHpMul;
+    entry.rows.push(binding);
+    strongByNpc.set(binding.npcId, entry);
+  }
+
+  // Template load precedence of l2-server data_loader::load_npc_templates:
+  // holiday overrides, quest NPCs, npcs.json (excluding legacy ids and 135),
+  // legacy, summons, sorted extra c4_* files, then the mobius/clan-hall tails.
+  const templates = new Map();
+  const addTemplates = (rows, sourcePath, skip) => {
+    for (const row of rows || []) {
+      if (!row || typeof row.selfId !== "number" || !row.vitals || typeof row.vitals.maxHp !== "number") continue;
+      if (skip && skip(row)) continue;
+      if (!templates.has(row.selfId)) {
+        templates.set(row.selfId, {
+          name: row.template && row.template.name ? row.template.name : "",
+          baseMaxHp: row.vitals.maxHp,
+          sourcePath,
+        });
+      }
+    }
+  };
+  const npcsDir = path.join(REPO_ROOT, "data/Npcs");
+  const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
+  for (const name of ["c4_christmas.json", "c4_heine.json", "c4_goddard_rune.json", "c4_symbol_makers.json"]) {
+    const rel = "data/Npcs/" + name;
+    if (exists(rel)) addTemplates(readRepoJson(rel), rel);
+  }
+  addTemplates(questNpcs.npcs || [], "data/Pets/c4-quest-npcs.json");
+  const legacyRows = readRepoJson("data/Npcs/c4_legacy_monsters.json");
+  const legacyIds = new Set((legacyRows || []).map((row) => row && row.selfId));
+  addTemplates(readRepoJson("data/Npcs/npcs.json"), "data/Npcs/npcs.json", (row) => legacyIds.has(row.selfId) || row.selfId === 135);
+  addTemplates(legacyRows, "data/Npcs/c4_legacy_monsters.json");
+  if (exists("data/Npcs/summons.json")) addTemplates(readRepoJson("data/Npcs/summons.json"), "data/Npcs/summons.json");
+  const skipExtra = new Set([
+    "c4_christmas.json", "c4_heine.json", "c4_goddard_rune.json", "c4_symbol_makers.json",
+    "c4_legacy_monsters.json", "c4_mobius_monsters.json", "c4_heine_shops.json",
+    "c4_goddard_rune_shops.json", "c4_goddard_rune_source.json",
+  ]);
+  for (const name of fs.readdirSync(npcsDir).filter((n) => n.startsWith("c4_") && n.endsWith(".json") && !skipExtra.has(n)).sort()) {
+    const rel = "data/Npcs/" + name;
+    addTemplates(readRepoJson(rel), rel);
+  }
+  for (const name of ["c4_mobius_monsters.json", "clan_halls.json"]) {
+    const rel = "data/Npcs/" + name;
+    if (exists(rel)) addTemplates(readRepoJson(rel), rel);
+  }
+
+  const npcIds = [...strongByNpc.keys()].sort((a, b) => a - b);
+  const baseMaxHpByNpc = {};
+  const maxHpMulByNpc = {};
+  const effectiveMaxHpByNpc = {};
+  const multiplierDistribution = {};
+  let catalogStrongNpcCount = 0;
+  let questStrongNpcCount = 0;
+  let strongTypeBindingRowCount = 0;
+  let multiSkillNpcCount = 0;
+  for (const npcId of npcIds) {
+    const entry = strongByNpc.get(npcId);
+    const tmpl = templates.get(npcId);
+    if (!tmpl) throw new Error("Strong Type NPC " + npcId + " has no template row");
+    const baseMaxHp = tmpl.baseMaxHp;
+    const effectiveMaxHp = Math.max(1, Math.round(baseMaxHp * entry.maxHpMul));
+    baseMaxHpByNpc[npcId] = baseMaxHp;
+    maxHpMulByNpc[npcId] = entry.maxHpMul;
+    effectiveMaxHpByNpc[npcId] = effectiveMaxHp;
+    const key = String(entry.maxHpMul);
+    multiplierDistribution[key] = (multiplierDistribution[key] || 0) + 1;
+    if (tmpl.sourcePath === "data/Pets/c4-quest-npcs.json") questStrongNpcCount += 1;
+    else catalogStrongNpcCount += 1;
+    strongTypeBindingRowCount += entry.rows.length;
+    if (entry.rows.length > 1) multiSkillNpcCount += 1;
+  }
+  const strongTypeSkillIds = [...skillMultipliers.keys()].sort((a, b) => a - b);
+  const skillMultipliersBySkill = {};
+  for (const skillId of strongTypeSkillIds) skillMultipliersBySkill[skillId] = skillMultipliers.get(skillId);
+  return {
+    npcIds, strongTypeSkillIds, skillMultipliersBySkill, baseMaxHpByNpc, maxHpMulByNpc,
+    effectiveMaxHpByNpc, multiplierDistribution, catalogStrongNpcCount, questStrongNpcCount,
+    strongTypeBindingRowCount, multiSkillNpcCount, passiveMaxHpAddBindings, templates, strongByNpc,
+  };
+}
+
+function buildNpcStrongTypeHp() {
+  const audit = collectNpcStrongTypeAudit();
+  const citations = [
+    "l2solo-js-npc", "l2solo-js-effect-stats", "l2solo-js-npc-skills", "l2solo-js-skill-knowledgebase",
+    "l2solo-js-npc-data", "l2solo-js-npc-skills-data", "l2solo-js-legacy-npc-data", "l2solo-js-half-npc-data",
+    "l2solo-js-strong-type-half-skills-data", "l2solo-js-strong-type-legacy-skills-data", "l2solo-js-quest-npcs-data",
+    "l2solo-js-cold-combat-profile", "l2solo-js-world-data-native", "lisvus-npcskills-sql",
+  ];
+  const vectors = [];
+  const exampleIds = [794, 798, 5165, 5166, 5167, 784, 783, 919, 920, 921, 5189, 5198, 377, 1657];
+  for (const selfId of exampleIds) {
+    const tmpl = audit.templates.get(selfId);
+    if (!tmpl) throw new Error("Strong Type example NPC " + selfId + " has no template row");
+    const entry = audit.strongByNpc.get(selfId);
+    const maxHpMul = entry ? entry.maxHpMul : 1;
+    const strongTypeSkillIds = entry ? entry.rows.map((row) => row.skillId) : [];
+    const skillSourcePaths = entry ? [...new Set(entry.rows.map((row) => row.sourcePath))].sort() : [];
+    const product = tmpl.baseMaxHp * maxHpMul;
+    const effectiveMaxHp = Math.max(1, Math.round(product));
+    if (selfId === 5198 && (maxHpMul !== 1 || effectiveMaxHp !== 62)) {
+      throw new Error("Gremlin 5198 must remain the 1.0x control");
+    }
+    const inputs = {
+      selfId, name: tmpl.name, baseMaxHp: tmpl.baseMaxHp, maxHpMul, maxHpAdd: 0,
+      strongTypeSkillIds, npcSourcePath: tmpl.sourcePath, skillSourcePaths,
+    };
+    vectors.push(vec("npc.strong_type_max_hp", "npc-" + selfId, inputs, { product, effectiveMaxHp }, "f64+integer", citations, "reference_data_comparison"));
+  }
+  const boundaryCases = [
+    { id: "min-clamp-1x0p2", baseMaxHp: 1, maxHpMul: 0.2 },
+    { id: "min-clamp-2x0p5", baseMaxHp: 2, maxHpMul: 0.5 },
+    { id: "half-tie-3x0p5", baseMaxHp: 3, maxHpMul: 0.5 },
+    { id: "half-tie-1277x0p5", baseMaxHp: 1277, maxHpMul: 0.5 },
+    { id: "max-scaled-4813x6", baseMaxHp: 4813, maxHpMul: 6 },
+    { id: "control-62x1", baseMaxHp: 62, maxHpMul: 1 },
+  ];
+  for (const c of boundaryCases) {
+    const product = c.baseMaxHp * c.maxHpMul;
+    const effectiveMaxHp = Math.max(1, Math.round(product));
+    const inputs = { baseMaxHp: c.baseMaxHp, maxHpMul: c.maxHpMul, maxHpAdd: 0 };
+    vectors.push(vec("npc.strong_type_max_hp", c.id, inputs, { product, effectiveMaxHp }, "f64+integer", citations, "reference_formula"));
+  }
+  vectors.push(vec("npc.strong_type_max_hp", "data-audit-all-strong-type-npcs", {
+    sourceFiles: ["data/Npcs/Skills/*.json", "data/Pets/c4-quest-npcs.json#skills", "data/Npcs/**", "data/KnowledgeBase/skills.json"],
+    relation: "max(1, Math.round(baseMaxHp * maxHpMul + maxHpAdd))",
+    strongTypeSkillIds: audit.strongTypeSkillIds,
+  }, {
+    strongNpcCount: audit.npcIds.length,
+    catalogStrongNpcCount: audit.catalogStrongNpcCount,
+    questStrongNpcCount: audit.questStrongNpcCount,
+    strongTypeSkillIds: audit.strongTypeSkillIds,
+    skillMultipliers: audit.skillMultipliersBySkill,
+    multiplierDistribution: audit.multiplierDistribution,
+    strongTypeBindingRowCount: audit.strongTypeBindingRowCount,
+    multiSkillNpcCount: audit.multiSkillNpcCount,
+    passiveMaxHpAddBindingCount: audit.passiveMaxHpAddBindings.length,
+    baseMaxHpByNpc: audit.baseMaxHpByNpc,
+    maxHpMulByNpc: audit.maxHpMulByNpc,
+    effectiveMaxHpByNpc: audit.effectiveMaxHpByNpc,
+  }, "integer+f64", citations, "reference_data_comparison"));
+  addFile("npc-strong-type-hp.json", makeFile(["npc.strong_type_max_hp"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison", "reference_formula"], citationIds: [] }, vectors));
 }
 
 function buildDropsDeepBlue() {
@@ -2374,6 +2565,7 @@ buildServitorExpPenalty();
 buildResurrect();
 buildExpTableComparison();
 buildNpcComparison();
+buildNpcStrongTypeHp();
 buildDropsDeepBlue();
 buildDropsRoll();
 buildSpoil();
