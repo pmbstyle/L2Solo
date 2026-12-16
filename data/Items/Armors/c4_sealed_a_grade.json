@@ -16,7 +16,7 @@
             "maxMp": 0
         },
         "etc": {
-            "slot": 15,
+            "slot": 10,
             "rank": "a",
             "cristals": 370
         }
@@ -38,7 +38,7 @@
             "maxMp": 0
         },
         "etc": {
-            "slot": 15,
+            "slot": 11,
             "rank": "a",
             "cristals": 231
         }
@@ -236,7 +236,7 @@
             "maxMp": 0
         },
         "etc": {
-            "slot": 15,
+            "slot": 10,
             "rank": "a",
             "cristals": 277
         }
@@ -258,7 +258,7 @@
             "maxMp": 0
         },
         "etc": {
-            "slot": 15,
+            "slot": 11,
             "rank": "a",
             "cristals": 173
         }
@@ -302,7 +302,7 @@
             "maxMp": 409
         },
         "etc": {
-            "slot": 15,
+            "slot": 10,
             "rank": "a",
             "cristals": 277
         }
@@ -324,7 +324,7 @@
             "maxMp": 256
         },
         "etc": {
-            "slot": 15,
+            "slot": 11,
             "rank": "a",
             "cristals": 173
         }

@@ -24,5 +24,5 @@
     "items": [{ "selfId": 425, "name": "Apprentice's Tunic", "amount": 1, "equipped": true }, { "selfId": 461, "name": "Apprentice's Stockings", "amount": 1, "equipped": true }, { "selfId": 2368, "name": "Training Gloves", "amount": 1, "equipped": true } ]
 },{
     "classId": 53,
-    "items": [{ "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2369, "name": "Squire's Sword", "amount": 1, "equipped": false }, { "selfId": 2370, "name": "Guild Member's Club", "amount": 1, "equipped": true }]
+    "items": [{ "selfId": 10, "name": "Dagger", "amount": 1, "equipped": false }, { "selfId": 1146, "name": "Squire's Shirt", "amount": 1, "equipped": true }, { "selfId": 1147, "name": "Squire's Pants", "amount": 1, "equipped": true }, { "selfId": 2370, "name": "Guild Member's Club", "amount": 1, "equipped": true }]
 }]

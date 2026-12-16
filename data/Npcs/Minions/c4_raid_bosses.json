@@ -663,25 +663,25 @@
     "bossId": 10176,
     "minionId": 10177,
     "min": 1,
-    "max": 2
+    "max": 1
   },
   {
     "bossId": 10176,
     "minionId": 10178,
-    "min": 1,
-    "max": 2
+    "min": 4,
+    "max": 4
   },
   {
     "bossId": 10179,
     "minionId": 10180,
-    "min": 1,
-    "max": 2
+    "min": 3,
+    "max": 3
   },
   {
     "bossId": 10179,
     "minionId": 10181,
     "min": 1,
-    "max": 2
+    "max": 1
   },
   {
     "bossId": 10182,
@@ -806,14 +806,14 @@
   {
     "bossId": 10220,
     "minionId": 10221,
-    "min": 1,
-    "max": 2
+    "min": 3,
+    "max": 3
   },
   {
     "bossId": 10220,
     "minionId": 10222,
     "min": 1,
-    "max": 2
+    "max": 1
   },
   {
     "bossId": 10223,
@@ -866,13 +866,13 @@
   {
     "bossId": 10238,
     "minionId": 10239,
-    "min": 1,
+    "min": 2,
     "max": 2
   },
   {
     "bossId": 10238,
     "minionId": 10240,
-    "min": 1,
+    "min": 2,
     "max": 2
   },
   {
@@ -902,7 +902,7 @@
   {
     "bossId": 10249,
     "minionId": 10250,
-    "min": 2,
+    "min": 3,
     "max": 3
   },
   {
@@ -950,14 +950,14 @@
   {
     "bossId": 10263,
     "minionId": 10264,
-    "min": 1,
-    "max": 1
+    "min": 3,
+    "max": 3
   },
   {
     "bossId": 10263,
     "minionId": 10265,
     "min": 1,
-    "max": 3
+    "max": 1
   },
   {
     "bossId": 10266,
@@ -1424,8 +1424,8 @@
   {
     "bossId": 10429,
     "minionId": 10430,
-    "min": 6,
-    "max": 9
+    "min": 3,
+    "max": 3
   },
   {
     "bossId": 10431,
@@ -1670,7 +1670,7 @@
   {
     "bossId": 10490,
     "minionId": 10492,
-    "min": 1,
+    "min": 2,
     "max": 2
   },
   {

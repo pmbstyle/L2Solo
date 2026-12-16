@@ -64,6 +64,11 @@ mod tests {
         assert_eq!(npc_ids().len(), 100);
         assert!(!fetch_for_npc(7315).is_empty());
         assert!(!fetch_fallback("grocer").is_empty());
-        assert_eq!(all_entries().len(), 539);
+        assert_eq!(all_entries().len(), 542);
+        // Pet Managers stock the C4 beast shots alongside pet food.
+        let pet_supplies = fetch_for_npc(7827);
+        assert!(pet_supplies.iter().any(|entry| entry.self_id == 6645));
+        assert!(pet_supplies.iter().any(|entry| entry.self_id == 6646));
+        assert!(pet_supplies.iter().any(|entry| entry.self_id == 6647));
     }
 }
