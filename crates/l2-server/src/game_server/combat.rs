@@ -137,7 +137,13 @@ fn apply_damage_inner(
     }
     if state.npc_world.npcs.contains_key(&target_id) {
         return apply_damage_to_npc(
-            state, attacker_id, target_id, damage, now_ms, outbound, refresh,
+            state,
+            attacker_id,
+            target_id,
+            damage,
+            now_ms,
+            outbound,
+            refresh,
         );
     }
     apply_damage_to_player(
@@ -241,8 +247,12 @@ fn apply_damage_to_npc(
         let die_pkt = encode_die(npc_id as i32, false, false, false, false);
         broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &die_pkt, outbound);
 
-        // Single-player kill rewards (EXP/SP, level-up, persistence, packets).
+        // Player-facing kill side effects: drop/Adena ground items and quest
+        // kill credit first (JS Die -> SpawnItem/quest packets), then EXP/SP.
         if let Some((world_data, store)) = refresh {
+            super::kill_rewards::on_npc_killed(
+                world_data, store, state, attacker_id, npc_id, now_ms, outbound,
+            );
             super::progression::grant_kill_experience(
                 world_data, store, state, attacker_id, npc_id, now_ms, outbound,
             );

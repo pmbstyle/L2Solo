@@ -68,7 +68,6 @@ pub(super) trait QuestHandler: Send + Sync {
         names: &WorldNameLookup<'_>,
         rng: &mut dyn FnMut() -> f64,
     ) -> QuestOutcome;
-    #[allow(dead_code)]
     fn on_kill(
         &self,
         ctx: &ActorContext,
@@ -242,7 +241,6 @@ impl QuestRegistry {
             .map(|&idx| self.handlers[idx].as_ref())
     }
 
-    #[allow(dead_code)]
     fn for_kill_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
         self.by_kill_npc
             .get(&npc_id)
@@ -965,8 +963,7 @@ pub(super) fn handle_bypass_quest(
     );
 }
 
-/// Optional kill-progress hook (`QuestService.onKill`) for declarative hunting quests.
-#[allow(dead_code)]
+/// Kill-progress hook (`QuestService.onKill`) for declarative hunting quests.
 pub(super) fn on_npc_kill(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,

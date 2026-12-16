@@ -2902,3 +2902,288 @@ fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
         assert!(status.success(), "normal-gear server shutdown failed: {status}");
     }
 }
+
+// ---------------------------------------------------------------------------
+// NPC kill drops/Adena + quest kill credit (isolated live subprocess)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug)]
+struct SpawnItemProbe {
+    object_id: i32,
+    self_id: i32,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    stackable: i32,
+    amount: i32,
+}
+
+fn parse_spawn_item_probe(pkt: &[u8]) -> Option<SpawnItemProbe> {
+    if pkt.first().copied() != Some(0x0b) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    Some(SpawnItemProbe {
+        object_id: r.read_d().ok()?,
+        self_id: r.read_d().ok()?,
+        loc_x: r.read_d().ok()?,
+        loc_y: r.read_d().ok()?,
+        loc_z: r.read_d().ok()?,
+        stackable: r.read_d().ok()?,
+        amount: r.read_d().ok()?,
+    })
+}
+
+fn parse_quest_list_entries(pkt: &[u8]) -> Option<Vec<(i32, i32)>> {
+    if pkt.first().copied() != Some(0x80) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let count = usize::try_from(r.read_h().ok()?).unwrap_or(0);
+    let mut entries = Vec::with_capacity(count);
+    for _ in 0..count {
+        entries.push((r.read_d().ok()?, r.read_d().ok()?));
+    }
+    Some(entries)
+}
+
+/// Returns `(text_id, first_item_id)` for ConsoleText packets whose first
+/// parameter is an item (`kind == 3`), such as 54 "earned item".
+fn parse_console_text_item(pkt: &[u8]) -> Option<(i32, i32)> {
+    if pkt.first().copied() != Some(0x64) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let text_id = r.read_d().ok()?;
+    let count = r.read_d().ok()?;
+    let kind = r.read_d().ok()?;
+    if count < 1 || kind != 3 {
+        return None;
+    }
+    Some((text_id, r.read_d().ok()?))
+}
+
+fn db_item_sum(db_path: &Path, char_id: i64, self_id: i32) -> i64 {
+    let conn = rusqlite::Connection::open(db_path).expect("open raw db");
+    conn.busy_timeout(Duration::from_secs(5)).expect("busy_timeout");
+    conn.query_row(
+        "SELECT COALESCE(SUM(amount),0) FROM items WHERE characterId = ?1 AND selfId = ?2",
+        rusqlite::params![char_id, self_id],
+        |row| row.get::<_, i64>(0),
+    )
+    .expect("sum items")
+}
+
+fn db_quest_cond(db_path: &Path, char_id: i64, quest_id: i32) -> Option<i64> {
+    let conn = rusqlite::Connection::open(db_path).expect("open raw db");
+    conn.busy_timeout(Duration::from_secs(5)).expect("busy_timeout");
+    let raw: String = conn
+        .query_row(
+            "SELECT variables FROM character_quests WHERE characterId = ?1 AND questId = ?2",
+            rusqlite::params![char_id, quest_id],
+            |row| row.get(0),
+        )
+        .ok()?;
+    let parsed = parse_json(&raw).ok()?;
+    parsed
+        .get("cond")
+        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
+}
+
+#[test]
+fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
+    let temp = TempDirGuard::new("kill_drops_quest");
+    let db_path = temp.path().join("world.sqlite");
+    let ready = temp.path().join("ready.json");
+    let override_ini = temp.path().join("drops.ini");
+    // Keep bots/clans/observer/Seven Signs off like the EXP kill tests, and set
+    // x2 Adena rate so the Wolf's 70%-overall Adena group is a guaranteed drop.
+    fs::write(
+        &override_ini,
+        format!("{KILL_TEST_OVERRIDE_INI}\n[General]\nadenaRate = 2.0\n"),
+    )
+    .expect("write drops override");
+    // Wolf 120 area-06 centroid: all polygon vertices are <= 1786 units away,
+    // so three spawned wolves guarantee a target within the 1800-unit scan.
+    let hunt = (-86401, 253928, -3600);
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("resolve repo root");
+    let world_data =
+        LoadedWorldData::load_from_dir(&repo_root.join("data")).expect("load C4 world data");
+    let char_id = seed_player_character(
+        &db_path,
+        &world_data,
+        "headless_1",
+        "DropChar1",
+        0,
+        10,
+        48_229,
+        0,
+        hunt,
+        None,
+    );
+    {
+        let (mut store, _) = WorldStore::open(&db_path).expect("open seeded store");
+        store
+            .add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 702,
+                    name: "Wolf Pelt".to_string(),
+                    amount: 39,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .expect("seed Wolf Pelts");
+        let mut vars = std::collections::BTreeMap::new();
+        vars.insert("cond".to_string(), "1".to_string());
+        vars.insert("revision".to_string(), "0".to_string());
+        store
+            .apply_quest_step(
+                char_id,
+                258,
+                "created",
+                &std::collections::BTreeMap::new(),
+                "started",
+                &vars,
+                &[],
+                &[],
+                0,
+                0,
+                None,
+            )
+            .expect("seed Q258 started");
+    }
+
+    let mut server =
+        ChildGuard::spawn_with_config_override(&db_path, &ready, Some(&override_ini), &[]);
+    let (mut c, ui, _items) = login_character_via_auth(
+        server.ready().auth_port,
+        server.ready().game_port,
+        "headless_1",
+        TEST_PASSWORD,
+        "DropChar1",
+    );
+    assert_eq!(ui.level, 10, "seeded level");
+
+    let mut login_packets = c.collect_packets_for(Duration::from_millis(1800));
+    let mut wolf = None;
+    for _attempt in 0..3 {
+        wolf = login_packets
+            .iter()
+            .filter_map(|p| parse_npc_info_probe(p))
+            .filter(|n| n.attackable == 1 && (n.template_id == 120 || n.template_id == 442))
+            .filter(|n| {
+                let dx = f64::from(n.loc_x - hunt.0);
+                let dy = f64::from(n.loc_y - hunt.1);
+                (dx * dx + dy * dy).sqrt() <= 1800.0
+            })
+            .min_by(|a, b| {
+                let da = f64::from(a.loc_x - hunt.0).powi(2) + f64::from(a.loc_y - hunt.1).powi(2);
+                let db = f64::from(b.loc_x - hunt.0).powi(2) + f64::from(b.loc_y - hunt.1).powi(2);
+                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+            });
+        if wolf.is_some() {
+            break;
+        }
+        login_packets.extend(c.collect_packets_for(Duration::from_millis(1200)));
+    }
+    let wolf = wolf
+        .expect("expected a Wolf (120/442) within 1800 units of the Wolf area-06 centroid");
+
+    let packets = attack_and_collect_until_die(&mut c, &wolf);
+    let pos_die = packets
+        .iter()
+        .position(|p| {
+            p.first().copied() == Some(0x06)
+                && p.len() >= 5
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == wolf.object_id
+        })
+        .expect("expected Die (0x06) for the killed Wolf");
+    let after_die = &packets[pos_die + 1..];
+
+    // 1. Normal reward: Adena ground item with SpawnItem (0x0b), amount from the
+    //    Wolf's 19-29 Adena roll; x2 rate guarantees the drop (1-2 guaranteed draws).
+    let drops: Vec<SpawnItemProbe> = after_die
+        .iter()
+        .filter_map(|p| parse_spawn_item_probe(p))
+        .collect();
+    let adena = drops
+        .iter()
+        .find(|drop| drop.self_id == 57)
+        .expect("expected an Adena SpawnItem after the Wolf kill");
+    assert!(
+        (19..=58).contains(&adena.amount),
+        "Adena amount {} outside x2 roll range 19..=58",
+        adena.amount
+    );
+    assert_eq!(adena.stackable, 1, "Adena is stackable");
+
+    // 2. Quest kill credit: Q258's 40th Wolf Pelt completes the stage.
+    assert!(
+        after_die
+            .iter()
+            .any(|p| p.first().copied() == Some(0x98)
+                && packet_contains_utf16(p, "ItemSound.quest_middle")),
+        "expected Q258 completion sound"
+    );
+    assert!(
+        after_die
+            .iter()
+            .filter_map(|p| parse_console_text_item(p))
+            .any(|(text_id, item_id)| text_id == 54 && item_id == 702),
+        "expected ConsoleText 54 for the Wolf Pelt quest item"
+    );
+    let quest_list = after_die
+        .iter()
+        .filter_map(|p| parse_quest_list_entries(p))
+        .find(|entries| entries.iter().any(|&(id, _)| id == 258))
+        .expect("expected a QuestList update for Q258");
+    assert_eq!(
+        quest_list.iter().find(|&&(id, _)| id == 258).map(|&(_, cond)| cond),
+        Some(2),
+        "Q258 cond must advance to 2 after the 40th pelt"
+    );
+    assert!(
+        after_die
+            .iter()
+            .filter_map(|p| parse_console_text_numbers(p))
+            .any(|t| t.text_id == 95),
+        "expected the kill EXP ConsoleText 95 to remain alongside drops"
+    );
+
+    // 3. Negative control: attacking the dead corpse must not roll drops again.
+    c.send_attack_request(wolf.object_id, wolf.loc_x, wolf.loc_y, wolf.loc_z, 0);
+    let reattack = c.collect_packets_for(Duration::from_millis(900));
+    assert!(
+        reattack.iter().filter_map(|p| parse_spawn_item_probe(p)).next().is_none(),
+        "dead corpse must not drop rewards again"
+    );
+
+    // 4. Pickup the Adena (Action 0x04 on the ground object -> PickupItem 0x0d).
+    c.send_action(adena.object_id, adena.loc_x, adena.loc_y, adena.loc_z);
+    let pickup_packets = c.collect_packets_for(Duration::from_millis(4000));
+    assert!(
+        pickup_packets.iter().any(|p| p.first().copied() == Some(0x0d)),
+        "expected PickupItem (0x0d) after clicking the Adena drop; got opcodes {:02x?}",
+        pickup_packets.iter().filter_map(|p| p.first().copied()).collect::<Vec<_>>()
+    );
+
+    // 5. Durable DB state: quest pelts/cond and picked-up Adena.
+    assert_eq!(db_item_sum(&db_path, char_id, 702), 40, "39 seeded + 1 kill pelt");
+    assert_eq!(db_quest_cond(&db_path, char_id, 258), Some(2), "Q258 cond");
+    assert_eq!(
+        db_item_sum(&db_path, char_id, 57),
+        i64::from(adena.amount),
+        "picked-up Adena must be persisted"
+    );
+
+    drop(c);
+    let status = server.shutdown_via_quit();
+    assert!(status.success(), "normal drop server shutdown failed: {status}");
+}

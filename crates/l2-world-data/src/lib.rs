@@ -999,6 +999,32 @@ impl StaticWorldData {
             .and_then(|&ord| self.reward_rows.get(ord))
     }
 
+    /// Registers or replaces the drop/spoil groups for one NPC id.
+    ///
+    /// Production worlds build reward rows through [`with_full_data`]; this
+    /// entry point lets isolated tests and custom worlds install a deterministic
+    /// reward table without rebuilding the whole catalog.
+    pub fn register_reward(&mut self, npc_id: u32, rewards: Vec<DropGroup>, spoils: Vec<DropGroup>) {
+        let drop_streams = build_drop_streams(&rewards, &spoils, &self.items);
+        if let Some(&ordinal) = self.reward_index_by_id.get(&npc_id) {
+            if let Some(row) = self.reward_rows.get_mut(ordinal) {
+                row.rewards = rewards;
+                row.spoils = spoils;
+                row.drop_streams = drop_streams;
+                return;
+            }
+        }
+        let ordinal = self.reward_rows.len();
+        self.reward_rows.push(NpcRewardRecord {
+            npc_id,
+            name_lower: String::new(),
+            rewards,
+            spoils,
+            drop_streams,
+        });
+        self.reward_index_by_id.insert(npc_id, ordinal);
+    }
+
     #[inline]
     pub fn read_npcs(&self) -> RwLockReadGuard<'_, HashMap<u32, NpcEntry>> {
         self.npcs.read().unwrap_or_else(|e| e.into_inner())

@@ -182,7 +182,7 @@ fn delete_ground_item_for_viewers(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_ground_item_and_notify(
+pub(super) fn spawn_ground_item_and_notify(
     state: &mut WorldState,
     source_conn_id: Option<u64>,
     aoi_radius: f64,

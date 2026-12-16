@@ -57,6 +57,7 @@ mod geodata;
 mod ground_items;
 mod interaction;
 mod items;
+mod kill_rewards;
 mod living_world;
 mod lobby;
 mod macros;
