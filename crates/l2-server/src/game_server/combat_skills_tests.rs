@@ -29,7 +29,10 @@ const CONSOLE_MISSED_HIT: i32 = 43;
 
 const DAGGER_ID: u32 = 10;
 const SWORD_ID: u32 = 2369;
+const LEATHER_SHIELD_ID: u32 = 18;
+const DUAL_FIST_ID: u32 = 2368;
 const ARROW_GRADE_A_ID: u32 = 1461;
+const CONSOLE_DEPLETED_MP: i32 = 24;
 
 fn gremlin_template(mob_hp: f64) -> NpcTemplate {
     NpcTemplate {
@@ -682,4 +685,507 @@ fn active_skill_charge_and_item_requirements() {
         "Quiver with arrows must start: {:?}",
         opcodes(&pkts)
     );
+}
+
+// ---------------------------------------------------------------------------
+// #277: toggle skill lifecycle (activate/deactivate, drain, flags, relogin)
+// ---------------------------------------------------------------------------
+
+fn change_wait_types(pkts: &[Vec<u8>]) -> Vec<i32> {
+    pkts.iter()
+        .filter(|p| p[0] == 0x2f)
+        .map(|p| {
+            let mut r = PacketReader::new(p);
+            assert_eq!(r.opcode(), Some(0x2f));
+            let _actor = r.read_d().unwrap();
+            r.read_d().unwrap()
+        })
+        .collect()
+}
+
+fn revive_ids(pkts: &[Vec<u8>]) -> Vec<i32> {
+    pkts.iter()
+        .filter(|p| p[0] == 0x07)
+        .map(|p| PacketReader::new(p).read_d().unwrap())
+        .collect()
+}
+
+fn abnormal_effect_ids(pkts: &[Vec<u8>]) -> Vec<i32> {
+    let Some(pkt) = pkts.iter().rev().find(|p| p[0] == 0x7f) else {
+        return Vec::new();
+    };
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x7f));
+    let count = r.read_h().unwrap();
+    let mut ids = Vec::new();
+    for _ in 0..count {
+        ids.push(r.read_d().unwrap());
+        let _level = r.read_h().unwrap();
+        let _duration = r.read_d().unwrap();
+    }
+    ids
+}
+
+fn tick_at(w: &mut CombatWorld, at_ms: u64) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    tick_effects(&w.world_data, &w.store, &mut w.state, at_ms, true, &mut out);
+    packets_of(&out)
+}
+
+fn mods_now(w: &CombatWorld) -> l2_hot_combat_core::EffectStatModifiers {
+    super::effects::compute_modifiers(&w.session().effects, w.state.wall_clock.now_ms())
+}
+
+fn has_toggle_effect(w: &CombatWorld, skill_id: u32) -> bool {
+    w.session().effects.iter().any(|e| e.id == skill_id && e.toggle)
+}
+
+fn set_hp(w: &mut CombatWorld, hp: f32) {
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    w.state
+        .hot_world
+        .set_vitals(w.player_id, hp, snap.max_hp, snap.mp, snap.max_mp, snap.cp, snap.max_cp);
+}
+
+fn set_mp(w: &mut CombatWorld, mp: f32) {
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    w.state
+        .hot_world
+        .set_vitals(w.player_id, snap.hp, snap.max_hp, mp, snap.max_mp, snap.cp, snap.max_cp);
+}
+
+#[test]
+fn relax_toggle_sits_drains_mp_and_stops_on_full_hp_or_standing() {
+    let mut w = build_world(
+        "toggle_relax",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(226, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let max_hp = w.state.hot_world.get_entity(w.player_id).unwrap().max_hp;
+    let mp_before = w.entity_mp(w.player_id);
+
+    // Standing caster: Relax sits the body and applies its toggle effect (no cast).
+    let pkts = request_skill(&mut w, 226);
+    assert!(
+        !opcodes(&pkts).contains(&0x48),
+        "toggle must not start a cast, got {:?}",
+        opcodes(&pkts)
+    );
+    assert!(w.session().actor.as_ref().unwrap().seated, "Relax sits the caster");
+    assert!(
+        change_wait_types(&pkts).contains(&0),
+        "sit ChangeWaitType (0x2f wait 0): {:?}",
+        change_wait_types(&pkts)
+    );
+    assert!(
+        abnormal_effect_ids(&pkts).contains(&226),
+        "Relax icon in AbnormalStatusUpdate: {:?}",
+        abnormal_effect_ids(&pkts)
+    );
+    assert!(has_toggle_effect(&w, 226), "Relax toggle effect stored");
+    assert!(
+        (w.entity_mp(w.player_id) - (mp_before - 2.0)).abs() < 1e-4,
+        "Relax initial MP 2"
+    );
+    assert!((mods_now(&w).reg_hp_add - 5.0).abs() < 1e-9, "Relax regHpAdd 5");
+    assert!(w.session().combat.active_cast.is_none());
+
+    // 2 s tick: 2 MP drain and StatusUpdate only (no AbnormalStatusUpdate).
+    let t = w.state.wall_clock.now_ms() + 2000;
+    let pkts = tick_at(&mut w, t);
+    assert!(
+        pkts.iter().any(|p| p[0] == 0x0e),
+        "MP drain sends StatusUpdate: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        (w.entity_mp(w.player_id) - (mp_before - 4.0)).abs() < 1e-4,
+        "Relax drains 2 MP per 2 s"
+    );
+    assert!(!pkts.iter().any(|p| p[0] == 0x7f), "MP tick does not refresh abnormal icons");
+    assert!(has_toggle_effect(&w, 226));
+
+    // Full HP: Relax stops and removes its effect, without charging another tick.
+    set_hp(&mut w, max_hp);
+    let t = w.state.wall_clock.now_ms() + 2000;
+    let pkts = tick_at(&mut w, t);
+    assert!(!has_toggle_effect(&w, 226), "Relax stops at full HP");
+    assert_eq!(
+        abnormal_effect_ids(&pkts),
+        Vec::<i32>::new(),
+        "auto-off sends an empty AbnormalStatusUpdate"
+    );
+    assert!(
+        (w.entity_mp(w.player_id) - (mp_before - 4.0)).abs() < 1e-4,
+        "full-HP stop does not drain"
+    );
+
+    // Activation at full HP is refused (stopAtFullHp) with ActionFailed and no MP.
+    let pkts = request_skill(&mut w, 226);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(opcodes(&pkts).contains(&0x25), "full-HP Relax activation rejected");
+    assert!(!has_toggle_effect(&w, 226));
+    assert!((w.entity_mp(w.player_id) - (mp_before - 4.0)).abs() < 1e-4);
+
+    // Seated activation + re-cast OFF (ActionFailed, no SkillStarted) restores stats.
+    set_hp(&mut w, max_hp / 2.0);
+    let pkts = request_skill(&mut w, 226);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 226));
+    let mp_active = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 226);
+    assert!(!opcodes(&pkts).contains(&0x48), "toggle-off is not a cast");
+    assert!(opcodes(&pkts).contains(&0x25), "toggle-off sends ActionFailed");
+    assert!(!has_toggle_effect(&w, 226), "second use removes Relax");
+    assert!(mods_now(&w).reg_hp_add.abs() < 1e-9);
+    assert_eq!(w.entity_mp(w.player_id), mp_active, "toggle-off costs no MP");
+
+    // Standing up stops the toggle on the next upkeep tick.
+    let _ = request_skill(&mut w, 226);
+    assert!(has_toggle_effect(&w, 226));
+    let mut out = Vec::new();
+    super::private_store::set_posture(&mut w.state, 1, false, &mut out);
+    assert!(!w.session().actor.as_ref().unwrap().seated);
+    let t = w.state.wall_clock.now_ms() + 2000;
+    let pkts = tick_at(&mut w, t);
+    assert!(
+        !has_toggle_effect(&w, 226),
+        "Relax stops after standing: {:?}",
+        opcodes(&pkts)
+    );
+}
+
+#[test]
+fn toggle_effect_stats_and_drains_match_c4_values() {
+    let mut w = build_world(
+        "toggle_stats",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(221, 1), (256, 1), (312, 20), (288, 4)],
+            ..base_spec()
+        },
+    );
+
+    // Silent Move 221: initial 7 MP, 7 MP / 5 s, runSpdMul 0.6.
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 221);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 221));
+    assert!(abnormal_effect_ids(&pkts).contains(&221));
+    assert!((w.entity_mp(w.player_id) - (mp - 7.0)).abs() < 1e-4);
+    assert!((mods_now(&w).run_spd_mul - 0.6).abs() < 1e-9);
+    let t = w.state.wall_clock.now_ms() + 5000;
+    let _ = tick_at(&mut w, t);
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 14.0)).abs() < 1e-4,
+        "Silent Move drains 7 MP per 5 s"
+    );
+    assert!(has_toggle_effect(&w, 221));
+    let pkts = request_skill(&mut w, 221);
+    assert!(opcodes(&pkts).contains(&0x25));
+    assert!(!has_toggle_effect(&w, 221));
+    assert!((mods_now(&w).run_spd_mul - 1.0).abs() < 1e-9);
+
+    // Accuracy 256: initial 1 MP, 0.2/level/3 s at level 60 = 4.72 MP per tick.
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 256);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 256));
+    assert!((w.entity_mp(w.player_id) - (mp - 1.0)).abs() < 1e-4);
+    assert!((mods_now(&w).p_accuracy_combat_add - 3.0).abs() < 1e-9);
+    let t = w.state.wall_clock.now_ms() + 3000;
+    let _ = tick_at(&mut w, t);
+    let expected = 59.0 / 7.5 * 0.2 * 3.0;
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 1.0 - expected)).abs() < 1e-4,
+        "Accuracy per-level drain: {} vs {}",
+        w.entity_mp(w.player_id),
+        mp - 1.0 - expected
+    );
+    let _ = request_skill(&mut w, 256);
+    assert!(!has_toggle_effect(&w, 256));
+
+    // Vicious Stance 312 lvl 20: initial 14 MP, 0.4/level/3 s, +609 crit damage.
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 312);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 312));
+    assert!((w.entity_mp(w.player_id) - (mp - 14.0)).abs() < 1e-4);
+    assert!((mods_now(&w).p_crit_damage_add - 609.0).abs() < 1e-9);
+    let t = w.state.wall_clock.now_ms() + 3000;
+    let _ = tick_at(&mut w, t);
+    let expected = 59.0 / 7.5 * 0.4 * 3.0;
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 14.0 - expected)).abs() < 1e-4,
+        "Vicious Stance per-level drain"
+    );
+    let _ = request_skill(&mut w, 312);
+    assert!(!has_toggle_effect(&w, 312));
+
+    // Guard Stance 288 lvl 4: initial 13 MP, 1/level/3 s, pDefAdd 256.5, rShldMul 1.5.
+    let p_def_base = w.session().actor.as_ref().unwrap().combat.p_def;
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 288);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 288));
+    assert!((w.entity_mp(w.player_id) - (mp - 13.0)).abs() < 1e-4);
+    assert!((mods_now(&w).p_def_add - 256.5).abs() < 1e-9);
+    assert!((mods_now(&w).r_shld_mul - 1.5).abs() < 1e-9);
+    assert!(
+        w.session().actor.as_ref().unwrap().combat.p_def > p_def_base,
+        "Guard Stance raises live P.Def"
+    );
+    let t = w.state.wall_clock.now_ms() + 3000;
+    let _ = tick_at(&mut w, t);
+    let expected = 59.0 / 7.5 * 1.0 * 3.0;
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 13.0 - expected)).abs() < 1e-4,
+        "Guard Stance per-level drain"
+    );
+    let _ = request_skill(&mut w, 288);
+    assert!(!has_toggle_effect(&w, 288));
+    assert_eq!(
+        w.session().actor.as_ref().unwrap().combat.p_def,
+        p_def_base,
+        "Guard Stance OFF restores P.Def"
+    );
+}
+
+#[test]
+fn toggle_requirements_shield_dualfist_and_hp_drain_floor() {
+    // Fist Fury needs DualFist; Shield Fortress needs a shield.
+    let mut w = build_world(
+        "toggle_gear_reject",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(222, 1), (322, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let mp = w.entity_mp(w.player_id);
+    for skill in [222, 322] {
+        let pkts = request_skill(&mut w, skill);
+        assert!(
+            !opcodes(&pkts).contains(&0x48),
+            "skill {skill} must not cast: {:?}",
+            opcodes(&pkts)
+        );
+        assert!(
+            opcodes(&pkts).contains(&0x25),
+            "skill {skill} rejected with ActionFailed: {:?}",
+            opcodes(&pkts)
+        );
+        assert!(!w.session().effects.iter().any(|e| e.id == skill as u32));
+    }
+    assert_eq!(
+        w.entity_mp(w.player_id),
+        mp,
+        "rejected toggle activation costs no MP"
+    );
+
+    // DualFist equipped: Fist Fury activates, costs 8 MP, drains 13 HP / 1 s; floor auto-off.
+    let mut w = build_world(
+        "toggle_fist_fury",
+        WorldSpec {
+            equipped: &[(DUAL_FIST_ID, 14)],
+            skills: &[(222, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let mp = w.entity_mp(w.player_id);
+    let hp = w.entity_hp(w.player_id);
+    let pkts = request_skill(&mut w, 222);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 222));
+    assert!((w.entity_mp(w.player_id) - (mp - 8.0)).abs() < 1e-4);
+    assert!((mods_now(&w).p_atk_spd_mul - 1.25).abs() < 1e-9);
+    let t = w.state.wall_clock.now_ms() + 1000;
+    let pkts = tick_at(&mut w, t);
+    assert!(
+        pkts.iter().any(|p| p[0] == 0x0e),
+        "HP drain sends StatusUpdate: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        (w.entity_hp(w.player_id) - (hp - 13.0)).abs() < 1e-4,
+        "Fist Fury drains 13 HP per 1 s"
+    );
+    assert!(has_toggle_effect(&w, 222), "Fist Fury stays active above the floor");
+    set_hp(&mut w, 10.0);
+    let t = w.state.wall_clock.now_ms() + 1000;
+    let pkts = tick_at(&mut w, t);
+    assert!(
+        !has_toggle_effect(&w, 222),
+        "Fist Fury auto-stops at the 1 HP floor: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        (w.entity_hp(w.player_id) - 10.0).abs() < 1e-4,
+        "floor tick leaves HP untouched"
+    );
+    assert_eq!(abnormal_effect_ids(&pkts), Vec::<i32>::new());
+
+    // Shield equipped: Shield Fortress activates (sDefAdd 446, 12 initial MP, 0.4/level/3 s).
+    let mut w = build_world(
+        "toggle_shield_fortress",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7), (LEATHER_SHIELD_ID, 8)],
+            skills: &[(322, 1)],
+            ..base_spec()
+        },
+    );
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 322);
+    assert!(
+        !opcodes(&pkts).contains(&0x48),
+        "Shield Fortress must not start a cast: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(has_toggle_effect(&w, 322));
+    assert!((w.entity_mp(w.player_id) - (mp - 12.0)).abs() < 1e-4);
+    assert!((mods_now(&w).s_def_add - 446.0).abs() < 1e-9);
+    let t = w.state.wall_clock.now_ms() + 3000;
+    let _ = tick_at(&mut w, t);
+    let expected = 59.0 / 7.5 * 0.4 * 3.0;
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 12.0 - expected)).abs() < 1e-4,
+        "Shield Fortress per-level drain"
+    );
+    let _ = request_skill(&mut w, 322);
+    assert!(!has_toggle_effect(&w, 322));
+}
+
+#[test]
+fn fake_death_blocks_actions_and_toggle_off_restores() {
+    let mut w = build_world(
+        "toggle_fake_death",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(60, 1), (3, 6)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let mp = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 60);
+    assert!(
+        !opcodes(&pkts).contains(&0x48),
+        "Fake Death must not cast: {:?}",
+        opcodes(&pkts)
+    );
+    assert!(
+        change_wait_types(&pkts).contains(&2),
+        "fake-death ChangeWaitType 2: {:?}",
+        change_wait_types(&pkts)
+    );
+    assert!(abnormal_effect_ids(&pkts).contains(&60));
+    assert!(has_toggle_effect(&w, 60), "Fake Death toggle effect stored");
+    assert!(
+        (w.entity_mp(w.player_id) - (mp - 200.0)).abs() < 1e-4,
+        "Fake Death initial MP 200"
+    );
+
+    // Ordinary skills are rejected while fake-dead.
+    let hp = w.entity_hp(w.mob_id);
+    let pkts = request_skill(&mut w, 3);
+    assert!(
+        !opcodes(&pkts).contains(&0x48),
+        "Power Strike must be blocked while fake-dead"
+    );
+    assert!(opcodes(&pkts).contains(&0x25));
+    assert_eq!(w.entity_hp(w.mob_id), hp);
+
+    // Re-cast off: ChangeWaitType 3 + Revive, ActionFailed, no MP cost.
+    let mp_active = w.entity_mp(w.player_id);
+    let pkts = request_skill(&mut w, 60);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(
+        change_wait_types(&pkts).contains(&3),
+        "fake-death stop ChangeWaitType 3: {:?}",
+        change_wait_types(&pkts)
+    );
+    assert!(
+        revive_ids(&pkts).contains(&(w.player_id as i32)),
+        "fake-death stop sends Revive: {:?}",
+        revive_ids(&pkts)
+    );
+    assert!(opcodes(&pkts).contains(&0x25));
+    assert!(!has_toggle_effect(&w, 60));
+    assert_eq!(w.entity_mp(w.player_id), mp_active, "turning Fake Death off costs no MP");
+    let pkts = request_skill(&mut w, 3);
+    assert!(
+        opcodes(&pkts).contains(&0x48),
+        "Power Strike works after Fake Death OFF: {:?}",
+        opcodes(&pkts)
+    );
+
+    // Insufficient MP rejects Fake Death (ConsoleText 24 + ActionFailed) with no effect.
+    let mut w = build_world(
+        "toggle_fake_death_mp",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(60, 1)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    set_mp(&mut w, 100.0);
+    let pkts = request_skill(&mut w, 60);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(
+        console_captions(&pkts).contains(&CONSOLE_DEPLETED_MP),
+        "depleted MP console text 24: {:?}",
+        console_captions(&pkts)
+    );
+    assert!(opcodes(&pkts).contains(&0x25));
+    assert!(!has_toggle_effect(&w, 60));
+    assert!((w.entity_mp(w.player_id) - 100.0).abs() < 1e-4);
+}
+
+#[test]
+fn toggle_state_is_dropped_on_logout_and_relogin_like_js() {
+    let mut w = build_world(
+        "toggle_relogin",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(221, 1), (226, 1)],
+            seated: true,
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let _ = request_skill(&mut w, 221);
+    let _ = request_skill(&mut w, 226);
+    assert!(
+        has_toggle_effect(&w, 221) && has_toggle_effect(&w, 226),
+        "toggles active before logout"
+    );
+    let now = w.state.wall_clock.now_ms();
+    let effects_json = super::effects::serialize_effects_json(&w.session().effects, now);
+    assert_eq!(
+        effects_json, "[]",
+        "CharacterStatus.serializeEffects drops toggles"
+    );
+    let mut seq = 0u64;
+    let restored = super::effects::restore_effects_from_json("[]", now, &mut seq);
+    assert!(restored.is_empty(), "CharacterStatus.restoreEffects restores no toggles");
+
+    // Pin the real logout save: the persisted effects row carries no toggle.
+    let char_id = w.player_id as i64;
+    let mut out = Vec::new();
+    despawn_session_actor(&mut w.state, &w.store, 1, &mut out);
+    let persisted = w.store.lock().unwrap().fetch_character_effects(char_id);
+    assert!(
+        !persisted.contains("silent_move") && !persisted.contains("relax"),
+        "persisted effects drop toggles: {persisted}"
+    );
+    assert!(w.state.sessions.get(&1).unwrap().effects.is_empty());
+    let fresh = ConnSession::new([0x11; 8]);
+    assert!(fresh.effects.is_empty());
 }
