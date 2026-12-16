@@ -37,6 +37,7 @@ const Q003_TALLOTH: i32 = 7141;
 const Q003_EYE: i32 = 1081;
 const Q003_STONE: i32 = 1082;
 const Q003_BLOOD: i32 = 1083;
+const Q003_ENCHANT_ARMOR_D: i32 = 956;
 
 // Q004 — Long Live the Pa'agrio Lord!
 const Q004_NAKUSIN: i32 = 7578;
@@ -1009,13 +1010,12 @@ fn q03_on_talk(ctx: &ScriptedContext) -> ScriptedOutcome {
     out.take(Q003_EYE)
         .take(Q003_STONE)
         .take(Q003_BLOOD)
-        .reward_adena(4900)
-        .reward_exp_sp(5000, 0)
+        .give(Q003_ENCHANT_ARMOR_D, 1)
         .sound(SOUND_FINISH)
         .exit(false);
     out.with_html(page(
         "Talloth",
-        "The seal has been broken. You receive 4,900 Adena and 5,000 XP.",
+        "The seal has been broken. You receive a Scroll: Enchant Armor (Grade D).",
         "",
     ))
 }
@@ -1880,7 +1880,8 @@ fn q11_on_event(ctx: &ScriptedContext, event: &str) -> ScriptedOutcome {
     if event == "reward" && ctx.is_started() && ctx.cond() == 2 {
         let mut out = ScriptedOutcome::none();
         out.take_or_none(Q011_MUNITIONS_BOX)
-            .reward_exp_sp(79787, 0)
+            // C4: 22,787 EXP (issue 218 audit and public L2InfoHub); legacy paid 79,787.
+            .reward_exp_sp(22787, 0)
             .sound(SOUND_FINISH)
             .exit(false);
         return out.with_html(page("Wahkan", "The Ketra Orcs thank you.", ""));

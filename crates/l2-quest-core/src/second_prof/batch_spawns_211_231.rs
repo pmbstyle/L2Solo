@@ -985,7 +985,7 @@ fn q216_on_event(ctx: &SecondProfContext, event: &str) -> SecondProfOutcome {
         }
         out.h_step(
             HStepSpec::new(0)
-                .completed(if strong { 80933 } else { 32000 }, if strong { 12250 } else { 3900 })
+                .completed(if strong { 80993 } else { 32000 }, if strong { 12250 } else { 3900 })
                 .takes(held_quest_takes(ctx, Q216_QUEST_ITEMS))
                 .gives(gives)
                 .remove_recipes(Q216_QUEST_RECIPES.to_vec()),
