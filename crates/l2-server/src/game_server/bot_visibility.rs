@@ -419,6 +419,7 @@ fn build_bot_view_from(
 ) -> BotActorView {
     let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
     ch.level = bot.level.max(1);
+    ch.class_id = i32::try_from(bot.class_id).unwrap_or(ch.class_id);
     ch.clan_id = bot.clan_id;
     // Native-created bots without persisted equipment fall back to the class
     // starter display gear so the client still renders a real C4 character.
@@ -1512,21 +1513,26 @@ pub(super) fn sync_visible_bots(
             !char_to_conn.contains_key(&bot.id) && should_track_bot(bot, &players, watch_sq, aoi_sq)
         })
         .collect();
-    // Rebuild actor views only for newly tracked or level/clan-changed bots.
+    // Rebuild actor views only for newly tracked or level/clan/class-changed bots.
     let mut rebuild: Vec<usize> = Vec::new();
     for (idx, bot) in bots.iter().enumerate() {
         if !decisions[idx] {
             continue;
         }
         let needs_view = match bot_visibility.views.get(&bot.id) {
-            Some(cached) => cached.view.level != bot.level || cached.view.clan_id != bot.clan_id,
+            Some(cached) => {
+                cached.view.level != bot.level
+                    || cached.view.clan_id != bot.clan_id
+                    || cached.view.class_id
+                        != i32::try_from(bot.class_id).unwrap_or(cached.view.class_id)
+            }
             None => true,
         };
         if needs_view {
             rebuild.push(idx);
         }
     }
-    // Bots already known to viewers whose view is rebuilt (clan/level change)
+    // Bots already known to viewers whose view is rebuilt (clan/level/class change)
     // get a fresh CharInfo + RelationChanged after the rebuild.
     let mut updated_views: Vec<i64> = Vec::new();
     for &idx in &rebuild {
@@ -3968,5 +3974,130 @@ mod tests {
             "sold-out refreshes CharInfo for viewers"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn char_info_class_for_actor(pkts: &[Vec<u8>], actor_id: i32) -> Option<i32> {
+        for pkt in pkts {
+            if pkt.first().copied() != Some(0x03) {
+                continue;
+            }
+            let mut r = PacketReader::new(pkt);
+            let _x = r.read_d().ok()?;
+            let _y = r.read_d().ok()?;
+            let _z = r.read_d().ok()?;
+            let _boat = r.read_d().ok()?;
+            let id = r.read_d().ok()?;
+            if id != actor_id {
+                continue;
+            }
+            let _name = r.read_s().ok()?;
+            let _race = r.read_d().ok()?;
+            let _sex = r.read_d().ok()?;
+            return r.read_d().ok();
+        }
+        None
+    }
+
+    fn promoted_view_case(tag: &str, mirror_class_before_sync: bool) -> (i32, Option<i32>) {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        let (dir, store) = temp_store(tag);
+        let (old_hp, old_mp, _) = world.vitals_for(0, 19);
+        let bot_db_id = store
+            .lock()
+            .unwrap()
+            .create_bot_character(
+                "bot_pop_test",
+                "TestBot",
+                0,
+                0,
+                0,
+                19,
+                (-71318, 258271, -3104),
+                old_hp,
+                old_hp,
+                old_mp,
+                old_mp,
+            )
+            .expect("create persisted bot character");
+        assert_eq!(bot_db_id, BOT_ID);
+        let mut state = empty_state(&world);
+        {
+            let mut bot = make_test_bot(&world, 0, -71318, 258271, -3104);
+            bot.level = 19;
+            bot.max_hp = old_hp;
+            bot.hp = old_hp;
+            bot.max_mp = old_mp;
+            bot.mp = old_mp;
+            bot.role = "dps".to_string();
+            state.sim.living.by_id.insert(BOT_ID, 0);
+            state.sim.living.bots.push(bot);
+        }
+        let mut out = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_bots
+            .insert(BOT_ID);
+
+        let new_class = 7u32;
+        let (new_hp, new_mp, _) = world.vitals_for(new_class, 20);
+        {
+            let bot = &mut state.sim.living.bots[0];
+            bot.level = 20;
+            bot.class_id = new_class;
+            bot.role = "archer".to_string();
+            bot.max_hp = new_hp;
+            bot.hp = new_hp;
+            bot.max_mp = new_mp;
+            bot.mp = new_mp;
+        }
+        if mirror_class_before_sync {
+            store
+                .lock()
+                .unwrap()
+                .update_class_and_vitals(BOT_ID, new_class as i32, new_hp, new_hp, new_mp, new_mp)
+                .expect("mirror promoted classId");
+        } else {
+            assert_eq!(
+                store
+                    .lock()
+                    .unwrap()
+                    .character_by_id(BOT_ID)
+                    .unwrap()
+                    .class_id,
+                0,
+                "fixture: async persistence has not mirrored classId yet"
+            );
+        }
+        let mut out2 = Vec::new();
+        sync_visible_bots(&world, &store, &mut state, 0, 3200.0, &mut out2);
+        let view_class = state.sim.living.bot_visibility.views[&BOT_ID]
+            .view
+            .class_id;
+        let ci_class = char_info_class_for_actor(&packets(&out2), BOT_ID as i32);
+        let _ = std::fs::remove_dir_all(&dir);
+        (view_class, ci_class)
+    }
+
+    // A hot bot promoted while a player is watching must broadcast its promoted
+    // class even before the async bot-life persist mirrors characters.classId.
+    #[test]
+    fn promoted_hot_bot_view_uses_new_class_before_async_persist() {
+        // Positive control: once characters.classId is mirrored, the rebuild is correct.
+        let (control_view, control_ci) = promoted_view_case("promoted-control", true);
+        assert_eq!(control_view, 7);
+        assert_eq!(control_ci, Some(7));
+
+        // Tick promotion happens before the async bot-life persist mirrors classId.
+        let (stale_view, stale_ci) = promoted_view_case("promoted-stale", false);
+        assert_eq!(
+            stale_ci,
+            Some(7),
+            "broadcast CharInfo must carry the promoted class"
+        );
+        assert_eq!(stale_view, 7, "rebuilt view must use the bot's promoted class");
     }
 }
