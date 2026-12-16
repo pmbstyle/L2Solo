@@ -1,0 +1,838 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Reproducible C4 parity-vector generator.
+ *
+ * Extracts the pre-cutover JS reference modules and their static data tables from
+ * public git history (default commit 559c85a0b, the designated pre-cutover JS
+ * reference; the formula-bearing modules below are unchanged at the final
+ * pre-cutover commit b7df731ac except the base-stat dispatch covered by the caps
+ * section), executes them with thin stubs, and writes the committed JSON vector
+ * fixture consumed by the Rust parity tests in
+ * crates/l2-server/tests/c4_parity_vectors.rs.
+ *
+ * The generator never calls the Rust implementation to compute an expected
+ * value. Caps/brackets in the caps section encode public C4 reference rules.
+ *
+ * Usage:
+ *   node scripts/testing/generate-c4-parity-vectors.js [--ref 559c85a0b] [--out <file>]
+ *
+ * The generator is pinned to the designated pre-cutover JS reference 559c85a0b:
+ * its Formulas.js is pure JS. The final pre-cutover commit moved base-stat and
+ * skill helpers behind the native C4RulesNative addon, so other --ref values are
+ * rejected rather than executed with silently different behavior.
+ */
+
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const DEFAULT_REF = '559c85a0b';
+const DEFAULT_OUT = path.join(REPO_ROOT, 'crates', 'l2-server', 'tests', 'fixtures', 'c4_parity_vectors.json');
+
+const REFERENCE_FILES = [
+    'src/GameServer/Formulas.js',
+    'src/GameServer/Progression/MobExperience.js',
+    'src/GameServer/Progression/ProgressionCap.js',
+    'src/GameServer/Actor/PartyRewardMath.js',
+    'src/GameServer/ProgressionRates.js',
+    'src/GameServer/ClassProgression.js',
+    'src/GameServer/Items/NpcSellRules.js',
+    'data/Templates/class-vitals.json',
+    'data/Templates/Experience/experience.json',
+    'data/Npcs/c4_mobius_monsters.json'
+];
+
+function parseArgs(argv) {
+    const opts = { ref: DEFAULT_REF, out: DEFAULT_OUT };
+    for (let i = 0; i < argv.length; i += 1) {
+        const arg = argv[i];
+        const next = () => {
+            if (i + 1 >= argv.length) throw new Error('Missing value for ' + arg);
+            i += 1;
+            return argv[i];
+        };
+        if (arg === '--ref') opts.ref = next();
+        else if (arg === '--out') opts.out = path.resolve(next());
+        else if (arg === '-h' || arg === '--help') {
+            console.log('Usage: node scripts/testing/generate-c4-parity-vectors.js [--ref ' + DEFAULT_REF + '] [--out <file>]');
+            process.exit(0);
+        } else {
+            throw new Error('Unknown option: ' + arg);
+        }
+    }
+    if (opts.ref !== DEFAULT_REF) {
+        throw new Error('Unsupported --ref ' + opts.ref + ': only the designated pre-cutover JS reference '
+            + DEFAULT_REF + ' is supported. That reference keeps Formulas.js pure JS; the final pre-cutover '
+            + 'commit moved base-stat and skill helpers behind the native C4RulesNative addon, which this '
+            + 'dependency-free generator does not load.');
+    }
+    return opts;
+}
+
+function gitShow(ref, file) {
+    return execFileSync('git', ['-C', REPO_ROOT, 'show', ref + ':' + file], {
+        encoding: 'utf8',
+        maxBuffer: 128 * 1024 * 1024
+    });
+}
+
+function extractReference(ref) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'l2-c4-parity-ref-'));
+    for (const file of REFERENCE_FILES) {
+        const target = path.join(dir, file);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, gitShow(ref, file));
+    }
+    return dir;
+}
+
+function readJson(file) {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function jsRound(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    return Math.floor(n + 0.5);
+}
+
+// NpcSellRules.js pulls inventory/siege helpers at module load; npcBuyPrice itself
+// is self-contained, so evaluate the extracted module with inert requires.
+function evaluateWithStubRequires(file) {
+    const source = fs.readFileSync(file, 'utf8');
+    const module = { exports: {} };
+    const sandbox = {
+        module,
+        exports: module.exports,
+        require: () => ({}),
+        console
+    };
+    vm.runInNewContext(source, sandbox, { filename: file });
+    return module.exports;
+}
+
+// Public C4 reference rules encoded here as independent expectations (not computed
+// from the Rust implementation). See the caps section provenance note.
+function c4WeightPenaltyGrade(load, maxLoad) {
+    if (maxLoad === 0 || load === 0) return 0;
+    if (load >= maxLoad) return 4;
+    if (load * 5 >= maxLoad * 4) return 3;
+    if (load * 3 >= maxLoad * 2) return 2;
+    if (load * 2 >= maxLoad) return 1;
+    return 0;
+}
+
+function c4WeightRunSpdPct(grade) {
+    return grade === 0 || grade === 1 ? 100 : grade === 2 || grade === 3 ? 50 : 0;
+}
+
+function c4WeightRegenPct(grade) {
+    return grade === 0 ? 100 : grade === 1 || grade === 2 ? 50 : 10;
+}
+
+function c4DeathExpLossBps(level, quarterPenalty) {
+    const base = level <= 19 ? 1000 : level <= 39 ? 700 : 400;
+    return quarterPenalty ? Math.floor(base / 4) : base;
+}
+
+function c4ServitorExpPenaltyPct(skillId) {
+    if (skillId >= 1331 && skillId <= 1333) return 5;
+    if (skillId >= 1276 && skillId <= 1278) return 10;
+    if ([25, 283, 1129, 1334].includes(skillId)) return 15;
+    if ([301, 1111, 1128, 1226].includes(skillId)) return 30;
+    if ([1154, 1225, 1227, 1228].includes(skillId)) return 90;
+    return 0;
+}
+
+function main() {
+    const opts = parseArgs(process.argv.slice(2));
+    const refDir = extractReference(opts.ref);
+    const cleanup = () => {
+        try { fs.rmSync(refDir, { recursive: true, force: true }); } catch (_) { /* best effort */ }
+    };
+    try {
+        const experience = readJson(path.join(refDir, 'data', 'Templates', 'Experience', 'experience.json'));
+        const mobs = readJson(path.join(refDir, 'data', 'Npcs', 'c4_mobius_monsters.json'));
+        const gremlin = mobs.find((npc) => npc && npc.selfId === 5198);
+        if (!gremlin) throw new Error('Gremlin (5198) missing from reference mob data');
+        // Real level>1 reward rows store a level-squared EXP coefficient (for
+        // example Blade Stakato level 41 x 1.251041046996 = 2103), so they pin
+        // the hot-path base reward formula that a Gremlin-only test cannot.
+        const realDataMobs = [794, 798].map((selfId) => {
+            const npc = mobs.find((row) => row && row.selfId === selfId);
+            if (!npc) throw new Error('reference mob ' + selfId + ' missing from mob data');
+            return {
+                selfId,
+                name: npc.template.name,
+                npcLevel: npc.template.level,
+                rewardExp: npc.rewards.exp,
+                rewardSp: npc.rewards.sp
+            };
+        });
+
+        delete process.env.L2NODE_PROGRESSION_RATE;
+        global.options = {
+            default: {
+                General: {
+                    maxLevel: 78,
+                    progressionPreset: 'x1',
+                    expRate: 1,
+                    spRate: 1,
+                    adenaRate: 1,
+                    dropChanceRate: 1,
+                    epicDropChanceRate: 1,
+                    spoilRate: 1
+                }
+            }
+        };
+        const ClassProgression = require(path.join(refDir, 'src', 'GameServer', 'ClassProgression.js'));
+        global.invoke = (name) => {
+            if (name === 'GameServer/DataCache') return { experience };
+            if (name === 'GameServer/ClassProgression') return ClassProgression;
+            throw new Error('Unexpected invoke in vector generator: ' + name);
+        };
+        global.utils = {
+            sqrt: Math.sqrt,
+            oneFromSpan: (low, high) => low + Math.floor(Math.random() * (high - low + 1))
+        };
+        global.path = { actor: 'actor' };
+
+        const Formulas = require(path.join(refDir, 'src', 'GameServer', 'Formulas.js'));
+        const MobExperience = require(path.join(refDir, 'src', 'GameServer', 'Progression', 'MobExperience.js'));
+        const ProgressionCap = require(path.join(refDir, 'src', 'GameServer', 'Progression', 'ProgressionCap.js'));
+        const PartyRewardMath = require(path.join(refDir, 'src', 'GameServer', 'Actor', 'PartyRewardMath.js'));
+        const ProgressionRates = require(path.join(refDir, 'src', 'GameServer', 'ProgressionRates.js'));
+        const NpcSellRules = evaluateWithStubRequires(path.join(refDir, 'src', 'GameServer', 'Items', 'NpcSellRules.js'));
+
+        const setRates = ({ expRate = 1, spRate = 1, adenaRate = 1, dropChanceRate = 1, epicDropChanceRate = 1, spoilRate = 1 } = {}) => {
+            global.options.default.General = {
+                maxLevel: 78,
+                progressionPreset: 'x1',
+                expRate,
+                spRate,
+                adenaRate,
+                dropChanceRate,
+                epicDropChanceRate,
+                spoilRate
+            };
+            ProgressionRates.reset();
+            return ProgressionRates.profile();
+        };
+
+        // ------------------------------------------------------------------
+        // EXP vectors
+        // ------------------------------------------------------------------
+        const gapCases = [
+            [1, 1], [5, 1], [6, 1], [7, 1], [10, 1], [20, 1], [20, 20], [40, 20], [78, 40], [78, 78], [1, 20]
+        ];
+        const acquiredCases = [
+            { npcLevel: 1, rewardExp: 29, rewardSp: 2 },
+            { npcLevel: 5, rewardExp: 100, rewardSp: 10 },
+            { npcLevel: 10, rewardExp: 100, rewardSp: 10 },
+            { npcLevel: 20, rewardExp: 100, rewardSp: 10 },
+            { npcLevel: 40, rewardExp: 1000, rewardSp: 100 },
+            { npcLevel: 70, rewardExp: 5000, rewardSp: 500 },
+            { npcLevel: 78, rewardExp: 10000, rewardSp: 1000 }
+        ].concat(realDataMobs.map((mob) => ({
+            npcLevel: mob.npcLevel,
+            rewardExp: mob.rewardExp,
+            rewardSp: mob.rewardSp
+        })));
+        const acquiredExp = acquiredCases.map((c) => ({
+            npcLevel: c.npcLevel,
+            rewardExp: c.rewardExp,
+            rewardSp: c.rewardSp,
+            acquiredExp: Formulas.calcAcquiredExp(c.npcLevel, c.rewardExp)
+        }));
+        const mobRewards = [];
+        for (const c of acquiredExp) {
+            const killerLevels = c.npcLevel === 1
+                ? [1, 5, 6, 7, 10, 20, 40]
+                : [c.npcLevel, Math.min(78, c.npcLevel + 5), Math.min(78, c.npcLevel + 6), Math.min(78, c.npcLevel + 20), 78];
+            for (const killerLevel of killerLevels) {
+                const expected = MobExperience.rewards(c.acquiredExp, c.rewardSp, killerLevel, c.npcLevel);
+                mobRewards.push({
+                    label: 'mob' + c.npcLevel + '_killer' + killerLevel,
+                    exp: c.acquiredExp,
+                    sp: c.rewardSp,
+                    killerLevel,
+                    npcLevel: c.npcLevel,
+                    expectedExp: expected.exp,
+                    expectedSp: expected.sp
+                });
+            }
+        }
+        mobRewards.push({ label: 'zero_rewards', exp: 0, sp: 0, killerLevel: 1, npcLevel: 1, expectedExp: 0, expectedSp: 0 });
+        mobRewards.push({ label: 'negative_rewards_clamped', exp: -5, sp: -2, killerLevel: 1, npcLevel: 1, expectedExp: 0, expectedSp: 0 });
+
+        const soloCases = [
+            { label: 'gremlin_l1_x1', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1 },
+            { label: 'gremlin_l1_x50_expRate2', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 100, spRate: 100, expMul: 1 },
+            { label: 'gremlin_l1_killer_l20_x1', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 20, expRate: 1, spRate: 1, expMul: 1 },
+            { label: 'gremlin_l1_killer_l20_x100', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 20, expRate: 100, spRate: 100, expMul: 1 },
+            { label: 'mob_l20_reward100_killer_l20_x1', npcLevel: 20, rewardExp: 100, rewardSp: 10, killerLevel: 20, expRate: 1, spRate: 1, expMul: 1 },
+            { label: 'mob_l20_reward100_killer_l40_x1', npcLevel: 20, rewardExp: 100, rewardSp: 10, killerLevel: 40, expRate: 1, spRate: 1, expMul: 1 },
+            { label: 'mob_l20_reward100_killer_l40_x100', npcLevel: 20, rewardExp: 100, rewardSp: 10, killerLevel: 40, expRate: 100, spRate: 100, expMul: 1 }
+        ].concat(realDataMobs.flatMap((mob) => [
+            {
+                label: 'real_mob' + mob.selfId + '_l' + mob.npcLevel + '_x1',
+                npcLevel: mob.npcLevel,
+                rewardExp: mob.rewardExp,
+                rewardSp: mob.rewardSp,
+                killerLevel: mob.npcLevel,
+                expRate: 1,
+                spRate: 1,
+                expMul: 1
+            },
+            {
+                label: 'real_mob' + mob.selfId + '_l' + mob.npcLevel + '_killer_l78_x1',
+                npcLevel: mob.npcLevel,
+                rewardExp: mob.rewardExp,
+                rewardSp: mob.rewardSp,
+                killerLevel: 78,
+                expRate: 1,
+                spRate: 1,
+                expMul: 1
+            }
+        ]));
+        const soloKill = soloCases.map((c) => {
+            const profile = setRates({ expRate: c.expRate, spRate: c.spRate });
+            const acquired = Formulas.calcAcquiredExp(c.npcLevel, c.rewardExp);
+            const reward = MobExperience.rewards(acquired, c.rewardSp, c.killerLevel, c.npcLevel);
+            const shares = PartyRewardMath.sharesForLevels([c.killerLevel], reward.exp, reward.sp);
+            const share = shares[0];
+            const grantedExp = Math.max(0, jsRound(share.exp * profile.exp * c.expMul));
+            const grantedSp = Math.max(0, jsRound(share.sp * profile.sp));
+            return {
+                label: c.label,
+                npcLevel: c.npcLevel,
+                rewardExp: c.rewardExp,
+                rewardSp: c.rewardSp,
+                killerLevel: c.killerLevel,
+                expRate: c.expRate,
+                spRate: c.spRate,
+                expMul: c.expMul,
+                acquiredExp: acquired,
+                preRateExp: reward.exp,
+                preRateSp: reward.sp,
+                shareExp: share.exp,
+                shareSp: share.sp,
+                grantedExp,
+                grantedSp
+            };
+        });
+
+        const configs = {
+            default: { General: { maxLevel: 78 }, Progression: { contentCap: 78 } },
+            contentCap40: { General: { maxLevel: 78 }, Progression: { contentCap: 40 } }
+        };
+        const capConfigs = Object.entries(configs).map(([name, config]) => ({
+            name,
+            maxLevel: config.General.maxLevel,
+            contentCap: config.Progression.contentCap,
+            effectiveLevelCap: ProgressionCap.effectiveLevelCap(config),
+            maxAllowedExp: ProgressionCap.maximumAllowedExperience(config, experience)
+        }));
+        const maxAllowed = ProgressionCap.maximumAllowedExperience(configs.default, experience);
+        const levelForExperienceCases = [
+            { totalExp: 0, fallback: 1, config: 'default' },
+            { totalExp: 67, fallback: 1, config: 'default' },
+            { totalExp: 68, fallback: 1, config: 'default' },
+            { totalExp: 79, fallback: 1, config: 'default' },
+            { totalExp: 362, fallback: 1, config: 'default' },
+            { totalExp: 363, fallback: 1, config: 'default' },
+            { totalExp: 1168, fallback: 1, config: 'default' },
+            { totalExp: 50, fallback: 5, config: 'default' },
+            { totalExp: maxAllowed, fallback: 1, config: 'default' },
+            { totalExp: maxAllowed + 100, fallback: 1, config: 'default' },
+            { totalExp: 999999999999, fallback: 1, config: 'default' },
+            { totalExp: 1000000, fallback: 1, config: 'contentCap40' },
+            { totalExp: 2099275833, fallback: 1, config: 'contentCap40' }
+        ].map((c) => ({
+            ...c,
+            expectedLevel: ProgressionCap.levelForExperience(c.totalExp, c.fallback, configs[c.config], experience)
+        }));
+        const applyAwardCases = [
+            { currentExp: 0, requestedExp: 29, config: 'default' },
+            { currentExp: 50, requestedExp: 29, config: 'default' },
+            { currentExp: 67, requestedExp: 29, config: 'default' },
+            { currentExp: 68, requestedExp: 29, config: 'default' },
+            { currentExp: maxAllowed - 10, requestedExp: 100, config: 'default' },
+            { currentExp: maxAllowed, requestedExp: 100, config: 'default' },
+            { currentExp: 0, requestedExp: 0, config: 'default' },
+            { currentExp: 0, requestedExp: -5, config: 'default' },
+            { currentExp: 1000000, requestedExp: 500000, config: 'contentCap40' }
+        ].map((c) => ({
+            ...c,
+            ...ProgressionCap.applyAward(c.currentExp, c.requestedExp, configs[c.config], experience)
+        }));
+        const clampLevelCases = [
+            { level: -5, config: 'default' },
+            { level: 0, config: 'default' },
+            { level: 1, config: 'default' },
+            { level: 50, config: 'default' },
+            { level: 78, config: 'default' },
+            { level: 100, config: 'default' },
+            { level: 40, config: 'contentCap40' },
+            { level: 41, config: 'contentCap40' }
+        ].map((c) => ({ ...c, expectedLevel: ProgressionCap.clampLevel(c.level, configs[c.config]) }));
+
+        const partyCases = [
+            [20, 20], [20, 30], [20, 1], [1, 1, 1], [20, 20, 20], [10, 20, 30, 40, 50, 60, 70, 78],
+            [78], [], [1, 2, 3, 4, 5, 6, 7, 8, 9], [40, 40, 1, 40]
+        ];
+        const partyCutoff = partyCases.map((levels) => {
+            const valid = PartyRewardMath.validMemberIndexes(levels);
+            return { levels, validIndexes: valid, sharesAll: valid.length === levels.length };
+        });
+        const partyShares = [
+            { levels: [20, 20], exp: 100, sp: 20 },
+            { levels: [20, 30], exp: 130, sp: 26 },
+            { levels: [20, 1], exp: 100, sp: 20 },
+            { levels: [10, 20, 30, 40, 50, 60, 70, 78], exp: 1000, sp: 100 },
+            { levels: [40, 40, 1, 40], exp: 200, sp: 20 }
+        ].map((c) => ({ ...c, shares: PartyRewardMath.sharesForLevels(c.levels, c.exp, c.sp) }));
+        setRates();
+
+        const expSection = {
+            gremlin: {
+                selfId: 5198,
+                name: gremlin.template.name,
+                level: gremlin.template.level,
+                rewardExp: gremlin.rewards.exp,
+                rewardSp: gremlin.rewards.sp,
+                c4ReferenceAcquireRate: 29.39,
+                c4ReferenceNote: 'The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39, while the JS reference reward row stores exp 29. The JS formula level^2 * reward uses 29, so both round to 29 solo at x1; x50 with expRate 2.0 gives 2900 from the JS value.'
+            },
+            realDataMobs,
+            gapFactor: gapCases.map(([killerLevel, npcLevel]) => ({
+                killerLevel,
+                npcLevel,
+                factor: MobExperience.gapFactor(killerLevel - npcLevel)
+            })),
+            acquiredExp,
+            mobRewards,
+            soloKill,
+            table: experience.slice(0, 78).map((threshold, index) => ({ level: index + 1, threshold })),
+            progressionCap: {
+                configs: capConfigs,
+                levelForExperience: levelForExperienceCases,
+                applyAward: applyAwardCases,
+                clampLevel: clampLevelCases
+            },
+            party: {
+                bonus: Array.from({ length: 9 }, (_, index) => ({ members: index + 1, bonus: PartyRewardMath.partyBonus(index + 1) })),
+                cutoff: partyCutoff,
+                shares: partyShares
+            }
+        };
+
+        // ------------------------------------------------------------------
+        // Combat vectors (pure Formulas functions unchanged between the two
+        // pre-cutover reference commits; base-stat-table functions are covered by
+        // the caps section instead of the older floating-point base formula).
+        // ------------------------------------------------------------------
+        const attackTimes = {
+            meleeAtkTime: [0, 1, 2, 100, 278, 333, 1000].map((atkSpd) => ({ atkSpd, expected: Formulas.calcMeleeAtkTime(atkSpd) })),
+            bowAttackTimes: [
+                [0, 1500, 1], [1, 1500, 1], [2, 1500, 1], [278, 1500, 1], [333, 1500, 1], [500, 1500, 1],
+                [345, 1200, 1.5], [345, 1500, 0.5]
+            ].map(([atkSpd, reuseDelay, reuseModifier]) => {
+                const expected = Formulas.calcBowAttackTimes(atkSpd, reuseDelay, reuseModifier);
+                return { atkSpd, reuseDelay, reuseModifier, expected };
+            }),
+            skillHitTime: [
+                [1000, 333, {}],
+                [1000, 333, { magic: true }],
+                [1000, 333, { magic: true, spiritshot: true }],
+                [400, 333, {}],
+                [400, 333, { magic: true, spiritshot: true }],
+                [400, 333, { staticHitTime: true }],
+                [500, 500, { magic: true }]
+            ].map(([baseHitTime, speed, options]) => ({
+                baseHitTime,
+                speed,
+                magic: Boolean(options.magic),
+                spiritshot: Boolean(options.spiritshot),
+                staticHitTime: Boolean(options.staticHitTime),
+                expected: Formulas.calcSkillHitTime(baseHitTime, speed, options)
+            }))
+        };
+
+        const contextCases = [
+            { name: 'default', js: {}, rust: { behind: false, front: true, night: false } },
+            { name: 'behind', js: { behind: true }, rust: { behind: true, front: false, night: false } },
+            { name: 'side', js: { front: false }, rust: { behind: false, front: false, night: false } },
+            { name: 'night', js: { night: true }, rust: { behind: false, front: true, night: true } },
+            { name: 'behind_night', js: { behind: true, night: true }, rust: { behind: true, front: false, night: true } }
+        ];
+        const hitPairs = [
+            [0, 0, 0], [10, 10, 0], [50, 20, 0], [20, 50, 0], [100, 100, 0],
+            [50, 20, 51], [50, 20, -51], [500, 100, 0], [-10, 0, 0]
+        ];
+        const hitChance = [];
+        for (const context of contextCases) {
+            for (const [accuracy, evasion, zDiff] of hitPairs) {
+                hitChance.push({
+                    accuracy,
+                    evasion,
+                    context: context.name,
+                    behind: context.rust.behind,
+                    front: context.rust.front,
+                    night: context.rust.night,
+                    zDiff,
+                    expected: Formulas.hitChance(accuracy, evasion, context.js, zDiff)
+                });
+            }
+        }
+        const rollCritical = [
+            [0, 0], [0, 0.5], [1, 0.0009], [1, 0.001], [40, 0.039], [40, 0.0399], [40, 0.04],
+            [100, 0.099], [100, 0.1], [500, 0.499], [500, 0.5], [500, 0.501], [1000, 0.999]
+        ].map(([critical, roll]) => ({
+            critical,
+            roll,
+            expected: Formulas.rollCritical(critical, () => roll)
+        }));
+
+        const meleeDamage = [
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: true, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: true, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: false, skillPower: 50, critMul: 1, critAdd: 0, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: true, soulshot: false, skillPower: 50, critMul: 1.5, critAdd: 10, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.25 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.99 },
+            { pAtk: 4, pAtkRnd: 30, pDef: 39, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 0, pDef: 80, critical: false, soulshot: false, skillPower: 0, critMul: 1, critAdd: 0, spreadRoll: 0.5 }
+        ].map((c) => ({
+            ...c,
+            expected: Formulas.calcMeleeDamage(c.pAtk, c.pAtkRnd, c.pDef, {
+                critical: c.critical,
+                soulshot: c.soulshot,
+                skillPower: c.skillPower,
+                criticalDamageMultiplier: c.critMul,
+                criticalDamageAdd: c.critAdd,
+                rng: () => c.spreadRoll
+            })
+        }));
+
+        const blowDamage = [
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, power: 0, soulshot: false, critMul: 1, critAdd: 0, rngRoll: 0.5 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, power: 40, soulshot: false, critMul: 1.5, critAdd: 10, rngRoll: 0.25 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, power: 40, soulshot: true, critMul: 1.5, critAdd: 10, rngRoll: 0.99 },
+            { pAtk: 50, pAtkRnd: 0, pDef: 40, power: 10, soulshot: false, critMul: 1, critAdd: 0, rngRoll: 0 },
+            { pAtk: 100, pAtkRnd: 20, pDef: 80, power: 0, soulshot: false, critMul: 1, critAdd: 0, rngRoll: 0.75 }
+        ].map((c) => ({
+            ...c,
+            expected: Formulas.calcBlowDamage(c.pAtk, c.pAtkRnd, c.pDef, c.power, {
+                soulshot: c.soulshot,
+                criticalDamageMultiplier: c.critMul,
+                criticalDamageAdd: c.critAdd,
+                rng: () => c.rngRoll
+            })
+        }));
+
+        const magicDamage = [
+            [100, 30, 50, false, false, false],
+            [100, 30, 50, true, false, false],
+            [100, 30, 50, false, true, false],
+            [100, 30, 50, false, false, true],
+            [50, 100, 80, true, false, true],
+            [0, 30, 50, false, false, false]
+        ].map(([mAtk, power, mDef, spiritshot, blessedSpiritshot, magicCritical]) => ({
+            mAtk,
+            power,
+            mDef,
+            spiritshot,
+            blessedSpiritshot,
+            magicCritical,
+            expected: Formulas.calcMagicDamage(mAtk, power, mDef, { spiritshot, blessedSpiritshot, magicCritical })
+        }));
+
+        const deathLinkPower = [
+            [100, 100, 100], [100, 50, 100], [100, 0, 100], [250, 10, 100], [0, 50, 100], [100, 50, 0]
+        ].map(([power, currentHp, maxHp]) => ({
+            power,
+            currentHp,
+            maxHp,
+            expected: Formulas.calcDeathLinkPower(power, currentHp, maxHp)
+        }));
+        const fatalPower = [
+            [100, 100, 100], [100, 50, 100], [100, 0, 100], [250, 10, 100], [0, 50, 100]
+        ].map(([power, currentHp, maxHp]) => ({
+            power,
+            currentHp,
+            maxHp,
+            expected: Formulas.calcFatalPower(power, currentHp, maxHp)
+        }));
+        const drainHeal = [
+            [100, 80, 0.5, 10], [100, 150, 0.5, 10], [0, 80, 0.5, 10], [100, 80, 0, 0], [100, 80, 1, 0]
+        ].map(([damage, targetHp, absorbPart, absorbAbs]) => ({
+            damage,
+            targetHp,
+            absorbPart,
+            absorbAbs,
+            expected: Formulas.calcDrainHeal({ damage, targetHp, absorbPart, absorbAbs })
+        }));
+        const healAmount = [
+            [100, false, false], [100, true, false], [100, false, true], [100, true, true], [0, false, false], [-5, false, false]
+        ].map(([power, spiritshot, blessedSpiritshot]) => ({
+            power,
+            spiritshot,
+            blessedSpiritshot,
+            expected: Formulas.calcHealAmount(power, { spiritshot, blessedSpiritshot })
+        }));
+        const lethalStrikeChance = [
+            [10, 10, 0], [20, 10, 0], [10, 20, 0], [40, 20, 20], [40, 20, 0], [70, 60, 60], [70, 60, 50], [70, 60, 40]
+        ].map(([attackerLevel, targetLevel, magicLevel]) => ({
+            attackerLevel,
+            targetLevel,
+            magicLevel,
+            expected: Formulas.calcLethalStrikeChance(attackerLevel, targetLevel, magicLevel)
+        }));
+        const shieldBlockRate = [];
+        const shieldChances = [];
+        for (const shieldRate of [0, 5, 20, 40]) {
+            for (const facing of [true, false]) {
+                for (const bow of [true, false]) {
+                    shieldBlockRate.push({
+                        shieldRate,
+                        dex: 20,
+                        facing,
+                        bow,
+                        expected: Formulas.shieldBlockRate({ shieldRate, dex: 20, facing, bow })
+                    });
+                    const chances = Formulas.shieldChances({ shieldRate, dex: 20, facing, bow, perfectBlockRate: 5 });
+                    shieldChances.push({ shieldRate, dex: 20, facing, bow, perfectBlockRate: 5, expected: chances });
+                }
+            }
+        }
+
+        const combatSection = {
+            attackTimes,
+            hitChance,
+            rollCritical,
+            meleeDamage,
+            blowDamage,
+            magicDamage,
+            deathLinkPower,
+            fatalPower,
+            drainHeal,
+            healAmount,
+            lethalStrikeChance,
+            shieldBlockRate,
+            shieldChances,
+            notes: 'Pure Formula values generated from the JS reference. shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes.'
+        };
+
+        // ------------------------------------------------------------------
+        // Caps / C4 rules vectors (public C4 reference behavior)
+        // ------------------------------------------------------------------
+        const capsSection = {
+            clampCritRate: [-10, 0, 1, 250, 499, 500, 501, 9999].map((input) => ({ input, expected: Math.max(0, Math.min(500, input)) })),
+            clampPatkSpd: [-5, 0, 1, 2, 500, 1499, 1500, 1501, 9999].map((input) => ({ input, expected: Math.max(1, Math.min(1500, input)) })),
+            clampCastSpd: [-5, 0, 1, 500, 1999, 2000, 99999].map((input) => ({ input, expected: Math.max(1, Math.min(1999, input)) })),
+            clampRunSpd: [-5, 0, 1, 100, 250, 251, 999].map((input) => ({ input, expected: Math.max(0, Math.min(250, input)) })),
+            clampBaseStatIndex: [-5, 0, 1, 2, 50, 98, 99, 100, 999].map((input) => ({ input, expected: Math.max(1, Math.min(99, input)) })),
+            deathExpLossBps: [1, 19, 20, 39, 40, 78].flatMap((level) => [false, true].map((quarterPenalty) => ({
+                level,
+                quarterPenalty,
+                expected: c4DeathExpLossBps(level, quarterPenalty)
+            }))),
+            weightPenalty: [
+                [0, 100], [49, 100], [50, 100], [66, 100], [67, 100], [79, 100], [80, 100], [99, 100], [100, 100], [150, 100], [10, 0], [0, 0]
+            ].map(([load, maxLoad]) => {
+                const grade = c4WeightPenaltyGrade(load, maxLoad);
+                return {
+                    load,
+                    maxLoad,
+                    expectedGrade: grade,
+                    expectedRunSpdPct: c4WeightRunSpdPct(grade),
+                    expectedRegenPct: c4WeightRegenPct(grade),
+                    expectedBlocksCombat: grade >= 3,
+                    expectedBlocksMove: grade >= 4
+                };
+            }),
+            servitorExpPenaltyPct: [1331, 1332, 1333, 1276, 1277, 1278, 25, 283, 1129, 1334, 301, 1111, 1128, 1226, 1154, 1225, 1227, 1228, 13, 299, 999999].map((skillId) => ({
+                skillId,
+                expectedPct: c4ServitorExpPenaltyPct(skillId)
+            })),
+            hennaSlots: [0, 1, 2, 3, 4].map((lineageLen) => ({
+                lineageLen,
+                expected: lineageLen <= 1 ? 0 : lineageLen === 2 ? 2 : 3
+            })),
+            hennaCancelFee: [0, 1, 4, 5, 19, 20, 100, 1000].map((wearFee) => ({ wearFee, expected: Math.floor(wearFee / 5) })),
+            raidCurseApplies: [
+                [9, 0], [8, 0], [10, 1], [20, 12], [21, 12], [78, 70], [79, 70]
+            ].map(([attackerLevel, bossLevel]) => ({ attackerLevel, bossLevel, expected: attackerLevel > bossLevel + 8 })),
+            weaponEnchantChancePct: [
+                { isMagic: false, expected: 66 },
+                { isMagic: true, expected: 40 }
+            ],
+            note: 'Expected values encode public C4 reference caps/brackets (hard stat caps, death EXP loss brackets, weight penalty thresholds, servitor EXP penalties, henna slots/fee, raid curse level gap, enchant chances); the JS reference delegates these rules to the C4 rules engine rather than implementing them in pure JS.'
+        };
+
+        // ------------------------------------------------------------------
+        // Drop / loot rate vectors (ProgressionRates.js)
+        // ------------------------------------------------------------------
+        const dropGroups = {
+            adena: { overall: 100, items: [{ selfId: 57, min: 7, max: 13, chance: 100 }] },
+            regular: {
+                overall: 12.5,
+                items: [
+                    { selfId: 1060, min: 1, max: 3, chance: 40 },
+                    { selfId: 1864, min: 1, max: 1, chance: 30 }
+                ]
+            },
+            epic: { overall: 30, epic: true, items: [{ selfId: 6659, min: 1, max: 1, chance: 100 }] },
+            spoil: { overall: 50, items: [{ selfId: 1874, min: 1, max: 2, chance: 25 }] }
+        };
+        const rateProfiles = {
+            x1: { expRate: 1, spRate: 1, adenaRate: 1, dropChanceRate: 1, epicDropChanceRate: 1, spoilRate: 1 },
+            custom: { expRate: 1, spRate: 1, adenaRate: 2, dropChanceRate: 1.5, epicDropChanceRate: 2, spoilRate: 3 }
+        };
+        const groupRateVectors = [];
+        for (const [profileName, profileInput] of Object.entries(rateProfiles)) {
+            setRates(profileInput);
+            const profile = ProgressionRates.profile();
+            for (const [groupName, group] of Object.entries(dropGroups)) {
+                for (const kind of ['drop', 'spoil']) {
+                    groupRateVectors.push({
+                        profile: {
+                            name: profileName,
+                            adena: profile.adena,
+                            drop: profile.drop,
+                            epicDrop: profile.epicDrop,
+                            spoil: profile.spoil
+                        },
+                        group: groupName,
+                        kind,
+                        expected: ProgressionRates.groupRate(group, kind)
+                    });
+                }
+            }
+        }
+        setRates();
+        const dropBaseChance = [];
+        const dropSelectionWeight = [];
+        const dropExpectedAmount = [];
+        for (const [groupName, group] of Object.entries(dropGroups)) {
+            for (let itemIndex = 0; itemIndex < group.items.length; itemIndex += 1) {
+                const item = group.items[itemIndex];
+                dropBaseChance.push({
+                    group: groupName,
+                    itemIndex,
+                    item,
+                    expected: ProgressionRates.dropItemBaseChance(group, item)
+                });
+                for (const rate of [1, 1.5, 2]) {
+                    dropSelectionWeight.push({
+                        group: groupName,
+                        itemIndex,
+                        item,
+                        rate,
+                        expected: ProgressionRates.dropItemSelectionWeight(group, item, rate)
+                    });
+                    dropExpectedAmount.push({
+                        group: groupName,
+                        itemIndex,
+                        item,
+                        rate,
+                        expected: ProgressionRates.expectedDropAmount(group, item, rate)
+                    });
+                }
+            }
+        }
+        const dropsSection = {
+            groups: dropGroups,
+            groupRate: groupRateVectors,
+            dropItemBaseChance: dropBaseChance,
+            dropItemSelectionWeight: dropSelectionWeight,
+            expectedDropAmount: dropExpectedAmount
+        };
+
+        // ------------------------------------------------------------------
+        // Prices (NpcSellRules.npcBuyPrice)
+        // ------------------------------------------------------------------
+        const pricesSection = {
+            npcBuyPrice: [1, 2, 3, 4, 5, 7, 10, 17, 50, 99, 100, 999, 1000, 12345, 1000000].map((basePrice) => ({
+                basePrice,
+                expected: NpcSellRules.npcBuyPrice(basePrice)
+            })),
+            note: 'Positive sellable C4 item prices only. The JS helper clamps 0/negative input to 1, while the Rust helper returns 0 for non-positive prices; that unsellable-input edge is intentionally excluded from parity vectors.'
+        };
+
+        // ------------------------------------------------------------------
+        // Professions (ClassProgression maps)
+        // ------------------------------------------------------------------
+        const professionsSection = {
+            secondProf: Object.keys(ClassProgression.secondProfMap).map((classId) => ({
+                classId: Number(classId),
+                options: ClassProgression.secondProfMap[classId]
+            })),
+            thirdClassParent: Object.keys(ClassProgression.thirdClasses).map((classId) => ({
+                classId: Number(classId),
+                parentClassId: ClassProgression.thirdClasses[classId].parentClassId,
+                name: ClassProgression.thirdClasses[classId].name
+            }))
+        };
+
+        const vectors = {
+            schemaVersion: 1,
+            provenance: {
+                generator: 'scripts/testing/generate-c4-parity-vectors.js',
+                jsReferenceCommit: opts.ref,
+                jsReferenceNote: 'Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.',
+                formulaPinningNote: 'Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).',
+                generatorRuntimeNote: 'Committed fixture generated with the project runtime Node.js 22.23.0 (V8). Regenerating with another Node major can change last floating digits (Math.pow/round); Rust consumers compare with a 1e-9 relative tolerance, and Node 22.23.0 should be used for a byte-identical fixture diff.',
+                c4ReferenceNote: 'caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation.',
+                roundingNote: 'Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps, the live harness pins Gremlin x1 and level-up runtime values, and real-data Stakato vectors are pinned by this fixture and the Rust consumers.'
+            },
+            exp: expSection,
+            combat: combatSection,
+            caps: capsSection,
+            drops: dropsSection,
+            prices: pricesSection,
+            professions: professionsSection
+        };
+
+        fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+        fs.writeFileSync(opts.out, JSON.stringify(vectors, null, 2) + '\n');
+
+        const counts = {
+            expGap: expSection.gapFactor.length,
+            expAcquired: expSection.acquiredExp.length,
+            expMobRewards: expSection.mobRewards.length,
+            expSoloKill: expSection.soloKill.length,
+            expCap: expSection.progressionCap.levelForExperience.length + expSection.progressionCap.applyAward.length + expSection.progressionCap.clampLevel.length,
+            expParty: expSection.party.cutoff.length + expSection.party.shares.length,
+            combatHitChance: combatSection.hitChance.length,
+            combatMelee: combatSection.meleeDamage.length,
+            combatBlow: combatSection.blowDamage.length,
+            combatMagic: combatSection.magicDamage.length,
+            combatOther: combatSection.rollCritical.length + combatSection.shieldBlockRate.length + combatSection.shieldChances.length +
+                combatSection.attackTimes.meleeAtkTime.length + combatSection.attackTimes.bowAttackTimes.length + combatSection.attackTimes.skillHitTime.length +
+                combatSection.deathLinkPower.length + combatSection.fatalPower.length + combatSection.drainHeal.length + combatSection.healAmount.length + combatSection.lethalStrikeChance.length,
+            drops: dropsSection.groupRate.length + dropsSection.dropItemBaseChance.length + dropsSection.dropItemSelectionWeight.length + dropsSection.expectedDropAmount.length,
+            prices: pricesSection.npcBuyPrice.length,
+            professions: professionsSection.secondProf.length + professionsSection.thirdClassParent.length
+        };
+        console.log('Wrote ' + path.relative(REPO_ROOT, opts.out) + ' from JS reference ' + opts.ref);
+        console.log(JSON.stringify(counts));
+    } finally {
+        cleanup();
+    }
+}
+
+try {
+    main();
+} catch (err) {
+    console.error(err && err.stack ? err.stack : String(err));
+    process.exitCode = 1;
+}

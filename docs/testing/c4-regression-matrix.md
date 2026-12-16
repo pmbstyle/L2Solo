@@ -1,0 +1,215 @@
+# C4 Regression-Protection Matrix
+
+This document is the durable map of how the native Rust L2Solo server is protected
+against regressions across every user-facing C4 flow. It is written for the
+native server repository (after the M4-5 cutover) and deliberately lists real,
+runnable assets rather than aspirational coverage.
+
+Status legend:
+
+- **Covered** — exercised in PR CI (or a documented fast command) with deterministic assertions.
+- **Partial** — some paths are covered; known gaps or heavy-only coverage are listed in the cell.
+- **RED on baseline** — the regression is reproduced by a failing test on `b20bb0c06` and must turn GREEN with its fix.
+- **Gap** — no automated protection yet; tracked in *Known gaps* below.
+
+C4 reference behavior in this document means the public C4 client/world behavior
+and the public C4 database references at <https://l2hub.info/c4/>; packet layouts
+are cross-checked against the C4 client wire contract.
+
+## 1. Test tiers and commands
+
+Run everything from the repository root. Every live test uses ephemeral ports, a
+throwaway SQLite database, and a freshly spawned server; none touches a running
+server or a real save database.
+
+### Tier 0 — live TCP EXP smoke (fast, ~30 s; two live kills dominate the runtime, measured ~31 s on the release build)
+
+```bash
+cargo build --release -p l2-server
+node scripts/live-exp-smoke.js
+# or: npm run smoke:exp
+```
+
+- `scripts/live-exp-smoke.js` boots `target/release/l2-server` with a temp INI and
+  temp DB on ephemeral ports, creates two fresh characters, and drives the real
+  GameServer protocol through the vendored headless C4 client
+  (`scripts/lib/c4-client/`).
+- It asserts the kill-progression contract:
+  - fresh kill: `Die` -> `SystemMessage 0x64 textId 95 [exp, sp]` -> `UserInfo 0x04`
+    (new exp/sp) -> full `StatusUpdate 0x0e` (level/exp/sp/vitals/load/stats/cp);
+  - level-up kill (seeded 50 EXP): `95` -> `SocialAction(15)` -> `96` ->
+    `UserInfo` (level 2, exp 79, sp 2, full Lv2 HP/MP 145/145 and 45/45) ->
+    `SkillsList` -> `ExStorageMaxCount` -> full `StatusUpdate`;
+  - SQLite `characters.level/exp/sp` at each step;
+  - negative control: a logged-in bystander that never attacks keeps 0 EXP/SP and
+    receives no EXP message; a fresh character idle before the kill also gets none;
+  - relogin persistence after the fresh kill and after level-up;
+  - clean stop (stdin quit/EOF; asserts exit code 0 and no SIGTERM/SIGKILL fallback)
+    + relaunch on the same database, then relogin persistence.
+- Full-refresh `StatusUpdate` rounds fractional vitals while `UserInfo` truncates them;
+  the smoke allows a plus/minus one point delta on float HP/MP/CP attributes and
+  requires exact `0x01` level, `0x02` exp, `0x0d` sp and the exact Lv2
+  145/145 HP and 45/45 MP values on level-up.
+- `--json` prints a machine-readable result; `--binary <path>` and
+  `--data-dir <path>` allow testing another build/worktree.
+- On current develop (kill EXP fix in pmbstyle/L2Solo#419) the tracked smoke and the
+  local wire-suite suite are **GREEN**. On the pre-fix baseline `b20bb0c06` they are
+  **RED** with `Fresh kill must emit exactly one SystemMessage 95 (earnedExpAndSp), got []`.
+
+The local workspace QA harness `wire-suite` (outside this repository) also carries
+the same suite as `exp-and-levels`, plus broader multi-client suites; see Section 6.
+
+### Tier 1 — PR CI (light, automatic)
+
+`.github/workflows/pr-checks.yml` job `rust-server`:
+
+1. `cargo test --workspace --locked` — unit tests, byte-golden packet tests, protocol
+   and persistence property tests, the C4 parity-vector consumers
+   (`crates/l2-server/tests/c4_parity_vectors.rs`), and live subprocess
+   integration tests (`crates/l2-server/tests/integration_e2e.rs`).
+2. `cargo build --release -p l2-server --locked` and binary sanity check.
+3. `node scripts/live-exp-smoke.js --binary target/release/l2-server` — the wire EXP smoke.
+4. `node scripts/check-syntax.js` and `node scripts/check-tables.js --strict`.
+
+`.github/workflows/launcher.yml` runs launcher, runtime and UI tests on Linux,
+Windows and macOS for launcher/packaging paths. `.github/workflows/release.yml`
+re-runs workspace tests and the native release build for releases.
+
+Representative targeted commands for local iteration:
+
+```bash
+cargo test -p l2-server --test c4_parity_vectors
+cargo test -p l2-server --test integration_e2e
+cargo test -p l2-c4-protocol
+cargo test -p l2-persist-core
+cargo test -p l2-cold-world-core -p l2-hot-combat-core -p l2-c4-rules-core
+node scripts/live-exp-smoke.js --json
+```
+
+### Tier 2 — heavy / QA-nightly (full-workspace tooling; not shipped in this repository)
+
+These are run on demand in the full L2Solo workspace when touching the living
+world, economy, bot population or sieges, and before landing broad waves. The
+commands and helpers below live in the workspace QA harness outside this repository
+and are not available in a public clone; they are listed only to show where
+multi-hour coverage lives. Respect the host RAM ceiling (750–1000 bots healthy on
+a 13 GiB host) and the workspace heavy-run lock.
+
+- Accelerated worlds: `world-accelerate` (isolated accelerated world, default
+  ports 22106/27777/28088) and `world-status` (12-system health report: stuck bots,
+  raids, sieges, profession progression, market/trade telemetry).
+- Deterministic cold-world simulation: `world-simulation --verify-determinism`.
+- Parallel worktree shards / deep soak: `l2qa` (`shards`/`run`, 8-way shards on the
+  cloud QA VM) and `l2qa-deep-soak` (deep soak + SIGKILL crash recovery over a
+  seeded accelerated world).
+- Full multi-client wire sweep in the local workspace `wire-suite` (all suites).
+
+## 2. Coverage matrix
+
+Columns: **Unit / Golden** (Rust unit tests and byte-golden fixtures),
+**Protocol / Wire** (decoder/encoder and framing tests), **Live TCP** (single client
+against a spawned server), **Multi-client E2E** (two or more live clients),
+**Accelerated world** (full-workspace QA tooling outside this repository; see
+Tier 2), **JS / C4 parity** (reference vectors/goldens and C4 rules), **Status**.
+
+| Flow | Unit / Golden | Protocol / Wire | Live TCP | Multi-client E2E | Accelerated world | JS / C4 parity | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Auth, character lobby, enter world, relogin | `auth_and_enter_golden.json`; `mod.rs` lifecycle/char-create tests; `non_auto_create_rejects_unknown_account...` | `proptest_protocol.rs` (auth + 97 game opcodes); `paperdoll_and_entity_packet_builders_match_c4_wire_layouts` | `live_auth_and_enter_flow_matches_golden...`; `full_player_lifecycle_walk_speak_action_aoi_and_logout_over_tcp`; `live-exp-smoke.js` create/login/enter/relogin | `auth_to_game_handoff_and_two_client_aoi_over_live_subprocess` | — | `auth_and_enter_golden.json` from JS reference; local wire-suite `auth-and-enter` | Covered |
+| Movement, actions, NPC dialog, teleport | `request_wiring_tests.rs` walk/run; `teleport.rs` gatekeeper/cruma tests; `npc_dialog.rs` click/bypass/HTML tests | Protocol movement/action decoders; `proptest_protocol.rs` | `live_walk_run_movement...`; `live_gatekeeper_teleport_over_tcp`; `live_dead_actor_action_use...` | Local wire-suite auth/quests/siege flows | `bot_movement_dedupes_legs...`; world-accelerate bot movement | `game_clock_night_windows_match_js_game_time`; local wire golden compare | Covered |
+| Inventory, equipment, ground items | `items.rs` equip/stats/hp-condition tests; `ground_items.rs`; `inventory_ground_golden.json` | `proptest_protocol.rs` item/action decoders; item wire layout tests | `live_inventory_ground_drop_peer_aoi_and_pickup...`; `live_simple_wired_requests...` | Local wire-suite `inventory-ground` (drop peer AoI + pickup) | Cold-world bot equipment/gear planning unit suites (`l2-bot-economy-core`, `l2-bot-ai-core`) | `inventory_ground_golden.json` and C4 packet layouts | Covered |
+| NPC shop, warehouse, private stores | `shop.rs` buy/sell; `warehouse.rs`; `private_store.rs` sell lifecycle; bot merchant store-title consistency across restart; `store_and_warehouse_golden.json` | `proptest_protocol.rs` purchase/sell/private-store/warehouse decoders | `live_store_and_warehouse_matches_golden_over_tcp`; `wilford_greeting...` | Local wire-suite `store-and-warehouse` (seller/buyer/far buyer) | Market/trade bot unit suites (`l2-trade-core`, `l2-bot-economy-core`) | `store_and_warehouse_golden.json`; parity vectors for NPC buy floor | Covered (private stores); direct trade partial |
+| Player-to-player direct trade | — | `TradeRequest/AddTradeItem/TradeDone` decoders exist | `live_unimplemented_request_families_return_correct_guards_over_tcp` asserts guarded rejection | — | Bot trade meetings covered in accelerated worlds | Native escrow trade is intentionally unimplemented (guarded) | Gap (intentional; guarded) |
+| Skills, cooldowns, shortcuts, macros | `skills.rs` cast/MP/reuse/damage/kill; `skills_list.rs`; `macros.rs`; `combat_magic_golden.json` | `proptest_protocol.rs` skill/shortcut/macro decoders | `live_skills_list_armor_sets_cool_time_and_shortcuts_over_tcp`; `live_macros_persist...`; `player_casts_wind_strike...` | Local wire-suite `combat-and-skills` (melee + Wind Strike) | Cold combat skill authority/selection unit suites | C4 skill formulas in `l2-c4-rules-core`/`l2-skills-core`; `combat_magic_golden.json` | Covered |
+| Buffs, effects, stats, caps | `effects.rs` self-buff/expiry; `stat_sources.rs` passives, armor sets, item skills, grade penalty; `admin.rs` full buff; `packets.rs` stats/movement | `proptest_protocol.rs` response encoders (incl. abnormal/short-buff) | `live_summon_buff_stance_matches_golden_over_tcp`; `self_buff_updates_stats...` | Local wire-suite `summon-buff-stance` | — | `c4_parity_vectors.rs`: caps/brackets, combat stat/damage/hit/crit, shield vectors; base-stat table rounding documented in `c4-parity-vectors.md` | Covered (caps/combat); stat-table parity note |
+| Combat, death, respawn, PvP | `combat.rs` lethal/decay/respawn/CP tests; `combat_melee_golden.json`; `combat_magic_golden.json` | `proptest_protocol.rs`; attack/skill response encoders | `player_selects_and_kills_gremlin_over_tcp...`; `live_dead_actor_action_use...`; `live-exp-smoke.js` kills | Local wire-suite `combat-and-skills`; two-client PvP flows are not in PR CI | Bot retaliation/revive and AoI unit tests; accelerated worlds | `c4_parity_vectors.rs`: melee/blow/magic damage, hit chance, crit roll, shield, death-link/fatal/lethal/drain/heal | Covered (PvE); multi-client PvP partial |
+| Loot, drops, spoil, adena | `ground_items.rs` player drop/pickup/eviction; `l2-cold-world-core` drop/spoil rate units; `l2-cold-world-core` progression/loot tests | `proptest_protocol.rs` item/ground packets | `live_inventory_ground_drop_peer_aoi_and_pickup...` (player drop) | Local wire-suite `inventory-ground` | Accelerated-world `market_trades`/drop telemetry via world-health | `c4_parity_vectors.rs`: drop group rates, base chance, selection weight, expected amount | Partial — player ground drops covered; monster-kill SpawnItem/Adena/spoil and the Spoil/Sweeper flow still pending in a separate drops/quests PR |
+| EXP/SP and levels | `l2-cold-world-core` `mob_experience_rewards`/`solo_kill_experience`; `c4_parity_vectors.rs` (gap, acquired base, table boundaries, solo kill rates, progression cap, party cutoff, caps) | `encode_console_text`/`user_info`/`status_update` covered by protocol tests + parity | `scripts/live-exp-smoke.js` (fresh kill, level-up, DB, relogin, restart, bystander negative control) | Local wire-suite `exp-and-levels` (same contract + restart) | — | JS-reference vectors for gap factor, `level^2 * mod`, solo rate ordering, level thresholds, soloKill rates, ProgressionCap applyAward/clampLevel, party cutoff; C4 reference caps. All consumed in `c4_parity_vectors.rs` except party bonus/share values (stored but unconsumed; cutoff consumed) | Covered — kill EXP fix landed in pmbstyle/L2Solo#419; tracked smoke + wire-suite GREEN on develop (fresh 29/2, level-up 2/79/2, relogin/restart); `b20bb0c06` RED retained as regression control |
+| Party and chat | `l2-bot-party-core` (82 tests: composition, cutoff, loot/PvP, raid rules); bot party unit suites | Whisper/party decoders in `proptest_protocol.rs` | `full_player_lifecycle_walk_speak_action_aoi_and_logout_over_tcp` (mod.rs) speak/whisper | Local wire-suite `party-clan-chat` (whisper, clan create/invite/chat) | Hot-party/background-party accelerated worlds | JS party cutoff vectors consumed by `comp_shares_experience`; party bonus/share values stored but unconsumed | Partial — bot party logic covered; player party UI/dismiss requests are guarded |
+| Craft and manufacture | `craft.rs` recipe book/preview/craft/guards; `craft_manufacture_golden.json` | `proptest_protocol.rs` recipe/manufacture decoders | `live_craft_manufacture_flow_matches_golden_over_tcp` | Local wire-suite `craft-manufacture` | Dwarf profession/crafting economy units; accelerated-world crafting telemetry | `craft_manufacture_golden.json` from JS reference | Covered |
+| Enchant and crystallize | `enchant.rs` success/fail/blessed/break/stat/equipped; `enchant_golden.json` | `proptest_protocol.rs` enchant/choose-item decoders | `live_enchant_flow_matches_golden_over_tcp` | Local wire-suite `enchant` | Bot economy/enchant units | `enchant_golden.json`; C4 enchant chance vectors in caps | Covered (enchant); crystallize gap |
+| Quests and dialogs | `quests.rs` Q258 accept/list/persist/abort; `quests_and_dialogs_golden.json`; `l2-quest-core` (25 tests incl. first/second profession scripts) | `proptest_protocol.rs` quest/HTML decoders | `live_quests_and_dialogs_matches_golden_over_tcp` | Local wire-suite `quests-and-dialogs` | Bot quest/leveling route units and accelerated worlds | `quests_and_dialogs_golden.json`; profession maps vectors | Partial — Q258 + profession plans + dialogs covered; the full C4 quest catalog is not in native |
+| Clan, clan war, clan hall | `clan.rs` helpers; `live_clan_info_crest_power_title_and_oust_over_tcp`; `l2-clan-core` (47 tests: roster, strategy, contracts, sieges) | `proptest_protocol.rs` pledge/clan packets | Clan info/crest/power/title/oust; local wire-suite clan create/invite/chat | Local wire-suite `party-clan-chat` (clan create/invite/chat) | Accelerated-world clan formation, wars and sieges; `world-status` siege telemetry | `l2-clan-core` parity units; no dedicated JS golden fixture | Partial — live creation/info covered, heavy clan war/clan hall paths rely on accelerated worlds |
+| Admin panel and `.admin` bypasses | `admin.rs` (10 tests: set-level, change-class, adena, teleport, shop, full buff, effects/vitals preservation); `admin_bypass_short_arguments_do_not_panic` | `proptest_protocol.rs`; bypass link validation tests | `live_admin_panel_tcp_flow_persists_level_class_adena_and_teleport` | Local wire-suite `auth-and-enter`/`store-and-warehouse` admin helpers | — | JS `levelStatusParams` order mirrored by `send_full_status_update`; parity caps cover admin-used clamps | Covered |
+| Bots, AoI and bot interactions | `bot_visibility.rs` (AoI, retaliation, movement, magic, trades, whispers, party invites, neutral-attack gating on Ctrl/hostile relation, promoted hot-bot class-state refresh); `living_world.rs` seed/profession tests plus cold bot level-gap EXP applied once and AFK/restored-merchant cold-hunt guards; `l2-bot-population-core` / `l2-bot-policy-core` suites | `proptest_protocol.rs`; CharInfo/DeleteOb AoI encoders | `living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess` | `auth_to_game_handoff_and_two_client_aoi...`; local wire-suite `inventory-ground` peer AoI | Accelerated worlds with 62/124/496-bot cohorts; `world-status` | JS bot role/class progression parity units (`profession_plan_matches_js_class_progression`, `profession_roles_match_js_bot_roles`); bot-world regression wave merged in pmbstyle/L2Solo#421 | Covered (AoI/visibility/interactions); economy/behavior heavy-only |
+| Living world, professions, sieges, Seven Signs | `living_world.rs` (profession plan/roles, cold level-gap EXP once, AFK/restored merchants do not cold-hunt, merchant-title consistency); `l2-clan-core`, `l2-siege-core`, `l2-cold-resolver-core`, `l2-bot-*` unit suites; `ssq_status_pages_match_js_golden_bytes` | `proptest_protocol.rs`; SSQ/pledge packet encoders | `live_gatekeeper...`; local wire-suite `seven-signs` + `siege-and-trade-wire` | Local wire-suite `seven-signs`, `siege-and-trade-wire` | `world-accelerate` (adaptive preload, 7-castle/3-challenger runs), `world-status`, `l2qa-deep-soak` | `professions` parity vectors (second/third class maps); `ssq_status_pages_match_js_golden_bytes` | Partial — heavy/accelerated coverage; hot/cold bot fixes merged in pmbstyle/L2Solo#421; not per-PR |
+| Persistence, restart, crash recovery | `persistence.rs` (23 tests: WAL/hot flush, items, quests, deaths, effects); `l2-persist-core/tests/proptest_persist.rs` (7 properties) | `proptest_persist.rs`; DB-open/close tests | `integration_e2e.rs` clean shutdown, SIGKILL recovery, stdin EOF; `live-exp-smoke.js` clean restart | `clean_shutdown_and_restart_persists_characters_items_and_moved_position`; `sigkill_crash_recovery...` | `l2qa-deep-soak` SIGKILL WAL/TCP recovery | DB schema compatible with the JS-era schema; persistence golden rows in integration tests | Covered |
+| Protocol robustness, validation, fuzzing | `mod.rs` char-create errors, extreme i32 bounds, protocol version, connection cap; request-wiring guards | `proptest_protocol.rs` (97 opcodes + auth decoders + ciphers + framer + response encoders; `PROPTEST_CASES` scaling) | `live_unimplemented_request_families_return_correct_guards_over_tcp`; `live_simple_wired_requests...` | Local wire-suite auth negative tests | — | — | Covered |
+| WorldObserver HTTP and economy telemetry | `observer/tests.rs`; `observer/golden-schemas.json`; `observer/static-data.json` | `proptest_protocol.rs` covers packets, not HTTP | Local wire-suite `observer-contract` (HTTP endpoints, schema fingerprints) | — | `world-status` reads observer snapshots and market/trade telemetry | `observer/golden-schemas.json`; `l2-server` JSON contract tests | Partial — cached/schema tests in PR CI; live HTTP contract exercised by local wire suite |
+
+## 3. Parity vectors
+
+The committed fixture `crates/l2-server/tests/fixtures/c4_parity_vectors.json` is
+regenerated by `scripts/testing/generate-c4-parity-vectors.js` from the pre-cutover
+JS reference in public git history. `crates/l2-server/tests/c4_parity_vectors.rs`
+calls production Rust functions and compares them with the stored vectors; it never
+recomputes an expected value with the Rust implementation under test. See
+[c4-parity-vectors.md](./c4-parity-vectors.md) for provenance, families,
+rounding notes and consumer status.
+
+The consumers run in PR CI as part of `cargo test --workspace --locked`:
+
+```bash
+cargo test -p l2-server --test c4_parity_vectors
+node scripts/testing/generate-c4-parity-vectors.js   # regeneration (only when vectors change)
+```
+
+## 4. Property and fuzz evaluation
+
+- Already in PR CI: `crates/l2-c4-protocol/tests/proptest_protocol.rs` (6
+  property suites: 97 inbound opcodes, auth decoders, Blowfish/XOR ciphers,
+  framer chunk-splitting, outbound encoders) and
+  `crates/l2-persist-core/tests/proptest_persist.rs` (7 persistence properties).
+  Default case count is 256 and `PROPTEST_CASES` scales a longer local campaign.
+- The former JavaScript `fast-check` harness targeted the removed JS server tree
+  and is no longer a usable gate; no new external JS dependency is added.
+- Formula, stat, drop-rate, price and profession invariants are covered by the
+  deterministic parity vectors instead of a new property dependency: this keeps
+  `Cargo.lock` unchanged and the PR-CI surface small. If an inventory or market
+  invariant later needs random exploration, add it to an existing proptest target
+  or as bounded vector cases rather than adding a new harness.
+
+## 5. Maintenance rules
+
+1. Every confirmed bug gets a failing regression test **before** its fix: a Rust
+   unit/golden test, the live TCP harness, or both for user-visible protocol flows.
+2. New user-visible protocol/EXP-level flows belong in `scripts/live-exp-smoke.js`
+   or a sibling tracked `scripts/live-*.js` harness using `scripts/lib/c4-client`;
+   the local workspace `wire-suite` mirrors them for multi-client sweeps.
+3. Regenerate parity vectors only with the generator, and state the reference commit
+   and any documented rounding difference in the fixture provenance.
+4. Keep PR CI light: new live tests must stay isolated, use ephemeral ports and a
+   temp DB, and finish in seconds. Move multi-minute world/soak coverage to Tier 2.
+5. Update this matrix when a flow moves between Partial/Gap/Covered.
+
+## 6. Local QA complements
+
+When working inside the full L2Solo workspace, an untracked `wire-suite` harness
+(outside this repository) drives multi-client C4 flows over real TCP against an
+isolated native server: `auth-and-enter`, `exp-and-levels`, `inventory-ground`,
+`combat-and-skills`, `store-and-warehouse`, `party-clan-chat`, `enchant`,
+`craft-manufacture`, `summon-buff-stance`, `quests-and-dialogs`,
+`siege-and-trade-wire`, `seven-signs` and `observer-contract`, with optional
+golden packet record/compare. The accelerated-world, `l2qa`/deep-soak and
+`wire-suite` commands named in Tier 2 and the matrix are likewise full-workspace
+QA tooling outside this repository. They are intentionally not required for CI;
+the tracked `live-exp-smoke.js` harness is the portable, repo-contained contract
+test.
+
+## Known gaps and follow-ups
+
+- **Monster-kill drops** (SpawnItem/Adena/spoil) and the Spoil/Sweeper flow remain
+  pending in a separate drops/quests PR; the EXP harness intentionally does not
+  require SpawnItem. Track and add a dedicated regression once kill loot lands.
+- **Direct player-to-player trade** and **party dismiss/oust** requests are guarded
+  in native and covered by the unimplemented-request test; full implementations need
+  their own live tests.
+- **CrystallizeItem** has no native domain yet and is guarded.
+- **Quest catalog**: native covers Q258, dialogs and profession plans; the full C4
+  quest set is not yet native-tested.
+- **Heavy-only areas**: clan wars, castle sieges, Seven Signs lifecycle, bot
+  economy/market and living-world profession progression rely on accelerated worlds
+  and the deep soak rather than PR CI.
+- **Stored but unconsumed parity fields**: `exp.party.bonus` (9 values) and
+  `exp.party.shares` (5 cases) remain in the fixture without a Rust consumer (no
+  public party-share helper yet); `exp.party.cutoff`, `exp.soloKill` and
+  `exp.progressionCap` are consumed by the parity tests.

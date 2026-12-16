@@ -45,6 +45,9 @@ jobs:
           test -x target/release/l2-server
           ./target/release/l2-server --help >/dev/null
 
+      - name: Live TCP EXP smoke
+        run: node scripts/live-exp-smoke.js --binary target/release/l2-server
+
       - name: Check server scripts and bot tables
         run: |
           node scripts/check-syntax.js
