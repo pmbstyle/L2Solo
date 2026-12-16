@@ -11,7 +11,7 @@ use l2_hot_combat_core::{
     action_stop_coords, calc_death_link_power, calc_fatal_power, calc_melee_damage,
     calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d, js_round,
     magic_critical_rate, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
-    roll_critical, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
+    roll_critical, DamageTrait, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
 };
 use l2_cold_world_core::hit_rules::calc_drain_heal;
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
@@ -46,6 +46,9 @@ pub(super) struct PlayerActiveCast {
     pub skill_level: i32,
     pub target_id: u32,
     pub magic_skill: bool,
+    /// Skill semantic trait read by `HitRules.targetModifier` (element for
+    /// magic, bow/dagger for physical skills).
+    pub trait_kind: DamageTrait,
     pub mp_cost: f64,
     pub hp_cost: f64,
     pub power: f64,
@@ -695,6 +698,7 @@ fn begin_skill_cast(
             skill_level,
             target_id,
             magic_skill,
+            trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
             mp_cost,
             hp_cost,
             power,
@@ -1519,6 +1523,7 @@ fn compute_skill_damage(
     target_p_def: f64,
     cast: &PlayerActiveCast,
     shots: l2_hot_combat_core::shots::LoadedShots,
+    modifier: f64,
     rng: &mut l2_hot_combat_core::CombatRng,
 ) -> i32 {
     if cast.magic_skill {
@@ -1544,7 +1549,7 @@ fn compute_skill_damage(
             cast.magic_level,
             cast.level_depend,
             cast.rolls_magic_level,
-            1.0,
+            modifier,
             rng,
         );
         outcome.damage
@@ -1554,7 +1559,14 @@ fn compute_skill_damage(
         // HitRules.physicalSkill; for the non-blow formula the critical flag is
         // false, so these matter only if the formula took its critical branch.
         // The physical-skill critical roll then doubles the rounded damage.
-        let spread_damage = f64_to_i32(js_round(calc_melee_damage(
+        // HitRules.physicalSkill multiplies the formula by the target/PvP
+        // modifier before Math.round.
+        let eff_modifier = if modifier.is_finite() && modifier >= 0.0 {
+            modifier
+        } else {
+            1.0
+        };
+        let mut spread_damage = f64_to_i32(js_round(calc_melee_damage(
             combat_stats.p_atk,
             combat_stats.p_atk_rnd,
             target_p_def,
@@ -1564,15 +1576,14 @@ fn compute_skill_damage(
             combat_stats.crit_damage_mul,
             combat_stats.crit_damage_add,
             spread_roll,
-        )))
+        ) * eff_modifier))
         .max(0);
         let skill_crit_rate =
             physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
         if skill_crit_rate > 0.0 && roll_critical(skill_crit_rate, rng.next_f64()) {
-            spread_damage.saturating_mul(2)
-        } else {
-            spread_damage
+            spread_damage = spread_damage.saturating_mul(2);
         }
+        spread_damage
     }
 }
 
@@ -1609,6 +1620,17 @@ fn apply_skill_damage(
     else {
         return true;
     };
+    let Some(target_terms) = super::damage_modifiers::target_hit_terms(state, cast.target_id, now_ms)
+    else {
+        return true;
+    };
+    let modifier = super::damage_modifiers::skill_cast_modifier(
+        cast.magic_skill,
+        cast.trait_kind,
+        combat_stats.weapon_kind,
+        &combat_stats.damage_modifiers,
+        &target_terms,
+    );
     let damage = compute_skill_damage(
         attacker_level,
         combat_stats,
@@ -1617,6 +1639,7 @@ fn apply_skill_damage(
         target_p_def,
         cast,
         super::shots::loaded_shots(state, conn_id),
+        modifier,
         &mut state.npc_world.rng,
     );
 
@@ -1698,6 +1721,18 @@ fn apply_skill_drain(
         else {
             return;
         };
+        let Some(target_terms) =
+            super::damage_modifiers::target_hit_terms(state, cast.target_id, now_ms)
+        else {
+            return;
+        };
+        let modifier = super::damage_modifiers::skill_cast_modifier(
+            cast.magic_skill,
+            cast.trait_kind,
+            combat_stats.weapon_kind,
+            &combat_stats.damage_modifiers,
+            &target_terms,
+        );
         target_hp_before = state
             .hot_world
             .get_entity(cast.target_id)
@@ -1712,6 +1747,7 @@ fn apply_skill_drain(
             target_p_def,
             cast,
             super::shots::loaded_shots(state, conn_id),
+            modifier,
             &mut state.npc_world.rng,
         );
     }
@@ -2098,7 +2134,9 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         world_data.add_test_npc(
             mob_tmpl,
@@ -2793,6 +2831,7 @@ mod tests {
             skill_level: 1,
             target_id,
             magic_skill: true,
+            trait_kind: DamageTrait::None,
             mp_cost: 0.0,
             hp_cost: 0.0,
             power,

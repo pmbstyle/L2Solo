@@ -12,7 +12,8 @@ use std::sync::{Arc, Condvar, Mutex};
 use l2_c4_protocol::wire::PacketReader;
 use l2_hot_combat_core::{
     calc_magic_damage, calc_melee_damage, critical_anger_add, hit_chance, js_round,
-    physical_skill_crit_rate, CombatRng, PlayerCombatStats, PositionContext, HITFLAG_CRIT,
+    physical_skill_crit_rate, CombatRng, DamageModifierStats, PlayerCombatStats, PositionContext,
+    HITFLAG_CRIT,
 };
 use l2_c4_rules_core::{
     calc_skill_effect_success_rate, debuff_resist_stat_code, resolve_effect_level_depend,
@@ -97,7 +98,9 @@ fn gremlin_template(mob_hp: f64, evasion: f64) -> NpcTemplate {
         exp: 29.0,
         sp: 2,
         strong_type_max_hp_mul: 1.0,
+        race: String::new(),
         undead: false,
+        passive_damage_modifiers: Default::default(),
     }
 }
 
@@ -109,6 +112,9 @@ struct WorldSpec<'a> {
     player_x: i32,
     mob_x: i32,
     mob_hp: f64,
+    mob_race: &'a str,
+    mob_undead: bool,
+    mob_passive_modifiers: DamageModifierStats,
     mob_evasion: f64,
     mob_hostile: bool,
     mob_clan: &'a str,
@@ -127,6 +133,9 @@ fn base_spec<'a>() -> WorldSpec<'a> {
         player_x: MOB_X - 30,
         mob_x: MOB_X,
         mob_hp: 50_000.0,
+        mob_race: "",
+        mob_undead: false,
+        mob_passive_modifiers: DamageModifierStats::default(),
         mob_evasion: 0.0,
         mob_hostile: false,
         mob_clan: "",
@@ -168,6 +177,9 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
     world_data.seven_signs_npcs.clear();
     let mut gremlin = gremlin_template(spec.mob_hp, spec.mob_evasion);
     gremlin.hostile = spec.mob_hostile;
+    gremlin.race = spec.mob_race.to_string();
+    gremlin.undead = spec.mob_undead;
+    gremlin.passive_damage_modifiers = spec.mob_passive_modifiers;
     world_data.add_test_npc(
         gremlin,
         NpcSpawnArea {
@@ -197,6 +209,9 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
         helper.self_id = HELPER_NPC_ID;
         helper.name = "Gremlin Helper".to_string();
         helper.hostile = false;
+        helper.race = spec.mob_race.to_string();
+        helper.undead = spec.mob_undead;
+        helper.passive_damage_modifiers = spec.mob_passive_modifiers;
         world_data.add_test_npc(
             helper,
             NpcSpawnArea {
@@ -3585,4 +3600,569 @@ fn hot_effect_land_distinguishes_loaded_spiritshot_modifier() {
     );
     assert_eq!(shot.entity_hp(shot.mob_id), hp_before, "Poison is effect-only");
     assert_eq!(owned_amount(&shot, 2509), 9);
+}
+
+// ---------------------------------------------------------------------------
+// D3a target/PvP/race/undead damage modifiers (#330 / #293)
+// ---------------------------------------------------------------------------
+
+fn expected_target_melee_damage(
+    stats: &PlayerCombatStats,
+    spread: f64,
+    p_def: f64,
+    modifier: f64,
+) -> i32 {
+    js_round(calc_melee_damage(
+        stats.p_atk,
+        stats.p_atk_rnd,
+        p_def,
+        false,
+        false,
+        0.0,
+        1.0,
+        0.0,
+        spread,
+    ) * modifier) as i32
+}
+
+/// Runs one normal melee swing with a fixed RNG seed. The melee roll order is
+/// hit, perfect block, block, crit, spread; the seed predicate keeps the hit
+/// landing and non-critical so the expected non-crit formula is exact.
+fn melee_swing(
+    w: &mut CombatWorld,
+    seed_pred: impl Fn(&[f64], f64) -> bool,
+) -> (i32, u8, PlayerCombatStats, f64) {
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    let seed = seed_with_rolls(5, |r| seed_pred(r, stats.crit_rate));
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (src, dst, damage, flags) =
+        attack_packet(&pkts).unwrap_or_else(|| panic!("melee Attack (0x05) expected, got {:?}", opcodes(&pkts)));
+    assert_eq!((src, dst), (w.player_id as i32, w.mob_id as i32));
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    (damage, flags, stats, spread)
+}
+
+/// Starts and lands one offensive cast with a fixed RNG seed.
+fn cast_landed_damage(
+    w: &mut CombatWorld,
+    skill_id: i32,
+    seed: u64,
+) -> (i32, PlayerCombatStats, PlayerActiveCast) {
+    let pkts = request_skill(w, skill_id);
+    assert!(
+        opcodes(&pkts).contains(&0x48),
+        "skill {skill_id} must start casting: {:?}",
+        opcodes(&pkts)
+    );
+    let hit_ms = skill_started_hit_time(&pkts);
+    let cast = w.session().combat.active_cast.expect("active cast before landing");
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let pkts = land_skill(w, hit_ms);
+    let damage = actor_hit_damage(&pkts)
+        .unwrap_or_else(|| panic!("actor hit ConsoleText expected, got {:?}", opcodes(&pkts)));
+    (damage, stats, cast)
+}
+
+/// Holy Blade 196 toggle adds pAtkUndeadMul 1.3; only undead targets take the
+/// bonus in hot melee (`Attack.hitModifier` -> `HitRules.targetModifier`).
+#[test]
+fn melee_applies_undead_bonus_from_holy_blade_toggle() {
+    let build = |tag: &str, undead: bool, race: &str| {
+        build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(SWORD_ID, 7)],
+                skills: &[(196, 1)],
+                mob_undead: undead,
+                mob_race: race,
+                ..base_spec()
+            },
+        )
+    };
+    let non_crit_hit = |r: &[f64], crit_rate: f64| r[0] < 0.97 && r[3] * 1000.0 >= crit_rate;
+
+    // Undead target: toggling Holy Blade raises the recorded snapshot to 1.3.
+    let mut undead = build("tm_undead", true, "undead");
+    let pkts = request_skill(&mut undead, 196);
+    assert!(has_toggle_effect(&undead, 196), "Holy Blade active: {:?}", opcodes(&pkts));
+    let stats = undead.session().actor.as_ref().unwrap().combat;
+    assert!(
+        (stats.damage_modifiers.p_atk_undead_mul - 1.3).abs() < 1e-9,
+        "full snapshot pAtkUndeadMul: {}",
+        stats.damage_modifiers.p_atk_undead_mul
+    );
+    assert!((mods_now(&undead).p_atk_undead_mul - 1.3).abs() < 1e-9);
+    let (damage, _flags, stats, spread) = melee_swing(&mut undead, non_crit_hit);
+    let expected = expected_target_melee_damage(&stats, spread, 39.0, 1.3);
+    assert_eq!(damage, expected, "undead target takes the 1.3x Holy Blade bonus");
+
+    // Positive control without the toggle: same seed path, modifier 1.0.
+    let mut baseline = build("tm_undead_baseline", true, "undead");
+    let (base_damage, _flags, base_stats, base_spread) = melee_swing(&mut baseline, non_crit_hit);
+    let base_expected = expected_target_melee_damage(&base_stats, base_spread, 39.0, 1.0);
+    assert_eq!(base_damage, base_expected, "no toggle means no undead bonus");
+    assert!(damage > base_damage, "Holy Blade raises melee damage on undead");
+
+    // Negative target: the same active toggle does not boost a living target.
+    let mut living = build("tm_living_with_toggle", false, "humanoid");
+    let pkts = request_skill(&mut living, 196);
+    assert!(has_toggle_effect(&living, 196), "Holy Blade active: {:?}", opcodes(&pkts));
+    let (living_damage, _flags, living_stats, living_spread) =
+        melee_swing(&mut living, non_crit_hit);
+    let living_expected = expected_target_melee_damage(&living_stats, living_spread, 39.0, 1.0);
+    assert_eq!(living_damage, living_expected, "living target ignores pAtkUndeadMul");
+}
+
+/// Eye of Hunter 359 buff adds pAtk-animals/plants/insects 1.5; the matching
+/// target race multiplies hot melee damage and an unmapped race does not.
+#[test]
+fn melee_applies_race_bonus_from_eye_of_hunter_buff() {
+    let build = |tag: &str, race: &str| {
+        build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(SWORD_ID, 7)],
+                skills: &[(359, 1)],
+                mob_race: race,
+                ..base_spec()
+            },
+        )
+    };
+    let non_crit_hit = |r: &[f64], crit_rate: f64| r[0] < 0.97 && r[3] * 1000.0 >= crit_rate;
+    let cast_buff = |w: &mut CombatWorld| {
+        let pkts = request_skill(w, 359);
+        assert!(
+            opcodes(&pkts).contains(&0x48),
+            "Eye of Hunter cast must start: {:?}",
+            opcodes(&pkts)
+        );
+        let hit_ms = skill_started_hit_time(&pkts);
+        let _ = land_skill(w, hit_ms);
+        let mods = mods_now(w);
+        assert!((mods.p_atk_animals_mul - 1.5).abs() < 1e-9, "Eye of Hunter animals: {}", mods.p_atk_animals_mul);
+        assert!((mods.p_atk_plants_mul - 1.5).abs() < 1e-9);
+        assert!((mods.p_atk_insects_mul - 1.5).abs() < 1e-9);
+    };
+
+    let mut animal = build("tm_animal", "animal");
+    cast_buff(&mut animal);
+    let stats = animal.session().actor.as_ref().unwrap().combat;
+    assert!((stats.damage_modifiers.attacker_bonus_mul("pAtk-animals") - 1.5).abs() < 1e-9);
+    let (damage, _flags, stats, spread) = melee_swing(&mut animal, non_crit_hit);
+    let expected = expected_target_melee_damage(&stats, spread, 39.0, 1.5);
+    assert_eq!(damage, expected, "animal target takes the 1.5x race bonus");
+
+    // Unmapped target race (humanoid) with the same buff stays at 1.0.
+    let mut humanoid = build("tm_humanoid", "humanoid");
+    cast_buff(&mut humanoid);
+    let (humanoid_damage, _flags, humanoid_stats, humanoid_spread) =
+        melee_swing(&mut humanoid, non_crit_hit);
+    let humanoid_expected = expected_target_melee_damage(&humanoid_stats, humanoid_spread, 39.0, 1.0);
+    assert_eq!(humanoid_damage, humanoid_expected, "unmapped race ignores race bonuses");
+    assert!(damage > humanoid_damage, "race bonus raises melee damage on a matching race");
+}
+
+/// Bow auto-attacks read the target's bowWpnVuln passive (e.g. NPC 4071 0.5)
+/// while a sword swing against the same target does not.
+#[test]
+fn melee_bow_weapon_vulnerability_scales_hot_damage() {
+    let passive = DamageModifierStats {
+        bow_wpn_vuln_mul: 0.5,
+        ..DamageModifierStats::default()
+    };
+    let non_crit_hit = |r: &[f64], crit_rate: f64| r[0] < 0.97 && r[3] * 1000.0 >= crit_rate;
+
+    let mut bow = build_world(
+        "tm_bow_vuln",
+        WorldSpec {
+            equipped: &[(13, 14)],
+            mob_passive_modifiers: passive,
+            ..base_spec()
+        },
+    );
+    let (bow_damage, _flags, bow_stats, bow_spread) = melee_swing(&mut bow, non_crit_hit);
+    assert_eq!(
+        bow_stats.weapon_kind,
+        l2_hot_combat_core::WeaponKind::Bow,
+        "Short Bow 13 equips as a bow"
+    );
+    let bow_expected = expected_target_melee_damage(&bow_stats, bow_spread, 39.0, 0.5);
+    assert_eq!(bow_damage, bow_expected, "bow melee reads target bowWpnVuln 0.5");
+
+    let mut sword = build_world(
+        "tm_sword_no_vuln",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            mob_passive_modifiers: passive,
+            ..base_spec()
+        },
+    );
+    let (sword_damage, _flags, sword_stats, sword_spread) = melee_swing(&mut sword, non_crit_hit);
+    let sword_expected = expected_target_melee_damage(&sword_stats, sword_spread, 39.0, 1.0);
+    assert_eq!(sword_damage, sword_expected, "sword melee ignores bowWpnVuln");
+}
+
+/// Dagger blow skills read the target's daggerWpnVuln passive (NPC 4273 0.7)
+/// and apply hitModifier * pvpMultiplier ('skill') before rounding.
+#[test]
+fn blow_applies_target_dagger_vulnerability() {
+    // Mortal Blow 16 lands from behind/side; r[0] is the blow land roll and
+    // r[1] the weapon spread roll.
+    let seed = seed_with_rolls(2, |r| r[0] < 0.5);
+    let build = |tag: &str, dagger_vuln: f64| {
+        build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(DAGGER_ID, 7)],
+                skills: &[(16, 1)],
+                mob_passive_modifiers: DamageModifierStats {
+                    dagger_wpn_vuln_mul: dagger_vuln,
+                    ..DamageModifierStats::default()
+                },
+                ..base_spec()
+            },
+        )
+    };
+    let run = |w: &mut CombatWorld| {
+        let (damage, stats, cast) = cast_landed_damage(w, 16, seed);
+        let mut rng = CombatRng::new(seed);
+        let _land = rng.next_f64();
+        let spread = rng.next_f64();
+        (damage, stats, cast, spread)
+    };
+
+    let mut vulnerable = build("tm_blow_dagger_vuln", 0.7);
+    let (vuln_damage, vuln_stats, vuln_cast, vuln_spread) = run(&mut vulnerable);
+    let raw = l2_hot_combat_core::calc_blow_damage(
+        vuln_stats.p_atk,
+        vuln_stats.p_atk_rnd,
+        39.0,
+        vuln_cast.power,
+        false,
+        1.0,
+        0.0,
+        vuln_spread,
+    );
+    assert_eq!(
+        vuln_damage,
+        js_round(raw * 0.7) as i32,
+        "Mortal Blow applies target daggerWpnVuln 0.7"
+    );
+
+    let mut plain = build("tm_blow_plain", 1.0);
+    let (plain_damage, plain_stats, plain_cast, plain_spread) = run(&mut plain);
+    let plain_raw = l2_hot_combat_core::calc_blow_damage(
+        plain_stats.p_atk,
+        plain_stats.p_atk_rnd,
+        39.0,
+        plain_cast.power,
+        false,
+        1.0,
+        0.0,
+        plain_spread,
+    );
+    assert_eq!(plain_damage, js_round(plain_raw) as i32);
+    assert!(plain_damage > vuln_damage, "dagger vulnerability lowers blow damage");
+}
+
+/// Fire elemental weakness (NPC 4279/4102 fireVuln 1.15-1.3) multiplies magic
+/// skill damage; a non-matching element does not.
+#[test]
+fn magic_skill_applies_elemental_vulnerability() {
+    // Magic roll order for Flame Strike: r[0]/r[1] magic-level resist rolls,
+    // r[2] magic crit. r[0] < 0.9 lands full (chance 99), r[2] misses the 8
+    // per-mille unarmed mage crit rate.
+    let seed = seed_with_rolls(3, |r| r[0] < 0.9 && r[2] * 1000.0 >= 8.0);
+    let build = |tag: &str, fire_vuln: f64| {
+        build_world(
+            tag,
+            WorldSpec {
+                skills: &[(1181, 1)],
+                mob_passive_modifiers: DamageModifierStats {
+                    fire_vuln_mul: fire_vuln,
+                    ..DamageModifierStats::default()
+                },
+                ..base_spec()
+            },
+        )
+    };
+
+    let mut vulnerable = build("tm_magic_fire_vuln", 1.2);
+    let (damage, stats, cast) = cast_landed_damage(&mut vulnerable, 1181, seed);
+    assert!(cast.magic_skill, "Flame Strike 1181 is a magic skill");
+    assert!(
+        (stats.damage_modifiers.fire_vuln_mul - 1.0).abs() < 1e-12,
+        "attacker's own fireVuln snapshot is independent of the target"
+    );
+    let raw = calc_magic_damage(stats.m_atk, cast.power, 32.0, false, false, false);
+    assert_eq!(
+        damage,
+        js_round(raw * 1.2) as i32,
+        "Flame Strike applies target fireVuln 1.2"
+    );
+
+    let mut plain = build("tm_magic_plain", 1.0);
+    let (plain_damage, plain_stats, plain_cast) = cast_landed_damage(&mut plain, 1181, seed);
+    let plain_raw = calc_magic_damage(plain_stats.m_atk, plain_cast.power, 32.0, false, false, false);
+    assert_eq!(plain_damage, js_round(plain_raw) as i32);
+    assert!(damage > plain_damage, "fireVuln raises fire skill damage");
+
+    // Negative control: a wind skill on a fire-vulnerable target reads windVuln
+    // (1.0), not fireVuln. Wind Strike 1177 is also a magic damage skill.
+    let mut wrong_element = build_world(
+        "tm_magic_wrong_element",
+        WorldSpec {
+            skills: &[(1177, 1)],
+            mob_passive_modifiers: DamageModifierStats {
+                fire_vuln_mul: 1.2,
+                ..DamageModifierStats::default()
+            },
+            ..base_spec()
+        },
+    );
+    let (wind_damage, wind_stats, wind_cast) =
+        cast_landed_damage(&mut wrong_element, 1177, seed);
+    let wind_raw = calc_magic_damage(
+        wind_stats.m_atk,
+        wind_cast.power,
+        32.0,
+        false,
+        false,
+        false,
+    );
+    assert_eq!(
+        wind_damage,
+        js_round(wind_raw) as i32,
+        "Wind Strike ignores target fireVuln"
+    );
+}
+
+/// Grand-boss passive vulnerabilities loaded from
+/// `data/RaidBoss/c4_grand_bosses.json#skillRows` reach hot magic damage:
+/// Queen Ant 12001 (4021 fireVuln 1.5) and Orfen 12169 (4062 fireVuln 2.0)
+/// take extra fire damage, while race-only undead Death Knight 12054 and Death
+/// Wraith 12055 (4275 lvl 3 holyVuln 1.2) take extra Holy Strike 49 damage.
+#[test]
+fn grand_boss_passive_vulnerabilities_affect_hot_damage() {
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let real = LoadedWorldData::load_from_dir(&data_dir).expect("real C4 data");
+    let boss = |id: u32| {
+        real.npc_templates
+            .get(&id)
+            .unwrap_or_else(|| panic!("NPC {id} template"))
+            .as_ref()
+    };
+    // Loader audit: all four grand bosses bind their vulnerability passives
+    // through c4_grand_bosses.json#skillRows rather than regular NPC rows.
+    for (id, name, race, undead, fire, bow, holy) in [
+        (12001, "Queen Ant", "insect", false, 1.5, 0.2, 1.0),
+        (12169, "Orfen", "spirit", false, 2.0, 0.2, 1.0),
+        (12054, "Death Knight", "undead", true, 1.0, 1.0, 1.2),
+        (12055, "Death Wraith", "undead", true, 1.0, 1.0, 1.2),
+    ] {
+        let template = boss(id);
+        assert_eq!(template.name, name);
+        assert_eq!(template.race, race);
+        assert_eq!(template.undead, undead, "{name} {id} undead");
+        assert!(
+            (template.passive_damage_modifiers.fire_vuln_mul - fire).abs() < 1e-12,
+            "{name} {id} fireVuln"
+        );
+        assert!(
+            (template.passive_damage_modifiers.bow_wpn_vuln_mul - bow).abs() < 1e-12,
+            "{name} {id} bowWpnVuln"
+        );
+        assert!(
+            (template.passive_damage_modifiers.holy_vuln_mul - holy).abs() < 1e-12,
+            "{name} {id} holyVuln"
+        );
+    }
+
+    // 1181 Flame Strike and 49 Holy Strike use the same magic roll order:
+    // r[0]/r[1] resist rolls (r[0] < 0.9 lands full) and r[2] magic crit
+    // (8 per-mille unarmed mage rate).
+    let magic_seed = seed_with_rolls(3, |r| r[0] < 0.9 && r[2] * 1000.0 >= 8.0);
+    let fire_weakness = |tag: &str, id: u32, expected_mul: f64| {
+        let template = boss(id);
+        let mut w = build_world(
+            tag,
+            WorldSpec {
+                skills: &[(1181, 1)],
+                mob_race: template.race.as_str(),
+                mob_undead: template.undead,
+                mob_passive_modifiers: template.passive_damage_modifiers,
+                ..base_spec()
+            },
+        );
+        let (damage, stats, cast) = cast_landed_damage(&mut w, 1181, magic_seed);
+        let raw = calc_magic_damage(stats.m_atk, cast.power, 32.0, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * expected_mul) as i32,
+            "{tag}: Flame Strike applies the grand-boss fireVuln {expected_mul}"
+        );
+    };
+    fire_weakness("tm_boss_12001_fire", 12001, 1.5);
+    fire_weakness("tm_boss_12169_fire", 12169, 2.0);
+
+    for (tag, id) in [
+        ("tm_boss_12054_holy", 12054),
+        ("tm_boss_12055_holy", 12055),
+    ] {
+        let template = boss(id);
+        let mut w = build_world(
+            tag,
+            WorldSpec {
+                skills: &[(49, 1)],
+                mob_race: template.race.as_str(),
+                mob_undead: template.undead,
+                mob_passive_modifiers: template.passive_damage_modifiers,
+                ..base_spec()
+            },
+        );
+        let (damage, stats, cast) = cast_landed_damage(&mut w, 49, magic_seed);
+        assert!(
+            cast.magic_skill,
+            "{tag}: Holy Strike 49 is a magic skill against a race-only undead boss"
+        );
+        let raw = calc_magic_damage(stats.m_atk, cast.power, 32.0, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * 1.2) as i32,
+            "{tag}: Holy Strike applies the grand-boss holyVuln 1.2"
+        );
+    }
+}
+
+/// A player carrying a PvP SA weapon (6602 Demon Splinter - Focus: pvp* 1.05)
+/// does not gain the bonus against a non-playable NPC target.
+#[test]
+fn pvp_multiplier_is_not_applied_to_npc_targets() {
+    let non_crit_hit = |r: &[f64], crit_rate: f64| r[0] < 0.97 && r[3] * 1000.0 >= crit_rate;
+    let mut w = build_world(
+        "tm_pvp_npc",
+        WorldSpec {
+            equipped: &[(6602, 7)],
+            ..base_spec()
+        },
+    );
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    assert!(
+        (stats.damage_modifiers.pvp_phys_dmg_mul - 1.05).abs() < 1e-9,
+        "Focus SA pvpPhysDmg snapshot: {}",
+        stats.damage_modifiers.pvp_phys_dmg_mul
+    );
+    let (damage, _flags, stats, spread) = melee_swing(&mut w, non_crit_hit);
+    assert_eq!(
+        damage,
+        expected_target_melee_damage(&stats, spread, 39.0, 1.0),
+        "NPC target must not receive the 1.05 PvP melee multiplier"
+    );
+    let with_pvp = expected_target_melee_damage(&stats, spread, 39.0, 1.05);
+    assert_ne!(damage, with_pvp, "1.05 PvP bonus would have changed the damage");
+}
+
+/// Generic physical skills and charge-spender skills apply the same
+/// hitModifier x pvpMultiplier term before their rounding/charge scaling.
+#[test]
+fn physical_skill_and_charge_spender_apply_target_modifiers() {
+    let mut w = build_world(
+        "tm_physical_skill_race",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(359, 1), (3, 1), (8, 1), (6, 1)],
+            mob_race: "animal",
+            ..base_spec()
+        },
+    );
+    // Eye of Hunter 359: pAtk-animals 1.5 for the animal target.
+    let pkts = request_skill(&mut w, 359);
+    let hit_ms = skill_started_hit_time(&pkts);
+    let _ = land_skill(&mut w, hit_ms);
+    assert!((mods_now(&w).p_atk_animals_mul - 1.5).abs() < 1e-9);
+
+    // Power Strike 3: one spread roll; damage = round(formula * 1.5).
+    let seed = seed_with_rolls(1, |r| r[0] < 0.9);
+    let (damage, stats, cast) = cast_landed_damage(&mut w, 3, seed);
+    let spread = CombatRng::new(seed).next_f64();
+    let raw = calc_melee_damage(
+        stats.p_atk,
+        stats.p_atk_rnd,
+        39.0,
+        false,
+        false,
+        cast.power,
+        1.0,
+        0.0,
+        spread,
+    );
+    assert_eq!(
+        damage,
+        js_round(raw * 1.5) as i32,
+        "Power Strike applies the 1.5x animal race bonus"
+    );
+    // Power Strike 3 carries a 720 ms next-action cool window; tick past it so
+    // the following self-buff cast is not rejected as mid-cast.
+    let now = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    super::combat::tick_combat(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        now + 2_000,
+        &mut out,
+    );
+    assert!(
+        w.session().combat.active_cast.is_none(),
+        "Power Strike next-action cool window must finish"
+    );
+
+    // Focus Sonic 8 grants one charge, then Sonic Blaster 6 consumes it:
+    // prepareSkillDamage rounds formula x 1.5, then the charge multiplier runs.
+    let pkts = request_skill(&mut w, 8);
+    assert!(
+        opcodes(&pkts).contains(&0x48),
+        "Focus Sonic 8 must start: opcodes {:?} text {:?}",
+        opcodes(&pkts),
+        speak_text(&pkts)
+    );
+    let hit_ms = skill_started_hit_time(&pkts);
+    let _ = land_skill(&mut w, hit_ms);
+    assert_eq!(w.session().charges, 1, "Focus Sonic grants a charge");
+    let seed = seed_with_rolls(1, |r| r[0] < 0.9);
+    let (damage, stats, cast) = cast_landed_damage(&mut w, 6, seed);
+    let spread = CombatRng::new(seed).next_f64();
+    let raw = calc_melee_damage(
+        stats.p_atk,
+        stats.p_atk_rnd,
+        39.0,
+        false,
+        false,
+        cast.power,
+        1.0,
+        0.0,
+        spread,
+    );
+    let base = js_round(raw * 1.5) as i32;
+    let charge_mult = super::skill_requirements::charge_damage_multiplier(1);
+    let expected = js_round(f64::from(base) * charge_mult) as i32;
+    assert_eq!(
+        damage, expected,
+        "Sonic Blaster applies the target modifier before the charge multiplier"
+    );
+    assert!(
+        damage > js_round(raw) as i32,
+        "the animal race bonus raises Sonic Blaster damage"
+    );
+    assert_eq!(w.session().charges, 0, "Sonic Blaster consumes the charge");
 }

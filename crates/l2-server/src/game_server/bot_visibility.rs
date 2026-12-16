@@ -14,7 +14,8 @@ use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
     attack_times, calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
     is_facing, is_within_range, magic_critical_rate, position_context, resolve_magic_skill_hit,
-    resolve_melee_hit, MagicSkillAttacker, MagicSkillDefender, MeleeAttacker, MeleeDefender,
+    resolve_melee_hit, DamageTrait, MagicSkillAttacker, MagicSkillDefender, MeleeAttacker,
+    MeleeDefender, PvpDamageKind,
 };
 use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_BOT};
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
@@ -128,6 +129,9 @@ struct BotCombatSkill {
     skill_id: u32,
     level: i32,
     magic: bool,
+    /// Semantic trait used by `HitRules.targetModifier` (elemental weakness
+    /// for magic skills, bow/dagger trait for physical ones).
+    trait_kind: DamageTrait,
     power: f64,
     magic_level: f64,
     level_depend: f64,
@@ -152,6 +156,7 @@ struct BotPendingSkill {
     land_at_ms: u64,
     skill_id: u32,
     level: i32,
+    trait_kind: DamageTrait,
     power: f64,
     magic_level: f64,
     level_depend: f64,
@@ -361,6 +366,7 @@ fn offensive_skill_from(
         skill_id,
         level: level_def.level,
         magic,
+        trait_kind: DamageTrait::from_trait_name(&semantic.trait_name),
         power: semantic.power.unwrap_or(level_def.power),
         magic_level: semantic.magic_level.unwrap_or(0.0),
         level_depend: semantic.level_depend.unwrap_or(0.0),
@@ -491,6 +497,20 @@ pub(super) fn is_bot_id(state: &WorldState, entity_id: u32) -> bool {
     // A bot-account character that logged into the game is a live real player:
     // never treat it as a bot actor (avoids overwriting its entity/CharInfo).
     state.sim.living.by_id.contains_key(&id) && !state.char_to_conn.contains_key(&id)
+}
+
+/// Full-stat target/PvP modifier snapshot of a cached hot bot view.
+pub(super) fn bot_damage_modifiers(
+    state: &WorldState,
+    bot_id: u32,
+) -> Option<l2_hot_combat_core::DamageModifierStats> {
+    state
+        .sim
+        .living
+        .bot_visibility
+        .views
+        .get(&i64::from(bot_id))
+        .map(|cached| cached.view.combat.damage_modifiers)
 }
 
 /// Sends `payload` to every in-world player whose `known_bots` includes `bot_id`.
@@ -1238,6 +1258,24 @@ fn tick_single_bot_retaliation(
             drop_retaliation(state, bot_id);
             return;
         };
+        // Attack.prepareSkillDamage(bot, target, magic): hitModifier (target
+        // elemental weakness) * C4WeaponSA.pvpMultiplier(bot, target, 'magic').
+        let Some(target_terms) =
+            super::damage_modifiers::target_hit_terms(state, pending.target_id, wall_now)
+        else {
+            drop_retaliation(state, bot_id);
+            return;
+        };
+        let modifier = super::damage_modifiers::combined_damage_modifier(
+            true,
+            true,
+            pending.trait_kind,
+            cached.view.combat.weapon_kind,
+            true,
+            PvpDamageKind::Magic,
+            &cached.view.combat.damage_modifiers,
+            &target_terms,
+        );
         let m_crit_rate = magic_critical_rate(
             cached.view.combat.m_crit_rate_mul,
             cached.view.combat.m_crit_rate_add,
@@ -1260,7 +1298,7 @@ fn tick_single_bot_retaliation(
             pending.magic_level,
             pending.level_depend,
             pending.rolls_magic,
-            1.0,
+            modifier,
             &mut state.npc_world.rng,
         );
         let launched_pkt = encode_magic_skill_launched(
@@ -1408,6 +1446,7 @@ fn tick_single_bot_retaliation(
                     land_at_ms,
                     skill_id: skill.skill_id,
                     level: skill.level,
+                    trait_kind: skill.trait_kind,
                     power: skill.power,
                     magic_level: skill.magic_level,
                     level_depend: skill.level_depend,
@@ -1461,6 +1500,26 @@ fn tick_single_bot_retaliation(
         by,
         l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
     );
+    // Attack.prepareMeleeHit(bot, player): hitModifier(weapon/undead/race) *
+    // pvpPhysDmg, since both the bot and the hot player are playable actors.
+    let Some(target_terms) =
+        super::damage_modifiers::target_hit_terms(state, attacker_id, wall_now)
+    else {
+        if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {
+            entry.next_action_ms = epoch_now.saturating_add(BOT_RETALIATE_RECHECK_MS);
+        }
+        return;
+    };
+    let modifier = super::damage_modifiers::combined_damage_modifier(
+        false,
+        false,
+        DamageTrait::None,
+        cached.view.combat.weapon_kind,
+        true,
+        PvpDamageKind::Melee,
+        &cached.view.combat.damage_modifiers,
+        &target_terms,
+    );
     let attacker = MeleeAttacker {
         p_atk: cached.view.combat.p_atk,
         p_atk_rnd: cached.view.combat.p_atk_rnd,
@@ -1495,7 +1554,7 @@ fn tick_single_bot_retaliation(
         pos_ctx,
         bz - az,
         facing,
-        1.0,
+        modifier,
         &mut state.npc_world.rng,
     );
     let atk_pkt = encode_attack(
@@ -2521,13 +2580,14 @@ mod tests {
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::DEFAULT_SPATIAL_CELL_SIZE;
     use l2_hot_world_core::FLAG_REAL_PLAYER;
+    use l2_hot_combat_core::{calc_magic_damage, calc_melee_damage, js_round, CombatRng};
     use l2_sim_clock::WallClock;
     use l2_spatial_core::SpatialGrid2D;
     use std::collections::HashSet;
     use std::sync::{Arc, Mutex};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use crate::persistence::{NewCharacterSpec, NewItemSpec};
+    use crate::persistence::{ItemRecord, NewCharacterSpec, NewItemSpec};
 
     const PLAYER_ID: i64 = 2_100_000;
     const SECOND_PLAYER_ID: i64 = 2_100_001;
@@ -2540,6 +2600,32 @@ mod tests {
         x: i32,
         y: i32,
         z: i32,
+    ) -> PlayerActorView {
+        player_view_with_items(world, id, name, x, y, z, Vec::new())
+    }
+
+    fn gear_item(self_id: u32, slot: i32) -> ItemRecord {
+        ItemRecord {
+            id: 1,
+            self_id,
+            name: String::new(),
+            amount: 1,
+            enchant: 0,
+            equipped: true,
+            slot,
+            class1: 0,
+            class2: 0,
+        }
+    }
+
+    fn player_view_with_items(
+        world: &LoadedWorldData,
+        id: i64,
+        name: &str,
+        x: i32,
+        y: i32,
+        z: i32,
+        items: Vec<ItemRecord>,
     ) -> PlayerActorView {
         let ch = CharacterRecord {
             id,
@@ -2575,7 +2661,7 @@ mod tests {
             clan_ally_id: 0,
             clan_ally_crest_id: 0,
             clan_leader_id: 0,
-            items: Vec::new(),
+            items,
             passive_skills: Vec::new(),
         };
         let (_, view) = build_user_info_and_view_with_stats(&ch, world, 0, true);
@@ -2950,6 +3036,7 @@ mod tests {
             skill_id: 1177,
             level: 1,
             magic: true,
+            trait_kind: DamageTrait::None,
             power: 200.0,
             magic_level: 0.0,
             level_depend: 1.0,
@@ -3207,6 +3294,7 @@ mod tests {
             skill_id: 1177,
             level: 1,
             magic: true,
+            trait_kind: DamageTrait::None,
             power,
             magic_level: 0.0,
             level_depend: 1.0,
@@ -3839,6 +3927,7 @@ mod tests {
                 skill_level: 1,
                 target_id: BOT_ID as u32,
                 magic_skill: true,
+                trait_kind: DamageTrait::None,
                 mp_cost: 0.0,
                 hp_cost: 0.0,
                 power: 500.0,
@@ -5215,6 +5304,7 @@ mod tests {
                 skill_id: 1177,
                 level: 1,
                 magic: true,
+                trait_kind: l2_hot_combat_core::DamageTrait::None,
                 power: 5.0,
                 magic_level: 0.0,
                 level_depend: 1.0,
@@ -5304,5 +5394,386 @@ mod tests {
         let (buff_rate, buffed) = run(4.0);
         assert!((buff_rate - base_rate * 4.0).abs() < 1e-9);
         assert!(buffed > plain * 3, "x4 crit {buffed} vs plain {plain}");
+    }
+
+    fn real_world_data() -> Arc<LoadedWorldData> {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut world = LoadedWorldData::load_from_dir(&data_dir).expect("real C4 data");
+        // The bot tests stand at the Talking Island starter point, which is a
+        // peace zone in the real world data; clear zones so PvP flag/peace
+        // refusal does not mask the damage-modifier behavior under test.
+        world.zones = l2_world_data::zones::ZoneIndex::default();
+        Arc::new(world)
+    }
+
+    fn attack_packet_fields(pkts: &[Vec<u8>]) -> Option<(i32, i32, i32, u8)> {
+        let pkt = pkts.iter().find(|p| p.first().copied() == Some(0x05))?;
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x05));
+        Some((
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_d().unwrap(),
+            r.read_c().unwrap(),
+        ))
+    }
+
+    fn actor_hit_damage(pkts: &[Vec<u8>]) -> Option<i32> {
+        for pkt in pkts.iter().filter(|p| p.first().copied() == Some(0x64)) {
+            let mut r = PacketReader::new(pkt);
+            assert_eq!(r.opcode(), Some(0x64));
+            let caption = r.read_d().unwrap();
+            let count = r.read_d().unwrap();
+            if caption != 35 || count < 1 {
+                continue;
+            }
+            let kind = r.read_d().unwrap();
+            let value = r.read_d().unwrap();
+            if kind == 1 {
+                return Some(value);
+            }
+        }
+        None
+    }
+
+    fn started_hit_time(pkts: &[Vec<u8>]) -> i32 {
+        let pkt = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x48))
+            .expect("SkillStarted (0x48)");
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x48));
+        let _actor = r.read_d().unwrap();
+        let _target = r.read_d().unwrap();
+        let _skill = r.read_d().unwrap();
+        let _level = r.read_d().unwrap();
+        r.read_d().unwrap()
+    }
+
+    /// Picks a seed whose melee roll order (hit, perfect, block, crit, spread)
+    /// lands a non-critical hit and returns the spread roll.
+    fn non_crit_melee_seed(crit_rate: f64) -> (u64, f64) {
+        (1u64..500_000)
+            .find_map(|seed| {
+                let mut rng = CombatRng::new(seed);
+                let r0 = rng.next_f64();
+                let _r1 = rng.next_f64();
+                let _r2 = rng.next_f64();
+                let r3 = rng.next_f64();
+                let r4 = rng.next_f64();
+                (r0 < 0.3 && r3 * 1000.0 >= crit_rate).then_some((seed, r4))
+            })
+            .expect("non-crit melee seed")
+    }
+
+    /// Player carrying a PvP SA weapon (6602 Demon Splinter - Focus: pvp* 1.05)
+    /// applies the PvP stat to melee and magic hits on a playable bot target.
+    #[test]
+    fn player_melee_and_magic_pvp_multipliers_apply_to_bots() {
+        let world_data = real_world_data();
+        let (dir, store) = temp_store("pvp-modifiers");
+        let mut state = empty_state(&world_data);
+        add_tracked_bot_class(&mut state, &world_data, -71318, 258271, -3104, 0, None);
+        let view = player_view_with_items(
+            &world_data,
+            PLAYER_ID,
+            "Tester",
+            -71338,
+            258271,
+            -3104,
+            vec![gear_item(6602, 7)],
+        );
+        assert!(
+            (view.combat.damage_modifiers.pvp_phys_dmg_mul - 1.05).abs() < 1e-9,
+            "Focus SA pvpPhysDmg: {}",
+            view.combat.damage_modifiers.pvp_phys_dmg_mul
+        );
+        assert!((view.combat.damage_modifiers.pvp_magical_dmg_mul - 1.05).abs() < 1e-9);
+        state.sessions.get_mut(&1).unwrap().actor = Some(view);
+        let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+        let stats = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
+
+        // Normal melee vs a playable bot: modifier is pvpPhysDmg 1.05 (bot has
+        // no weapon/element weakness).
+        let bot = bot_melee_target(&state, BOT_ID as u32).expect("bot target");
+        assert_eq!(bot.shield_rate, 0.0, "test bot has no shield");
+        let (seed, spread) = non_crit_melee_seed(stats.crit_rate);
+        state.npc_world.rng = CombatRng::new(seed);
+        let mut out = Vec::new();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, true, &mut out);
+        let pkts = packets(&out);
+        let (src, dst, damage, flags) =
+            attack_packet_fields(&pkts).expect("player melee Attack (0x05)");
+        assert_eq!((src, dst), (PLAYER_ID as i32, BOT_ID as i32));
+        assert_eq!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0);
+        let expected = js_round(calc_melee_damage(
+            stats.p_atk,
+            stats.p_atk_rnd,
+            bot.p_def,
+            false,
+            false,
+            0.0,
+            1.0,
+            0.0,
+            spread,
+        ) * 1.05) as i32;
+        assert_eq!(damage, expected, "player melee vs bot applies pvpPhysDmg 1.05");
+        let without_pvp = js_round(calc_melee_damage(
+            stats.p_atk,
+            stats.p_atk_rnd,
+            bot.p_def,
+            false,
+            false,
+            0.0,
+            1.0,
+            0.0,
+            spread,
+        )) as i32;
+        assert_ne!(damage, without_pvp, "1.05 PvP bonus must change the damage");
+
+        // Magic skill vs the same playable bot: pvpMagicalDmg 1.05, still no
+        // target elemental weakness (fire trait on a neutral bot).
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            // Finish the previous melee swing state so the skill request is not
+            // rejected as mid-swing.
+            session.combat.reset();
+            session.player_approach = None;
+            session.known_skills.insert(1181, (1, false));
+            session.target_id = Some(BOT_ID as i32);
+        }
+        let mut out = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world_data,
+            &store,
+            &mut state,
+            1,
+            1181,
+            true,
+            &mut out,
+        );
+        let pkts = packets(&out);
+        let hit_ms = started_hit_time(&pkts);
+        let cast = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .clone()
+            .expect("Flame Strike cast snapshot");
+        assert!(cast.magic_skill);
+        let (_, target_m_def, _) =
+            bot_skill_defender(&state, BOT_ID as u32).expect("bot skill defender");
+        let m_crit_rate = magic_critical_rate(
+            1.0,
+            0.0,
+            stats.wit,
+            stats.weapon_kind.is_armed(),
+        );
+        let seed = (1u64..500_000)
+            .find(|&seed| {
+                let mut rng = CombatRng::new(seed);
+                let r0 = rng.next_f64();
+                let _r1 = rng.next_f64();
+                let r2 = rng.next_f64();
+                r0 < 0.9 && r2 * 1000.0 >= m_crit_rate
+            })
+            .expect("magic hit seed");
+        state.npc_world.rng = CombatRng::new(seed);
+        let now = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        super::super::combat::tick_combat(
+            &world_data,
+            &store,
+            &mut state,
+            now + hit_ms.max(0) as u64 + 50,
+            &mut out,
+        );
+        let pkts = packets(&out);
+        let damage = actor_hit_damage(&pkts)
+            .unwrap_or_else(|| panic!("actor hit damage expected, got {:?}", pkts.iter().map(|p| p[0]).collect::<Vec<_>>()));
+        let raw = calc_magic_damage(stats.m_atk, cast.power, target_m_def, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * 1.05) as i32,
+            "player magic vs bot applies pvpMagicalDmg 1.05"
+        );
+        assert_ne!(
+            damage,
+            js_round(raw) as i32,
+            "1.05 PvP bonus must change the magic damage"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A bot equipped with PvP stats applies them to its melee and magic
+    /// retaliation against a playable player target.
+    #[test]
+    fn bot_melee_and_magic_apply_pvp_multiplier_to_players() {
+        // --- Bot melee retaliation vs player: pvpPhysDmg 1.05 ---
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+        {
+            let cached = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&BOT_ID)
+                .expect("bot cached view");
+            cached.view.combat.damage_modifiers.pvp_phys_dmg_mul = 1.05;
+            cached.view.combat.damage_modifiers.pvp_magical_dmg_mul = 1.05;
+            // Raise the cached melee attack so the 1.05x PvP multiplier is
+            // observable after integer rounding (the minimal class-0 starter
+            // swing is only ~7 damage against the test player).
+            cached.view.combat.p_atk = 500.0;
+            cached.view.combat.p_atk_rnd = 0.0;
+        }
+        assert!(state.hot_world.set_vitals(
+            PLAYER_ID as u32,
+            100_000.0,
+            100_000.0,
+            200.0,
+            200.0,
+            0.0,
+            0.0
+        ));
+        let bot_combat = state
+            .sim
+            .living
+            .bot_visibility
+            .views
+            .get(&BOT_ID)
+            .unwrap()
+            .view
+            .combat;
+        let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let (seed, spread) = non_crit_melee_seed(bot_combat.crit_rate);
+        state.npc_world.rng = CombatRng::new(seed);
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let pkts = packets(&out);
+        let (src, dst, damage, flags) =
+            attack_packet_fields(&pkts).expect("bot melee Attack (0x05)");
+        assert_eq!((src, dst), (BOT_ID as i32, PLAYER_ID as i32));
+        assert_eq!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0);
+        let expected = js_round(calc_melee_damage(
+            bot_combat.p_atk,
+            bot_combat.p_atk_rnd,
+            player_combat.p_def,
+            false,
+            false,
+            0.0,
+            1.0,
+            0.0,
+            spread,
+        ) * 1.05) as i32;
+        assert_eq!(damage, expected, "bot melee vs player applies pvpPhysDmg 1.05");
+        let without_pvp = js_round(calc_melee_damage(
+            bot_combat.p_atk,
+            bot_combat.p_atk_rnd,
+            player_combat.p_def,
+            false,
+            false,
+            0.0,
+            1.0,
+            0.0,
+            spread,
+        )) as i32;
+        assert_ne!(damage, without_pvp);
+
+        // --- Bot magic retaliation vs player: pvpMagicalDmg 1.05 ---
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        let skill = synthetic_magic_skill(200.0, 1000.0, 100.0);
+        add_tracked_bot(&mut state, &world, -71338 + 50, 258271, -3104, Some(skill));
+        {
+            let cached = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&BOT_ID)
+                .expect("bot cached view");
+            cached.view.combat.damage_modifiers.pvp_magical_dmg_mul = 1.05;
+        }
+        assert!(state.hot_world.set_vitals(
+            PLAYER_ID as u32,
+            100_000.0,
+            100_000.0,
+            200.0,
+            200.0,
+            0.0,
+            0.0
+        ));
+        let bot_combat = state
+            .sim
+            .living
+            .bot_visibility
+            .views
+            .get(&BOT_ID)
+            .unwrap()
+            .view
+            .combat;
+        let player_combat = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat;
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .pending
+            .as_mut()
+            .unwrap()
+            .land_at_ms = 0;
+        let m_crit_rate = magic_critical_rate(
+            1.0,
+            0.0,
+            bot_combat.wit,
+            bot_combat.weapon_kind.is_armed(),
+        );
+        let seed = (1u64..500_000)
+            .find(|&seed| {
+                let mut rng = CombatRng::new(seed);
+                let r0 = rng.next_f64();
+                r0 * 1000.0 >= m_crit_rate
+            })
+            .expect("non-crit magic seed");
+        state.npc_world.rng = CombatRng::new(seed);
+        let hp_before = state.hot_world.get_entity(PLAYER_ID as u32).unwrap().hp;
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let hp_after = state.hot_world.get_entity(PLAYER_ID as u32).unwrap().hp;
+        let damage = (hp_before - hp_after).round() as i32;
+        let raw = calc_magic_damage(bot_combat.m_atk, 200.0, player_combat.m_def, false, false, false);
+        assert_eq!(
+            damage,
+            js_round(raw * 1.05) as i32,
+            "bot magic vs player applies pvpMagicalDmg 1.05"
+        );
+        assert_ne!(damage, js_round(raw) as i32);
     }
 }

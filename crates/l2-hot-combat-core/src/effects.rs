@@ -93,6 +93,51 @@ pub struct EffectStatModifiers {
     /// Blow land-rate multiplier (`EffectStats.multiplier(actor, 'blowRateMul')`),
     /// e.g. Dagger Focus 355 and Focus Chance 356/357.
     pub blow_rate_mul: f64,
+    /// Attacker bonus against undead targets (`pAtkUndeadMul`): Holy Blade 196,
+    /// Dance of Light 277, Holy Weapon 1043.
+    pub p_atk_undead_mul: f64,
+    /// Attacker race bonuses (`pAtk-animals` .. `pAtk-plants`): Eye of Hunter 359,
+    /// Eye of Slayer 360, Detect * Weakness 75/80/87/88/104.
+    pub p_atk_animals_mul: f64,
+    pub p_atk_monsters_mul: f64,
+    pub p_atk_mcreatures_mul: f64,
+    pub p_atk_dragons_mul: f64,
+    pub p_atk_giants_mul: f64,
+    pub p_atk_insects_mul: f64,
+    pub p_atk_plants_mul: f64,
+    /// Target weapon/element vulnerability multipliers (`HitRules.DAMAGE_VULN_STATS`):
+    /// Deflect Arrow 112, NPC passives 4071/4273-4276, Surrender to * 1071/1074/1083/1223,
+    /// Flame/Ice/Wind/Light/Dark Vortex 1339-1343, etc.
+    pub bow_wpn_vuln_mul: f64,
+    pub blunt_wpn_vuln_mul: f64,
+    pub dagger_wpn_vuln_mul: f64,
+    pub fire_vuln_mul: f64,
+    pub water_vuln_mul: f64,
+    pub wind_vuln_mul: f64,
+    pub earth_vuln_mul: f64,
+    pub holy_vuln_mul: f64,
+    pub dark_vuln_mul: f64,
+    /// PvP damage multipliers read only between two playable actors
+    /// (`C4WeaponSA.pvpMultiplier`): weapon SAs (`weapon_sa.json`, 48 weapons)
+    /// and equipment item skills.
+    pub pvp_phys_dmg_mul: f64,
+    pub pvp_phys_skills_dmg_mul: f64,
+    pub pvp_magical_dmg_mul: f64,
+    /// Trait resistance additions (percent) accumulated for the effect-land
+    /// consumers: data-present `*Resist` keys, cancel family and elemental traits.
+    pub bleed_resist: f64,
+    pub poison_resist: f64,
+    pub root_resist: f64,
+    pub sleep_resist: f64,
+    pub mental_resist: f64,
+    pub stun_resist: f64,
+    pub cancel_resist: f64,
+    pub fire_resist: f64,
+    pub water_resist: f64,
+    pub wind_resist: f64,
+    pub earth_resist: f64,
+    pub holy_resist: f64,
+    pub dark_resist: f64,
     pub s_def_mul: f64,
     pub s_def_add: f64,
     pub r_shld_mul: f64,
@@ -158,6 +203,39 @@ impl Default for EffectStatModifiers {
             p_crit_damage_mul: 1.0,
             p_crit_damage_add: 0.0,
             blow_rate_mul: 1.0,
+            p_atk_undead_mul: 1.0,
+            p_atk_animals_mul: 1.0,
+            p_atk_monsters_mul: 1.0,
+            p_atk_mcreatures_mul: 1.0,
+            p_atk_dragons_mul: 1.0,
+            p_atk_giants_mul: 1.0,
+            p_atk_insects_mul: 1.0,
+            p_atk_plants_mul: 1.0,
+            bow_wpn_vuln_mul: 1.0,
+            blunt_wpn_vuln_mul: 1.0,
+            dagger_wpn_vuln_mul: 1.0,
+            fire_vuln_mul: 1.0,
+            water_vuln_mul: 1.0,
+            wind_vuln_mul: 1.0,
+            earth_vuln_mul: 1.0,
+            holy_vuln_mul: 1.0,
+            dark_vuln_mul: 1.0,
+            pvp_phys_dmg_mul: 1.0,
+            pvp_phys_skills_dmg_mul: 1.0,
+            pvp_magical_dmg_mul: 1.0,
+            bleed_resist: 0.0,
+            poison_resist: 0.0,
+            root_resist: 0.0,
+            sleep_resist: 0.0,
+            mental_resist: 0.0,
+            stun_resist: 0.0,
+            cancel_resist: 0.0,
+            fire_resist: 0.0,
+            water_resist: 0.0,
+            wind_resist: 0.0,
+            earth_resist: 0.0,
+            holy_resist: 0.0,
+            dark_resist: 0.0,
             s_def_mul: 1.0,
             s_def_add: 0.0,
             r_shld_mul: 1.0,
@@ -227,6 +305,39 @@ impl EffectStatModifiers {
             "pCritDamageMul" => self.p_crit_damage_mul *= value,
             "pCritDamageAdd" => self.p_crit_damage_add += value,
             "blowRateMul" => self.blow_rate_mul *= value,
+            "pAtkUndeadMul" => self.p_atk_undead_mul *= value,
+            "pAtk-animals" => self.p_atk_animals_mul *= value,
+            "pAtk-monsters" => self.p_atk_monsters_mul *= value,
+            "pAtk-mcreatures" => self.p_atk_mcreatures_mul *= value,
+            "pAtk-dragons" => self.p_atk_dragons_mul *= value,
+            "pAtk-giants" => self.p_atk_giants_mul *= value,
+            "pAtk-insects" => self.p_atk_insects_mul *= value,
+            "pAtk-plants" => self.p_atk_plants_mul *= value,
+            "bowWpnVuln" => self.bow_wpn_vuln_mul *= value,
+            "bluntWpnVuln" => self.blunt_wpn_vuln_mul *= value,
+            "daggerWpnVuln" => self.dagger_wpn_vuln_mul *= value,
+            "fireVuln" => self.fire_vuln_mul *= value,
+            "waterVuln" => self.water_vuln_mul *= value,
+            "windVuln" => self.wind_vuln_mul *= value,
+            "earthVuln" => self.earth_vuln_mul *= value,
+            "holyVuln" => self.holy_vuln_mul *= value,
+            "darkVuln" => self.dark_vuln_mul *= value,
+            "pvpPhysDmg" => self.pvp_phys_dmg_mul *= value,
+            "pvpPhysSkillsDmg" => self.pvp_phys_skills_dmg_mul *= value,
+            "pvpMagicalDmg" => self.pvp_magical_dmg_mul *= value,
+            "bleedResist" => self.bleed_resist += value,
+            "poisonResist" => self.poison_resist += value,
+            "rootResist" => self.root_resist += value,
+            "sleepResist" => self.sleep_resist += value,
+            "mentalResist" => self.mental_resist += value,
+            "stunResist" => self.stun_resist += value,
+            "cancelResist" => self.cancel_resist += value,
+            "fireResist" => self.fire_resist += value,
+            "waterResist" => self.water_resist += value,
+            "windResist" => self.wind_resist += value,
+            "earthResist" => self.earth_resist += value,
+            "holyResist" => self.holy_resist += value,
+            "darkResist" => self.dark_resist += value,
             "sDefMul" => self.s_def_mul *= value,
             "sDefAdd" => self.s_def_add += value,
             "rShldMul" => self.r_shld_mul *= value,
@@ -239,6 +350,28 @@ impl EffectStatModifiers {
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
             "expMul" => self.exp_mul *= value,
             _ => {}
+        }
+    }
+
+    /// Trait resistance addition (`EffectStats.add`) for a supported `*Resist`
+    /// key (0.0 when absent). The effect-land consumer is a separate D3a slice.
+    #[inline]
+    pub fn trait_resist_add(&self, stat: &str) -> f64 {
+        match stat {
+            "bleedResist" => self.bleed_resist,
+            "poisonResist" => self.poison_resist,
+            "rootResist" => self.root_resist,
+            "sleepResist" => self.sleep_resist,
+            "mentalResist" => self.mental_resist,
+            "stunResist" => self.stun_resist,
+            "cancelResist" => self.cancel_resist,
+            "fireResist" => self.fire_resist,
+            "waterResist" => self.water_resist,
+            "windResist" => self.wind_resist,
+            "earthResist" => self.earth_resist,
+            "holyResist" => self.holy_resist,
+            "darkResist" => self.dark_resist,
+            _ => 0.0,
         }
     }
 }
@@ -330,6 +463,7 @@ impl EffectImpairments {
             _ => {}
         }
     }
+
 }
 
 /// Normal auto-attack / monster AI attack permission (`EffectRestrictions.canAttack`).
@@ -571,6 +705,97 @@ mod tests {
         // Cat The Cat A: base pAtk=53.4233694157268 * 1.08 = 57.6972... -> 58
         assert_eq!(npc_effect_adjusted(53.4233694157268, 0.0, 1.08, false), 58.0);
         assert_eq!(npc_effect_adjusted(120.0, 20.0, 1.0, true), 140.0);
+    }
+
+    #[test]
+    fn target_pvp_race_vuln_and_resist_stat_keys_accumulate_by_js_rules() {
+        let mut mods = EffectStatModifiers::default();
+        // Multiplicative keys multiply (EffectStats.multiplier).
+        mods.apply_stat("pAtkUndeadMul", 1.3);
+        mods.apply_stat("pAtkUndeadMul", 1.2);
+        mods.apply_stat("pAtk-animals", 1.5);
+        mods.apply_stat("pAtk-monsters", 1.5);
+        mods.apply_stat("pAtk-mcreatures", 1.5);
+        mods.apply_stat("pAtk-dragons", 1.5);
+        mods.apply_stat("pAtk-giants", 1.5);
+        mods.apply_stat("pAtk-insects", 1.5);
+        mods.apply_stat("pAtk-plants", 1.5);
+        mods.apply_stat("bowWpnVuln", 0.84);
+        mods.apply_stat("bowWpnVuln", 0.5);
+        mods.apply_stat("bluntWpnVuln", 1.1);
+        mods.apply_stat("daggerWpnVuln", 0.7);
+        mods.apply_stat("fireVuln", 1.2);
+        mods.apply_stat("waterVuln", 1.3);
+        mods.apply_stat("windVuln", 1.4);
+        mods.apply_stat("earthVuln", 1.5);
+        mods.apply_stat("holyVuln", 0.8);
+        mods.apply_stat("darkVuln", 0.9);
+        mods.apply_stat("pvpPhysDmg", 1.05);
+        mods.apply_stat("pvpPhysDmg", 1.02);
+        mods.apply_stat("pvpPhysSkillsDmg", 1.05);
+        mods.apply_stat("pvpMagicalDmg", 1.05);
+        // Additive resist keys sum (EffectStats.add), including duplicates.
+        mods.apply_stat("bleedResist", 30.0);
+        mods.apply_stat("bleedResist", 10.0);
+        mods.apply_stat("poisonResist", 40.0);
+        mods.apply_stat("rootResist", 50.0);
+        mods.apply_stat("sleepResist", 60.0);
+        mods.apply_stat("mentalResist", 70.0);
+        mods.apply_stat("stunResist", 20.0);
+        mods.apply_stat("cancelResist", 5.0);
+        mods.apply_stat("fireResist", 15.0);
+        mods.apply_stat("waterResist", 16.0);
+        mods.apply_stat("windResist", 17.0);
+        mods.apply_stat("earthResist", 18.0);
+        mods.apply_stat("holyResist", 19.0);
+        mods.apply_stat("darkResist", 20.0);
+        // Non-finite values are ignored like every other stat key.
+        mods.apply_stat("pvpPhysDmg", f64::NAN);
+        mods.apply_stat("stunResist", f64::INFINITY);
+
+        assert!((mods.p_atk_undead_mul - 1.56).abs() < 1e-12);
+        assert!((mods.p_atk_animals_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_monsters_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_mcreatures_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_dragons_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_giants_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_insects_mul - 1.5).abs() < 1e-12);
+        assert!((mods.p_atk_plants_mul - 1.5).abs() < 1e-12);
+        assert!((mods.bow_wpn_vuln_mul - 0.42).abs() < 1e-12);
+        assert!((mods.blunt_wpn_vuln_mul - 1.1).abs() < 1e-12);
+        assert!((mods.dagger_wpn_vuln_mul - 0.7).abs() < 1e-12);
+        assert!((mods.fire_vuln_mul - 1.2).abs() < 1e-12);
+        assert!((mods.water_vuln_mul - 1.3).abs() < 1e-12);
+        assert!((mods.wind_vuln_mul - 1.4).abs() < 1e-12);
+        assert!((mods.earth_vuln_mul - 1.5).abs() < 1e-12);
+        assert!((mods.holy_vuln_mul - 0.8).abs() < 1e-12);
+        assert!((mods.dark_vuln_mul - 0.9).abs() < 1e-12);
+        assert!((mods.pvp_phys_dmg_mul - 1.071).abs() < 1e-12);
+        assert!((mods.pvp_phys_skills_dmg_mul - 1.05).abs() < 1e-12);
+        assert!((mods.pvp_magical_dmg_mul - 1.05).abs() < 1e-12);
+        assert_eq!(mods.bleed_resist, 40.0);
+        assert_eq!(mods.poison_resist, 40.0);
+        assert_eq!(mods.root_resist, 50.0);
+        assert_eq!(mods.sleep_resist, 60.0);
+        assert_eq!(mods.mental_resist, 70.0);
+        assert_eq!(mods.stun_resist, 20.0);
+        assert_eq!(mods.cancel_resist, 5.0);
+        assert_eq!(mods.fire_resist, 15.0);
+        assert_eq!(mods.water_resist, 16.0);
+        assert_eq!(mods.wind_resist, 17.0);
+        assert_eq!(mods.earth_resist, 18.0);
+        assert_eq!(mods.holy_resist, 19.0);
+        assert_eq!(mods.dark_resist, 20.0);
+
+        let snapshot = crate::DamageModifierStats::from_modifiers(&mods);
+        assert!((snapshot.p_atk_undead_mul - 1.56).abs() < 1e-12);
+        assert!((snapshot.target_vuln_mul("darkVuln") - 0.9).abs() < 1e-12);
+        assert_eq!(snapshot.target_vuln_mul("stunVuln"), 1.0);
+        assert_eq!(snapshot.attacker_bonus_mul("pAtk-insects"), 1.5);
+        assert_eq!(snapshot.attacker_bonus_mul("pAtkUndeadMul"), 1.56);
+        assert_eq!(snapshot.attacker_bonus_mul("unrelated"), 1.0);
+        assert!((snapshot.pvp_damage_mul(crate::PvpDamageKind::Melee) - 1.071).abs() < 1e-12);
+        assert!((snapshot.pvp_damage_mul(crate::PvpDamageKind::Magic) - 1.05).abs() < 1e-12);
     }
 
     #[test]

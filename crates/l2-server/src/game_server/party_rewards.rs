@@ -461,7 +461,9 @@ mod tests {
             exp,
             sp,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         }
     }
 

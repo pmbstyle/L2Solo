@@ -608,7 +608,8 @@
         "magicCriticalRate",
         "calcMagicDamage",
         "calcSkillHitTime",
-        "calcHealAmount"
+        "calcHealAmount",
+        "calcMagicSuccessRate"
       ],
       "contentSha256": "110cace364f62c692359bf5e0c67f142cbe159381c359634d8f3b6b8b4770339",
       "notes": "Pre-cutover JS formulas: base stat modifiers, hit chance/roll, melee/blow/magic damage, magic critical rate; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod. Shot multipliers, heal power and cast-time scaling are also pinned here (calcMeleeDamage/calcBlowDamage/calcMagicDamage/calcHealAmount/calcSkillHitTime)."
@@ -670,10 +671,13 @@
         "effectAdjusted",
         "fetchRewardMaxHpMultiplier",
         "fetchAcquiredExp",
-        "fetchRewardSp"
+        "fetchRewardSp",
+        "fetchPassiveSkills",
+        "fetchRace",
+        "fetchUndead"
       ],
       "contentSha256": "dba04e2569b62cd1b8e2cda17826b169c979c86f123c9046e43588c2bd8793ce",
-      "notes": "Pre-cutover JS NPC actor: fetchMaxHp applies effectAdjusted(maxHp) = max(1, Math.round(base*maxHpMul+maxHpAdd)); reward getters multiply by the permanent Strong Type maxHpMul."
+      "notes": "Pre-cutover JS NPC actor: fetchMaxHp applies effectAdjusted(maxHp) = max(1, Math.round(base*maxHpMul+maxHpAdd)); reward getters multiply by the permanent Strong Type maxHpMul. Target traits are read via fetchRace/fetchUndead (NpcTraits.isUndead); fetchPassiveSkills feeds target weakness/resist stats into EffectStats."
     },
     "l2solo-js-npc-skills": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js",
@@ -684,10 +688,12 @@
       "symbols": [
         "maxHpMultiplierFor",
         "templateMaxHpMultiplierFor",
-        "passiveSkillsFor"
+        "passiveSkillsFor",
+        "forNpc",
+        "combatSkillsFor"
       ],
       "contentSha256": "36223ba204d47577828b979dadab57a8525d84eb3ece9c1419d78772f80bb9b6",
-      "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver (passive skills only; positive finite maxHpMul values multiplied)."
+      "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver (passive skills only; positive finite maxHpMul values multiplied). passiveSkillsFor feeds permanent NPC passive stats (maxHpMul, target weapon/element vulnerabilities such as 4274 bluntWpnVuln and 4276 bowWpnVuln, including c4_grand_bosses.json#skillRows) into EffectStats; the template maxHpMul resolver serves Strong Type rewards."
     },
     "l2solo-js-model-npc": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Model/Npc.js",
@@ -696,10 +702,12 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Model/Npc.js",
       "symbols": [
-        "fetchAcquiredExp"
+        "fetchAcquiredExp",
+        "fetchRace",
+        "fetchUndead"
       ],
       "contentSha256": "300cd486f3e31b7011fe80886aa21826b17ff0b4a3934c5fa2ce40a4cd1cffee",
-      "notes": "Pre-cutover JS base NPC acquired EXP = level^2 * reward."
+      "notes": "Pre-cutover JS base NPC acquired EXP = level^2 * reward. Race/undead accessors read the traits model."
     },
     "l2solo-js-progression-cap": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js",
@@ -732,10 +740,11 @@
         "applyResurrection",
         "clearLoadedShot",
         "shotBoostsHeal",
-        "applyHeal"
+        "applyHeal",
+        "applyDrain"
       ],
       "contentSha256": "82aeae1973fb8755d40f63be31bb6606861881787d51ff010d6281b12ca5090b",
-      "notes": "Pre-cutover JS skill effects: resurrection scaling for skills 1016 and 1254, shot-boosted heal branches and clearLoadedShot at landing/resisted branches."
+      "notes": "Pre-cutover JS skill effects: resurrection scaling for skills 1016 and 1254, shot-boosted heal branches and clearLoadedShot at landing/resisted branches. BLOW/DAMAGE/DRAIN branches call Attack.prepareSkillDamage (hitModifier x pvpMultiplier) before charge scaling; drain handling and the 1016/1254 resurrection scope are also covered."
     },
     "l2solo-js-c4-rules-native": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js",
@@ -1492,10 +1501,14 @@
       "symbols": [
         "npcCombatStats",
         "adjustedNpcStat",
-        "npcPassiveMultiplier"
+        "npcPassiveMultiplier",
+        "npcPassiveStatValues",
+        "npcPassiveTraitStats",
+        "npcVulnerability",
+        "npcTraitResist"
       ],
       "contentSha256": "4c041fb6d08316bd1a4b7ed72e4f8f9cad1d18a2a5fee7cdc1e71dbb6fe12142",
-      "notes": "Pre-cutover JS cold NPC combat profile: adjustedNpcStat applies passive maxHpMul with max(1, Math.round(base*maxHpMul+maxHpAdd)) to cold mob maxHp."
+      "notes": "Pre-cutover JS cold NPC combat profile: adjustedNpcStat applies passive maxHpMul with max(1, Math.round(base*maxHpMul+maxHpAdd)) to cold mob maxHp. npcPassiveTraitStats/npcPassiveMultiplier aggregate NPC passive *Vuln multipliers and *Resist additions for the cold fight and solo gate."
     },
     "l2solo-js-world-data-native": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/WorldDataNative.js",
@@ -1770,10 +1783,16 @@
         "calculatedSkillHitTime",
         "calculatedSkillCoolTime",
         "broadcastShotCharge",
-        "captureShotState"
+        "captureShotState",
+        "hitModifier",
+        "attackKind",
+        "isBowAttack",
+        "fetchNpcWeaponKind",
+        "traitVulnerabilityModifier",
+        "physicalRaceModifier"
       ],
       "contentSha256": "08fbaef67d4f8d37756bb3274f4d4c0abee4311f63fdbe6e3f8ecd33622d3112",
-      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext; and the shot lifecycle: swing-completion discharge even on a miss, auto reload for physical skills with ssBoost and magic casts, spiritshot cast time/cool time, aura/heal shot flags and clearLoadedShot."
+      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext; and the shot lifecycle: swing-completion discharge even on a miss, auto reload for physical skills with ssBoost and magic casts, spiritshot cast time/cool time, aura/heal shot flags and clearLoadedShot. Hot attack preparation also covers the hitModifier adapter: target weapon/element weaknesses, attacker undead/race bonuses and playable-vs-playable pvpMultiplier."
     },
     "l2solo-js-skill-exec": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/SkillExec.js",
@@ -2055,10 +2074,19 @@
         "blowLandChance",
         "blowLands",
         "effectLandChance",
-        "traitResistModifier"
+        "traitResistModifier",
+        "targetModifier",
+        "elementVulnStat",
+        "weaponVulnStat",
+        "raceStat",
+        "ELEMENTAL_DAMAGE_TRAITS",
+        "PHYSICAL_RACE_STATS",
+        "DAMAGE_VULN_STATS",
+        "RESIST_FAMILY_BY_TRAIT",
+        "resistStats"
       ],
       "contentSha256": "cc024d5a8529c4f3d23fb31f2237ba6dc53d30fecd090011feb6c1bb6261f428",
-      "notes": "Pre-cutover JS hit resolution: physical skill crit rate/roll, melee crit damage/anger, blow and magic branches, melee/blow/magic shot context, effect-land 150/200 shot modifier passed to calcSkillEffectSuccessRate, and blow land checks."
+      "notes": "Pre-cutover JS hit resolution: physical skill crit rate/roll, melee crit damage/anger, blow and magic branches, melee/blow/magic shot context, effect-land 150/200 shot modifier passed to calcSkillEffectSuccessRate, and blow land checks. Target modifier matrix (element/weapon/race/undead terms), trait resistance families and effect-land helpers are also covered."
     },
     "l2solo-js-c4-weapon-sa": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js",
@@ -2069,10 +2097,11 @@
       "symbols": [
         "criticalAnger",
         "pvpMultiplier",
-        "onCritical"
+        "onCritical",
+        "effect"
       ],
       "contentSha256": "24e3da6917601f65b9e9a153a1521c37f937ab6e69ba9268a6f7a53d00f72e04",
-      "notes": "Pre-cutover JS weapon SA: criticalAnger returns 248 while weapon 4681 is equipped and HP > 12; onCritical drains 12 HP and runs on-crit procs (proc wiring remains D3b)."
+      "notes": "Pre-cutover JS weapon SA: criticalAnger returns 248 while weapon 4681 is equipped and HP > 12; onCritical drains 12 HP and runs on-crit procs (proc wiring remains D3b). pvpMultiplier returns the attacker pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg stat only when both actor and target ids are >= 2,000,000 (playable players/bots)."
     },
     "l2solo-js-game-time": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GameTime.js",
@@ -2100,10 +2129,33 @@
         "mCritRateMul",
         "mCritRateAdd",
         "pCritDamageMul",
-        "pCritDamageAdd"
+        "pCritDamageAdd",
+        "pAtkUndeadMul",
+        "pAtk-animals",
+        "pAtk-monsters",
+        "pAtk-mcreatures",
+        "pAtk-dragons",
+        "pAtk-giants",
+        "pAtk-insects",
+        "pAtk-plants",
+        "bowWpnVuln",
+        "bluntWpnVuln",
+        "daggerWpnVuln",
+        "fireVuln",
+        "waterVuln",
+        "windVuln",
+        "earthVuln",
+        "holyVuln",
+        "darkVuln",
+        "bleedResist",
+        "poisonResist",
+        "rootResist",
+        "sleepResist",
+        "mentalResist",
+        "stunResist"
       ],
       "contentSha256": "8b2666f10bafea04fd611354349667e9ee7298bf720d989897f433d5dc13a881",
-      "notes": "Pre-cutover typed skill rule data read by the JS C4SkillRules resolver: BaseCritRate 15 on skills 345/346/347/348/361/362, 10 mCritRateMul entries, pCritDamageMul/Add entries."
+      "notes": "Pre-cutover typed skill rule data read by the JS C4SkillRules resolver: BaseCritRate 15 on skills 345/346/347/348/361/362, 10 mCritRateMul entries, pCritDamageMul/Add entries. Target-bonus stats (Holy Blade 196 pAtkUndeadMul 1.3, Eye of Hunter/Slayer 359/360 race bonuses 1.5, Detect * Weakness), target vulnerabilities (4273-4282, Surrender to *, Vortex 1339-1343) and trait resistance buffs (Invigor 1032, Resist Poison 1033, Mental Shield etc.) are also covered."
     },
     "l2solo-js-equipment-skills-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/equipment_skills_data.rs",
@@ -2117,10 +2169,16 @@
         "pCritRateMul",
         "pCritRateAdd",
         "mCritRate",
-        "SkillLevelData"
+        "SkillLevelData",
+        "pvpPhysDmg",
+        "pvpPhysSkillsDmg",
+        "pvpMagicalDmg",
+        "fireVuln",
+        "earthVuln",
+        "StatKv"
       ],
       "contentSha256": "41f1964adcb26369547d873f43db1ce687edcf8e10a25c96add1e5a1cd73847b",
-      "notes": "Pre-cutover typed equipment item skill data: Ring of Baium 6658 pCritDamageMul 1.15 (skill 3561), Critical Damage SAs 3023/3043/3066/3067, Ring of Queen Ant 6660, and flat mCritRate skill entries 3557/3595 (items 6657/6616)."
+      "notes": "Pre-cutover typed equipment item skill data: Ring of Baium 6658 pCritDamageMul 1.15 (skill 3561), Critical Damage SAs 3023/3043/3066/3067, Ring of Queen Ant 6660, and flat mCritRate skill entries 3557/3595 (items 6657/6616). 68 occurrences each of the three PvP damage stats, plus fireVuln/earthVuln epic jewelry stats and weapon/armor item-skill mappings are also covered."
     },
     "l2solo-js-weapon-sa-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json",
@@ -2131,10 +2189,13 @@
       "symbols": [
         "4681 Stormbringer - Critical Anger",
         "4688 Katana - Critical Damage",
-        "passive"
+        "passive",
+        "pvpPhysDmg",
+        "pvpPhysSkillsDmg",
+        "pvpMagicalDmg"
       ],
       "contentSha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
-      "notes": "Pre-cutover weapon Special Ability catalog: 4681 Stormbringer passive 3026 Critical Anger (no stat rows; conditional +248 at HP > 12), 4688 Katana - Critical Damage passive 3023 lvl 2."
+      "notes": "Pre-cutover weapon Special Ability catalog: 4681 Stormbringer passive 3026 Critical Anger (no stat rows; conditional +248 at HP > 12), 4688 Katana - Critical Damage passive 3023 lvl 2. 48 weapons carry pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg 1.05 alongside the crit SAs."
     },
     "l2solo-js-shot-stock": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/ShotStock.js",
@@ -2197,10 +2258,18 @@
         "calcBlowDamage",
         "calcMagicDamage",
         "calcHealAmount",
-        "calcSkillHitTime"
+        "calcSkillHitTime",
+        "calcPhysDam",
+        "calcMagicDam",
+        "calcMagicSuccess",
+        "calcSkillSuccess",
+        "calcSkillStatModifier",
+        "calcSkillVulnerability",
+        "calcElementalVulnerability",
+        "calcShldUse"
       ],
       "contentSha256": "faf14b453631a230393f6b11f4e6dd9a0a3f3b25b727d148227a20716dc43850",
-      "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, heal x1.3/x1.5, and the spiritshot 0.70 cast-time factor."
+      "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, heal x1.3/x1.5, and the spiritshot 0.70 cast-time factor. Also covers PvP damage stats via PVP_*_DMG and damage vulnerability via calcElementalVulnerability/getVulnerability; pre-cutover JS remains the parity reference."
     },
     "l2solo-js-town-respawn": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/TownRespawn.js",
@@ -2403,7 +2472,7 @@
         "isUndead"
       ],
       "contentSha256": "c87b58e58ba06fd5e90db4d436322e666f00c67c854f86e247877ae077229ea0",
-      "notes": "Pre-cutover NpcTraits.isUndead(traits): traits.undead === true OR race === undead. Grand Boss overlay rows 12054 Death Knight and 12055 Death Wraith carry traits.race undead (Lisvus isUndead=1) without a traits.undead flag; native template loading in this slice still reads only traits.undead, so the race-to-undead mapping is recorded as a residual gap owned by the D3a race/undead modifier slice."
+      "notes": "Pre-cutover NpcTraits.isUndead(traits): traits.undead === true OR race === undead. Grand Boss overlay rows 12054 Death Knight and 12055 Death Wraith carry traits.race undead (Lisvus isUndead=1) without a traits.undead flag; native template loading now reads this exact predicate (365 loaded undead templates = 348 flag + 17 race-only, including 409 Soul Scavenger, 10044 Barion and 12054/12055)."
     },
     "l2solo-js-ai-data": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/ai.json",
@@ -2416,9 +2485,93 @@
       ],
       "contentSha256": "ed472450925d9095e65964e8f8d1d173b6c620da077a329d45a1235d852da4c4",
       "notes": "Pre-cutover NPC AI-type map merged into templates by DataCache.applyNpcAiTypes; native NpcTemplate does not carry the AI type in this slice (D7-G13). The 12 Grand Boss overlay rows carry explicit template.ai values (BALANCED for 12001/12055/12058, FIGHTER for the other nine)."
+    },
+    "l2solo-js-ancient-battleground-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_ancient_battleground.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_ancient_battleground.json",
+      "symbols": [
+        "Past Knight 956",
+        "4274 bluntWpnVuln",
+        "4275 holyVuln"
+      ],
+      "contentSha256": "7f2def2761c43a73459141c172fcfc7ef4aee787c442545cd209ae2221f04d43",
+      "notes": "Pre-cutover NPC data: Past Knight 956 has race undead, undead true, and bound passives 4274 bluntWpnVuln 1.1 and 4275 holyVuln 1.2."
+    },
+    "l2solo-js-antharas-lair-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_antharas_lair.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_antharas_lair.json",
+      "symbols": [
+        "Bloody Liviona 1086",
+        "4276 bowWpnVuln",
+        "4281 windVuln"
+      ],
+      "contentSha256": "ef52739fe0280f7ead7ca6fd0bfa14e401b6539a95ce20495f7f996e132300e3",
+      "notes": "Pre-cutover NPC data: Bloody Liviona 1086 has race construct and bound passives 4276 bowWpnVuln 1.1 and 4281 windVuln 1.15."
+    },
+    "l2solo-js-alligator-island-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_alligator_island.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_alligator_island.json",
+      "symbols": [
+        "Alligator 135",
+        "4071 bowWpnVuln"
+      ],
+      "contentSha256": "5ca70530aff97178f747e8982f5dbe9fcfd70f66ba4fc4828417bcab481f0dd8",
+      "notes": "Pre-cutover NPC data: Alligator 135 has race beast and bound passive 4071 lvl 3 bowWpnVuln 0.5."
+    },
+    "l2solo-js-raid-bosses-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_raid_bosses.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_raid_bosses.json",
+      "symbols": [
+        "Barion 10044",
+        "race undead"
+      ],
+      "contentSha256": "7e21581251c6f2e3c6aea2a6d3e5589b8085c82657e1896e49027012e8c94c64",
+      "notes": "Pre-cutover NPC data: Barion 10044 has race undead with traits.undead false, so NpcTraits.isUndead marks it undead by race."
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/damage-modifiers.json": {
+      "sha256": "c4020585bbb679f67cf09504ee99a313dc771ed6f04dbdaedf94ad1cc4b71abc",
+      "rules": [
+        "stats.effect_stat_keys",
+        "damage.target_modifiers",
+        "pvp.damage_multiplier"
+      ],
+      "citationIds": [
+        "l2solo-js-alligator-island-data",
+        "l2solo-js-ancient-battleground-data",
+        "l2solo-js-antharas-lair-data",
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-cold-combat-profile",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-hit-rules",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-traits",
+        "l2solo-js-npcs-data",
+        "l2solo-js-quest-npcs-data",
+        "l2solo-js-raid-bosses-data",
+        "l2solo-js-skill-knowledgebase",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "lisvus-formulas-combat"
+      ]
+    },
     "oracle-vectors/death-context-derivation.json": {
       "sha256": "d2cddb123faaa303baa1ef4c1a7dc53e6e5d2ee1153f0f51d826d1e274704410",
       "rules": [
@@ -2711,7 +2864,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "1bf9155b9dfc3f02faf510a88c5eb1f627ea6a14f1674067c7e84f5de1f238fd",
+      "sha256": "cddcd30425f68eef82df8cca34b2f9916865adcc5546f98fd5e7328f5b9953ae",
       "rules": [
         "npc.grand_boss_overlay"
       ],

@@ -8,8 +8,8 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 
 ## Summary
 
-- Rows: **126**
-- Registry rules mapped: **66**
+- Rows: **128**
+- Registry rules mapped: **68**
 - Open-gap rows: **53**
 - Data-verified rows: **3**
 - Out-of-scope boundaries: **7**
@@ -22,13 +22,13 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 23 | 17 | 8 | 0 | 0 |
-| D3 | Combat / stats / skills / effects / enchant | 20 | 9 | 11 | 0 | 0 |
+| D3 | Combat / stats / skills / effects / enchant | 22 | 11 | 11 | 0 | 0 |
 | D4 | World / actor rules | 14 | 6 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 5 | 1 | 4 | 1 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **126** | **66** | **53** | **3** | **7** |
+| **Total** | | **128** | **68** | **53** | **3** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 52 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 54 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 3 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -1469,14 +1469,14 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | --- | --- |
 | Stats, modifiers and caps | `D3.stats-modifiers-caps`, `stats.effect_stat_keys` |
 | Hit, critical, land and resist | `D3.hit-crit-land-resist`, `hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` |
-| Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit` |
+| Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit`, `damage.target_modifiers` |
 | Skills, effects and summons | `D3.skills-effects-summons` |
 | Soulshots and spiritshots | `D3.soulshots-spiritshots`, `shot.item_grade_compatibility`, `shot.loading_consumption`, `shot.damage_heal_multipliers` |
 | HP/MP/CP regeneration | `D3.regen` |
 | Weight penalty | `D3.weight-penalty` |
 | Weapons, armor and Special Abilities | `D3.weapons-armor-sa` |
 | Enchant and upgrade rules | `D3.enchant-upgrade` |
-| PvP damage | `D3.pvp-damage` |
+| PvP damage | `D3.pvp-damage`, `pvp.damage_multiplier` |
 | Strong Type NPC combat max HP | `npc.strong_type_max_hp` |
 | Bitfields, requirements and bv_decide candidates | `D3.bitfields-requirements` |
 
@@ -1484,14 +1484,14 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
-| `stats.effect_stat_keys` | `stats.effect_stat_keys` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | partial | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.effect_stat_keys` | `stats.effect_stat_keys` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 2 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `hit.night` | `hit.night` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | closed | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `crit.physical` | `crit.physical` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `crit.physical_skill` | `crit.physical_skill` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `crit.magic` | `crit.magic` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
-| `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | partial | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `D3.skills-effects-summons` | - | Skills, effects and summons | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `D3.soulshots-spiritshots` | - | Soulshots and spiritshots | open-gap | yes | not-modeled | none | - | open | d3b-shots | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `shot.item_grade_compatibility` | `shot.item_grade_compatibility` | Soulshots and spiritshots | tested-only | yes | proven | none | 1 | closed | d3b-shots | [#331](https://github.com/TON14/L2Solo/issues/331) |
@@ -1501,9 +1501,11 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 | `D3.weight-penalty` | - | Weight penalty | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
 | `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | planned | lead | - |
 | `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | planned | lead | [#321](https://github.com/TON14/L2Solo/issues/321) |
-| `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | partial | lead | - |
 | `npc.strong_type_max_hp` | `npc.strong_type_max_hp` | Strong Type NPC combat max HP | tested-only | yes | proven | none | 1 | closed | m4-npc | [#316](https://github.com/TON14/L2Solo/issues/316) |
 | `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `damage.target_modifiers` | `damage.target_modifiers` | Physical, magic, blow and overhit damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `pvp.damage_multiplier` | `pvp.damage_multiplier` | PvP damage | tested-only | yes | not-modeled | none | 1 | partial | m4-target | [#330](https://github.com/TON14/L2Solo/issues/330) |
 
 #### Row details
 
@@ -1512,38 +1514,38 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Stats, modifiers and caps
 - In scope: yes
-- Formula: TBD: stat = base + modifiers; conditional stat application; caps/clamps for combat stats
-- Model: Planned: compose the proven stat models with C4 rule-level stat/cap definitions.
+- Formula: stat = base + modifiers; conditional stat application; caps/clamps for combat stats. Registered subsets: crit keys (hit-crit.json) and target/PvP/race/undead/vulnerability/resist keys (damage-modifiers.json); full stat tables/caps remain open.
+- Model: Planned: compose the proven stat models with C4 rule-level stat/cap definitions. stats.effect_stat_keys is registered as tested-only for the crit and target/PvP subsets.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-stat-core + l2-hot-combat-core; row owner: lead
 - Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: l2-stat-core, l2-hot-combat-core (EffectStatModifiers/PlayerCombatStats) and l2-server stat_sources/effects/packets/combat/skills/bot paths; crit modifier keys wired in this slice.
+- Rust implementation: l2-stat-core, l2-hot-combat-core (EffectStatModifiers/PlayerCombatStats) and l2-server stat_sources/effects/packets/combat/skills/bot paths; crit and target/PvP keys wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/CalculateStats.js, src/GameServer/Actor/CharacterStatus.js, src/GameServer/Effects/EffectStats.js
-- Data audit: hit-crit.json audits the crit modifier keys and sources; full C4 stat tables/caps and remaining key-domain coverage are planned.
-- Gap status: `planned` - Crit modifier keys are closed by stats.effect_stat_keys (hit-crit.json data audit + runtime tests); flat item key mCritRate on items 6657/6616 (skills 3557/3595) and the wider stat-key domain remain open (issue 330).
+- Data audit: hit-crit.json audits the crit modifier keys and sources; damage-modifiers.json audits the target/PvP/race/undead/vulnerability/resist keys, armor-set/equipment/skill-rule key domain and loaded NPC passives; full C4 stat tables/caps remain planned.
+- Gap status: `partial` - Crit and target/PvP stat-key subsets are closed by stats.effect_stat_keys (hit-crit.json + damage-modifiers.json audits and runtime tests); flat item key mCritRate on items 6657/6616 (skills 3557/3595), the unconsumed resist accumulator and the wider stat-key domain remain open (issue 330).
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
-- Plan: Crit modifier keys (pCritDamageMul/Add, mCritRateMul/Add) are wired and audited in stats.effect_stat_keys; remaining work: full C4 stat tables/composition/caps, conditional and situational gating, and the still-dropped target/race/undead/PvP/weapon/elemental/absorb/shieldDefAngle/cancelAdd keys in EffectStatModifiers::apply_stat. Cross-link issues 330, 293, 287 and 297.
+- Plan: Crit keys (pCritDamageMul/Add, mCritRateMul/Add) and target/PvP/race/undead/weapon+element vulnerability/resist keys are wired and audited in stats.effect_stat_keys (hit-crit.json + damage-modifiers.json); remaining work: full C4 stat tables/composition/caps, conditional and situational gating, and the still-dropped keys (flat mCritRate, absorbDam/absorbDamMul, shieldDefAngle, atkReuseMul, reflectSkill*, cancelAdd, breathAdd/gainHpMul, valakasVuln/valakasPhysDmg and trait effect vulnerabilities) plus the unconsumed resist accumulator. Cross-link issues 330, 293, 287 and 297.
 
-##### `stats.effect_stat_keys` - Crit modifier stat keys accumulated from effect/equipment sources (pCritDamageMul/Add, mCritRateMul/Add)
+##### `stats.effect_stat_keys` - Effect stat keys accumulated from effect/equipment sources (crit and target/PvP/race/undead/vulnerability/resist subsets)
 
 - Rule mapping: registry rule `stats.effect_stat_keys`
 - Area: Stats, modifiers and caps
 - In scope: yes
-- Formula: pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0)
-- Model: No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates.
-- C4 authority: C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference
-- Semantic owner: l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers; row owner: m4-combat-crit
-- Public citations: `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-effect-stats`, `l2solo-js-equipment-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-weapon-sa-data`
+- Formula: pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0); target/PvP/race/undead/vulnerability/resist subset: for each multiplicative key k: value(k) = product of finite values from all sources (default 1); for each resistance key r: value(r) = sum of finite values from all sources (default 0); snapshot exposes pAtkUndeadMul, 7 race bonuses, 9 target vulnerabilities, 3 PvP multipliers and 13 resistance additions
+- Model: No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates. No Lean model for the f64 key accumulation; damage-modifiers.json pins multiplication/addition and a full handled/unhandled key-domain census.
+- C4 authority: C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference; pre-cutover L2Solo JS EffectStats multiplier/add snapshot, C4WeaponSA, C4EquipmentItemSkills and NpcSkills as parity reference; L2J Lisvus stat keywords as public C4 reference
+- Semantic owner: l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers + target/PvP/race/undead snapshot and NPC passive modifiers; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-cold-combat-profile`, `l2solo-js-effect-stats`, `l2solo-js-equipment-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-weapon-sa-data`, `lisvus-formulas-combat`
 - Lean: status `not-modeled`
 - Refinement: status `none`
-- Oracle vectors: `oracle-vectors/hit-crit.json`
-- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::EffectStatModifiers::apply_stat`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`, `crates/l2-server/src/game_server/effects.rs::compute_modifiers`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
-- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`, `crates/l2-skills-core/src/skill_rules_data.rs`, `crates/l2-items-core/src/equipment_skills_data.rs`, `data/Items/weapon_sa.json`; symbols `multiplier`, `add`, `prepareMeleeHit`, `prepareNpcMeleeHit`, `prepareSkillDamage`, `criticalAnger`, `pCritDamageMul`, `pCritDamageAdd`, `mCritRateMul`, `mCritRateAdd`
-- Data audit: hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values.
-- Gap status: `partial` - Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293.
+- Oracle vectors: `oracle-vectors/damage-modifiers.json`, `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::attacker_bonus_mul`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::from_modifiers`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::target_vuln_mul`, `crates/l2-hot-combat-core/src/effects.rs::EffectStatModifiers::apply_stat`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/data_loader.rs::apply_npc_passive_damage_modifiers`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/damage_modifiers.rs::npc_damage_modifiers`, `crates/l2-server/src/game_server/effects.rs::compute_modifiers`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/stat_sources.rs::apply_equipment_item_skills`, `crates/l2-server/src/game_server/stat_sources.rs::apply_weapon_sa`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `crates/l2-items-core/src/equipment_skills_data.rs`, `crates/l2-skills-core/src/skill_rules_data.rs`, `data/Items/weapon_sa.json`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Bot/Population/ColdCombatProfile.js`, `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Items/C4WeaponSA.js`; symbols `add`, `criticalAnger`, `mCritRateAdd`, `mCritRateMul`, `multiplier`, `npcPassiveMultiplier`, `pCritDamageAdd`, `pCritDamageMul`, `prepareMeleeHit`, `prepareNpcMeleeHit`, `prepareSkillDamage`, `pvpMultiplier`
+- Data audit: hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values. damage-modifiers.json: multiplicative and additive accumulation vectors plus a data-audit-modifier-key-domain census of handled and unhandled modifier-family keys in data/Items/weapon_sa.json, crates/l2-items-core/src/equipment_skills_data.rs, crates/l2-items-core/src/armor_sets.rs and crates/l2-skills-core/src/skill_rules_data.rs (48 weapon SA occurrences each of pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg; 68 equipment item skill occurrences each; 1 armor-set daggerWpnVuln; 1 skill-rule pvpMagicalDmg; target/race/vulnerability/resist occurrences listed per key; reflectDam is already handled by apply_stat and reported separately — 0 weapon SA, 3 equipment item skill, 1 armor-set and 14 skill-rule occurrences; unhandled armor-set keys include absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln; skill rules add valakasVuln/valakasPhysDmg; physicalDmg/magicalDmg do not occur in these sources). Only 6 of the 13 resist keys (bleed, poison, root, sleep, mental and stun) have a current data source; cancelResist and the six elemental resists are accumulated for the snapshot only. Core tests pin EffectStatModifiers accumulation and PlayerCombatStats snapshot exposure; stat_sources tests pin 6602 Demon Splinter - Focus pvp 1.05 and 6657 Necklace of Valakas fireVuln 0.85.
+- Gap status: `partial` - Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln/valakasPhysDmg) stay residual under https://github.com/TON14/L2Solo/issues/330 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not); cross-link https://github.com/TON14/L2Solo/issues/293.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 
 ##### `D3.hit-crit-land-resist` - Hit, critical, land and resist rules
@@ -1601,7 +1603,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`, `crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage`, `crates/l2-hot-combat-core/src/lib.rs::critical_anger_add`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`, `data/Items/weapon_sa.json`; symbols `calcMeleeDamage`, `calcBlowDamage`, `rollCritical`, `melee`, `prepareMeleeHit`, `prepareNpcMeleeHit`, `criticalAnger`
 - Data audit: hit-crit.json (crit.physical vectors): collective crit-rate composition/cap, roll boundaries, melee crit damage with Vicious Stance 312 (+609), Ring of Baium 6658 (x1.15), SA Critical Damage 194.1, Critical Anger 4681 at HP 13/12 and other weapons, non-crit/blocked-by-critical conditions, blow crit damage and blow skill crit, cross-checked against real Formulas and HitRules; hot tests drive Vicious Stance, Ring of Baium, SA Critical Damage and Stormbringer player melee, and bot tests cover cached-view crit stats plus 4681 Critical Anger from the cached weapon/HP; core tests cover shield-succeed Critical Anger and perfect-block suppression.
-- Gap status: `partial` - Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats, Critical Anger HP drain/on-crit procs and target/PvP/weapon/undead/race damage multipliers remain open and are tracked under issue 330 (cross-link issue 293). The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.
+- Gap status: `partial` - Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats and Critical Anger HP drain/on-crit procs remain open and are tracked under issue 330 (cross-link issue 293); target/PvP/weapon/undead/race damage multipliers are wired by the stacked D3a target/PvP slice (`damage.target_modifiers`, `pvp.damage_multiplier`), and soulshot flags by the D3b shot slice. The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 
 ##### `crit.physical_skill` - Physical skill and blow critical rate, roll and post-round double damage
@@ -1620,7 +1622,7 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate`, `crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit`, `crates/l2-hot-combat-core/src/lib.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`; runtime: `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `crates/l2-skills-core/src/skill_rules_data.rs`, `src/GameServer/Formulas.js`; symbols `physicalSkillCritRate`, `physicalSkill`, `prepareSkillDamage`, `BaseCritRate`, `rollCritical`
 - Data audit: hit-crit.json (crit.physical_skill vectors): BaseCritRate 15 x STR 0/1/20/20.6/30/40/60/99 and negative/fractional STR, zero/negative base, roll boundaries at 0.1799/0.18, non-blow and blow post-round doubling, and data-audit-base-crit-rate-skills (6 skills at 15, 0 blow skills). Hot tests assert base_crit_rate loading and crit/non-crit damage for Shock Blast 361 and Spoil Crush 348.
-- Gap status: `partial` - Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block, target/PvP modifiers and shots in physical-skill resolution remain open in other slices (issue 330, cross-link issue 293).
+- Gap status: `partial` - Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block and shieldDefAngle handling in physical-skill resolution remain open in the shield slice (issue 330, cross-link issue 293); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices (`damage.target_modifiers`, `pvp.damage_multiplier`, `shot.*`).
 - Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
 
 ##### `crit.magic` - Magic critical rate/roll with mCritRateMul/Add and x4 damage
@@ -1647,21 +1649,21 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Physical, magic, blow and overhit damage
 - In scope: yes
-- Formula: TBD: physical/magic/blow/overhit damage formulas and caps
-- Model: Planned: integer/rational damage formula and cap model.
+- Formula: physical/magic/blow/overhit damage formulas and caps. Registered subset: target weapon/element/race/undead modifiers (damage.target_modifiers); full formula/cap model remains open.
+- Model: Planned: integer/rational damage formula and cap model; damage.target_modifiers is registered as tested-only with matrix/data vectors and runtime tests.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-hot-combat-core / l2-combat-verified; row owner: lead
 - Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: l2-hot-combat-core and l2-combat-verified damage paths; crit modifiers and Critical Anger wired in this slice.
+- Rust implementation: l2-hot-combat-core and l2-combat-verified damage paths; crit modifiers and Critical Anger wired in this slice; target/PvP/race/undead modifiers wired via damage_modifiers and melee/skill/blow/bot call sites.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Skills/C4SkillRules.js
-- Data audit: hit-crit.json audits the crit modifier sources; full C4 damage constants/SA contributions and overhit data audits remain planned.
-- Gap status: `planned` - Crit damage modifiers and Critical Anger damage add are wired (crit.physical); target/PvP/weapon/undead/race modifiers and shield/reflect/absorb remain open under issue 330/293.
+- Data audit: hit-crit.json audits crit modifier sources; damage-modifiers.json audits target modifier matrix, loaded-NPC passives and runtime vectors; full C4 damage constants/SA contributions and overhit data audits remain planned.
+- Gap status: `partial` - Crit damage modifiers, Critical Anger and target/PvP/race/undead/weapon+element damage modifiers are wired; shield/reflect/absorb/situational modifiers, cold expected-damage parity and NPC-melee runtime coverage remain open under issue 330/293.
 - Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 - Cross domains: D1
-- Plan: Physical/blow/magic formulas exist and crit/Magic crit modifiers are wired; remaining work: target/PvP/weapon/undead/race damage multipliers, shield/NPC shield/shieldDefAngle handling in physical skills, melee reflection/absorb, non-blow physical-skill shield/perfect-block, overhit edge rails, and the reference divergences R-D3a-1..5. Cross-link issues 330, 293, 288 and 287.
+- Plan: Physical/blow/magic formulas, crit modifiers, and target/PvP/race/undead/weapon+element modifiers are wired (crit.*, pvp.damage_multiplier, damage.target_modifiers); remaining work: shield/NPC shield/shieldDefAngle handling in physical skills, melee reflection/absorb, non-blow physical-skill shield/perfect-block, overhit edge rails, situational crit/behind multipliers, cold expected-damage parity, and reference divergences R-D3a-1..5. Cross-link issues 330, 293, 288 and 287.
 
 ##### `D3.skills-effects-summons` - Skills, effects and summons
 
@@ -1853,21 +1855,21 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: PvP damage
 - In scope: yes
-- Formula: TBD: PvP damage modifiers and caps, including relation/flag context
-- Model: Planned: rule-level PvP damage modifier and cap model.
+- Formula: PvP damage multiplier = attacker pvpPhysDmg (melee/bow), pvpPhysSkillsDmg (physical skills/blows) or pvpMagicalDmg (magic skills/drains) when attacker and target are both playable; no blanket PvP damage halving. Residual PvP defence/flags/relations to be mapped.
+- Model: pvp.damage_multiplier is registered as a tested-only rule with 20 oracle vectors (19 formula/id cases + source audit), cross-checked against real C4WeaponSA.pvpMultiplier; PvP defence/flags/relations and CP absorption remain planned.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
 - Semantic owner: l2-hot-combat-core / l2-server PvP paths; row owner: lead
-- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Public citations: none - PvP multiplier citations are recorded on pvp.damage_multiplier; residual PvP defence/flags/relations citations are pending.
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: l2-hot-combat-core and l2-server PvP damage paths.
-- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/ReceivedHit.js, src/GameServer/Social/PvpAggression.js, src/GameServer/World/ArenaCombatRules.js
-- Data audit: Planned: audit PvP damage configuration and modifiers.
-- Gap status: `planned`
+- Rust implementation: Registered pvp.damage_multiplier: l2-hot-combat-core::damage_modifiers::pvp_multiplier + l2-server game_server::damage_modifiers and hot melee/skill/blow/bot call sites; residual PvP defence/flags/relations paths unmapped.
+- JS reference: Registered reference: src/GameServer/Items/C4WeaponSA.js pvpMultiplier, src/GameServer/Actor/Attack.js prepareMeleeHit/prepareSkillDamage, src/GameServer/Actor/Generics/ReceivedHit.js; residual PvP flag/relation sources (PvpAggression.js, ArenaCombatRules.js) unmapped.
+- Data audit: Registered: damage-modifiers.json carries 19 PvP formula/id vectors plus a source audit (48 weapon SAs with pvp* 1.05, 68 equipment item skill occurrences each, 1 skill-rule pvpMagicalDmg); residual PvP defence configuration and relation/flag rules have no audit yet.
+- Gap status: `partial` - pvp.damage_multiplier is registered (20 vectors incl. source audit); PvP defence/halving policy, flags/karma/relations, CP absorption (D5) and kill tallies (D1) remain open.
 - Issue: none
 - Cross domains: D5
-- Plan: Model PvP damage modifiers and caps (PvP damage reduction, flags/relation) and cross-link D5; add vectors once player-vs-player targeting and rules are mapped; register rule ids.
+- Plan: Registered pvp.damage_multiplier (playable-vs-playable pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg channels; 20 vectors in damage-modifiers.json cross-checked against C4WeaponSA.pvpMultiplier and the 48-weapon/68-occurrence source audit). Remaining open: PvP defence/halving-policy analysis (Lisvus vs Mobius differences), PvP flag/karma/relation legality and CP absorption (D5), and kill tallies (D1); no blanket C4 PvP damage halving is claimed.
 
 ##### `npc.strong_type_max_hp` - Strong Type maxHpMul scales NPC combat max HP
 
@@ -1909,6 +1911,44 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Issue: none
 - Cross domains: D8
 - Plan: Identify bitfield/flag predicates and skill/equipment requirement checks suitable for Lean bv_decide or boolean models; document candidate set and invariants; register rule ids where C4 semantics are defined.
+
+##### `damage.target_modifiers` - Target weapon/element vulnerability, undead and race damage modifiers in hot hits
+
+- Rule mapping: registry rule `damage.target_modifiers`
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: modifier = magic ? (trait in {fire,water,wind,earth,holy,dark} ? target.<trait>Vuln : 1) : (weaponVulnStat(attackerWeaponKind, trait, skill) ? target.<stat> : 1) * (target.undead ? attacker.pAtkUndeadMul : 1) * (raceStat(target.race) ? attacker.<raceStat> : 1); damage = round(baseFormula * modifier); round occurs after the modifier for magic, blow, physical skill, charge-spender and melee
+- Model: No Lean model for the f64 target-modifier product; oracle vectors pin the JS matrix and data-derived NPC terms; runtime f64/RNG wiring is tested-only.
+- C4 authority: C4/L2J Lisvus calcPhysDam/calcBlowDamage/calcMagicDam/calcElementalVulnerability and getVulnerability > pre-cutover L2Solo JS HitRules.targetModifier, Attack.hitModifier, NpcTraits.isUndead and NpcSkills.passiveSkillsFor as parity reference
+- Semantic owner: l2-hot-combat-core target_modifier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites; row owner: m4-target
+- Public citations: `l2solo-js-alligator-island-data`, `l2solo-js-ancient-battleground-data`, `l2solo-js-antharas-lair-data`, `l2solo-js-attack`, `l2solo-js-cold-combat-profile`, `l2solo-js-hit-rules`, `l2solo-js-npc-data`, `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-npc-traits`, `l2solo-js-npcs-data`, `l2solo-js-quest-npcs-data`, `l2solo-js-raid-bosses-data`, `l2solo-js-skill-knowledgebase`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-modifiers.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier_from_parts`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::element_vuln_stat`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::weapon_vuln_stat`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::race_stat`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::is_undead_trait`; runtime: `crates/l2-server/src/game_server/damage_modifiers.rs::target_hit_terms`, `crates/l2-server/src/game_server/damage_modifiers.rs::combined_damage_modifier`, `crates/l2-server/src/game_server/damage_modifiers.rs::npc_damage_modifiers`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`, `crates/l2-server/src/data_loader.rs::apply_npc_passive_damage_modifiers`, `crates/l2-server/src/data_loader.rs::parse_npc_template`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Npc/NpcTraits.js`, `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Bot/Population/ColdCombatProfile.js`; symbols `targetModifier`, `elementVulnStat`, `weaponVulnStat`, `raceStat`, `hitModifier`, `attackKind`, `isUndead`, `passiveSkillsFor`, `npcPassiveTraitStats`
+- Data audit: damage-modifiers.json: HitRules.targetModifier matrix (6 magic elements + 3 non-elements, 13 weapon-kind/trait cases, 7 mapped races + 5 unmapped races + case/undead/composition = 42 matrix cases) plus 11 real-NPC target examples (53 target formula vectors; e.g. 135 bowWpnVuln 0.5 with pAtk-monsters 1.5 -> 0.75 and 794 pAtk-insects 1.5 on a physical hit -> 1.5) and 2 loaded-NPC audit vectors, cross-checked against real HitRules.targetModifier; loaded-NPC data audits: 3808 templates (3750 base data templates after the Grand Boss overlay + 32 synthetic gatekeeper + 26 Seven Signs static templates), 2362 with traits.race, 796 mapping to a race bonus stat (animal 151, beast 194, construct 196, dragon 29, giant 24, insect 164, plant 38), 365 undead under NpcTraits.isUndead (348 flag + 17 race-only such as 409 Soul Scavenger and 10044 Barion), 960 templates with bound passive target modifiers from 25 passive skill bindings across 18 distinct skills (e.g. 956 bluntWpnVuln 1.1 + holyVuln 1.2; 1086 bowWpnVuln 1.1 + windVuln 1.15; 135 bowWpnVuln 0.5; 921 quest bowWpnVuln 0.5; 5198 control; grand-boss overlay/skillRows: 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0, 12054 Death Knight and 12055 Death Wraith holyVuln 1.2). Loader tests pin the same counts/examples; runtime tests pin undead 1.3x, race 1.5x, bow 0.5x, dagger 0.7x, fire 1.2x, grand-boss fire 1.5x/2.0x and holy 1.2x in real hot paths.
+- Gap status: `partial` - Hot player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic and NPC melee apply HitRules.targetModifier terms; NpcTemplate race/undead and bound passive vulnerabilities (including Grand Boss overlay templates and grand-boss c4_grand_bosses.json#skillRows; 960 loaded templates) are wired from data traits/skills; matrix/data vectors and runtime tests cover the consumer paths. Cold/expected-damage parity and a dedicated NPC-melee runtime test remain residual; cross-link https://github.com/TON14/L2Solo/issues/293 and issue 316 (NPC data).
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `pvp.damage_multiplier` - Playable-vs-playable PvP damage multipliers by channel
+
+- Rule mapping: registry rule `pvp.damage_multiplier`
+- Area: PvP damage
+- In scope: yes
+- Formula: multiplier = (attackerPlayable && targetPlayable) ? attacker.<pvpPhysDmg | pvpPhysSkillsDmg | pvpMagicalDmg> : 1; damage = round(baseFormula * targetModifier * multiplier)
+- Model: No Lean model for the f64 PvP multiplier or playable gating; oracle vectors pin the channel/playable matrix and the id threshold; runtime wiring is tested-only.
+- C4 authority: C4/L2J Lisvus PVP_*_DMG stats for L2PlayableInstance pairs > pre-cutover L2Solo JS C4WeaponSA.pvpMultiplier (ids >= 2,000,000) and Attack.prepareSkillDamage as parity reference
+- Semantic owner: l2-hot-combat-core pvp_multiplier + l2-server game_server::damage_modifiers and melee/skill/blow/bot call sites; row owner: m4-target
+- Public citations: `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-equipment-skills-data`, `l2solo-js-weapon-sa-data`, `lisvus-formulas-combat`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/damage-modifiers.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/damage_modifiers.rs::pvp_multiplier`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::is_playable_entity_id`, `crates/l2-hot-combat-core/src/damage_modifiers.rs::DamageModifierStats::pvp_damage_mul`; runtime: `crates/l2-server/src/game_server/damage_modifiers.rs::target_pvp_multiplier`, `crates/l2-server/src/game_server/damage_modifiers.rs::combined_damage_modifier`, `crates/l2-server/src/game_server/damage_modifiers.rs::skill_cast_modifier`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Items/C4WeaponSA.js`, `src/GameServer/Actor/Attack.js`; symbols `pvpMultiplier`, `prepareMeleeHit`, `prepareSkillDamage`
+- Data audit: damage-modifiers.json: 19 PvP formula/id vectors (playable-channel matrix for melee/skill/magic x attacker/target playable combinations, id-threshold cases at 1,999,999/2,000,000/2,100,000, identity control with no blanket halving, stacked Focus SA and missing-stat default) plus one PvP source audit vector (20 PvP vectors total), cross-checked against real C4WeaponSA.pvpMultiplier with stubbed EffectStats; data audit: 48 weapon SAs carry all three PvP stats 1.05 (ids listed; 6602/6607/4831 examples), equipment item skill data has 68 occurrences of each PvP stat and skill rules carry 1 pvpMagicalDmg. Runtime tests pin player melee+magic vs bot 1.05x and bot melee+magic vs player 1.05x; player-vs-NPC runtime stays 1.0 and NPC-attacker gating is covered by pure helper vectors and code inspection.
+- Gap status: `partial` - Playable-vs-playable PvP multipliers are wired on player melee, player physical/magic skills and drains, blow, charge-spender and bot melee/magic; NPC attackers and NPC targets never receive the multiplier and no blanket reduction exists. Summon/pet playable classification, PvP defence/flags/karma/relations and CP absorption (D5) and kill tallies (D1) are out of this slice; cross-link https://github.com/TON14/L2Solo/issues/293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 
 
 ### D4 - World / actor rules
@@ -2667,8 +2707,8 @@ Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content 
 - Oracle vectors: `oracle-vectors/npc-template-content.json`
 - Rust implementation: runtime: `crates/l2-server/src/data_loader.rs::apply_grand_boss_npc_overlay`, `crates/l2-server/src/data_loader.rs::load_from_dir`, `crates/l2-server/src/data_loader.rs::parse_npc_template`, `crates/l2-server/src/game_server/npc_world.rs::spawn_instance_from_blueprint`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/DataCache.js`, `src/GameServer/RaidBoss/GrandBossRules.js`, `src/GameServer/RaidBoss/RaidBossBalance.js`, `src/GameServer/RaidBoss/GrandBossRuntime.js`, `src/GameServer/Npc/NpcTraits.js`, `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `src/GameServer/Progression/MobExperience.js`, `data/Npcs/npcs.json`, `data/Npcs/ai.json`, `data/RaidBoss/c4_grand_bosses.json`; symbols `npcs`, `epicNpcIds`, `weakenTemplates`, `RAID_ENTITY_SCALE`, `isGrandBoss`, `isEncounterNpc`, `respawnDelayMs`, `isUndead`, `fetchAcquiredExp`, `fetchRewardSp`, `prepareThreats`, `rewards`, `gapFactor`
-- Data audit: Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and unmodeled section census) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf2 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated). Evidence: `verification/c4/oracle-vectors/npc-template-content.json`, `verification/c4/data-audit/grand-boss-lisvus-reference.json`
-- Gap status: `partial` - Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Remaining overlay surfaces are data-only: skillRows/skillTemplates and NPC skill execution (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags, traits.race undead mapping for 12054/12055 (D3a race/undead modifier slice), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).
+- Data audit: Read-only audit in oracle-vectors/npc-template-content.json (19 vectors: 12 per-row overlay vs placeholder comparisons, data anchor, public Lisvus cross-check, load-order replacement, Strong Type non-application, pre-cutover RaidBossBalance residual, reward basis and residual overlay section census (wired traits.race/undead and passive skillRows versus active-skill/AI/encounter residuals)) with public reference extract verification/c4/data-audit/grand-boss-lisvus-reference.json. Data file SHA-256 5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf2 pinned to commit 669313fbd and public Lisvus revision fdc7e33a with 7 sourceHashes (npc.sql fa33458e..., npcskills.sql 5d42d74a...). All 12 rows match public Lisvus npc.sql on name/level/kind/AI/base stats/hp/mp/hpreg/patk/pdef/matk/mdef/atkspd/matkspd/attack range/rhand/lhand/armor/walk/run/faction/helpRadius/collision/sp; fullExp equals level^2 * overlay exp coefficient (2,179,535 for 12001; 2,041,407 for 12052/12169; 0 for the 9 minions); isUndead matches traits.race for 12054/12055; revHp equals Lisvus hpreg for all 12 and MEN=80 revMp values are the pre-existing #204 scaling; 39 overlay skillRows equal 36 Lisvus npcskills.sql rows plus 3 scripted heals (4020/4024/4516); 0 Strong Type bindings for the 12 ids in overlay or data/Npcs/Skills plus c4-quest-npcs.json; all 12 ids exist in the 3,750 base data ids and are replaced (not duplicated). Evidence: `verification/c4/oracle-vectors/npc-template-content.json`, `verification/c4/data-audit/grand-boss-lisvus-reference.json`
+- Gap status: `partial` - Overlay templates replace the 12 placeholder rows and drive hot combat stats, max HP, hostile/raidBoss flags, clan metadata and kill EXP/SP coefficients without Strong Type double-scaling or the unported RaidBossBalance 0.75 scale. Overlay `traits.race`/`NpcTraits.isUndead` and passive `skillRows` are wired by the stacked D3a target/PvP slice: 12054 Death Knight and 12055 Death Wraith are undead (365 loaded undead templates total), and overlay/passive skillRows supply 12001 Queen Ant bowWpnVuln 0.2 + fireVuln 1.5, 12169 Orfen bowWpnVuln 0.2 + fireVuln 2.0 and 12054/12055 holyVuln 1.2 (960 passive-modified templates). Remaining overlay surfaces are active skill execution/catalogue composition for the 39 skillRows and 11 skillTemplates (D7-G12, issues 191/192/293), template grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime (D4), and the RaidBossBalance 0.75 policy decision (issue 335).
 - Issue: [#328](https://github.com/TON14/L2Solo/issues/328)
 - Cross domains: D3, D4, D8
 - Plan: Remaining follow-ups: (1) resolve RaidBossBalance 0.75 policy under issue 335 and apply after the overlay if ported; (2) load overlay skillRows/skillTemplates with the NPC skill catalogue once NPC active skills exist (issues 191/192/293); (3) model template grandBoss/raidCurse/ai/race fields and D4 grandBossOwnerId/minion/spawn/respawn/location runtime; (4) optional Mobius C4 per-row cross-check (Mobius C4 uses different NPC ids for these bosses, so Lisvus npc.sql is the primary public reference here).

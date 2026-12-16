@@ -16,6 +16,7 @@ use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
 
 pub mod effects;
 pub mod shots;
+pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     can_use_basic_action, check_effect_displacement, included_in_buff_count, limit_packet_effects,
@@ -24,6 +25,13 @@ pub use effects::{
     ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE, ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON,
     ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE, ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN,
     BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT, SELF_PACKET_LIMIT,
+};
+pub use damage_modifiers::{
+    element_vuln_stat, is_playable_entity_id, is_undead_trait, pvp_multiplier, race_stat,
+    target_modifier, target_modifier_from_parts, weapon_vuln_stat, DamageModifierStats,
+    DamageTrait, PvpDamageKind, TargetModifierHit, ATTACKER_BONUS_STAT_KEYS,
+    DAMAGE_VULN_STAT_KEYS, ELEMENTAL_DAMAGE_TRAITS, PHYSICAL_RACE_STATS, PLAYABLE_ENTITY_ID_MIN,
+    PVP_DAMAGE_STAT_KEYS, TRAIT_RESIST_STAT_KEYS,
 };
 
 pub const BOW_ATTACK_RANGE: f64 = 700.0;
@@ -463,6 +471,10 @@ pub struct PlayerCombatStats {
     /// 'mCritRateAdd')`; read by `Attack.prepareSkillDamage` magic critical rate.
     pub m_crit_rate_mul: f64,
     pub m_crit_rate_add: f64,
+    /// Full-snapshot target/PvP modifier terms consumed by the hit paths:
+    /// attacker undead/race bonuses, target weapon/element vulnerabilities and
+    /// the attacker's PvP multipliers (`EffectStats.multiplier` equivalents).
+    pub damage_modifiers: DamageModifierStats,
     pub dex: i32,
     pub wit: i32,
 }
@@ -628,6 +640,7 @@ pub fn compute_player_combat_stats_with_effects(
         crit_damage_add: mods.p_crit_damage_add,
         m_crit_rate_mul: mods.m_crit_rate_mul,
         m_crit_rate_add: mods.m_crit_rate_add,
+        damage_modifiers: DamageModifierStats::from_modifiers(mods),
         dex: eff_dex,
         wit: eff_wit,
     }
@@ -1694,6 +1707,76 @@ mod tests {
         assert_eq!(plain.run_speed, 127);
         assert!((plain.run_speed_raw - 126.5).abs() < 1e-9);
         assert!((plain.walk_speed_raw - 88.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn player_combat_stats_expose_target_pvp_damage_modifier_snapshot() {
+        let input = PlayerGearInputs {
+            level: 60,
+            is_spellcaster: false,
+            base_str: 40,
+            base_dex: 30,
+            base_con: 43,
+            base_int: 21,
+            base_wit: 11,
+            base_men: 25,
+            tmpl_p_atk: 4.0,
+            tmpl_m_atk: 6.0,
+            tmpl_p_def: 80.0,
+            tmpl_m_def: 41.0,
+            tmpl_crit: 40.0,
+            tmpl_atk_spd: 300.0,
+            tmpl_walk_spd: 80,
+            tmpl_run_spd: 115,
+            tmpl_swim_spd: 50,
+            weapon_equipped: false,
+            weapon_kind: WeaponKind::Unarmed,
+            weapon_p_atk: 0.0,
+            weapon_p_atk_rnd: 0.0,
+            weapon_m_atk: 0.0,
+            weapon_atk_spd: 0.0,
+            weapon_crit: 0.0,
+            weapon_accur: 0.0,
+            weapon_attack_range: 0.0,
+            weapon_reuse_delay: 0.0,
+            head_p_def: None,
+            chest_p_def: None,
+            pants_p_def: None,
+            full_armor_p_def: None,
+            hands_p_def: None,
+            feet_p_def: None,
+            underwear_p_def: None,
+            cloak_p_def: None,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            neck_m_def: None,
+            ear_r_m_def: None,
+            ear_l_m_def: None,
+            ring_r_m_def: None,
+            ring_l_m_def: None,
+            armor_evasion: 0.0,
+        };
+        let plain = compute_player_combat_stats(&input);
+        assert_eq!(plain.damage_modifiers, DamageModifierStats::default());
+
+        let mut mods = EffectStatModifiers::default();
+        mods.apply_stat("pAtkUndeadMul", 1.3);
+        mods.apply_stat("pAtk-animals", 1.5);
+        mods.apply_stat("daggerWpnVuln", 0.7);
+        mods.apply_stat("pvpPhysDmg", 1.05);
+        mods.apply_stat("pvpPhysSkillsDmg", 1.05);
+        mods.apply_stat("pvpMagicalDmg", 1.05);
+        mods.apply_stat("stunResist", 40.0);
+        let stats = compute_player_combat_stats_with_effects(&input, &mods);
+        assert!((stats.damage_modifiers.p_atk_undead_mul - 1.3).abs() < 1e-12);
+        assert_eq!(stats.damage_modifiers.attacker_bonus_mul("pAtk-animals"), 1.5);
+        assert_eq!(stats.damage_modifiers.target_vuln_mul("daggerWpnVuln"), 0.7);
+        assert!((stats.damage_modifiers.pvp_damage_mul(PvpDamageKind::Melee) - 1.05).abs() < 1e-12);
+        assert!((stats.damage_modifiers.pvp_damage_mul(PvpDamageKind::PhysicalSkill) - 1.05).abs() < 1e-12);
+        assert!((stats.damage_modifiers.pvp_damage_mul(PvpDamageKind::Magic) - 1.05).abs() < 1e-12);
+        // The resist key stays in the full stat accumulator; it is not part of
+        // the target/PvP damage snapshot consumed here.
+        assert_eq!(mods.stun_resist, 40.0);
     }
 }
 

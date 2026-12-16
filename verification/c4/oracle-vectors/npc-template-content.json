@@ -2267,7 +2267,17 @@
       "arithmetic": "integer+boolean",
       "inputs": {
         "overlaySource": "data/RaidBoss/c4_grand_bosses.json",
-        "modeledSlice": "NpcTemplate fields only; template.grandBoss/raidCurse/ai, traits.race, skillRows/skillTemplates, minions/ambientSpawns/respawnHours/locations, and RaidBossBalance are outside this slice"
+        "modeledSlice": "NpcTemplate combat/vitals/clan/EXP-SP fields, traits.race with NpcTraits.isUndead (12054/12055 undead), and passive skillRows for target/PvP modifiers and Strong Type bindings are wired. Outside this slice: active overlay skill execution/catalogue (39 skillRows, 11 skillTemplates), template.grandBoss/raidCurse/ai flags and AI assignment, grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime, and the RaidBossBalance 0.75 policy.",
+        "wiredSections": [
+          "traits.race and NpcTraits.isUndead (12054 Death Knight and 12055 Death Wraith undead; 365 loaded undead templates)",
+          "passive skillRows for target/PvP modifiers and Strong Type bindings (12001/12169 bow+fire vulnerabilities, 12054/12055 holy vulnerability; zero Strong Type maxHpMul bindings)"
+        ],
+        "residualUnmodeled": [
+          "active overlay skill execution/catalogue/rotation (39 skillRows, 11 skillTemplates)",
+          "template.grandBoss/raidCurse/ai flags and AI assignment",
+          "grandBossOwnerId/minions (9)/ambientSpawns (27)/respawnHours/locations encounter runtime",
+          "RaidBossBalance 0.75 policy (issue 335)"
+        ]
       },
       "expected": {
         "grandBossFlagTrueIds": [
