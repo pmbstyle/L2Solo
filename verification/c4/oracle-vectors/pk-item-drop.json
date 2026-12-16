@@ -1,0 +1,1488 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "death.karma_item_drop"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-beginner-shots",
+      "l2solo-js-die",
+      "l2solo-js-pk-death-drop",
+      "l2solo-js-pk-drop-policy",
+      "lisvus-pc-death",
+      "lisvus-pvp-properties",
+      "lisvus-rates-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "enabled-karma0-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 0,
+        "pk": 5
+      },
+      "expected": {
+        "enabled": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma1-pk4",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 1,
+        "pk": 4
+      },
+      "expected": {
+        "enabled": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma1-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 1,
+        "pk": 5
+      },
+      "expected": {
+        "enabled": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma240-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 240,
+        "pk": 5
+      },
+      "expected": {
+        "enabled": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma240-pk4",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 240,
+        "pk": 4
+      },
+      "expected": {
+        "enabled": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma-5-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": -5,
+        "pk": 5
+      },
+      "expected": {
+        "enabled": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "enabled-karma240-pk6",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "enabled",
+        "karma": 240,
+        "pk": 6
+      },
+      "expected": {
+        "enabled": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-default",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": 0.7
+      },
+      "expected": {
+        "dropChance": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-zero",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": 0
+      },
+      "expected": {
+        "dropChance": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-one",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": 1
+      },
+      "expected": {
+        "dropChance": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-in-range",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": 0.4
+      },
+      "expected": {
+        "dropChance": 0.4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-negative-fallback",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": -0.1
+      },
+      "expected": {
+        "dropChance": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "drop-chance-above-one-fallback",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "kind": "dropChance",
+        "configured": 1.1
+      },
+      "expected": {
+        "dropChance": 0.7
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "item-chance-bag",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "itemChance",
+        "equipped": false,
+        "isWeapon": false
+      },
+      "expected": {
+        "chance": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "item-chance-bag-weapon-flag",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "itemChance",
+        "equipped": false,
+        "isWeapon": true
+      },
+      "expected": {
+        "chance": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "item-chance-worn-armor",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "itemChance",
+        "equipped": true,
+        "isWeapon": false
+      },
+      "expected": {
+        "chance": 0.4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "item-chance-worn-weapon",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "f64",
+      "inputs": {
+        "kind": "itemChance",
+        "equipped": true,
+        "isWeapon": true
+      },
+      "expected": {
+        "chance": 0.1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "eligible-bag-potion",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "eligible-weapon",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 51,
+          "kind": "Weapon.Sword",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-adena",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 57,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-5575",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 5575,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-hero-jewelry-first",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 6611,
+          "kind": "Other.Hero",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-hero-jewelry-last",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 6621,
+          "kind": "Other.Hero",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-beginner-shot-5789",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 5789,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-beginner-shot-5790",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 5790,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-starter-id",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1146,
+          "kind": "Armor.None",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": true,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-quest-kind",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Quest",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-shadow-kind",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Armor.Shadow",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-hero-kind",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Armor.Hero",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-is-quest",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": true,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-is-shadow",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": true,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-is-hero",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": true,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-is-starter",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": true,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-is-newbie",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": true,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-not-droppable",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": false,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-pet-locked",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": true
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-zero-amount",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 1060,
+          "kind": "Other.Potion",
+          "amount": 0,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "excluded-zero-id",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "eligible",
+        "item": {
+          "selfId": 0,
+          "kind": "Other.Potion",
+          "amount": 1,
+          "isQuest": false,
+          "isShadow": false,
+          "isHero": false,
+          "isStarter": false,
+          "isNewbie": false,
+          "droppable": true,
+          "petLocked": false
+        }
+      },
+      "expected": {
+        "eligible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-c4-beginner-shots"
+        ]
+      }
+    },
+    {
+      "id": "allowed-karma240-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 5,
+        "guards": {}
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-pk4",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 4,
+        "guards": {}
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-karma0",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 0,
+        "pk": 5,
+        "guards": {}
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "allowed-karma1-pk5",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 1,
+        "pk": 5,
+        "guards": {}
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-siege-or-arena",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 5,
+        "guards": {
+          "siegeOrArena": true
+        }
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-pvp-zone-playable-killer",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 5,
+        "guards": {
+          "pvpZoneWithPlayableKiller": true
+        }
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "allowed-mutual-war-karma-branch",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 5,
+        "guards": {
+          "mutualClanWar": true
+        }
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-mutual-war-no-karma",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 0,
+        "pk": 5,
+        "guards": {
+          "mutualClanWar": true
+        }
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "denied-combined-guards",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "allowed",
+        "karma": 240,
+        "pk": 5,
+        "guards": {
+          "siegeOrArena": true,
+          "pvpZoneWithPlayableKiller": true,
+          "mutualClanWar": true
+        }
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop",
+          "l2solo-js-die",
+          "lisvus-pc-death",
+          "lisvus-rates-properties",
+          "lisvus-pvp-properties"
+        ]
+      }
+    },
+    {
+      "id": "roll-global-fail",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "rollPlan",
+        "dropChance": 0.7,
+        "candidates": [
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": true,
+            "isWeapon": true
+          },
+          {
+            "equipped": true,
+            "isWeapon": false
+          }
+        ],
+        "rolls": [
+          0.7,
+          0,
+          0,
+          0
+        ]
+      },
+      "expected": {
+        "picks": [],
+        "draws": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop"
+        ]
+      }
+    },
+    {
+      "id": "roll-draw-order",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "rollPlan",
+        "dropChance": 0.7,
+        "candidates": [
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": true,
+            "isWeapon": true
+          },
+          {
+            "equipped": true,
+            "isWeapon": false
+          }
+        ],
+        "rolls": [
+          0.69,
+          0.49,
+          0.1,
+          0.39
+        ]
+      },
+      "expected": {
+        "picks": [
+          0,
+          2
+        ],
+        "draws": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop"
+        ]
+      }
+    },
+    {
+      "id": "roll-empty-inventory",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "rollPlan",
+        "dropChance": 0.7,
+        "candidates": [],
+        "rolls": [
+          0
+        ]
+      },
+      "expected": {
+        "picks": [],
+        "draws": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop"
+        ]
+      }
+    },
+    {
+      "id": "roll-limit-ten",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "rollPlan",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          }
+        ],
+        "rolls": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "expected": {
+        "picks": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "draws": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop"
+        ]
+      }
+    },
+    {
+      "id": "roll-all-drop-bags",
+      "ruleId": "death.karma_item_drop",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "kind": "rollPlan",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          },
+          {
+            "equipped": false,
+            "isWeapon": false
+          }
+        ],
+        "rolls": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "expected": {
+        "picks": [
+          0,
+          1,
+          2
+        ],
+        "draws": 4
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pk-drop-policy",
+          "l2solo-js-pk-death-drop"
+        ]
+      }
+    }
+  ]
+}

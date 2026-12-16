@@ -70,11 +70,12 @@
         "increasePkKillsAndKarma",
         "onDieUpdateKarma",
         "calculateKarmaLost",
+        "onDieDropItem",
         "doDie",
         "doRevive"
       ],
       "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
-      "notes": "L2J Lisvus death EXP penalty (linear level taper), karma wash and PK/PvP kill tally, death restore and revive paths."
+      "notes": "L2J Lisvus death EXP penalty (linear level taper), karma wash and PK/PvP kill tally, onDieDropItem PK/NPC drop guards, death restore and revive paths."
     },
     "lisvus-formulas-resurrect": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java",
@@ -415,6 +416,131 @@
       ],
       "contentSha256": "dd422045addbd63dbaeda5e2e3844f05a1296c21085cb4b5b1fc9baabbf6bdd9",
       "notes": "Pre-cutover JS reference for death EXP loss, no-penalty reasons and restoration."
+    },
+    "l2solo-js-die": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/Die.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/Die.js",
+      "symbols": [
+        "die",
+        "deathPacket"
+      ],
+      "contentSha256": "d1012692fc57e06cb3aeb6f762f03f88af23474dd5fc4cc906a96db1ea335314",
+      "notes": "Pre-cutover JS death caller: derives arena/clan-war/siege/killer flags, skips PK drop in siege/arena-duel, and calls DeathExperience.applyDeathPenalty."
+    },
+    "l2solo-js-pk-drop-policy": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PkDropPolicy.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/PkDropPolicy.js",
+      "symbols": [
+        "MIN_PK",
+        "DROP_CHANCE",
+        "MAX_DROPS",
+        "dropChance",
+        "eligible",
+        "chance",
+        "enabled",
+        "rollPlan"
+      ],
+      "contentSha256": "b0ef6f1fa41bece94f384de7a8f7eec7fe83d2a91e338d403948abb43197e94e",
+      "notes": "Pre-cutover JS C4 PK item-drop policy: karma/PK enablement, drop chance, item chances, eligibility and RNG draw order."
+    },
+    "l2solo-js-pk-death-drop": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/PkDeathDrop.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/PkDeathDrop.js",
+      "symbols": [
+        "drop",
+        "spawn"
+      ],
+      "contentSha256": "9e979aba045380c162a3df9b600978b9ac292cb2a04bd0738030b4d6c6b169ea",
+      "notes": "Pre-cutover JS PK death-drop executor: skips ephemeral arena sessions and non-player actors, then applies PkDropPolicy.rollPlan."
+    },
+    "l2solo-js-bot-pvp-threats": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/AI/BotPvpThreats.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Bot/AI/BotPvpThreats.js",
+      "symbols": [
+        "character"
+      ],
+      "contentSha256": "79f7d58409c1a70ac503e7b733753331d4929607e2f6b0eee54191e9bed2c017",
+      "notes": "Pre-cutover JS source resolver: a summon/pet source resolves to its owner actor, an NPC source resolves to null."
+    },
+    "l2solo-js-siege-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/Runtime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/Runtime.js",
+      "symbols": [
+        "restartOptions",
+        "actorSiege",
+        "participant",
+        "inActiveBattlefield",
+        "enemies"
+      ],
+      "contentSha256": "c4fafe9c0b57eefcf358bf5add9fbe5a9cce831fe8eedbf7baeffb01d74c497d",
+      "notes": "Pre-cutover JS siege runtime: restartOptions(actor) is non-null only for an active siege participant and drives the Die.js siegeZone/siegeParticipant flags and PK-drop skip."
+    },
+    "l2solo-js-castle-siege": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleSiege.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Siege/CastleSiege.js",
+      "symbols": [
+        "admitsCharacter",
+        "participant",
+        "ownsAnotherCastle"
+      ],
+      "contentSha256": "59573dd65a528a83bc4f2638c20122d35936537b69acd83c35ecc70405871ae0",
+      "notes": "Pre-cutover JS CastleSiege participant/ownership rules mirrored by native active_siege_participant."
+    },
+    "l2solo-js-clan-war-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarRuntime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarRuntime.js",
+      "symbols": [
+        "between",
+        "clanId"
+      ],
+      "contentSha256": "f0b7228acfa8fb563ac25d00b473e278f3367ceed25c5459e1bc5bdc1805855e",
+      "notes": "Pre-cutover JS clan-war runtime: between(killer, victim) resolves owner clans and returns the outgoing/incoming/mutual declaration bits."
+    },
+    "l2solo-js-clan-war-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Clan/ClanWarRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Clan/ClanWarRules.js",
+      "symbols": [
+        "relation"
+      ],
+      "contentSha256": "d7a87bfac32c18a1cbf0556a804c21ca085808d570cf46582482c88dadc4177c",
+      "notes": "Pre-cutover JS clan-war relation bits: outgoing is true only when the killer's clan has an active declaration against the victim's clan."
+    },
+    "l2solo-js-arena-duel-service": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/ArenaDuelService.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/ArenaDuelService.js",
+      "symbols": [
+        "duelForActor",
+        "onPlayerDeath"
+      ],
+      "contentSha256": "40ecd430d49f709c7f76c3eb60780d78c12b36331c269ac24117bbfc5d26aef8",
+      "notes": "Pre-cutover JS Giran Arena/duel service: duelForActor(actor) marks arena/duel participation for the Die.js arena flag and PK-drop skip (L2Solo extension; native has no arena model)."
     },
     "l2solo-js-party-math": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js",
@@ -884,10 +1010,18 @@
         "RateQuestRewardSp",
         "RateKarmaExpLost",
         "KarmaDropLimit",
-        "KarmaRateDrop"
+        "KarmaRateDrop",
+        "KarmaRateDropItem",
+        "KarmaRateDropEquip",
+        "KarmaRateDropEquipWeapon",
+        "PlayerDropLimit",
+        "PlayerRateDrop",
+        "PlayerRateDropItem",
+        "PlayerRateDropEquip",
+        "PlayerRateDropEquipWeapon"
       ],
       "contentSha256": "69caca596e393fc1ef2912b7014ba6ff07f60374d2c95d7cd8f49f69ceb97d70",
-      "notes": "Lisvus default rate configuration: global drop/quest rates and KarmaRateDrop defaults."
+      "notes": "Lisvus default rate configuration: global drop/quest rates, KarmaRateDrop/KarmaDropLimit and PlayerRateDrop/PlayerDropLimit defaults."
     },
     "lisvus-pvp-properties": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/PVP.properties",
@@ -1052,10 +1186,11 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Actor/Generics/ReceivedHit.js",
       "symbols": [
-        "creditKill"
+        "creditKill",
+        "receivedHit"
       ],
       "contentSha256": "7f0d1af136836af8768a6b1f44bfbbd7b121d72f347afc6530a784f69c0b19ea",
-      "notes": "Pre-cutover JS kill-credit caller: resolves acting players, suppresses arena/siege consequences, computes killOutcome and applies tallyAfterKill."
+      "notes": "Pre-cutover JS kill-credit/death caller: resolves acting players, suppresses arena/siege consequences, computes killOutcome and applies tallyAfterKill; passes the owner-resolved killer to Die.js."
     },
     "l2solo-js-npc-rewards": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcRewards.js",
@@ -1355,6 +1490,25 @@
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/death-context-derivation.json": {
+      "sha256": "d2cddb123faaa303baa1ef4c1a7dc53e6e5d2ee1153f0f51d826d1e274704410",
+      "rules": [
+        "death.penalty_context_derivation"
+      ],
+      "citationIds": [
+        "l2solo-js-arena-duel-service",
+        "l2solo-js-bot-pvp-threats",
+        "l2solo-js-castle-siege",
+        "l2solo-js-clan-war-rules",
+        "l2solo-js-clan-war-runtime",
+        "l2solo-js-death-experience",
+        "l2solo-js-die",
+        "l2solo-js-received-hit",
+        "l2solo-js-siege-runtime",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
     "oracle-vectors/death-exp-loss.json": {
       "sha256": "df00c6136138456d1d7ab079564411221aca6a9cbe0b4b11fa40ba1b4523d73c",
       "rules": [
@@ -1373,7 +1527,7 @@
       ]
     },
     "oracle-vectors/death-no-penalty.json": {
-      "sha256": "a44f705746ac05672d1ee88308ced95632f79d591e619a74a2ac74cd8d635414",
+      "sha256": "8fc5fe307182bd901ff38369321b355f5c36634a1064555efd95470c2c17de97",
       "rules": [
         "death.lucky_protection",
         "death.no_penalty_contexts"
@@ -1564,6 +1718,21 @@
         "l2solo-js-strong-type-legacy-skills-data",
         "l2solo-js-world-data-native",
         "lisvus-npcskills-sql"
+      ]
+    },
+    "oracle-vectors/pk-item-drop.json": {
+      "sha256": "ec08c7b346d45949a91294a56dec10cd2f07017d6daab6017fb1835ed8b6267e",
+      "rules": [
+        "death.karma_item_drop"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-die",
+        "l2solo-js-pk-death-drop",
+        "l2solo-js-pk-drop-policy",
+        "lisvus-pc-death",
+        "lisvus-pvp-properties",
+        "lisvus-rates-properties"
       ]
     },
     "oracle-vectors/progression-cap.json": {

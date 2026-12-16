@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 349 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death, resurrection, quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 351 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection, quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -287,7 +287,7 @@ withdraw functions (not a Rust export).
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
 C4 progression, rewards, D2 drop/spoil and D3a Strong Type NPC max HP rules for exact integers/rationals.
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**349** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**351** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -295,7 +295,7 @@ or none).
 | `C4Spec/Progression.lean` | effective cap, clamp, max allowed EXP, award accounting, level scan | `effectiveLevelCap_c4`, `applyAward_conservation`, `applyAward_full_when_under_cap`, `applyAward_clamps_over_cap`, `levelForExperience_spec`, `levelForExperience_monotone`, `maximumAllowedExperience_valid` |
 | `C4Spec/Rewards.lean` | `level² * coeff`, gap `(5/6)^(gap-5)`, overhit `min(1/4, dmg/maxHp)`, round-before-rate pipeline | `calcAcquiredExpRat_natCast`, `gapFactor_of_le/gt`, `gapFactor_le_one`, `gapFactor_antitone_killer`, `overhitBonus_spec`, `adjustedExp_bounds`, `soloPipeline_order_matters` |
 | `C4Spec/Party.lean` | 1..9 bonus table, squared-level cutoff, share weights and rounding | `partyBonus_monotone`, `partyBonus_of_gt_nine`, `validMemberIndexes_nonempty/sorted/bounded`, `cutoffFactor_le_inv`, `shares_weights_sum_to_one`, `sum_rawShares_eq`, `roundedShare_spec` |
-| `C4Spec/DeathPenalty.lean` | 10/7/4% bps brackets, quartering, interval selection, half-up rounding, Lucky/no-penalty predicates | `deathExpLossBps_low/mid/high/quarter`, `deathExpLossRate_spec`, `deathExpLossRate_le_interval`, `deathExpLoss_getD_le_interval`, `deathLevelInterval_at_isMaxLevel`, `hasLuckyProtection_true_iff`, `deathPenaltyLoss_le_expBefore/interval` |
+| `C4Spec/DeathPenalty.lean` | 10/7/4% bps brackets, quartering, interval selection, half-up rounding, Lucky/no-penalty predicates and custom explicit reason fallback (`context.reason || explicit_no_penalty`) | `deathExpLossBps_low/mid/high/quarter`, `deathExpLossRate_spec`, `deathExpLossRate_le_interval`, `deathExpLoss_getD_le_interval`, `deathLevelInterval_at_isMaxLevel`, `hasLuckyProtection_true_iff`, `deathNoPenaltyReason_explicit/custom/empty`, `deathPenaltyLoss_le_expBefore/interval` |
 | `C4Spec/Resurrect.lean` | WIT-scaled restore with base floor and base+20/100 cap | `resurrectRestorePct_bounds`, `resurrectRestorePct_between`, `resurrectRestorePct_le_base_add_twenty`, `resurrectRestorePct_mono_wit` |
 | `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up, Adena rate fallback and floor scaling | `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, `questAdenaEffectiveRate_override/fallback`, `questAdenaReward_of_integer_rate`, `questAdenaReward_bounds_of_nonneg_rate`, `floorClamped_spec_of_nonneg` |
 | `C4Spec/Karma.lean` | karma constants, PK-kill karma formula (max(1)-normalized levels), EXP-driven wash/lost cap | `pkKillKarma_le_max/ge_min`, `pkKillKarma_eq_min_of_low_pk`, `pkKillKarma_known_values` (incl. level-0 normalization), `karmaWashForExperience_spec/mono`, `karmaLostForExperience_le_held/le_wash`, `karmaLostForExperience_eq_held_of_wash_ge` |
@@ -321,18 +321,21 @@ skill lookup have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 39 rules (28 classified `tested-only`, 11 `proven`:
+`verification/c4/rule-registry.json` has 41 rules (30 classified `tested-only`, 11 `proven`:`
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
 table, `progression.max_level` / `progression.exp_cap_award` / `progression.level_resolution`
 proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `adena.wire_cap` / `stack.split_merge_cap` / `warehouse.deposit_fee` /
 `warehouse.deposit_withdraw_conservation` rules proven via `l2-economy-lean`, and
 `shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`).
-`verification/c4/oracle-vectors/` contains 25 files / 1429 vectors with provenance from public C4
+`death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
+`death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
+against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`.
+`verification/c4/oracle-vectors/` contains 27 files / 1526 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 101 rows — 39 registry rules, 53 open-gap/residual areas, 2
+`coverage-matrix.md`) maps all 103 rows — 41 registry rules, 53 open-gap/residual areas, 2
 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
