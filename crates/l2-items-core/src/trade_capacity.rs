@@ -16,14 +16,15 @@
 //!   settlement delivery SQL target); a stack total above `max_stack` or a
 //!   new row beyond the allowance is rejected.
 //!
-//! Deliberate refinements over the JS projection, documented in
+//! Rows with amount `<= 0` are ignored, matching the pre-cutover JS item
+//! loader and the native bag query (both expose positive-amount rows only).
+//!
+//! Deliberate refinement over the JS projection, documented in
 //! `verification/c4/gap-report.md` and `rule-registry.json`:
 //!
 //! * the JS projection keys stack targets and totals by `selfId` only and
 //!   ignores equipped/petData rows; this helper follows the delivery SQL so the
 //!   admission result equals the post-settlement row count;
-//! * rows with amount `<= 0` are ignored because the runtime bag query selects
-//!   only positive-amount rows (JS would count a legacy zero-amount row).
 //!
 //! Failure priority is the JS `prepareCommit` order: slot capacity, then
 //! weight, then stack overflow; [`combine_trade_capacity_failures`] applies
@@ -132,6 +133,14 @@ pub fn combine_trade_capacity_failures(
 /// the raw-row slot projection, the f64 load projection and the per-category
 /// admission flags without short-circuiting, so callers can apply the combined
 /// error priority across both receivers.
+///
+/// Caller contract: incoming non-stackable lines always add fresh rows and are
+/// not recorded in the stack merge-target map, so a later incoming stackable
+/// line with the same `self_id` only merges into an existing delivery target
+/// (or adds a new row). Per-line `stackable` disagreement for one `self_id` is
+/// theoretical because the runtime and pre-cutover JS derive `stackable` from
+/// the item template plus pet metadata, so all rows and lines for one item id
+/// agree.
 pub fn project_trade_receiver_capacity(
     bag: &[TradeBagRow],
     outgoing: &[TradeOutgoingLine],
@@ -140,6 +149,8 @@ pub fn project_trade_receiver_capacity(
     max_load: f64,
     max_stack: u64,
 ) -> TradeReceiverProjection {
+    // The pre-cutover JS item loader and native bag query expose only
+    // positive-amount rows; keep the filter for parity with direct callers.
     let rows: Vec<&TradeBagRow> = bag.iter().filter(|row| row.amount > 0).collect();
     let current_rows = rows.len();
 

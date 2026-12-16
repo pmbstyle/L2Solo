@@ -8758,12 +8758,12 @@
           {
             "path": "crates/l2-items-core/src/trade_capacity.rs",
             "symbol": "project_trade_receiver_capacity",
-            "lines": "135-242"
+            "lines": "144-252"
           },
           {
             "path": "crates/l2-items-core/src/trade_capacity.rs",
             "symbol": "combine_trade_capacity_failures",
-            "lines": "112-125"
+            "lines": "113-126"
           }
         ],
         "runtime": [
@@ -8823,18 +8823,13 @@
           "C4Spec.Proofs.Trade.stackMergeAllowed_known_values"
         ],
         "status": "proven",
-        "notes": "C4Spec/Trade.lean models the raw-row allowance projectedRows <= max slotLimit currentRows, the row-freed predicate, the exact-rational weight allowance projectedLoad <= max maxLoad currentLoad and the MAX_STACK stack merge cap; C4Spec/Proofs/Trade.lean proves 21 properties audited in C4Spec/CheckAxioms.lean (372 total C4Spec audits). Runtime f64 mass summation, SQLite slot-limit reads and SQL delivery-target selection remain tested-only; pre-cutover JS keys stack targets by selfId only (documented divergence)."
+        "notes": "C4Spec/Trade.lean models the raw-row allowance projectedRows <= max slotLimit currentRows, the row-freed predicate, the exact-rational weight allowance projectedLoad <= max maxLoad currentLoad and the MAX_STACK stack merge cap; C4Spec/Proofs/Trade.lean proves 21 properties audited in C4Spec/CheckAxioms.lean (421 total C4Spec audits). Runtime f64 mass summation, SQLite slot-limit reads and SQL delivery-target selection remain tested-only; pre-cutover JS keys stack targets by selfId only (documented divergence)."
       },
       "knownDivergences": [
         {
           "classification": "implementation_edge",
           "severity": "low",
           "summary": "Pre-cutover JS inventoryCapacity keys stack targets and incomingNew by selfId only and ignores equipped/pet metadata rows. Native projection follows the settlement delivery SQL target rule (lowest-id remaining row matching (selfId, enchant), equipped = 0, pet metadata IS NULL), so enchanted, equipped and pet metadata rows can be admitted or rejected differently from JS; the delivery-consistent result keeps admission equal to the post-settlement row count. Vectors enchanted-stack-*, equipped-stack-row-not-delivery-target and pet-row-stack-not-delivery-target record the real JS output in referenceDivergence and are cross-checked against BotTradeService.inventoryCapacity."
-        },
-        {
-          "classification": "implementation_edge",
-          "severity": "low",
-          "summary": "JS inventoryCapacity counts every row returned by fetchItems() (including a legacy zero-amount row) in inventory.length; native loads only amount > 0 rows, so a legacy zero-amount row is not counted as a current row. All valid inventory rows have positive amount."
         },
         {
           "classification": "policy",
