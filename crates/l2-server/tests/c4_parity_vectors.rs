@@ -25,9 +25,15 @@ use l2_cold_world_core::rates::{
     drop_item_base_chance, drop_item_selection_weight, expected_drop_amount, group_rate,
     RateProfile,
 };
-use l2_cold_world_core::rewards::{mob_experience_rewards, progression_for_fight, SpotRewardInput};
+use l2_cold_world_core::rewards::{
+    mob_experience_rewards, progression_for_fight, solo_kill_experience, SpotRewardInput,
+};
 use l2_cold_world_core::rng::FastRng;
 use l2_hot_combat_core as hot;
+use l2_progression_verified::{
+    apply_exp_award, clamp_level, effective_level_cap, level_for_experience,
+    maximum_allowed_experience,
+};
 use l2_world_data::{
     ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
     ItemTextMeta, NpcBaseMeta, RawNpcRewardInput, RevitalizeTable, SkillTreeEntry, StaticWorldData,
@@ -245,6 +251,88 @@ fn exp_party_cutoff_vectors_match_rust() {
             comp_shares_experience(&levels),
             b(case, "sharesAll"),
             "party cutoff mismatch for levels {levels:?}"
+        );
+    }
+}
+
+#[test]
+fn exp_solo_kill_rate_vectors_match_rust() {
+    let root = vectors();
+    for case in arr(obj(&root, "exp"), "soloKill") {
+        let label = s(case, "label");
+        let (exp_out, sp_out) = solo_kill_experience(
+            f(case, "acquiredExp"),
+            f(case, "rewardSp"),
+            f(case, "killerLevel"),
+            f(case, "npcLevel"),
+            f(case, "expRate"),
+            f(case, "spRate"),
+            f(case, "expMul"),
+        );
+        assert_eq!(exp_out, i(case, "grantedExp"), "soloKill exp {label}");
+        assert_eq!(sp_out, i(case, "grantedSp"), "soloKill sp {label}");
+    }
+}
+
+#[test]
+fn exp_progression_cap_vectors_match_rust() {
+    let root = vectors();
+    let cap = obj(obj(&root, "exp"), "progressionCap");
+    let table = repo_experience_table();
+    let thresholds = &table.levels;
+    let mut configs: HashMap<String, (u32, u64)> = HashMap::new();
+    for config in arr(cap, "configs") {
+        let name = s(config, "name");
+        let max_level = i(config, "maxLevel") as u32;
+        let content_cap = i(config, "contentCap") as u32;
+        let effective = i(config, "effectiveLevelCap") as u32;
+        let max_allowed = i(config, "maxAllowedExp") as u64;
+        assert_eq!(
+            effective_level_cap(max_level, content_cap),
+            effective,
+            "effectiveLevelCap {name}"
+        );
+        assert_eq!(
+            maximum_allowed_experience(effective, thresholds),
+            Some(max_allowed),
+            "maximumAllowedExperience {name}"
+        );
+        configs.insert(name.to_string(), (effective, max_allowed));
+    }
+    let config_for = |case: &Value| -> (u32, u64) {
+        *configs
+            .get(s(case, "config"))
+            .unwrap_or_else(|| panic!("unknown config {}", s(case, "config")))
+    };
+    for case in arr(cap, "clampLevel") {
+        let (cap_level, _) = config_for(case);
+        let level = i(case, "level");
+        assert_eq!(
+            clamp_level(level.max(1) as u32, cap_level),
+            i(case, "expectedLevel") as u32,
+            "clampLevel level={level} config={}",
+            s(case, "config")
+        );
+    }
+    for case in arr(cap, "applyAward") {
+        let (_, max_allowed) = config_for(case);
+        let current = i(case, "currentExp").max(0) as u64;
+        let requested = i(case, "requestedExp").max(0) as u64;
+        let award = apply_exp_award(current, requested, max_allowed);
+        assert_eq!(award.requested, i(case, "requested") as u64, "award requested {case}");
+        assert_eq!(award.accepted, i(case, "accepted") as u64, "award accepted {case}");
+        assert_eq!(award.discarded, i(case, "discarded") as u64, "award discarded {case}");
+        assert_eq!(award.total_exp, i(case, "totalExp") as u64, "award totalExp {case}");
+    }
+    for case in arr(cap, "levelForExperience") {
+        let (cap_level, _) = config_for(case);
+        let total = i(case, "totalExp") as u64;
+        let fallback = i(case, "fallback") as u32;
+        assert_eq!(
+            level_for_experience(total, fallback, cap_level, thresholds),
+            i(case, "expectedLevel") as u32,
+            "levelForExperience total={total} config={}",
+            s(case, "config")
         );
     }
 }

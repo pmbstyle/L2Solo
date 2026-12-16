@@ -22,7 +22,7 @@ Run everything from the repository root. Every live test uses ephemeral ports, a
 throwaway SQLite database, and a freshly spawned server; none touches a running
 server or a real save database.
 
-### Tier 0 — live TCP EXP smoke (fast, ~30 s on a debug build)
+### Tier 0 — live TCP EXP smoke (fast, ~30 s; two live kills dominate the runtime, measured ~31 s on the release build)
 
 ```bash
 cargo build --release -p l2-server
@@ -51,13 +51,12 @@ node scripts/live-exp-smoke.js
   145/145 HP and 45/45 MP values on level-up.
 - `--json` prints a machine-readable result; `--binary <path>` and
   `--data-dir <path>` allow testing another build/worktree.
-- On the pre-fix baseline `b20bb0c06` the smoke is **RED** with
-  `Fresh kill must emit exactly one SystemMessage 95 (earnedExpAndSp), got []`.
-  After the EXP/level-up fix (TON14/L2Solo#264) both the tracked smoke and the
-  local wire-suite suite are **GREEN** on the fixed build.
+- On current develop (kill EXP fix in pmbstyle/L2Solo#419) the tracked smoke and the
+  local wire-suite suite are **GREEN**. On the pre-fix baseline `b20bb0c06` they are
+  **RED** with `Fresh kill must emit exactly one SystemMessage 95 (earnedExpAndSp), got []`.
 
 The local workspace QA harness `wire-suite` (outside this repository) also carries
-the same suite as `exp-and-levels`, plus broader multi-client suites; see `6.
+the same suite as `exp-and-levels`, plus broader multi-client suites; see Section 6.
 
 ### Tier 1 — PR CI (light, automatic)
 
@@ -122,7 +121,7 @@ against a spawned server), **Multi-client E2E** (two or more live clients),
 | Buffs, effects, stats, caps | `effects.rs` self-buff/expiry; `stat_sources.rs` passives, armor sets, item skills, grade penalty; `admin.rs` full buff; `packets.rs` stats/movement | `proptest_protocol.rs` response encoders (incl. abnormal/short-buff) | `live_summon_buff_stance_matches_golden_over_tcp`; `self_buff_updates_stats...` | Local wire-suite `summon-buff-stance` | — | `c4_parity_vectors.rs`: caps/brackets, combat stat/damage/hit/crit, shield vectors; base-stat table rounding documented in `c4-parity-vectors.md` | Covered (caps/combat); stat-table parity note |
 | Combat, death, respawn, PvP | `combat.rs` lethal/decay/respawn/CP tests; `combat_melee_golden.json`; `combat_magic_golden.json` | `proptest_protocol.rs`; attack/skill response encoders | `player_selects_and_kills_gremlin_over_tcp...`; `live_dead_actor_action_use...`; `live-exp-smoke.js` kills | Local wire-suite `combat-and-skills`; two-client PvP flows are not in PR CI | Bot retaliation/revive and AoI unit tests; accelerated worlds | `c4_parity_vectors.rs`: melee/blow/magic damage, hit chance, crit roll, shield, death-link/fatal/lethal/drain/heal | Covered (PvE); multi-client PvP partial |
 | Loot, drops, spoil, adena | `ground_items.rs` player drop/pickup/eviction; `l2-cold-world-core` drop/spoil rate units; `l2-cold-world-core` progression/loot tests | `proptest_protocol.rs` item/ground packets | `live_inventory_ground_drop_peer_aoi_and_pickup...` (player drop) | Local wire-suite `inventory-ground` | Accelerated-world `market_trades`/drop telemetry via world-health | `c4_parity_vectors.rs`: drop group rates, base chance, selection weight, expected amount | Partial — player ground drops covered; monster-kill SpawnItem/adena/spoil not yet in native (follow-up outside EXP PR) |
-| EXP/SP and levels | `l2-cold-world-core` `mob_experience_rewards`; `c4_parity_vectors.rs` (gap, acquired base, table boundaries, party cutoff, caps) | `encode_console_text`/`user_info`/`status_update` covered by protocol tests + parity | `scripts/live-exp-smoke.js` (fresh kill, level-up, DB, relogin, restart, bystander negative control) | Local wire-suite `exp-and-levels` (same contract + restart) | — | JS-reference vectors for gap factor, `level^2 * mod`, solo rate ordering, level thresholds, party cutoff; C4 reference caps. `soloKill` rates/ProgressionCap/party-shares consumers land with the EXP/progression helpers | **RED on baseline** (`b20bb0c06`) — tracked in TON14/L2Solo#264; turns GREEN with the EXP fix |
+| EXP/SP and levels | `l2-cold-world-core` `mob_experience_rewards`/`solo_kill_experience`; `c4_parity_vectors.rs` (gap, acquired base, table boundaries, solo kill rates, progression cap, party cutoff, caps) | `encode_console_text`/`user_info`/`status_update` covered by protocol tests + parity | `scripts/live-exp-smoke.js` (fresh kill, level-up, DB, relogin, restart, bystander negative control) | Local wire-suite `exp-and-levels` (same contract + restart) | — | JS-reference vectors for gap factor, `level^2 * mod`, solo rate ordering, level thresholds, soloKill rates, ProgressionCap applyAward/clampLevel, party cutoff; C4 reference caps. All consumed in `c4_parity_vectors.rs` except party share amounts | Covered — kill EXP fix landed in pmbstyle/L2Solo#419; tracked smoke + wire-suite GREEN on develop (fresh 29/2, level-up 2/79/2, relogin/restart); `b20bb0c06` RED retained as regression control |
 | Party and chat | `l2-bot-party-core` (82 tests: composition, cutoff, loot/PvP, raid rules); bot party unit suites | Whisper/party decoders in `proptest_protocol.rs` | `live_player_lifecycle...` speak/whisper | Local wire-suite `party-clan-chat` (whisper, clan create/invite/chat) | Hot-party/background-party accelerated worlds | JS party cutoff vectors consumed by `comp_shares_experience`; JS share amounts stored pending helper | Partial — bot party logic covered; player party UI/dismiss requests are guarded |
 | Craft and manufacture | `craft.rs` recipe book/preview/craft/guards; `craft_manufacture_golden.json` | `proptest_protocol.rs` recipe/manufacture decoders | `live_craft_manufacture_flow_matches_golden_over_tcp` | Local wire-suite `craft-manufacture` | Dwarf profession/crafting economy units; accelerated-world crafting telemetry | `craft_manufacture_golden.json` from JS reference | Covered |
 | Enchant and crystallize | `enchant.rs` success/fail/blessed/break/stat/equipped; `enchant_golden.json` | `proptest_protocol.rs` enchant/choose-item decoders | `live_enchant_flow_matches_golden_over_tcp` | Local wire-suite `enchant` | Bot economy/enchant units | `enchant_golden.json`; C4 enchant chance vectors in caps | Covered (enchant); crystallize gap |
@@ -143,7 +142,7 @@ JS reference in public git history. `crates/l2-server/tests/c4_parity_vectors.rs
 calls production Rust functions and compares them with the stored vectors; it never
 recomputes an expected value with the Rust implementation under test. See
 [c4-parity-vectors.md](./c4-parity-vectors.md) for provenance, families,
-rounding notes and pending consumers.
+rounding notes and consumer status.
 
 The consumers run in PR CI as part of `cargo test --workspace --locked`:
 
@@ -205,7 +204,6 @@ golden packet record/compare. It is intentionally not required for CI; the track
 - **Heavy-only areas**: clan wars, castle sieges, Seven Signs lifecycle, bot
   economy/market and living-world profession progression rely on accelerated worlds
   and the deep soak rather than PR CI.
-- **Pending parity consumers**: `exp.soloKill` (rate-adjusted solo kill),
-  `exp.progressionCap.applyAward`/`clampLevel` and `exp.party.shares` vectors are
-  stored and documented; the EXP fix branch now provides `solo_kill_experience` and
-  `l2-progression-verified`, so the consumers should be wired when that branch merges.
+- **Pending parity consumers**: `exp.party.bonus` and `exp.party.shares` remain
+  stored vectors (no public Rust party-share helper yet); `exp.party.cutoff`,
+  `exp.soloKill` and `exp.progressionCap` are consumed by the parity tests.

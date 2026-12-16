@@ -72,11 +72,11 @@ required.
 | --- | --- | --- | --- |
 | `exp.gapFactor` + `exp.mobRewards` | 11 + 49 | `exp_mob_reward_vectors_match_rust` -> `l2_cold_world_core::rewards::mob_experience_rewards` | Consumed |
 | `exp.acquiredExp` (`level^2 * reward`) | 9 | `exp_acquired_base_vectors_match_cold_progression` -> `progression_for_fight` over a synthetic `StaticWorldData` | Consumed |
-| `exp.table` + `exp.progressionCap.configs/levelForExperience` | 78 + 13 + 2 | `exp_table_and_level_boundary_vectors_match_rust` -> `ExperienceTable::exp_for_level`, `maxAllowed = threshold above cap - 1`, boundary checks | Consumed (table/boundaries; full `applyAward` loop pending) |
+| `exp.table` + `exp.progressionCap.configs/levelForExperience` | 78 + 13 + 2 | `exp_table_and_level_boundary_vectors_match_rust` -> `ExperienceTable::exp_for_level`, `maxAllowed = threshold above cap - 1`, boundary checks | Consumed |
 | `exp.party.cutoff` | 10 | `exp_party_cutoff_vectors_match_rust` -> `l2_bot_party_core::party_rules::comp_shares_experience` | Consumed (cutoff boolean) |
-| `exp.soloKill` (rate-adjusted solo kill) | 11 | pending `solo_kill_experience` (present on the EXP fix branch; consumer wired after merge) | Stored; consumer pending |
-| `exp.progressionCap.applyAward` / `clampLevel` | 9 + 8 | pending `l2-progression-verified` integration (crate present on the EXP fix branch; consumer wired after merge) | Stored; consumer pending |
-| `exp.party.bonus` / `exp.party.shares` | 9 + 5 | pending party-share helper | Stored; consumer pending |
+| `exp.soloKill` (rate-adjusted solo kill) | 11 | `exp_solo_kill_rate_vectors_match_rust` -> `l2_cold_world_core::rewards::solo_kill_experience` | Consumed |
+| `exp.progressionCap.applyAward` / `clampLevel` | 9 + 8 | `exp_progression_cap_vectors_match_rust` -> `l2_progression_verified` (effective cap, max allowed, clamp level, apply award, level lookup) | Consumed |
+| `exp.party.bonus` / `exp.party.shares` | 9 + 5 | no public Rust party-share helper yet | Stored; consumer pending |
 | `combat.attackTimes` (melee/bow/skill hit time) | 7 + 8 + 7 | Both `l2_hot_combat_core` and `l2_cold_world_core::hit_rules` in `combat_attack_time_vectors_match_rust` | Consumed |
 | `combat.hitChance` / `rollCritical` | 45 + 13 | `l2_hot_combat_core::{hit_chance, roll_critical}` in `combat_hit_and_crit_vectors_match_rust` | Consumed |
 | `combat.meleeDamage` / `blowDamage` / `magicDamage` | 10 + 5 + 6 | hot and cold implementations in `combat_damage_and_support_vectors_match_rust` | Consumed |
@@ -86,13 +86,13 @@ required.
 | `prices.npcBuyPrice` | 15 | `price_vectors_match_rust` -> `l2_c4_rules_core::npc_buy_price` | Consumed |
 | `professions.secondProf` / `thirdClassParent` | 49 | `profession_vectors_match_rust` -> `l2_bot_ops_core::bot_roles` | Consumed |
 
-The `soloKill`, `progressionCap.applyAward`/`clampLevel` and `party.shares` vectors
-are generated and stored now so the EXP/progression helpers can consume them as
-soon as they land, without regenerating or hand-writing expectations. The live EXP
-harness independently pins the current runtime values for Gremlin x1 and the level-up
-case. The EXP fix branch already reports the same real
-Stakato values (794 L41 -> 2103/137, L78 killer -> 6/0; 798 L45 -> 2612/181, L78 -> 16/1);
-wire the `soloKill` and `progressionCap` consumers when that branch merges.
+`exp.soloKill` and `exp.progressionCap` are now consumed by the Rust tests against
+the helpers that landed with the kill EXP fix (pmbstyle/L2Solo#419); `exp.party.cutoff`
+is consumed via `comp_shares_experience`, while `exp.party.bonus`/`exp.party.shares`
+remain stored vectors until a public Rust party-share helper exists. The live EXP
+harness independently pins the runtime values for Gremlin x1, the level-up case and
+the real-data Stakato values (794 L41 -> 2103/137, L78 killer -> 6/0; 798 L45 ->
+2612/181, L78 -> 16/1).
 
 ## 4. Adding vectors
 
