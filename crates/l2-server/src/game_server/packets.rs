@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// C4 UserInfo relation field bit set for a clan leader (JS UserInfo
+/// `(isLeader ? 0x40 : 0) | siege`); RelationChanged uses its own 0x40/0x80 mask.
+const USER_INFO_RELATION_LEADER: i32 = 0x40;
+
 /// JS `SendPacket.writeD` truncates fractional numbers toward zero
 /// (`Buffer.writeInt32LE`). `UserInfo` writes several unrounded collective
 /// stats directly, so match that conversion when packing wire ints.
@@ -244,6 +248,28 @@ pub(super) fn build_user_info_and_view_with_posture(
     (pkt, view)
 }
 
+/// Runtime player stat/packet inputs beyond the persisted character record:
+/// active effects (conditional stats, HP thresholds), posture/movement state,
+/// the build clock used to ignore expired effects, and the PvP flag.
+#[derive(Clone, Copy)]
+pub(super) struct PlayerStatContext<'a> {
+    pub expand_inventory_level: i32,
+    pub use_computed_stats: bool,
+    pub private_store_type: u8,
+    pub seated: bool,
+    pub walking: bool,
+    pub moving: bool,
+    pub mods: &'a l2_hot_combat_core::EffectStatModifiers,
+    pub abnormal_mask: u32,
+    pub effects: &'a [super::effects::ActiveEffect],
+    pub now_ms: u64,
+    pub pvp_flag: i32,
+    /// Active-siege relation bits (0x200 participant / 0x400 attacker) for the
+    /// UserInfo relation field, computed from the live CastleState and position.
+    pub siege_relation: i32,
+}
+
+/// Backwards-compatible wrapper for static callers without active effects.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects(
     ch: &CharacterRecord,
@@ -270,6 +296,8 @@ pub(super) fn build_user_info_and_view_with_effects(
     )
 }
 
+/// Backwards-compatible PvP-flagged wrapper for static callers without active
+/// effects (e.g. PvP flag refresh and peace-zone tests).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     ch: &CharacterRecord,
@@ -283,6 +311,39 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     walking: bool,
     pvp_flag: i32,
 ) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
+    let ctx = PlayerStatContext {
+        expand_inventory_level,
+        use_computed_stats,
+        private_store_type,
+        seated,
+        walking,
+        moving: false,
+        mods,
+        abnormal_mask,
+        effects: &[],
+        now_ms: 0,
+        pvp_flag,
+        siege_relation: 0,
+    };
+    build_user_info_and_view_with_context(ch, world_data, &ctx)
+}
+
+/// Builds UserInfo (0x04), PlayerActorView, and effective max HP/MP/CP from the
+/// character record plus the full runtime stat context (active-effect
+/// conditional stats, movement/posture situation and clan display fields).
+pub(super) fn build_user_info_and_view_with_context(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    ctx: &PlayerStatContext<'_>,
+) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
+    let expand_inventory_level = ctx.expand_inventory_level;
+    let use_computed_stats = ctx.use_computed_stats;
+    let private_store_type = ctx.private_store_type;
+    let seated = ctx.seated;
+    let walking = ctx.walking;
+    let mods = ctx.mods;
+    let abnormal_mask = ctx.abnormal_mask;
+    let pvp_flag = ctx.pvp_flag;
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -296,18 +357,41 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     // Everything that feeds the collective stats beyond active effects:
     // passive skills, armor sets, equipment item skills, weapon SAs and the
     // Expertise grade penalty (CalculateStats.js + EffectStats.js).
-    let (additions, hp_condition_thresholds) = if use_computed_stats {
-        let resolved = super::stat_sources::resolve_stat_additions(world_data, ch, mods, seated);
-        let thresholds =
-            super::stat_sources::hp_condition_thresholds(world_data, ch, &resolved.situation);
-        (resolved.additions, thresholds)
+    let (additions, hp_condition_thresholds, has_movement_conditioned_stats) = if use_computed_stats
+    {
+        let resolved = super::stat_sources::resolve_stat_additions_with_effects(
+            world_data,
+            ch,
+            mods,
+            ctx.effects,
+            ctx.now_ms,
+            seated,
+            walking,
+            ctx.moving,
+        );
+        let thresholds = super::stat_sources::hp_condition_thresholds_with_effects(
+            world_data,
+            ch,
+            &resolved.situation,
+            ctx.effects,
+            ctx.now_ms,
+        );
+        let movement = super::stat_sources::has_movement_conditioned_stats(
+            world_data,
+            ch,
+            ctx.effects,
+            ctx.now_ms,
+        );
+        (resolved.additions, thresholds, movement)
     } else {
         (
             super::stat_sources::StatSourceAdditions {
                 mods: *mods,
                 armor_bonus_mp: 0.0,
+                weight_penalty: 0,
             },
             Vec::new(),
+            false,
         )
     };
     let mods = &additions.mods;
@@ -351,7 +435,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     let base_crit = tmpl.map(|t| t.crit).unwrap_or(40.0);
     let base_atk_spd = tmpl.map(|t| t.atk_spd).unwrap_or(300.0);
 
-    let mut total_load = 0.0f64;
+    let total_load = super::stat_sources::total_item_load(world_data, ch);
     let mut weapon_equipped = false;
     let mut weapon_kind = l2_hot_combat_core::WeaponKind::Unarmed;
     let mut weapon_p_atk = 0.0;
@@ -380,11 +464,6 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     let mut armor_evasion = 0.0;
 
     for item in &ch.items {
-        if let Some(wire) = world_data.item_wire.get(&item.self_id) {
-            if item.amount > 0 && wire.mass.is_finite() && wire.mass > 0.0 {
-                total_load += (item.amount as f64) * wire.mass;
-            }
-        }
         if item.equipped {
             if let Some(it) = world_data.static_world.get_item(item.self_id) {
                 let kind_str = world_data
@@ -472,6 +551,14 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     let eff_int = l2_hot_combat_core::apply_base_stat_mod(base_int, mods.int_add, mods.int_mul);
     let eff_wit = l2_hot_combat_core::apply_base_stat_mod(base_wit, mods.wit_add, mods.wit_mul);
     let eff_men = l2_hot_combat_core::apply_base_stat_mod(base_men, mods.men_add, mods.men_mul);
+
+    // C4 revitalize-curve regeneration per second, before the hot-world posture
+    // state multiplier (seated 1.5 / moving 0.7 / idle 1.1).
+    let (hp_regen_per_s, mp_regen_per_s, cp_regen_per_s) = if use_computed_stats {
+        super::stat_sources::player_regen_per_second(world_data, ch.level, eff_con, eff_men, mods)
+    } else {
+        (0.0, 0.0, 0.0)
+    };
 
     let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
     let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
@@ -663,6 +750,15 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         )
     };
 
+    // JS UserInfo relation: (isLeader ? 0x40 : 0) | siege; the native server has
+    // no siege relation state, so a clan leader carries 0x40 and members 0.
+    // (RelationChanged uses its own 0x40 member / 0x80 leader mask.)
+    let clan_relation = if ch.clan_id != 0 && ch.clan_leader_id == ch.id {
+        USER_INFO_RELATION_LEADER
+    } else {
+        0
+    };
+
     let mut ints = [0i32; USER_INFO_INTS_LEN];
     ints[0] = ch.loc_x;
     ints[1] = ch.loc_y;
@@ -719,7 +815,10 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     ints[70] = ch.face;
     ints[71] = 0; // is_gm
     ints[72] = bounded_i64_to_i32(ch.clan_id); // clan_id
-    ints[73..77].fill(0); // crest/ally/relation
+    ints[73] = ch.clan_crest_id; // clan crest id
+    ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
+    ints[75] = ch.clan_ally_crest_id; // ally crest id
+    ints[76] = clan_relation | ctx.siege_relation; // leader/siege relation flags
     ints[77] = 0; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
@@ -730,12 +829,13 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     } else {
         0
     };
-    ints[83..87].fill(0);
+    ints[83] = ch.clan_privileges; // clan privileges
+    ints[84..87].fill(0);
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
     ints[90] = weapon_enchant_effect(&paperdoll);
-    ints[91] = 0;
+    ints[91] = ch.clan_large_crest_id;
 
     let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, move_mult, atk_spd_mult, radius, size];
     let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
@@ -769,6 +869,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
             1.0
         },
         walking,
+        moving: ctx.moving,
         swim_speed,
         cast_spd: cast_spd_i32,
         atk_spd: atk_spd_i32,
@@ -779,12 +880,21 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         expand_inventory_level,
         clan_id: ch.clan_id,
         clan_privileges: ch.clan_privileges,
+        clan_crest_id: ch.clan_crest_id,
+        clan_large_crest_id: ch.clan_large_crest_id,
+        clan_ally_id: ch.clan_ally_id,
+        clan_ally_crest_id: ch.clan_ally_crest_id,
         private_store_type,
         seated,
         abnormal_mask,
         paperdoll,
         combat,
         hp_condition_thresholds,
+        hp_regen_per_s,
+        mp_regen_per_s,
+        cp_regen_per_s,
+        has_movement_conditioned_stats,
+        weight_penalty: additions.weight_penalty,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)
@@ -832,7 +942,9 @@ pub(super) fn build_char_info_packet(
     ints[25] = view.hair_color;
     ints[26] = view.face;
     ints[27] = bounded_i64_to_i32(view.clan_id); // clan_id
-    ints[28..31].fill(0); // crest/ally/ally crest
+    ints[28] = view.clan_crest_id; // clan crest id
+    ints[29] = bounded_i64_to_i32(view.clan_ally_id); // ally id
+    ints[30] = view.clan_ally_crest_id; // ally crest id
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
@@ -841,7 +953,7 @@ pub(super) fn build_char_info_packet(
     ints[36] = view.abnormal_mask as i32; // abnormal_mask
     ints[37..40].fill(0);
     ints[40] = weapon_enchant_effect(&view.paperdoll);
-    ints[41] = 0;
+    ints[41] = view.clan_large_crest_id;
 
     let f64s: [f64; CHAR_INFO_F64S_LEN] = [
         view.move_mult,
@@ -1154,6 +1266,11 @@ mod tests {
             karma: 0,
             clan_id: 0,
             clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items,
             passive_skills: Vec::new(),
         }

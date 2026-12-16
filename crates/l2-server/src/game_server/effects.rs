@@ -22,6 +22,25 @@ use super::*;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 const HP_REGEN_SKILL_IDS: [u32; 3] = [1044, 2139, 4326];
 
+/// Gear requirements of one active-effect conditional stat block, kept owned so
+/// blocks restored from the saved effects JSON can round-trip unchanged.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EffectConditionalRequires {
+    pub armor_kind: Option<String>,
+    pub armor_kinds: Vec<String>,
+    pub excluded_armor_kinds: Vec<String>,
+}
+
+/// One active-effect conditional stat block (JS `EffectStats` / `C4SkillEffects`
+/// `conditionalStats` entry): applies while its HP/posture condition and gear
+/// requirement hold, e.g. 292 Totem Spirit: Bison at <= 60% HP.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct EffectConditionalStat {
+    pub condition: l2_skills_core::skill_rules::CondStatConditionDef,
+    pub requires: Option<EffectConditionalRequires>,
+    pub stats: Vec<(String, f64)>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ActiveEffect {
     pub key: String,
@@ -35,6 +54,7 @@ pub(super) struct ActiveEffect {
     pub dispellable: bool,
     pub toggle: bool,
     pub stats: Vec<(String, f64)>,
+    pub conditional_stats: Vec<EffectConditionalStat>,
     pub expires_at_ms: Option<u64>,
     pub sequence: u64,
 }
@@ -54,7 +74,7 @@ impl ActiveEffect {
     }
 
     pub(super) fn has_stats(&self) -> bool {
-        !self.stats.is_empty()
+        !self.stats.is_empty() || self.conditional_stats.iter().any(|entry| !entry.stats.is_empty())
     }
 }
 
@@ -157,6 +177,36 @@ pub(super) fn build_effect_from_semantic(
             }
         }
     }
+    let conditional_stats = semantic
+        .conditional_stats
+        .iter()
+        .filter_map(|entry| {
+            let stats: Vec<(String, f64)> = entry
+                .stats
+                .iter()
+                .filter_map(|(key, value)| match value {
+                    StatValue::Num(n) if n.is_finite() => Some((key.clone(), *n)),
+                    _ => None,
+                })
+                .collect();
+            if stats.is_empty() {
+                return None;
+            }
+            Some(EffectConditionalStat {
+                condition: entry.condition,
+                requires: entry.requires.map(|req| EffectConditionalRequires {
+                    armor_kind: req.armor_kind.map(str::to_string),
+                    armor_kinds: req.armor_kinds.iter().map(|kind| (*kind).to_string()).collect(),
+                    excluded_armor_kinds: req
+                        .excluded_armor_kinds
+                        .iter()
+                        .map(|kind| (*kind).to_string())
+                        .collect(),
+                }),
+                stats,
+            })
+        })
+        .collect();
     let stack_family = semantic.stack_family.clone().or_else(|| {
         HP_REGEN_SKILL_IDS
             .contains(&skill_id)
@@ -191,6 +241,7 @@ pub(super) fn build_effect_from_semantic(
         dispellable: semantic.dispellable.unwrap_or(true),
         toggle: semantic.operate_type.as_deref() == Some("toggle"),
         stats,
+        conditional_stats,
         expires_at_ms: Some(now_ms.saturating_add(duration_ms)),
         sequence: 0,
     })
@@ -300,6 +351,150 @@ pub(super) fn build_short_buff_status_update_packet(
     encode_short_buff_status_update(0, 0, 0)
 }
 
+/// JS-compatible `conditionalStats` array for one active effect
+/// (`EffectStore.normalize` shape: `{condition, requires, stats}`).
+fn conditional_stats_to_json(eff: &ActiveEffect) -> OutJson {
+    OutJson::Array(
+        eff.conditional_stats
+            .iter()
+            .map(|entry| {
+                let mut cond = Vec::new();
+                if let Some(v) = entry.condition.actor_hp_percent_at_most {
+                    cond.push(("actorHpPercentAtMost".to_string(), OutJson::Number(v)));
+                }
+                if let Some(v) = entry.condition.moving {
+                    cond.push(("moving".to_string(), OutJson::Bool(v)));
+                }
+                if let Some(v) = entry.condition.seated {
+                    cond.push(("seated".to_string(), OutJson::Bool(v)));
+                }
+                if let Some(v) = entry.condition.walking {
+                    cond.push(("walking".to_string(), OutJson::Bool(v)));
+                }
+                let requires = match &entry.requires {
+                    Some(req) => {
+                        let mut fields = Vec::new();
+                        if let Some(kind) = &req.armor_kind {
+                            fields.push(("armorKind".to_string(), OutJson::String(kind.clone())));
+                        }
+                        if !req.armor_kinds.is_empty() {
+                            fields.push((
+                                "armorKinds".to_string(),
+                                OutJson::Array(
+                                    req.armor_kinds
+                                        .iter()
+                                        .map(|kind| OutJson::String(kind.clone()))
+                                        .collect(),
+                                ),
+                            ));
+                        }
+                        if !req.excluded_armor_kinds.is_empty() {
+                            fields.push((
+                                "excludedArmorKinds".to_string(),
+                                OutJson::Array(
+                                    req.excluded_armor_kinds
+                                        .iter()
+                                        .map(|kind| OutJson::String(kind.clone()))
+                                        .collect(),
+                                ),
+                            ));
+                        }
+                        OutJson::Object(fields)
+                    }
+                    None => OutJson::Null,
+                };
+                let stats = OutJson::Object(
+                    entry
+                        .stats
+                        .iter()
+                        .map(|(k, v)| (k.clone(), OutJson::Number(*v)))
+                        .collect(),
+                );
+                OutJson::Object(vec![
+                    ("condition".to_string(), OutJson::Object(cond)),
+                    ("requires".to_string(), requires),
+                    ("stats".to_string(), stats),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// Parses one saved effect's `conditionalStats` array back into conditional
+/// stat blocks (missing/invalid entries are ignored, older rows stay valid).
+fn parse_conditional_stats(
+    obj: &std::collections::BTreeMap<String, JsonValue>,
+) -> Vec<EffectConditionalStat> {
+    let Some(entries) = obj.get("conditionalStats").and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries {
+        let Some(entry_obj) = entry.as_object() else {
+            continue;
+        };
+        let Some(cond_obj) = entry_obj.get("condition").and_then(JsonValue::as_object) else {
+            continue;
+        };
+        let condition = l2_skills_core::skill_rules::CondStatConditionDef {
+            actor_hp_percent_at_most: cond_obj
+                .get("actorHpPercentAtMost")
+                .and_then(JsonValue::as_f64),
+            moving: cond_obj.get("moving").and_then(JsonValue::as_bool),
+            seated: cond_obj.get("seated").and_then(JsonValue::as_bool),
+            walking: cond_obj.get("walking").and_then(JsonValue::as_bool),
+        };
+        let requires = entry_obj
+            .get("requires")
+            .and_then(JsonValue::as_object)
+            .map(|req| EffectConditionalRequires {
+                armor_kind: req
+                    .get("armorKind")
+                    .and_then(JsonValue::as_str)
+                    .map(str::to_string),
+                armor_kinds: req
+                    .get("armorKinds")
+                    .and_then(JsonValue::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(JsonValue::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                excluded_armor_kinds: req
+                    .get("excludedArmorKinds")
+                    .and_then(JsonValue::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(JsonValue::as_str)
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            });
+        let mut stats = Vec::new();
+        if let Some(stats_map) = entry_obj.get("stats").and_then(JsonValue::as_object) {
+            for (k, v) in stats_map {
+                if let Some(n) = v.as_f64() {
+                    stats.push((k.clone(), n));
+                }
+            }
+        }
+        if stats.is_empty() {
+            continue;
+        }
+        out.push(EffectConditionalStat {
+            condition,
+            requires,
+            stats,
+        });
+    }
+    out
+}
+
 /// Serializes active non-debuff, non-toggle buffs into JS-compatible `characters.effects` JSON.
 pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> String {
     let unix_ms = unix_now_ms();
@@ -342,6 +537,10 @@ pub(super) fn serialize_effects_json(effects: &[ActiveEffect], now_ms: u64) -> S
             ("dispellable".to_string(), OutJson::Bool(eff.dispellable)),
             ("toggle".to_string(), OutJson::Bool(false)),
             ("stats".to_string(), stats_obj),
+            (
+                "conditionalStats".to_string(),
+                conditional_stats_to_json(eff),
+            ),
             (
                 "expiresAt".to_string(),
                 OutJson::Number(abs_expires_at as f64),
@@ -422,6 +621,7 @@ pub(super) fn restore_effects_from_json(
                 }
             }
         }
+        let conditional_stats = parse_conditional_stats(obj);
         let stats_refs: Vec<(&str, f64)> = stats.iter().map(|(k, v)| (k.as_str(), *v)).collect();
         let stack_order = resolve_effect_stack_order(
             obj.get("stackOrder").and_then(JsonValue::as_f64),
@@ -448,6 +648,7 @@ pub(super) fn restore_effects_from_json(
             dispellable,
             toggle: false,
             stats,
+            conditional_stats,
             expires_at_ms: Some(now_ms.saturating_add(remaining_ms)),
             sequence: seq,
         };
@@ -480,6 +681,7 @@ pub(super) fn refresh_player_after_effect_change(
         pvp_flag,
         abnormal_pkt,
         short_buff_pkt,
+        effects,
     )) = state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let expand_inv = s
@@ -504,6 +706,7 @@ pub(super) fn refresh_player_after_effect_change(
             pvp_flag,
             abn,
             sb,
+            s.effects.clone(),
         ))
     })
     else {
@@ -513,6 +716,7 @@ pub(super) fn refresh_player_after_effect_change(
     let entity_id = char_id as u32;
     let mut status_vitals_pkt: Option<Vec<u8>> = None;
     let mut user_info_pkt: Option<Vec<u8>> = None;
+    let mut etc_grades: Option<(i32, i32)> = None;
 
     if recompute_stats {
         let mut ch_opt = store
@@ -529,19 +733,40 @@ pub(super) fn refresh_player_after_effect_change(
                 ch.mp = f64::from(snap.mp);
                 ch.cp = f64::from(snap.cp);
             }
+            let moving = state
+                .hot_world
+                .get_entity(entity_id)
+                .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+            let siege_relation = state
+                .hot_world
+                .get_entity(entity_id)
+                .map(|snap| {
+                    super::siege::relation_bits(
+                        state,
+                        ch.clan_id,
+                        f64::from(snap.x),
+                        f64::from(snap.y),
+                        f64::from(snap.z),
+                        None,
+                    )
+                })
+                .unwrap_or(0);
+            let ctx = PlayerStatContext {
+                expand_inventory_level: expand_inv_level,
+                use_computed_stats: true,
+                private_store_type: prev_store_type,
+                seated: prev_seated,
+                walking: prev_walking,
+                moving,
+                mods: &mods,
+                abnormal_mask,
+                effects: &effects,
+                now_ms,
+                pvp_flag,
+                siege_relation,
+            };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
-                build_user_info_and_view_with_effects_and_pvp(
-                    ch,
-                    world_data,
-                    expand_inv_level,
-                    true,
-                    prev_store_type,
-                    prev_seated,
-                    &mods,
-                    abnormal_mask,
-                    prev_walking,
-                    pvp_flag,
-                );
+                build_user_info_and_view_with_context(ch, world_data, &ctx);
             if let Some(snap) = state.hot_world.get_entity(entity_id) {
                 let is_alive = (snap.flags & FLAG_ALIVE) != 0;
                 let clamped_hp = if is_alive {
@@ -559,6 +784,12 @@ pub(super) fn refresh_player_after_effect_change(
                     max_mp as f32,
                     clamped_cp as f32,
                     max_cp as f32,
+                );
+                let _ = state.hot_world.set_regen(
+                    entity_id,
+                    view.hp_regen_per_s as f32,
+                    view.mp_regen_per_s as f32,
+                    view.cp_regen_per_s as f32,
                 );
                 if (snap.flags & FLAG_MOVING) != 0 {
                     let _ = state.hot_world.set_destination(
@@ -583,9 +814,14 @@ pub(super) fn refresh_player_after_effect_change(
                     max_cp,
                 ));
             }
+            let weight_penalty = view.weight_penalty;
             if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.actor = Some(view);
             }
+            etc_grades = Some((
+                super::stat_sources::expertise_penalty_grade(world_data, ch),
+                weight_penalty,
+            ));
             user_info_pkt = Some(ui_pkt);
         }
     } else if let Some(s) = state.sessions.get_mut(&conn_id) {
@@ -594,6 +830,9 @@ pub(super) fn refresh_player_after_effect_change(
         }
     }
 
+    if let Some((expertise, weight_penalty)) = etc_grades {
+        sync_etc_status_grades(state, conn_id, expertise, weight_penalty, outbound);
+    }
     if let Some(vitals) = status_vitals_pkt {
         queue_send(&mut state.sessions, conn_id, &vitals, outbound);
     }

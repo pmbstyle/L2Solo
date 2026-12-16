@@ -642,8 +642,20 @@ impl HotWorldEngine {
                 } else {
                     1.0
                 };
-                let sit_mul = if (flags & FLAG_SEATED) != 0 { 1.5f64 } else { 1.0f64 };
-                let step = base_dt * tier_mul * sit_mul;
+                // C4 regeneration posture multiplier (Formulas.regenStateMultiplier):
+                // characters regenerate x1.5 seated, x0.7 moving, x1.1 standing still;
+                // NPCs keep their explicit template regeneration unscaled (JS
+                // fetchRegenStateMultiplier returns 1 when there is no class).
+                let state_mul = if (flags & FLAG_NPC) != 0 {
+                    1.0f64
+                } else if (flags & FLAG_SEATED) != 0 {
+                    1.5f64
+                } else if (flags & FLAG_MOVING) != 0 {
+                    0.7f64
+                } else {
+                    1.1f64
+                };
+                let step = base_dt * tier_mul * state_mul;
                 let old_hp = blk.hp[l];
                 let old_mp = blk.mp[l];
                 let old_cp = blk.cp[l];
@@ -1101,9 +1113,10 @@ mod tests {
 
         let changed = world.step_vitals(2.0, false);
         assert_eq!(changed, vec![1, 2]);
-        // Seated bot regens 1.5x faster (500 + 10*2*1.5 = 530 vs 520).
+        // C4 posture multiplier: seated x1.5 (500 + 10*2*1.5 = 530), idle standing
+        // still x1.1 (500 + 10*2*1.1 = 522).
         assert_eq!(world.get_entity(1).unwrap().hp, 530.0);
-        assert_eq!(world.get_entity(2).unwrap().hp, 520.0);
+        assert_eq!(world.get_entity(2).unwrap().hp, 522.0);
 
         // Movement interpolation arrives cleanly and updates spatial grid.
         assert!(world.set_destination(2, 360.0, 0.0, 0.0, 180.0));
@@ -1138,8 +1151,11 @@ mod tests {
         }
         for tier in 0..NUM_TIERS as u8 {
             let s = mr_world.get_entity(100 + tier as u32).unwrap();
-            assert!((s.hp - 132.0).abs() < 1e-3, "tier {tier} hp parity failed: {}", s.hp);
-            assert!((s.mp - 66.0).abs() < 1e-3, "tier {tier} mp parity failed: {}", s.mp);
+            // The bots are moving during the regen window, so the C4 moving
+            // state multiplier x0.7 applies (100 + 32*1.0*0.7 = 122.4,
+            // 50 + 16*1.0*0.7 = 61.2).
+            assert!((s.hp - 122.4).abs() < 1e-3, "tier {tier} hp parity failed: {}", s.hp);
+            assert!((s.mp - 61.2).abs() < 1e-3, "tier {tier} mp parity failed: {}", s.mp);
             assert!((s.x - 320.0).abs() < 1e-2, "tier {tier} movement parity failed: {}", s.x);
         }
 
@@ -1159,6 +1175,51 @@ mod tests {
         assert_eq!(zsnap.hp, 1.0);
         assert_eq!(zsnap.mp, 1.0);
         assert_eq!(zsnap.cp, 1.0);
+    }
+
+    #[test]
+    fn regen_state_multiplier_matches_c4_posture_and_npc_exemption() {
+        let mut world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let mut idle = make_bot(1, 0.0, 0.0, 0.0);
+        idle.hp_regen = 100.0;
+        idle.mp_regen = 0.0;
+        idle.cp_regen = 0.0;
+        world.upsert_entity(idle).unwrap();
+
+        let mut seated = make_bot(2, 0.0, 0.0, 0.0);
+        seated.hp_regen = 100.0;
+        seated.mp_regen = 0.0;
+        seated.cp_regen = 0.0;
+        seated.flags |= FLAG_SEATED;
+        world.upsert_entity(seated).unwrap();
+
+        let mut moving = make_bot(3, 0.0, 0.0, 0.0);
+        moving.hp_regen = 100.0;
+        moving.mp_regen = 0.0;
+        moving.cp_regen = 0.0;
+        world.upsert_entity(moving).unwrap();
+        assert!(world.set_destination(3, 5000.0, 0.0, 0.0, 100.0));
+
+        // NPCs keep their explicit template regeneration (no posture scaling).
+        let mut npc = make_mob(4, 0.0, 0.0, 0.0, 0.0, 0);
+        npc.hp_regen = 100.0;
+        npc.hp = 500.0;
+        npc.max_hp = 1000.0;
+        world.upsert_entity(npc).unwrap();
+        let mut seated_npc = make_mob(5, 0.0, 0.0, 0.0, 0.0, 0);
+        seated_npc.hp_regen = 100.0;
+        seated_npc.hp = 500.0;
+        seated_npc.max_hp = 1000.0;
+        seated_npc.flags |= FLAG_SEATED;
+        world.upsert_entity(seated_npc).unwrap();
+
+        let changed = world.step_vitals(1.0, false);
+        assert_eq!(changed, vec![1, 2, 3, 4, 5]);
+        assert_eq!(world.get_entity(1).unwrap().hp, 610.0, "idle character x1.1");
+        assert_eq!(world.get_entity(2).unwrap().hp, 650.0, "seated character x1.5");
+        assert_eq!(world.get_entity(3).unwrap().hp, 570.0, "moving character x0.7");
+        assert_eq!(world.get_entity(4).unwrap().hp, 600.0, "idle NPC x1.0");
+        assert_eq!(world.get_entity(5).unwrap().hp, 600.0, "seated NPC x1.0");
     }
 
     #[test]

@@ -820,9 +820,11 @@ impl GameRuntime {
             return;
         }
 
-        // The native UserInfo/CharInfo wire builders do not yet carry crest ids,
-        // so online members receive PledgeShowInfoUpdate (0x88) with the new crest.
-        let (info_pkt, clan_conns) = {
+        // JS RequestSetPledgeCrest: PledgeShowInfoUpdate to the uploader plus
+        // broadcastAppearance to every online clan member (UserInfo, viewer
+        // CharInfo and RelationChanged) so the new crest id reaches UserInfo and
+        // CharInfo fields immediately.
+        let (info_pkt, clan_conns, leader_id) = {
             let Ok(store) = self.store.lock() else {
                 return;
             };
@@ -832,10 +834,22 @@ impl GameRuntime {
             (
                 build_pledge_info_packet(&store, state, &clan, now_ms.max(0) as u64),
                 online_clan_conns(state, clan_id),
+                clan.leader_id,
             )
         };
         for cid in clan_conns {
             queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+            let _ = refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                cid,
+                true,
+                true,
+                false,
+                outbound,
+            );
+            broadcast_relation_changed_for(state, cid, clan_id, Some(leader_id), outbound);
         }
     }
 
@@ -1164,16 +1178,62 @@ pub(super) fn broadcast_relation_changed_for(
     }) else {
         return;
     };
-    let relation = match clan_leader {
+    let base_relation = match clan_leader {
         Some(leader_id) => relation_mask_for_target(target_clan_id, char_id, leader_id),
         None => 0,
     };
-    let auto_attackable = i32::from(karma > 0 || pvp_flag > 0);
-    let pkt = encode_relation_changed(char_id as i32, relation, auto_attackable, karma, pvp_flag);
+    let (actor_x, actor_y, actor_z) = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+        .unwrap_or((0.0, 0.0, 0.0));
     for other_id in neighbors {
-        if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
-            queue_send(&mut state.sessions, other_conn, &pkt, outbound);
-        }
+        let Some(&other_conn) = state.char_to_conn.get(&other_id) else {
+            continue;
+        };
+        // C4 RelationChanged is viewer-dependent for active-siege participants:
+        // 0x800 ally / 0x1000 enemy bits (JS Siege/Runtime.relation) and the
+        // siege-enemy auto-attackable flag.
+        let (siege_bits, siege_enemy) = match state
+            .sessions
+            .get(&other_conn)
+            .and_then(|session| session.actor.as_ref())
+        {
+            Some(viewer) => {
+                let (viewer_x, viewer_y, viewer_z) = state
+                    .hot_world
+                    .get_entity(viewer.char_id as u32)
+                    .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
+                    .unwrap_or((0.0, 0.0, 0.0));
+                (
+                    super::siege::relation_bits(
+                        state,
+                        target_clan_id,
+                        actor_x,
+                        actor_y,
+                        actor_z,
+                        Some((viewer.clan_id, viewer_x, viewer_y, viewer_z)),
+                    ),
+                    super::siege::siege_enemies(
+                        state,
+                        target_clan_id,
+                        actor_x,
+                        actor_y,
+                        actor_z,
+                        viewer.clan_id,
+                        viewer_x,
+                        viewer_y,
+                        viewer_z,
+                    ),
+                )
+            }
+            None => (0, false),
+        };
+        let relation = base_relation | siege_bits;
+        let auto_attackable = i32::from(karma > 0 || pvp_flag > 0 || siege_enemy);
+        let pkt =
+            encode_relation_changed(char_id as i32, relation, auto_attackable, karma, pvp_flag);
+        queue_send(&mut state.sessions, other_conn, &pkt, outbound);
     }
 }
 

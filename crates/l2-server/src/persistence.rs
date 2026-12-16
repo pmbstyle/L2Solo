@@ -94,6 +94,15 @@ pub struct CharacterRecord {
     pub karma: i32,
     pub clan_id: i64,
     pub clan_privileges: i32,
+    /// Clan display fields resolved from the `clans` row when the character is
+    /// loaded (crest ids, ally, leader); zero when clanless. Kept on the loaded
+    /// record so every UserInfo/CharInfo rebuild resolves them without a second
+    /// store lookup.
+    pub clan_crest_id: i32,
+    pub clan_large_crest_id: i32,
+    pub clan_ally_id: i64,
+    pub clan_ally_crest_id: i32,
+    pub clan_leader_id: i64,
     pub items: Vec<ItemRecord>,
     /// Learned passive skills (`(self_id, level)`, ordered by skill id) loaded
     /// with the record so stat builders can apply passive skill stats without
@@ -707,9 +716,45 @@ impl WorldStore {
             karma: r.get(24)?,
             clan_id: r.get(25)?,
             clan_privileges: r.get(26)?,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items: Vec::new(),
             passive_skills: Vec::new(),
         })
+    }
+
+    /// Resolves the character's clan display fields (crest, large crest, ally,
+    /// ally crest, leader id) from the `clans` row.
+    fn fill_clan_display(&self, ch: &mut CharacterRecord) {
+        if ch.clan_id == 0 {
+            return;
+        }
+        let Ok(mut stmt) = self.conn.prepare_cached(
+            "SELECT leaderId, crestId, crestLargeId, allyId, allyCrestId \
+             FROM clans WHERE id = ?1",
+        ) else {
+            return;
+        };
+        if let Ok((leader_id, crest_id, crest_large_id, ally_id, ally_crest_id)) = stmt
+            .query_row(params![ch.clan_id], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i32>(1)?,
+                    r.get::<_, i32>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i32>(4)?,
+                ))
+            })
+        {
+            ch.clan_leader_id = leader_id;
+            ch.clan_crest_id = crest_id;
+            ch.clan_large_crest_id = crest_large_id;
+            ch.clan_ally_id = ally_id;
+            ch.clan_ally_crest_id = ally_crest_id;
+        }
     }
 
     const CHARACTER_COLUMNS: &'static str = "id, username, name, title, classId, race, sex, face, \
@@ -770,6 +815,7 @@ impl WorldStore {
                 .map(|(self_id, level, _)| (self_id.max(0) as u32, level))
                 .collect();
             self.apply_pending(&mut ch);
+            self.fill_clan_display(&mut ch);
             out.push(ch);
         }
         Ok(out)
@@ -1302,6 +1348,7 @@ impl WorldStore {
                 .map(|(self_id, level, _)| (self_id.max(0) as u32, level))
                 .collect();
             self.apply_pending(&mut ch);
+            self.fill_clan_display(&mut ch);
             out.push(ch);
         }
         out
@@ -1513,6 +1560,27 @@ impl WorldStore {
             )
             .map_err(sql_err)?;
         Ok(updated > 0)
+    }
+
+    /// Test-only seed for the clan alliance and large-crest display columns
+    /// (the native server has no alliance or large-crest management flow yet).
+    #[cfg(test)]
+    pub(crate) fn set_clan_display_for_test(
+        &mut self,
+        clan_id: i64,
+        ally_id: i64,
+        ally_name: &str,
+        ally_crest_id: i32,
+        crest_large_id: i32,
+    ) -> io::Result<()> {
+        self.conn
+            .execute(
+                "UPDATE clans SET allyId = ?1, allyName = ?2, allyCrestId = ?3, \
+                 crestLargeId = ?4 WHERE id = ?5",
+                params![ally_id, ally_name, ally_crest_id, crest_large_id, clan_id],
+            )
+            .map_err(sql_err)?;
+        Ok(())
     }
 
     /// Updates a clan's level.
@@ -2006,6 +2074,11 @@ impl WorldStore {
             karma: 0,
             clan_id: 0,
             clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items,
             passive_skills: spec
                 .starter_skills

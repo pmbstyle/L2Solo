@@ -700,6 +700,14 @@ impl GameRuntime {
             return;
         }
 
+        // C4 Weight Penalty Lv3+ (skill 4270 physical/magic mute) blocks attacks,
+        // matching EffectRestrictions.canAttack.
+        if super::stat_sources::weight_penalty_blocks_combat_for(state, conn_id) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
         let Ok(target_u32) = u32::try_from(target_id) else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1343,6 +1351,45 @@ fn tick_player_combat(
         return;
     };
     let player_alive = (psnap.flags & FLAG_ALIVE) != 0;
+
+    // C4 Weight Penalty Lv3+ (skill 4270 physical/magic mute): a load change can
+    // mute an actor that is already chasing or swinging. Stop the chase/swing
+    // immediately; an in-flight cast still resolves, while new attacks/casts
+    // and approaches are rejected at request time.
+    if player_alive && super::stat_sources::weight_penalty_blocks_combat_for(state, conn_id) {
+        let mut had_combat = false;
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            had_combat = session.player_approach.is_some()
+                || session.skill_approach.is_some()
+                || session.combat.pending_hit.is_some()
+                || session.combat.swing_end_ms > 0
+                || session.combat.auto_target_id.is_some()
+                || session.combat.repeat_target_id.is_some();
+            session.player_approach = None;
+            session.skill_approach = None;
+            session.pickup_approach = None;
+            session.combat.auto_target_id = None;
+            session.combat.repeat_target_id = None;
+            session.combat.swing_end_ms = 0;
+            session.combat.pending_hit = None;
+            session.combat.queued_skill = None;
+            session.combat.queued_move = None;
+        }
+        if had_combat {
+            let _ = state.hot_world.stop_movement(player_id);
+        }
+        tick_player_skill_cast(
+            world_data,
+            store,
+            state,
+            conn_id,
+            player_id,
+            player_alive,
+            now_ms,
+            outbound,
+        );
+        return;
+    }
 
     // 0. Skill approach and active cast progression
     tick_player_skill_approach(
@@ -2312,6 +2359,7 @@ mod tests {
             dispellable: true,
             toggle: true,
             stats: vec![("silentMoving".to_string(), 1.0)],
+            conditional_stats: Vec::new(),
             expires_at_ms: None,
             sequence: 0,
         }

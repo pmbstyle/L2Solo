@@ -521,6 +521,7 @@ dependencies = [
  "l2-skills-core",
  "l2-spatial-core",
  "l2-spot-eval-core",
+ "l2-stat-core",
  "l2-trade-core",
  "l2-wish-core",
  "l2-world-data",

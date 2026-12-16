@@ -270,7 +270,20 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        super::private_store::set_posture(state, conn_id, !seated_now, outbound);
+        if super::private_store::set_posture(state, conn_id, !seated_now, outbound) {
+            // Seated/standing passives (148, 1297) and the hot-world regen state
+            // multiplier change with posture; rebuild the actor stats/UserInfo.
+            let _ = refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                true,
+                true,
+                false,
+                outbound,
+            );
+        }
     }
 
     /// ActionUse 0x01: toggle walk/run, broadcast `WalkAndRun` (0x2e) to self and
@@ -427,7 +440,18 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
-        super::private_store::set_posture(state, conn_id, target_seated, outbound);
+        if super::private_store::set_posture(state, conn_id, target_seated, outbound) {
+            let _ = refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                true,
+                true,
+                false,
+                outbound,
+            );
+        }
     }
 
     /// Handles `StartRotating` (`0x4a`): the reference server ignores rotation start

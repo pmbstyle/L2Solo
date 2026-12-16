@@ -311,7 +311,7 @@ impl GameRuntime {
         queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
         queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
         if target_i64 != self_char_id {
-            let relation = if target_clan_id != 0 {
+            let base_relation = if target_clan_id != 0 {
                 let Ok(store) = self.store.lock() else {
                     return;
                 };
@@ -328,7 +328,55 @@ impl GameRuntime {
             } else {
                 0
             };
-            let auto_attackable = i32::from(target_karma > 0 || target_pvp_flag > 0);
+            let (self_clan_id, self_x, self_y, self_z, target_x, target_y, target_z) = {
+                let Some(actor) = state
+                    .sessions
+                    .get(&conn_id)
+                    .and_then(|s| s.actor.as_ref())
+                else {
+                    return;
+                };
+                let Some(psnap) = state.hot_world.get_entity(actor.char_id as u32) else {
+                    return;
+                };
+                let Some(tsnap) = state.hot_world.get_entity(target_i64 as u32) else {
+                    return;
+                };
+                (
+                    actor.clan_id,
+                    f64::from(psnap.x),
+                    f64::from(psnap.y),
+                    f64::from(psnap.z),
+                    f64::from(tsnap.x),
+                    f64::from(tsnap.y),
+                    f64::from(tsnap.z),
+                )
+            };
+            // C4 RelationChanged is viewer-dependent: add active-siege
+            // participant/attacker/ally/enemy bits and the siege-enemy
+            // auto-attackable flag (JS Siege/Runtime.relation).
+            let relation = base_relation
+                | super::siege::relation_bits(
+                    state,
+                    target_clan_id,
+                    target_x,
+                    target_y,
+                    target_z,
+                    Some((self_clan_id, self_x, self_y, self_z)),
+                );
+            let siege_enemy = super::siege::siege_enemies(
+                state,
+                target_clan_id,
+                target_x,
+                target_y,
+                target_z,
+                self_clan_id,
+                self_x,
+                self_y,
+                self_z,
+            );
+            let auto_attackable =
+                i32::from(target_karma > 0 || target_pvp_flag > 0 || siege_enemy);
             let rel_pkt = encode_relation_changed(
                 target_id,
                 relation,

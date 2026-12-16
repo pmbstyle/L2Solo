@@ -95,15 +95,35 @@ pub(super) fn grant_kill_experience(
         return;
     };
     let exp_mul = {
-        let base_mods = state
+        let (base_mods, effects, walking, moving) = state
             .sessions
             .get(&conn_id)
-            .map(|s| super::effects::compute_modifiers(&s.effects, now_ms))
+            .map(|s| {
+                let moving = state
+                    .hot_world
+                    .get_entity(char_id as u32)
+                    .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+                (
+                    super::effects::compute_modifiers(&s.effects, now_ms),
+                    s.effects.clone(),
+                    s.walking,
+                    moving,
+                )
+            })
             .unwrap_or_default();
-        super::stat_sources::resolve_stat_additions(world_data, &ch_before, &base_mods, seated)
-            .additions
-            .mods
-            .exp_mul
+        super::stat_sources::resolve_stat_additions_with_effects(
+            world_data,
+            &ch_before,
+            &base_mods,
+            &effects,
+            now_ms,
+            seated,
+            walking,
+            moving,
+        )
+        .additions
+        .mods
+        .exp_mul
     };
 
     let general = &state.sim.config.general;
@@ -230,6 +250,12 @@ pub(super) fn grant_kill_experience(
         return;
     };
     queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    let _ = state.hot_world.set_regen(
+        ch_after.id as u32,
+        view.hp_regen_per_s as f32,
+        view.mp_regen_per_s as f32,
+        view.cp_regen_per_s as f32,
+    );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
@@ -442,18 +468,40 @@ pub(super) fn build_actor_user_info_with_effects(
     let mods = super::effects::compute_modifiers(&session.effects, now_ms);
     let abnormal_mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
     let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
-    Some(super::packets::build_user_info_and_view_with_effects_and_pvp(
-        ch,
-        world_data,
-        expand_inv_level,
-        true,
-        actor.private_store_type,
-        actor.seated,
-        &mods,
+    let moving = state
+        .hot_world
+        .get_entity(actor.char_id as u32)
+        .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+    let effects = session.effects.clone();
+    let siege_relation = state
+        .hot_world
+        .get_entity(actor.char_id as u32)
+        .map(|snap| {
+            super::siege::relation_bits(
+                state,
+                ch.clan_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+                None,
+            )
+        })
+        .unwrap_or(0);
+    let ctx = PlayerStatContext {
+        expand_inventory_level: expand_inv_level,
+        use_computed_stats: true,
+        private_store_type: actor.private_store_type,
+        seated: actor.seated,
+        walking: actor.walking,
+        moving,
+        mods: &mods,
         abnormal_mask,
-        actor.walking,
+        effects: &effects,
+        now_ms,
         pvp_flag,
-    ))
+        siege_relation,
+    };
+    Some(super::packets::build_user_info_and_view_with_context(ch, world_data, &ctx))
 }
 
 /// Refreshes an actor after a level/class progression change: computes effective
@@ -506,12 +554,19 @@ pub(super) fn refresh_actor_after_progression_change(
 
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_actor_user_info_with_effects(state, conn_id, world_data, &ch, now_ms)?;
+    let _ = state.hot_world.set_regen(
+        entity_id,
+        view.hp_regen_per_s as f32,
+        view.mp_regen_per_s as f32,
+        view.cp_regen_per_s as f32,
+    );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
     }
     // Shared progression refresh (admin level/class changes and kill level-ups):
     // award_skills_for_class_and_level may have just taught Expertise, which can
-    // clear an equipped-gear grade penalty, so emit EtcStatusUpdate when it changes.
-    super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
+    // clear an equipped-gear grade penalty, and level-ups change effective
+    // CON/max load (Weight Penalty), so emit EtcStatusUpdate when either changes.
+    super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
     Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
 }

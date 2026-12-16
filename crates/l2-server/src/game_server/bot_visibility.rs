@@ -307,6 +307,11 @@ fn fallback_character(bot: &BotState, world: &LoadedWorldData) -> CharacterRecor
         karma: 0,
         clan_id: bot.clan_id,
         clan_privileges: 0,
+        clan_crest_id: 0,
+        clan_large_crest_id: 0,
+        clan_ally_id: 0,
+        clan_ally_crest_id: 0,
+        clan_leader_id: 0,
         items: starter_fallback_items(world, bot.class_id),
         passive_skills,
     }
@@ -432,7 +437,16 @@ fn build_bot_view_from(
     let mut ch = db_char.unwrap_or_else(|| fallback_character(bot, world));
     ch.level = bot.level.max(1);
     ch.class_id = i32::try_from(bot.class_id).unwrap_or(ch.class_id);
-    ch.clan_id = bot.clan_id;
+    if ch.clan_id != bot.clan_id {
+        // The persisted clan display fields belong to the old clan; never leak
+        // its crest/ally ids after the hot bot moves to a different clan.
+        ch.clan_id = bot.clan_id;
+        ch.clan_crest_id = 0;
+        ch.clan_large_crest_id = 0;
+        ch.clan_ally_id = 0;
+        ch.clan_ally_crest_id = 0;
+        ch.clan_leader_id = 0;
+    }
     // Native-created bots without persisted equipment fall back to the class
     // starter display gear so the client still renders a real C4 character.
     if !ch.items.iter().any(|it| it.equipped) {
@@ -2541,6 +2555,11 @@ mod tests {
             karma: 0,
             clan_id: 0,
             clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items: Vec::new(),
             passive_skills: Vec::new(),
         };

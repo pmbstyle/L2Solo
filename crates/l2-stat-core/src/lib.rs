@@ -43,6 +43,71 @@ pub const REST_POSTURE_STANDING: u8 = 1;
 pub const REST_POSTURE_MOVING: u8 = 2;
 pub const REGEN_TICK_SECONDS: f64 = 3.0;
 
+/// C4 regeneration posture multiplier (`Formulas.regenStateMultiplier`):
+/// seated x1.5, moving x0.7, standing still x1.1.
+#[inline]
+pub fn regen_state_multiplier(seated: bool, moving: bool) -> f64 {
+    if seated {
+        1.5
+    } else if moving {
+        0.7
+    } else {
+        1.1
+    }
+}
+
+/// Per-tick (3 s) HP, MP, and CP regeneration amounts before the posture state
+/// multiplier. Mirrors `Automation.fetchRevHpAmount` / `fetchRevMpAmount` /
+/// `fetchRevCpAmount`: the revitalize base is scaled by `calcLevelMod(level)`
+/// and the effective CON (HP/CP) or MEN (MP) base-stat modifier, then the
+/// `regHp`/`regMp`/`regCp` multiplier and `regHpAdd`/`regMpAdd` effect adds
+/// are applied. CP reuses the HP base and CON (`fetchRevCpAmount`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn player_regen_tick_amounts(
+    rev_hp: f64,
+    rev_mp: f64,
+    level: f64,
+    eff_con: f64,
+    eff_men: f64,
+    reg_hp_mul: f64,
+    reg_hp_add: f64,
+    reg_mp_mul: f64,
+    reg_mp_add: f64,
+    reg_cp_mul: f64,
+) -> (f64, f64, f64) {
+    let rev_hp = if rev_hp.is_finite() { rev_hp } else { 0.0 };
+    let rev_mp = if rev_mp.is_finite() { rev_mp } else { 0.0 };
+    let level = if level.is_finite() && level != 0.0 {
+        level
+    } else {
+        1.0
+    };
+    let con = if eff_con.is_finite() && eff_con != 0.0 {
+        eff_con
+    } else {
+        1.0
+    };
+    let men = if eff_men.is_finite() && eff_men != 0.0 {
+        eff_men
+    } else {
+        1.0
+    };
+    let hp_mul = if reg_hp_mul.is_finite() { reg_hp_mul } else { 1.0 };
+    let hp_add = if reg_hp_add.is_finite() { reg_hp_add } else { 0.0 };
+    let mp_mul = if reg_mp_mul.is_finite() { reg_mp_mul } else { 1.0 };
+    let mp_add = if reg_mp_add.is_finite() { reg_mp_add } else { 0.0 };
+    let cp_mul = if reg_cp_mul.is_finite() { reg_cp_mul } else { 1.0 };
+
+    let level_mod = (level + 89.0) / 100.0;
+    let con_mod = base_stat_mod_f64(C4_STAT_CON, con);
+    let men_mod = base_stat_mod_f64(C4_STAT_MEN, men);
+    let hp = (rev_hp * level_mod * con_mod * hp_mul) + hp_add;
+    let mp = (rev_mp * level_mod * men_mod * mp_mul) + mp_add;
+    let cp = rev_hp * level_mod * con_mod * cp_mul;
+    (js_max(0.0, hp), js_max(0.0, mp), js_max(0.0, cp))
+}
+
 pub const POS_FRONT: u8 = 1;
 pub const POS_SIDE: u8 = 2;
 pub const POS_BEHIND: u8 = 3;
@@ -1044,18 +1109,23 @@ impl StatCatalog {
         };
         let hp_base = self.revitalize_hp_at(level);
         let mp_base = self.revitalize_mp_at(level);
-        let level_mod = (level + 89.0) / 100.0;
         let state_mul = match posture {
             REST_POSTURE_SEATED => 1.5,
             REST_POSTURE_MOVING => 0.7,
             _ => 1.1,
         };
-        let hp = ((hp_base * level_mod * base_stat_mod_f64(C4_STAT_CON, con) * acc[STAT_REG_HP])
-            + acc[STAT_REG_HP_ADD])
-            * state_mul;
-        let mp = ((mp_base * level_mod * base_stat_mod_f64(C4_STAT_MEN, men) * acc[STAT_REG_MP])
-            + acc[STAT_REG_MP_ADD])
-            * state_mul;
+        let (hp, mp, _) = player_regen_tick_amounts(
+            hp_base,
+            mp_base,
+            level,
+            con,
+            men,
+            acc[STAT_REG_HP],
+            acc[STAT_REG_HP_ADD],
+            acc[STAT_REG_MP],
+            acc[STAT_REG_MP_ADD],
+            acc[STAT_REG_CP],
+        );
         let hm = if hp_mul.is_finite() && hp_mul != 0.0 {
             hp_mul
         } else {
@@ -1066,7 +1136,7 @@ impl StatCatalog {
         } else {
             1.0
         };
-        (js_max(0.0, hp) * hm, js_max(0.0, mp) * mm)
+        (hp * state_mul * hm, mp * state_mul * mm)
     }
 
     /// Evaluates `ColdRest.coldRestRegenPerTick` in one pure-Rust pass using shared

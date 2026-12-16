@@ -148,22 +148,34 @@ pub(super) fn send_ex_storage_max_count(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+/// Changes a player's posture: updates the actor view and the hot-world
+/// `FLAG_SEATED` flag (so the C4 seated 1.5x regen and seated passives apply),
+/// then broadcasts `ChangeWaitType`. Returns `true` when posture changed so
+/// callers that do not already refresh stats can rebuild UserInfo/CharInfo.
 pub(super) fn set_posture(
     state: &mut WorldState,
     conn_id: u64,
     seated: bool,
     outbound: &mut Vec<OutboundCmd>,
-) {
+) -> bool {
     let Some((char_id, changed)) = state.sessions.get_mut(&conn_id).and_then(|s| {
         let actor = s.actor.as_mut()?;
         let changed = actor.seated != seated;
         actor.seated = seated;
         Some((actor.char_id, changed))
     }) else {
-        return;
+        return false;
     };
     if !changed {
-        return;
+        return false;
+    }
+    if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+        let flags = if seated {
+            snap.flags | FLAG_SEATED
+        } else {
+            snap.flags & !FLAG_SEATED
+        };
+        let _ = state.hot_world.set_flags(char_id as u32, flags);
     }
     let (x, y, z) = state
         .hot_world
@@ -179,6 +191,7 @@ pub(super) fn set_posture(
     let wait_type = if seated { 0 } else { 1 };
     let pkt = encode_change_wait_type(char_id as i32, wait_type, x, y, z);
     broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+    true
 }
 
 fn broadcast_store_state(

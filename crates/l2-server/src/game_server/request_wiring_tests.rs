@@ -265,6 +265,12 @@ fn expect_silence(client: &mut RawClient) {
     );
 }
 
+/// Drains queued broadcast packets (for example the clan crest appearance
+/// refresh) before an assertion that expects the next packet to be a reply.
+fn drain_client(client: &mut RawClient) {
+    while client.try_recv_packet(Duration::from_millis(80)).is_some() {}
+}
+
 fn send_expect_action_failed(client: &mut RawClient, body: Vec<u8>) {
     client.send_packet(body);
     let reply = client.recv_packet();
@@ -1218,6 +1224,8 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(sit_r.read_d().unwrap(), char_id as i32);
     assert_eq!(sit_r.read_d().unwrap(), 0);
     let _ = (sit_r.read_d().unwrap(), sit_r.read_d().unwrap(), sit_r.read_d().unwrap());
+    // Sitting sets FLAG_SEATED and rebuilds stats/UserInfo (C4 stance passives/regen).
+    assert_eq!(c.recv_packet()[0], 0x04, "sit -> recomputed UserInfo");
     c.send_packet(d_packet(0x1d, 0));
     assert_eq!(c.recv_packet()[0], 0x25, "already seated -> ActionFailed");
     c.send_packet(d_packet(0x1d, 1));
@@ -1226,6 +1234,7 @@ fn live_simple_wired_requests_over_tcp() {
     let mut stand_r = PacketReader::new(&stand);
     assert_eq!(stand_r.read_d().unwrap(), char_id as i32);
     assert_eq!(stand_r.read_d().unwrap(), 1);
+    assert_eq!(c.recv_packet()[0], 0x04, "stand -> recomputed UserInfo");
     c.send_packet(d_packet(0x1d, 2));
     expect_silence(&mut c);
 
@@ -1237,12 +1246,14 @@ fn live_simple_wired_requests_over_tcp() {
     let mut str = PacketReader::new(&sit_toggle);
     assert_eq!(str.read_d().unwrap(), char_id as i32);
     assert_eq!(str.read_d().unwrap(), 0);
+    assert_eq!(c.recv_packet()[0], 0x04, "ActionUse 0x00 sit -> UserInfo");
     send_action_use(&mut c, 0x00, 0, 0);
     let stand_toggle = c.recv_packet();
     assert_eq!(stand_toggle[0], 0x2f, "ActionUse 0x00 stand -> ChangeWaitType");
     let mut sdr = PacketReader::new(&stand_toggle);
     assert_eq!(sdr.read_d().unwrap(), char_id as i32);
     assert_eq!(sdr.read_d().unwrap(), 1);
+    assert_eq!(c.recv_packet()[0], 0x04, "ActionUse 0x00 stand -> UserInfo");
 
     // ActionUse 0x45 action 0x01: walk/run toggle -> WalkAndRun (0x2e) + UserInfo.
     send_action_use(&mut c, 0x01, 0, 0);
@@ -1963,6 +1974,10 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let mut mir = PacketReader::new(&member_info);
     let _ = mir.read_d().unwrap();
     assert_eq!(mir.read_d().unwrap(), crest_id);
+    // Crest upload broadcasts appearance (UserInfo/CharInfo/RelationChanged) to
+    // online clan members; drain those before the next request assertion.
+    drain_client(&mut leader);
+    drain_client(&mut member);
 
     // RequestPledgeCrest (0x68) serves the stored blob; unknown id fails.
     member.send_packet(d_packet(0x68, crest_id));
@@ -2034,6 +2049,8 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let _ = cmr.read_d().unwrap();
     assert_eq!(cmr.read_d().unwrap(), 0);
     assert_eq!(env.store.lock().unwrap().clan_by_id(clan_id).unwrap().crest_id, 0);
+    drain_client(&mut leader);
+    drain_client(&mut member);
 
     // RequestOustPledgeMember (0x27): non-leader and self are rejected.
     let mut member_oust = vec![0x27];
