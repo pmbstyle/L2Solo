@@ -215,7 +215,11 @@ pub fn calc_skill_effect_success_rate(
     } else {
         0.0
     };
-    let resolved_level_depend = if level_depend.is_finite() && level_depend != 0.0 {
+    // Preserve an explicit finite levelDepend, including 0 (no level-difference
+    // penalty). Only a non-finite value falls back to the C4 default of 2; the
+    // per-effect default (1 for paralyze/fear, otherwise 2 when absent) is the
+    // caller's responsibility (HitRules.effectLandChance).
+    let resolved_level_depend = if level_depend.is_finite() {
         level_depend
     } else {
         2.0
@@ -468,5 +472,30 @@ mod tests {
         assert_eq!(magic_resist_outcome(50.0, 60.0, 50.0, 0.0, 0.99, 0.01), MAGIC_OUTCOME_RESISTED);
         // Pass roll1 -> FULL
         assert_eq!(magic_resist_outcome(50.0, 55.0, 50.0, 0.0, 0.10, 0.99), MAGIC_OUTCOME_FULL);
+    }
+
+    #[test]
+    fn explicit_zero_level_depend_is_not_replaced_by_default_two() {
+        // Explicit levelDepend=0 disables the C4 level-difference penalty:
+        // base 80 at attacker 40 vs target 50 stays 80% (clamped 1..99).
+        let zero = calc_skill_effect_success_rate(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 0.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((zero - 80.0).abs() < 1e-9, "explicit levelDepend=0 must keep 80%, got {zero}");
+
+        // Positive control: explicit levelDepend=2 applies the C4 negative-delta
+        // branch for delta = 40 - 50 = -10 (delta + 3 < 0): 1 + delta/20 = 0.5,
+        // so 80 * 0.5 = 40% (the value issue #133 reports for levelDepend: 0).
+        let two = calc_skill_effect_success_rate(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, 2.0, 1.0, STAT_NONE, 20,
+        );
+        assert!((two - 40.0).abs() < 1e-9, "got {two}");
+
+        // Negative/default control: a non-finite levelDepend still falls back to 2.
+        let fallback = calc_skill_effect_success_rate(
+            80.0, false, 0.0, 1.0, false, false, false, 40.0, 50.0, 0.0, f64::NAN, 1.0,
+            STAT_NONE, 20,
+        );
+        assert!((fallback - two).abs() < 1e-9, "got {fallback}");
     }
 }
