@@ -100,6 +100,9 @@ pub struct EffectStatModifiers {
     pub p_reuse_div: f64,
     pub magic_mp_consume_mul: f64,
     pub physical_mp_consume_mul: f64,
+    /// Experience-gain multiplier from active effects and the Expertise grade
+    /// penalty (`EffectStats.multiplier(actor, 'expMul')`).
+    pub exp_mul: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -161,6 +164,7 @@ impl Default for EffectStatModifiers {
             p_reuse_div: 1.0,
             magic_mp_consume_mul: 1.0,
             physical_mp_consume_mul: 1.0,
+            exp_mul: 1.0,
         }
     }
 }
@@ -228,6 +232,7 @@ impl EffectStatModifiers {
             "pReuseDiv" => self.p_reuse_div *= value,
             "magicalMpConsumeMul" => self.magic_mp_consume_mul *= value,
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
+            "expMul" => self.exp_mul *= value,
             _ => {}
         }
     }
@@ -463,9 +468,11 @@ mod tests {
         mods.apply_stat("pAtkMul", 1.08);
         mods.apply_stat("pDefMul", 1.08);
         mods.apply_stat("runSpdAdd", 20.0);
+        mods.apply_stat("expMul", 0.22);
         assert!((mods.p_atk_mul - 1.08).abs() < 1e-12);
         assert!((mods.p_def_mul - 1.08).abs() < 1e-12);
         assert_eq!(mods.run_spd_add, 20.0);
+        assert!((mods.exp_mul - 0.22).abs() < 1e-12);
 
         // Cat The Cat A: base pAtk=53.4233694157268 * 1.08 = 57.6972... -> 58
         assert_eq!(npc_effect_adjusted(53.4233694157268, 0.0, 1.08, false), 58.0);

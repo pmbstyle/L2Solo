@@ -136,7 +136,9 @@ fn apply_damage_inner(
         );
     }
     if state.npc_world.npcs.contains_key(&target_id) {
-        return apply_damage_to_npc(state, attacker_id, target_id, damage, now_ms, outbound);
+        return apply_damage_to_npc(
+            state, attacker_id, target_id, damage, now_ms, outbound, refresh,
+        );
     }
     apply_damage_to_player(
         refresh, state, attacker_id, target_id, damage, now_ms, outbound,
@@ -150,6 +152,7 @@ fn apply_damage_to_npc(
     damage: i32,
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
 ) -> i32 {
     let (is_dead, is_killable, is_attackable, corpse_time_ms, blueprint) = {
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
@@ -237,6 +240,13 @@ fn apply_damage_to_npc(
 
         let die_pkt = encode_die(npc_id as i32, false, false, false, false);
         broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &die_pkt, outbound);
+
+        // Single-player kill rewards (EXP/SP, level-up, persistence, packets).
+        if let Some((world_data, store)) = refresh {
+            super::progression::grant_kill_experience(
+                world_data, store, state, attacker_id, npc_id, now_ms, outbound,
+            );
+        }
 
         state
             .npc_world
@@ -1423,11 +1433,24 @@ fn tick_single_npc_combat(
 mod tests {
     use super::*;
     use crate::data_loader::{NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod};
-    use crate::persistence::{ItemRecord, WorldStore};
+    use crate::persistence::{NewCharacterSpec, WorldStore};
+    use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn test_world_state(gremlin_hp: f64) -> (WorldState, u32, u32, u32) {
+    fn test_world_state(
+        gremlin_hp: f64,
+    ) -> (LoadedWorldData, Arc<Mutex<WorldStore>>, WorldState, u32, u32, u32) {
+        test_world_state_seeded(gremlin_hp, 1, 0, 0, 78)
+    }
+
+    fn test_world_state_seeded(
+        gremlin_hp: f64,
+        player_level: i32,
+        player_exp: i64,
+        player_sp: i64,
+        max_level: u32,
+    ) -> (LoadedWorldData, Arc<Mutex<WorldStore>>, WorldState, u32, u32, u32) {
         let mut world_data = LoadedWorldData::minimal_builtin();
         let gremlin = NpcTemplate {
             self_id: 5198,
@@ -1479,6 +1502,15 @@ mod tests {
             max_hp: 100.0,
             ..gremlin.clone()
         };
+        let stakato = NpcTemplate {
+            self_id: 794,
+            name: "Blade Stakato".to_string(),
+            level: 41,
+            max_hp: 100.0,
+            exp: 1.251041046996,
+            sp: 137,
+            ..gremlin.clone()
+        };
         world_data.add_test_npc(
             gremlin,
             crate::data_loader::NpcSpawnArea {
@@ -1527,11 +1559,38 @@ mod tests {
             },
         );
 
+        world_data.add_test_npc(
+            stakato,
+            crate::data_loader::NpcSpawnArea {
+                self_id: "test_stakato".to_string(),
+                bounds: vec![NpcTerritoryBound {
+                    loc_x: -71320,
+                    loc_y: 258271,
+                    min_z: -3148,
+                    max_z: -3104,
+                }],
+                spawns: vec![NpcSpawnDef {
+                    self_id: 794,
+                    name: "Blade Stakato".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: -71320,
+                        loc_y: 258271,
+                        loc_z: -3104,
+                        head: 0,
+                    }],
+                    total: 1,
+                    respawn_sec: 1,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut npc_world = NpcWorld::new(7);
         let spawned = spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid);
-        assert_eq!(spawned, 2);
+        assert_eq!(spawned, 3);
 
         let gremlin_id = npc_world
             .npcs
@@ -1550,67 +1609,59 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let db_path = std::env::temp_dir().join(format!("l2_combat_unit_{nanos}.sqlite"));
+        let db_path = std::env::temp_dir().join(format!("l2_combat_exp_{nanos}.sqlite"));
         let _ = std::fs::remove_file(&db_path);
-        let (store, _) = WorldStore::open(&db_path).unwrap();
-        let _ = std::fs::remove_file(&db_path);
-        let _ = store;
-
-        let player_id = 2_000_000u32;
-        let ch = crate::persistence::CharacterRecord {
-            id: i64::from(player_id),
-            username: "headless_1".to_string(),
-            name: "Fighter".to_string(),
-            title: String::new(),
-            class_id: 0,
-            race: 0,
-            sex: 0,
-            face: 0,
-            hair: 0,
-            hair_color: 0,
-            level: 1,
-            exp: 0,
-            sp: 0,
-            hp: 126.0,
-            max_hp: 126.0,
-            mp: 38.0,
-            max_mp: 38.0,
-            cp: 50.0,
-            max_cp: 50.0,
-            loc_x: -71338,
-            loc_y: 258271,
-            loc_z: -3104,
-            head: 0,
-            pvp: 0,
-            pk: 0,
-            karma: 0,
-            clan_id: 0,
-            clan_privileges: 0,
-            items: vec![ItemRecord {
-                id: 4_000_001,
-                self_id: 2369,
-                name: "Squire's Sword".to_string(),
-                amount: 1,
-                equipped: true,
-                slot: 7,
-                enchant: 0,
-                class1: 0,
-                class2: 0,
-            }],
-            passive_skills: Vec::new(),
+        let (mut store, _) = WorldStore::open(&db_path).unwrap();
+        store.ensure_account("headless_1", "test").unwrap();
+        let (vhp, vmp, vcp) = if player_level == 1 {
+            (126.0, 38.0, 50.0)
+        } else {
+            world_data.vitals_for(0, player_level.max(1) as u32)
         };
+        let created = store
+            .create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "Fighter".to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: player_level,
+                hp: vhp,
+                max_hp: vhp,
+                mp: vmp,
+                max_mp: vmp,
+                cp: vcp,
+                max_cp: vcp,
+                loc_x: -71338,
+                loc_y: 258271,
+                loc_z: -3104,
+                starter_items: Vec::new(),
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap();
+        let player_id = created.id as u32;
+        if player_exp != 0 || player_sp != 0 {
+            store
+                .record_experience(created.id, player_level, player_exp, player_sp, true)
+                .unwrap();
+        }
+        let ch = store.character_by_id(created.id).unwrap();
         let (_, view) = build_user_info_and_view(&ch, &world_data, 0);
 
         hot_world
             .upsert_entity(EntitySpec {
                 entity_id: player_id,
                 flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
-                hp: 126.0,
-                max_hp: 126.0,
-                mp: 38.0,
-                max_mp: 38.0,
-                cp: 50.0,
-                max_cp: 50.0,
+                hp: vhp as f32,
+                max_hp: vhp as f32,
+                mp: vmp as f32,
+                max_mp: vmp as f32,
+                cp: vcp as f32,
+                max_cp: vcp as f32,
                 hp_regen: 2.0,
                 mp_regen: 1.0,
                 cp_regen: 1.0,
@@ -1639,7 +1690,7 @@ mod tests {
 
         let wall_clock = WallClock::new();
         let start_ms = wall_clock.now_ms();
-        let state = WorldState {
+        let mut state = WorldState {
             sim: WorldSim::default(),
             sessions,
             char_to_conn,
@@ -1666,8 +1717,9 @@ mod tests {
             aoi_arrived_ground_items: Vec::new(),
             aoi_departed_ground_items: Vec::new(),
         };
-
-        (state, player_id, gremlin_id, helper_id)
+        state.sim.config.general.max_level = max_level;
+        let store = Arc::new(Mutex::new(store));
+        (world_data, store, state, player_id, gremlin_id, helper_id)
     }
 
     fn opcodes_of(outbound: &[OutboundCmd]) -> Vec<u8> {
@@ -1682,9 +1734,135 @@ mod tests {
             .collect()
     }
 
+    fn outgoing_bodies(outbound: &[OutboundCmd]) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => {
+                    l2_c4_protocol::unframe_body(frame).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    // Parses a ConsoleText (0x64) carrying only numeric (kind 1) params.
+    fn console_text_numbers(body: &[u8]) -> Option<(i32, Vec<i32>)> {
+        if body.first().copied() != Some(0x64) {
+            return None;
+        }
+        let mut r = PacketReader::new(body);
+        let text_id = r.read_d().ok()?;
+        let count = r.read_d().ok()?;
+        let mut params = Vec::new();
+        for _ in 0..count.max(0) {
+            if r.read_d().ok()? != 1 {
+                return None;
+            }
+            params.push(r.read_d().ok()?);
+        }
+        Some((text_id, params))
+    }
+
+    fn console_texts(outbound: &[OutboundCmd]) -> Vec<(i32, Vec<i32>)> {
+        outgoing_bodies(outbound)
+            .iter()
+            .filter_map(|body| console_text_numbers(body))
+            .collect()
+    }
+
+    // Returns (level, exp, sp, max_hp, hp, max_mp, mp) from a UserInfo (0x04) body.
+    fn user_info_state(
+        body: &[u8],
+        expected_actor: i32,
+    ) -> Option<(i32, i32, i32, i32, i32, i32, i32)> {
+        if body.first().copied() != Some(0x04) || body.len() < 21 {
+            return None;
+        }
+        let actor_id = i32::from_le_bytes([body[17], body[18], body[19], body[20]]);
+        if actor_id != expected_actor {
+            return None;
+        }
+        let mut r = PacketReader::new(body);
+        for _ in 0..5 {
+            r.read_d().ok()?;
+        }
+        r.read_s().ok()?;
+        let _race = r.read_d().ok()?;
+        let _sex = r.read_d().ok()?;
+        let _class_id = r.read_d().ok()?;
+        let level = r.read_d().ok()?;
+        let exp = r.read_d().ok()?;
+        for _ in 0..6 {
+            r.read_d().ok()?;
+        }
+        let max_hp = r.read_d().ok()?;
+        let hp = r.read_d().ok()?;
+        let max_mp = r.read_d().ok()?;
+        let mp = r.read_d().ok()?;
+        let sp = r.read_d().ok()?;
+        Some((level, exp, sp, max_hp, hp, max_mp, mp))
+    }
+
+    fn player_user_info_states(
+        outbound: &[OutboundCmd],
+        actor_id: i32,
+    ) -> Vec<(i32, i32, i32, i32, i32, i32, i32)> {
+        outgoing_bodies(outbound)
+            .iter()
+            .filter_map(|body| user_info_state(body, actor_id))
+            .collect()
+    }
+
+    fn status_update_attrs(body: &[u8]) -> Option<(i32, Vec<(i32, i32)>)> {
+        if body.first().copied() != Some(0x0e) {
+            return None;
+        }
+        let mut r = PacketReader::new(body);
+        let object_id = r.read_d().ok()?;
+        let count = r.read_d().ok()?;
+        let mut attrs = Vec::new();
+        for _ in 0..count.max(0) {
+            let id = r.read_d().ok()?;
+            let value = r.read_d().ok()?;
+            attrs.push((id, value));
+        }
+        Some((object_id, attrs))
+    }
+
+    fn player_status_updates(outbound: &[OutboundCmd], actor_id: i32) -> Vec<Vec<(i32, i32)>> {
+        outgoing_bodies(outbound)
+            .iter()
+            .filter_map(|body| status_update_attrs(body))
+            .filter(|(id, _)| *id == actor_id)
+            .map(|(_, attrs)| attrs)
+            .collect()
+    }
+
+    fn attr(attrs: &[(i32, i32)], id: i32) -> Option<i32> {
+        attrs
+            .iter()
+            .find(|&&(key, _)| key == id)
+            .map(|&(_, value)| value)
+    }
+
+    fn skill_id_present_in_skills_list(body: &[u8], skill_id: i32) -> bool {
+        if body.first().copied() != Some(0x58) || body.len() < 5 {
+            return false;
+        }
+        let count = i32::from_le_bytes([body[1], body[2], body[3], body[4]]).max(0) as usize;
+        (0..count).any(|i| {
+            let off = 5 + i * 12 + 8;
+            off + 4 <= body.len()
+                && i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+                    == skill_id
+        })
+    }
+
     #[test]
     fn apply_damage_handles_retaliation_immortal_floor_death_decay_and_respawn() {
-        let (mut state, player_id, gremlin_id, helper_id) = test_world_state(62.0);
+        let (_world_data, _store, mut state, player_id, gremlin_id, helper_id) =
+            test_world_state(62.0);
         let t0 = 10_000u64;
 
         // 1. Non-lethal hit on Gremlin reduces HP, emits StatusUpdate + WalkAndRun + AutoAttackStart
@@ -1747,7 +1925,7 @@ mod tests {
 
     #[test]
     fn player_cp_absorbs_playable_damage_first_while_monster_hits_bypass_cp() {
-        let (mut state, player_id, gremlin_id, _) = test_world_state(62.0);
+        let (_world_data, _store, mut state, player_id, gremlin_id, _) = test_world_state(62.0);
         let t0 = 10_000u64;
         let other_player_id = player_id + 1;
 
@@ -1774,5 +1952,430 @@ mod tests {
         let snap = state.hot_world.get_entity(player_id).unwrap();
         assert_eq!(snap.cp, 0.0);
         assert_eq!(snap.hp, 91.0);
+    }
+
+    // Chronicle 4 level-20 threshold (data/Templates/Experience/experience.json index 19).
+    const LEVEL_20_EXP: i64 = 835_854;
+
+    #[test]
+    fn kill_grants_exp_sp_emits_parity_packets_and_persists() {
+        let (world_data, store, mut state, player_id, gremlin_id, helper_id) = test_world_state(62.0);
+        let actor = player_id as i32;
+        let t0 = 10_000u64;
+
+        // Negative control 1: a non-lethal hit must not award EXP/SP or refresh progression packets.
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 20, t0, &mut out,
+        );
+        assert_eq!(dealt, 20);
+        assert!(
+            console_texts(&out).iter().all(|(id, _)| *id != 95),
+            "non-lethal hit must not announce earned EXP/SP"
+        );
+        assert!(player_user_info_states(&out, actor).is_empty());
+        assert!(player_status_updates(&out, actor).is_empty());
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (1, 0, 0));
+        }
+
+        // Negative control 2: an immortal non-killable NPC never dies and grants nothing.
+        out.clear();
+        let helper_dealt = apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, helper_id, 500, t0 + 10, &mut out,
+        );
+        assert_eq!(helper_dealt, 99);
+        assert!(!state.npc_world.npcs.get(&helper_id).unwrap().dead);
+        assert!(console_texts(&out).iter().all(|(id, _)| *id != 95));
+        assert!(player_user_info_states(&out, actor).is_empty());
+        {
+            let st = store.lock().unwrap();
+            assert_eq!(st.character_by_id(i64::from(player_id)).unwrap().exp, 0);
+        }
+
+        // Positive: lethal hit on Gremlin (level 1, 29 EXP / 2 SP at x1).
+        out.clear();
+        let lethal = apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, t0 + 100, &mut out,
+        );
+        assert_eq!(lethal, 42);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().dead);
+
+        let bodies = outgoing_bodies(&out);
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts,
+            vec![(95, vec![29, 2])],
+            "expected exactly ConsoleText 95 [29, 2], got {texts:?}"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(uis.len(), 1, "expected exactly one player UserInfo after kill");
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (1, 29, 2),
+            "UserInfo must show level 1 / exp 29 / sp 2"
+        );
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(
+            statuses.len(),
+            1,
+            "expected exactly one full player StatusUpdate after kill"
+        );
+        let attrs = &statuses[0];
+        assert_eq!(attr(attrs, 0x01), Some(1), "StatusUpdate level");
+        assert_eq!(attr(attrs, 0x02), Some(29), "StatusUpdate exp");
+        assert_eq!(attr(attrs, 0x0d), Some(2), "StatusUpdate sp");
+        assert_eq!(
+            attr(attrs, 0x09),
+            attr(attrs, 0x0a),
+            "StatusUpdate hp/maxHp present"
+        );
+
+        let die_idx = bodies.iter().position(|b| b[0] == 0x06).expect("Die");
+        let text95_idx = bodies
+            .iter()
+            .position(|b| console_text_numbers(b).is_some_and(|(id, _)| id == 95))
+            .expect("ConsoleText 95");
+        let ui_idx = bodies
+            .iter()
+            .position(|b| user_info_state(b, actor).is_some())
+            .expect("UserInfo");
+        let status_idx = bodies
+            .iter()
+            .position(|b| status_update_attrs(b).is_some_and(|(id, _)| id == actor))
+            .expect("player StatusUpdate");
+        assert!(
+            die_idx < text95_idx,
+            "Die must precede earned EXP/SP message"
+        );
+        assert!(
+            text95_idx < ui_idx,
+            "earned EXP/SP message must precede UserInfo"
+        );
+        assert!(
+            ui_idx < status_idx,
+            "UserInfo must precede the full player StatusUpdate"
+        );
+
+        // Persistence: SQLite characters row was durably updated.
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (1, 29, 2),
+                "characters row must persist level/exp/sp"
+            );
+        }
+
+        // Negative control 3: hitting the dead corpse again must not grant duplicate rewards.
+        out.clear();
+        assert_eq!(
+            apply_damage_with_stats(
+                &world_data, &store, &mut state, player_id, gremlin_id, 10, t0 + 150, &mut out,
+            ),
+            0
+        );
+        assert!(out.is_empty(), "dead corpse must not emit packets or rewards");
+        {
+            let st = store.lock().unwrap();
+            assert_eq!(
+                st.character_by_id(i64::from(player_id)).unwrap().exp,
+                29
+            );
+        }
+    }
+
+    #[test]
+    fn kill_level_up_refreshes_vitals_awards_skills_and_emits_levelup_packets() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 1, 50, 0, 78);
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        let lethal = apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        assert_eq!(lethal, 62);
+
+        let bodies = outgoing_bodies(&out);
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts,
+            vec![(95, vec![29, 2]), (96, vec![])],
+            "expected earned EXP/SP then level-up caption"
+        );
+        let social: Vec<(i32, i32)> = bodies
+            .iter()
+            .filter(|b| b[0] == 0x2d)
+            .map(|b| {
+                let mut r = PacketReader::new(b);
+                (r.read_d().unwrap(), r.read_d().unwrap())
+            })
+            .collect();
+        assert_eq!(social, vec![(actor, 15)], "expected SocialAction(15) on level-up");
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(uis.len(), 1);
+        let (level, exp, sp, max_hp, hp, max_mp, mp) = uis[0];
+        assert_eq!((level, exp, sp), (2, 79, 2));
+        assert_eq!(hp, max_hp, "level-up must fill HP to maxHp");
+        assert_eq!(mp, max_mp, "level-up must fill MP to maxMp");
+        assert!(
+            max_hp > 126,
+            "level-up maxHp should exceed level-1 maxHp, got {max_hp}"
+        );
+        assert!(
+            max_mp > 38,
+            "level-up maxMp should exceed level-1 maxMp, got {max_mp}"
+        );
+
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(statuses.len(), 1);
+        let attrs = &statuses[0];
+        assert_eq!(attr(attrs, 0x01), Some(2));
+        assert_eq!(attr(attrs, 0x02), Some(79));
+        assert_eq!(attr(attrs, 0x0d), Some(2));
+        assert!(
+            (attr(attrs, 0x0a).unwrap() - max_hp).abs() <= 1,
+            "StatusUpdate maxHp matches UserInfo"
+        );
+        assert!(
+            (attr(attrs, 0x09).unwrap() - max_hp).abs() <= 1,
+            "StatusUpdate hp filled to maxHp"
+        );
+
+        let skills_idx = bodies
+            .iter()
+            .position(|b| b[0] == 0x58)
+            .expect("SkillsList on level-up");
+        let ex_storage_idx = bodies
+            .iter()
+            .position(|b| b[0] == 0xfe)
+            .expect("ExStorageMaxCount on level-up");
+        let social_idx = bodies
+            .iter()
+            .position(|b| b[0] == 0x2d)
+            .expect("SocialAction");
+        let text95_idx = bodies
+            .iter()
+            .position(|b| console_text_numbers(b).is_some_and(|(id, _)| id == 95))
+            .unwrap();
+        let text96_idx = bodies
+            .iter()
+            .position(|b| console_text_numbers(b).is_some_and(|(id, _)| id == 96))
+            .unwrap();
+        let ui_idx = bodies
+            .iter()
+            .position(|b| user_info_state(b, actor).is_some())
+            .unwrap();
+        let status_idx = bodies
+            .iter()
+            .position(|b| status_update_attrs(b).is_some_and(|(id, _)| id == actor))
+            .unwrap();
+        assert!(
+            text95_idx < social_idx && social_idx < text96_idx,
+            "95 < SocialAction < 96"
+        );
+        assert!(text96_idx < ui_idx, "96 < UserInfo");
+        assert!(ui_idx < skills_idx, "UserInfo < SkillsList");
+        assert!(
+            skills_idx < ex_storage_idx,
+            "SkillsList < ExStorageMaxCount"
+        );
+        assert!(
+            ex_storage_idx < status_idx,
+            "ExStorageMaxCount < full StatusUpdate"
+        );
+
+        // Class-0 base skill-tree entries (Lucky 194, Common Craft 1322) were awarded on level-up.
+        let skills_body = &bodies[skills_idx];
+        assert!(skill_id_present_in_skills_list(skills_body, 194));
+        assert!(skill_id_present_in_skills_list(skills_body, 1322));
+
+        // Persistence and in-memory actor/hot_world state agree with the packets.
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (2, 79, 2));
+            assert!(
+                (ch.hp - ch.max_hp).abs() < 1e-9,
+                "persisted hp must equal maxHp after level-up"
+            );
+            assert!(
+                (ch.mp - ch.max_mp).abs() < 1e-9,
+                "persisted mp must equal maxMp after level-up"
+            );
+            let owned: Vec<i32> = st
+                .skills_for_character(i64::from(player_id))
+                .into_iter()
+                .map(|(id, _, _)| id)
+                .collect();
+            assert!(
+                owned.contains(&194) && owned.contains(&1322),
+                "level-up skills persisted, got {owned:?}"
+            );
+        }
+        let session = state.sessions.get(&1).unwrap();
+        assert_eq!(session.actor.as_ref().unwrap().level, 2);
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        assert!((snap.hp - snap.max_hp).abs() < 0.01);
+        assert!((snap.mp - snap.max_mp).abs() < 0.01);
+    }
+
+    #[test]
+    fn kill_rewards_apply_preset_and_rates_with_js_rounding_order() {
+        // progressionPreset x50 * expRate 2.0 = x100: Gremlin 29/2 -> 2900/200 and L1 -> L5.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) = test_world_state(62.0);
+        state.sim.config.general.progression_preset = "x50".to_string();
+        state.sim.config.general.exp_rate = 2.0;
+        state.sim.config.general.sp_rate = 2.0;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        assert_eq!(console_texts(&out), vec![(95, vec![2900, 200]), (96, vec![])]);
+        let ui = player_user_info_states(&out, player_id as i32);
+        assert_eq!(
+            (ui[0].0, ui[0].1, ui[0].2),
+            (5, 2900, 200),
+            "2900 EXP crosses levels 2..5"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (5, 2900, 200));
+        }
+
+        // Level-20 killer vs level-1 Gremlin: gapFactor (5/6)^14 is fractional (29 * 0.0778 = 2.258).
+        // JS rounds the solo share first (2 EXP, 0 SP), then multiplies by the rate and rounds again:
+        // x1 -> 2 EXP, x100 -> 200 EXP (not round(2.258 * 100) = 226).
+        for (label, effective_rate, expected_gain) in [("x1", 1.0, 2), ("x100", 100.0, 200)] {
+            let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+                test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+            if effective_rate != 1.0 {
+                state.sim.config.general.progression_preset = "x50".to_string();
+                state.sim.config.general.exp_rate = effective_rate / 50.0;
+                state.sim.config.general.sp_rate = effective_rate / 50.0;
+            }
+            let mut out = Vec::new();
+            apply_damage_with_stats(
+                &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+            );
+            assert_eq!(
+                console_texts(&out),
+                vec![(95, vec![expected_gain, 0])],
+                "{label}: expected ConsoleText 95 [{expected_gain}, 0]"
+            );
+            let ui = player_user_info_states(&out, player_id as i32);
+            assert_eq!(
+                (ui[0].0, ui[0].1, ui[0].2),
+                (20, (LEVEL_20_EXP + i64::from(expected_gain)) as i32, 0),
+                "{label}: UserInfo level 20 and accumulated EXP"
+            );
+        }
+    }
+
+    #[test]
+    fn kill_experience_is_capped_at_maximum_allowed_for_max_level() {
+        // maxLevel 3 -> maximum allowed EXP = experience[3] - 1 = 1168 - 1 = 1167.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 3, 1160, 0, 3);
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        let texts = console_texts(&out);
+        assert_eq!(
+            texts,
+            vec![(95, vec![7, 2])],
+            "only the accepted EXP is announced after the cap"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (3, 1167, 2),
+            "level stays at cap 3 and EXP clamps to 1167"
+        );
+        assert!(
+            !outgoing_bodies(&out).iter().any(|b| b[0] == 0x2d),
+            "no level-up SocialAction at max level"
+        );
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(attr(&statuses[0], 0x01), Some(3));
+        assert_eq!(attr(&statuses[0], 0x02), Some(1167));
+        assert_eq!(attr(&statuses[0], 0x0d), Some(2));
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (3, 1167, 2));
+        }
+    }
+
+    #[test]
+    fn npc_killer_does_not_grant_player_exp() {
+        let (world_data, store, mut state, player_id, gremlin_id, helper_id) = test_world_state(62.0);
+        let mut out = Vec::new();
+        let dealt = apply_damage_with_stats(
+            &world_data, &store, &mut state, helper_id, gremlin_id, 500, 10_000, &mut out,
+        );
+        assert_eq!(dealt, 62);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().dead);
+        assert!(
+            outgoing_bodies(&out).iter().any(|b| b[0] == 0x06),
+            "Die still broadcast when an NPC lands the killing blow"
+        );
+        assert!(
+            console_texts(&out).iter().all(|(id, _)| *id != 95),
+            "no player reward for an NPC killer"
+        );
+        assert!(player_user_info_states(&out, player_id as i32).is_empty());
+        let st = store.lock().unwrap();
+        assert_eq!(st.character_by_id(i64::from(player_id)).unwrap().exp, 0);
+    }
+
+    #[test]
+    fn kill_rewards_use_level_squared_acquired_exp_for_higher_level_mobs() {
+        // Blade Stakato (794): level 41 with reward coefficient 1.251041046996.
+        // Formulas.calcAcquiredExp = 41^2 * 1.251... = 2103 base EXP, not raw 1.25.
+        let (world_data, store, mut state, player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .map(|n| n.id)
+            .expect("fixture must spawn Blade Stakato (794)");
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, stakato_id, 100, 10_000, &mut out,
+        );
+        assert!(state.npc_world.npcs.get(&stakato_id).unwrap().dead);
+        assert_eq!(
+            console_texts(&out),
+            vec![(95, vec![2103, 137])],
+            "level-41 Stakato must grant 41^2 * 1.251... = 2103 EXP and raw 137 SP"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (20, (LEVEL_20_EXP + 2103) as i32, 137)
+        );
+        let statuses = player_status_updates(&out, actor);
+        assert_eq!(
+            attr(&statuses[0], 0x02),
+            Some((LEVEL_20_EXP + 2103) as i32)
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (20, LEVEL_20_EXP + 2103, 137)
+            );
+        }
     }
 }

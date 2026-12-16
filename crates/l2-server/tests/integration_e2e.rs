@@ -14,7 +14,10 @@ use l2_c4_protocol::framing::frame_packet;
 use l2_c4_protocol::wire::{PacketReader, PacketWriter};
 use l2_server::data_loader::LoadedWorldData;
 use l2_server::json::parse_json;
-use l2_server::persistence::{AddItemSpec, BotLifeRow, EquipStateChange, WorldStore};
+use l2_server::persistence::{
+    AddItemSpec, BotLifeRow, EquipStateChange, NewCharacterSpec, NewItemSpec, NewSkillSpec,
+    WorldStore,
+};
 use l2_server::rsa_raw::{
     unscramble_modulus, AuthKeypair, BigUint, LOGIN_PASSWORD_LEN, LOGIN_PASSWORD_OFFSET,
     LOGIN_USERNAME_OFFSET, MAX_ACCOUNT_NAME_LEN, RSA_MODULUS_BYTES, RSA_PUBLIC_EXPONENT,
@@ -470,6 +473,13 @@ struct UserInfoSnapshot {
     loc_z: i32,
     actor_id: i32,
     name: String,
+    level: i32,
+    exp: i32,
+    sp: i32,
+    max_hp: i32,
+    hp: i32,
+    max_mp: i32,
+    mp: i32,
 }
 
 struct GameClient {
@@ -531,13 +541,20 @@ impl GameClient {
     }
 
     fn recv_until_opcode(&mut self, target_opcode: u8) -> Vec<u8> {
-        for _ in 0..64 {
+        self.recv_until_opcode_bounded(target_opcode, 64)
+    }
+
+    // Reads until target_opcode, skipping up to max_packets - 1 other packets.
+    // Logout waits use a large budget so a busy AoI/bot packet stream cannot
+    // exhaust the skip count before the reply arrives.
+    fn recv_until_opcode_bounded(&mut self, target_opcode: u8, max_packets: usize) -> Vec<u8> {
+        for _ in 0..max_packets {
             let pkt = self.recv_packet();
             if pkt.first().copied() == Some(target_opcode) {
                 return pkt;
             }
         }
-        panic!("did not receive opcode 0x{target_opcode:02x}");
+        panic!("did not receive opcode 0x{target_opcode:02x} within {max_packets} packets");
     }
 
     /// Reads until `target_opcode` carries `actor_id` at `actor_offset`,
@@ -769,27 +786,55 @@ impl GameClient {
     fn send_logout_and_expect_success(&mut self) {
         let w = PacketWriter::new(0x09);
         self.send_packet(w.finish(false));
-        let resp = self.recv_until_opcode(0x7e);
+        // Tolerate a busy surrounding packet stream (living-world bots/AoI) while
+        // waiting for LogoutSuccess.
+        let resp = self.recv_until_opcode_bounded(0x7e, 4096);
         assert_eq!(resp.first().copied(), Some(0x7e));
     }
 }
 
 fn parse_user_info(pkt: &[u8]) -> UserInfoSnapshot {
-    assert_eq!(pkt.first().copied(), Some(0x04), "expected UserInfo (0x04)");
+    parse_user_info_opt(pkt).expect("parse UserInfo (0x04)")
+}
+
+fn parse_user_info_opt(pkt: &[u8]) -> Option<UserInfoSnapshot> {
+    if pkt.first().copied() != Some(0x04) {
+        return None;
+    }
     let mut r = PacketReader::new(pkt);
-    let loc_x = r.read_d().expect("UserInfo loc_x");
-    let loc_y = r.read_d().expect("UserInfo loc_y");
-    let loc_z = r.read_d().expect("UserInfo loc_z");
-    let _boat_id = r.read_d().expect("UserInfo boat_id");
-    let actor_id = r.read_d().expect("UserInfo actor_id");
-    let name = r.read_s().expect("UserInfo name");
-    UserInfoSnapshot {
+    let loc_x = r.read_d().ok()?;
+    let loc_y = r.read_d().ok()?;
+    let loc_z = r.read_d().ok()?;
+    let _boat_id = r.read_d().ok()?;
+    let actor_id = r.read_d().ok()?;
+    let name = r.read_s().ok()?;
+    let _race = r.read_d().ok()?;
+    let _sex = r.read_d().ok()?;
+    let _class_id = r.read_d().ok()?;
+    let level = r.read_d().ok()?;
+    let exp = r.read_d().ok()?;
+    for _ in 0..6 {
+        let _ = r.read_d().ok()?;
+    }
+    let max_hp = r.read_d().ok()?;
+    let hp = r.read_d().ok()?;
+    let max_mp = r.read_d().ok()?;
+    let mp = r.read_d().ok()?;
+    let sp = r.read_d().ok()?;
+    Some(UserInfoSnapshot {
         loc_x,
         loc_y,
         loc_z,
         actor_id,
         name,
-    }
+        level,
+        exp,
+        sp,
+        max_hp,
+        hp,
+        max_mp,
+        mp,
+    })
 }
 
 fn parse_char_info_actor_and_name(pkt: &[u8]) -> (i32, String) {
@@ -1976,4 +2021,867 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
         status.success(),
         "expected clean exit status 0, got {status}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Monster-kill EXP/SP rewards (isolated live subprocess)
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug)]
+struct NpcInfoProbe {
+    object_id: i32,
+    template_id: i32,
+    attackable: i32,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct ConsoleTextProbe {
+    text_id: i32,
+    params: Vec<i32>,
+}
+
+fn parse_npc_info_probe(pkt: &[u8]) -> Option<NpcInfoProbe> {
+    if pkt.first().copied() != Some(0x16) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let object_id = r.read_d().ok()?;
+    let disp_self_id = r.read_d().ok()?;
+    let attackable = r.read_d().ok()?;
+    let loc_x = r.read_d().ok()?;
+    let loc_y = r.read_d().ok()?;
+    let loc_z = r.read_d().ok()?;
+    Some(NpcInfoProbe {
+        object_id,
+        template_id: disp_self_id - 1_000_000,
+        attackable,
+        loc_x,
+        loc_y,
+        loc_z,
+    })
+}
+
+fn parse_console_text_numbers(pkt: &[u8]) -> Option<ConsoleTextProbe> {
+    if pkt.first().copied() != Some(0x64) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let text_id = r.read_d().ok()?;
+    let count = r.read_d().ok()?;
+    let mut params = Vec::new();
+    for _ in 0..count.max(0) {
+        if r.read_d().ok()? != 1 {
+            return None;
+        }
+        params.push(r.read_d().ok()?);
+    }
+    Some(ConsoleTextProbe { text_id, params })
+}
+
+fn parse_status_update_attrs(pkt: &[u8]) -> Option<(i32, Vec<(i32, i32)>)> {
+    if pkt.first().copied() != Some(0x0e) {
+        return None;
+    }
+    let mut r = PacketReader::new(pkt);
+    let object_id = r.read_d().ok()?;
+    let count = r.read_d().ok()?;
+    let mut attrs = Vec::new();
+    for _ in 0..count.max(0) {
+        let id = r.read_d().ok()?;
+        let value = r.read_d().ok()?;
+        attrs.push((id, value));
+    }
+    Some((object_id, attrs))
+}
+
+fn status_attr(attrs: &[(i32, i32)], id: i32) -> Option<i32> {
+    attrs
+        .iter()
+        .find(|&&(key, _)| key == id)
+        .map(|&(_, value)| value)
+}
+
+fn skills_list_contains(body: &[u8], skill_id: i32) -> bool {
+    if body.first().copied() != Some(0x58) || body.len() < 5 {
+        return false;
+    }
+    let count = i32::from_le_bytes([body[1], body[2], body[3], body[4]]).max(0) as usize;
+    (0..count).any(|i| {
+        let off = 5 + i * 12 + 8;
+        off + 4 <= body.len()
+            && i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+                == skill_id
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn seed_player_character(
+    db_path: &Path,
+    world_data: &LoadedWorldData,
+    account: &str,
+    name: &str,
+    class_id: i32,
+    level: i32,
+    exp: i64,
+    sp: i64,
+    loc: (i32, i32, i32),
+    equip_weapon_override: Option<u32>,
+) -> i64 {
+    let (mut store, _) = WorldStore::open(db_path).expect("open seeded store");
+    store.ensure_account(account, TEST_PASSWORD).expect("seed account");
+    let class_u32 = class_id as u32;
+    let mut starter_items: Vec<NewItemSpec> = world_data
+        .starter_items_for_class(class_u32)
+        .iter()
+        .map(|spec| {
+            let wire = world_data.item_wire.get(&spec.self_id);
+            NewItemSpec {
+                self_id: spec.self_id,
+                name: wire
+                    .map(|w| w.name.clone())
+                    .unwrap_or_else(|| spec.name.clone()),
+                amount: spec.amount,
+                equipped: spec.equipped,
+                slot: wire.map(|w| w.slot as i32).unwrap_or(0),
+                class1: wire.map(|w| w.class1).unwrap_or(0),
+                class2: wire.map(|w| w.class2).unwrap_or(0),
+            }
+        })
+        .collect();
+    if let Some(weapon_id) = equip_weapon_override {
+        starter_items.retain(|item| !(item.equipped && (item.slot == 7 || item.slot == 14)));
+        let wire = world_data
+            .item_wire
+            .get(&weapon_id)
+            .expect("override weapon must exist in item wire data");
+        starter_items.push(NewItemSpec {
+            self_id: weapon_id,
+            name: wire.name.clone(),
+            amount: 1,
+            equipped: true,
+            slot: wire.slot as i32,
+            class1: wire.class1,
+            class2: wire.class2,
+        });
+    }
+    let starter_skills = world_data
+        .base_skills_for_class(class_u32)
+        .into_iter()
+        .map(|sk| NewSkillSpec {
+            self_id: sk.self_id,
+            name: sk.name,
+            passive: sk.passive,
+            level: sk.level,
+        })
+        .collect();
+    let (max_hp, max_mp) = world_data.template_vitals_for(class_u32);
+    let created = store
+        .create_character(NewCharacterSpec {
+            username: account.to_string(),
+            name: name.to_string(),
+            class_id,
+            race: 0,
+            sex: 0,
+            face: 0,
+            hair: 0,
+            hair_color: 0,
+            level,
+            hp: max_hp,
+            max_hp,
+            mp: max_mp,
+            max_mp,
+            cp: 0.0,
+            max_cp: 0.0,
+            loc_x: loc.0,
+            loc_y: loc.1,
+            loc_z: loc.2,
+            starter_items,
+            starter_skills,
+            starter_shortcuts: Vec::new(),
+        })
+        .expect("create seeded player character");
+    if exp != 0 || sp != 0 || level != 1 {
+        store
+            .record_experience(created.id, level, exp, sp, true)
+            .expect("seed character progression");
+    }
+    created.id
+}
+
+fn login_character_via_auth(
+    auth_port: u16,
+    game_port: u16,
+    account: &str,
+    password: &str,
+    expected_name: &str,
+) -> (GameClient, UserInfoSnapshot, Vec<ItemEntry>) {
+    let mut auth = AuthClient::connect(auth_port);
+    let (key1, key2) = auth.full_login(account, password, game_port);
+    drop(auth);
+    let mut game = GameClient::connect_and_protocol(game_port);
+    game.send_auth_login(account, key1, key2);
+    let (count, first) = game.recv_char_select_info();
+    assert_eq!(count, 1, "expected 1 character for {account}");
+    let (name, char_id) = first.expect("first created character");
+    assert_eq!(name, expected_name);
+    let (user_info, items) = game.select_char_and_enter_world(0);
+    assert_eq!(user_info.actor_id, char_id);
+    assert_eq!(user_info.name, expected_name);
+    (game, user_info, items)
+}
+
+fn read_character_progress(db_path: &Path, char_id: i64) -> (i32, i64, i64) {
+    let conn = rusqlite::Connection::open(db_path).expect("open raw db");
+    conn.busy_timeout(Duration::from_secs(5)).expect("busy_timeout");
+    conn.query_row(
+        "SELECT level, exp, sp FROM characters WHERE id = ?1",
+        rusqlite::params![char_id],
+        |row| {
+            Ok((
+                row.get::<_, i32>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
+    )
+    .expect("read characters progress")
+}
+
+fn read_character_progress_vitals(
+    db_path: &Path,
+    char_id: i64,
+) -> (i32, i64, i64, f64, f64, f64, f64) {
+    let conn = rusqlite::Connection::open(db_path).expect("open raw db");
+    conn.busy_timeout(Duration::from_secs(5)).expect("busy_timeout");
+    conn.query_row(
+        "SELECT level, exp, sp, hp, maxHp, mp, maxMp FROM characters WHERE id = ?1",
+        rusqlite::params![char_id],
+        |row| {
+            Ok((
+                row.get::<_, i32>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, f64>(3)?,
+                row.get::<_, f64>(4)?,
+                row.get::<_, f64>(5)?,
+                row.get::<_, f64>(6)?,
+            ))
+        },
+    )
+    .expect("read characters progress and vitals")
+}
+
+// Deterministic override for the kill EXP tests: keep the living-world bots,
+// clans, observer and seasonal subsystems off so AoI traffic cannot flood the
+// wire assertions or the logout wait under CI load.
+const KILL_TEST_OVERRIDE_INI: &str = concat!(
+    "[Database]\n",
+    "checkpointIntervalMs = 60000\n\n",
+    "[BotPopulation]\nenabled = false\n\n",
+    "[ClanSimulation]\nenabled = false\n\n",
+    "[WorldObserver]\nenabled = false\n\n",
+    "[SevenSigns]\nenabled = false\n\n",
+    "[Sieges]\nenabled = false\n\n",
+    "[ClanWars]\nenabled = false\n",
+);
+
+fn spawn_kill_test_server(temp: &TempDirGuard, db_path: &Path, ready_file: &Path) -> ChildGuard {
+    let override_ini = temp.path().join("kill_test_override.ini");
+    fs::write(&override_ini, KILL_TEST_OVERRIDE_INI)
+        .expect("write deterministic kill-test override ini");
+    ChildGuard::spawn_with_config_override(db_path, ready_file, Some(&override_ini), &[])
+}
+
+fn login_packets_and_find_gremlin(
+    c: &mut GameClient,
+    player_loc: (i32, i32, i32),
+) -> (Vec<Vec<u8>>, NpcInfoProbe) {
+    let mut packets = c.collect_packets_for(Duration::from_millis(2500));
+    let find = |packets: &[Vec<u8>]| -> Vec<NpcInfoProbe> {
+        let mut found: Vec<NpcInfoProbe> = packets
+            .iter()
+            .filter_map(|p| parse_npc_info_probe(p))
+            .filter(|n| n.attackable == 1 && n.template_id == 5198)
+            .filter(|n| {
+                let dx = f64::from(n.loc_x - player_loc.0);
+                let dy = f64::from(n.loc_y - player_loc.1);
+                (dx * dx + dy * dy).sqrt() <= 600.0
+            })
+            .collect();
+        found.sort_by(|a, b| {
+            let da = f64::from(a.loc_x - player_loc.0).powi(2)
+                + f64::from(a.loc_y - player_loc.1).powi(2);
+            let db = f64::from(b.loc_x - player_loc.0).powi(2)
+                + f64::from(b.loc_y - player_loc.1).powi(2);
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        found
+    };
+    let mut candidates = find(&packets);
+    if candidates.is_empty() {
+        let more = c.collect_packets_for(Duration::from_millis(1500));
+        packets.extend(more);
+        candidates = find(&packets);
+    }
+    let target = candidates.into_iter().next().expect(
+        "expected a Gremlin (template 5198) within 600 units of the Talking Island hunt spot",
+    );
+    (packets, target)
+}
+
+fn attack_and_collect_until_die(c: &mut GameClient, target: &NpcInfoProbe) -> Vec<Vec<u8>> {
+    c.send_action(target.object_id, target.loc_x, target.loc_y, target.loc_z);
+    let _dest = c.recv_until_opcode(0xa6);
+    c.send_attack_request(target.object_id, target.loc_x, target.loc_y, target.loc_z, 0);
+
+    let previous = c.stream.read_timeout().ok().flatten();
+    c.stream
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .expect("short read timeout");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut packets = Vec::new();
+    let mut die_at: Option<Instant> = None;
+    while Instant::now() < deadline {
+        match c.try_recv_packet() {
+            Ok(pkt) => {
+                if pkt.first().copied() == Some(0x06)
+                    && pkt.len() >= 5
+                    && i32::from_le_bytes([pkt[1], pkt[2], pkt[3], pkt[4]]) == target.object_id
+                {
+                    die_at = Some(Instant::now());
+                }
+                packets.push(pkt);
+            }
+            Err(err) if matches!(err.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                if die_at.is_some_and(|at| at.elapsed() >= Duration::from_millis(900)) {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    if let Some(previous) = previous {
+        let _ = c.stream.set_read_timeout(Some(previous));
+    }
+    packets
+}
+
+#[test]
+fn kill_grants_exp_sp_with_packets_persistence_and_restart_over_live_subprocess() {
+    let temp = TempDirGuard::new("kill_exp");
+    let db_path = temp.path().join("world.sqlite");
+    let ready_1 = temp.path().join("ready_1.json");
+    let ready_2 = temp.path().join("ready_2.json");
+    let hunt = (-71338, 258271, -3104);
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("resolve repo root");
+    let world_data =
+        LoadedWorldData::load_from_dir(&repo_root.join("data")).expect("load C4 world data");
+    let char_id = seed_player_character(
+        &db_path,
+        &world_data,
+        "headless_1",
+        "ExpChar1",
+        0,
+        1,
+        0,
+        0,
+        hunt,
+        None,
+    );
+    let actor_id = char_id as i32;
+
+    let mut server1 = spawn_kill_test_server(&temp, &db_path, &ready_1);
+    let (mut c1, ui, _items) = login_character_via_auth(
+        server1.ready().auth_port,
+        server1.ready().game_port,
+        "headless_1",
+        TEST_PASSWORD,
+        "ExpChar1",
+    );
+    assert_eq!((ui.level, ui.exp, ui.sp), (1, 0, 0));
+    assert_eq!((ui.loc_x, ui.loc_y, ui.loc_z), hunt);
+
+    let (_login_packets, gremlin) = login_packets_and_find_gremlin(&mut c1, hunt);
+    let packets = attack_and_collect_until_die(&mut c1, &gremlin);
+
+    let pos_die = packets
+        .iter()
+        .position(|p| {
+            p.first().copied() == Some(0x06)
+                && p.len() >= 5
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == gremlin.object_id
+        })
+        .expect("expected Die (0x06) for the killed Gremlin");
+
+    let texts: Vec<ConsoleTextProbe> = packets
+        .iter()
+        .skip(pos_die)
+        .filter_map(|p| parse_console_text_numbers(p))
+        .collect();
+    let earned: Vec<&ConsoleTextProbe> = texts.iter().filter(|t| t.text_id == 95).collect();
+    assert_eq!(
+        earned.len(),
+        1,
+        "expected exactly one ConsoleText 95 after Die, got {texts:?}"
+    );
+    assert_eq!(
+        earned[0].params,
+        vec![29, 2],
+        "Gremlin at x1 must announce 29 EXP and 2 SP"
+    );
+    assert!(
+        texts.iter().all(|t| t.text_id != 96),
+        "a level-1 kill must not emit the level-up caption"
+    );
+
+    let user_infos_after: Vec<(usize, UserInfoSnapshot)> = packets
+        .iter()
+        .enumerate()
+        .skip(pos_die)
+        .filter_map(|(i, p)| parse_user_info_opt(p).map(|u| (i, u)))
+        .filter(|(_, u)| u.actor_id == actor_id)
+        .collect();
+    assert_eq!(
+        user_infos_after.len(),
+        1,
+        "expected exactly one player UserInfo after the kill"
+    );
+    let (pos_ui, after_ui) = &user_infos_after[0];
+    assert_eq!(
+        (after_ui.level, after_ui.exp, after_ui.sp),
+        (1, 29, 2),
+        "post-kill UserInfo must show level 1, exp 29, sp 2"
+    );
+
+    let status_after: Vec<(usize, Vec<(i32, i32)>)> = packets
+        .iter()
+        .enumerate()
+        .skip(pos_die)
+        .filter_map(|(i, p)| {
+            parse_status_update_attrs(p).map(|(id, attrs)| (i, id, attrs))
+        })
+        .filter(|(_, id, _)| *id == actor_id)
+        .map(|(i, _, attrs)| (i, attrs))
+        .collect();
+    let (pos_status, full_attrs) = status_after
+        .iter()
+        .find(|(_, attrs)| status_attr(attrs, 0x02).is_some())
+        .expect("expected a full player StatusUpdate carrying EXP after the kill");
+    assert_eq!(status_attr(full_attrs, 0x01), Some(1), "StatusUpdate level");
+    assert_eq!(status_attr(full_attrs, 0x02), Some(29), "StatusUpdate exp");
+    assert_eq!(status_attr(full_attrs, 0x0d), Some(2), "StatusUpdate sp");
+    assert!(
+        status_attr(full_attrs, 0x09).is_some() && status_attr(full_attrs, 0x0a).is_some(),
+        "StatusUpdate must carry hp/maxHp"
+    );
+
+    let pos_95 = packets
+        .iter()
+        .enumerate()
+        .skip(pos_die)
+        .find(|(_, p)| parse_console_text_numbers(p).is_some_and(|t| t.text_id == 95))
+        .map(|(i, _)| i)
+        .unwrap();
+    assert!(
+        pos_die < pos_95 && pos_95 < *pos_ui && *pos_ui < *pos_status,
+        "packet order must be Die < 95 < UserInfo < full StatusUpdate (die={pos_die}, 95={pos_95}, ui={pos_ui}, status={pos_status})"
+    );
+
+    // SQLite characters row must be durably updated by the kill (before logout/checkpoint).
+    assert_eq!(
+        read_character_progress(&db_path, char_id),
+        (1, 29, 2),
+        "characters level/exp/sp must persist on kill"
+    );
+
+    c1.send_logout_and_expect_success();
+    drop(c1);
+    let status = server1.shutdown_via_quit();
+    assert!(status.success(), "server1 clean shutdown failed: {status}");
+
+    // Relogin after a clean restart restores the persisted progression.
+    let mut server2 = spawn_kill_test_server(&temp, &db_path, &ready_2);
+    assert!(server2.ready().characters >= 1);
+    let (mut c2, ui2, _items2) = login_character_via_auth(
+        server2.ready().auth_port,
+        server2.ready().game_port,
+        "headless_1",
+        TEST_PASSWORD,
+        "ExpChar1",
+    );
+    assert_eq!(
+        (ui2.level, ui2.exp, ui2.sp),
+        (1, 29, 2),
+        "relogin UserInfo must show persisted progression"
+    );
+    assert_eq!(
+        read_character_progress(&db_path, char_id),
+        (1, 29, 2),
+        "restart must keep persisted progression"
+    );
+    c2.send_logout_and_expect_success();
+    let status2 = server2.shutdown_via_quit();
+    assert!(status2.success(), "server2 clean shutdown failed: {status2}");
+}
+
+#[test]
+fn kill_level_up_emits_social_skills_refills_vitals_and_persists_over_live_subprocess() {
+    let temp = TempDirGuard::new("kill_exp_levelup");
+    let db_path = temp.path().join("world.sqlite");
+    let ready = temp.path().join("ready.json");
+    let hunt = (-71338, 258271, -3104);
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("resolve repo root");
+    let world_data =
+        LoadedWorldData::load_from_dir(&repo_root.join("data")).expect("load C4 world data");
+    // Level 4 with 2855 EXP; one Gremlin (29 EXP) reaches the level-5 threshold 2884.
+    let char_id = seed_player_character(
+        &db_path,
+        &world_data,
+        "headless_1",
+        "ExpChar2",
+        0,
+        4,
+        2855,
+        0,
+        hunt,
+        None,
+    );
+    let actor_id = char_id as i32;
+
+    let mut server = spawn_kill_test_server(&temp, &db_path, &ready);
+    let (mut c, ui, _items) = login_character_via_auth(
+        server.ready().auth_port,
+        server.ready().game_port,
+        "headless_1",
+        TEST_PASSWORD,
+        "ExpChar2",
+    );
+    assert_eq!((ui.level, ui.exp, ui.sp), (4, 2855, 0));
+    let pre_max_hp = ui.max_hp;
+
+    let (login_packets, gremlin) = login_packets_and_find_gremlin(&mut c, hunt);
+    let pre_skills: Vec<Vec<u8>> = login_packets
+        .iter()
+        .filter(|p| p.first().copied() == Some(0x58))
+        .cloned()
+        .collect();
+    assert!(
+        !pre_skills.iter().any(|p| skills_list_contains(p, 3)),
+        "Power Strike (3) must not be learned at level 4"
+    );
+
+    let packets = attack_and_collect_until_die(&mut c, &gremlin);
+    let pos_die = packets
+        .iter()
+        .position(|p| {
+            p.first().copied() == Some(0x06)
+                && p.len() >= 5
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == gremlin.object_id
+        })
+        .expect("expected Die (0x06) for the killed Gremlin");
+    let after = &packets[pos_die..];
+
+    let texts: Vec<ConsoleTextProbe> = after
+        .iter()
+        .filter_map(|p| parse_console_text_numbers(p))
+        .collect();
+    let earned: Vec<&ConsoleTextProbe> = texts.iter().filter(|t| t.text_id == 95).collect();
+    assert_eq!(
+        earned.len(),
+        1,
+        "expected exactly one ConsoleText 95 after Die, got {texts:?}"
+    );
+    assert_eq!(earned[0].params, vec![29, 2]);
+    assert!(
+        texts.iter().any(|t| t.text_id == 96),
+        "expected level-up ConsoleText 96, got {texts:?}"
+    );
+
+    let social: Vec<(i32, i32)> = after
+        .iter()
+        .filter(|p| p.first().copied() == Some(0x2d))
+        .filter_map(|p| {
+            let mut r = PacketReader::new(p);
+            Some((r.read_d().ok()?, r.read_d().ok()?))
+        })
+        .collect();
+    assert_eq!(
+        social,
+        vec![(actor_id, 15)],
+        "expected SocialAction(actor, 15) on level-up"
+    );
+
+    let uis: Vec<(usize, UserInfoSnapshot)> = after
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| parse_user_info_opt(p).map(|u| (i, u)))
+        .filter(|(_, u)| u.actor_id == actor_id)
+        .collect();
+    assert_eq!(
+        uis.len(),
+        1,
+        "expected exactly one player UserInfo after level-up"
+    );
+    let (pos_ui_rel, ui_after) = &uis[0];
+    assert_eq!(
+        (ui_after.level, ui_after.exp, ui_after.sp),
+        (5, 2884, 2),
+        "level-up UserInfo must show level 5, exp 2884, sp 2"
+    );
+    assert_eq!(
+        ui_after.hp, ui_after.max_hp,
+        "level-up fillupVitals must set hp to maxHp in UserInfo"
+    );
+    assert_eq!(
+        ui_after.mp, ui_after.max_mp,
+        "level-up fillupVitals must set mp to maxMp in UserInfo"
+    );
+    assert!(
+        ui_after.max_hp > pre_max_hp,
+        "level-5 maxHp ({}) must exceed level-4 maxHp ({pre_max_hp})",
+        ui_after.max_hp
+    );
+
+    let post_skills: Vec<&Vec<u8>> = after
+        .iter()
+        .filter(|p| p.first().copied() == Some(0x58))
+        .collect();
+    assert!(
+        post_skills.iter().any(|p| skills_list_contains(p, 3)),
+        "level-5 Power Strike (3) must be awarded in SkillsList"
+    );
+    assert!(
+        post_skills.iter().any(|p| skills_list_contains(p, 141)),
+        "level-5 Weapon Mastery (141) must be awarded in SkillsList"
+    );
+    assert!(
+        after.iter().any(|p| p.first().copied() == Some(0xfe)),
+        "expected ExStorageMaxCount after level-up"
+    );
+
+    let statuses: Vec<(usize, Vec<(i32, i32)>)> = after
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| {
+            parse_status_update_attrs(p).map(|(id, attrs)| (i, id, attrs))
+        })
+        .filter(|(_, id, _)| *id == actor_id)
+        .map(|(i, _, attrs)| (i, attrs))
+        .collect();
+    let (pos_status_rel, full_attrs) = statuses
+        .iter()
+        .find(|(_, attrs)| status_attr(attrs, 0x02).is_some())
+        .expect("expected a full player StatusUpdate carrying EXP after level-up");
+    assert_eq!(status_attr(full_attrs, 0x01), Some(5));
+    assert_eq!(status_attr(full_attrs, 0x02), Some(2884));
+    assert_eq!(status_attr(full_attrs, 0x0d), Some(2));
+
+    let pos_95 = after
+        .iter()
+        .position(|p| parse_console_text_numbers(p).is_some_and(|t| t.text_id == 95))
+        .unwrap();
+    let pos_social = after
+        .iter()
+        .position(|p| p.first().copied() == Some(0x2d))
+        .unwrap();
+    let pos_96 = after
+        .iter()
+        .position(|p| parse_console_text_numbers(p).is_some_and(|t| t.text_id == 96))
+        .unwrap();
+    let pos_skills = after
+        .iter()
+        .position(|p| p.first().copied() == Some(0x58))
+        .unwrap();
+    let pos_ex = after
+        .iter()
+        .position(|p| p.first().copied() == Some(0xfe))
+        .unwrap();
+    assert!(
+        pos_95 < pos_social && pos_social < pos_96 && pos_96 < *pos_ui_rel,
+        "expected 95 < SocialAction < 96 < UserInfo (95={pos_95}, social={pos_social}, 96={pos_96}, ui={pos_ui_rel})"
+    );
+    assert!(
+        *pos_ui_rel < pos_skills && pos_skills < pos_ex,
+        "expected UserInfo < SkillsList < ExStorageMaxCount (ui={pos_ui_rel}, skills={pos_skills}, ex={pos_ex})"
+    );
+    assert!(
+        pos_ex < *pos_status_rel,
+        "expected ExStorageMaxCount < full StatusUpdate (ex={pos_ex}, status={pos_status_rel})"
+    );
+
+    // SQLite persistence: level/exp/sp plus refilled vitals.
+    let row = read_character_progress_vitals(&db_path, char_id);
+    assert_eq!(
+        (row.0, row.1, row.2),
+        (5, 2884, 2),
+        "characters level/exp/sp after level-up: {row:?}"
+    );
+    assert!(
+        (row.3 - row.4).abs() < 1e-6,
+        "persisted hp must equal maxHp after level-up: {row:?}"
+    );
+    assert!(
+        (row.5 - row.6).abs() < 1e-6,
+        "persisted mp must equal maxMp after level-up: {row:?}"
+    );
+    assert!(
+        row.4 > f64::from(pre_max_hp),
+        "persisted maxHp must grow on level-up: {row:?}"
+    );
+
+    c.send_logout_and_expect_success();
+    drop(c);
+    let status = server.shutdown_via_quit();
+    assert!(status.success(), "clean shutdown failed: {status}");
+}
+
+#[test]
+fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
+    let temp = TempDirGuard::new("kill_exp_grade_penalty");
+    let db_path = temp.path().join("world.sqlite");
+    let ready_1 = temp.path().join("ready_1.json");
+    let ready_2 = temp.path().join("ready_2.json");
+    let hunt = (-71338, 258271, -3104);
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("resolve repo root");
+    let world_data =
+        LoadedWorldData::load_from_dir(&repo_root.join("data")).expect("load C4 world data");
+
+    // Human Mystic level 1 with a D-grade weapon (Sword of Revolution 129) and no
+    // Expertise: C4 grade penalty applies expMul 0.22 -> round(29 * 0.22) = 6 EXP.
+    let d_grade_char = seed_player_character(
+        &db_path,
+        &world_data,
+        "headless_1",
+        "MysticD",
+        10,
+        1,
+        0,
+        0,
+        hunt,
+        Some(129),
+    );
+    // Normal-gear Human Fighter (rank-none starter gear): no penalty -> 29 EXP.
+    let normal_char = seed_player_character(
+        &db_path,
+        &world_data,
+        "headless_2",
+        "FighterN",
+        0,
+        1,
+        0,
+        0,
+        hunt,
+        None,
+    );
+
+    // 1. Grade-penalty kill.
+    {
+        let mut server = spawn_kill_test_server(&temp, &db_path, &ready_1);
+        let (mut c, ui, _items) = login_character_via_auth(
+            server.ready().auth_port,
+            server.ready().game_port,
+            "headless_1",
+            TEST_PASSWORD,
+            "MysticD",
+        );
+        assert_eq!((ui.level, ui.exp, ui.sp), (1, 0, 0));
+        let (_login, gremlin) = login_packets_and_find_gremlin(&mut c, hunt);
+        let packets = attack_and_collect_until_die(&mut c, &gremlin);
+        let pos_die = packets
+            .iter()
+            .position(|p| {
+                p.first().copied() == Some(0x06)
+                    && p.len() >= 5
+                    && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == gremlin.object_id
+            })
+            .expect("expected Die (0x06) for the killed Gremlin");
+        let earned: Vec<ConsoleTextProbe> = packets
+            .iter()
+            .skip(pos_die)
+            .filter_map(|p| parse_console_text_numbers(p))
+            .filter(|t| t.text_id == 95)
+            .collect();
+        assert_eq!(
+            earned.len(),
+            1,
+            "expected one ConsoleText 95 after Die, got {earned:?}"
+        );
+        assert_eq!(
+            earned[0].params,
+            vec![6, 2],
+            "D-grade weapon without Expertise must apply 0.22x EXP: round(29 * 0.22) = 6, SP stays 2"
+        );
+        let uis: Vec<UserInfoSnapshot> = packets
+            .iter()
+            .skip(pos_die)
+            .filter_map(|p| parse_user_info_opt(p))
+            .filter(|u| u.actor_id == d_grade_char as i32)
+            .collect();
+        assert_eq!(uis.len(), 1);
+        assert_eq!((uis[0].level, uis[0].exp, uis[0].sp), (1, 6, 2));
+        assert_eq!(read_character_progress(&db_path, d_grade_char), (1, 6, 2));
+        c.send_logout_and_expect_success();
+        drop(c);
+        let status = server.shutdown_via_quit();
+        assert!(status.success(), "grade-penalty server shutdown failed: {status}");
+    }
+
+    // 2. Normal-gear control kill on a fresh world after restart.
+    {
+        let mut server = spawn_kill_test_server(&temp, &db_path, &ready_2);
+        let (mut c, ui, _items) = login_character_via_auth(
+            server.ready().auth_port,
+            server.ready().game_port,
+            "headless_2",
+            TEST_PASSWORD,
+            "FighterN",
+        );
+        assert_eq!((ui.level, ui.exp, ui.sp), (1, 0, 0));
+        let (_login, gremlin) = login_packets_and_find_gremlin(&mut c, hunt);
+        let packets = attack_and_collect_until_die(&mut c, &gremlin);
+        let pos_die = packets
+            .iter()
+            .position(|p| {
+                p.first().copied() == Some(0x06)
+                    && p.len() >= 5
+                    && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == gremlin.object_id
+            })
+            .expect("expected Die (0x06) for the killed Gremlin");
+        let earned: Vec<ConsoleTextProbe> = packets
+            .iter()
+            .skip(pos_die)
+            .filter_map(|p| parse_console_text_numbers(p))
+            .filter(|t| t.text_id == 95)
+            .collect();
+        assert_eq!(earned.len(), 1);
+        assert_eq!(
+            earned[0].params,
+            vec![29, 2],
+            "normal rank-none gear must keep 1.0x EXP: 29 EXP / 2 SP"
+        );
+        assert_eq!(
+            read_character_progress(&db_path, normal_char),
+            (1, 29, 2),
+            "normal-gear kill must persist 29 EXP / 2 SP"
+        );
+        c.send_logout_and_expect_success();
+        drop(c);
+        let status = server.shutdown_via_quit();
+        assert!(status.success(), "normal-gear server shutdown failed: {status}");
+    }
 }

@@ -26,9 +26,10 @@ mod tests {
     use crate::npc_choice::{SelectedActionKind, TargetImpairments};
     use crate::rates::{deep_blue_rule, RateProfile};
     use crate::rewards::{
-        calc_spoil_magic_success, mob_experience_rewards, progression_for_fight,
-        resolve_overhit, resolve_reward_ordinal, roll_cold_kills, roll_rewards_for_fight,
-        roll_spoil_for_fight, ColdKillSpec, ColdSpoilerInput, OverhitInput, SpotRewardInput,
+        calc_acquired_exp, calc_spoil_magic_success, mob_experience_rewards, progression_for_fight,
+        progression_preset_multiplier, resolve_overhit, resolve_reward_ordinal, roll_cold_kills,
+        roll_rewards_for_fight, roll_spoil_for_fight, solo_kill_experience, ColdKillSpec,
+        ColdSpoilerInput, OverhitInput, SpotRewardInput,
     };
     use crate::rng::{js_round, ColdRng, FastRng, SliceRng};
     use l2_world_data::{
@@ -321,6 +322,78 @@ mod tests {
         assert!(calc_spoil_magic_success(10.0, 10.0, 10.0, &mut hi));
         let mut lo = SliceRng::new(&[0.0], 0.0);
         assert!(!calc_spoil_magic_success(10.0, 10.0, 10.0, &mut lo));
+    }
+
+    #[test]
+    fn solo_kill_experience_matches_js_rounding_order() {
+        // Standard presets plus the native QA numeric-preset extension.
+        assert_eq!(progression_preset_multiplier("x1"), 1.0);
+        assert_eq!(progression_preset_multiplier("x10"), 10.0);
+        assert_eq!(progression_preset_multiplier(" X50 "), 50.0);
+        assert_eq!(progression_preset_multiplier("x5"), 5.0);
+        assert_eq!(progression_preset_multiplier("banana"), 1.0);
+        assert_eq!(progression_preset_multiplier("x0"), 1.0);
+        assert_eq!(progression_preset_multiplier("x-2"), 1.0);
+
+        // Gremlin 5198 at x1: 29 EXP / 2 SP.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+            (29, 2)
+        );
+        // x50 preset * expRate 2.0 = x100.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 1.0, 1.0, 100.0, 100.0, 1.0),
+            (2900, 200)
+        );
+
+        // Level-20 killer vs level-1 Gremlin: gapFactor (5/6)^14 = 0.0778...
+        // The solo share rounds first: round(29 * 0.0778) = 2 EXP, round(2 * 0.0778) = 0 SP.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 20.0, 1.0, 1.0, 1.0, 1.0),
+            (2, 0)
+        );
+        // Then the rate multiplies the rounded share: 2 * 100 = 200 (not 226).
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 20.0, 1.0, 100.0, 100.0, 1.0),
+            (200, 0)
+        );
+
+        // Grade penalty expMul 0.22 applies after rates: round(29 * 1 * 0.22) = 6.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.22),
+            (6, 2)
+        );
+
+        // C4 acquired EXP coefficient is level-squared: data/Npcs stores the
+        // per-level coefficient, not the final reward.
+        assert_eq!(calc_acquired_exp(1, 29.0), 29.0);
+        assert!((calc_acquired_exp(41, 1.251041046996) - 2103.0).abs() < 1e-9);
+        assert!((calc_acquired_exp(45, 1.28987654321) - 2612.0).abs() < 1e-9);
+        // A level-20 mob with reward coefficient 100 grants 40000 base EXP.
+        assert_eq!(
+            solo_kill_experience(
+                calc_acquired_exp(20, 100.0),
+                10.0,
+                20.0,
+                20.0,
+                1.0,
+                1.0,
+                1.0
+            ),
+            (40_000, 10)
+        );
+        // Real Blade Stakato (794): level 41, reward exp 1.251041046996, sp 137.
+        // Equal-level killer: 2103 EXP / 137 SP. Level-78 killer (gap 37):
+        // share rounds first -> round(2103*(5/6)^32)=6 EXP, round(137*(5/6)^32)=0 SP.
+        let stakato_exp = calc_acquired_exp(41, 1.251041046996);
+        assert_eq!(
+            solo_kill_experience(stakato_exp, 137.0, 41.0, 41.0, 1.0, 1.0, 1.0),
+            (2103, 137)
+        );
+        assert_eq!(
+            solo_kill_experience(stakato_exp, 137.0, 78.0, 41.0, 1.0, 1.0, 1.0),
+            (6, 0)
+        );
     }
 
     #[test]
