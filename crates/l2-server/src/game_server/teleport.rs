@@ -152,11 +152,13 @@ const DESTINATIONS: &[(u32, i32, i32, i32, i64)] = &[
     (471, 9340, -112509, -2536, 650),
     (1001, -99678, 237562, -3567, 200),
     (1002, -106696, 214691, -3424, 3000),
+    (1003, -113329, 235327, -3653, 0),
     (1004, -107456, 242669, -3493, 2300),
 ];
 
 const GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])] = &[
     (7427, &[(30, "Teleport into the ruins")]),
+    (7429, &[(1003, "Exit the ruins")]),
     (
         8698,
         &[
@@ -1083,6 +1085,25 @@ mod tests {
 
     static TEST_TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
+    #[test]
+    fn tiramisa_elven_ruins_exit_teleport_is_free() {
+        // Positive control: Siff (7427) outside Elven Ruins keeps his free inward route.
+        let inward = gatekeeper_destination(7427, 30).expect("Siff inward teleport");
+        assert_eq!(inward.price, 0);
+        assert!(gatekeeper_html(7427).unwrap().contains("Teleport into the ruins"));
+
+        // C4: Tiramisa (7429) inside Elven Ruins provides a free exit near Siff.
+        let exit = gatekeeper_destination(7429, 1003).expect("Tiramisa exit teleport");
+        assert_eq!((exit.loc_x, exit.loc_y, exit.loc_z), (-113329, 235327, -3653));
+        assert_eq!(exit.price, 0);
+        let html = gatekeeper_html(7429).expect("Tiramisa gatekeeper menu");
+        assert!(html.contains("gatekeeper-teleport 1003"));
+        assert!(html.contains("Exit the ruins"));
+        assert!(!html.contains("Adena"), "free exit must not show a price");
+        // Negative control: Tiramisa has no paid long-distance destination.
+        assert!(gatekeeper_destination(7429, 30).is_none());
+    }
+
     struct LocalTempDir {
         path: PathBuf,
     }
@@ -1147,6 +1168,7 @@ mod tests {
                 head: 0,
                 dead: false,
                 state_run: false,
+            show_summon_animation: false,
                 state_attack: false,
                 combat: None,
                 spoil: None,
