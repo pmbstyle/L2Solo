@@ -263,6 +263,7 @@ impl GameRuntime {
                 Some((
                     target_actor.level,
                     target_actor.karma,
+                    target_actor.pvp_flag,
                     target_actor.private_store_type,
                     target_actor.clan_id,
                     f64::from(snap.hp),
@@ -276,6 +277,7 @@ impl GameRuntime {
         let Some((
             target_level,
             target_karma,
+            target_pvp_flag,
             target_store_type,
             target_clan_id,
             target_hp,
@@ -326,9 +328,14 @@ impl GameRuntime {
             } else {
                 0
             };
-            let auto_attackable = i32::from(target_karma > 0);
-            let rel_pkt =
-                encode_relation_changed(target_id, relation, auto_attackable, target_karma, 0);
+            let auto_attackable = i32::from(target_karma > 0 || target_pvp_flag > 0);
+            let rel_pkt = encode_relation_changed(
+                target_id,
+                relation,
+                auto_attackable,
+                target_karma,
+                target_pvp_flag,
+            );
             queue_send(&mut state.sessions, conn_id, &rel_pkt, outbound);
         }
     }

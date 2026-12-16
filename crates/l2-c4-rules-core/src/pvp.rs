@@ -1,0 +1,207 @@
+//! C4 PvP flag, kill-outcome and karma tally rules.
+//!
+//! Pure-safe integer parity with the pre-cutover `PvpRules.js` and `Karma.js`.
+//! The live server calls these for player-vs-bot attacks and kills.
+
+/// `PvpRules.FLAG_MS`: the C4 PvP flag lasts 15 seconds.
+pub const PVP_FLAG_MS: u64 = 15_000;
+/// `Karma.MIN_KARMA`: base karma awarded for a PK kill.
+pub const PK_KILL_MIN_KARMA: i32 = 240;
+/// `Karma.MAX_KARMA`: cap for one PK kill karma award.
+pub const PK_KILL_MAX_KARMA: i32 = 10_000;
+
+/// Kill-tally outcome for `PvpRules.killOutcome`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KillOutcome {
+    None,
+    Pvp,
+    Pk,
+    Karma,
+}
+
+impl KillOutcome {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            KillOutcome::None => "none",
+            KillOutcome::Pvp => "pvp",
+            KillOutcome::Pk => "pk",
+            KillOutcome::Karma => "karma",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "none" => Some(KillOutcome::None),
+            "pvp" => Some(KillOutcome::Pvp),
+            "pk" => Some(KillOutcome::Pk),
+            "karma" => Some(KillOutcome::Karma),
+            _ => None,
+        }
+    }
+}
+
+/// Killer tally after a kill (`PvpRules.tallyAfterKill`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PvpTally {
+    pub pvp: i32,
+    pub pk: i32,
+    pub karma: i32,
+}
+
+/// `PvpRules.flagsAttacker`: attacking a character only flags the attacker
+/// when the target has no karma (hunting a PK is free).
+#[inline]
+pub fn flags_attacker(target_karma: i32) -> bool {
+    target_karma <= 0
+}
+
+/// `Karma.pkKillKarma`: `min(10000, 240 * max(1, floor(pk/2)) * max(1, floor(actorLevel/victimLevel)))`.
+#[inline]
+pub fn pk_kill_karma(actor_pk: i32, actor_level: i32, victim_level: i32) -> i32 {
+    let pk_multiplier = (actor_pk.max(0) / 2).max(1);
+    let actor_level = actor_level.max(1);
+    let victim_level = victim_level.max(1);
+    let level_multiplier = (actor_level / victim_level).max(1);
+    i64::from(PK_KILL_MIN_KARMA)
+        .saturating_mul(i64::from(pk_multiplier))
+        .saturating_mul(i64::from(level_multiplier))
+        .min(i64::from(PK_KILL_MAX_KARMA)) as i32
+}
+
+/// `PvpRules.killOutcome`:
+/// - white killer + white flagged victim -> `Pvp`;
+/// - mutual clan war -> `Pvp`;
+/// - victim with karma -> `Pvp`;
+/// - white unflagged victim -> `Pk` (a character) or `Karma` (its summon/pet);
+/// - flagged victim killed by a karma'd killer -> `None`.
+///
+/// `victim_is_player` follows the reference meaning: `true` when the victim is
+/// a character (a bot counts as one), `false` for its summon/pet.
+pub fn kill_outcome(
+    killer_karma: i32,
+    victim_karma: i32,
+    victim_flagged: bool,
+    mutual_war: bool,
+    victim_is_player: bool,
+) -> KillOutcome {
+    let killer_white = killer_karma <= 0;
+    let victim_white = victim_karma <= 0;
+    let character_only = |outcome: KillOutcome| {
+        if victim_is_player {
+            outcome
+        } else {
+            KillOutcome::None
+        }
+    };
+    if killer_white && victim_white && victim_flagged {
+        return character_only(KillOutcome::Pvp);
+    }
+    if mutual_war {
+        return character_only(KillOutcome::Pvp);
+    }
+    if !victim_white {
+        return character_only(KillOutcome::Pvp);
+    }
+    if !victim_flagged {
+        return if victim_is_player {
+            KillOutcome::Pk
+        } else {
+            KillOutcome::Karma
+        };
+    }
+    KillOutcome::None
+}
+
+/// `PvpRules.tallyAfterKill`: applies `outcome` to the killer's tally. The
+/// karma award reads the PK count before this kill.
+pub fn tally_after_kill(
+    killer_pvp: i32,
+    killer_pk: i32,
+    killer_karma: i32,
+    killer_level: i32,
+    outcome: KillOutcome,
+    victim_level: i32,
+) -> PvpTally {
+    let award = match outcome {
+        KillOutcome::Pk | KillOutcome::Karma => {
+            pk_kill_karma(killer_pk, killer_level, victim_level)
+        }
+        _ => 0,
+    };
+    PvpTally {
+        pvp: killer_pvp.saturating_add(i32::from(outcome == KillOutcome::Pvp)),
+        pk: killer_pk.saturating_add(i32::from(outcome == KillOutcome::Pk)),
+        karma: killer_karma.saturating_add(award),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_attacker_only_for_karma_free_targets() {
+        assert!(flags_attacker(0));
+        assert!(!flags_attacker(1));
+        assert!(!flags_attacker(240));
+    }
+
+    #[test]
+    fn pk_kill_karma_matches_js_reference_vectors() {
+        // Karma.pkKillKarma parity: min(10000, 240 * max(1,floor(pk/2)) * max(1,floor(level/victim)))
+        assert_eq!(pk_kill_karma(0, 40, 20), 480);
+        assert_eq!(pk_kill_karma(1, 40, 20), 480);
+        assert_eq!(pk_kill_karma(5, 50, 10), 2_400);
+        assert_eq!(pk_kill_karma(20, 80, 1), 10_000);
+        assert_eq!(pk_kill_karma(0, 10, 80), 240);
+        assert_eq!(pk_kill_karma(0, 0, 0), 240);
+    }
+
+    #[test]
+    fn kill_outcome_matches_js_matrix() {
+        // Neutral white character victim -> PK + karma.
+        assert_eq!(kill_outcome(0, 0, false, false, true), KillOutcome::Pk);
+        // Flagged white victim -> PvP.
+        assert_eq!(kill_outcome(0, 0, true, false, true), KillOutcome::Pvp);
+        // Mutual clan war -> PvP even unflagged.
+        assert_eq!(kill_outcome(0, 0, false, true, true), KillOutcome::Pvp);
+        // Karma'd victim -> PvP.
+        assert_eq!(kill_outcome(0, 240, false, false, true), KillOutcome::Pvp);
+        // Karma'd killer vs flagged white victim -> nothing.
+        assert_eq!(kill_outcome(240, 0, true, false, true), KillOutcome::None);
+        // Karma'd killer vs unflagged white victim -> PK + karma (JS
+        // `if (!victimFlagged) return victimIsPlayer ? 'pk' : 'karma'`).
+        assert_eq!(kill_outcome(240, 0, false, false, true), KillOutcome::Pk);
+        // White unflagged summon/pet -> karma only.
+        assert_eq!(kill_outcome(0, 0, false, false, false), KillOutcome::Karma);
+        // Flagged summon/pet of a white character -> character_only('pvp') = none.
+        assert_eq!(kill_outcome(0, 0, true, false, false), KillOutcome::None);
+    }
+
+    #[test]
+    fn tally_after_kill_applies_pk_pvp_and_karma() {
+        let pk = tally_after_kill(0, 0, 0, 40, KillOutcome::Pk, 20);
+        assert_eq!(pk, PvpTally { pvp: 0, pk: 1, karma: 480 });
+        let pvp = tally_after_kill(2, 1, 0, 40, KillOutcome::Pvp, 20);
+        assert_eq!(pvp, PvpTally { pvp: 3, pk: 1, karma: 0 });
+        // Karma-only outcome: no PK count change, karma award reads PK before kill.
+        let karma = tally_after_kill(0, 3, 10, 40, KillOutcome::Karma, 20);
+        assert_eq!(karma, PvpTally { pvp: 0, pk: 3, karma: 10 + 480 });
+        assert_eq!(
+            tally_after_kill(1, 2, 30, 40, KillOutcome::None, 20),
+            PvpTally { pvp: 1, pk: 2, karma: 30 }
+        );
+    }
+
+    #[test]
+    fn outcome_round_trips_through_strings() {
+        for outcome in [
+            KillOutcome::None,
+            KillOutcome::Pvp,
+            KillOutcome::Pk,
+            KillOutcome::Karma,
+        ] {
+            assert_eq!(KillOutcome::parse(outcome.as_str()), Some(outcome));
+        }
+    }
+}

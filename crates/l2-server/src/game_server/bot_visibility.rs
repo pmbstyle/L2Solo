@@ -87,6 +87,18 @@ impl BotVisibility {
     }
 }
 
+/// Cached karma of a visible bot view (0 when untracked).
+pub(super) fn bot_view_karma(state: &WorldState, bot_id: i64) -> i32 {
+    state
+        .sim
+        .living
+        .bot_visibility
+        .views
+        .get(&bot_id)
+        .map(|view| view.view.karma)
+        .unwrap_or(0)
+}
+
 struct BotTrack {
     /// Last destination sent as `MoveToLocation`; `None` while stopped.
     last_target: Option<(i32, i32, i32)>,
@@ -541,6 +553,7 @@ fn relation_changed_from(
     };
     let bot = &bots[idx];
     let bot_karma = views.get(&bot_id).map(|v| v.view.karma).unwrap_or(0);
+    let bot_pvp = views.get(&bot_id).map(|v| v.view.pvp_flag).unwrap_or(0);
     let mut relation = 0i32;
     if bot.clan_id != 0 {
         relation |= 0x40; // clan member
@@ -562,8 +575,8 @@ fn relation_changed_from(
             relation |= 0x8000 | 0x10000;
         }
     }
-    let auto_attackable = i32::from(bot_karma > 0 || (relation & 0x18000) != 0);
-    encode_relation_changed(bot_id as i32, relation, auto_attackable, bot_karma, 0)
+    let auto_attackable = i32::from(bot_karma > 0 || bot_pvp > 0 || (relation & 0x18000) != 0);
+    encode_relation_changed(bot_id as i32, relation, auto_attackable, bot_karma, bot_pvp)
 }
 
 fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64) -> Vec<u8> {
@@ -898,6 +911,7 @@ pub(super) fn apply_damage_to_bot(
     damage: i32,
     _now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
+    refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
 ) -> i32 {
     let bot_i64 = i64::from(bot_id);
     if state.char_to_conn.contains_key(&bot_i64) {
@@ -993,6 +1007,13 @@ pub(super) fn apply_damage_to_bot(
         state.sim.living.bot_visibility.retaliation.remove(&bot_i64);
         for session in state.sessions.values_mut() {
             clear_bot_target_refs(session, bot_i64);
+        }
+        if let Some((world_data, store)) = refresh {
+            if attacker_playable {
+                super::pvp::on_bot_killed(
+                    world_data, store, state, attacker_id, bot_id, outbound,
+                );
+            }
         }
         let die_pkt = encode_die(bot_id as i32, false, false, false, false);
         broadcast_bot_packet_in_state(state, bot_i64, &die_pkt, outbound);
@@ -3793,6 +3814,9 @@ mod tests {
                 is_enemy_target: true,
                 is_damage_skill: true,
                 is_effect_skill: false,
+                is_spoil: false,
+                is_sweep: false,
+                spoil_on_hit: false,
                 is_summon_skill: false,
                 summon_npc_template_id: 0,
                 summon_item_id: 0,
@@ -4355,5 +4379,426 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    // Peace-zone refusal for bot targets (melee + enemy skill).
+    fn peace_town_around(
+        x: i32,
+        y: i32,
+        half: i32,
+    ) -> l2_world_data::zones::ZoneIndex {
+        use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
+        ZoneIndex {
+            towns: vec![TownZone::new(
+                "Test Peace Town".to_string(),
+                1,
+                true,
+                None,
+                None,
+                false,
+                vec![
+                    ZonePoint { x: x - half, y: y - half },
+                    ZonePoint { x: x + half, y: y - half },
+                    ZonePoint { x: x + half, y: y + half },
+                    ZonePoint { x: x - half, y: y + half },
+                ],
+            )],
+            peace_zones: Vec::new(),
+        }
+    }
+
+    fn packets_for(outbound: &[OutboundCmd], conn: u64) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(c, frame) if *c == conn => {
+                    unframe_body(frame).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn speak_fields(pkts: &[Vec<u8>]) -> Vec<(i32, i32, String, String)> {
+        pkts.iter()
+            .filter(|p| p.first().copied() == Some(0x4a))
+            .filter_map(|p| {
+                let mut r = PacketReader::new(p);
+                Some((
+                    r.read_d().ok()?,
+                    r.read_d().ok()?,
+                    r.read_s().ok()?,
+                    r.read_s().ok()?,
+                ))
+            })
+            .collect()
+    }
+
+    fn relation_fields(pkts: &[Vec<u8>]) -> Vec<(i32, i32, i32, i32, i32)> {
+        pkts.iter()
+            .filter(|p| p.first().copied() == Some(0xce))
+            .filter_map(|p| {
+                let mut r = PacketReader::new(p);
+                Some((
+                    r.read_d().ok()?,
+                    r.read_d().ok()?,
+                    r.read_d().ok()?,
+                    r.read_d().ok()?,
+                    r.read_d().ok()?,
+                ))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn peace_zone_refuses_bot_attack_and_enemy_skill_with_speak() {
+        let mut world = LoadedWorldData::minimal_builtin();
+        world.zones = peace_town_around(-71338, 258271, 200);
+        let (_dir, store) = temp_store("peace-refuse");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_skills
+            .insert(1177, (1, false));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        let world_data = Arc::new(world);
+        let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+
+        // Ctrl-attack inside a peace zone: C4 Speak refusal, no swing/approach,
+        // no ActionFailed and no PvP flag.
+        let mut out = Vec::new();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, true, &mut out);
+        let pkts = packets(&out);
+        let speaks = speak_fields(&pkts);
+        assert_eq!(
+            speaks.len(),
+            1,
+            "expected one peace-zone Speak, ops: {:?}",
+            pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        assert_eq!(speaks[0].0, PLAYER_ID as i32);
+        assert_eq!(speaks[0].1, 0, "Say2 kind 0");
+        assert_eq!(speaks[0].3, "You cannot attack players in a peace zone.");
+        assert!(!attacked_or_approaching(&state, &pkts));
+        assert!(!pkts.iter().any(|p| p.first().copied() == Some(0x25)));
+        assert_eq!(state.sessions.get(&1).unwrap().pvp_flag_until_ms, 0);
+
+        // Enemy skill inside a peace zone: Speak only, no SkillStarted/cast.
+        out.clear();
+        super::super::skills::handle_skill_use_request(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            1,
+            1177,
+            true,
+            &mut out,
+        );
+        let skill_pkts = packets(&out);
+        assert_eq!(
+            speak_fields(&skill_pkts).len(),
+            1,
+            "enemy skill in peace zone must Speak: {:?}",
+            skill_pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        assert!(skill_pkts.iter().all(|p| p.first().copied() != Some(0x48)));
+        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_none());
+
+        // Neutral bot without Ctrl: permission gate fails first -> ActionFailed
+        // only (no peace-zone Speak), matching AttackExec's check order.
+        out.clear();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, false, &mut out);
+        let pkts = packets(&out);
+        assert!(speak_fields(&pkts).is_empty());
+        assert!(pkts.iter().any(|p| p.first().copied() == Some(0x25)));
+
+        // Positive control outside any zone: Ctrl-attack and skill cast work.
+        let world = LoadedWorldData::minimal_builtin();
+        let (_dir2, store2) = temp_store("peace-control");
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_skills
+            .insert(1177, (1, false));
+        state.sessions.get_mut(&1).unwrap().target_id = Some(BOT_ID as i32);
+        let world_data = Arc::new(world);
+        let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store2));
+        let mut out = Vec::new();
+        rt.on_attack_request(&mut state, 1, BOT_ID as i32, true, &mut out);
+        let pkts = packets(&out);
+        assert!(speak_fields(&pkts).is_empty());
+        assert!(attacked_or_approaching(&state, &pkts));
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.player_approach = None;
+            s.combat.reset();
+        }
+        out.clear();
+        super::super::skills::handle_skill_use_request(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            1,
+            1177,
+            true,
+            &mut out,
+        );
+        assert!(packets(&out).iter().any(|p| p.first().copied() == Some(0x48)));
+    }
+
+    // Attacking a bot flags the player for 15 s (UserInfo / CharInfo /
+    // RelationChanged), the flag expires, and killing a neutral bot applies the
+    // C4 PK + karma tally and persists it.
+    #[test]
+    fn bot_attack_pvp_flag_expiry_and_kill_karma_tally() {
+        let world = LoadedWorldData::minimal_builtin();
+        let (dir, store) = temp_store("pvp-flag");
+        let char_id = {
+            let mut guard = store.lock().unwrap();
+            guard.set_world_data(Arc::new(LoadedWorldData::minimal_builtin()));
+            guard.ensure_account("headless_1", "pw").unwrap();
+            // The first DB character id is 2_000_000 (the tracked bot id), so
+            // allocate a dummy first and use the second id for the attacker.
+            guard
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "DummyAlt".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 1,
+                    hp: 80.0,
+                    max_hp: 80.0,
+                    mp: 30.0,
+                    max_mp: 30.0,
+                    cp: 32.0,
+                    max_cp: 32.0,
+                    loc_x: -71328,
+                    loc_y: 258271,
+                    loc_z: -3104,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap();
+            guard
+                .create_character(NewCharacterSpec {
+                    username: "headless_1".to_string(),
+                    name: "PvpTester".to_string(),
+                    class_id: 0,
+                    race: 0,
+                    sex: 0,
+                    face: 0,
+                    hair: 0,
+                    hair_color: 0,
+                    level: 5,
+                    hp: 500.0,
+                    max_hp: 500.0,
+                    mp: 200.0,
+                    max_mp: 200.0,
+                    cp: 100.0,
+                    max_cp: 100.0,
+                    loc_x: -71328,
+                    loc_y: 258271,
+                    loc_z: -3104,
+                    starter_items: Vec::new(),
+                    starter_skills: Vec::new(),
+                    starter_shortcuts: Vec::new(),
+                })
+                .unwrap()
+                .id
+        };
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71318, 258271, -3104, None);
+        add_live_player(
+            &mut state,
+            &world,
+            char_id,
+            2,
+            "PvpTester",
+            -71328,
+            258271,
+            -3104,
+        );
+        state.sessions.get_mut(&2).unwrap().known_bots.insert(BOT_ID);
+        state.sessions.get_mut(&1).unwrap().known_actors.insert(char_id);
+        state.sessions.get_mut(&2).unwrap().known_actors.insert(PLAYER_ID);
+        let world_data = Arc::new(world);
+        let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
+
+        let t0 = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        rt.on_attack_request(&mut state, 2, BOT_ID as i32, true, &mut out);
+        let self_pkts = packets_for(&out, 2);
+        assert!(
+            self_pkts
+                .iter()
+                .any(|p| p.first().copied() == Some(0x05)),
+            "Attack packet expected: {:?}",
+            self_pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        assert!(
+            self_pkts.iter().any(|p| p.first().copied() == Some(0x04)),
+            "self UserInfo after PvP flag: {:?}",
+            self_pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        let viewer_pkts = packets_for(&out, 1);
+        assert!(
+            viewer_pkts
+                .iter()
+                .any(|p| p.first().copied() == Some(0x03)),
+            "viewer CharInfo after PvP flag: {:?}",
+            viewer_pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        let rels = relation_fields(&viewer_pkts);
+        assert!(
+            rels.iter().any(|&(id, _, auto, karma, pvp)| {
+                id == char_id as i32 && auto == 1 && karma == 0 && pvp == 1
+            }),
+            "viewer RelationChanged must carry pvp_flag=1/auto=1: {rels:?}"
+        );
+        {
+            let session = state.sessions.get(&2).unwrap();
+            assert_eq!(session.actor.as_ref().unwrap().pvp_flag, 1);
+            assert!(session.pvp_flag_until_ms > t0);
+        }
+
+        // Stop the swing so the expiry tick cannot immediately re-flag.
+        {
+            let s = state.sessions.get_mut(&2).unwrap();
+            s.combat.auto_target_id = None;
+            s.combat.repeat_target_id = None;
+            s.combat.swing_end_ms = 0;
+            s.combat.pending_hit = None;
+        }
+        out.clear();
+        crate::game_server::combat::tick_combat(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            t0 + 20_000,
+            &mut out,
+        );
+        assert_eq!(
+            state.sessions.get(&2).unwrap().actor.as_ref().unwrap().pvp_flag,
+            0,
+            "15 s PvP flag must expire"
+        );
+        assert_eq!(state.sessions.get(&2).unwrap().pvp_flag_until_ms, 0);
+        let self_pkts = packets_for(&out, 2);
+        assert!(self_pkts.iter().any(|p| p.first().copied() == Some(0x04)));
+        let viewer_pkts = packets_for(&out, 1);
+        assert!(viewer_pkts.iter().any(|p| p.first().copied() == Some(0x03)));
+        let rels = relation_fields(&viewer_pkts);
+        assert!(
+            rels.iter()
+                .any(|&(id, _, auto, karma, pvp)| id == char_id as i32 && auto == 0 && karma == 0 && pvp == 0),
+            "expiry RelationChanged must clear pvp/auto: {rels:?}"
+        );
+
+        // Clan war does not suppress the PvP flag: pre-cutover `PvpFlag.attack`
+        // only suppresses Siege.Runtime enemies/arena restrictions, while
+        // `PvpRules.flagsAttacker` gates on the target's karma alone.
+        {
+            let session = state.sessions.get_mut(&2).unwrap();
+            session.actor.as_mut().unwrap().clan_id = 100;
+            session.target_id = Some(BOT_ID as i32);
+        }
+        state.sim.living.bots[0].clan_id = 200;
+        state.sim.living.clans.push(SimClan {
+            id: 200,
+            name: "EnemyClan".to_string(),
+            level: 1,
+            leader_id: BOT_ID,
+            members: vec![BOT_ID],
+            founded_at: 0,
+            at_war_with: vec![100],
+        });
+        out.clear();
+        rt.on_attack_request(&mut state, 2, BOT_ID as i32, true, &mut out);
+        let clan_pkts = packets_for(&out, 2);
+        assert!(
+            clan_pkts.iter().any(|p| p.first().copied() == Some(0x05)),
+            "clan-war bot attack should start a swing: {:?}",
+            clan_pkts.iter().map(|p| p[0]).collect::<Vec<_>>()
+        );
+        {
+            let session = state.sessions.get(&2).unwrap();
+            assert_eq!(
+                session.actor.as_ref().unwrap().pvp_flag,
+                1,
+                "clan-war attack must still set the attacker's PvP flag"
+            );
+            assert!(session.pvp_flag_until_ms > t0);
+        }
+        let viewer_pkts = packets_for(&out, 1);
+        let rels = relation_fields(&viewer_pkts);
+        assert!(
+            rels.iter().any(|&(id, _, auto, karma, pvp)| {
+                id == char_id as i32 && auto == 1 && karma == 0 && pvp == 1
+            }),
+            "clan-war RelationChanged must carry pvp_flag=1: {rels:?}"
+        );
+        // Reset the war/clan setup and stop the swing before the kill tally.
+        {
+            let session = state.sessions.get_mut(&2).unwrap();
+            session.actor.as_mut().unwrap().clan_id = 0;
+            session.actor.as_mut().unwrap().pvp_flag = 0;
+            session.pvp_flag_until_ms = 0;
+            session.combat.auto_target_id = None;
+            session.combat.repeat_target_id = None;
+            session.combat.swing_end_ms = 0;
+            session.combat.pending_hit = None;
+        }
+        state.sim.living.bots[0].clan_id = 0;
+        state.sim.living.clans.clear();
+
+        // Kill the neutral bot: PK +1, karma 240 (Lv5 killer vs Lv5 bot).
+        out.clear();
+        crate::game_server::combat::apply_damage_with_stats(
+            &rt.world_data,
+            &rt.store,
+            &mut state,
+            char_id as u32,
+            BOT_ID as u32,
+            100_000,
+            t0 + 20_100,
+            &mut out,
+        );
+        assert!(state.sim.living.bots[0].dead);
+        {
+            let db = store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            assert_eq!(
+                (ch.pvp, ch.pk, ch.karma),
+                (0, 1, 240),
+                "neutral bot kill must persist PK + karma"
+            );
+        }
+        {
+            let session = state.sessions.get(&2).unwrap();
+            assert_eq!(session.actor.as_ref().unwrap().karma, 240);
+            assert_eq!(session.actor.as_ref().unwrap().pvp_flag, 0);
+        }
+        let viewer_pkts = packets_for(&out, 1);
+        assert!(viewer_pkts.iter().any(|p| p.first().copied() == Some(0x03)));
+        let rels = relation_fields(&viewer_pkts);
+        assert!(
+            rels.iter().any(|&(id, _, auto, karma, pvp)| {
+                id == char_id as i32 && auto == 1 && karma == 240 && pvp == 0
+            }),
+            "killer RelationChanged must expose karma 240 + auto-attackable: {rels:?}"
+        );
+        assert!(packets(&out).iter().any(|p| p.first() == Some(&0x06)), "bot Die packet");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -1580,7 +1580,7 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
     let merchant_loc = (spawn.loc_x + 25, spawn.loc_y, spawn.loc_z);
     let far_loc = (spawn.loc_x + 3600, spawn.loc_y, spawn.loc_z);
 
-    let (hunter_id, merchant_id, far_id, clan_id) = {
+    let (hunter_id, merchant_id, far_id, field_merchant_id, clan_id) = {
         let (mut store, _) = WorldStore::open(&db_path).expect("open seeded store");
         store
             .ensure_account("headless_1", TEST_PASSWORD)
@@ -1615,6 +1615,18 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             far_loc,
             "hunting",
         );
+        // A stationary field merchant outside the fighter-start peace zone for
+        // the out-of-town Ctrl-attack positive control (FarBot wanders once hot).
+        let field_merchant_id = seed_bot(
+            &mut store,
+            &world_data,
+            "bot_pop_field_merchant",
+            "FieldMerchant",
+            0,
+            5,
+            far_loc,
+            "merchant",
+        );
         let clan = store
             .create_clan("Wave3Clan", hunter_id)
             .expect("create bot clan");
@@ -1626,7 +1638,7 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
         )
         .expect("seed bot character titles");
         drop(conn);
-        (hunter_id, merchant_id, far_id, clan.id)
+        (hunter_id, merchant_id, far_id, field_merchant_id, clan.id)
     };
     let mut server =
         ChildGuard::spawn_with_config_override(&db_path, &ready_file, Some(&override_ini), &[]);
@@ -1944,9 +1956,9 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .collect::<Vec<_>>()
     );
 
-    // Phase 4b: player Ctrl-attacks the neutral stationary bot (Attack request 0x0a
-    // with actionId = 1): Attack 0x05 from the player plus a bot StatusUpdate (0x0e)
-    // after the hit lands.
+    // Phase 4b: Talking Island spawn is inside the C4 fighter-start peace zone.
+    // Ctrl-attacking the neutral bot there must be refused with the pre-cutover
+    // Say2 message (0x4a), not an Attack (0x05) or bot damage.
     c1.send_attack_request(
         merchant_id as i32,
         merchant_loc.0,
@@ -1955,19 +1967,29 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
         1,
     );
     let attack_packets = c1.collect_packets_for(Duration::from_millis(1500));
-    let atk = attack_packets
-        .iter()
-        .find(|pkt| pkt.first().copied() == Some(0x05))
-        .expect("expected player Attack (0x05) on bot target");
-    let mut ar = PacketReader::new(atk);
-    assert_eq!(ar.read_d().expect("Attack src"), ui.actor_id);
-    assert_eq!(ar.read_d().expect("Attack dest"), merchant_id as i32);
     assert!(
         attack_packets.iter().any(|pkt| {
-            pkt.first().copied() == Some(0x0e)
-                && PacketReader::new(pkt).read_d() == Ok(merchant_id as i32)
+            pkt.first().copied() == Some(0x4a)
+                && packet_contains_utf16(pkt, "You cannot attack players in a peace zone.")
         }),
-        "expected bot StatusUpdate (0x0e) after player hit"
+        "expected in-town peace-zone Say2 refusal (0x4a), packets: {:?}",
+        attack_packets
+            .iter()
+            .map(|p| p.first().copied())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        attack_packets
+            .iter()
+            .all(|pkt| pkt.first().copied() != Some(0x05)),
+        "in-town Ctrl-attack on a bot must not emit Attack (0x05)"
+    );
+    assert!(
+        attack_packets.iter().all(|pkt| {
+            pkt.first().copied() != Some(0x0e)
+                || PacketReader::new(pkt).read_d() != Ok(merchant_id as i32)
+        }),
+        "refused peace-zone attack must not damage the bot"
     );
 
     // Phase 5: leaving AoI (admin teleport) clears the stale bot trade and emits
@@ -2030,6 +2052,101 @@ fn living_world_bots_visible_in_aoi_and_targetable_over_live_subprocess() {
             .iter()
             .map(|p| p.first().copied())
             .collect::<Vec<_>>()
+    );
+
+    // Phase 6: outside any peace zone, Ctrl-attacking a neutral bot is allowed.
+    // FieldMerchant is stationary at far_loc (spawn + 3600, field, outside the
+    // fighter-start peace zone); teleport next to it so the living-world AoI
+    // sync exposes it, then Ctrl-attack and expect Attack (0x05) + PvP flag.
+    let stand_x = far_loc.0 - 10;
+    c1.send_html_link(&format!(
+        "admin-teleport {stand_x} {} {}",
+        far_loc.1, far_loc.2
+    ));
+    let mut field_packets = c1.collect_packets_for(Duration::from_millis(1500));
+    assert!(
+        field_packets
+            .iter()
+            .any(|pkt| pkt.first().copied() == Some(0x28)),
+        "expected TeleportToLocation (0x28) to the field spot: {:?}",
+        field_packets
+            .iter()
+            .map(|p| p.first().copied())
+            .collect::<Vec<_>>()
+    );
+    let find_field_merchant_ci = |packets: &[Vec<u8>]| -> Option<BotCharInfo> {
+        packets
+            .iter()
+            .filter(|pkt| pkt.first().copied() == Some(0x03))
+            .map(|pkt| parse_bot_char_info(pkt))
+            .find(|ci| ci.actor_id == field_merchant_id as i32)
+    };
+    let mut field_ci: Option<BotCharInfo> = find_field_merchant_ci(&field_packets);
+    let field_deadline = Instant::now() + Duration::from_secs(6);
+    while field_ci.is_none() && Instant::now() < field_deadline {
+        let batch = c1.collect_packets_for(Duration::from_millis(250));
+        if let Some(ci) = find_field_merchant_ci(&batch) {
+            field_ci = Some(ci);
+        }
+        field_packets.extend(batch);
+    }
+    let field_ci =
+        field_ci.expect("expected FieldMerchant CharInfo after teleporting near its field spot");
+    assert!(
+        !world_data.zones.is_in_peace_zone(
+            f64::from(field_ci.x),
+            f64::from(field_ci.y),
+            Some(field_ci.z)
+        ),
+        "FieldMerchant at ({}, {}, {}) must be outside C4 peace zones for the positive control",
+        field_ci.x,
+        field_ci.y,
+        field_ci.z
+    );
+    c1.send_attack_request(
+        field_merchant_id as i32,
+        field_ci.x,
+        field_ci.y,
+        field_ci.z,
+        1,
+    );
+    let field_attack = c1.collect_packets_for(Duration::from_millis(2000));
+    let field_atk = field_attack
+        .iter()
+        .find(|pkt| pkt.first().copied() == Some(0x05))
+        .unwrap_or_else(|| {
+            panic!(
+                "expected player Attack (0x05) on the out-of-town bot at ({}, {}, {}), packets: {:?}",
+                field_ci.x,
+                field_ci.y,
+                field_ci.z,
+                field_attack
+                    .iter()
+                    .map(|p| p.first().copied())
+                    .collect::<Vec<_>>()
+            )
+        });
+    let mut far_ar = PacketReader::new(field_atk);
+    assert_eq!(far_ar.read_d().expect("Attack src"), ui.actor_id);
+    assert_eq!(
+        far_ar.read_d().expect("Attack dest"),
+        field_merchant_id as i32
+    );
+    assert!(
+        field_attack
+            .iter()
+            .any(|pkt| pkt.first().copied() == Some(0x04)),
+        "out-of-town bot attack must flag the player (UserInfo 0x04): {:?}",
+        field_attack
+            .iter()
+            .map(|p| p.first().copied())
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        field_attack
+            .iter()
+            .all(|pkt| !(pkt.first().copied() == Some(0x4a))),
+        "out-of-town bot attack must not emit peace-zone Say2"
     );
 
     c1.send_logout_and_expect_success();

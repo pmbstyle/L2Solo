@@ -477,6 +477,7 @@ pub(super) fn refresh_player_after_effect_change(
         neighbors,
         mods,
         abnormal_mask,
+        pvp_flag,
         abnormal_pkt,
         short_buff_pkt,
     )) = state.sessions.get(&conn_id).and_then(|s| {
@@ -489,6 +490,7 @@ pub(super) fn refresh_player_after_effect_change(
         let mask = compute_abnormal_mask(&s.effects, now_ms);
         let abn = build_abnormal_status_update_packet(&s.effects, now_ms);
         let sb = build_short_buff_status_update_packet(&s.effects, now_ms);
+        let pvp_flag = i32::from(now_ms < s.pvp_flag_until_ms);
         Some((
             a.char_id,
             a.head,
@@ -499,6 +501,7 @@ pub(super) fn refresh_player_after_effect_change(
             s.known_actors.iter().copied().collect::<Vec<_>>(),
             mods,
             mask,
+            pvp_flag,
             abn,
             sb,
         ))
@@ -527,7 +530,7 @@ pub(super) fn refresh_player_after_effect_change(
                 ch.cp = f64::from(snap.cp);
             }
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
-                build_user_info_and_view_with_effects(
+                build_user_info_and_view_with_effects_and_pvp(
                     ch,
                     world_data,
                     expand_inv_level,
@@ -537,6 +540,7 @@ pub(super) fn refresh_player_after_effect_change(
                     &mods,
                     abnormal_mask,
                     prev_walking,
+                    pvp_flag,
                 );
             if let Some(snap) = state.hot_world.get_entity(entity_id) {
                 let is_alive = (snap.flags & FLAG_ALIVE) != 0;

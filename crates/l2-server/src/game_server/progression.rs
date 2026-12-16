@@ -441,7 +441,8 @@ pub(super) fn build_actor_user_info_with_effects(
         .map_or(0, |&(lv, _)| lv);
     let mods = super::effects::compute_modifiers(&session.effects, now_ms);
     let abnormal_mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
-    Some(super::packets::build_user_info_and_view_with_effects(
+    let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
+    Some(super::packets::build_user_info_and_view_with_effects_and_pvp(
         ch,
         world_data,
         expand_inv_level,
@@ -451,6 +452,7 @@ pub(super) fn build_actor_user_info_with_effects(
         &mods,
         abnormal_mask,
         actor.walking,
+        pvp_flag,
     ))
 }
 

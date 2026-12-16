@@ -256,6 +256,33 @@ pub(super) fn build_user_info_and_view_with_effects(
     abnormal_mask: u32,
     walking: bool,
 ) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
+    build_user_info_and_view_with_effects_and_pvp(
+        ch,
+        world_data,
+        expand_inventory_level,
+        use_computed_stats,
+        private_store_type,
+        seated,
+        mods,
+        abnormal_mask,
+        walking,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_user_info_and_view_with_effects_and_pvp(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    expand_inventory_level: i32,
+    use_computed_stats: bool,
+    private_store_type: u8,
+    seated: bool,
+    mods: &l2_hot_combat_core::EffectStatModifiers,
+    abnormal_mask: u32,
+    walking: bool,
+    pvp_flag: i32,
+) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -681,7 +708,7 @@ pub(super) fn build_user_info_and_view_with_effects(
     ints[59] = ui_m_atk;
     ints[60] = ui_cast_spd;
     ints[61] = ui_m_def;
-    ints[62] = 0; // pvp_flag
+    ints[62] = pvp_flag;
     ints[63] = ch.karma;
     ints[64] = tmpl_run_speed;
     ints[65] = tmpl_walk_speed;
@@ -722,6 +749,7 @@ pub(super) fn build_user_info_and_view_with_effects(
         sex: ch.sex,
         level: ch.level,
         karma: ch.karma,
+        pvp_flag,
         hair: ch.hair,
         hair_color: ch.hair_color,
         face: ch.face,
@@ -792,7 +820,7 @@ pub(super) fn build_char_info_packet(
     ints[13] = view.paperdoll[11].self_id;
     ints[14] = view.paperdoll[12].self_id;
     ints[15] = view.paperdoll[16].self_id;
-    ints[16] = 0; // pvp_flag
+    ints[16] = view.pvp_flag;
     ints[17] = view.karma;
     ints[18] = view.cast_spd;
     ints[19] = view.atk_spd;

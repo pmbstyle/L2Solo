@@ -262,6 +262,14 @@ impl NpcTemplate {
     }
 }
 
+/// C4 NPC clan metadata (`npcs.json` `clan.clanName` / `clan.helpRadius`)
+/// used by social aggro assistance and clan-aware NPC rules.
+#[derive(Debug, Clone, Default)]
+pub struct NpcClanMeta {
+    pub clan_name: String,
+    pub help_radius: f64,
+}
+
 /// Explicit spawn coordinate from `data/Npcs/Spawns/*.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NpcSpawnCoord {
@@ -355,6 +363,13 @@ pub struct LoadedWorldData {
     /// Weapon SA passive definitions keyed by item `selfId` (empty when the
     /// data directory has no `weapon_sa.json`).
     pub weapon_sa: HashMap<u32, WeaponSaDef>,
+    /// C4 per-NPC aggro range (`data/Npcs/aggro-ranges.json`); missing ids fall
+    /// back to the 500-unit default used by `NpcAggroRange`.
+    pub npc_aggro_ranges: HashMap<u32, f32>,
+    /// C4 per-NPC clan name and help radius (`npcs.json` `clan` block).
+    pub npc_clans: HashMap<u32, NpcClanMeta>,
+    /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
+    pub zones: l2_world_data::zones::ZoneIndex,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -420,7 +435,9 @@ impl LoadedWorldData {
         // first-match-wins matches `DataCache.items.push(...GrandBosses.data.items)`.
         load_grand_boss_items(data_dir, &mut items, &mut item_meta, &mut item_wire)?;
 
-        let mut npc_templates = load_npc_templates(data_dir)?;
+        let (mut npc_templates, npc_clans) = load_npc_templates(data_dir)?;
+        let npc_aggro_ranges = load_npc_aggro_ranges(data_dir)?;
+        let zones = load_world_zones(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
         let seven_signs_npcs =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
@@ -467,6 +484,9 @@ impl LoadedWorldData {
             recipes_by_id,
             recipes_by_item_id,
             weapon_sa,
+            npc_aggro_ranges,
+            npc_clans,
+            zones,
         })
     }
 
@@ -970,6 +990,9 @@ impl LoadedWorldData {
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
             weapon_sa: HashMap::new(),
+            npc_aggro_ranges: HashMap::new(),
+            npc_clans: HashMap::new(),
+            zones: l2_world_data::zones::ZoneIndex::default(),
         }
     }
 
@@ -2310,6 +2333,7 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
 fn insert_npc_array(
     arr: &[JsonValue],
     out: &mut HashMap<u32, Arc<NpcTemplate>>,
+    clans: &mut HashMap<u32, NpcClanMeta>,
     skip_ids: Option<&HashSet<u32>>,
     skip_135: bool,
 ) {
@@ -2325,8 +2349,141 @@ fn insert_npc_array(
                 continue;
             }
         }
-        out.entry(tmpl.self_id).or_insert_with(|| Arc::new(tmpl));
+        let self_id = tmpl.self_id;
+        if let std::collections::hash_map::Entry::Vacant(slot) = out.entry(self_id) {
+            slot.insert(Arc::new(tmpl));
+            clans.insert(self_id, parse_npc_clan(raw));
+        }
     }
+}
+
+fn parse_npc_clan(raw: &JsonValue) -> NpcClanMeta {
+    let Some(clan) = raw.get("clan") else {
+        return NpcClanMeta::default();
+    };
+    let clan_name = clan
+        .get("clanName")
+        .and_then(JsonValue::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let help_radius = clan
+        .get("helpRadius")
+        .and_then(JsonValue::as_f64)
+        .unwrap_or(0.0)
+        .max(0.0);
+    NpcClanMeta {
+        clan_name,
+        help_radius,
+    }
+}
+
+/// Loads C4 NPC aggro ranges from `data/Npcs/aggro-ranges.json`. Missing file
+/// or malformed entries leave the 500-unit default in place (matching JS).
+fn load_npc_aggro_ranges(data_dir: &Path) -> Result<HashMap<u32, f32>, DataLoadError> {
+    let path = data_dir.join("Npcs").join("aggro-ranges.json");
+    let mut out = HashMap::new();
+    if !path.exists() {
+        return Ok(out);
+    }
+    let root = read_json_file(&path)?;
+    let Some(ranges) = root.get("ranges").and_then(JsonValue::as_object) else {
+        return Ok(out);
+    };
+    for (key, value) in ranges {
+        let Ok(self_id) = key.parse::<u32>() else {
+            continue;
+        };
+        let Some(range) = value.as_f64() else {
+            continue;
+        };
+        if range.is_finite() && range > 0.0 {
+            out.insert(self_id, range as f32);
+        }
+    }
+    Ok(out)
+}
+
+/// Loads C4 town and peace-zone polygons from `data/World/c4_town_zones.json`
+/// (missing file leaves an empty index; `isInPeaceZone` is then false).
+fn load_world_zones(data_dir: &Path) -> Result<l2_world_data::zones::ZoneIndex, DataLoadError> {
+    use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
+    let path = data_dir.join("World").join("c4_town_zones.json");
+    if !path.exists() {
+        return Ok(ZoneIndex::default());
+    }
+    let root = read_json_file(&path)?;
+    let parse_zone = |raw: &JsonValue, force_peace: bool| -> Option<TownZone> {
+        let name = raw.get("name").and_then(JsonValue::as_str)?.to_string();
+        let town_id = raw
+            .get("townId")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(0) as i32;
+        let peace = force_peace
+            || raw
+                .get("peace")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
+        let min_z = raw
+            .get("minZ")
+            .and_then(JsonValue::as_i64)
+            .map(|v| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+        let max_z = raw
+            .get("maxZ")
+            .and_then(JsonValue::as_i64)
+            .map(|v| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+        let underground = raw
+            .get("underground")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        let outline: Vec<ZonePoint> = raw
+            .get("outline")
+            .and_then(JsonValue::as_array)?
+            .iter()
+            .filter_map(|node| {
+                let x = node.get("x").and_then(JsonValue::as_i64)?;
+                let y = node.get("y").and_then(JsonValue::as_i64)?;
+                Some(ZonePoint {
+                    x: x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                    y: y.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+                })
+            })
+            .collect();
+        if outline.len() < 3 {
+            return None;
+        }
+        Some(TownZone::new(
+            name,
+            town_id,
+            peace,
+            min_z,
+            max_z,
+            underground,
+            outline,
+        ))
+    };
+    let towns = root
+        .get("towns")
+        .and_then(JsonValue::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|raw| parse_zone(raw, false))
+                .collect()
+        })
+        .unwrap_or_default();
+    let peace_zones = root
+        .get("peaceZones")
+        .and_then(JsonValue::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|raw| parse_zone(raw, true))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(ZoneIndex {
+        towns,
+        peace_zones,
+    })
 }
 
 /// Reward zone files in the exact pre-cutover load order (`DataCache.npcRewards`):
@@ -2546,11 +2703,14 @@ fn load_npc_rewards(data_dir: &Path) -> Result<Vec<RawNpcRewardInput>, DataLoadE
 }
 
 
-fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>, DataLoadError> {
+fn load_npc_templates(
+    data_dir: &Path,
+) -> Result<(HashMap<u32, Arc<NpcTemplate>>, HashMap<u32, NpcClanMeta>), DataLoadError> {
     let npcs_dir = data_dir.join("Npcs");
     let mut out: HashMap<u32, Arc<NpcTemplate>> = HashMap::with_capacity(8192);
+    let mut clans: HashMap<u32, NpcClanMeta> = HashMap::with_capacity(8192);
     if !npcs_dir.exists() {
-        return Ok(out);
+        return Ok((out, clans));
     }
 
     let legacy_path = npcs_dir.join("c4_legacy_monsters.json");
@@ -2576,7 +2736,7 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
         let p = npcs_dir.join(name);
         if p.exists() {
             if let Some(arr) = read_json_file(&p)?.as_array() {
-                insert_npc_array(arr, &mut out, None, false);
+                insert_npc_array(arr, &mut out, &mut clans, None, false);
             }
         }
     }
@@ -2585,25 +2745,25 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
     if quest_npcs_path.exists() {
         let root = read_json_file(&quest_npcs_path)?;
         if let Some(arr) = root.get("npcs").and_then(JsonValue::as_array) {
-            insert_npc_array(arr, &mut out, None, false);
+            insert_npc_array(arr, &mut out, &mut clans, None, false);
         }
     }
 
     let npcs_base = npcs_dir.join("npcs.json");
     if npcs_base.exists() {
         if let Some(arr) = read_json_file(&npcs_base)?.as_array() {
-            insert_npc_array(arr, &mut out, Some(&legacy_ids), true);
+            insert_npc_array(arr, &mut out, &mut clans, Some(&legacy_ids), true);
         }
     }
 
     if !legacy_arr.is_empty() {
-        insert_npc_array(&legacy_arr, &mut out, None, false);
+        insert_npc_array(&legacy_arr, &mut out, &mut clans, None, false);
     }
 
     let summons_path = npcs_dir.join("summons.json");
     if summons_path.exists() {
         if let Some(arr) = read_json_file(&summons_path)?.as_array() {
-            insert_npc_array(arr, &mut out, None, false);
+            insert_npc_array(arr, &mut out, &mut clans, None, false);
         }
     }
 
@@ -2646,7 +2806,7 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
     extra_c4_files.sort();
     for path in extra_c4_files {
         if let Some(arr) = read_json_file(&path)?.as_array() {
-            insert_npc_array(arr, &mut out, None, false);
+            insert_npc_array(arr, &mut out, &mut clans, None, false);
         }
     }
 
@@ -2654,14 +2814,14 @@ fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>,
         let p = npcs_dir.join(tail_name);
         if p.exists() {
             if let Some(arr) = read_json_file(&p)?.as_array() {
-                insert_npc_array(arr, &mut out, None, false);
+                insert_npc_array(arr, &mut out, &mut clans, None, false);
             }
         }
     }
 
     append_synthetic_gatekeeper_templates(&mut out);
 
-    Ok(out)
+    Ok((out, clans))
 }
 
 /// Seven Signs priests, guides and Mammon NPCs are spawned dynamically in the JS
