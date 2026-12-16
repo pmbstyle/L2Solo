@@ -1110,6 +1110,229 @@ function makeFile(rules, provenance, vectors, extra = {}) {
 }
 const files = new Map();
 function addFile(name, file) { files.set("oracle-vectors/" + name, pretty(file)); }
+// ---------------------------------------------------------------------------
+// D3a combat hit/crit modifiers (hit.night, crit.physical, crit.physical_skill,
+// crit.magic, stats.effect_stat_keys). Reference values are computed from the
+// pre-cutover JS formulas and pinned data below; crossCheck() replays the real
+// HitRules/Formulas/C4WeaponSA modules.
+// ---------------------------------------------------------------------------
+function pinnedText(relPath) {
+  const pinned = gitShow(relPath);
+  if (pinned !== null) return pinned;
+  try {
+    return fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+  } catch {
+    return null;
+  }
+}
+function parseInt16Table(source, name) {
+  const marker = name + ": [i16; 100] = [";
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error("missing base stat table " + name);
+  const bodyStart = start + marker.length;
+  const end = source.indexOf("];", bodyStart);
+  const values = source.slice(bodyStart, end).split(",").map((v) => v.trim()).filter((v) => v !== "" && Number.isFinite(Number(v))).map((v) => Number(v));
+  if (values.length !== 100) throw new Error("unexpected table length for " + name + ": " + values.length);
+  return values;
+}
+const BASE_STAT_TABLES = (() => {
+  const src = pinnedText("crates/l2-c4-rules-verified/src/lib.rs") || "";
+  return ["STR", "DEX", "CON", "INT", "WIT", "MEN"].map((name) => parseInt16Table(src, name + "_BONUS_PCT"));
+})();
+const STAT_STR = 0;
+const STAT_DEX = 1;
+const STAT_WIT = 4;
+function refBaseStatPct(kind, value) {
+  const table = BASE_STAT_TABLES[kind];
+  const num = Number(value);
+  if (!Number.isFinite(num)) return table[1];
+  const idx = Math.max(1, Math.min(99, Math.trunc(num)));
+  return table[idx];
+}
+function refBaseStatMod(kind, value) {
+  return (100 + refBaseStatPct(kind, value)) / 100;
+}
+function refHitChance(accuracy, evasion, context = {}, zDiff = 0) {
+  let modifier = 100;
+  if (zDiff > 50) modifier += 3;
+  else if (zDiff < -50) modifier -= 3;
+  if (context.behind) modifier += 10;
+  else if (context.front === false) modifier += 5;
+  if (context.night) modifier -= 10;
+  const rawPermille = (80 + 2 * ((Number(accuracy) || 0) - (Number(evasion) || 0))) * 10 * modifier / 100;
+  return { rawPermille, modifier, chance: Math.max(Math.min(rawPermille, 980), 200) / 1000 };
+}
+function refRollCritical(rate, roll) {
+  return (Number(rate) || 0) > roll * 1000;
+}
+function refPhysicalSkillCritRate(baseCritRate, str) {
+  const base = Number(baseCritRate) || 0;
+  return base > 0 ? base * 10 * refBaseStatMod(STAT_STR, Math.max(1, Math.round(Number(str) || 1))) : 0;
+}
+function refMagicCriticalRate({ multiplier = 1, add = 0, wit = 0, weapon = false } = {}) {
+  const witBonus = weapon ? refBaseStatMod(STAT_WIT, Number(wit) || 0) : 1;
+  return Math.min(300, Math.max(0, (8 * witBonus * multiplier) + add));
+}
+function refCriticalAnger(weaponSelfId, hp) {
+  return Number(weaponSelfId) === 4681 && Number(hp) > 12 ? 248 : 0;
+}
+function refCollectiveCritRate({ dex, weaponCrit, pCritRateMul = 1, pCritRateAdd = 0 }) {
+  const raw = refBaseStatMod(STAT_DEX, dex) * weaponCrit * pCritRateMul + pCritRateAdd;
+  return Math.min(500, Math.max(0, raw));
+}
+function refMeleeFormula(pAtk, pAtkRnd, pDef, { critical = false, critDamageMul = 1, critDamageAdd = 0, spreadRoll = 0.5, skillPower = 0 } = {}) {
+  const rnd = Math.max(0, Number(pAtkRnd) || 0);
+  const roll = Math.max(0, Math.min(0.999999999999, Number(spreadRoll) || 0));
+  const variation = Math.floor(roll * (2 * rnd + 1)) - rnd;
+  const spread = 1 + variation / 100;
+  let damage = (Number(pAtk) || 0) + (Number(skillPower) || 0);
+  if (critical) {
+    damage = 2 * Math.max(0, Number(critDamageMul) || 1) * (70 * damage / pDef) + ((Number(critDamageAdd) || 0) * 70) / pDef;
+  } else {
+    damage = 70 * damage / pDef;
+  }
+  return damage * spread;
+}
+function refBlowFormula(pAtk, pAtkRnd, pDef, power, { critDamageMul = 1, critDamageAdd = 0, spreadRoll = 0.5 } = {}) {
+  let damage = (Number(pAtk) || 0) + (Number(power) || 0);
+  damage = Math.max(0, Number(critDamageMul) || 1) * damage + (Number(critDamageAdd) || 0) * 6.5;
+  return (70 * damage / Math.max(1, pDef)) + (Math.max(0, Number(pAtkRnd) || 0) * Math.max(0, Math.min(1, Number(spreadRoll) || 0)));
+}
+function refMagicFormula(mAtk, power, mDef, { spiritshot = false, blessedSpiritshot = false, magicCritical = false } = {}) {
+  let boosted = Number(mAtk) || 0;
+  if (blessedSpiritshot) boosted *= 4;
+  else if (spiritshot) boosted *= 2;
+  let damage = (91 * Math.sqrt(boosted) * (Number(power) || 0)) / mDef;
+  if (magicCritical) damage *= 4;
+  return damage;
+}
+function parseSkillRuleEntries(source) {
+  const entries = new Map();
+  const marker = "SkillRuleEntry { skill_id: ";
+  let idx = 0;
+  while ((idx = source.indexOf(marker, idx)) >= 0) {
+    const idStart = idx + marker.length;
+    const comma = source.indexOf(",", idStart);
+    const skillId = Number(source.slice(idStart, comma));
+    const attrsMarker = "attrs: &[";
+    const attrsStart = source.indexOf(attrsMarker, comma);
+    if (attrsStart < 0) break;
+    const bodyStart = attrsStart + attrsMarker.length;
+    const lineEnd = source.indexOf("\n", bodyStart);
+    entries.set(skillId, source.slice(bodyStart, lineEnd));
+    idx = lineEnd;
+  }
+  return entries;
+}
+function skillStatValues(attrs, key) {
+  const marker = '("' + key + '", ';
+  const out = [];
+  let pos = 0;
+  while (true) {
+    const idx = attrs.indexOf(marker, pos);
+    if (idx < 0) break;
+    const seg = attrs.slice(idx + marker.length);
+    if (seg.startsWith("StatValue::Num(")) {
+      const start = "StatValue::Num(".length;
+      const end = seg.indexOf(")", start);
+      out.push(Number(seg.slice(start, end)));
+      pos = idx + marker.length + end + 1;
+    } else if (seg.startsWith("&[")) {
+      const end = seg.indexOf("]", 2);
+      const inner = seg.slice(2, end);
+      for (const m of inner.matchAll(/StatValue::Num\(([^)]+)\)/g)) out.push(Number(m[1]));
+      pos = idx + marker.length + end + 1;
+    } else {
+      break;
+    }
+  }
+  return out;
+}
+function skillBaseStatValues(attrs, key) {
+  const parts = attrs.split("RuleAttr::").filter((part) => part.startsWith("Stats(") || part.startsWith("StatsByLevel("));
+  return parts.flatMap((part) => skillStatValues(part, key));
+}
+function skillSituationalStatRows(attrs, key) {
+  const marker = "RuleAttr::SituationalStats(";
+  const idx = attrs.indexOf(marker);
+  if (idx < 0) return [];
+  const seg = attrs.slice(idx + marker.length);
+  const rows = [];
+  for (const part of seg.split("SituationalStatDef {").slice(1)) {
+    const position = (part.match(/position: "([^"]+)"/) || [])[1] || null;
+    const weaponBlock = (part.match(/weapon_kinds: &\[([^\]]*)\]/) || [])[1] || "";
+    const weaponKinds = [...weaponBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    const values = skillStatValues(part, key);
+    if (values.length) rows.push({ position, weaponKinds, values });
+  }
+  return rows;
+}
+function skillTypeOf(attrs) {
+  const marker = 'StrProp::SkillType, Some("';
+  const idx = attrs.indexOf(marker);
+  if (idx < 0) return null;
+  const end = attrs.indexOf('"', idx + marker.length);
+  return attrs.slice(idx + marker.length, end);
+}
+function parseEquipmentData(source) {
+  const items = new Map();
+  const skills = new Map();
+  for (const rawLine of source.split("\n")) {
+    const line = rawLine.trim();
+    if (line.startsWith("ItemSkillRef {")) {
+      const get = (key) => {
+        const m = line.match(new RegExp(key + ': ("([^"]*)"|([^,}]*))'));
+        if (!m) return null;
+        return m[2] !== undefined ? m[2] : m[3].trim();
+      };
+      const selfId = Number(get("self_id"));
+      items.set(selfId, { skillId: Number(get("skill_id")), level: Number(get("level")), name: get("name"), kind: get("kind") });
+    } else if (line.startsWith("Skill" + "Data {")) {
+      const sm = line.match(/skill_id: (\d+)/);
+      if (!sm) continue;
+      const sid = Number(sm[1]);
+      const levels = new Map();
+      let idx = 0;
+      const marker = "SkillLevelData { level: ";
+      while ((idx = line.indexOf(marker, idx)) >= 0) {
+        const levelStart = idx + marker.length;
+        const comma = line.indexOf(",", levelStart);
+        const level = Number(line.slice(levelStart, comma));
+        const statsMarker = "stats: &[";
+        const statsStart = line.indexOf(statsMarker, comma);
+        const statsEnd = line.indexOf("] }", statsStart);
+        const block = line.slice(statsStart + statsMarker.length, statsEnd);
+        const stats = {};
+        for (const km of block.matchAll(/StatKv \{ key: "([^"]+)", val: (-?[0-9.]+) \}/g)) stats[km[1]] = Number(km[2]);
+        levels.set(level, stats);
+        idx = statsEnd + 3;
+      }
+      skills.set(sid, levels);
+    }
+  }
+  return { items, skills };
+}
+const ACTIVE_SKILL_NAMES = (() => {
+  const map = new Map();
+  try {
+    for (const path of [
+      "data/Skills/Active/active.json",
+      "data/Skills/Passive/passive.json",
+      "data/Skills/Switch/switch.json",
+      "data/KnowledgeBase/skills.json",
+    ]) {
+      const data = readRepoJson(path);
+      for (const row of data) {
+        const id = Number(row.selfId ?? row.id);
+        const name = row.template?.name ?? row.name;
+        if (Number.isFinite(id) && name && !map.has(id)) map.set(id, name);
+      }
+    }
+  } catch {
+    // Keep whatever names loaded before a missing optional data file.
+  }
+  return map;
+})();
 
 function buildExpAcquired() {
   const vectors = [];
@@ -2480,6 +2703,305 @@ function buildNpcStrongTypeHp() {
   addFile("npc-strong-type-hp.json", makeFile(["npc.strong_type_max_hp"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison", "reference_formula"], citationIds: [] }, vectors));
 }
 
+function buildHitCrit() {
+  const citations = [
+    "l2solo-js-hit-rules", "l2solo-js-attack", "l2solo-js-c4-weapon-sa", "l2solo-js-game-time",
+    "l2solo-js-formulas", "l2solo-js-effect-stats", "l2solo-js-skill-rules-data",
+    "l2solo-js-equipment-skills-data", "l2solo-js-weapon-sa-data", "l2solo-rust-c4-rules-verified",
+  ];
+  const vectors = [];
+  // --- hit.night: Attack.positionContext passes GameTime.isNight(); night is -10% on hit chance. ---
+  const nightCases = [
+    { id: "day-neutral", accuracy: 20, evasion: 20, behind: false, front: true, night: false, zDiff: 0 },
+    { id: "night-neutral", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0 },
+    { id: "day-behind-high-z", accuracy: 20, evasion: 20, behind: true, front: false, night: false, zDiff: 60 },
+    { id: "night-behind-high-z", accuracy: 20, evasion: 20, behind: true, front: false, night: true, zDiff: 60 },
+    { id: "night-behind-low-z", accuracy: 20, evasion: 20, behind: true, front: false, night: true, zDiff: -60 },
+    { id: "night-side", accuracy: 20, evasion: 20, behind: false, front: false, night: true, zDiff: 0 },
+    { id: "night-upper-clamp", accuracy: 200, evasion: 0, behind: false, front: true, night: true, zDiff: 0 },
+    { id: "night-lower-clamp", accuracy: 0, evasion: 500, behind: false, front: true, night: true, zDiff: 0 },
+  ];
+  for (const c of nightCases) {
+    const context = { behind: c.behind, front: c.front, night: c.night };
+    const expected = refHitChance(c.accuracy, c.evasion, context, c.zDiff);
+    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff }, expected, "f64", citations, "reference_formula_checked_against_js"));
+  }
+  for (const c of [
+    { id: "night-roll-hit", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.719 },
+    { id: "night-roll-inclusive-boundary-hit", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.72 },
+    { id: "night-roll-miss", accuracy: 20, evasion: 20, behind: false, front: true, night: true, zDiff: 0, roll: 0.721 },
+  ]) {
+    const context = { behind: c.behind, front: c.front, night: c.night };
+    const base = refHitChance(c.accuracy, c.evasion, context, c.zDiff);
+    vectors.push(vec("hit.night", "hit-" + c.id, { accuracy: c.accuracy, evasion: c.evasion, context, zDiff: c.zDiff, roll: c.roll }, { ...base, hit: base.chance >= c.roll }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+  }
+  // --- crit.physical: collective crit rate/roll and the critical damage branch. ---
+  const critRateCases = [
+    { id: "dex20-w80", dex: 20, weaponCrit: 80, pCritRateMul: 1, pCritRateAdd: 0 },
+    { id: "dex30-w80-focus", dex: 30, weaponCrit: 80, pCritRateMul: 1.5, pCritRateAdd: 50 },
+    { id: "dex40-w80", dex: 40, weaponCrit: 80, pCritRateMul: 1, pCritRateAdd: 0 },
+    { id: "dex1-w80", dex: 1, weaponCrit: 80, pCritRateMul: 1, pCritRateAdd: 0 },
+    { id: "dex99-w500-cap", dex: 99, weaponCrit: 500, pCritRateMul: 10, pCritRateAdd: 500 },
+    { id: "dex20-add-floor", dex: 20, weaponCrit: 80, pCritRateMul: 1, pCritRateAdd: -500 },
+    { id: "dex20-no-weapon-crit", dex: 20, weaponCrit: 0, pCritRateMul: 1, pCritRateAdd: 0 },
+  ];
+  for (const c of critRateCases) {
+    vectors.push(vec("crit.physical", "crit-rate-" + c.id, c, { critRate: refCollectiveCritRate(c) }, "f64", citations, "reference_formula_checked_against_js"));
+  }
+  for (const c of [
+    { id: "roll-zero", critical: 0, roll: 0 },
+    { id: "roll-octa-below", critical: 88.5, roll: 0.088 },
+    { id: "roll-octa-at", critical: 88.5, roll: 0.089 },
+    { id: "roll-cap-below", critical: 500, roll: 0.499 },
+    { id: "roll-cap-at", critical: 500, roll: 0.5 },
+  ]) {
+    vectors.push(vec("crit.physical", "crit-" + c.id, c, { critical: refRollCritical(c.critical, c.roll) }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+  }
+  const meleeCases = [
+    { id: "melee-crit-base", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 2369, hp: 500, spreadRoll: 0.5 },
+    { id: "melee-crit-spread", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 2369, hp: 500, spreadRoll: 0.25 },
+    { id: "melee-crit-vicious-stance-609", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 609, weaponSelfId: 2369, hp: 500, spreadRoll: 0.5 },
+    { id: "melee-crit-ring-of-baium-1p15", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1.15, critDamageAdd: 0, weaponSelfId: 2369, hp: 500, spreadRoll: 0.5 },
+    { id: "melee-crit-sa-critical-damage-194p1", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 194.1, weaponSelfId: 2369, hp: 500, spreadRoll: 0.5 },
+    { id: "melee-crit-critical-anger-4681-hp13", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 4681, hp: 13, spreadRoll: 0.5 },
+    { id: "melee-crit-critical-anger-4681-hp12", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 4681, hp: 12, spreadRoll: 0.5 },
+    { id: "melee-crit-critical-anger-4682", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 4682, hp: 500, spreadRoll: 0.5 },
+    { id: "melee-no-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.9, critDamageMul: 1, critDamageAdd: 0, weaponSelfId: 4681, hp: 13, spreadRoll: 0.5 },
+    { id: "melee-crit-stacked", pAtk: 100, pAtkRnd: 10, pDef: 50, critRate: 500, critRoll: 0.0005, critDamageMul: 1.15, critDamageAdd: 609, weaponSelfId: 4681, hp: 100, spreadRoll: 0.5 },
+  ];
+  for (const c of meleeCases) {
+    const critical = refRollCritical(c.critRate, c.critRoll);
+    const anger = critical ? refCriticalAnger(c.weaponSelfId, c.hp) : 0;
+    const rawDamage = refMeleeFormula(c.pAtk, c.pAtkRnd, c.pDef, { critical, critDamageMul: c.critDamageMul, critDamageAdd: c.critDamageAdd + anger, spreadRoll: c.spreadRoll });
+    vectors.push(vec("crit.physical", c.id, c, { critical, anger: anger > 0, rawDamage, damage: Math.round(rawDamage) }, "f64+integer", citations, "reference_formula_checked_against_js"));
+  }
+  const blowCases = [
+    { id: "blow-base", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 0, str: 20, critRoll: 0.5 },
+    { id: "blow-crit-stats", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1.5, critDamageAdd: 100, spreadRoll: 0.5, baseCritRate: 0, str: 20, critRoll: 0.5 },
+    { id: "blow-crit-stacked", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1.15, critDamageAdd: 857, spreadRoll: 0.5, baseCritRate: 0, str: 20, critRoll: 0.5 },
+    { id: "blow-skill-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 20, critRoll: 0.0005 },
+    { id: "blow-skill-no-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 20, critRoll: 0.5 },
+  ];
+  for (const c of blowCases) {
+    const skillCritRate = refPhysicalSkillCritRate(c.baseCritRate, c.str);
+    const critical = skillCritRate > 0 && refRollCritical(skillCritRate, c.critRoll);
+    const rawDamage = refBlowFormula(c.pAtk, c.pAtkRnd, c.pDef, c.power, { critDamageMul: c.critDamageMul, critDamageAdd: c.critDamageAdd, spreadRoll: c.spreadRoll });
+    const rounded = Math.round(rawDamage);
+    vectors.push(vec("crit.physical", c.id, c, { critical, skillCritRate, damage: critical ? rounded * 2 : rounded }, "f64+integer", citations, "reference_formula_checked_against_js"));
+  }
+  // --- crit.physical_skill: BaseCritRate x 10 x STR_mod, roll, post-round x2. ---
+  const physRateCases = [
+    { id: "base15-str20", baseCritRate: 15, str: 20 },
+    { id: "base15-str40", baseCritRate: 15, str: 40 },
+    { id: "base15-str30", baseCritRate: 15, str: 30 },
+    { id: "base15-str60", baseCritRate: 15, str: 60 },
+    { id: "base15-str99", baseCritRate: 15, str: 99 },
+    { id: "base15-str1", baseCritRate: 15, str: 1 },
+    { id: "base15-str0-fallback", baseCritRate: 15, str: 0 },
+    { id: "base15-str-negative", baseCritRate: 15, str: -5 },
+    { id: "base15-str-fractional", baseCritRate: 15, str: 20.6 },
+    { id: "base0", baseCritRate: 0, str: 40 },
+    { id: "base-negative", baseCritRate: -5, str: 40 },
+  ];
+  for (const c of physRateCases) {
+    vectors.push(vec("crit.physical_skill", "phys-rate-" + c.id, c, { ratePerMille: refPhysicalSkillCritRate(c.baseCritRate, c.str) }, "f64", citations, "reference_formula_checked_against_js"));
+  }
+  for (const c of [
+    { id: "roll-below", baseCritRate: 15, str: 40, roll: 0.1799 },
+    { id: "roll-at", baseCritRate: 15, str: 40, roll: 0.18 },
+    { id: "roll-above", baseCritRate: 15, str: 40, roll: 0.1801 },
+    { id: "roll-zero-rate", baseCritRate: 0, str: 40, roll: 0 },
+  ]) {
+    const rate = refPhysicalSkillCritRate(c.baseCritRate, c.str);
+    vectors.push(vec("crit.physical_skill", "phys-" + c.id, c, { ratePerMille: rate, critical: rate > 0 && refRollCritical(rate, c.roll) }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+  }
+  const physDamageCases = [
+    { id: "nonblow-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 40, critRoll: 0.0005, blow: false },
+    { id: "nonblow-no-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 40, critRoll: 0.5, blow: false },
+    { id: "nonblow-no-base", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 0, str: 40, critRoll: 0, blow: false },
+    { id: "nonblow-crit-stats-ignored", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1.5, critDamageAdd: 609, spreadRoll: 0.5, baseCritRate: 15, str: 40, critRoll: 0.0005, blow: false },
+    { id: "blow-skill-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 20, critRoll: 0.0005, blow: true },
+    { id: "blow-skill-no-crit", pAtk: 100, pAtkRnd: 10, pDef: 50, power: 50, critDamageMul: 1, critDamageAdd: 0, spreadRoll: 0.5, baseCritRate: 15, str: 20, critRoll: 0.5, blow: true },
+  ];
+  for (const c of physDamageCases) {
+    const skillCritRate = refPhysicalSkillCritRate(c.baseCritRate, c.str);
+    const critical = skillCritRate > 0 && refRollCritical(skillCritRate, c.critRoll);
+    const rawDamage = c.blow
+      ? refBlowFormula(c.pAtk, c.pAtkRnd, c.pDef, c.power, { critDamageMul: c.critDamageMul, critDamageAdd: c.critDamageAdd, spreadRoll: c.spreadRoll })
+      : refMeleeFormula(c.pAtk, c.pAtkRnd, c.pDef, { critical: false, critDamageMul: c.critDamageMul, critDamageAdd: c.critDamageAdd, spreadRoll: c.spreadRoll, skillPower: c.power });
+    const rounded = Math.round(rawDamage);
+    vectors.push(vec("crit.physical_skill", "phys-damage-" + c.id, c, { damage: critical ? rounded * 2 : rounded, critical, skillCritRate }, "f64+integer", citations, "reference_formula_checked_against_js"));
+  }
+  // --- crit.magic: magic critical rate with mCritRateMul/Add, WIT/weapon gate, cap 300. ---
+  const magicRateCases = [
+    { id: "unarmed-base", multiplier: 1, add: 0, wit: 20, weapon: false },
+    { id: "unarmed-wild-magic-x4", multiplier: 4, add: 0, wit: 20, weapon: false },
+    { id: "unarmed-add-10", multiplier: 1, add: 10, wit: 20, weapon: false },
+    { id: "armed-wit20-base", multiplier: 1, add: 0, wit: 20, weapon: true },
+    { id: "armed-wit30-base", multiplier: 1, add: 0, wit: 30, weapon: true },
+    { id: "armed-wit30-wild-magic", multiplier: 4, add: 0, wit: 30, weapon: true },
+    { id: "armed-wit30-wild-magic-add", multiplier: 4, add: 10, wit: 30, weapon: true },
+    { id: "armed-wit40-base", multiplier: 1, add: 0, wit: 40, weapon: true },
+    { id: "curse-of-abyss-0p7", multiplier: 0.7, add: 0, wit: 20, weapon: true },
+    { id: "armed-wit99-cap", multiplier: 1, add: 0, wit: 99, weapon: true },
+    { id: "multiplier-cap", multiplier: 100, add: 0, wit: 30, weapon: true },
+    { id: "add-floor", multiplier: 1, add: -100, wit: 20, weapon: true },
+  ];
+  for (const c of magicRateCases) {
+    vectors.push(vec("crit.magic", "magic-rate-" + c.id, c, { magicCritRate: refMagicCriticalRate(c) }, "f64", citations, "reference_formula_checked_against_js"));
+  }
+  for (const c of [
+    { id: "roll-at-rate", multiplier: 4, add: 0, wit: 20, weapon: false, roll: 0.032 },
+    { id: "roll-below-rate", multiplier: 4, add: 0, wit: 20, weapon: false, roll: 0.031 },
+    { id: "roll-base-below", multiplier: 1, add: 0, wit: 20, weapon: false, roll: 0.007 },
+    { id: "roll-base-at", multiplier: 1, add: 0, wit: 20, weapon: false, roll: 0.008 },
+  ]) {
+    const rate = refMagicCriticalRate(c);
+    vectors.push(vec("crit.magic", "magic-" + c.id, c, { magicCritRate: rate, critical: refRollCritical(rate, c.roll) }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+  }
+  for (const c of [
+    { id: "magic-noncrit", mAtk: 100, power: 12, mDef: 40, magicCritRate: 8, critRoll: 0.5 },
+    { id: "magic-crit", mAtk: 100, power: 12, mDef: 40, magicCritRate: 32, critRoll: 0.0005 },
+  ]) {
+    const critical = refRollCritical(c.magicCritRate, c.critRoll);
+    const rawDamage = refMagicFormula(c.mAtk, c.power, c.mDef, { magicCritical: critical });
+    vectors.push(vec("crit.magic", c.id, c, { critical, rawDamage, damage: Math.round(rawDamage) }, "f64+integer", citations, "reference_formula_checked_against_js"));
+  }
+  // --- Pinned data audits shared by crit.physical_skill, crit.magic, stats.effect_stat_keys. ---
+  const skillSource = pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "";
+  const skillRules = parseSkillRuleEntries(skillSource);
+  const equipSource = pinnedText("crates/l2-items-core/src/equipment_skills_data.rs") || "";
+  const equipment = parseEquipmentData(equipSource);
+  const weaponSa = readRepoJson("data/Items/weapon_sa.json");
+  const sortedSkills = [...skillRules.entries()].sort((a, b) => a[0] - b[0]);
+  const nameOf = (skillId) => ACTIVE_SKILL_NAMES.get(skillId) || "skill-" + skillId;
+  const baseCritRows = [];
+  for (const [skillId, attrs] of sortedSkills) {
+    if (!attrs.includes("BaseCritRate")) continue;
+    const m = attrs.match(/BaseCritRate, ([0-9.]+)/);
+    if (!m) continue;
+    baseCritRows.push({ skillId, name: nameOf(skillId), baseCritRate: Number(m[1]), skillType: skillTypeOf(attrs) });
+  }
+  const skillStatRows = (key) => {
+    const rows = [];
+    for (const [skillId, attrs] of sortedSkills) {
+      const values = skillBaseStatValues(attrs, key);
+      if (values.length) rows.push({ skillId, name: nameOf(skillId), skillType: skillTypeOf(attrs), values });
+    }
+    return rows;
+  };
+  const skillSituationalRows = (key) => {
+    const rows = [];
+    for (const [skillId, attrs] of sortedSkills) {
+      const situational = skillSituationalStatRows(attrs, key);
+      if (situational.length) rows.push({ skillId, name: nameOf(skillId), skillType: skillTypeOf(attrs), situational });
+    }
+    return rows;
+  };
+  const weaponSaCritAddRows = [];
+  for (const [weaponId, weapon] of Object.entries(weaponSa.weapons).sort((a, b) => Number(a[0]) - Number(b[0]))) {
+    const baseStats = weapon.stats || {};
+    if (Object.prototype.hasOwnProperty.call(baseStats, "pCritDamageAdd")) {
+      weaponSaCritAddRows.push({ weaponSelfId: Number(weaponId), name: weapon.name, kind: "unconditional", value: baseStats.pCritDamageAdd });
+    }
+    for (const conditional of weapon.conditionalStats || []) {
+      const stats = conditional.stats || {};
+      if (Object.prototype.hasOwnProperty.call(stats, "pCritDamageAdd")) {
+        weaponSaCritAddRows.push({
+          weaponSelfId: Number(weaponId),
+          name: weapon.name,
+          kind: "conditional",
+          value: stats.pCritDamageAdd,
+          condition: conditional.condition || null,
+        });
+      }
+    }
+  }
+  const weaponSaCritAddSummary = {
+    entryCount: weaponSaCritAddRows.length,
+    unconditionalCount: weaponSaCritAddRows.filter((row) => row.kind === "unconditional").length,
+    conditionalCount: weaponSaCritAddRows.filter((row) => row.kind === "conditional").length,
+    conditionalMinEnchantLevels: [...new Set(weaponSaCritAddRows.filter((row) => row.condition?.minEnchantLevel !== undefined).map((row) => row.condition.minEnchantLevel))].sort((a, b) => a - b),
+  };
+  const equipmentItemsWithStat = (key) => {
+    const rows = [];
+    for (const [selfId, ref] of [...equipment.items.entries()].sort((a, b) => a[0] - b[0])) {
+      const stats = equipment.skills.get(ref.skillId)?.get(ref.level) || {};
+      if (Object.prototype.hasOwnProperty.call(stats, key)) rows.push({ itemSelfId: selfId, name: ref.name, skillId: ref.skillId, level: ref.level, value: stats[key] });
+    }
+    return rows;
+  };
+  vectors.push(vec("crit.physical_skill", "data-audit-base-crit-rate-skills", {
+    source: "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+    relation: "physicalSkillCritRate = baseCritRate * 10 * STR_mod(max(1, round(str))) when baseCritRate > 0",
+  }, {
+    skillCount: baseCritRows.length,
+    skills: baseCritRows,
+    blowSkillCountWithBaseCritRate: baseCritRows.filter((row) => row.skillType === "blow").length,
+  }, "integer+data", citations, "reference_data_comparison"));
+  vectors.push(vec("crit.magic", "data-audit-mcrit-rate-skills", {
+    source: "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+    relation: "magicCriticalRate = clamp(8 * WIT_mod(when armed) * mCritRateMul + mCritRateAdd, 0, 300)",
+  }, {
+    mCritRateMulSkillCount: skillStatRows("mCritRateMul").length,
+    mCritRateMulSkills: skillStatRows("mCritRateMul"),
+    mCritRateAddSkillCount: skillStatRows("mCritRateAdd").length,
+  }, "integer+data", citations, "reference_data_comparison"));
+  const criticalAngerWeapon = weaponSa.weapons["4681"] || {};
+  const critStatKeyAudit = vec("stats.effect_stat_keys", "data-audit-crit-stat-keys", {
+    sources: [
+      "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+      "crates/l2-items-core/src/equipment_skills_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+      "data/Items/weapon_sa.json @ b7df731ac2c00d773611f4e354ed4615398aa414",
+    ],
+    relation: "EffectStats multiplier keys default 1 and multiply; add keys default 0 and sum (EffectStatModifiers::apply_stat). Skill stats are base RuleAttr::Stats/StatsByLevel only; SituationalStats are listed separately because hot does not apply situational crit stats yet. Weapon SA pCritDamageAdd includes both inline unconditional stats and conditionalStats gated by minEnchantLevel.",
+  }, {
+    pCritDamageAddSkills: skillStatRows("pCritDamageAdd"),
+    pCritDamageMulSkills: skillStatRows("pCritDamageMul"),
+    pCritDamageMulSituationalSkills: skillSituationalRows("pCritDamageMul"),
+    mCritRateMulSkills: skillStatRows("mCritRateMul"),
+    mCritRateAddSkills: skillStatRows("mCritRateAdd"),
+    pCritDamageAddEquipmentItems: equipmentItemsWithStat("pCritDamageAdd"),
+    pCritDamageAddWeaponSaEntries: weaponSaCritAddRows,
+    pCritDamageAddWeaponSaSummary: weaponSaCritAddSummary,
+    pCritDamageMulEquipmentItems: equipmentItemsWithStat("pCritDamageMul"),
+    mCritRateMulEquipmentItems: equipmentItemsWithStat("mCritRateMul"),
+    mCritRateAddEquipmentItems: equipmentItemsWithStat("mCritRateAdd"),
+    criticalAngerWeapon: {
+      itemSelfId: 4681,
+      name: criticalAngerWeapon.name || null,
+      passiveSkillId: criticalAngerWeapon.passive?.skillId ?? null,
+      passiveLevel: criticalAngerWeapon.passive?.level ?? null,
+      add: 248,
+      hpHigherThan: 12,
+    },
+    residualUnhandledFlatMcritRateEquipmentItems: equipmentItemsWithStat("mCritRate"),
+  }, "integer+data", citations, "reference_data_comparison");
+  critStatKeyAudit.notes = "Base/situational skill stats are separated: skills 355/357/1348/1357 carry pCritDamageMul only in SituationalStats (355/357 front/side/behind, 1348/1357 behind), not in base Stats. weapon_sa.json pCritDamageAdd has 2 unconditional inline stats and 14 minEnchantLevel-4 conditional entries; equipment_skills_data.rs SA items are audited separately.";
+  vectors.push(critStatKeyAudit);
+  const aggregateCases = [
+    { id: "vicious-stance-and-ring-of-baium", modifiers: [ { key: "pCritDamageMul", value: 1.15 }, { key: "pCritDamageAdd", value: 609 } ] },
+    { id: "wild-magic-and-prophecy-of-water", modifiers: [ { key: "mCritRateMul", value: 4 }, { key: "mCritRateMul", value: 2 } ] },
+    { id: "vicious-stance-plus-sa-critical-damage", modifiers: [ { key: "pCritDamageAdd", value: 609 }, { key: "pCritDamageAdd", value: 194.1 } ] },
+    { id: "magic-mul-and-add", modifiers: [ { key: "mCritRateMul", value: 4 }, { key: "mCritRateAdd", value: 10 } ] },
+  ];
+  for (const c of aggregateCases) {
+    let pCritDamageMul = 1, pCritDamageAdd = 0, mCritRateMul = 1, mCritRateAdd = 0;
+    for (const m of c.modifiers) {
+      if (m.key === "pCritDamageMul") pCritDamageMul *= m.value;
+      else if (m.key === "pCritDamageAdd") pCritDamageAdd += m.value;
+      else if (m.key === "mCritRateMul") mCritRateMul *= m.value;
+      else if (m.key === "mCritRateAdd") mCritRateAdd += m.value;
+    }
+    vectors.push(vec("stats.effect_stat_keys", "stat-aggregate-" + c.id, c, { pCritDamageMul, pCritDamageAdd, mCritRateMul, mCritRateAdd }, "f64", citations, "reference_formula"));
+  }
+  addFile("hit-crit.json", makeFile(
+    ["crit.magic", "crit.physical", "crit.physical_skill", "hit.night", "stats.effect_stat_keys"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors,
+  ));
+}
+
 function buildDropsDeepBlue() {
   const citations = ["l2solo-js-progression-rates", "l2solo-js-npc-rewards", "l2solo-js-npc-received-hit", "lisvus-attackable"];
   const vectors = [];
@@ -3575,8 +4097,10 @@ function loadPreCutover(relPath, stubs = {}, extraSource = "") {
   const module = { exports: {} };
   const invokeStub = stubs.invoke || (() => { throw new Error("unexpected invoke in " + relPath); });
   const requireStub = stubs.require || ((p) => { throw new Error("unexpected require " + p + " in " + relPath); });
-  const fn = new Function("module", "exports", "require", "invoke", src + extraSource + "\n//# sourceURL=" + relPath);
-  fn(module, module.exports, requireStub, invokeStub);
+  const globals = stubs.globals || {};
+  const names = Object.keys(globals);
+  const fn = new Function("module", "exports", "require", "invoke", ...names, src + extraSource + "\n//# sourceURL=" + relPath);
+  fn(module, module.exports, requireStub, invokeStub, ...names.map((name) => globals[name]));
   return module.exports;
 }
 function assertClose(actual, expected, label) {
@@ -4405,6 +4929,119 @@ function crossCheck() {
       throw new Error("unexpected shop-tax vector " + v.id);
     }
   }
+  const realC4RulesNative = {
+    STAT_STR: 0, STAT_DEX: 1, STAT_CON: 2, STAT_INT: 3, STAT_WIT: 4, STAT_MEN: 5,
+    baseStatMod: (kind, value) => refBaseStatMod(kind, value),
+    clampCritRate: (value) => Math.min(500, Math.max(0, Number(value) || 0)),
+  };
+  const realFormulas = loadPreCutover("src/GameServer/Formulas.js", {
+    globals: { utils: { sqrt: Math.sqrt, oneFromSpan: (min, max) => Math.floor(Math.random() * (max - min + 1)) + min } },
+    require: (p) => {
+      if (p === "../../data/Templates/class-vitals.json") return readRepoJson("data/Templates/class-vitals.json");
+      if (p === "./C4RulesNative") return realC4RulesNative;
+      throw new Error("unexpected require " + p);
+    },
+  });
+  const realHitRules = loadPreCutover("src/GameServer/Combat/HitRules.js", {
+    require: (p) => {
+      if (p === "../C4RulesNative") return { clampCritRate: realC4RulesNative.clampCritRate };
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Formulas") return realFormulas;
+      if (name === "GameServer/Skills/C4SkillRules") return { BLOW: "blow", DEATH_LINK: "deathLink", FATAL: "fatal", EFFECT: "effect", DAMAGE_EFFECT: "damageEffect", CANCEL: "cancel", BANE: "bane", AGGRO_REMOVE: "aggroRemove", AGGRO_REDUCE_CHAR: "aggroReduceChar" };
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  const realWeaponSA = loadPreCutover("src/GameServer/Items/C4WeaponSA.js", {
+    require: (p) => {
+      if (p === "../../../data/Items/weapon_sa.json") return readRepoJson("data/Items/weapon_sa.json");
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Effects/EffectStats") return {};
+      if (name === "GameServer/Model/Skill") return function SkillModel() {};
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  if (!realFormulas || !realHitRules || !realWeaponSA) throw new Error("D3a JS cross-check module unavailable");
+  const hitCritFile = JSON.parse(files.get("oracle-vectors/hit-crit.json"));
+  const sequenceRng = (rolls) => { let index = 0; return () => rolls[Math.min(index++, rolls.length - 1)]; };
+  for (const v of hitCritFile.vectors) {
+    const i = v.inputs;
+    if (v.ruleId === "hit.night") {
+      const ref = refHitChance(i.accuracy, i.evasion, i.context, i.zDiff);
+      assertClose(i.roll !== undefined ? { ...ref, hit: ref.chance >= i.roll } : ref, v.expected, "hit.night ref " + v.id);
+      assertClose(realFormulas.hitChance(i.accuracy, i.evasion, i.context, i.zDiff), v.expected.chance, "hit.night JS " + v.id);
+      if (i.roll !== undefined) assertClose(v.expected.chance >= i.roll, v.expected.hit, "hit.night roll " + v.id);
+    } else if (v.ruleId === "crit.physical") {
+      if (i.dex !== undefined) {
+        const raw = realFormulas.calcBaseMod.DEX(i.dex) * i.weaponCrit * i.pCritRateMul + i.pCritRateAdd;
+        assertClose(realC4RulesNative.clampCritRate(raw), v.expected.critRate, "crit.physical JS rate " + v.id);
+        assertClose(refCollectiveCritRate(i), v.expected.critRate, "crit.physical ref rate " + v.id);
+      } else if (i.roll !== undefined) {
+        assertClose(realFormulas.rollCritical(i.critical, () => i.roll), v.expected.critical, "crit.physical roll " + v.id);
+      } else if (i.power !== undefined) {
+        const attacker = { pAtk: i.pAtk, pAtkRnd: i.pAtkRnd, critDamageMul: i.critDamageMul, critDamageAdd: i.critDamageAdd };
+        const defender = { pDef: i.pDef, shieldPDef: 0, shieldRate: 0, dex: 30 };
+        const rate = refPhysicalSkillCritRate(i.baseCritRate, i.str);
+        const hit = realHitRules.physicalSkill(attacker, defender, {
+          power: i.power, blow: true, soulshot: false, facing: true, bow: false, skillCritRate: rate, modifier: 1,
+        }, sequenceRng([i.spreadRoll, i.critRoll]));
+        assertClose({ damage: hit.damage, critical: hit.critical }, { damage: v.expected.damage, critical: v.expected.critical }, "crit.physical blow " + v.id);
+      } else {
+        const attacker = { pAtk: i.pAtk, pAtkRnd: i.pAtkRnd, critRate: i.critRate, critDamageMul: i.critDamageMul, critDamageAdd: i.critDamageAdd };
+        const defender = { pDef: i.pDef, shieldPDef: 0, shieldRate: 0, dex: 30 };
+        const hit = realHitRules.melee(attacker, defender, {
+          soulshot: false, facing: true, bow: false, modifier: 1,
+          anger: () => refCriticalAnger(i.weaponSelfId, i.hp),
+          spreadRng: () => i.spreadRoll,
+        }, () => i.critRoll);
+        assertClose({ damage: hit.damage, critical: hit.critical, anger: hit.anger }, { damage: v.expected.damage, critical: v.expected.critical, anger: v.expected.anger }, "crit.physical melee " + v.id);
+      }
+    } else if (v.ruleId === "crit.physical_skill") {
+      if (v.id.startsWith("data-audit")) {
+        for (const skill of v.expected.skills) {
+          assertClose(realHitRules.physicalSkillCritRate({ baseCritRate: skill.baseCritRate }, 40), refPhysicalSkillCritRate(skill.baseCritRate, 40), "physical skill data rate " + skill.skillId);
+          assertClose(realHitRules.physicalSkillCritRate({ baseCritRate: skill.baseCritRate }, 20), skill.baseCritRate * 10 * realFormulas.calcBaseMod.STR(20), "physical skill data rate JS " + skill.skillId);
+        }
+      } else if (i.roll !== undefined) {
+        const rate = realHitRules.physicalSkillCritRate({ baseCritRate: i.baseCritRate }, i.str);
+        assertClose(rate, v.expected.ratePerMille, "physical skill rate JS " + v.id);
+        assertClose(refRollCritical(rate, i.roll), v.expected.critical, "physical skill roll " + v.id);
+      } else if (i.power !== undefined) {
+        const attacker = { pAtk: i.pAtk, pAtkRnd: i.pAtkRnd, critDamageMul: i.critDamageMul, critDamageAdd: i.critDamageAdd };
+        const defender = { pDef: i.pDef, shieldPDef: 0, shieldRate: 0, dex: 30 };
+        const rate = refPhysicalSkillCritRate(i.baseCritRate, i.str);
+        const hit = realHitRules.physicalSkill(attacker, defender, {
+          power: i.power, blow: i.blow === true, soulshot: false, facing: true, bow: false, skillCritRate: rate, modifier: 1,
+        }, sequenceRng([i.spreadRoll, i.critRoll]));
+        assertClose({ damage: hit.damage, critical: hit.critical }, { damage: v.expected.damage, critical: v.expected.critical }, "physical skill damage " + v.id);
+      } else {
+        assertClose(realHitRules.physicalSkillCritRate({ baseCritRate: i.baseCritRate }, i.str), v.expected.ratePerMille, "physical skill rate " + v.id);
+      }
+    } else if (v.ruleId === "crit.magic") {
+      if (v.id.startsWith("data-audit")) {
+        for (const skill of v.expected.mCritRateMulSkills) {
+          assertClose(realFormulas.magicCriticalRate({ multiplier: skill.values[0], add: 0, wit: 20, weapon: false }), 8 * skill.values[0], "magic crit data rate " + skill.skillId);
+        }
+      } else if (i.roll !== undefined) {
+        const rate = realFormulas.magicCriticalRate({ multiplier: i.multiplier, add: i.add, wit: i.wit, weapon: i.weapon });
+        assertClose(rate, v.expected.magicCritRate, "magic crit rate JS " + v.id);
+        assertClose(realFormulas.rollCritical(rate, () => i.roll), v.expected.critical, "magic crit roll JS " + v.id);
+      } else if (i.mAtk !== undefined) {
+        const attacker = { mAtk: i.mAtk, mCritRate: i.magicCritRate };
+        const hit = realHitRules.magicSkill(attacker, { mDef: i.mDef }, { power: i.power, spiritshot: false, blessedSpiritshot: false, modifier: 1 }, () => i.critRoll);
+        assertClose({ damage: hit.damage, critical: hit.critical }, { damage: v.expected.damage, critical: v.expected.critical }, "magic crit damage " + v.id);
+      } else {
+        assertClose(realFormulas.magicCriticalRate({ multiplier: i.multiplier, add: i.add, wit: i.wit, weapon: i.weapon }), v.expected.magicCritRate, "magic crit rate " + v.id);
+      }
+    }
+  }
+  const angerActor = (selfId, hp) => ({ backpack: { fetchEquippedWeapon: () => ({ fetchSelfId: () => selfId }) }, fetchHp: () => hp });
+  assertClose(realWeaponSA.criticalAnger(angerActor(4681, 13)), 248, "criticalAnger 4681 hp13");
+  assertClose(realWeaponSA.criticalAnger(angerActor(4681, 12)), 0, "criticalAnger 4681 hp12");
+  assertClose(realWeaponSA.criticalAnger(angerActor(4682, 500)), 0, "criticalAnger 4682");
 }
 
 function validateGeneratedFiles() {
@@ -4470,6 +5107,7 @@ buildResurrectDeathRestoration();
 buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();
+buildHitCrit();
 buildDropsDeepBlue();
 buildDropsRoll();
 buildSpoil();

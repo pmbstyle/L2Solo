@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity and D2-1 castle shop tax/treasury",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity and D2-1 castle shop tax/treasury and D3a combat crit/modifier",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -10076,6 +10076,905 @@
       "owner": "m3-data-audit",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "plan": "Remaining (issue 318): resolve the missing recipe item templates or prune/mark the 133 affected recipes; resolve the duplicate scroll 5008 collision; then add vectors/spec for craft level and learning, material plan and limits, and record the manufacture-station scope decision. Re-baseline with --emit-baseline and regenerate item-data-invariants.json after data changes."
+    },
+    {
+      "id": "hit.night",
+      "title": "Night hit-chance penalty (-10%) in hot combat position context",
+      "description": "Pre-cutover Attack.positionContext passes GameTime.isNight() and Formulas.hitChance subtracts 10 from the 100-based context modifier when night. Hot player melee, NPC melee and hot bot melee now pass stat_sources::is_game_night_now() into position_context instead of hardcoded false. The night term composes with behind/side/front and z-difference modifiers before the [200,980] per-mille clamp.",
+      "formula": "modifier = 100 + (zDiff > 50 ? 3 : zDiff < -50 ? -3 : 0) + (behind ? 10 : (!front ? 5 : 0)) + (night ? -10 : 0); rawPermille = (80 + 2*(accuracy - evasion)) * 10 * modifier / 100; chance = clamp(rawPermille, 200, 980) / 1000; hit = chance >= rng",
+      "authority": "C4/L2J Lisvus Formulas.calcHitMiss + L2Character.getHitMissConditionBonus (-10 night) > pre-cutover L2Solo JS Formulas.hitChance, Attack.positionContext and GameTime.isNight as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "hitChance",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "positionContext",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-game-time",
+          "symbol": "isNight",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/GameTime.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GameTime.js"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/World/GameTime.js"
+        ],
+        "symbols": [
+          "hitChance",
+          "positionContext",
+          "isNight"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "hit_chance"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "position_context"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/stat_sources.rs",
+            "symbol": "is_game_night_now"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "tick_single_npc_combat"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          }
+        ]
+      },
+      "arithmetic": "f64 formula and RNG roll; integer per-mille clamp bounds are proven for the helper by CombatLean.Proofs.clamp_hit_chance_spec, not for this runtime context wiring",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Hit-chance arithmetic, the -10 night modifier and the RNG hit check are f64/RNG; hit-crit.json pins day/night/behind/front/z cases and the roll boundary, and a hot-melee runtime test forces day/night to prove the call-site wiring. No Lean theorem is claimed for the runtime context wiring."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Cold bot hit resolution and l2-matchup-core expected hit chance remain context-free (they do not model position or night); this slice wires the three hot position_context call sites only. The JS is_facing/isBehindTarget head=0 edge remains a separate B1 residual."
+        },
+        {
+          "classification": "testing_note",
+          "severity": "low",
+          "summary": "Runtime day/night tests cover player normal melee and hot bot melee (night_hit_chance_penalty_applies_to_hot_melee, bot_melee_night_penalty_applies_to_hit_chance). NPC melee night wiring calls the same stat_sources::is_game_night_now() into position_context and is inspection-only, not separately runtime-tested."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core position_context/hit_chance + l2-server hot melee/NPC/bot position context",
+      "c4Authority": "C4/L2J Lisvus calcHitMiss night -10 modifier > pre-cutover L2Solo JS Formulas.hitChance/Attack.positionContext/GameTime.isNight parity reference",
+      "model": "No Lean model for this runtime context wiring; the hit-chance formula is f64/RNG tested-only (the integer [200,980] clamp helper has CombatLean.Proofs.clamp_hit_chance_spec).",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/lib.rs::hit_chance",
+          "crates/l2-hot-combat-core/src/lib.rs::position_context"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/stat_sources.rs::is_game_night_now",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/World/GameTime.js"
+        ],
+        "symbols": [
+          "hitChance",
+          "positionContext",
+          "isNight"
+        ]
+      },
+      "dataAudit": "hit-crit.json (hit.night vectors): day/night neutral, behind/side/front and z +/-60 combinations, upper/lower clamp and the 0.719/0.72/0.721 roll boundaries (0.72 is an inclusive hit; 0.721 is a true miss), cross-checked against real Formulas.hitChance. Hot tests force day and night and assert the same seed lands by day but misses at night.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "The night -10% penalty is applied at the three hot position_context call sites (player melee, NPC melee, hot bot melee) and covered by hit-crit.json plus deterministic runtime day/night tests for player normal melee and hot bot melee; NPC melee passes the same is_game_night_now into position_context and is inspection-only. Remaining hit/crit residuals (head=0 facing edge, cold-bot/expected-hit context policy) stay under hit.physical and issue 330; cross-link issue 293 for the hot-skill follow-up list.",
+      "owner": "m4-combat-crit",
+      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "oracleVectors": [
+        "oracle-vectors/hit-crit.json"
+      ]
+    },
+    {
+      "id": "crit.physical",
+      "title": "Physical critical branch: collective crit roll, pCritDamageMul/Add and Critical Anger 4681",
+      "description": "Normal melee, NPC melee and hot bot melee roll the collective critical rate and use the C4 critical branch 2*max(0,critDamageMul)*(70*base/pDef) + critDamageAdd*70/pDef with the weapon spread. pCritDamageMul/Add are read from the full accumulated stat snapshot (active effects, passives, armor sets, equipment item skills and weapon SAs), and Critical Anger (Stormbringer 4681 with HP > 12) adds 248 on a non-perfect-block critical in player normal melee and hot bot melee; Attack.prepareNpcMeleeHit carries no Critical Anger callback. Blow formulas apply pCritDamageMul/Add unconditionally as in Formulas.calcBlowDamage. Non-blow physical skills pass the computed crit-damage parameters into the formula but their critical branch is false; their skill critical doubles the rounded damage separately (crit.physical_skill).",
+      "formula": "collectiveCritRate = clamp(DEX_mod * weaponCrit * pCritRateMul + pCritRateAdd, 0, 500); roll when collectiveCritRate > rng*1000; critDamage = 2*max(0,critDamageMul)*(70*(pAtk*shot + skillPower)/pDef) + (critDamageAdd + anger)*70/pDef; anger = (weapon == 4681 && hp > 12) ? 248 : 0 only on a critical normal player or hot bot melee hit (not NPC melee or a perfect block); blowDamage = 70*(max(0,critDamageMul)*(pAtk*shot + power) + critDamageAdd*6.5)/max(1,pDef) + max(0,pAtkRnd)*spread",
+      "authority": "C4/L2J Lisvus Formulas.calcCrit/calcPhysDam/calcBlowDamage > pre-cutover L2Solo JS Formulas.calcMeleeDamage/calcBlowDamage/rollCritical, HitRules.melee/physicalSkill, Attack.prepareMeleeHit/prepareNpcMeleeHit and C4WeaponSA.criticalAnger as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "calcMeleeDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "melee",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareMeleeHit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareNpcMeleeHit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-weapon-sa",
+          "symbol": "criticalAnger",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeaponSA.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js"
+        },
+        {
+          "citationId": "l2solo-js-weapon-sa-data",
+          "symbol": "4681 Stormbringer - Critical Anger",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Items/weapon_sa.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Items/C4WeaponSA.js",
+          "data/Items/weapon_sa.json"
+        ],
+        "symbols": [
+          "calcMeleeDamage",
+          "calcBlowDamage",
+          "rollCritical",
+          "melee",
+          "prepareMeleeHit",
+          "prepareNpcMeleeHit",
+          "criticalAnger"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "roll_critical"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_melee_damage"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_blow_damage"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "critical_anger_add"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "resolve_melee_hit"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "compute_player_combat_stats_with_effects"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "tick_single_npc_combat"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/packets.rs",
+            "symbol": "build_user_info_and_view_with_context"
+          }
+        ]
+      },
+      "arithmetic": "f64 crit-rate/damage arithmetic and RNG roll; integer clamp/rounding tested-only",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 330 and cross-linked to issue 293."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "C4WeaponSA.criticalAnger also drains 12 HP on a 4681 critical and Attack.meleeHit runs WeaponSA.onCritical procs; hot applies only the +248 damage add. The HP drain and on-crit weapon procs remain D3b sa.weapon_procs scope (issue 293)."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Target/PvP/weapon/undead/race hit modifiers (Attack.hitModifier, HitRules.targetModifier, WeaponSA.pvpMultiplier) are still passed as 1.0 at the hot melee/blow call sites (G-D3a-3/4); those damage-side multipliers are a separate slice and are not claimed fixed here."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Non-blow physical skills pass pCritDamageMul/Add into calc_melee_damage with critical=false, matching HitRules.physicalSkill -> calcPhysicalDamage; only blow formulas apply those parameters directly. The skill critical (crit.physical_skill) doubles rounded damage and is tested by vectors and hot runtime tests."
+        },
+        {
+          "classification": "testing_note",
+          "severity": "low",
+          "summary": "Runtime melee tests cover player normal melee and hot bot melee (bot_melee_uses_cached_view_crit_damage_modifiers, bot_melee_applies_critical_anger_from_equipped_weapon) and the shield-succeed/perfect-block Critical Anger branch is covered by the resolve_melee_hit helper test. Bot-view tests inject cached view combat/paperdoll fields directly rather than building persisted gear; NPC melee reads active npc_effects and shares resolve_melee_hit with no separate NPC crit runtime test."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core melee/blow formulas + l2-server player/NPC/bot melee callers",
+      "c4Authority": "C4/L2J Lisvus calcCrit/calcPhysDam/calcBlowDamage > pre-cutover L2Solo JS Formulas.calcMeleeDamage/calcBlowDamage, HitRules.melee, Attack.prepareMeleeHit/prepareNpcMeleeHit and C4WeaponSA.criticalAnger parity reference",
+      "model": "No Lean model: f64 crit-rate/crit-damage arithmetic and RNG rolls are pinned by hit-crit.json and hot runtime tests; the integer [0,500] crit clamp helper is covered by C4Lean.Proofs.clamp_crit_rate_spec only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/lib.rs::roll_critical",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::critical_anger_add",
+          "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
+          "crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
+          "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Items/C4WeaponSA.js",
+          "data/Items/weapon_sa.json"
+        ],
+        "symbols": [
+          "calcMeleeDamage",
+          "calcBlowDamage",
+          "rollCritical",
+          "melee",
+          "prepareMeleeHit",
+          "prepareNpcMeleeHit",
+          "criticalAnger"
+        ]
+      },
+      "dataAudit": "hit-crit.json (crit.physical vectors): collective crit-rate composition/cap, roll boundaries, melee crit damage with Vicious Stance 312 (+609), Ring of Baium 6658 (x1.15), SA Critical Damage 194.1, Critical Anger 4681 at HP 13/12 and other weapons, non-crit/blocked-by-critical conditions, blow crit damage and blow skill crit, cross-checked against real Formulas and HitRules; hot tests drive Vicious Stance, Ring of Baium, SA Critical Damage and Stormbringer player melee, and bot tests cover cached-view crit stats plus 4681 Critical Anger from the cached weapon/HP; core tests cover shield-succeed Critical Anger and perfect-block suppression.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats, Critical Anger HP drain/on-crit procs and target/PvP/weapon/undead/race damage multipliers remain open and are tracked under issue 330 (cross-link issue 293). The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.",
+      "owner": "m4-combat-crit",
+      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "oracleVectors": [
+        "oracle-vectors/hit-crit.json"
+      ]
+    },
+    {
+      "id": "crit.physical_skill",
+      "title": "Physical skill and blow critical rate, roll and post-round double damage",
+      "description": "Physical skills with semantic BaseCritRate > 0 roll physicalSkillCritRate = baseCritRate * 10 * STR_mod(max(1, round(str))) per mille after the rounded formula; on success the integer damage is doubled. PlayerActiveCast carries base_crit_rate loaded from skill data and PlayerCombatStats carries effective STR. The hot generic physical path (damage/damageEffect/deathLink/fatal), the charge-spender path and the blow path all roll it; perfect-block blow hits return 1 without a crit roll. Current C4 data has BaseCritRate 15 on 345 Sonic Rage, 346 Force Rage, 347 Earthquake, 348 Spoil Crush, 361 Shock Blast and 362 Armor Crush; blow skills currently carry no BaseCritRate, so the blow roll is a data/future-data code path.",
+      "formula": "rate = baseCritRate > 0 ? baseCritRate * 10 * STR_mod(max(1, round(str))) : 0; critical = rate > 0 && rate > rng*1000; damage = critical ? round(formula * modifier) * 2 : round(formula * modifier)",
+      "authority": "C4/L2J Lisvus calcCrit for skills > pre-cutover L2Solo JS HitRules.physicalSkillCritRate/HitRules.physicalSkill and Attack.prepareSkillDamage as parity reference; C4 skill data BaseCritRate",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "physicalSkillCritRate",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "physicalSkill",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareSkillDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "BaseCritRate",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "rollCritical",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "src/GameServer/Formulas.js"
+        ],
+        "symbols": [
+          "physicalSkillCritRate",
+          "physicalSkill",
+          "prepareSkillDamage",
+          "BaseCritRate",
+          "rollCritical"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "physical_skill_crit_rate"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "roll_physical_skill_crit"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "roll_critical"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_melee_damage"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "handle_skill_use_request"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_blow_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_charge_spender_damage"
+          }
+        ]
+      },
+      "arithmetic": "f64 rate arithmetic and RNG roll; integer damage doubling after Math.round",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Generic physical skill resolution still skips shield/perfect-block, target/PvP modifiers and soulshot flags (G-D3a-3/4/5, D3b shot.*); this rule covers the BaseCritRate critical roll and post-round double only. Tracked under issue 330 and cross-linked to issue 293."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "Current blow skills have no BaseCritRate in skill_rules_data; blow crit is implemented and covered by synthetic vectors so future blow-crit data activates it, but no current blow runtime case can crit today. Runtime tests use Shock Blast 361 and Spoil Crush 348, each with crit and non-crit seeds."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core physical_skill_crit_rate + l2-server physical skill/blow/charge-spender damage paths",
+      "c4Authority": "C4 skill BaseCritRate data and L2J Lisvus calcCrit-for-skills shape > pre-cutover L2Solo JS HitRules.physicalSkillCritRate/physicalSkill and Attack.prepareSkillDamage parity reference",
+      "model": "No Lean model: f64 rate formula and RNG roll are tested-only; hit-crit.json pins rate/roll/damage doubling and a data audit of all BaseCritRate skills, and hot runtime tests cast Shock Blast 361 and Spoil Crush 348 with deterministic crit/non-crit seeds.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate",
+          "crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit",
+          "crates/l2-hot-combat-core/src/lib.rs::roll_critical",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Actor/Attack.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "src/GameServer/Formulas.js"
+        ],
+        "symbols": [
+          "physicalSkillCritRate",
+          "physicalSkill",
+          "prepareSkillDamage",
+          "BaseCritRate",
+          "rollCritical"
+        ]
+      },
+      "dataAudit": "hit-crit.json (crit.physical_skill vectors): BaseCritRate 15 x STR 0/1/20/20.6/30/40/60/99 and negative/fractional STR, zero/negative base, roll boundaries at 0.1799/0.18, non-blow and blow post-round doubling, and data-audit-base-crit-rate-skills (6 skills at 15, 0 blow skills). Hot tests assert base_crit_rate loading and crit/non-crit damage for Shock Blast 361 and Spoil Crush 348.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block, target/PvP modifiers and shots in physical-skill resolution remain open in other slices (issue 330, cross-link issue 293).",
+      "owner": "m4-combat-crit",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "oracleVectors": [
+        "oracle-vectors/hit-crit.json"
+      ]
+    },
+    {
+      "id": "crit.magic",
+      "title": "Magic critical rate/roll with mCritRateMul/Add and x4 damage",
+      "description": "Magic critical rate is clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille; a critical rolls rate > rng*1000 and multiplies the magic formula by 4. Hot compute_skill_damage and bot magic resolution now read m_crit_rate_mul/add from PlayerCombatStats / the cached bot view instead of hardcoded 1.0/0.0. Data has 10 mCritRateMul entries (for example Dance of Siren 365, Wild Magic 1303, Curse of Abyss 1337, Wizard Servitor 1347, Prophecy of Water 1355 and NPC variants 4631-4638) and no mCritRateAdd entries.",
+      "formula": "magicCritRate = clamp(8 * (weapon ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300); critical = magicCritRate > rng*1000; magicDamage = magicCritical ? 4 * (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef)) : (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef))",
+      "authority": "C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical (base 8, WIT bonus when armed, max 300) > pre-cutover L2Solo JS Formulas.magicCriticalRate, Attack.prepareSkillDamage and HitRules.magicSkill as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "magicCriticalRate",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareSkillDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "magicSkill",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "mCritRateMul",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs"
+        ],
+        "symbols": [
+          "magicCriticalRate",
+          "prepareSkillDamage",
+          "magicSkill",
+          "mCritRateMul",
+          "mCritRateAdd"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "magic_critical_rate"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "roll_critical"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_magic_damage"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "resolve_magic_skill_hit"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "compute_player_combat_stats_with_effects"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          }
+        ]
+      },
+      "arithmetic": "f64 rate/damage arithmetic and RNG roll; integer cap 300 proven for the StatLean helper only",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Equipment items 6657 Necklace of Valakas (skill 3557) and 6616 Infinity Scepter (skill 3595) carry flat item-skill mCritRate values (2.0 and 1.54) that EffectStatModifiers does not map (it handles mCritRateAdd); they remain an open stat-key residual recorded in stats.effect_stat_keys and the hit-crit.json data audit."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "The weapon gate uses combat_stats.weapon_kind.is_armed(); pre-cutover JS uses !!actor.backpack.fetchEquippedWeapon(). Current weapon kinds match, and the full armed/ETC edge has not been separately pinned."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Magic full/half resist outcomes and magic-critical ordering (crit rolled after resist, half-resist then crit scaling, R-D3a-2) are unchanged from existing hot behavior; this slice changes only the mCritRateMul/Add inputs to magic_critical_rate."
+        },
+        {
+          "classification": "testing_note",
+          "severity": "low",
+          "summary": "The bot magic test injects a synthetic cached view mCritRateMul=4.0 (Wild Magic-shaped) directly into the bot view rather than applying a persisted bot buff; the hot player test casts real Wild Magic 1303 lvl 2 and Wind Strike 1177."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core magic_critical_rate/resolve_magic_skill_hit + l2-server hot skill and bot magic callers",
+      "c4Authority": "C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical max 300 > pre-cutover L2Solo JS Formulas.magicCriticalRate/HitRules.magicSkill/Attack.prepareSkillDamage parity reference",
+      "model": "No Lean model for the f64/RNG runtime path; hit-crit.json pins rate composition with WIT/weapon, mCritRateMul/Add and cap 300, roll boundaries, x4 damage and a data audit of the 10 mCritRateMul skills.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/lib.rs::magic_critical_rate",
+          "crates/l2-hot-combat-core/src/lib.rs::roll_critical",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit",
+          "crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs"
+        ],
+        "symbols": [
+          "magicCriticalRate",
+          "prepareSkillDamage",
+          "magicSkill",
+          "mCritRateMul",
+          "mCritRateAdd"
+        ]
+      },
+      "dataAudit": "hit-crit.json (crit.magic vectors): unarmed/armed base rates, WIT 20/30/40/99, Wild Magic x4, Curse of Abyss x0.7, add 10/-100, multiplier/add caps, roll boundaries 0.007/0.008 and 0.031/0.032, x4 magic damage, data-audit-mcrit-rate-skills (10 mCritRateMul skills, 0 mCritRateAdd) and data-audit-crit-stat-keys residual flat mCritRate items; hot test casts Wild Magic 1303 lvl 2 then Wind Strike 1177 and proves the same seed crits at x4 but not at x1.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage is unchanged and tested. Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and magic resist/order divergences are separate; tracked under issue 330.",
+      "owner": "m4-combat-crit",
+      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "oracleVectors": [
+        "oracle-vectors/hit-crit.json"
+      ]
+    },
+    {
+      "id": "stats.effect_stat_keys",
+      "title": "Crit modifier stat keys accumulated from effect/equipment sources (pCritDamageMul/Add, mCritRateMul/Add)",
+      "description": "The crit-modifier subset of the C4 effect stat key domain: pCritDamageMul, pCritDamageAdd, mCritRateMul and mCritRateAdd are accumulated by EffectStatModifiers (multiplicative keys multiply, default 1; additive keys sum, default 0) from active effects, passive skills, armor sets, equipment item skills, weapon SAs and the Expertise grade penalty, and are exposed on PlayerCombatStats for the melee/blow/skill/magic consumers. This slice registers and audits the crit keys only; the wider key domain (target/race/undead/PvP damage stats, weapon/elemental vulnerability, absorbDam, shieldDefAngle, cast-break cancelAdd and others) is still dropped by apply_stat and remains open under the D3 stats/modifiers open-gap row and issue 330.",
+      "formula": "pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0)",
+      "authority": "pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage, C4WeaponSA.effect/criticalAnger, C4EquipmentItemSkills, and C4 skill/item data as parity reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-effect-stats",
+          "symbol": "multiplier",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectStats.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStats.js"
+        },
+        {
+          "citationId": "l2solo-js-effect-stats",
+          "symbol": "add",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Effects/EffectStats.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Effects/EffectStats.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareMeleeHit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "prepareSkillDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-weapon-sa",
+          "symbol": "criticalAnger",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4WeaponSA.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "pCritDamageAdd",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-skill-rules-data",
+          "symbol": "mCritRateMul",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-skills-core/src/skill_rules_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-equipment-skills-data",
+          "symbol": "pCritDamageMul",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-items-core/src/equipment_skills_data.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/equipment_skills_data.rs"
+        },
+        {
+          "citationId": "l2solo-js-weapon-sa-data",
+          "symbol": "4681 Stormbringer - Critical Anger",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Items/weapon_sa.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Items/C4WeaponSA.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "crates/l2-items-core/src/equipment_skills_data.rs",
+          "data/Items/weapon_sa.json"
+        ],
+        "symbols": [
+          "multiplier",
+          "add",
+          "prepareMeleeHit",
+          "prepareNpcMeleeHit",
+          "prepareSkillDamage",
+          "criticalAnger",
+          "pCritDamageMul",
+          "pCritDamageAdd",
+          "mCritRateMul",
+          "mCritRateAdd"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/effects.rs",
+            "symbol": "EffectStatModifiers::apply_stat"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "compute_player_combat_stats_with_effects"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/packets.rs",
+            "symbol": "build_user_info_and_view_with_context"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/stat_sources.rs",
+            "symbol": "compute_stat_additions"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/effects.rs",
+            "symbol": "compute_modifiers"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/bot_visibility.rs",
+            "symbol": "tick_single_bot_retaliation"
+          }
+        ]
+      },
+      "arithmetic": "f64 add/mul accumulation; integer/string source data audit",
+      "classification": "tested-only",
+      "leanSpec": null,
+      "knownDivergences": [
+        {
+          "classification": "implementation_gap",
+          "severity": "medium",
+          "summary": "The full C4 stat-key domain is not wired: target/attacker damage stats (pvpPhysDmg/pvpPhysSkillsDmg/pvpMagicalDmg, pAtkUndeadMul, pAtk-animals/monsters/mcreatures/dragons/giants/insects/plants, bow/blunt/daggerWpnVuln, elemental *Vuln/*Resist, absorbDam, shieldDefAngle, cancelAdd and others) are still ignored by EffectStatModifiers::apply_stat. Tracked in the D3 stats/modifiers open-gap row and issue 330; not claimed fixed."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Two equipment item skills use the flat key mCritRate (items 6657 Necklace of Valakas 2.0 / skill 3557, 6616 Infinity Scepter 1.54 / skill 3595) instead of mCritRateAdd; apply_stat handles only mCritRateAdd, so these flat values remain unhandled and are recorded in hit-crit.json residualUnhandledFlatMcritRateEquipmentItems."
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Stat accumulation is f64 multiplication/addition and source gating; hit-crit.json pins representative aggregates and a full pinned-data audit of crit key sources including 16 weapon_sa.json pCritDamageAdd entries (2 unconditional + 14 minEnchantLevel-4 conditional) and separate SituationalStats rows for skills 355/357/1348/1357, and stat_sources tests pin Vicious Stance 312 (609), Ring of Baium 6658 (1.15) and related sources. No Lean model is claimed."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers",
+      "c4Authority": "C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference",
+      "model": "No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/effects.rs::EffectStatModifiers::apply_stat",
+          "crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context",
+          "crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions",
+          "crates/l2-server/src/game_server/effects.rs::compute_modifiers",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Effects/EffectStats.js",
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Items/C4WeaponSA.js",
+          "crates/l2-skills-core/src/skill_rules_data.rs",
+          "crates/l2-items-core/src/equipment_skills_data.rs",
+          "data/Items/weapon_sa.json"
+        ],
+        "symbols": [
+          "multiplier",
+          "add",
+          "prepareMeleeHit",
+          "prepareNpcMeleeHit",
+          "prepareSkillDamage",
+          "criticalAnger",
+          "pCritDamageMul",
+          "pCritDamageAdd",
+          "mCritRateMul",
+          "mCritRateAdd"
+        ]
+      },
+      "dataAudit": "hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values.",
+      "leanSpecModule": null,
+      "leanStatus": "not-modeled",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293.",
+      "owner": "m4-combat-crit",
+      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "oracleVectors": [
+        "oracle-vectors/hit-crit.json"
+      ]
     }
   ],
   "oracleVectorHashes": {
@@ -10243,6 +11142,28 @@
         "l2solo-js-experience-data",
         "lisvus-experience",
         "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/hit-crit.json": {
+      "sha256": "38d5f40c0ce97a930843e6988672e17340fe195aecfff48bf583b65d807bec76",
+      "rules": [
+        "crit.magic",
+        "crit.physical",
+        "crit.physical_skill",
+        "hit.night",
+        "stats.effect_stat_keys"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-rust-c4-rules-verified"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {

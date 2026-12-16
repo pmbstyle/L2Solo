@@ -322,7 +322,7 @@ round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot sn
 skill lookup have no Aeneas model and stay `tested-only`.
 C4Spec/Trade clean-room proofs cover the exact integer/rational raw-row allowance, row-freed
 predicate, weight allowance and MAX_STACK merge cap; the runtime f64 load sum, SQLite slot-limit
-reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`.
+reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count stays **450**.
 C4Spec/Economy clean-room proofs cover the exact integer castle tax quote, per-item display vs
 aggregate charge, quote invalidation, Aden tribute and per-treasury cap model; the Rust pure
 helpers have no Aeneas refinement, and the SQLite transaction, wall-clock minute buckets and
@@ -330,7 +330,7 @@ observer projection stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 50 rules (37 classified `tested-only`, 11 `proven`
+`verification/c4/rule-registry.json` has 55 rules (42 classified `tested-only`, 11 `proven`
 and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
 `craft.recipe_data` pin the D2 data-invariant baseline under issue 318; the D2-1 `shop.castle_tax`
 rule is `tested-only` with a proven C4Spec/Economy clean-room model). The `proven` rules are
@@ -346,11 +346,14 @@ against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_
 `shop.castle_tax` is pinned by `shop-tax.json` (50 vectors) cross-checked against pre-cutover
 `CastleFinance.js`, `CastleServices.js` shopTaxes, `SevenSigns/Rules.js` and `NpcSellRules.js`,
 with C4Spec/Economy clean-room proofs (29 theorems, 450 total C4Spec audits).
-`verification/c4/oracle-vectors/` contains 32 files / 1997 vectors with provenance from public C4
+The D3a combat crit/modifier slice adds the tested-only rules `hit.night`, `crit.physical`,
+`crit.physical_skill`, `crit.magic` and `stats.effect_stat_keys` (crit modifier subset), pinned by
+`hit-crit.json` (84 vectors) and cross-checked against real `Formulas`/`HitRules`/`C4WeaponSA`.
+`verification/c4/oracle-vectors/` contains 33 files / 2081 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 110 rows — 50 registry rules (37 tested-only, 11 proven, 2 open-gap
+`coverage-matrix.md`) maps all 115 rows — 55 registry rules (42 tested-only, 11 proven, 2 open-gap
 data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
 2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
@@ -383,6 +386,23 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
   round-half-up/min-1 model and `npc-strong-type-hp.json` audits all 588 Strong Type NPC rows plus
   formula boundaries and the raw binding/skill-rule maxHpAdd scan. Strong Type reward scaling
   remains the PR #434 fix above.
+- **Combat crit/modifier and night wiring (D3a, issues 330/293)**: hot physical skills and blows
+  now roll physical-skill criticals (`BaseCritRate * 10 * STR_mod`; 345/346/347/348/361/362 carry
+  BaseCritRate 15 in data) and double rounded damage on success; player/NPC/bot melee and physical
+  skills read pCritDamageMul/Add from the full stat snapshot, Critical Anger 4681 adds +248 on
+  non-perfect-block player normal melee and hot bot melee crits at HP > 12 (NPC melee passes no
+  anger), hot skill and bot magic criticals read mCritRateMul/Add (Wild Magic 1303 x4 etc.) and the
+  three hot position-context call sites pass `stat_sources::is_game_night_now()` so the -10% night
+  hit penalty applies. `hit-crit.json` pins the formulas against real Formulas/HitRules/C4WeaponSA
+  and audits crit sources, including base-vs-situational skill stats (355/357/1348/1357 pCritDamageMul
+  only situational), 9 base pCritDamageMul skills, 16 weapon_sa.json pCritDamageAdd entries (2
+  unconditional + 14 minEnchantLevel-4 conditional) and 13 equipment SA items; hot tests cover
+  Vicious Stance 312, Ring of Baium 6658, SA Critical Damage, Critical Anger, Shock Blast 361 and
+  Spoil Crush 348 (each crit + non-crit), Wild Magic + Wind Strike, a day/night hit flip and cached
+  bot-view melee/magic/night paths. These rules are f64/RNG tested-only and add no C4Spec theorems;
+  target/PvP/weapon/undead/race modifiers, shields, reflection/absorb, situational behind-target
+  crit stats, Critical Anger HP drain/on-crit procs, flat mCritRate items and the wider stat-key
+  domain remain open in the D3 open-gap rows under issues 330/293.
 - **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, non-player corpse targets (dead NPC/summon, disconnected actors) rejected without reagent consumption, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; pet revive non-finite recovery clamps to 0 like PetRules; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
@@ -481,6 +501,12 @@ runner.
 
 - **Runtime wiring:** `l2-matchup-core` calls `whole_pull` and `clamp_hit_chance_permille`;
   `l2-hot-combat-core` calls `clamp_hit_chance_permille` and `melee_reflection_split`.
+- **D3a crit/night wiring:** the hot crit-rate/crit-damage/magic-crit/night paths are f64/RNG
+  tested-only and add no Lean helper. `clamp_hit_chance_permille` remains the proven hit-chance
+  bound; the night context wiring (`position_context` -> `hit_chance`) is pinned by `hit-crit.json`
+  and deterministic day/night player+bot tests, while NPC melee night wiring uses the same shared
+  helper and is inspection-only. The proven `melee_reflection_split` is still called only with
+  `reflect_pct = 0` in production callers (open under issue 330).
 - **Tested only / not proven:** the continuous expected-hit `f64` formulas and other `f64` wrappers
   in `l2-matchup-core` / `l2-hot-combat-core`; the discrete `clamp_magic_success_centipct`,
   `owner_hate_cap`, `pack_factor_2000` and `spot_penalty_score` functions are exact runtime-tested
