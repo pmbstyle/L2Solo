@@ -88,7 +88,20 @@ struct TestEnv {
 
 impl TestEnv {
     fn start(tag: &str) -> Self {
-        let world_data = Arc::new(LoadedWorldData::minimal_builtin());
+        Self::start_with_data(tag, Arc::new(LoadedWorldData::minimal_builtin()))
+    }
+
+    /// Starts the server against the real C4 data directory (needed for shot
+    /// per-action costs and graded weapons that the minimal fixture omits).
+    fn start_real(tag: &str) -> Self {
+        let data_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(
+            LoadedWorldData::load_from_dir(&data_dir).expect("load real C4 data"),
+        );
+        Self::start_with_data(tag, world_data)
+    }
+
+    fn start_with_data(tag: &str, world_data: Arc<LoadedWorldData>) -> Self {
         let temp = TempDirGuard::new(tag);
         let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
         store.set_world_data(Arc::clone(&world_data));
@@ -1273,7 +1286,9 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(rr.read_d().unwrap(), 0);
     assert_eq!(c.recv_packet()[0], 0x04, "Run toggle -> UserInfo self");
 
-    // AutoSoulShot (0xd0/5): owned no-grade soulshot on a no-grade weapon toggles.
+    // AutoSoulShot (0xd0/5): owned no-grade soulshot on a no-grade weapon toggles
+    // and immediately charges one weapon-cost shot (Squire's Sword cost 1):
+    // ExAutoSoulShot, ItemsList, load StatusUpdate, shot SkillStarted.
     let mut on = vec![0xd0];
     push_h(&mut on, 5);
     push_d(&mut on, 1835);
@@ -1285,6 +1300,39 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(ar.read_h().unwrap(), 0x12);
     assert_eq!(ar.read_d().unwrap(), 1835);
     assert_eq!(ar.read_d().unwrap(), 1);
+    let auto_items = c.recv_packet();
+    assert_eq!(auto_items[0], 0x1b, "first charge -> ItemsList");
+    let auto_load = c.recv_packet();
+    assert_eq!(auto_load[0], 0x0e, "first charge -> load StatusUpdate");
+    let auto_skill = c.recv_packet();
+    assert_eq!(auto_skill[0], 0x48, "first charge -> shot SkillStarted");
+    let mut asr = PacketReader::new(&auto_skill);
+    assert_eq!(asr.read_d().unwrap(), char_id as i32);
+    assert_eq!(asr.read_d().unwrap(), char_id as i32);
+    assert_eq!(asr.read_d().unwrap(), 2039, "soulshot 1835 charge animation");
+    assert_eq!(
+        env.store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|i| i.self_id == 1835)
+            .unwrap()
+            .amount,
+        99,
+        "enabling auto soulshot consumes the weapon per-action cost (1)"
+    );
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        let session = state
+            .sessions
+            .values()
+            .find(|s| s.actor.as_ref().is_some_and(|a| a.char_id == char_id))
+            .expect("in-world session");
+        assert!(session.soulshot_loaded, "first charge sets soulshotLoaded");
+    }
     let mut off = vec![0xd0];
     push_h(&mut off, 5);
     push_d(&mut off, 1835);
@@ -1296,6 +1344,8 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(ofr.read_h().unwrap(), 0x12);
     assert_eq!(ofr.read_d().unwrap(), 1835);
     assert_eq!(ofr.read_d().unwrap(), 0);
+    // Disabling does not force-unload the charged shot and sends only 0xfe.
+    expect_silence(&mut c);
 
     // Negative auto-shot controls: unowned shot, non-shot item, bad enabled, other sub-opcode.
     for (item_id, enabled) in [(1836, 1), (1060, 1), (1835, 2)] {
@@ -2654,4 +2704,173 @@ fn live_trade_request_escrow_settlement_and_cancel_over_tcp() {
         send_logout(client);
         let _ = client.recv_until_opcode(0x7e);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Hot soulshot/spiritshot loading: manual UseItem, auto first charge, insufficient
+// stack and relogin state reset (issue 331 / issue 293).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn live_shot_loading_manual_use_insufficient_and_relogin_over_tcp() {
+    fn shot_state(env: &TestEnv, char_id: i64) -> (bool, bool, bool, Vec<i32>) {
+        let state = env.server.runtime.state.lock().unwrap();
+        let session = state
+            .sessions
+            .values()
+            .find(|s| s.actor.as_ref().is_some_and(|a| a.char_id == char_id))
+            .expect("in-world session");
+        let mut auto: Vec<i32> = session.auto_soulshots.iter().copied().collect();
+        auto.sort_unstable();
+        (
+            session.soulshot_loaded,
+            session.spiritshot_loaded,
+            session.blessed_spiritshot_loaded,
+            auto,
+        )
+    }
+
+    let env = TestEnv::start_real("wave1_shots");
+    let char_id = env.seed_character(
+        "headless_1",
+        "ShotsHero",
+        0,
+        0,
+        vec![
+            env.make_item(2, 1, false, 7),    // Long Sword: etc.soulshot=2
+            env.make_item(1835, 10, false, 0), // No-grade Soulshot
+            env.make_item(5789, 1, false, 0),  // Beginner Soulshot, below cost
+        ],
+        vec![],
+    );
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+    let lsword_id = env.item_id(char_id, 2);
+    let soulshot_id = env.item_id(char_id, 1835);
+    assert_eq!(shot_state(&env, char_id), (false, false, false, vec![]));
+
+    // Equip Long Sword via UseItem (0x14) in place of the starter Squire's Sword.
+    c.send_packet(d_packet(0x14, lsword_id as i32));
+    drain_until_quiet(&mut c);
+    {
+        let store = env.store.lock().unwrap();
+        let ch = store.character_by_id(char_id).unwrap();
+        assert!(ch.items.iter().find(|i| i.id == lsword_id).unwrap().equipped);
+        assert!(!ch.items.iter().any(|i| i.self_id == 2369 && i.equipped));
+    }
+
+    // Manual UseItem on 1835: consumes weapon cost 2 (10 -> 8), sets loaded,
+    // sends deleteItem ItemsList/load StatusUpdate, shot SkillStarted 2039 and
+    // the UseItem wrapper's UserInfo/CharInfo/ItemsList refresh.
+    c.send_packet(d_packet(0x14, soulshot_id as i32));
+    assert_eq!(c.recv_packet()[0], 0x1b, "manual shot use -> ItemsList");
+    assert_eq!(c.recv_packet()[0], 0x0e, "manual shot use -> load StatusUpdate");
+    let charge = c.recv_packet();
+    assert_eq!(charge[0], 0x48, "manual shot use -> SkillStarted");
+    let mut cr = PacketReader::new(&charge);
+    assert_eq!(cr.read_d().unwrap(), char_id as i32);
+    assert_eq!(cr.read_d().unwrap(), char_id as i32);
+    assert_eq!(cr.read_d().unwrap(), 2039, "soulshot 1835 item skill");
+    assert_eq!(c.recv_packet()[0], 0x04, "manual shot use -> UserInfo");
+    assert_eq!(c.recv_packet()[0], 0x1b, "manual shot use -> wrapper ItemsList");
+    expect_silence(&mut c);
+    assert_eq!(item_total(&env.store, char_id, 1835), 8);
+    assert_eq!(shot_state(&env, char_id), (true, false, false, vec![]));
+
+    // Manual use while the matching shot is already loaded: no consumption and
+    // no charge animation, only the wrapper refresh.
+    c.send_packet(d_packet(0x14, soulshot_id as i32));
+    assert_eq!(c.recv_packet()[0], 0x04);
+    assert_eq!(c.recv_packet()[0], 0x1b);
+    expect_silence(&mut c);
+    assert_eq!(item_total(&env.store, char_id, 1835), 8);
+    assert_eq!(shot_state(&env, char_id), (true, false, false, vec![]));
+
+    // Relogin clears the loaded-shot flags and auto-shot toggles; the consumed
+    // inventory count persists (8 remaining).
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+    assert_eq!(shot_state(&env, char_id), (false, false, false, vec![]));
+    assert_eq!(item_total(&env.store, char_id, 1835), 8);
+
+    // Insufficient stack: beginner Soulshot 5789 (1 owned) cannot cover the
+    // Long Sword cost 2; enabling still acknowledges and toggles the auto flag,
+    // but consumes nothing, sends no animation and leaves the shot unloaded.
+    let mut on_beginner = vec![0xd0];
+    push_h(&mut on_beginner, 5);
+    push_d(&mut on_beginner, 5789);
+    push_d(&mut on_beginner, 1);
+    c.send_packet(on_beginner);
+    let ack = c.recv_packet();
+    assert_eq!(ack[0], 0xfe);
+    let mut ar = PacketReader::new(&ack);
+    assert_eq!(ar.read_h().unwrap(), 0x12);
+    assert_eq!(ar.read_d().unwrap(), 5789);
+    assert_eq!(ar.read_d().unwrap(), 1);
+    expect_silence(&mut c);
+    assert_eq!(item_total(&env.store, char_id, 5789), 1);
+    assert_eq!(shot_state(&env, char_id), (false, false, false, vec![5789]));
+    let mut off_beginner = vec![0xd0];
+    push_h(&mut off_beginner, 5);
+    push_d(&mut off_beginner, 5789);
+    push_d(&mut off_beginner, 0);
+    c.send_packet(off_beginner);
+    assert_eq!(c.recv_packet()[0], 0xfe);
+    expect_silence(&mut c);
+
+    // Auto enable 1835 with 8 owned: first charge consumes 2 (8 -> 6), sets the
+    // loaded flag and sends ExAutoSoulShot, ItemsList, load StatusUpdate, 0x48.
+    let mut on = vec![0xd0];
+    push_h(&mut on, 5);
+    push_d(&mut on, 1835);
+    push_d(&mut on, 1);
+    c.send_packet(on);
+    let auto_on = c.recv_packet();
+    assert_eq!(auto_on[0], 0xfe);
+    let mut ar = PacketReader::new(&auto_on);
+    assert_eq!(ar.read_h().unwrap(), 0x12);
+    assert_eq!(ar.read_d().unwrap(), 1835);
+    assert_eq!(ar.read_d().unwrap(), 1);
+    assert_eq!(c.recv_packet()[0], 0x1b, "auto first charge -> ItemsList");
+    assert_eq!(c.recv_packet()[0], 0x0e, "auto first charge -> load StatusUpdate");
+    let skill = c.recv_packet();
+    assert_eq!(skill[0], 0x48, "auto first charge -> SkillStarted");
+    let mut sr = PacketReader::new(&skill);
+    assert_eq!(sr.read_d().unwrap(), char_id as i32);
+    assert_eq!(sr.read_d().unwrap(), char_id as i32);
+    assert_eq!(sr.read_d().unwrap(), 2039);
+    expect_silence(&mut c);
+    assert_eq!(item_total(&env.store, char_id, 1835), 6);
+    assert_eq!(shot_state(&env, char_id), (true, false, false, vec![1835]));
+
+    // Re-enabling while already loaded consumes nothing (only 0xfe).
+    let mut on2 = vec![0xd0];
+    push_h(&mut on2, 5);
+    push_d(&mut on2, 1835);
+    push_d(&mut on2, 1);
+    c.send_packet(on2);
+    assert_eq!(c.recv_packet()[0], 0xfe);
+    expect_silence(&mut c);
+    assert_eq!(item_total(&env.store, char_id, 1835), 6);
+    assert_eq!(shot_state(&env, char_id), (true, false, false, vec![1835]));
+
+    // Disabling removes only the auto flag; the loaded shot is not unloaded.
+    let mut off = vec![0xd0];
+    push_h(&mut off, 5);
+    push_d(&mut off, 1835);
+    push_d(&mut off, 0);
+    c.send_packet(off);
+    assert_eq!(c.recv_packet()[0], 0xfe);
+    expect_silence(&mut c);
+    assert_eq!(shot_state(&env, char_id), (true, false, false, vec![]));
+
+    // Relogin again: loaded clears, no lingering toggle, count 6 persists.
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+    assert_eq!(shot_state(&env, char_id), (false, false, false, vec![]));
+    assert_eq!(item_total(&env.store, char_id, 1835), 6);
+    assert_eq!(item_total(&env.store, char_id, 5789), 1);
+    send_logout(&mut c);
+    let _ = c.recv_until_opcode(0x7e);
 }

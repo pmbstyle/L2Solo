@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "accessed": "2026-12-16",
+  "accessed": "2026-12-17",
   "authorityOrder": [
     "Public C4 client data rendered on l2hub.info/c4",
     "Public C4 reference emulators (L2J Lisvus and L2J Mobius C4) at pinned commits",
@@ -603,10 +603,12 @@
         "calcPhysicalDamage",
         "calcBlowDamage",
         "magicCriticalRate",
-        "calcMagicDamage"
+        "calcMagicDamage",
+        "calcSkillHitTime",
+        "calcHealAmount"
       ],
       "contentSha256": "110cace364f62c692359bf5e0c67f142cbe159381c359634d8f3b6b8b4770339",
-      "notes": "Pre-cutover JS formulas: base stat modifiers, hit chance/roll, melee/blow/magic damage, magic critical rate; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod."
+      "notes": "Pre-cutover JS formulas: base stat modifiers, hit chance/roll, melee/blow/magic damage, magic critical rate; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod. Shot multipliers, heal power and cast-time scaling are also pinned here (calcMeleeDamage/calcBlowDamage/calcMagicDamage/calcHealAmount/calcSkillHitTime)."
     },
     "l2solo-js-quest-step": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestStep.js",
@@ -724,10 +726,13 @@
       "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
       "path": "src/GameServer/Skills/C4SkillEffects.js",
       "symbols": [
-        "applyResurrection"
+        "applyResurrection",
+        "clearLoadedShot",
+        "shotBoostsHeal",
+        "applyHeal"
       ],
       "contentSha256": "82aeae1973fb8755d40f63be31bb6606861881787d51ff010d6281b12ca5090b",
-      "notes": "Pre-cutover JS resurrection effect scales skills 1016 and 1254 through calcResurrectRestorePercent."
+      "notes": "Pre-cutover JS skill effects: resurrection scaling for skills 1016 and 1254, shot-boosted heal branches and clearLoadedShot at landing/resisted branches."
     },
     "l2solo-js-c4-rules-native": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js",
@@ -1716,10 +1721,17 @@
         "canResurrectTarget",
         "applyResurrection",
         "fetchSelectedResurrectionTarget",
-        "useSkillItem"
+        "useSkillItem",
+        "useItem",
+        "consumeSoulshot",
+        "consumeSpiritshot",
+        "shotChargeInfo",
+        "deleteItem",
+        "fetchAutoShot",
+        "fetchAutoSpiritshot"
       ],
       "contentSha256": "29acbbc6a1bd4664a9b32c716d38abd6256637e06516d3ecc112ac2cd1e7fbf2",
-      "notes": "Pre-cutover JS item-use path: scroll items map to item skills (737/3936/3959, 6387), target validity (dead, range 400) and resurrection call consume the scroll at cast start."
+      "notes": "Pre-cutover JS item-use path: scroll items map to item skills (737/3936/3959, 6387), target validity (dead, range 400) and resurrection call consume the scroll at cast start; weapon-cost shot consumption, manual shot UseItem loading, auto-shot lookup, shotChargeInfo item-skill ids and ItemsList/load refresh."
     },
     "l2solo-js-attack": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js",
@@ -1736,10 +1748,18 @@
         "prepareSkillDamage",
         "positionContext",
         "fetchSituationalCriticalRate",
-        "targetPosition"
+        "targetPosition",
+        "meleeHit",
+        "beginRemoteCast",
+        "chargeShotForSkill",
+        "clearLoadedShot",
+        "calculatedSkillHitTime",
+        "calculatedSkillCoolTime",
+        "broadcastShotCharge",
+        "captureShotState"
       ],
       "contentSha256": "08fbaef67d4f8d37756bb3274f4d4c0abee4311f63fdbe6e3f8ecd33622d3112",
-      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext."
+      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext; and the shot lifecycle: swing-completion discharge even on a miss, auto reload for physical skills with ssBoost and magic casts, spiritshot cast time/cool time, aura/heal shot flags and clearLoadedShot."
     },
     "l2solo-js-skill-exec": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/SkillExec.js",
@@ -2019,10 +2039,12 @@
         "magicSkill",
         "physicalSkillCritRate",
         "blowLandChance",
-        "blowLands"
+        "blowLands",
+        "effectLandChance",
+        "traitResistModifier"
       ],
       "contentSha256": "cc024d5a8529c4f3d23fb31f2237ba6dc53d30fecd090011feb6c1bb6261f428",
-      "notes": "Pre-cutover JS hit resolution: physical skill crit rate/roll, melee crit damage/anger, blow and magic branches."
+      "notes": "Pre-cutover JS hit resolution: physical skill crit rate/roll, melee crit damage/anger, blow and magic branches, melee/blow/magic shot context, effect-land 150/200 shot modifier passed to calcSkillEffectSuccessRate, and blow land checks."
     },
     "l2solo-js-c4-weapon-sa": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js",
@@ -2099,6 +2121,71 @@
       ],
       "contentSha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
       "notes": "Pre-cutover weapon Special Ability catalog: 4681 Stormbringer passive 3026 Critical Anger (no stat rows; conditional +248 at HP > 12), 4688 Katana - Critical Damage passive 3023 lvl 2."
+    },
+    "l2solo-js-shot-stock": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/ShotStock.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Inventory/ShotStock.js",
+      "symbols": [
+        "SOULSHOT_BY_RANK",
+        "SPIRITSHOT_BY_RANK",
+        "BLESSED_SPIRITSHOT_BY_RANK",
+        "kindForSelfId",
+        "isCompatibleWithActor",
+        "actionShotKind",
+        "planForKind",
+        "weaponPlan",
+        "normalizeRank"
+      ],
+      "contentSha256": "fe5de721eee9b41e18994604dcd4251809fbc79a9691b15261a0fe9eb410a3ea",
+      "notes": "Pre-cutover JS shot catalog and combat action rules: grade tables, beginner shots, kindForSelfId, isCompatibleWithActor, actionShotKind, planForKind and weapon per-action shot counts."
+    },
+    "l2solo-js-auto-soulshot": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/AutoSoulShot.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/AutoSoulShot.js",
+      "symbols": [
+        "autoSoulShot",
+        "chargeFirstShot"
+      ],
+      "contentSha256": "043837ac7b4b64352098d27db6346fac467570ab5fac328a8e0c14b7f7903949",
+      "notes": "Pre-cutover JS ExtendedAutoSoulShot handler: toggles the auto-shot set, replies ExAutoSoulShot and immediately charges the first shot when the matching loaded flag is clear."
+    },
+    "l2solo-js-response-index": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Response/index.js",
+      "symbols": [
+        "HITFLAG_USESS",
+        "SOULSHOT_GRADES",
+        "soulshotGrade",
+        "soulshotFlags",
+        "skillStarted"
+      ],
+      "contentSha256": "c43edc0eeda3acc2da925386b921fc7f74c7cfb798e4a0307891eef08d0edd0b",
+      "notes": "Pre-cutover JS response builders: HITFLAG_USESS (0x10), weapon-rank soulshot grade bits 0..5, attack soulshotFlags and the 0x48 skillStarted charge animation (level 1, 0 hit/reuse)."
+    },
+    "lisvus-formulas-combat": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+      "symbols": [
+        "calcMeleeDamage",
+        "calcBlowDamage",
+        "calcMagicDamage",
+        "calcHealAmount",
+        "calcSkillHitTime"
+      ],
+      "contentSha256": "faf14b453631a230393f6b11f4e6dd9a0a3f3b25b727d148227a20716dc43850",
+      "notes": "L2J Lisvus Formulas: soulshot doubles P.Atk for melee/blow, spiritshot x2 and blessed x4 M.Atk for magic, heal x1.3/x1.5, and the spiritshot 0.70 cast-time factor."
     }
   },
   "oracleVectorFiles": {
@@ -2567,6 +2654,25 @@
         "l2solo-js-seven-signs-rules",
         "lisvus-castle",
         "lisvus-request-buy-item"
+      ]
+    },
+    "oracle-vectors/shots.json": {
+      "sha256": "397a7c58124fe7c71bd486a059314faa84e951b081ef16813578490af2800612",
+      "rules": [
+        "shot.item_grade_compatibility",
+        "shot.loading_consumption",
+        "shot.damage_heal_multipliers"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
       ]
     },
     "oracle-vectors/spoil.json": {

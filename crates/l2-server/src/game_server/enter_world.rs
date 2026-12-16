@@ -257,6 +257,9 @@ impl GameRuntime {
             session.skill_reuse_duration_ms.clear();
             session.skill_reuse_level.clear();
             session.auto_soulshots.clear();
+            session.soulshot_loaded = false;
+            session.spiritshot_loaded = false;
+            session.blessed_spiritshot_loaded = false;
             session.walking = false;
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));

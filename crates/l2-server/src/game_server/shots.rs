@@ -1,0 +1,364 @@
+//! Hot-world soulshot/spiritshot stock helpers: auto-shot first charge, manual load,
+//! attack/cast reloads, loaded-shot state and the attack-packet grade flag.
+//!
+//! Pure rules live in `l2-hot-combat-core::shots` and `C4Spec/Shots.lean`; this module
+//! binds them to session state, SQLite item rows and the C4 packets.
+
+use l2_c4_protocol::game_responses::encode_skill_started;
+use l2_hot_combat_core::shots::{self as rules, LoadedShots, ShotKind, WeaponRank};
+use l2_items_core::item_skills;
+
+use super::*;
+
+const SLOT_WEAPON: usize = 7;
+const SLOT_TWO_HAND: usize = 14;
+
+/// Outcome of one `try_load_shot` call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ShotLoadOutcome {
+    pub kind: ShotKind,
+    pub charged: bool,
+    pub consumed: i64,
+    pub skill_id: i32,
+}
+
+/// Equipped weapon `selfId` from paperdoll slot 7, else slot 14.
+fn equipped_weapon_self_id(actor: &PlayerActorView) -> Option<u32> {
+    let raw = if actor.paperdoll[SLOT_WEAPON].self_id != 0 {
+        actor.paperdoll[SLOT_WEAPON].self_id
+    } else {
+        actor.paperdoll[SLOT_TWO_HAND].self_id
+    };
+    let id = u32::try_from(raw).ok()?;
+    (id != 0).then_some(id)
+}
+
+/// Equipped weapon C4 grade (unknown/missing = `none`).
+pub(super) fn actor_weapon_rank(
+    world_data: &LoadedWorldData,
+    actor: &PlayerActorView,
+) -> WeaponRank {
+    equipped_weapon_self_id(actor)
+        .and_then(|wid| world_data.static_world.get_item_meta(wid))
+        .map(|meta| WeaponRank::parse(&meta.rank))
+        .unwrap_or(WeaponRank::None)
+}
+
+/// `etc.soulshot` or `etc.spiritshot` per-action count of the equipped weapon (0 unarmed).
+fn weapon_per_action(world_data: &LoadedWorldData, actor: &PlayerActorView, kind: ShotKind) -> u32 {
+    let Some(wid) = equipped_weapon_self_id(actor) else {
+        return 0;
+    };
+    let Some(template) = world_data.static_world.get_item(wid) else {
+        return 0;
+    };
+    rules::weapon_shot_cost(kind, template.soulshots, template.spiritshots)
+}
+
+/// Attack-packet grade bits (0..=5) for the actor's equipped weapon rank.
+pub(super) fn actor_weapon_grade_flag(world_data: &LoadedWorldData, actor: &PlayerActorView) -> u8 {
+    actor_weapon_rank(world_data, actor).grade_flag()
+}
+
+/// Current loaded-shot flags for the session.
+pub(super) fn loaded_shots(state: &WorldState, conn_id: u64) -> LoadedShots {
+    state
+        .sessions
+        .get(&conn_id)
+        .map(|session| LoadedShots {
+            soulshot: session.soulshot_loaded,
+            spiritshot: session.spiritshot_loaded,
+            blessed_spiritshot: session.blessed_spiritshot_loaded,
+        })
+        .unwrap_or_default()
+}
+
+/// Current loaded-shot flags for an actor id (used by effect-land resolution).
+pub(super) fn loaded_shots_for_actor(state: &WorldState, actor_id: u32) -> LoadedShots {
+    state
+        .char_to_conn
+        .get(&i64::from(actor_id))
+        .and_then(|conn_id| state.sessions.get(conn_id))
+        .map(|session| LoadedShots {
+            soulshot: session.soulshot_loaded,
+            spiritshot: session.spiritshot_loaded,
+            blessed_spiritshot: session.blessed_spiritshot_loaded,
+        })
+        .unwrap_or_default()
+}
+
+fn set_loaded_shots(state: &mut WorldState, conn_id: u64, loaded: LoadedShots) {
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.soulshot_loaded = loaded.soulshot;
+        session.spiritshot_loaded = loaded.spiritshot;
+        session.blessed_spiritshot_loaded = loaded.blessed_spiritshot;
+    }
+}
+
+/// `Backpack.shotChargeInfo`: item-skill id for the shot item, else the 2039/2047 fallback.
+pub(super) fn shot_item_skill_id(item_id: i32, kind: ShotKind) -> i32 {
+    item_skills::resolve(item_id)
+        .map(|skill| skill.skill_id)
+        .unwrap_or_else(|| kind.fallback_skill_id())
+}
+
+/// Broadcasts the 0x48 `SkillStarted` charge animation for a shot item skill.
+pub(super) fn broadcast_shot_charge(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    skill_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(snap) = state.hot_world.get_entity(player_id) else {
+        return;
+    };
+    let pkt = encode_skill_started(
+        player_id as i32,
+        player_id as i32,
+        skill_id,
+        1,
+        0,
+        0,
+        f64_to_i32(f64::from(snap.x)),
+        f64_to_i32(f64::from(snap.y)),
+        f64_to_i32(f64::from(snap.z)),
+    );
+    broadcast_to_player_and_viewers(state, conn_id, &pkt, outbound);
+}
+
+/// First auto-enabled compatible shot item of `kind` for the actor.
+///
+/// JavaScript `fetchAutoShot` walks its insertion-ordered `Set`; the Rust session
+/// set is unordered, so the lowest compatible item id is chosen (with one enabled
+/// shot per kind the result is identical).
+fn auto_shot_item(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    conn_id: u64,
+    kind: ShotKind,
+) -> Option<i32> {
+    let session = state.sessions.get(&conn_id)?;
+    let actor = session.actor.as_ref()?;
+    let rank = actor_weapon_rank(world_data, actor);
+    session
+        .auto_soulshots
+        .iter()
+        .copied()
+        .filter(|item_id| rules::is_compatible(kind, *item_id, rank.as_str()))
+        .min()
+}
+
+/// `fetchAutoSpiritshot`: ordinary spiritshot takes priority over blessed.
+fn auto_spiritshot_item(
+    world_data: &LoadedWorldData,
+    state: &WorldState,
+    conn_id: u64,
+) -> Option<(ShotKind, i32)> {
+    for kind in [ShotKind::Spiritshot, ShotKind::BlessedSpiritshot] {
+        if let Some(item_id) = auto_shot_item(world_data, state, conn_id, kind) {
+            return Some((kind, item_id));
+        }
+    }
+    None
+}
+
+/// Attempts one charge of `item_id` for the in-world player on `conn_id`.
+///
+/// Mirrors `Backpack.consumeSoulshot`/`consumeSpiritshot`: the weapon's per-action
+/// cost is consumed transactionally, then the loaded flag is set, the client gets
+/// `ItemsList` + load `StatusUpdate`, and the caller broadcasts the 0x48 charge.
+pub(super) fn try_load_shot(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    item_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<ShotLoadOutcome> {
+    let kind = ShotKind::from_item_id(item_id)?;
+    let skill_id = shot_item_skill_id(item_id, kind);
+    let Some((char_id, rank, cost)) = state.sessions.get(&conn_id).and_then(|session| {
+        if session.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = session.actor.as_ref()?;
+        let rank = actor_weapon_rank(world_data, actor);
+        let cost = weapon_per_action(world_data, actor, kind);
+        Some((actor.char_id, rank, cost))
+    }) else {
+        return None;
+    };
+    if !rules::is_compatible(kind, item_id, rank.as_str()) {
+        return Some(ShotLoadOutcome {
+            kind,
+            charged: false,
+            consumed: 0,
+            skill_id,
+        });
+    }
+    let mut loaded = loaded_shots(state, conn_id);
+    let item_u32 = u32::try_from(item_id).ok();
+    let mut charged = false;
+    let mut consumed = 0i64;
+    {
+        let Ok(mut st) = store.lock() else {
+            return None;
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return None;
+        };
+        let Some(row) = item_u32.and_then(|self_id| {
+            ch.items
+                .iter()
+                .find(|it| it.self_id == self_id && it.amount > 0)
+        }) else {
+            return Some(ShotLoadOutcome {
+                kind,
+                charged: false,
+                consumed: 0,
+                skill_id,
+            });
+        };
+        let row_id = row.id;
+        let owned = row.amount;
+        let charge = rules::try_charge_shot(kind, owned, cost, &mut loaded);
+        if charge.charged {
+            let stackable = item_u32
+                .and_then(|self_id| world_data.item_wire.get(&self_id))
+                .map(|wire| wire.stackable)
+                .unwrap_or(true);
+            if st
+                .consume_item(char_id, row_id, charge.consumed, stackable)
+                .is_err()
+            {
+                return None;
+            }
+            charged = true;
+            consumed = charge.consumed;
+        }
+    }
+    if charged {
+        set_loaded_shots(state, conn_id, loaded);
+        let _ = super::items::refresh_actor_equipment_and_stats(
+            world_data, store, state, conn_id, false, false, true, outbound,
+        );
+        super::client_requests::send_self_load_status_update(state, conn_id, outbound);
+    }
+    Some(ShotLoadOutcome {
+        kind,
+        charged,
+        consumed,
+        skill_id,
+    })
+}
+
+/// `AutoSoulShot.chargeFirstShot`: immediately charge the toggled shot when the
+/// matching loaded flag is clear and the weapon-grade shot is compatible.
+pub(super) fn charge_first_shot(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    item_id: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(actor_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref().map(|actor| actor.char_id as u32))
+    else {
+        return false;
+    };
+    let Some(outcome) = try_load_shot(world_data, store, state, conn_id, item_id, outbound) else {
+        return false;
+    };
+    if outcome.charged {
+        broadcast_shot_charge(state, conn_id, actor_id, outcome.skill_id, outbound);
+        true
+    } else {
+        false
+    }
+}
+
+/// `Attack.chargeShotForSkill` for a cast: physical skills with positive `ssBoost`
+/// reload the auto soulshot, magic casts reload the auto spiritshot/blessed shot.
+pub(super) fn charge_shot_for_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    magic_skill: bool,
+    ss_boost: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some(kind) = rules::action_shot_kind(magic_skill, ss_boost) else {
+        return false;
+    };
+    let Some(item_id) = (if kind.is_soulshot() {
+        auto_shot_item(world_data, state, conn_id, ShotKind::Soulshot)
+    } else {
+        auto_spiritshot_item(world_data, state, conn_id).map(|(_, item_id)| item_id)
+    }) else {
+        return false;
+    };
+    if loaded_shots(state, conn_id).is_loaded(kind) {
+        return false;
+    }
+    let Some(outcome) = try_load_shot(world_data, store, state, conn_id, item_id, outbound) else {
+        return false;
+    };
+    if outcome.charged {
+        broadcast_shot_charge(state, conn_id, player_id, outcome.skill_id, outbound);
+        true
+    } else {
+        false
+    }
+}
+
+/// Auto soulshot reload for a normal melee swing (`Attack.meleeHit`).
+pub(super) fn charge_soulshot_for_swing(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if loaded_shots(state, conn_id).soulshot {
+        return false;
+    }
+    let Some(item_id) = auto_shot_item(world_data, state, conn_id, ShotKind::Soulshot) else {
+        return false;
+    };
+    let Some(outcome) = try_load_shot(world_data, store, state, conn_id, item_id, outbound) else {
+        return false;
+    };
+    if outcome.charged {
+        broadcast_shot_charge(state, conn_id, player_id, outcome.skill_id, outbound);
+        true
+    } else {
+        false
+    }
+}
+
+/// `Attack.clearLoadedShot`: clears spiritshot+blessed for a magic cast, soulshot for
+/// a physical cast/attack; a resisted or missed branch still clears at landing.
+pub(super) fn clear_loaded_shot_for_cast(state: &mut WorldState, conn_id: u64, magic_skill: bool) {
+    let mut loaded = loaded_shots(state, conn_id);
+    loaded.clear_for_cast(magic_skill);
+    set_loaded_shots(state, conn_id, loaded);
+}
+
+/// Swing completion discharge: clears the soulshot whenever the swing was started
+/// with one, even if it missed.
+pub(super) fn finish_melee_soulshot(
+    state: &mut WorldState,
+    conn_id: u64,
+    swung_with_soulshot: bool,
+) {
+    let mut loaded = loaded_shots(state, conn_id);
+    rules::finish_melee_swing(&mut loaded, swung_with_soulshot);
+    set_loaded_shots(state, conn_id, loaded);
+}

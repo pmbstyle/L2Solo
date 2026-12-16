@@ -14,6 +14,11 @@ use l2_hot_combat_core::{
     calc_magic_damage, calc_melee_damage, critical_anger_add, hit_chance, js_round,
     physical_skill_crit_rate, CombatRng, PlayerCombatStats, PositionContext, HITFLAG_CRIT,
 };
+use l2_c4_rules_core::{
+    calc_skill_effect_success_rate, debuff_resist_stat_code, resolve_effect_level_depend,
+    STAT_MEN,
+};
+use l2_skills_core::skill_rules::resolve_rule;
 use l2_hot_world_core::{
     EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_HOSTILE, FLAG_RAID_BOSS, FLAG_REAL_PLAYER,
 };
@@ -537,6 +542,95 @@ fn expected_melee_damage(
         spread,
     ))
     .max(0.0) as i32
+}
+
+fn skill_started_time_for(pkts: &[Vec<u8>], skill_id: i32) -> i32 {
+    for pkt in pkts.iter().filter(|p| p.first() == Some(&0x48)) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x48));
+        let _actor = r.read_d().unwrap();
+        let _target = r.read_d().unwrap();
+        let sid = r.read_d().unwrap();
+        let _level = r.read_d().unwrap();
+        let hit = r.read_d().unwrap();
+        if sid == skill_id {
+            return hit;
+        }
+    }
+    panic!("SkillStarted (0x48) for skill {skill_id} not found");
+}
+
+fn attack_damage_and_flags(pkts: &[Vec<u8>]) -> (i32, u8) {
+    let pkt = pkts
+        .iter()
+        .find(|p| p.first() == Some(&0x05))
+        .expect("Attack (0x05)");
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x05));
+    let _src = r.read_d().unwrap();
+    let _dst = r.read_d().unwrap();
+    let damage = r.read_d().unwrap();
+    let flags = r.read_c().unwrap();
+    (damage, flags)
+}
+
+fn set_auto_shots(w: &mut CombatWorld, item_ids: &[i32]) {
+    let session = w.state.sessions.get_mut(&1).expect("session");
+    for item_id in item_ids {
+        session.auto_soulshots.insert(*item_id);
+    }
+}
+
+fn owned_amount(w: &CombatWorld, self_id: u32) -> i64 {
+    w.store
+        .lock()
+        .unwrap()
+        .character_by_id(w.player_id as i64)
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.self_id == self_id)
+        .map(|item| item.amount)
+        .unwrap_or(0)
+}
+
+fn session_shots(w: &CombatWorld) -> (bool, bool, bool) {
+    let session = w.session();
+    (
+        session.soulshot_loaded,
+        session.spiritshot_loaded,
+        session.blessed_spiritshot_loaded,
+    )
+}
+
+/// Starts a real melee swing at the harness player's current position.
+fn start_melee_swing(w: &mut CombatWorld) -> (Vec<Vec<u8>>, u64, u64) {
+    let now = w.state.wall_clock.now_ms();
+    let mut out = Vec::new();
+    super::combat::start_player_melee_swing(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        1,
+        w.player_id,
+        w.mob_id,
+        now,
+        &mut out,
+    );
+    let hit_at = w
+        .session()
+        .combat
+        .pending_hit
+        .expect("melee pending hit")
+        .hit_at_ms;
+    let swing_end = w.session().combat.swing_end_ms;
+    // Stop the automatic follow-up swing chain so the swing-completion shot
+    // state is observable without the next swing charging another shot.
+    if let Some(session) = w.state.sessions.get_mut(&1) {
+        session.combat.auto_target_id = None;
+        session.combat.repeat_target_id = None;
+    }
+    (packets_of(&out), hit_at, swing_end)
 }
 
 // ---------------------------------------------------------------------------
@@ -2755,4 +2849,562 @@ fn night_hit_chance_penalty_applies_to_hot_melee() {
     let (_, _, damage, flags) = attack_packet(&pkts).expect("night Attack packet");
     assert_ne!(flags & l2_hot_combat_core::HITFLAG_MISS, 0, "night -10% turns the roll into a miss");
     assert_eq!(damage, 0, "missed night swing deals no damage");
+}
+
+// ---------------------------------------------------------------------------
+// #331/#293: hot soulshot/spiritshot load, consume and damage multipliers
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hot_melee_soulshot_applies_on_hit_and_discharges_on_miss() {
+    let hit_seed = seed_with_first_roll(|roll| roll < 0.5);
+
+    // Control: same weapon/seed without an auto soulshot.
+    let mut control = build_world(
+        "shot_melee_hit_control",
+        WorldSpec {
+            equipped: &[(2, 7)], // Long Sword: no-grade, etc.soulshot=2
+            carried: &[(1835, 10)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    let (pkts, hit_at, swing_end) = start_melee_swing(&mut control);
+    let (control_damage, control_flags) = attack_damage_and_flags(&pkts);
+    assert_eq!(control_flags & 0x10, 0, "no HITFLAG_USESS without a loaded soulshot");
+    assert_eq!(owned_amount(&control, 1835), 10, "control consumes no shots");
+    assert_eq!(session_shots(&control).0, false);
+    let mut out = Vec::new();
+    tick_combat(&control.world_data, &control.store, &mut control.state, hit_at, &mut out);
+    tick_combat(&control.world_data, &control.store, &mut control.state, swing_end, &mut out);
+    assert_eq!(session_shots(&control).0, false);
+    assert_eq!(owned_amount(&control, 1835), 10);
+
+    // Shot: auto soulshot loads at swing start (8 left), hit doubles P.Atk.
+    let mut shot = build_world(
+        "shot_melee_hit",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot, &[1835]);
+    let (pkts, hit_at, swing_end) = start_melee_swing(&mut shot);
+    assert_eq!(owned_amount(&shot, 1835), 8, "auto swing charge uses weapon cost 2");
+    assert!(session_shots(&shot).0, "soulshot loaded during the swing");
+    assert!(
+        pkts.iter().any(|p| p.first() == Some(&0x48)),
+        "swing charge broadcasts the 0x48 shot animation"
+    );
+    let (damage, flags) = attack_damage_and_flags(&pkts);
+    assert_eq!(flags & 0x10, 0x10, "landed soulshot hit sets HITFLAG_USESS");
+    assert_eq!(flags & 0x0f, 0, "no-grade weapon carries grade bits 0");
+    assert!(damage > 0 && control_damage > 0);
+    assert!(
+        (i64::from(damage) - 2 * i64::from(control_damage)).abs() <= 1,
+        "soulshot doubles P.Atk: shot {damage} vs control {control_damage}"
+    );
+    let mut out = Vec::new();
+    tick_combat(&shot.world_data, &shot.store, &mut shot.state, hit_at, &mut out);
+    assert!(session_shots(&shot).0, "shot stays loaded until swing completion");
+    tick_combat(&shot.world_data, &shot.store, &mut shot.state, swing_end, &mut out);
+    assert!(!session_shots(&shot).0, "soulshot discharges at swing completion");
+    assert_eq!(owned_amount(&shot, 1835), 8, "no second charge at swing end");
+
+    // Miss: the already-charged shot still discharges at swing completion.
+    let miss_seed = seed_with_first_roll(|roll| roll > 0.99);
+    let mut miss = build_world(
+        "shot_melee_miss",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            seed: miss_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut miss, &[1835]);
+    let hp_before = miss.entity_hp(miss.mob_id);
+    let (pkts, hit_at, swing_end) = start_melee_swing(&mut miss);
+    assert_eq!(owned_amount(&miss, 1835), 8, "charge still consumed on a miss");
+    assert!(session_shots(&miss).0);
+    let (damage, flags) = attack_damage_and_flags(&pkts);
+    assert_eq!(damage, 0);
+    assert_eq!(flags, l2_hot_combat_core::HITFLAG_MISS, "miss never carries HITFLAG_USESS");
+    let mut out = Vec::new();
+    tick_combat(&miss.world_data, &miss.store, &mut miss.state, hit_at, &mut out);
+    tick_combat(&miss.world_data, &miss.store, &mut miss.state, swing_end, &mut out);
+    assert_eq!(miss.entity_hp(miss.mob_id), hp_before, "missed swing deals no damage");
+    assert!(!session_shots(&miss).0, "missed swing still discharges the loaded soulshot");
+    assert_eq!(owned_amount(&miss, 1835), 8, "miss does not consume a second charge");
+
+    // Grade flag: D-grade Bastard Sword (69) accepts D-grade Soulshot 1463 and
+    // reports HITFLAG_USESS | grade 1; no-grade 1835 cannot load on it.
+    let mut d_grade = build_world(
+        "shot_melee_d_grade",
+        WorldSpec {
+            equipped: &[(69, 7)],
+            carried: &[(1463, 10)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut d_grade, &[1463]);
+    let (pkts, _hit_at, _swing_end) = start_melee_swing(&mut d_grade);
+    let (damage, flags) = attack_damage_and_flags(&pkts);
+    assert!(damage > 0);
+    assert_eq!(flags & 0x1f, 0x11, "HITFLAG_USESS (0x10) | D-grade flag 1");
+    assert_eq!(owned_amount(&d_grade, 1463), 8, "Bastard Sword costs two shots");
+
+    let mut mismatch = build_world(
+        "shot_melee_grade_mismatch",
+        WorldSpec {
+            equipped: &[(69, 7)],
+            carried: &[(1835, 10)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut mismatch, &[1835]);
+    let (pkts, _hit_at, _swing_end) = start_melee_swing(&mut mismatch);
+    let (damage, flags) = attack_damage_and_flags(&pkts);
+    assert!(damage > 0);
+    assert_eq!(flags & 0x10, 0, "no-grade 1835 must not load on a D-grade weapon");
+    assert_eq!(owned_amount(&mismatch, 1835), 10, "incompatible shot is not consumed");
+}
+
+#[test]
+fn hot_physical_skills_use_loaded_soulshot() {
+    let land_seed = seed_with_first_roll(|roll| roll < 0.5);
+
+    // Power Strike (3), Long Sword cost 2: soulshot reloads at cast start and
+    // clears at landing; damage includes the doubled P.Atk term.
+    let mut control = build_world(
+        "shot_power_strike_control",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(3, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    let control_hp_before = control.entity_hp(control.mob_id);
+    let control_pkts = request_skill(&mut control, 3);
+    let control_hit = skill_started_time_for(&control_pkts, 3);
+    let _ = land_skill(&mut control, control_hit);
+    let control_damage = control_hp_before - control.entity_hp(control.mob_id);
+
+    let mut shot = build_world(
+        "shot_power_strike",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(3, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot, &[1835]);
+    let hp_before = shot.entity_hp(shot.mob_id);
+    let pkts = request_skill(&mut shot, 3);
+    let hit_ms = skill_started_time_for(&pkts, 3);
+    assert_eq!(owned_amount(&shot, 1835), 8, "physical skill reloads weapon cost 2");
+    assert!(session_shots(&shot).0, "soulshot loaded during physical cast");
+    let _ = land_skill(&mut shot, hit_ms);
+    let shot_damage = hp_before - shot.entity_hp(shot.mob_id);
+    assert!(shot_damage > 0.0 && control_damage > 0.0);
+    assert!(
+        shot_damage > control_damage,
+        "soulshot doubles the P.Atk term: shot {shot_damage} vs control {control_damage}"
+    );
+    assert_eq!(session_shots(&shot).0, false, "physical cast clears soulshot at landing");
+    assert_eq!(owned_amount(&shot, 1835), 8, "no extra charge at landing");
+
+    // Mortal Blow (16), Dagger cost 1: blow damage uses the doubled P.Atk term.
+    let mut control_blow = build_world(
+        "shot_mortal_control",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    let control_blow_hp_before = control_blow.entity_hp(control_blow.mob_id);
+    let control_blow_pkts = request_skill(&mut control_blow, 16);
+    let control_blow_hit = skill_started_time_for(&control_blow_pkts, 16);
+    let _ = land_skill(&mut control_blow, control_blow_hit);
+    let control_blow_damage = control_blow_hp_before - control_blow.entity_hp(control_blow.mob_id);
+
+    let mut shot_blow = build_world(
+        "shot_mortal_blow",
+        WorldSpec {
+            equipped: &[(10, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(16, 6)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot_blow, &[1835]);
+    let hp_before = shot_blow.entity_hp(shot_blow.mob_id);
+    let pkts = request_skill(&mut shot_blow, 16);
+    let hit_ms = skill_started_time_for(&pkts, 16);
+    assert_eq!(owned_amount(&shot_blow, 1835), 9, "dagger costs one soulshot");
+    assert!(session_shots(&shot_blow).0);
+    let _ = land_skill(&mut shot_blow, hit_ms);
+    let shot_blow_damage = hp_before - shot_blow.entity_hp(shot_blow.mob_id);
+    assert!(shot_blow_damage > control_blow_damage);
+    assert_eq!(session_shots(&shot_blow).0, false, "blow clears soulshot at landing");
+    assert_eq!(owned_amount(&shot_blow, 1835), 9);
+}
+
+#[test]
+fn hot_magic_spiritshot_scales_cast_time_and_damage_and_resisted_cast_clears() {
+    let land_seed = seed_with_first_roll(|roll| roll < 0.5);
+    let mut control = build_world(
+        "shot_wind_control",
+        WorldSpec {
+            equipped: &[(6, 7)], // Apprentice's Wand: etc.spiritshot=1
+            carried: &[(2509, 10)],
+            skills: &[(1177, 5)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    let cast_spd = f64::from(control.session().actor.as_ref().expect("actor").cast_spd);
+    let expected_control_hit = l2_c4_protocol::wire::js_num_to_wire_i32(
+        l2_hot_combat_core::calc_skill_hit_time(4000.0, cast_spd, true, false, false),
+    );
+    let expected_shot_hit = l2_c4_protocol::wire::js_num_to_wire_i32(
+        l2_hot_combat_core::calc_skill_hit_time(4000.0, cast_spd, true, true, false),
+    );
+    let control_hp_before = control.entity_hp(control.mob_id);
+    let control_pkts = request_skill(&mut control, 1177);
+    let control_hit = skill_started_time_for(&control_pkts, 1177);
+    assert_eq!(control_hit, expected_control_hit, "no-shot cast time");
+    let _ = land_skill(&mut control, control_hit);
+    let control_damage = control_hp_before - control.entity_hp(control.mob_id);
+    assert_eq!(owned_amount(&control, 2509), 10);
+    assert_eq!(session_shots(&control), (false, false, false));
+
+    let mut shot = build_world(
+        "shot_wind_spiritshot",
+        WorldSpec {
+            equipped: &[(6, 7)],
+            carried: &[(2509, 10)],
+            skills: &[(1177, 5)],
+            seed: land_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot, &[2509]);
+    let hp_before = shot.entity_hp(shot.mob_id);
+    let pkts = request_skill(&mut shot, 1177);
+    let shot_hit = skill_started_time_for(&pkts, 1177);
+    assert_eq!(owned_amount(&shot, 2509), 9, "magic cast reloads weapon cost 1");
+    assert_eq!(session_shots(&shot), (false, true, false), "spiritshot loaded during cast");
+    assert_eq!(shot_hit, expected_shot_hit, "spiritshot cast time is floor(x*0.70)");
+    assert!(shot_hit < control_hit);
+    let _ = land_skill(&mut shot, shot_hit);
+    let shot_damage = hp_before - shot.entity_hp(shot.mob_id);
+    assert!(shot_damage > 0.0 && control_damage > 0.0);
+    assert!(
+        shot_damage > control_damage,
+        "spiritshot doubles M.Atk before sqrt: shot {shot_damage} vs control {control_damage}"
+    );
+    let ratio = shot_damage / control_damage;
+    assert!((1.2..=1.6).contains(&ratio), "magic shot damage ratio {ratio} near sqrt(2)");
+    assert_eq!(session_shots(&shot), (false, false, false), "magic cast clears spiritshot at landing");
+    assert_eq!(owned_amount(&shot, 2509), 9, "no extra charge at landing");
+
+    // Resisted Poison (129): high roll resists the debuff, but the cast still
+    // clears the charged spiritshot at landing.
+    let resist_seed = seed_with_first_roll(|roll| roll > 0.995);
+    let mut resisted = build_world(
+        "shot_poison_resisted",
+        WorldSpec {
+            equipped: &[(6, 7)],
+            carried: &[(2509, 10)],
+            skills: &[(129, 1)],
+            seed: resist_seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut resisted, &[2509]);
+    let hp_before = resisted.entity_hp(resisted.mob_id);
+    let pkts = request_skill(&mut resisted, 129);
+    let hit_ms = skill_started_time_for(&pkts, 129);
+    assert_eq!(owned_amount(&resisted, 2509), 9);
+    assert_eq!(session_shots(&resisted), (false, true, false));
+    let _ = land_skill(&mut resisted, hit_ms);
+    assert_eq!(resisted.entity_hp(resisted.mob_id), hp_before);
+    let applied = resisted
+        .state
+        .npc_world
+        .npc_effects
+        .get(&resisted.mob_id)
+        .is_some_and(|effects| effects.iter().any(|effect| effect.id == 129));
+    assert!(!applied, "resisted Poison must not land its debuff");
+    assert_eq!(
+        session_shots(&resisted),
+        (false, false, false),
+        "resisted cast still clears loaded spiritshot at landing"
+    );
+    assert_eq!(owned_amount(&resisted, 2509), 9, "charge consumed once at cast start");
+}
+
+#[test]
+fn hot_charge_spender_uses_loaded_soulshot_and_charge_failure_keeps_it() {
+    let seed = seed_with_first_roll(|roll| roll < 0.5);
+
+    // Control: Focus Sonic (8) grants one charge; Sonic Blaster (6) spends it
+    // without a loaded soulshot.
+    let mut control = build_world(
+        "shot_charge_control",
+        WorldSpec {
+            equipped: &[(2, 7)], // Long Sword: etc.soulshot=2
+            carried: &[(1835, 10)],
+            skills: &[(6, 1), (8, 1)],
+            seed,
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut control, 8);
+    let hit = skill_started_time_for(&pkts, 8);
+    let _ = land_skill(&mut control, hit);
+    let hp_before = control.entity_hp(control.mob_id);
+    let pkts = request_skill(&mut control, 6);
+    let hit = skill_started_time_for(&pkts, 6);
+    let _ = land_skill(&mut control, hit);
+    let control_damage = hp_before - control.entity_hp(control.mob_id);
+    assert!(control_damage > 0.0, "control Sonic Blaster deals damage");
+    assert_eq!(owned_amount(&control, 1835), 10);
+
+    // Shot: Sonic Blaster reloads the auto soulshot at cast start and uses the
+    // doubled P.Atk term in the charge-spender formula; landing clears it.
+    let mut shot = build_world(
+        "shot_charge_loaded",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(6, 1), (8, 1)],
+            seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot, &[1835]);
+    let pkts = request_skill(&mut shot, 8);
+    let hit = skill_started_time_for(&pkts, 8);
+    let _ = land_skill(&mut shot, hit);
+    assert_eq!(
+        owned_amount(&shot, 1835),
+        10,
+        "Focus Sonic has ssBoost 0, so it does not consume a soulshot"
+    );
+    let hp_before = shot.entity_hp(shot.mob_id);
+    let pkts = request_skill(&mut shot, 6);
+    let hit = skill_started_time_for(&pkts, 6);
+    assert_eq!(owned_amount(&shot, 1835), 8, "Sonic Blaster reloads weapon cost 2");
+    assert!(session_shots(&shot).0, "soulshot loaded during the charge-spender cast");
+    let _ = land_skill(&mut shot, hit);
+    let shot_damage = hp_before - shot.entity_hp(shot.mob_id);
+    assert!(
+        shot_damage > control_damage,
+        "soulshot doubles the P.Atk term: shot {shot_damage} vs control {control_damage}"
+    );
+    assert!(!session_shots(&shot).0, "charge-spender landing clears soulshot");
+    assert_eq!(owned_amount(&shot, 1835), 8, "no extra charge at landing");
+
+    // Charge failure at landing: JS consumes required charges before damage/
+    // clear and returns, leaving the already-loaded shot set. Simulate charges
+    // disappearing after the cast began (e.g. expiry).
+    let mut failed = build_world(
+        "shot_charge_failure",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            carried: &[(1835, 10)],
+            skills: &[(6, 1), (8, 1)],
+            seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut failed, &[1835]);
+    let pkts = request_skill(&mut failed, 8);
+    let hit = skill_started_time_for(&pkts, 8);
+    let _ = land_skill(&mut failed, hit);
+    let hp_before = failed.entity_hp(failed.mob_id);
+    let pkts = request_skill(&mut failed, 6);
+    let hit = skill_started_time_for(&pkts, 6);
+    assert_eq!(owned_amount(&failed, 1835), 8);
+    assert!(session_shots(&failed).0);
+    failed.state.sessions.get_mut(&1).unwrap().charges = 0;
+    let land_pkts = land_skill(&mut failed, hit);
+    assert!(
+        opcodes(&land_pkts).contains(&0x25),
+        "missing landing charges sends ActionFailed: {:?}",
+        opcodes(&land_pkts)
+    );
+    assert_eq!(
+        failed.entity_hp(failed.mob_id),
+        hp_before,
+        "charge failure deals no damage"
+    );
+    assert!(
+        session_shots(&failed).0,
+        "charge failure leaves the loaded soulshot set like JS"
+    );
+    assert_eq!(owned_amount(&failed, 1835), 8);
+    assert!(
+        failed.session().combat.active_cast.is_none(),
+        "charge failure ends the cast without recovery"
+    );
+}
+
+#[test]
+fn hot_effect_land_distinguishes_loaded_spiritshot_modifier() {
+    // Level 1 keeps Poison's land chance below the 99% clamp so the 150
+    // spiritshot effect-land modifier is observable: choose a roll between the
+    // unshot and spiritshot chances and assert the effect applies only with it.
+    let probe = build_world(
+        "shot_effect_land_probe",
+        WorldSpec {
+            equipped: &[(6, 7)], // Apprentice's Wand: etc.spiritshot=1
+            carried: &[(2509, 10)],
+            skills: &[(129, 1)],
+            level: 1,
+            seed: 1,
+            ..base_spec()
+        },
+    );
+    let (actor_level, actor_m_atk) = {
+        let actor = probe.session().actor.as_ref().expect("actor");
+        (f64::from(actor.level.max(1)), actor.combat.m_atk)
+    };
+    let def = probe.world_data.skill_def(129).expect("Poison");
+    let level_def = def.resolve_level_def(1).expect("Poison level 1");
+    let semantic = resolve_rule(
+        129,
+        1,
+        &def.name,
+        level_def.power,
+        f64::from(def.buff),
+        def.spell,
+        f64::from(def.distance),
+    );
+    let magic = semantic.is_magic.unwrap_or(def.spell);
+    let effect = semantic.effect.as_deref().unwrap_or("");
+    let effect_trait = semantic
+        .effect_trait
+        .as_deref()
+        .filter(|s| !s.trim().is_empty());
+    let trait_name = semantic.trait_name.as_str();
+    let effective_trait = effect_trait.unwrap_or(trait_name);
+    let effect_depend = resolve_effect_level_depend(
+        semantic.level_depend,
+        effect,
+        effective_trait,
+        trait_name,
+    );
+    let resist_stat = debuff_resist_stat_code(effective_trait, effect);
+    assert_eq!(resist_stat, STAT_MEN, "Poison resists on MEN");
+    let chance = |spiritshot: bool| {
+        calc_skill_effect_success_rate(
+            semantic.base_land_rate.unwrap_or(100.0),
+            magic,
+            actor_m_atk,
+            32.0, // Gremlin m_def
+            false,
+            spiritshot,
+            false,
+            actor_level,
+            1.0, // Gremlin level
+            semantic.magic_level.unwrap_or(0.0),
+            effect_depend,
+            1.0, // no trait resist modifiers on the test Gremlin
+            resist_stat,
+            10, // Gremlin base_men
+        )
+    };
+    let plain_chance = chance(false);
+    let shot_chance = chance(true);
+    assert!(
+        shot_chance > plain_chance + 1.0,
+        "150 modifier must lift Poison chance: plain={plain_chance} shot={shot_chance}"
+    );
+    assert!(plain_chance < 99.0 && shot_chance <= 99.0);
+    let seed = seed_with_first_roll(|roll| {
+        let pct = roll * 100.0;
+        pct > plain_chance && pct <= shot_chance
+    });
+
+    // Control: same roll resists without a loaded spiritshot.
+    let mut control = build_world(
+        "shot_effect_land_control",
+        WorldSpec {
+            equipped: &[(6, 7)],
+            carried: &[(2509, 10)],
+            skills: &[(129, 1)],
+            level: 1,
+            seed,
+            ..base_spec()
+        },
+    );
+    let hp_before = control.entity_hp(control.mob_id);
+    let pkts = request_skill(&mut control, 129);
+    let hit = skill_started_time_for(&pkts, 129);
+    let _ = land_skill(&mut control, hit);
+    let control_applied = control
+        .state
+        .npc_world
+        .npc_effects
+        .get(&control.mob_id)
+        .is_some_and(|effects| effects.iter().any(|effect| effect.id == 129));
+    assert!(
+        !control_applied,
+        "plain chance {plain_chance} must resist roll seed {seed}"
+    );
+    assert_eq!(control.entity_hp(control.mob_id), hp_before);
+    assert_eq!(owned_amount(&control, 2509), 10);
+    assert_eq!(session_shots(&control), (false, false, false));
+
+    // Shot: auto spiritshot raises the same roll over the 150-modified chance.
+    let mut shot = build_world(
+        "shot_effect_land_shot",
+        WorldSpec {
+            equipped: &[(6, 7)],
+            carried: &[(2509, 10)],
+            skills: &[(129, 1)],
+            level: 1,
+            seed,
+            ..base_spec()
+        },
+    );
+    set_auto_shots(&mut shot, &[2509]);
+    let hp_before = shot.entity_hp(shot.mob_id);
+    let pkts = request_skill(&mut shot, 129);
+    let hit = skill_started_time_for(&pkts, 129);
+    assert_eq!(owned_amount(&shot, 2509), 9);
+    assert_eq!(session_shots(&shot), (false, true, false));
+    let _ = land_skill(&mut shot, hit);
+    let shot_applied = shot
+        .state
+        .npc_world
+        .npc_effects
+        .get(&shot.mob_id)
+        .is_some_and(|effects| effects.iter().any(|effect| effect.id == 129));
+    assert!(
+        shot_applied,
+        "150 shot chance {shot_chance} must land roll seed {seed}"
+    );
+    assert_eq!(
+        session_shots(&shot),
+        (false, false, false),
+        "landing clears the loaded shot after effect resolution"
+    );
+    assert_eq!(shot.entity_hp(shot.mob_id), hp_before, "Poison is effect-only");
+    assert_eq!(owned_amount(&shot, 2509), 9);
 }

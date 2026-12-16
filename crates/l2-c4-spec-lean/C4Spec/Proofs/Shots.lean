@@ -1,0 +1,259 @@
+import C4Spec.Shots
+
+set_option linter.unusedVariables false
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+
+namespace C4Spec.Proofs.Shots
+
+open C4Spec.Shots
+
+/-! Clean-room proofs for the C4 soulshot/spiritshot stock, compatibility, load/consume,
+    melee discharge, grade flag and multiplier rules. Every theorem is audited in
+    `C4Spec/CheckAxioms.lean`. -/
+
+theorem shotIdFor_known_values :
+    shotIdFor .soulshot .none = 1835 ∧
+      shotIdFor .soulshot .d = 1463 ∧
+      shotIdFor .soulshot .c = 1464 ∧
+      shotIdFor .soulshot .b = 1465 ∧
+      shotIdFor .soulshot .a = 1466 ∧
+      shotIdFor .soulshot .s = 1467 ∧
+      shotIdFor .spiritshot .none = 2509 ∧
+      shotIdFor .spiritshot .d = 2510 ∧
+      shotIdFor .spiritshot .c = 2511 ∧
+      shotIdFor .spiritshot .b = 2512 ∧
+      shotIdFor .spiritshot .a = 2513 ∧
+      shotIdFor .spiritshot .s = 2514 ∧
+      shotIdFor .blessedSpiritshot .none = 3947 ∧
+      shotIdFor .blessedSpiritshot .d = 3948 ∧
+      shotIdFor .blessedSpiritshot .c = 3949 ∧
+      shotIdFor .blessedSpiritshot .b = 3950 ∧
+      shotIdFor .blessedSpiritshot .a = 3951 ∧
+      shotIdFor .blessedSpiritshot .s = 3952 := by
+  decide
+
+theorem parseRank_known_values :
+    parseRank "none" = .none ∧
+      parseRank "bogus" = .none ∧
+      parseRank "d" = .d ∧
+      parseRank "D" = .d ∧
+      parseRank "c" = .c ∧
+      parseRank "b" = .b ∧
+      parseRank "a" = .a ∧
+      parseRank "s" = .s := by
+  decide
+
+theorem weaponShotCost_known_values :
+    weaponShotCost .soulshot 2 3 = 2 ∧
+      weaponShotCost .spiritshot 2 3 = 3 ∧
+      weaponShotCost .blessedSpiritshot 2 3 = 3 ∧
+      weaponShotCost .soulshot 0 0 = 0 := by
+  decide
+
+theorem compatible_exact_grade (kind : ShotKind) (rank : WeaponRank) :
+    isCompatible kind (shotIdFor kind rank) rank = true := by
+  cases kind <;> cases rank <;> decide
+
+theorem compatible_cases :
+    isCompatible .soulshot 1835 .none = true ∧
+      isCompatible .soulshot 1835 .d = false ∧
+      isCompatible .soulshot 1463 .d = true ∧
+      isCompatible .soulshot 1463 .c = false ∧
+      isCompatible .spiritshot 2510 .d = true ∧
+      isCompatible .blessedSpiritshot 3950 .b = true ∧
+      isCompatible .soulshot 5789 .none = true ∧
+      isCompatible .soulshot 5789 .d = false ∧
+      isCompatible .spiritshot 5790 .none = true ∧
+      isCompatible .spiritshot 5790 .c = false ∧
+      isCompatible .blessedSpiritshot 5790 .none = false := by
+  decide
+
+theorem actionShotKind_known :
+    actionShotKind true 0 = some .spiritshot ∧
+      actionShotKind true 1 = some .spiritshot ∧
+      actionShotKind false 1 = some .soulshot ∧
+      actionShotKind false 0 = none ∧
+      actionShotKind false (-1) = none := by
+  decide
+
+theorem soulshotAttackFlags_known :
+    soulshotAttackFlags true .none = 16 ∧
+      soulshotAttackFlags true .d = 17 ∧
+      soulshotAttackFlags true .c = 18 ∧
+      soulshotAttackFlags true .b = 19 ∧
+      soulshotAttackFlags true .a = 20 ∧
+      soulshotAttackFlags true .s = 21 ∧
+      soulshotAttackFlags false .s = 0 := by
+  decide
+
+theorem tryCharge_first_charge :
+    tryCharge .soulshot 10 2 emptyLoaded =
+      { charged := true, consumed := 2,
+        state := { soulshot := true, spiritshot := false, blessed := false } } := by
+  decide
+
+theorem tryCharge_already_loaded :
+    tryCharge .soulshot 8 2
+        { soulshot := true, spiritshot := false, blessed := false } =
+      { charged := false, consumed := 0,
+        state := { soulshot := true, spiritshot := false, blessed := false } } := by
+  decide
+
+theorem tryCharge_insufficient :
+    tryCharge .soulshot 1 2 emptyLoaded =
+      { charged := false, consumed := 0, state := emptyLoaded } := by
+  decide
+
+theorem tryCharge_zero_cost :
+    tryCharge .soulshot 5 0 emptyLoaded =
+      { charged := false, consumed := 0, state := emptyLoaded } := by
+  decide
+
+theorem tryCharge_blessed :
+    tryCharge .blessedSpiritshot 3 1 emptyLoaded =
+      { charged := true, consumed := 1,
+        state := { soulshot := false, spiritshot := true, blessed := true } } := by
+  decide
+
+theorem tryCharge_soulshot_state :
+    (tryCharge .soulshot 10 2 emptyLoaded).state.soulshot = true ∧
+      (tryCharge .soulshot 10 2 emptyLoaded).state.spiritshot = false ∧
+      (tryCharge .soulshot 10 2 emptyLoaded).state.blessed = false := by
+  decide
+
+theorem tryCharge_consumed_le_owned (kind : ShotKind) (owned cost : Nat)
+    (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).consumed ≤ owned := by
+  unfold tryCharge
+  by_cases h1 : loaded.isLoaded kind
+  · simp [h1]
+  · by_cases h2 : cost = 0
+    · simp [h1, h2]
+    · by_cases h3 : owned < cost
+      · simp [h1, h2, h3]
+      · simp [h1, h2, h3]
+        omega
+
+theorem tryCharge_charged_implies_loaded (kind : ShotKind) (owned cost : Nat)
+    (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = true →
+      (tryCharge kind owned cost loaded).state.isLoaded kind = true := by
+  intro h
+  unfold tryCharge at h ⊢
+  by_cases h1 : loaded.isLoaded kind
+  · simp [h1] at h
+  · by_cases h2 : cost = 0
+    · simp [h1, h2] at h
+    · by_cases h3 : owned < cost
+      · simp [h1, h2, h3] at h
+      · simp [h1, h2, h3]
+        cases kind <;> simp [LoadedShots.setLoaded, LoadedShots.isLoaded]
+
+theorem tryCharge_not_charged_consumed_zero (kind : ShotKind) (owned cost : Nat)
+    (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = false →
+      (tryCharge kind owned cost loaded).consumed = 0 := by
+  intro h
+  unfold tryCharge at h ⊢
+  by_cases h1 : loaded.isLoaded kind
+  · simp [h1] at h ⊢
+  · by_cases h2 : cost = 0
+    · simp [h1, h2] at h ⊢
+    · by_cases h3 : owned < cost
+      · simp [h1, h2, h3] at h ⊢
+      · simp [h1, h2, h3] at h
+
+theorem tryCharge_not_charged_preserves_state (kind : ShotKind) (owned cost : Nat)
+    (loaded : LoadedShots) :
+    (tryCharge kind owned cost loaded).charged = false →
+      (tryCharge kind owned cost loaded).state = loaded := by
+  intro h
+  unfold tryCharge at h ⊢
+  by_cases h1 : loaded.isLoaded kind
+  · simp [h1] at h ⊢
+  · by_cases h2 : cost = 0
+    · simp [h1, h2] at h ⊢
+    · by_cases h3 : owned < cost
+      · simp [h1, h2, h3] at h ⊢
+      · simp [h1, h2, h3] at h
+
+theorem tryCharge_already_loaded_preserves (kind : ShotKind) (owned cost : Nat)
+    (loaded : LoadedShots) (h : loaded.isLoaded kind = true) :
+    tryCharge kind owned cost loaded =
+      { charged := false, consumed := 0, state := loaded } := by
+  unfold tryCharge
+  simp [h]
+
+theorem meleeSwing_miss_discharges (l : LoadedShots) (h : l.soulshot = true) :
+    (meleeSwing l false).used = false ∧
+      (meleeSwing l false).discharged = true ∧
+      (meleeSwing l false).state.soulshot = false := by
+  simp [meleeSwing, h]
+
+theorem meleeSwing_hit_uses (l : LoadedShots) (h : l.soulshot = true) :
+    (meleeSwing l true).used = true ∧
+      (meleeSwing l true).discharged = true ∧
+      (meleeSwing l true).state.soulshot = false := by
+  simp [meleeSwing, h]
+
+theorem meleeSwing_used_implies (l : LoadedShots) (landed : Bool) :
+    (meleeSwing l landed).used = true →
+      landed = true ∧ (meleeSwing l landed).swung = true := by
+  intro h
+  cases landed <;> cases hs : l.soulshot <;> simp [meleeSwing, hs] at h ⊢
+
+theorem meleeSwing_no_soulshot (l : LoadedShots) (landed : Bool)
+    (h : l.soulshot = false) :
+    (meleeSwing l landed).swung = false ∧
+      (meleeSwing l landed).used = false ∧
+      (meleeSwing l landed).discharged = false ∧
+      (meleeSwing l landed).state = l := by
+  simp [meleeSwing, h]
+
+theorem meleeSwing_preserves_spiritshot (l : LoadedShots) (landed : Bool) :
+    (meleeSwing l landed).state.spiritshot = l.spiritshot ∧
+      (meleeSwing l landed).state.blessed = l.blessed := by
+  rcases l with ⟨soul, spirit, blessed⟩
+  cases soul <;> cases landed <;> simp [meleeSwing]
+
+theorem clearForCast_magic (l : LoadedShots) :
+    (l.clearForCast true).spiritshot = false ∧
+      (l.clearForCast true).blessed = false ∧
+      (l.clearForCast true).soulshot = l.soulshot := by
+  simp [LoadedShots.clearForCast]
+
+theorem clearForCast_physical (l : LoadedShots) :
+    (l.clearForCast false).soulshot = false ∧
+      (l.clearForCast false).spiritshot = l.spiritshot ∧
+      (l.clearForCast false).blessed = l.blessed := by
+  simp [LoadedShots.clearForCast]
+
+theorem meleePAtkMul_known :
+    meleePAtkMul true = 2 ∧ meleePAtkMul false = 1 := by
+  constructor <;> rfl
+
+theorem magicMAtkMul_known :
+    magicMAtkMul false false = 1 ∧
+      magicMAtkMul true false = 2 ∧
+      magicMAtkMul true true = 4 := by
+  refine ⟨?_, ?_, ?_⟩ <;> rfl
+
+theorem healPowerMul_known :
+    healPowerMul false false = 1 ∧
+      healPowerMul true false = (13 : Rat) / 10 ∧
+      healPowerMul true true = (3 : Rat) / 2 := by
+  refine ⟨?_, ?_, ?_⟩ <;> rfl
+
+theorem effectLandModifier_known :
+    effectLandModifier false false false = 100 ∧
+      effectLandModifier true false false = 150 ∧
+      effectLandModifier false true false = 150 ∧
+      effectLandModifier true true true = 200 := by
+  decide
+
+theorem castTimeMul_known :
+    castTimeMul false = 1 ∧ castTimeMul true = (7 : Rat) / 10 := by
+  constructor <;> rfl
+
+end C4Spec.Proofs.Shots

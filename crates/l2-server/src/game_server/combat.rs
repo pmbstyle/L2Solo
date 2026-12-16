@@ -64,6 +64,9 @@ pub(super) struct PlayerCombatState {
     pub queued_move: Option<(i32, i32, i32)>,
     pub in_stance: bool,
     pub stance_expires_at_ms: u64,
+    /// True when the current swing captured a loaded soulshot at swing start;
+    /// the loaded flag is cleared at swing completion even if the swing missed.
+    pub swing_with_soulshot: bool,
 }
 
 impl PlayerCombatState {
@@ -77,6 +80,7 @@ impl PlayerCombatState {
         self.queued_move = None;
         self.in_stance = false;
         self.stance_expires_at_ms = 0;
+        self.swing_with_soulshot = false;
     }
 
     #[inline]
@@ -1125,7 +1129,7 @@ fn begin_player_approach(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn start_player_melee_swing(
+pub(super) fn start_player_melee_swing(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
@@ -1224,6 +1228,22 @@ fn start_player_melee_swing(
         py,
         l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
     );
+    // `Attack.meleeHit`: an enabled auto soulshot reloads before the swing;
+    // the loaded state is then captured as `swungWithSoulshot` (the miss still
+    // discharges it at swing completion).
+    super::shots::charge_soulshot_for_swing(
+        world_data, store, state, conn_id, player_id, outbound,
+    );
+    let swung_with_soulshot = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|session| session.soulshot_loaded);
+    let soulshot_grade_flag = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref())
+        .map(|actor| super::shots::actor_weapon_grade_flag(world_data, actor))
+        .unwrap_or(0);
     let attacker = MeleeAttacker {
         p_atk: combat_stats.p_atk,
         p_atk_rnd: combat_stats.p_atk_rnd,
@@ -1233,8 +1253,8 @@ fn start_player_melee_swing(
         crit_damage_add: combat_stats.crit_damage_add,
         critical_anger: critical_anger_add(weapon_self_id, f64::from(psnap.hp)),
         bow: combat_stats.weapon_kind.is_bow(),
-        soulshot: false,
-        soulshot_grade_flag: 0,
+        soulshot: swung_with_soulshot,
+        soulshot_grade_flag,
     };
     let outcome = resolve_melee_hit(
         &attacker,
@@ -1270,6 +1290,7 @@ fn start_player_melee_swing(
             damage: outcome.damage,
             landed: outcome.landed,
         });
+        session.combat.swing_with_soulshot = swung_with_soulshot;
     }
     // C4 sets the PvP flag at the swing, before it is known to land
     // (`Attack.meleeHit` -> `PvpFlag.attack`).
@@ -1602,6 +1623,7 @@ fn tick_player_combat(
             session.combat.repeat_target_id = None;
             session.combat.swing_end_ms = 0;
             session.combat.pending_hit = None;
+            session.combat.swing_with_soulshot = false;
             session.combat.queued_skill = None;
             session.combat.queued_move = None;
         }
@@ -1801,11 +1823,13 @@ fn tick_player_combat(
 
     // 3. Complete swing cycle at `cycle_ms` and chain next auto-attack swing or queued action
     if swing_end_ms > 0 && now_ms >= swing_end_ms {
-        let (queued_move, queued_skill, next_target_opt) = state
+        let (queued_move, queued_skill, next_target_opt, swing_with_soulshot) = state
             .sessions
             .get_mut(&conn_id)
             .map(|s| {
                 s.combat.swing_end_ms = 0;
+                let swung = s.combat.swing_with_soulshot;
+                s.combat.swing_with_soulshot = false;
                 let qm = s.combat.queued_move.take();
                 let qs = if qm.is_some() {
                     s.combat.queued_skill = None;
@@ -1820,9 +1844,14 @@ fn tick_player_combat(
                 } else {
                     s.combat.repeat_target_id.take().or(s.combat.auto_target_id)
                 };
-                (qm, qs, nt)
+                (qm, qs, nt, swung)
             })
-            .unwrap_or((None, None, None));
+            .unwrap_or((None, None, None, false));
+        // `Attack.meleeHit` swing completion: a swing started with a soulshot
+        // clears the loaded flag even when the hit missed or was blocked.
+        if swing_with_soulshot {
+            super::shots::finish_melee_soulshot(state, conn_id, true);
+        }
         if player_alive {
             if let Some((dst_x, dst_y, dst_z)) = queued_move {
                 if l2_hot_combat_core::can_move(&impairments) {

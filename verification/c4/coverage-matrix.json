@@ -4,7 +4,7 @@
   "generated": "2026-12-16",
   "registry": "rule-registry.json",
   "citations": "citations.json",
-  "scope": "C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury and D3a combat crit/modifier registered",
+  "scope": "C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers registered",
   "matrixCommitBase": "834e0d8ae07b4eec49abc9595f553321118713ed",
   "baseline": {
     "worktreeCommit": "834e0d8ae07b4eec49abc9595f553321118713ed",
@@ -3809,14 +3809,23 @@
       "ruleId": null,
       "domain": "D3",
       "area": "Soulshots and spiritshots",
-      "title": "Soulshots and spiritshots",
+      "title": "Soulshots and spiritshots residual gaps (cost modifiers, heal boost and non-player shots)",
       "inScope": true,
-      "formula": "TBD: shot consumption and damage multipliers by grade/type (soulshot, spiritshot, blessed variants)",
-      "model": "Planned: integer/rational shot multiplier and consumption model.",
+      "formula": "Residual D3b gaps: weapon SA Cheap Shot/Miser shot-cost RNG modifiers; heal x1.3/x1.5 application in hot heal execution (S2); pet/NPC and cold-bot shot supply accounting. Implemented S1 catalog/compatibility, load/consume state machine and combat multipliers are registered as shot.* rules.",
+      "model": "Residual shot cost-modifier and non-player shot models; C4Spec/Shots.lean proves the implemented catalog, compatibility, load/consume and multiplier models.",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "semanticOwner": "l2-skills-core / l2-items-core",
-      "publicCitations": [],
-      "citationRationale": "No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.",
+      "semanticOwner": "l2-server hot combat/skills + cold combat shot supply (residual)",
+      "publicCitations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
       "leanSpecModule": null,
       "leanTheorems": [],
       "refinementModule": null,
@@ -3825,14 +3834,313 @@
       "refinementStatus": "none",
       "classification": "open-gap",
       "oracleVectors": [],
-      "vectorRationale": "No oracle vectors yet; add parity/data vectors with the rule (see plan).",
-      "rustImpl": "Discovery target: l2-server hot combat shot paths and cold-bot shot stock model; issue 293 item 2.",
-      "jsRef": "Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/ShotStock.js, src/GameServer/Items/C4BeginnerShots.js, src/GameServer/Actor/BowResources.js, src/GameServer/Network/Request/AutoSoulShot.js",
-      "dataAudit": "Planned: audit C4 shot item grades, consumption and damage multiplier data.",
-      "gapStatus": "planned",
-      "owner": "lead",
+      "vectorRationale": "The implemented shot.* S1 slice is pinned by oracle-vectors/shots.json (134 vectors). The residual cost-modifier, heal-execution and non-player shot gaps have no vectors yet; add them with the B4/S2/issue 293 follow-ups.",
+      "rustImpl": "Residual: l2-server weapon_sa cheapShot/miser loader and shot cost RNG use, hot heal execution (S2), pet/NPC and cold shot supply; the S1 hot shot paths are registered under the three shot.* rules.",
+      "jsRef": "Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeaponSA.js, src/GameServer/Actor/Attack.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Inventory/ShotStock.js, src/GameServer/Bot/Population/ColdCombatProfile.js, src/GameServer/Cold/ShotConsumption.js",
+      "dataAudit": "Planned: weapon_sa.json cheapShot(6)/miser(5) cost data, heal skill shot-boost data and cold shot supply plans; the 862-weapon etc.soulshot/etc.spiritshot audit is in oracle-vectors/shots.json.",
+      "gapStatus": "open",
+      "owner": "d3b-shots",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "plan": "Model shot consumption and damage multipliers against C4 item/skill data; hot-server shot consumption gap tracked in issue 293; add vectors and register rule ids.",
+      "plan": "Implement weapon SA Cheap Shot/Miser cost modifiers as shot.cost_modifiers (B4, issue 331), hot heal x1.3/x1.5 execution in S2 (issue 293 item 1), and pet/NPC/cold-bot shot supply accounting (issue 293 D3b-15); add vectors/tests and register residual rules.",
+      "crossDomains": [
+        "D2"
+      ]
+    },
+    {
+      "rowId": "shot.item_grade_compatibility",
+      "ruleId": "shot.item_grade_compatibility",
+      "domain": "D3",
+      "area": "Soulshots and spiritshots",
+      "title": "C4 shot grade tables, weapon compatibility and action shot selection",
+      "inScope": true,
+      "formula": "shotIdFor(kind, normalizeRank(rank)) with fallback none; isCompatible(kind, id, rank) = id = shotIdFor(kind, rank) or (rank = none and id = beginnerId(kind)); actionShotKind(magic, ssBoost) = spiritshot if magic else (soulshot if ssBoost > 0 else none); soulshotAttackFlags = HITFLAG_USESS(0x10) | grade(rank) when used else 0; weaponCost(kind) = etc.soulshot for soulshot, etc.spiritshot for spiritshot/blessed (0 when unarmed).",
+      "model": "C4Spec/Shots.lean exact integer/rational catalog, compatibility, action selection, weapon-cost and grade-flag model; runtime rank/data lookup and item ids tested-only.",
+      "c4Authority": "C4 item/shot grade tables and auto-shot behavior > L2J Lisvus Formulas > pre-cutover L2Solo JS reference; weapon per-action counts from data/Items/Weapons",
+      "semanticOwner": "l2-hot-combat-core shot tables + l2-server auto/manual shot loading (C4Spec model)",
+      "publicCitations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Shots.shotIdFor_known_values",
+        "C4Spec.Proofs.Shots.parseRank_known_values",
+        "C4Spec.Proofs.Shots.weaponShotCost_known_values",
+        "C4Spec.Proofs.Shots.compatible_exact_grade",
+        "C4Spec.Proofs.Shots.compatible_cases",
+        "C4Spec.Proofs.Shots.actionShotKind_known",
+        "C4Spec.Proofs.Shots.soulshotAttackFlags_known"
+      ],
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "classification": "tested-only",
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::ShotKind::from_item_id",
+          "crates/l2-hot-combat-core/src/shots.rs::is_compatible",
+          "crates/l2-hot-combat-core/src/shots.rs::action_shot_kind",
+          "crates/l2-hot-combat-core/src/shots.rs::weapon_shot_cost",
+          "crates/l2-hot-combat-core/src/shots.rs::shot_grade_flag",
+          "crates/l2-hot-combat-core/src/shots.rs::soulshot_attack_flags"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/shots.rs::actor_weapon_rank",
+          "crates/l2-server/src/game_server/shots.rs::actor_weapon_grade_flag",
+          "crates/l2-server/src/game_server/shots.rs::shot_item_skill_id",
+          "crates/l2-server/src/game_server/client_requests.rs::on_auto_soul_shot",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "BLESSED_SPIRITSHOT_BY_RANK",
+          "SOULSHOT_BY_RANK",
+          "SPIRITSHOT_BY_RANK",
+          "actionShotKind",
+          "isCompatibleWithActor",
+          "kindForSelfId",
+          "planForKind",
+          "shotChargeInfo",
+          "soulshotFlags",
+          "weaponPlan"
+        ]
+      },
+      "dataAudit": "Weapon scan in oracle-vectors/shots.json provenance: 862 weapon rows across data/Items/Weapons files (soulshot counts 1:360, 2:251, 3:217, 6:6, 7:4, 8:13, 9:5, 10:6; spiritshot 1:379, 2:263, 3:220; ranks none 137, d 122, c 304, b 146, a 100, s 53; every weapon has cost >= 1 for both kinds). Representative rows Long Sword 2 (none, 2/2), Bastard Sword 69 (d, 2/2), Dagger 10 (none, 1/1), Squire's Sword 2369 (none, 1/1), Apprentice's Wand 6 (none, 1/1), Heavy Sword 5285 (d, 2/2), Hunting Bow 271 (none, 6/2) and Eminence Bow - Cheap Shot 4824 (c, 10/3).",
+      "gapStatus": "closed",
+      "gapNotes": "Registration, compatibility, action selection, weapon per-action cost and player attack grade flags are implemented and tested (auto enable, manual use, melee hit/miss, D-grade flag, incompatible grade). Miser/Cheap Shot cost modifiers are tracked separately as shot.cost_modifiers (B4, open gap under issue 331).",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
+      "crossDomains": [
+        "D2"
+      ]
+    },
+    {
+      "rowId": "shot.loading_consumption",
+      "ruleId": "shot.loading_consumption",
+      "domain": "D3",
+      "area": "Soulshots and spiritshots",
+      "title": "Hot shot load, first charge, attack/cast reload and discharge state machine",
+      "inScope": true,
+      "formula": "charge(kind, owned, cost, loaded) succeeds iff !loaded.isLoaded(kind) and cost > 0 and owned >= cost; then consumed = cost and loaded.setLoaded(kind) (spiritshot sets spiritshot + blessed=false; blessed sets spiritshot + blessed=true; soulshot sets soulshot). melee: swung = loaded.soulshot, used = landed and swung, discharge = swung, cleared soulshot after swing end. cast: at begin, charge auto shot for actionShotKind(magic, ssBoost); at landing, clearForCast(magic) (magic clears spiritshot+blessed, physical clears soulshot). relogin resets loaded flags and auto toggles; item counts remain in SQLite.",
+      "model": "C4Spec/Shots.lean LoadedShots/tryCharge/meleeSwing state machine; runtime item-stack mutation, packet ordering and relogin reset tested-only.",
+      "c4Authority": "pre-cutover L2Solo JS shot load/consume lifecycle > L2J Lisvus Formulas > C4 auto-shot behavior; exact-rational C4Spec state machine",
+      "semanticOwner": "l2-server hot session shot state + l2-hot-combat-core charge/discharge rules (C4Spec model)",
+      "publicCitations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Shots.tryCharge_first_charge",
+        "C4Spec.Proofs.Shots.tryCharge_already_loaded",
+        "C4Spec.Proofs.Shots.tryCharge_insufficient",
+        "C4Spec.Proofs.Shots.tryCharge_zero_cost",
+        "C4Spec.Proofs.Shots.tryCharge_blessed",
+        "C4Spec.Proofs.Shots.tryCharge_soulshot_state",
+        "C4Spec.Proofs.Shots.tryCharge_consumed_le_owned",
+        "C4Spec.Proofs.Shots.tryCharge_charged_implies_loaded",
+        "C4Spec.Proofs.Shots.tryCharge_not_charged_consumed_zero",
+        "C4Spec.Proofs.Shots.tryCharge_not_charged_preserves_state",
+        "C4Spec.Proofs.Shots.tryCharge_already_loaded_preserves",
+        "C4Spec.Proofs.Shots.meleeSwing_miss_discharges",
+        "C4Spec.Proofs.Shots.meleeSwing_hit_uses",
+        "C4Spec.Proofs.Shots.meleeSwing_used_implies",
+        "C4Spec.Proofs.Shots.meleeSwing_no_soulshot",
+        "C4Spec.Proofs.Shots.meleeSwing_preserves_spiritshot",
+        "C4Spec.Proofs.Shots.clearForCast_magic",
+        "C4Spec.Proofs.Shots.clearForCast_physical"
+      ],
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "classification": "tested-only",
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::try_charge_shot",
+          "crates/l2-hot-combat-core/src/shots.rs::LoadedShots::clear_for_cast",
+          "crates/l2-hot-combat-core/src/shots.rs::melee_swung_with_soulshot",
+          "crates/l2-hot-combat-core/src/shots.rs::melee_used_soulshot",
+          "crates/l2-hot-combat-core/src/shots.rs::finish_melee_swing"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/shots.rs::try_load_shot",
+          "crates/l2-server/src/game_server/shots.rs::charge_first_shot",
+          "crates/l2-server/src/game_server/shots.rs::charge_shot_for_skill",
+          "crates/l2-server/src/game_server/shots.rs::charge_soulshot_for_swing",
+          "crates/l2-server/src/game_server/shots.rs::clear_loaded_shot_for_cast",
+          "crates/l2-server/src/game_server/shots.rs::finish_melee_soulshot",
+          "crates/l2-server/src/game_server/client_requests.rs::on_auto_soul_shot",
+          "crates/l2-server/src/game_server/items.rs::on_use_item",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/skills.rs::begin_skill_cast",
+          "crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "actionShotKind",
+          "autoSoulShot",
+          "beginRemoteCast",
+          "broadcastShotCharge",
+          "chargeFirstShot",
+          "chargeShotForSkill",
+          "clearLoadedShot",
+          "consumeSoulshot",
+          "consumeSpiritshot",
+          "deleteItem",
+          "meleeHit",
+          "shotChargeInfo",
+          "useItem"
+        ]
+      },
+      "dataAudit": "State-machine vectors in oracle-vectors/shots.json (load/charge, melee hit/miss discharge, cast clear) include the pre-cutover JS test fixtures (first charge 10 with cost 2 -> 8, low stack 2 with cost 3 unchanged, zero cost no charge, beginner 2 with cost 1 -> 1, spirit 4 with cost 2 -> 2, blessed 3 with cost 1 -> 1); l2-server integration tests cover auto enable, manual UseItem, melee hit/miss/grade flags, Power Strike, Mortal Blow, Wind Strike, resisted Poison and relogin.",
+      "gapStatus": "partial",
+      "gapNotes": "Player hot loading/consumption is implemented for auto enable (first charge), manual UseItem, melee reload/discharge, physical and magic skill reload, resisted/missed landing clear, insufficient/zero-cost/wrong-grade no-charge and relogin reset. A charge-spender landing rejected for missing charges ends the cast without clearing a loaded soulshot, matching pre-cutover JS (tested by hot_charge_spender_uses_loaded_soulshot_and_charge_failure_keeps_it). Remaining: Miser/Cheap Shot cost modifiers belong to shot.cost_modifiers (B4 open gap, issue 331); pet/NPC soulshot loading and cold-bot shot supply are outside this hot player slice (issue 293); auto-shot set selection is deterministic ascending id rather than JS Set insertion order.",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
+      "crossDomains": [
+        "D2"
+      ]
+    },
+    {
+      "rowId": "shot.damage_heal_multipliers",
+      "ruleId": "shot.damage_heal_multipliers",
+      "domain": "D3",
+      "area": "Soulshots and spiritshots",
+      "title": "Soulshot/spiritshot combat multipliers, cast time and effect-land shot modifier",
+      "inScope": true,
+      "formula": "boostedPAtk = pAtk * (soulshot ? 2 : 1); boostedMAtk = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); boostedHeal = power * (blessedSpiritshot ? 3/2 : (spiritshot ? 13/10 : 1)); effectLandModifier = blessedSpiritshot ? 200 : ((spiritshot or soulshot) ? 150 : 100); hitTime = magic and spiritshot ? floor(remoteAtkTime * 0.70) : remoteAtkTime (base >= 500 ms keeps max(500, hitTime)); coolTime = magic and spiritshot ? floor(floor(baseCool * 333 / speed) * 0.70) : floor(baseCool * 333 / speed); attackFlags = usedSoulshot ? 0x10 | grade : 0.",
+      "model": "C4Spec/Shots.lean exact rational P.Atk/M.Atk/heal/effect-land/cast-time multipliers; runtime f64 evaluation order and floor boundaries tested-only.",
+      "c4Authority": "C4/Lisvus Formulas and HitRules shot multipliers > pre-cutover L2Solo JS Formulas.js/Attack.js/HitRules.js/Response index",
+      "semanticOwner": "l2-hot-combat-core shot multipliers + l2-server melee/blow/skill/effect-land call sites (C4Spec model)",
+      "publicCitations": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanTheorems": [
+        "C4Spec.Proofs.Shots.meleePAtkMul_known",
+        "C4Spec.Proofs.Shots.magicMAtkMul_known",
+        "C4Spec.Proofs.Shots.healPowerMul_known",
+        "C4Spec.Proofs.Shots.effectLandModifier_known",
+        "C4Spec.Proofs.Shots.castTimeMul_known"
+      ],
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "classification": "tested-only",
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::melee_p_atk_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::magic_m_atk_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::heal_power_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::effect_land_shot_modifier",
+          "crates/l2-hot-combat-core/src/shots.rs::cast_time_spiritshot_multiplier",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_skill_hit_time"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage",
+          "crates/l2-server/src/game_server/skills.rs::begin_skill_cast",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast",
+          "crates/l2-server/src/game_server/effects.rs::roll_effect_land"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "calcBlowDamage",
+          "calcHealAmount",
+          "calcMagicDamage",
+          "calcMeleeDamage",
+          "calcSkillHitTime",
+          "calculatedSkillCoolTime",
+          "calculatedSkillHitTime",
+          "effectLandChance",
+          "prepareSkillDamage",
+          "shotBoostsHeal",
+          "soulshotFlags"
+        ]
+      },
+      "dataAudit": "Multiplier vectors in oracle-vectors/shots.json are cross-checked against real pre-cutover Formulas.js: melee P.Atk x2 (100/0/100 -> 70/140), blow 500/0/70/1000 rng 0 -> 1500/2000 (JS shot-multiplier test), magic mAtk 100 power 10 mDef 50 -> 182/257.3868683519033/364, heal 100 -> 100/130/150 (JS shot-multiplier test), cast hit time 4000@333 -> 3999.9999999999995/2799 and lower-bound/static cases. Effect-land modifier 100/150/150/200 and cooldown floor(scaled*0.70) are reference-formula vectors from HitRules.js and Attack.calculatedSkillCoolTime; runtime integration covers Wind Strike (spiritshot damage + cast time), Power Strike/Mortal Blow/Sonic Blaster loaded-shot damage, a level-1 Poison roll between plain and shot effect-land chances, and the cooldown branch via a direct magic nextActionAttack semantic.",
+      "gapStatus": "partial",
+      "gapNotes": "Wired and tested for player melee (including D-grade attack flags), Power Strike, Mortal Blow, Sonic Blaster charge-spender damage, Wind Strike magic damage, spiritshot cast hit time, effect-land 150/200 distinguish (level-1 Poison roll between plain and shot chances) and the spiritshot next-action cooldown 0.70 branch (driven by a direct magic nextActionAttack semantic in skills.rs because no current C4 skill data has a positive magic cooldown; positive rows are physical and magic 279 has 0). Resisted Poison clears the shot; a charge-spender landing failure for missing charges keeps the loaded shot as JS does. Remaining: hot heal execution and its 1.3/1.5 boost land in S2 (issue 293 item 1); pet/NPC shot use is outside this slice; the effect-land modifier is also pinned by reference-formula vectors because the pre-cutover C4RulesNative addon is not loadable in the generator cross-check.",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331",
       "crossDomains": [
         "D2"
       ]

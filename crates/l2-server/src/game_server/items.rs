@@ -2,6 +2,7 @@
 //! and actor combat-stat / load recomputation.
 
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
+use l2_hot_combat_core::shots::ShotKind;
 use l2_items_core::enchant_rules::resolve_enchant_scroll;
 use l2_items_core::paperdoll::{
     is_castle_regalia, is_pet_gear, is_wearable_kind, plan_equip, unequip_mask_to_slot,
@@ -516,6 +517,7 @@ impl GameRuntime {
         let target_id = i64::from(item_id);
         let mut enchant_scroll_use: Option<(i64, u32)> = None;
         let mut recipe_item_use: Option<(i64, u32)> = None;
+        let mut shot_item_use: Option<u32> = None;
         let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
             let Ok(mut st) = self.store.lock() else {
@@ -538,6 +540,16 @@ impl GameRuntime {
                 Vec::new()
             } else if resolve_enchant_scroll(target.self_id).is_some() {
                 enchant_scroll_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if i32::try_from(target.self_id)
+                .ok()
+                .and_then(ShotKind::from_item_id)
+                .is_some()
+            {
+                // C4 Backpack.useItem: shots are loaded from the hotbar or by
+                // manual UseItem; the compatibility/loaded/cost checks run in
+                // `shots::try_load_shot`.
+                shot_item_use = Some(target.self_id);
                 Vec::new()
             } else if !item_is_wearable(&self.world_data, target.self_id)
                 || is_pet_gear(target.self_id)
@@ -623,6 +635,45 @@ impl GameRuntime {
         }
         if let Some((scroll_id, scroll_self_id)) = enchant_scroll_use {
             self.on_use_enchant_scroll(state, conn_id, scroll_id, scroll_self_id, outbound);
+            return;
+        }
+        if let Some(shot_self_id) = shot_item_use {
+            let player_id = state
+                .sessions
+                .get(&conn_id)
+                .and_then(|s| s.actor.as_ref().map(|a| a.char_id as u32))
+                .unwrap_or(0);
+            if let Some(outcome) = super::shots::try_load_shot(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                i32::try_from(shot_self_id).unwrap_or(0),
+                outbound,
+            ) {
+                if outcome.charged {
+                    super::shots::broadcast_shot_charge(
+                        state,
+                        conn_id,
+                        player_id,
+                        outcome.skill_id,
+                        outbound,
+                    );
+                }
+            }
+            // JS Request/UseItem wrapper refreshes UserInfo, peer CharInfo and
+            // ItemsList whether or not the shot loaded (already loaded, wrong
+            // grade or insufficient stack are silent no-ops, not ActionFailed).
+            refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                true,
+                true,
+                true,
+                outbound,
+            );
             return;
         }
 

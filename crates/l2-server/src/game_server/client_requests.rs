@@ -19,6 +19,7 @@ use l2_c4_protocol::game_responses::{
     encode_walk_and_run,
 };
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
+use l2_hot_combat_core::shots::{self as shot_rules, ShotKind};
 
 use crate::persistence::ConsumeItemOutcome;
 
@@ -28,86 +29,6 @@ use super::*;
 
 const SHOW_MAP_ID: i32 = 1665;
 const CHAT_SYSTEM: i32 = 10;
-
-const SOULSHOT_BY_RANK: [(&str, i32); 6] = [
-    ("none", 1835),
-    ("d", 1463),
-    ("c", 1464),
-    ("b", 1465),
-    ("a", 1466),
-    ("s", 1467),
-];
-const SPIRITSHOT_BY_RANK: [(&str, i32); 6] = [
-    ("none", 2509),
-    ("d", 2510),
-    ("c", 2511),
-    ("b", 2512),
-    ("a", 2513),
-    ("s", 2514),
-];
-const BLESSED_SPIRITSHOT_BY_RANK: [(&str, i32); 6] = [
-    ("none", 3947),
-    ("d", 3948),
-    ("c", 3949),
-    ("b", 3950),
-    ("a", 3951),
-    ("s", 3952),
-];
-const BEGINNER_SOULSHOT_ID: i32 = 5789;
-const BEGINNER_SPIRITSHOT_ID: i32 = 5790;
-
-fn normalize_rank(rank: &str) -> &'static str {
-    match rank.trim().to_ascii_lowercase().as_str() {
-        "d" => "d",
-        "c" => "c",
-        "b" => "b",
-        "a" => "a",
-        "s" => "s",
-        _ => "none",
-    }
-}
-
-fn shot_kind(self_id: i32) -> Option<&'static str> {
-    if SOULSHOT_BY_RANK.iter().any(|&(_, id)| id == self_id) || self_id == BEGINNER_SOULSHOT_ID {
-        return Some("soulshot");
-    }
-    if SPIRITSHOT_BY_RANK.iter().any(|&(_, id)| id == self_id)
-        || self_id == BEGINNER_SPIRITSHOT_ID
-    {
-        return Some("spiritshot");
-    }
-    if BLESSED_SPIRITSHOT_BY_RANK
-        .iter()
-        .any(|&(_, id)| id == self_id)
-    {
-        return Some("blessedSpiritshot");
-    }
-    None
-}
-
-fn shot_id_for(kind: &str, rank: &str) -> Option<i32> {
-    let rank = normalize_rank(rank);
-    let table = match kind {
-        "soulshot" => &SOULSHOT_BY_RANK[..],
-        "spiritshot" => &SPIRITSHOT_BY_RANK[..],
-        "blessedSpiritshot" => &BLESSED_SPIRITSHOT_BY_RANK[..],
-        _ => return None,
-    };
-    table
-        .iter()
-        .find(|&&(r, _)| r == rank)
-        .map(|&(_, id)| id)
-}
-
-fn shot_compatible_with_weapon(kind: &str, item_id: i32, rank: &str) -> bool {
-    if shot_id_for(kind, rank) == Some(item_id) {
-        return true;
-    }
-    // Beginner shots only load on no-grade weapons.
-    normalize_rank(rank) == "none"
-        && ((kind == "soulshot" && item_id == BEGINNER_SOULSHOT_ID)
-            || (kind == "spiritshot" && item_id == BEGINNER_SPIRITSHOT_ID))
-}
 
 fn actor_in_world(state: &WorldState, conn_id: u64) -> Option<(i64, String)> {
     let session = state
@@ -633,8 +554,10 @@ impl GameRuntime {
     /// Handles `ExtendedAutoSoulShot` (`0xd0` sub-opcode 5): toggles auto-shot state
     /// for an owned soulshot/spiritshot compatible with the equipped weapon's grade.
     ///
-    /// Native combat does not consume shot charges yet, so this wires the C4 protocol
-    /// toggle and `ExAutoSoulShot` (`0xfe/0x12`) reply without charging the first shot.
+    /// Enabling also performs the JS `chargeFirstShot`: when the matching loaded flag
+    /// is clear it consumes the weapon per-action count, sets the loaded flag and
+    /// broadcasts the shot item's 0x48 charge animation. Disabling only removes the
+    /// auto flag and never unloads an already-loaded shot.
     pub(super) fn on_auto_soul_shot(
         &self,
         state: &mut WorldState,
@@ -650,16 +573,7 @@ impl GameRuntime {
             .and_then(|session| {
                 let actor = session.actor.as_ref()?;
                 let snap = state.hot_world.get_entity(actor.char_id as u32)?;
-                let weapon_self_id = if actor.paperdoll[7].self_id != 0 {
-                    actor.paperdoll[7].self_id
-                } else {
-                    actor.paperdoll[14].self_id
-                };
-                let rank = u32::try_from(weapon_self_id)
-                    .ok()
-                    .and_then(|wid| self.world_data.static_world.get_item_meta(wid))
-                    .map(|meta| normalize_rank(&meta.rank))
-                    .unwrap_or("none");
+                let rank = super::shots::actor_weapon_rank(&self.world_data, actor);
                 Some((actor.char_id, (snap.flags & FLAG_ALIVE) != 0, rank))
             })
         else {
@@ -668,10 +582,10 @@ impl GameRuntime {
         if !alive || (enabled != 0 && enabled != 1) || item_id <= 0 {
             return;
         }
-        let Some(kind) = shot_kind(item_id) else {
+        let Some(kind) = ShotKind::from_item_id(item_id) else {
             return;
         };
-        if !shot_compatible_with_weapon(kind, item_id, weapon_rank) {
+        if !shot_rules::is_compatible(kind, item_id, weapon_rank.as_str()) {
             return;
         }
         let owns = {
@@ -698,6 +612,16 @@ impl GameRuntime {
         }
         let pkt = encode_auto_soul_shot(item_id, enabled == 1);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        if enabled == 1 {
+            super::shots::charge_first_shot(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                item_id,
+                outbound,
+            );
+        }
     }
 
     /// Handles `ExtendedRequest` (`0xd0`) sub-opcodes other than AutoSoulShot (`5`):

@@ -9,12 +9,12 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity and D2-1 castle shop tax/treasury and D3a combat crit/modifier",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury, D3a combat crit/modifier and D3b hot shot load/consume/multipliers",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 450,
+      "specTheoremAudits": 480,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (450 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs and C4Spec.Economy castle shop tax/treasury proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade and Economy have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (480 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs, C4Spec.Economy castle shop tax/treasury proofs and C4Spec.Shots shot stock/load/multiplier proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy and Shots have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -2936,13 +2936,13 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "465-701",
+            "lines": "469-733",
             "notes": "resurrect_recovery_percent resolves 1016/1254 WIT scaling and raw scroll power; caster_wit comes from the effective combat view"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933",
+            "lines": "1906-2004",
             "notes": "single-target 1016/2014/2049/2062 revive; 1254/2179 rejected before cast"
           }
         ]
@@ -3171,22 +3171,22 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "465-701"
+            "lines": "469-733"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "should_consume_skill_items",
-            "lines": "162-167",
+            "lines": "166-171",
             "notes": "scroll casts 2014/2049/2062 consume items 737/3936/3959 at landing"
           }
         ]
@@ -3389,17 +3389,17 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "735-1012"
+            "lines": "767-1044"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           }
         ]
       },
@@ -3611,17 +3611,17 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "is_supported_resurrect_skill",
-            "lines": "106-108"
+            "lines": "110-112"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "735-1012"
+            "lines": "767-1044"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           }
         ]
       },
@@ -3845,7 +3845,7 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1835-1933"
+            "lines": "1906-2004"
           },
           {
             "path": "crates/l2-server/src/game_server/interaction.rs",
@@ -6587,7 +6587,7 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "attacker_drop_levels",
-            "lines": "212-246"
+            "lines": "216-250"
           },
           {
             "path": "crates/l2-server/src/game_server/npc_world.rs",
@@ -9440,8 +9440,8 @@
           {
             "path": "crates/l2-server/src/game_server/combat.rs",
             "symbol": "apply_damage_to_npc",
-            "lines": "249-465",
-            "notes": "line 335 captures OverhitInput.target_max_hp from the scaled snapshot max_hp"
+            "lines": "253-470",
+            "notes": "line 339 captures OverhitInput.target_max_hp from the scaled snapshot max_hp"
           },
           {
             "path": "crates/l2-server/src/game_server/living_world.rs",
@@ -10975,6 +10975,857 @@
       "oracleVectors": [
         "oracle-vectors/hit-crit.json"
       ]
+    },
+    {
+      "id": "shot.item_grade_compatibility",
+      "title": "C4 shot grade tables, weapon compatibility and action shot selection",
+      "description": "Soulshot, spiritshot and blessed spiritshot item ids by C4 weapon rank (none/d/c/b/a/s) plus quest beginner shots 5789/5790; unknown ranks normalize to none. A shot is compatible with the equipped weapon only when its grade matches the weapon rank, or when it is the matching beginner shot on a no-grade weapon. Action selection: magic casts load a spiritshot, physical skills load a soulshot only when ssBoost > 0, normal attacks load a soulshot. Attack packets use HITFLAG_USESS (0x10) | grade bits (none=0, d=1, c=2, b=3, a=4, s=5) when a soulshot was used. The equipped weapon supplies the per-action count etc.soulshot or etc.spiritshot; no weapon or an explicit zero count cannot charge a shot.",
+      "formula": "shotIdFor(kind, normalizeRank(rank)) with fallback none; isCompatible(kind, id, rank) = id = shotIdFor(kind, rank) or (rank = none and id = beginnerId(kind)); actionShotKind(magic, ssBoost) = spiritshot if magic else (soulshot if ssBoost > 0 else none); soulshotAttackFlags = HITFLAG_USESS(0x10) | grade(rank) when used else 0; weaponCost(kind) = etc.soulshot for soulshot, etc.spiritshot for spiritshot/blessed (0 when unarmed).",
+      "authority": "C4 item/shot grade tables and auto-shot behavior > L2J Lisvus Formulas (shot damage multipliers) > pre-cutover L2Solo JS reference (ShotStock.js, AutoSoulShot.js, Backpack.js, Attack.js, Response/index.js); weapon per-action counts from data/Items/Weapons",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-shot-stock",
+          "symbol": "SOULSHOT_BY_RANK / SPIRITSHOT_BY_RANK / BLESSED_SPIRITSHOT_BY_RANK / kindForSelfId / isCompatibleWithActor / actionShotKind / planForKind",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Inventory/ShotStock.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/ShotStock.js"
+        },
+        {
+          "citationId": "l2solo-js-auto-soulshot",
+          "symbol": "autoSoulShot / chargeFirstShot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/AutoSoulShot.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/AutoSoulShot.js"
+        },
+        {
+          "citationId": "l2solo-js-backpack",
+          "symbol": "shotChargeInfo / consumeSoulshot / consumeSpiritshot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Backpack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Backpack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "chargeShotForSkill / clearLoadedShot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-response-index",
+          "symbol": "HITFLAG_USESS / SOULSHOT_GRADES / soulshotFlags",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Response/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-beginner-shots",
+          "symbol": "SOULSHOT / SPIRITSHOT",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/C4BeginnerShots.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4BeginnerShots.js"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcMeleeDamage / calcBlowDamage / calcMagicDamage / calcHealAmount / calcSkillHitTime",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "BLESSED_SPIRITSHOT_BY_RANK",
+          "SOULSHOT_BY_RANK",
+          "SPIRITSHOT_BY_RANK",
+          "actionShotKind",
+          "isCompatibleWithActor",
+          "kindForSelfId",
+          "planForKind",
+          "shotChargeInfo",
+          "soulshotFlags",
+          "weaponPlan"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "ShotKind::from_item_id",
+            "lines": "75-92"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "is_compatible",
+            "lines": "191-196"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "action_shot_kind",
+            "lines": "200-209"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "weapon_shot_cost",
+            "lines": "212-218"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "shot_grade_flag",
+            "lines": "185-187"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "soulshot_attack_flags",
+            "lines": "319-325"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "actor_weapon_rank",
+            "lines": "37-45"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "actor_weapon_grade_flag",
+            "lines": "59-61"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "shot_item_skill_id",
+            "lines": "99-103"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/client_requests.rs",
+            "symbol": "on_auto_soul_shot",
+            "lines": "561-625"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing",
+            "lines": "1132-1300"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "arithmetic": "integer ids/counts and boolean compatibility; exact-rational C4Spec model; runtime string/data lookup tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Shots.lean",
+        "definitions": [
+          "C4Spec.Shots.ShotKind",
+          "C4Spec.Shots.WeaponRank",
+          "C4Spec.Shots.parseRank",
+          "C4Spec.Shots.shotIdFor",
+          "C4Spec.Shots.beginnerId",
+          "C4Spec.Shots.isCompatible",
+          "C4Spec.Shots.actionShotKind",
+          "C4Spec.Shots.weaponShotCost",
+          "C4Spec.Shots.gradeFlag",
+          "C4Spec.Shots.soulshotAttackFlags"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Shots.shotIdFor_known_values",
+          "C4Spec.Proofs.Shots.parseRank_known_values",
+          "C4Spec.Proofs.Shots.weaponShotCost_known_values",
+          "C4Spec.Proofs.Shots.compatible_exact_grade",
+          "C4Spec.Proofs.Shots.compatible_cases",
+          "C4Spec.Proofs.Shots.actionShotKind_known",
+          "C4Spec.Proofs.Shots.soulshotAttackFlags_known"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Shots.lean models the 18 grade ids, rank fallback, compatibility (exact grade or beginner on no-grade), action selection, weapon cost and grade flags; 7 compatibility theorems are audited in C4Spec/CheckAxioms.lean. Runtime rank/data lookup and item ids remain tested-only through shots.json."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "documented_exception",
+          "severity": "low",
+          "summary": "WeaponRank::parse trims surrounding whitespace and lowercases the rank token while pre-cutover ShotStock.normalizeRank only lowercases (no trim); item meta rank strings are clean, and unknown ranks fall back to none in both. The runtime auto-shot set is unordered and selects the lowest compatible item id per kind, whereas JS fetchAutoShot walks insertion order; with one enabled shot per kind the selection is identical."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core shot tables + l2-server auto/manual shot loading (C4Spec model)",
+      "c4Authority": "C4 item/shot grade tables and auto-shot behavior > L2J Lisvus Formulas > pre-cutover L2Solo JS reference; weapon per-action counts from data/Items/Weapons",
+      "model": "C4Spec/Shots.lean exact integer/rational catalog, compatibility, action selection, weapon-cost and grade-flag model; runtime rank/data lookup and item ids tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::ShotKind::from_item_id",
+          "crates/l2-hot-combat-core/src/shots.rs::is_compatible",
+          "crates/l2-hot-combat-core/src/shots.rs::action_shot_kind",
+          "crates/l2-hot-combat-core/src/shots.rs::weapon_shot_cost",
+          "crates/l2-hot-combat-core/src/shots.rs::shot_grade_flag",
+          "crates/l2-hot-combat-core/src/shots.rs::soulshot_attack_flags"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/shots.rs::actor_weapon_rank",
+          "crates/l2-server/src/game_server/shots.rs::actor_weapon_grade_flag",
+          "crates/l2-server/src/game_server/shots.rs::shot_item_skill_id",
+          "crates/l2-server/src/game_server/client_requests.rs::on_auto_soul_shot",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "BLESSED_SPIRITSHOT_BY_RANK",
+          "SOULSHOT_BY_RANK",
+          "SPIRITSHOT_BY_RANK",
+          "actionShotKind",
+          "isCompatibleWithActor",
+          "kindForSelfId",
+          "planForKind",
+          "shotChargeInfo",
+          "soulshotFlags",
+          "weaponPlan"
+        ]
+      },
+      "dataAudit": "Weapon scan in oracle-vectors/shots.json provenance: 862 weapon rows across data/Items/Weapons files (soulshot counts 1:360, 2:251, 3:217, 6:6, 7:4, 8:13, 9:5, 10:6; spiritshot 1:379, 2:263, 3:220; ranks none 137, d 122, c 304, b 146, a 100, s 53; every weapon has cost >= 1 for both kinds). Representative rows Long Sword 2 (none, 2/2), Bastard Sword 69 (d, 2/2), Dagger 10 (none, 1/1), Squire's Sword 2369 (none, 1/1), Apprentice's Wand 6 (none, 1/1), Heavy Sword 5285 (d, 2/2), Hunting Bow 271 (none, 6/2) and Eminence Bow - Cheap Shot 4824 (c, 10/3).",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Registration, compatibility, action selection, weapon per-action cost and player attack grade flags are implemented and tested (auto enable, manual use, melee hit/miss, D-grade flag, incompatible grade). Miser/Cheap Shot cost modifiers are tracked separately as shot.cost_modifiers (B4, open gap under issue 331).",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "shot.loading_consumption",
+      "title": "Hot shot load, first charge, attack/cast reload and discharge state machine",
+      "description": "Enabling an auto soulshot/spiritshot (ExtendedAutoSoulShot 0xd0/5) validates the shot kind, weapon-grade compatibility and ownership, toggles the auto set and replies ExAutoSoulShot; when the matching loaded flag is clear it immediately consumes the weapon per-action count (AutoSoulShot.chargeFirstShot), sets soulshotLoaded or spiritshotLoaded plus blessedSpiritshotLoaded, and broadcasts the shot item skill 0x48 charge animation (item-skill ids 2039/2047/2061/2150-2164). Manual UseItem on a shot does the same charge; already-loaded, incompatible, insufficient, zero-cost or unarmed cases consume nothing and send no animation. Normal attacks and physical skills with ssBoost > 0 reload the auto soulshot; magic casts reload the auto spiritshot/blessed shot before the cast time is computed. A normal attack captures swungWithSoulshot at swing start, applies the bonus only when the hit lands, and clears the soulshot at swing completion even on a miss. Cast landing clears the loaded shot (magic clears spiritshot+blessed, physical clears soulshot), including resisted effects and missed blows. Disabling auto mode never unloads; relogin clears loaded flags and auto toggles while inventory counts persist.",
+      "formula": "charge(kind, owned, cost, loaded) succeeds iff !loaded.isLoaded(kind) and cost > 0 and owned >= cost; then consumed = cost and loaded.setLoaded(kind) (spiritshot sets spiritshot + blessed=false; blessed sets spiritshot + blessed=true; soulshot sets soulshot). melee: swung = loaded.soulshot, used = landed and swung, discharge = swung, cleared soulshot after swing end. cast: at begin, charge auto shot for actionShotKind(magic, ssBoost); at landing, clearForCast(magic) (magic clears spiritshot+blessed, physical clears soulshot). relogin resets loaded flags and auto toggles; item counts remain in SQLite.",
+      "authority": "pre-cutover L2Solo JS AutoSoulShot.js, Backpack.js (consumeSoulshot/consumeSpiritshot/useItem), Attack.js (meleeHit/chargeShotForSkill/clearLoadedShot) and C4 auto-shot behavior > L2J Lisvus Formulas for shot effects; existing l2solo-js-shot-stock/auto-soulshot/backpack/attack citations",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-auto-soulshot",
+          "symbol": "autoSoulShot / chargeFirstShot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/AutoSoulShot.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/AutoSoulShot.js"
+        },
+        {
+          "citationId": "l2solo-js-backpack",
+          "symbol": "consumeSoulshot / consumeSpiritshot / useItem / shotChargeInfo / deleteItem",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Backpack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Backpack.js"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "meleeHit / beginRemoteCast / chargeShotForSkill / clearLoadedShot / broadcastShotCharge",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-shot-stock",
+          "symbol": "isCompatibleWithActor / actionShotKind / planForActorKind",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Inventory/ShotStock.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/ShotStock.js"
+        },
+        {
+          "citationId": "l2solo-js-response-index",
+          "symbol": "skillStarted",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Response/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "actionShotKind",
+          "autoSoulShot",
+          "beginRemoteCast",
+          "broadcastShotCharge",
+          "chargeFirstShot",
+          "chargeShotForSkill",
+          "clearLoadedShot",
+          "consumeSoulshot",
+          "consumeSpiritshot",
+          "deleteItem",
+          "meleeHit",
+          "shotChargeInfo",
+          "useItem"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "try_charge_shot",
+            "lines": "278-296"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "LoadedShots::clear_for_cast",
+            "lines": "251-258"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "melee_swung_with_soulshot",
+            "lines": "299-301"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "melee_used_soulshot",
+            "lines": "304-306"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "finish_melee_swing",
+            "lines": "311-315"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "try_load_shot",
+            "lines": "171-254"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "charge_first_shot",
+            "lines": "258-282"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "charge_shot_for_skill",
+            "lines": "286-318"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "charge_soulshot_for_swing",
+            "lines": "321-344"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "clear_loaded_shot_for_cast",
+            "lines": "348-352"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shots.rs",
+            "symbol": "finish_melee_soulshot",
+            "lines": "356-364"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/client_requests.rs",
+            "symbol": "on_auto_soul_shot",
+            "lines": "561-625"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/items.rs",
+            "symbol": "on_use_item",
+            "lines": "491-693"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing",
+            "lines": "1132-1300"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "begin_skill_cast",
+            "lines": "469-733"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "tick_player_skill_cast",
+            "lines": "1143-1491"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "arithmetic": "integer item counts/boolean loaded flags plus event ordering; item mutation, packets and persistence tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Shots.lean",
+        "definitions": [
+          "C4Spec.Shots.LoadedShots",
+          "C4Spec.Shots.LoadedShots.isLoaded",
+          "C4Spec.Shots.LoadedShots.setLoaded",
+          "C4Spec.Shots.LoadedShots.clearForCast",
+          "C4Spec.Shots.tryCharge",
+          "C4Spec.Shots.meleeSwing"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Shots.tryCharge_first_charge",
+          "C4Spec.Proofs.Shots.tryCharge_already_loaded",
+          "C4Spec.Proofs.Shots.tryCharge_insufficient",
+          "C4Spec.Proofs.Shots.tryCharge_zero_cost",
+          "C4Spec.Proofs.Shots.tryCharge_blessed",
+          "C4Spec.Proofs.Shots.tryCharge_soulshot_state",
+          "C4Spec.Proofs.Shots.tryCharge_consumed_le_owned",
+          "C4Spec.Proofs.Shots.tryCharge_charged_implies_loaded",
+          "C4Spec.Proofs.Shots.tryCharge_not_charged_consumed_zero",
+          "C4Spec.Proofs.Shots.tryCharge_not_charged_preserves_state",
+          "C4Spec.Proofs.Shots.tryCharge_already_loaded_preserves",
+          "C4Spec.Proofs.Shots.meleeSwing_miss_discharges",
+          "C4Spec.Proofs.Shots.meleeSwing_hit_uses",
+          "C4Spec.Proofs.Shots.meleeSwing_used_implies",
+          "C4Spec.Proofs.Shots.meleeSwing_no_soulshot",
+          "C4Spec.Proofs.Shots.meleeSwing_preserves_spiritshot",
+          "C4Spec.Proofs.Shots.clearForCast_magic",
+          "C4Spec.Proofs.Shots.clearForCast_physical"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Shots.lean models charge success/cost conservation/already-loaded/insufficient/zero-cost, blessed flag semantics, miss discharge and magic/physical clear; 18 state-machine theorems are audited in C4Spec/CheckAxioms.lean. SQLite consumption, packet order, auto-shot set ordering and relogin persistence remain tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "simplification",
+          "severity": "low",
+          "summary": "Weapon SA Miser/Cheap Shot cost modifiers are deferred to the separate shot.cost_modifiers rule (B4 open gap); this slice always consumes the weapon etc.soulshot/etc.spiritshot count. Pet/NPC soulshot loading in JS prepareNpcMeleeHit and the cold-bot simplified one-shot-per-action supply (D3b-15, issue 293) are outside this hot player slice; NPC/bot hot melee keeps soulshot false as in JS for non-pets."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-server hot session shot state + l2-hot-combat-core charge/discharge rules (C4Spec model)",
+      "c4Authority": "pre-cutover L2Solo JS shot load/consume lifecycle > L2J Lisvus Formulas > C4 auto-shot behavior; exact-rational C4Spec state machine",
+      "model": "C4Spec/Shots.lean LoadedShots/tryCharge/meleeSwing state machine; runtime item-stack mutation, packet ordering and relogin reset tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::try_charge_shot",
+          "crates/l2-hot-combat-core/src/shots.rs::LoadedShots::clear_for_cast",
+          "crates/l2-hot-combat-core/src/shots.rs::melee_swung_with_soulshot",
+          "crates/l2-hot-combat-core/src/shots.rs::melee_used_soulshot",
+          "crates/l2-hot-combat-core/src/shots.rs::finish_melee_swing"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/shots.rs::try_load_shot",
+          "crates/l2-server/src/game_server/shots.rs::charge_first_shot",
+          "crates/l2-server/src/game_server/shots.rs::charge_shot_for_skill",
+          "crates/l2-server/src/game_server/shots.rs::charge_soulshot_for_swing",
+          "crates/l2-server/src/game_server/shots.rs::clear_loaded_shot_for_cast",
+          "crates/l2-server/src/game_server/shots.rs::finish_melee_soulshot",
+          "crates/l2-server/src/game_server/client_requests.rs::on_auto_soul_shot",
+          "crates/l2-server/src/game_server/items.rs::on_use_item",
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/skills.rs::begin_skill_cast",
+          "crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "actionShotKind",
+          "autoSoulShot",
+          "beginRemoteCast",
+          "broadcastShotCharge",
+          "chargeFirstShot",
+          "chargeShotForSkill",
+          "clearLoadedShot",
+          "consumeSoulshot",
+          "consumeSpiritshot",
+          "deleteItem",
+          "meleeHit",
+          "shotChargeInfo",
+          "useItem"
+        ]
+      },
+      "dataAudit": "State-machine vectors in oracle-vectors/shots.json (load/charge, melee hit/miss discharge, cast clear) include the pre-cutover JS test fixtures (first charge 10 with cost 2 -> 8, low stack 2 with cost 3 unchanged, zero cost no charge, beginner 2 with cost 1 -> 1, spirit 4 with cost 2 -> 2, blessed 3 with cost 1 -> 1); l2-server integration tests cover auto enable, manual UseItem, melee hit/miss/grade flags, Power Strike, Mortal Blow, Wind Strike, resisted Poison and relogin.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Player hot loading/consumption is implemented for auto enable (first charge), manual UseItem, melee reload/discharge, physical and magic skill reload, resisted/missed landing clear, insufficient/zero-cost/wrong-grade no-charge and relogin reset. A charge-spender landing rejected for missing charges ends the cast without clearing a loaded soulshot, matching pre-cutover JS (tested by hot_charge_spender_uses_loaded_soulshot_and_charge_failure_keeps_it). Remaining: Miser/Cheap Shot cost modifiers belong to shot.cost_modifiers (B4 open gap, issue 331); pet/NPC soulshot loading and cold-bot shot supply are outside this hot player slice (issue 293); auto-shot set selection is deterministic ascending id rather than JS Set insertion order.",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
+    },
+    {
+      "id": "shot.damage_heal_multipliers",
+      "title": "Soulshot/spiritshot combat multipliers, cast time and effect-land shot modifier",
+      "description": "A loaded soulshot doubles P.Atk for normal attacks, physical skills, charge-spender skills and dagger blows (soulshot doubles P.Atk, not skill power). A loaded spiritshot doubles M.Atk and blessed spiritshot quadruples it before the magic damage formula; heal power is multiplied by 1.3 (spiritshot) or 1.5 (blessed) in the reference model (hot heal execution lands in S2). Offensive effect land uses shot modifier 150 for soulshot or spiritshot and 200 for blessed. Magic cast hit time and next-action cooldown are multiplied by 0.70 when a spiritshot is loaded (cast hit time keeps the 500 ms minimum for base times >= 500). Attack packets carry HITFLAG_USESS | grade bits when a soulshot was used. Loaded flags are read for landing formulas/effect land and then cleared for the cast/attack.",
+      "formula": "boostedPAtk = pAtk * (soulshot ? 2 : 1); boostedMAtk = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); boostedHeal = power * (blessedSpiritshot ? 3/2 : (spiritshot ? 13/10 : 1)); effectLandModifier = blessedSpiritshot ? 200 : ((spiritshot or soulshot) ? 150 : 100); hitTime = magic and spiritshot ? floor(remoteAtkTime * 0.70) : remoteAtkTime (base >= 500 ms keeps max(500, hitTime)); coolTime = magic and spiritshot ? floor(floor(baseCool * 333 / speed) * 0.70) : floor(baseCool * 333 / speed); attackFlags = usedSoulshot ? 0x10 | grade : 0.",
+      "authority": "C4/Lisvus Formulas.calcMeleeDamage/calcBlowDamage/calcMagicDamage/calcHealAmount/calcSkillHitTime and HitRules.effectLandChance shot modifier > pre-cutover L2Solo JS Formulas.js, Attack.js, HitRules.js and Response/index.js",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "calcMeleeDamage / calcBlowDamage / calcMagicDamage / calcHealAmount / calcSkillHitTime",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "lisvus-formulas-combat",
+          "symbol": "calcMeleeDamage / calcBlowDamage / calcMagicDamage / calcHealAmount / calcSkillHitTime",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        },
+        {
+          "citationId": "l2solo-js-attack",
+          "symbol": "calculatedSkillHitTime / calculatedSkillCoolTime / prepareSkillDamage",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Attack.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js"
+        },
+        {
+          "citationId": "l2solo-js-hit-rules",
+          "symbol": "effectLandChance",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Combat/HitRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-skill-effects",
+          "symbol": "applyHeal / shotBoostsHeal / clearLoadedShot",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Skills/C4SkillEffects.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/C4SkillEffects.js"
+        },
+        {
+          "citationId": "l2solo-js-response-index",
+          "symbol": "soulshotFlags / HITFLAG_USESS",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Response/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Response/index.js"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "calcBlowDamage",
+          "calcHealAmount",
+          "calcMagicDamage",
+          "calcMeleeDamage",
+          "calcSkillHitTime",
+          "calculatedSkillCoolTime",
+          "calculatedSkillHitTime",
+          "effectLandChance",
+          "prepareSkillDamage",
+          "shotBoostsHeal",
+          "soulshotFlags"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "melee_p_atk_multiplier",
+            "lines": "328-334"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "magic_m_atk_multiplier",
+            "lines": "337-345"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "heal_power_multiplier",
+            "lines": "348-356"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "effect_land_shot_modifier",
+            "lines": "359-371"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/shots.rs",
+            "symbol": "cast_time_spiritshot_multiplier",
+            "lines": "374-380"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_melee_damage",
+            "lines": "809-844"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_blow_damage",
+            "lines": "893-914"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_magic_damage",
+            "lines": "1196-1216"
+          },
+          {
+            "path": "crates/l2-hot-combat-core/src/lib.rs",
+            "symbol": "calc_skill_hit_time",
+            "lines": "1106-1126"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/combat.rs",
+            "symbol": "start_player_melee_swing",
+            "lines": "1132-1300"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_blow_damage",
+            "lines": "213-345"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/blow_skills.rs",
+            "symbol": "apply_charge_spender_damage",
+            "lines": "350-431"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "begin_skill_cast",
+            "lines": "469-733"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "compute_skill_damage",
+            "lines": "1514-1577"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "tick_player_skill_cast",
+            "lines": "1143-1491"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/effects.rs",
+            "symbol": "roll_effect_land",
+            "lines": "595-667"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/shots.json"
+      ],
+      "arithmetic": "f64 formulas with integer grade/flag values; exact-rational C4Spec multipliers and cast-time factor; runtime f64 evaluation order tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Shots.lean",
+        "definitions": [
+          "C4Spec.Shots.meleePAtkMul",
+          "C4Spec.Shots.magicMAtkMul",
+          "C4Spec.Shots.healPowerMul",
+          "C4Spec.Shots.effectLandModifier",
+          "C4Spec.Shots.castTimeMul"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Shots.meleePAtkMul_known",
+          "C4Spec.Proofs.Shots.magicMAtkMul_known",
+          "C4Spec.Proofs.Shots.healPowerMul_known",
+          "C4Spec.Proofs.Shots.effectLandModifier_known",
+          "C4Spec.Proofs.Shots.castTimeMul_known"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Shots.lean models the exact rational multipliers (P.Atk x2, M.Atk x2/x4, heal x13/10 or x3/2, effect-land 150/200, cast-time x7/10); 5 multiplier theorems are audited in C4Spec/CheckAxioms.lean. Runtime f64 evaluation order, sqrt and floor boundaries remain tested-only through shots.json and the hot integration tests."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in this branch (feat/c4-shots): before this slice hot combat never loaded or consumed soulshots/spiritshots. ExtendedAutoSoulShot only toggled the auto set and replied ExAutoSoulShot, manual shot UseItem was rejected with ActionFailed, every hot melee/physical-skill/blow/magic/effect-land call site hard-coded shot flags false, and attack packets always sent soulshot grade 0. Enabling a compatible shot now charges the first shot, attacks/casts reload and discharge it, damage/cast-time/effect-land receive the loaded flags and the attack packet carries HITFLAG_USESS | weapon grade. RED is the pre-slice behavior (enable leaves the stack unchanged, no 0x48 charge, cooldown ignored, damage unboosted); GREEN is covered by the shot load/consume and multiplier tests plus the oracle vectors.",
+          "citations": [
+            "l2solo-js-auto-soulshot",
+            "l2solo-js-backpack",
+            "l2solo-js-attack",
+            "l2solo-js-shot-stock"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Runtime f64 evaluation order (cast hit time/cool time), JSON item-template lookup, SQLite item consumption and packet timing are tested-only; C4Spec/Shots.lean proves the integer/rational catalog, compatibility, load/consume state machine, melee discharge, grade flags and multiplier values. Oracle vectors pin the f64 formula outputs from the pinned reference formulas."
+        },
+        {
+          "classification": "implementation_bug",
+          "severity": "medium",
+          "summary": "Remaining S2 gap: hot heal execution does not yet exist, so the 1.3/1.5 heal multiplier is proven and vector-pinned but not applied by a hot heal branch; casting a heal with an auto spiritshot currently consumes and clears the shot and applies the 0.70 cast-time rule. The heal boost is tracked under issue 293 item 1/S2 and issue 331."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
+      ],
+      "domain": "D3",
+      "inScope": true,
+      "semanticOwner": "l2-hot-combat-core shot multipliers + l2-server melee/blow/skill/effect-land call sites (C4Spec model)",
+      "c4Authority": "C4/Lisvus Formulas and HitRules shot multipliers > pre-cutover L2Solo JS Formulas.js/Attack.js/HitRules.js/Response index",
+      "model": "C4Spec/Shots.lean exact rational P.Atk/M.Atk/heal/effect-land/cast-time multipliers; runtime f64 evaluation order and floor boundaries tested-only.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-hot-combat-core/src/shots.rs::melee_p_atk_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::magic_m_atk_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::heal_power_multiplier",
+          "crates/l2-hot-combat-core/src/shots.rs::effect_land_shot_modifier",
+          "crates/l2-hot-combat-core/src/shots.rs::cast_time_spiritshot_multiplier",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
+          "crates/l2-hot-combat-core/src/lib.rs::calc_skill_hit_time"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
+          "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage",
+          "crates/l2-server/src/game_server/skills.rs::begin_skill_cast",
+          "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+          "crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast",
+          "crates/l2-server/src/game_server/effects.rs::roll_effect_land"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Attack.js",
+          "src/GameServer/Actor/Backpack.js",
+          "src/GameServer/Combat/HitRules.js",
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Inventory/ShotStock.js",
+          "src/GameServer/Network/Request/AutoSoulShot.js",
+          "src/GameServer/Network/Response/index.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "calcBlowDamage",
+          "calcHealAmount",
+          "calcMagicDamage",
+          "calcMeleeDamage",
+          "calcSkillHitTime",
+          "calculatedSkillCoolTime",
+          "calculatedSkillHitTime",
+          "effectLandChance",
+          "prepareSkillDamage",
+          "shotBoostsHeal",
+          "soulshotFlags"
+        ]
+      },
+      "dataAudit": "Multiplier vectors in oracle-vectors/shots.json are cross-checked against real pre-cutover Formulas.js: melee P.Atk x2 (100/0/100 -> 70/140), blow 500/0/70/1000 rng 0 -> 1500/2000 (JS shot-multiplier test), magic mAtk 100 power 10 mDef 50 -> 182/257.3868683519033/364, heal 100 -> 100/130/150 (JS shot-multiplier test), cast hit time 4000@333 -> 3999.9999999999995/2799 and lower-bound/static cases. Effect-land modifier 100/150/150/200 and cooldown floor(scaled*0.70) are reference-formula vectors from HitRules.js and Attack.calculatedSkillCoolTime; runtime integration covers Wind Strike (spiritshot damage + cast time), Power Strike/Mortal Blow/Sonic Blaster loaded-shot damage, a level-1 Poison roll between plain and shot effect-land chances, and the cooldown branch via a direct magic nextActionAttack semantic.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Shots.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "Wired and tested for player melee (including D-grade attack flags), Power Strike, Mortal Blow, Sonic Blaster charge-spender damage, Wind Strike magic damage, spiritshot cast hit time, effect-land 150/200 distinguish (level-1 Poison roll between plain and shot chances) and the spiritshot next-action cooldown 0.70 branch (driven by a direct magic nextActionAttack semantic in skills.rs because no current C4 skill data has a positive magic cooldown; positive rows are physical and magic 279 has 0). Resisted Poison clears the shot; a charge-spender landing failure for missing charges keeps the loaded shot as JS does. Remaining: hot heal execution and its 1.3/1.5 boost land in S2 (issue 293 item 1); pet/NPC shot use is outside this slice; the effect-land modifier is also pinned by reference-formula vectors because the pre-cutover C4RulesNative addon is not loadable in the generator cross-check.",
+      "owner": "d3b-shots",
+      "issue": "https://github.com/TON14/L2Solo/issues/331"
     }
   ],
   "oracleVectorHashes": {
@@ -11443,6 +12294,25 @@
         "l2solo-js-seven-signs-rules",
         "lisvus-castle",
         "lisvus-request-buy-item"
+      ]
+    },
+    "oracle-vectors/shots.json": {
+      "sha256": "397a7c58124fe7c71bd486a059314faa84e951b081ef16813578490af2800612",
+      "rules": [
+        "shot.item_grade_compatibility",
+        "shot.loading_consumption",
+        "shot.damage_heal_multipliers"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-auto-soulshot",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-formulas",
+        "l2solo-js-hit-rules",
+        "l2solo-js-response-index",
+        "l2solo-js-shot-stock",
+        "lisvus-formulas-combat"
       ]
     },
     "oracle-vectors/spoil.json": {

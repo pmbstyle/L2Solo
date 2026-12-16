@@ -10,6 +10,7 @@ import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
 import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
+import C4Spec.Proofs.Shots
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -465,3 +466,34 @@ import C4Spec.Proofs.Economy
 #print axioms C4Spec.Proofs.Economy.distributeTax_sellerTreasury_le_max
 #print axioms C4Spec.Proofs.Economy.distributeTax_adenTreasury_le_max_some
 #print axioms C4Spec.Proofs.Economy.distributeTax_no_tribute_for_none_aden
+
+#print axioms C4Spec.Proofs.Shots.shotIdFor_known_values
+#print axioms C4Spec.Proofs.Shots.parseRank_known_values
+#print axioms C4Spec.Proofs.Shots.weaponShotCost_known_values
+#print axioms C4Spec.Proofs.Shots.compatible_exact_grade
+#print axioms C4Spec.Proofs.Shots.compatible_cases
+#print axioms C4Spec.Proofs.Shots.actionShotKind_known
+#print axioms C4Spec.Proofs.Shots.soulshotAttackFlags_known
+#print axioms C4Spec.Proofs.Shots.tryCharge_first_charge
+#print axioms C4Spec.Proofs.Shots.tryCharge_already_loaded
+#print axioms C4Spec.Proofs.Shots.tryCharge_insufficient
+#print axioms C4Spec.Proofs.Shots.tryCharge_zero_cost
+#print axioms C4Spec.Proofs.Shots.tryCharge_blessed
+#print axioms C4Spec.Proofs.Shots.tryCharge_soulshot_state
+#print axioms C4Spec.Proofs.Shots.tryCharge_consumed_le_owned
+#print axioms C4Spec.Proofs.Shots.tryCharge_charged_implies_loaded
+#print axioms C4Spec.Proofs.Shots.tryCharge_not_charged_consumed_zero
+#print axioms C4Spec.Proofs.Shots.tryCharge_not_charged_preserves_state
+#print axioms C4Spec.Proofs.Shots.tryCharge_already_loaded_preserves
+#print axioms C4Spec.Proofs.Shots.meleeSwing_miss_discharges
+#print axioms C4Spec.Proofs.Shots.meleeSwing_hit_uses
+#print axioms C4Spec.Proofs.Shots.meleeSwing_used_implies
+#print axioms C4Spec.Proofs.Shots.meleeSwing_no_soulshot
+#print axioms C4Spec.Proofs.Shots.meleeSwing_preserves_spiritshot
+#print axioms C4Spec.Proofs.Shots.clearForCast_magic
+#print axioms C4Spec.Proofs.Shots.clearForCast_physical
+#print axioms C4Spec.Proofs.Shots.meleePAtkMul_known
+#print axioms C4Spec.Proofs.Shots.magicMAtkMul_known
+#print axioms C4Spec.Proofs.Shots.healPowerMul_known
+#print axioms C4Spec.Proofs.Shots.effectLandModifier_known
+#print axioms C4Spec.Proofs.Shots.castTimeMul_known
