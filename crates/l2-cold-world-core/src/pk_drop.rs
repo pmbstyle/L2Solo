@@ -26,6 +26,38 @@ pub fn pk_drop_enabled(karma: i32, pk: i32) -> bool {
     karma > 0 && pk >= PK_DROP_MIN_PK
 }
 
+/// Death-context guards for the karma PK item-drop branch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PkDeathDropContext {
+    /// Pre-cutover JS `Die.js`: an active siege or arena/duel participant skips
+    /// the drop (`!siege && !duelForActor(actor)`; `PkDeathDrop.drop` also
+    /// refuses ephemeral arena sessions).
+    pub siege_or_arena: bool,
+    /// C4 `L2PcInstance.onDieDropItem`: a PvP-zone death with a playable killer
+    /// (`(!isInsideZone(ZONE_PVP) || pk == null)`) skips the drop.
+    pub pvp_zone_with_playable_killer: bool,
+    /// C4 `onDieDropItem`: a playable killer in an either-direction clan war
+    /// (killer's clan `isAtWarWith` the victim's clan OR the victim's clan
+    /// `isAtWarWith` the killer's clan; the C4 guard is an OR, not only mutual
+    /// declarations) returns before any drop while the victim has no karma.
+    /// The karma branch itself requires `karma > 0`, so this guard only applies
+    /// to the deferred non-karma NPC-kill branch; it is modelled so the criteria
+    /// stay complete.
+    pub clan_war_either_direction: bool,
+}
+
+/// `PkDropPolicy.enabled` combined with the death-context exemptions.
+#[inline]
+pub fn pk_death_drop_allowed(karma: i32, pk: i32, guards: PkDeathDropContext) -> bool {
+    if guards.siege_or_arena || guards.pvp_zone_with_playable_killer {
+        return false;
+    }
+    if guards.clan_war_either_direction && karma <= 0 {
+        return false;
+    }
+    pk_drop_enabled(karma, pk)
+}
+
 /// `PkDropPolicy.dropChance`: a configured `General.pkDeathDropChance` in
 /// `[0, 1]` wins; anything else falls back to the C4 default 70%.
 #[inline]
@@ -205,6 +237,33 @@ mod tests {
         assert_eq!(pk_drop_item_chance(false, false), 0.5);
         assert_eq!(pk_drop_item_chance(true, true), 0.1);
         assert_eq!(pk_drop_item_chance(true, false), 0.4);
+    }
+
+    #[test]
+    fn death_drop_guards_follow_js_and_available_c4_guards() {
+        assert!(pk_death_drop_allowed(240, 5, PkDeathDropContext::default()));
+        assert!(!pk_death_drop_allowed(240, 4, PkDeathDropContext::default()));
+        assert!(!pk_death_drop_allowed(0, 5, PkDeathDropContext::default()));
+        // Pre-cutover Die.js: active siege / arena-duel skips the drop.
+        let siege = PkDeathDropContext {
+            siege_or_arena: true,
+            ..Default::default()
+        };
+        assert!(!pk_death_drop_allowed(240, 5, siege));
+        // C4 PvP-zone guard: a playable killer in a PvP zone skips the drop.
+        let pvp = PkDeathDropContext {
+            pvp_zone_with_playable_killer: true,
+            ..Default::default()
+        };
+        assert!(!pk_death_drop_allowed(240, 5, pvp));
+        // C4 either-direction clan-war guard only applies with no karma; the karma
+        // branch still rolls.
+        let war = PkDeathDropContext {
+            clan_war_either_direction: true,
+            ..Default::default()
+        };
+        assert!(pk_death_drop_allowed(240, 5, war));
+        assert!(!pk_death_drop_allowed(0, 5, war));
     }
 
     #[test]

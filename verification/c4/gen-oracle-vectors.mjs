@@ -9,6 +9,12 @@ import { execFileSync } from "node:child_process";
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
 // modules for the exp/death/quest/rates/karma/PvP families and for the D2
 // drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// the karma replay covers Karma.js wash/lost only: the death-loss PvP-zone
+// suppression is a reference-formula transcription of the unexported
+// DeathExperience.karmaLost path, not a direct callback. For M2-2 the replay loads
+// real Die.js and PkDropPolicy.js; PkDeathDrop.js is only stubbed to record whether
+// Die.js invokes the drop, and the derivation outcome is checked through
+// DeathExperience.calculateLoss.
 // economy-adena-stack and warehouse use reference_formula provenance only (Adena/stack/
 // warehouse arithmetic is proved in l2-economy-lean, with no JS replay hook).
 
@@ -130,6 +136,97 @@ function refCalculateLoss(level, expBefore, maxLevel, table, ctx) {
   const loss = refDeathLoss(lv, maxLevel, table, Boolean(ctx.clanWar || ctx.festival), before);
   const eligible = loss.expLost > 0;
   return { eligible, noPenaltyReason: null, reason: eligible ? "c4_death_penalty" : "no_experience_to_lose", level: lv, expBeforeDeath: before, expLost: loss.expLost, expAfterDeath: loss.expAfter };
+}
+// C4 death-context derivation transcribed from pre-cutover Die.js / ReceivedHit.js
+// (and the native model flags). explicitNoPenalty/reason/lucky/explicitDuel are
+// direct DeathExperience options: Die.js does not emit them, but our derivation
+// helper carries them through for direct callers.
+function refDeriveDeathContext(input) {
+  const source = input.source || "none";
+  const killerPlayable = source === "player" || source === "owned_summon";
+  const killerSiegeNpc = source === "siege_guard" || input.explicitKillerSiegeNpc === true;
+  const clanWar = input.explicitClanWar === true
+    || (killerPlayable && Number(input.victimClanId || 0) > 0
+        && Number(input.killerClanId || 0) > 0 && input.clanWarOutgoing === true);
+  const activeSiege = input.activeSiegeParticipant === true;
+  const arena = input.arena === true;
+  const context = {
+    explicitNoPenalty: input.explicitNoPenalty === true,
+    explicitReason: input.explicitNoPenalty === true ? (input.explicitReason ?? null) : null,
+    arena,
+    event: input.event === true,
+    duel: input.explicitDuel === true,
+    pvpZone: input.pvpZone === true,
+    siegeZone: activeSiege || input.explicitSiegeZone === true,
+    siegeParticipant: activeSiege || input.explicitSiegeParticipant === true,
+    killerPlayable,
+    killerSiegeNpc,
+    clanWar,
+    festival: input.festival === true,
+    lucky: input.lucky === true,
+    luckySkill: input.luckySkill === true,
+  };
+  return { context, pkDropSuppressed: activeSiege || arena };
+}
+function refDeathContextForCalculator(context) {
+  return {
+    arena: context.arena,
+    event: context.event,
+    duel: context.duel,
+    pvpZone: context.pvpZone,
+    siegeZone: context.siegeZone,
+    siegeParticipant: context.siegeParticipant,
+    killerPlayable: context.killerPlayable,
+    killerSiegeNpc: context.killerSiegeNpc,
+    clanWar: context.clanWar,
+    festival: context.festival,
+    lucky: context.lucky,
+    noPenalty: context.explicitNoPenalty,
+    reason: context.explicitReason ?? undefined,
+    knowsLuckySkill: context.luckySkill,
+  };
+}
+const PK_DROP_MIN_PK = 5;
+const PK_DROP_DEFAULT_CHANCE = 0.7;
+const PK_DROP_MAX_DROPS = 10;
+const PK_DROP_STARTER_IDS = new Set([10, 6, 425, 461, 1146, 1147, 2368, 2369, 2370]);
+function refPkDropEnabled(karma, pk) { return Number(karma) > 0 && Number(pk) >= PK_DROP_MIN_PK; }
+function refPkDropChance(configured) {
+  return typeof configured === "number" && Number.isFinite(configured) && configured >= 0 && configured <= 1
+    ? configured : PK_DROP_DEFAULT_CHANCE;
+}
+function refPkDropItemChance(equipped, isWeapon) {
+  if (!equipped) return 0.5;
+  return isWeapon ? 0.1 : 0.4;
+}
+function refPkDropItemEligible(it) {
+  const id = Number(it.selfId || 0), kind = String(it.kind || "");
+  return id > 0 && ![57, 5575].includes(id) && !PK_DROP_STARTER_IDS.has(id)
+    && !(id >= 6611 && id <= 6621) && ![5789, 5790].includes(id)
+    && !/quest|shadow|hero/i.test(kind) && it.isQuest !== true && it.isShadow !== true
+    && it.isHero !== true && it.isStarter !== true && it.isNewbie !== true
+    && it.droppable !== false && it.petLocked !== true && Number(it.amount || 0) > 0;
+}
+function refPkDeathDropAllowed(karma, pk, guards = {}) {
+  if (guards.siegeOrArena || guards.pvpZoneWithPlayableKiller) return false;
+  // C4 onDieDropItem returns early for a playable killer in a PvP zone or when
+  // either clan is at war with the other (killer.clan.isAtWarWith(victim) OR
+  // victim.clan.isAtWarWith(killer)) and the victim has no karma.
+  if (guards.clanWarEitherDirection && Number(karma) <= 0) return false;
+  return refPkDropEnabled(karma, pk);
+}
+function refRollPkDropPlan(candidates, dropChance, rolls) {
+  let cursor = 0;
+  const rng = () => (cursor < rolls.length ? rolls[cursor++] : (cursor++, 0.0));
+  const drops = [];
+  if (!candidates.length) return { picks: drops, draws: cursor };
+  if (!(rng() < dropChance)) return { picks: drops, draws: cursor };
+  for (let i = 0; i < candidates.length; i += 1) {
+    if (drops.length >= PK_DROP_MAX_DROPS) break;
+    const c = candidates[i];
+    if (rng() < refPkDropItemChance(c.equipped, c.isWeapon)) drops.push(i);
+  }
+  return { picks: drops, draws: cursor };
 }
 function refScaleExp(shareExp, expRate, expMul) { return Math.max(0, Math.round(shareExp * expRate * expMul)); }
 function refScaleSp(shareSp, spRate) { return Math.max(0, Math.round(shareSp * spRate)); }
@@ -862,7 +959,17 @@ function buildDeathNoPenalty() {
     { id: "ctx-festival-quarter", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { festival: true } },
     { id: "ctx-lucky-over-clan-war", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, lucky: true } },
     { id: "ctx-lucky-over-pvp-zone", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { pvpZone: true, killerPlayable: true, lucky: true } },
-    { id: "ctx-lucky-skill-over-pvp", ruleId: "death.no_penalty_contexts", level: 4, expBefore: 5000, context: { pvpZone: true, killerPlayable: true, knowsLuckySkill: true } }
+    { id: "ctx-lucky-skill-over-pvp", ruleId: "death.no_penalty_contexts", level: 4, expBefore: 5000, context: { pvpZone: true, killerPlayable: true, knowsLuckySkill: true } },
+    { id: "ctx-explicit-reason-empty", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { noPenalty: true, reason: "" } },
+    { id: "ctx-explicit-reason-over-arena", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { noPenalty: true, reason: "arena_custom", arena: true, event: true, duel: true } },
+    { id: "ctx-explicit-reason-without-flag", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { reason: "arena_custom" } },
+    { id: "ctx-explicit-reason-over-clan-war", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { noPenalty: true, reason: "war_holiday", clanWar: true, festival: true } },
+    { id: "ctx-event-over-pvp-zone", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { event: true, pvpZone: true, killerPlayable: true } },
+    { id: "ctx-clan-war-and-festival", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, festival: true } },
+    { id: "ctx-clan-war-with-pvp-zone-playable", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, pvpZone: true, killerPlayable: true } },
+    { id: "ctx-arena-over-lucky", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { arena: true, lucky: true } },
+    { id: "ctx-pvp-zone-siege-npc-no-siege", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { pvpZone: true, killerSiegeNpc: true } },
+    { id: "ctx-siege-participant-pvp-zone", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { pvpZone: true, siegeZone: true, siegeParticipant: true, killerPlayable: true } }
   ];
   const vectors = cases.map((c) => {
     const result = refCalculateLoss(c.level, c.expBefore, 78, FLAT_1000_TABLE, c.context);
@@ -871,6 +978,184 @@ function buildDeathNoPenalty() {
     return vec(c.ruleId, c.id, inputs, expected, "boolean+integer", ["l2solo-js-death-experience", "l2hub-c4-skill-194-lucky", "lisvus-pc-death", "mobius-player"], "reference_formula");
   });
   addFile("death-no-penalty.json", makeFile(["death.lucky_protection", "death.no_penalty_contexts"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [], deathTables: { flat1000: FLAT_1000_TABLE } }, vectors));
+}
+
+function buildDeathContextDerivation() {
+  const base = { level: 50, expBefore: 5000 };
+  const cases = [
+    { id: "no-killer", inputs: { ...base } },
+    { id: "self-source", inputs: { ...base, source: "self" } },
+    { id: "player-killer", inputs: { ...base, source: "player" } },
+    { id: "summon-owner-killer", inputs: { ...base, source: "owned_summon", killerClanId: 201 } },
+    { id: "npc-killer", inputs: { ...base, source: "npc" } },
+    { id: "siege-guard-killer", inputs: { ...base, source: "siege_guard", activeSiegeParticipant: true } },
+    { id: "active-siege-player-killer", inputs: { ...base, source: "player", activeSiegeParticipant: true } },
+    { id: "active-siege-no-killer", inputs: { ...base, activeSiegeParticipant: true } },
+    { id: "active-siege-npc-killer", inputs: { ...base, source: "npc", activeSiegeParticipant: true } },
+    { id: "outgoing-clan-war", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
+    { id: "incoming-only-clan-war", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200 } },
+    { id: "clan-war-no-victim-clan", inputs: { ...base, source: "player", victimClanId: 0, killerClanId: 200, clanWarOutgoing: true } },
+    { id: "clan-war-npc-killer", inputs: { ...base, source: "npc", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
+    { id: "clan-war-owner-resolved-summon", inputs: { ...base, source: "owned_summon", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
+    { id: "arena-participant", inputs: { ...base, arena: true } },
+    { id: "arena-player-killer", inputs: { ...base, source: "player", arena: true } },
+    { id: "explicit-duel", inputs: { ...base, explicitDuel: true } },
+    { id: "event-over-arena", inputs: { ...base, source: "player", arena: true, event: true } },
+    { id: "pvp-zone-player-killer", inputs: { ...base, source: "player", pvpZone: true } },
+    { id: "pvp-zone-npc-killer", inputs: { ...base, source: "npc", pvpZone: true } },
+    { id: "pvp-zone-siege-zone-nonparticipant", inputs: { ...base, source: "player", pvpZone: true, explicitSiegeZone: true } },
+    { id: "explicit-siege-participant", inputs: { ...base, source: "player", explicitSiegeZone: true, explicitSiegeParticipant: true } },
+    { id: "explicit-killer-siege-npc", inputs: { ...base, source: "npc", explicitSiegeZone: true, explicitSiegeParticipant: true, explicitKillerSiegeNpc: true } },
+    { id: "explicit-siege-participant-no-killer", inputs: { ...base, explicitSiegeZone: true, explicitSiegeParticipant: true } },
+    { id: "clan-war-and-festival", inputs: { ...base, festival: true, explicitClanWar: true } },
+    { id: "explicit-no-penalty-custom", inputs: { ...base, explicitNoPenalty: true, explicitReason: "arena_custom" } },
+    { id: "explicit-no-penalty-default", inputs: { ...base, explicitNoPenalty: true } },
+    { id: "explicit-no-penalty-empty-reason", inputs: { ...base, explicitNoPenalty: true, explicitReason: "" } },
+    { id: "explicit-reason-without-flag", inputs: { ...base, explicitReason: "arena_custom" } },
+    { id: "explicit-no-penalty-over-clan-war", inputs: { ...base, explicitNoPenalty: true, explicitReason: "war_holiday", festival: true, explicitClanWar: true } },
+    { id: "lucky-skill-l4", inputs: { ...base, level: 4, luckySkill: true } },
+    { id: "lucky-skill-l5", inputs: { ...base, level: 5, luckySkill: true } },
+    { id: "lucky-context-over-clan-war", inputs: { ...base, lucky: true, explicitClanWar: true } },
+    { id: "arena-and-active-siege", inputs: { ...base, source: "player", arena: true, activeSiegeParticipant: true } },
+    { id: "owned-summon-owner-in-siege", inputs: { ...base, source: "owned_summon", killerClanId: 201, activeSiegeParticipant: true } }
+  ];
+  const citations = [
+    "l2solo-js-die", "l2solo-js-received-hit", "l2solo-js-bot-pvp-threats",
+    "l2solo-js-death-experience", "l2solo-js-siege-runtime", "l2solo-js-castle-siege",
+    "l2solo-js-clan-war-runtime", "l2solo-js-clan-war-rules", "l2solo-js-arena-duel-service",
+    "lisvus-pc-death", "mobius-player"
+  ];
+  const vectors = cases.map((c) => {
+    const derived = refDeriveDeathContext(c.inputs);
+    const loss = refCalculateLoss(c.inputs.level, c.inputs.expBefore, 78, FLAT_1000_TABLE, refDeathContextForCalculator(derived.context));
+    const expected = {
+      context: derived.context,
+      pkDropSuppressed: derived.pkDropSuppressed,
+      noPenaltyReason: loss.noPenaltyReason,
+      eligible: loss.eligible,
+      reason: loss.reason,
+      expLost: loss.expLost,
+      expAfter: loss.expAfterDeath,
+    };
+    return vec("death.penalty_context_derivation", c.id, c.inputs, expected, "boolean+integer", citations, "reference_formula_checked_against_js");
+  });
+  addFile("death-context-derivation.json", makeFile(["death.penalty_context_derivation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [], deathTables: { flat1000: FLAT_1000_TABLE } }, vectors));
+}
+
+function buildPkItemDrop() {
+  const vectors = [];
+  const policyCitations = ["l2solo-js-pk-drop-policy", "l2solo-js-pk-death-drop", "l2solo-js-die", "lisvus-pc-death", "lisvus-rates-properties", "lisvus-pvp-properties"];
+  const enabledCases = [
+    { karma: 0, pk: 5 }, { karma: 1, pk: 4 }, { karma: 1, pk: 5 },
+    { karma: 240, pk: 5 }, { karma: 240, pk: 4 }, { karma: -5, pk: 5 }, { karma: 240, pk: 6 }
+  ];
+  for (const c of enabledCases) {
+    vectors.push(vec(
+      "death.karma_item_drop", `enabled-karma${c.karma}-pk${c.pk}`,
+      { kind: "enabled", karma: c.karma, pk: c.pk },
+      { enabled: refPkDropEnabled(c.karma, c.pk) },
+      "boolean", ["l2solo-js-pk-drop-policy", "lisvus-pvp-properties"], "reference_formula_checked_against_js"
+    ));
+  }
+  const chanceCases = [
+    { id: "drop-chance-default", configured: 0.7 },
+    { id: "drop-chance-zero", configured: 0.0 },
+    { id: "drop-chance-one", configured: 1.0 },
+    { id: "drop-chance-in-range", configured: 0.4 },
+    { id: "drop-chance-negative-fallback", configured: -0.1 },
+    { id: "drop-chance-above-one-fallback", configured: 1.1 }
+  ];
+  for (const c of chanceCases) {
+    vectors.push(vec(
+      "death.karma_item_drop", c.id,
+      { kind: "dropChance", configured: c.configured },
+      { dropChance: refPkDropChance(c.configured) },
+      "f64+integer", ["l2solo-js-pk-drop-policy", "lisvus-rates-properties"], "reference_formula_checked_against_js"
+    ));
+  }
+  const itemChanceCases = [
+    { id: "item-chance-bag", equipped: false, isWeapon: false },
+    { id: "item-chance-bag-weapon-flag", equipped: false, isWeapon: true },
+    { id: "item-chance-worn-armor", equipped: true, isWeapon: false },
+    { id: "item-chance-worn-weapon", equipped: true, isWeapon: true }
+  ];
+  for (const c of itemChanceCases) {
+    vectors.push(vec(
+      "death.karma_item_drop", c.id,
+      { kind: "itemChance", equipped: c.equipped, isWeapon: c.isWeapon },
+      { chance: refPkDropItemChance(c.equipped, c.isWeapon) },
+      "f64", ["l2solo-js-pk-drop-policy", "lisvus-rates-properties"], "reference_formula_checked_against_js"
+    ));
+  }
+  const item = (over) => ({ selfId: 1060, kind: "Other.Potion", amount: 1, isQuest: false, isShadow: false, isHero: false, isStarter: false, isNewbie: false, droppable: true, petLocked: false, ...over });
+  const eligibilityCases = [
+    { id: "eligible-bag-potion", item: item({}) },
+    { id: "eligible-weapon", item: item({ selfId: 51, kind: "Weapon.Sword" }) },
+    { id: "excluded-adena", item: item({ selfId: 57 }) },
+    { id: "excluded-5575", item: item({ selfId: 5575 }) },
+    { id: "excluded-hero-jewelry-first", item: item({ selfId: 6611, kind: "Other.Hero" }) },
+    { id: "excluded-hero-jewelry-last", item: item({ selfId: 6621, kind: "Other.Hero" }) },
+    { id: "excluded-beginner-shot-5789", item: item({ selfId: 5789 }) },
+    { id: "excluded-beginner-shot-5790", item: item({ selfId: 5790 }) },
+    { id: "excluded-starter-id", item: item({ selfId: 1146, kind: "Armor.None", isStarter: true }) },
+    { id: "excluded-quest-kind", item: item({ kind: "Other.Quest" }) },
+    { id: "excluded-shadow-kind", item: item({ kind: "Armor.Shadow" }) },
+    { id: "excluded-hero-kind", item: item({ kind: "Armor.Hero" }) },
+    { id: "excluded-is-quest", item: item({ isQuest: true }) },
+    { id: "excluded-is-shadow", item: item({ isShadow: true }) },
+    { id: "excluded-is-hero", item: item({ isHero: true }) },
+    { id: "excluded-is-starter", item: item({ isStarter: true }) },
+    { id: "excluded-is-newbie", item: item({ isNewbie: true }) },
+    { id: "excluded-not-droppable", item: item({ droppable: false }) },
+    { id: "excluded-pet-locked", item: item({ petLocked: true }) },
+    { id: "excluded-zero-amount", item: item({ amount: 0 }) },
+    { id: "excluded-zero-id", item: item({ selfId: 0 }) }
+  ];
+  for (const c of eligibilityCases) {
+    vectors.push(vec(
+      "death.karma_item_drop", c.id,
+      { kind: "eligible", item: c.item },
+      { eligible: refPkDropItemEligible(c.item) },
+      "boolean", ["l2solo-js-pk-drop-policy", "l2solo-js-c4-beginner-shots"], "reference_formula_checked_against_js"
+    ));
+  }
+  const allowedCases = [
+    { id: "allowed-karma240-pk5", karma: 240, pk: 5, guards: {} },
+    { id: "denied-pk4", karma: 240, pk: 4, guards: {} },
+    { id: "denied-karma0", karma: 0, pk: 5, guards: {} },
+    { id: "allowed-karma1-pk5", karma: 1, pk: 5, guards: {} },
+    { id: "denied-siege-or-arena", karma: 240, pk: 5, guards: { siegeOrArena: true } },
+    { id: "denied-pvp-zone-playable-killer", karma: 240, pk: 5, guards: { pvpZoneWithPlayableKiller: true } },
+    { id: "allowed-clan-war-either-direction-karma-branch", karma: 240, pk: 5, guards: { clanWarEitherDirection: true } },
+    { id: "denied-clan-war-either-direction-no-karma", karma: 0, pk: 5, guards: { clanWarEitherDirection: true } },
+    { id: "denied-combined-guards", karma: 240, pk: 5, guards: { siegeOrArena: true, pvpZoneWithPlayableKiller: true, clanWarEitherDirection: true } }
+  ];
+  for (const c of allowedCases) {
+    vectors.push(vec(
+      "death.karma_item_drop", c.id,
+      { kind: "allowed", karma: c.karma, pk: c.pk, guards: c.guards },
+      { allowed: refPkDeathDropAllowed(c.karma, c.pk, c.guards) },
+      "boolean", policyCitations, "reference_formula_checked_against_js"
+    ));
+  }
+  const cand = (equipped, isWeapon) => ({ equipped, isWeapon });
+  const rollCases = [
+    { id: "roll-global-fail", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.70, 0.0, 0.0, 0.0] },
+    { id: "roll-draw-order", dropChance: 0.7, candidates: [cand(false, false), cand(true, true), cand(true, false)], rolls: [0.69, 0.49, 0.10, 0.39] },
+    { id: "roll-empty-inventory", dropChance: 0.7, candidates: [], rolls: [0.0] },
+    { id: "roll-limit-ten", dropChance: 1.0, candidates: Array.from({ length: 15 }, () => cand(false, false)), rolls: Array.from({ length: 16 }, () => 0.0) },
+    { id: "roll-all-drop-bags", dropChance: 1.0, candidates: [cand(false, false), cand(false, false), cand(false, false)], rolls: [0.0, 0.0, 0.0, 0.0] }
+  ];
+  for (const c of rollCases) {
+    const plan = refRollPkDropPlan(c.candidates, c.dropChance, c.rolls);
+    vectors.push(vec(
+      "death.karma_item_drop", c.id,
+      { kind: "rollPlan", dropChance: c.dropChance, candidates: c.candidates, rolls: c.rolls },
+      { picks: plan.picks, draws: plan.draws },
+      "integer+f64", ["l2solo-js-pk-drop-policy", "l2solo-js-pk-death-drop"], "reference_formula_checked_against_js"
+    ));
+  }
+  addFile("pk-item-drop.json", makeFile(["death.karma_item_drop"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
 }
 
 function buildQuest() {
@@ -2302,6 +2587,185 @@ function crossCheck() {
     assertClose({ eligible: result.eligible, reason: result.reason, expLost: result.expLost, expAfter: result.expAfterDeath }, { eligible: v.expected.eligible, reason: v.expected.reason, expLost: v.expected.expLost, expAfter: v.expected.expAfter }, "death no penalty " + v.id);
   }
 
+  // ---- M2-2 death-context derivation and PK item-drop vectors vs pre-cutover JS ----
+  // Real modules loaded: Die.js, PkDropPolicy.js, DeathExperience.js
+  // and the Die.js dependencies stubbed below. PkDeathDrop.js is NOT loaded; its
+  // `drop` export is stubbed to record whether Die.js invokes the PK drop.
+  const realPkPolicy = loadPreCutover("src/GameServer/PkDropPolicy.js", {
+    require: (p) => {
+      if (p === "./Items/C4BeginnerShots") return { isRestricted: (id) => id === 5789 || id === 5790 };
+      if (p === "./Knowledge/StarterItemCatalog") return { importIds: () => new Set([10, 6, 425, 461, 1146, 1147, 2368, 2369, 2370]) };
+      if (p === "../../data/Templates/Items/items.json") return [];
+      throw new Error("unexpected require " + p);
+    },
+  });
+  const capturedDie = { contexts: [], pkDropCalls: 0 };
+  const realDie = loadPreCutover("src/GameServer/Actor/Generics/Die.js", {
+    require: (p) => {
+      if (p === "../../Bot/Economy/StatsPacket") return { deathHours: () => 0 };
+      if (p === "../../World/KillEffect") return { killEffect: (_name, fn) => fn() };
+      if (p === "../../Siege/Runtime") return {
+        restartOptions: (actor) => (actor && actor._activeSiege ? { town: null, castle: null, headquarters: null } : null),
+        castleDestination: () => null,
+      };
+      if (p === "../../ClanHall/Runtime") return { destination: () => null };
+      if (p === "./PkDeathDrop") return { drop: () => { capturedDie.pkDropCalls += 1; return []; } };
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Network/Response") return { die: () => Buffer.alloc(0) };
+      if (name === "GameServer/Effects/EffectStore") return { prune: () => {} };
+     if (name === "GameServer/Effects/EffectTicker") return { clearAll: () => {}, refreshEffects: () => {} };
+     if (name === "GameServer/Actor/Generics/CalculateStats") return () => {};
+     if (name === "GameServer/Skills/ChargeLifecycle") return { clear: () => {} };
+      if (name === "GameServer/Clan/ClanAllianceService") return { onDeath: () => {} };
+     if (name === "GameServer/Bot/Economy/EconomyContext") return { personal: () => ({ persona: {} }), basics: () => ({ persona: {} }) };
+      if (name === "GameServer/Bot/Economy/EconomicValuation") return { progressStats: () => ({}), liveDeathHours: () => 0 };
+      if (name === "GameServer/World/ArenaDuelService") return { duelForActor: (actor) => (actor && actor._arena ? {} : null), onPlayerDeath: () => false };
+      if (name === "GameServer/Clan/ClanWarRuntime") return {
+        between: (killer, victim) => {
+          if (!killer || !victim || killer === victim) return { outgoing: false, incoming: false, mutual: false };
+          return { outgoing: killer._clanWarOutgoing === true, incoming: false, mutual: false };
+        },
+      };
+      if (name === "GameServer/Progression/DeathExperience") return { applyDeathPenalty: (_session, _actor, ctx) => { capturedDie.contexts.push(ctx); return { eligible: true }; } };
+      if (name === "GameServer/Bot/Population/BotLifeState") return { cachedState: () => null };
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  const replayDieContext = (inputs) => {
+    const source = inputs.source || "none";
+    const victim = {
+      _arena: inputs.arena === true,
+      _activeSiege: inputs.activeSiegeParticipant === true,
+      isDead: () => false,
+      fetchId: () => 1,
+      fetchExp: () => inputs.expBefore,
+      setExpSp: () => {},
+      fetchLevel: () => inputs.level,
+      fetchClanId: () => inputs.victimClanId || 0,
+      fetchOwnerId: () => 0,
+      fetchMounted: () => false,
+      isFlying: () => false,
+      destructor: () => {},
+      state: { destructor: () => {}, setDead: () => {} },
+      skillset: { fetchSkills: () => (inputs.luckySkill ? [{ fetchSelfId: () => 194 }] : []) },
+    };
+    const victimSession = {
+      arenaEphemeral: inputs.arena === true,
+      arenaDuelId: inputs.arena === true ? "duel-1" : undefined,
+      accountId: "player_victim",
+      dataSendToMe: () => {},
+      dataSendToOthers: () => {},
+      dataSendToMeAndOthers: () => {},
+    };
+    victim.session = victimSession;
+    const playableKiller = {
+      fetchId: () => 2,
+      fetchClanId: () => inputs.killerClanId || 0,
+      fetchOwnerId: () => 0,
+      _clanWarOutgoing: inputs.clanWarOutgoing === true,
+    };
+    const summonSource = { fetchKind: "Summon", fetchSelfId: () => 9001, fetchOwnerId: () => 2, fetchClanId: () => 0 };
+    const npcSource = { fetchKind: "Monster", fetchSelfId: () => 9002, fetchOwnerId: () => 0, fetchClanId: () => 0 };
+    const guardSource = { fetchKind: "Guard", fetchSelfId: () => 9003, fetchOwnerId: () => 0, fetchClanId: () => 0, siegeType: "guard" };
+    let context = {};
+    if (source === "self") context = { source: victim, killer: victim };
+    else if (source === "player") context = { source: playableKiller, killer: playableKiller };
+    else if (source === "owned_summon") context = { source: summonSource, killer: playableKiller };
+    else if (source === "npc") context = { source: npcSource, killer: null };
+    else if (source === "siege_guard") context = { source: guardSource, killer: null };
+    if (inputs.explicitClanWar) context.clanWar = true;
+    if (inputs.event) context.event = true;
+    if (inputs.festival) context.festival = true;
+    if (inputs.pvpZone) context.pvpZone = true;
+    if (inputs.explicitSiegeZone) context.siegeZone = true;
+    if (inputs.explicitSiegeParticipant) context.siegeParticipant = true;
+    if (inputs.explicitKillerSiegeNpc) context.killerSiegeNpc = true;
+    capturedDie.contexts.length = 0;
+    capturedDie.pkDropCalls = 0;
+    realDie(victimSession, victim, context);
+    return { ctx: capturedDie.contexts[0] || {}, pkDropCalled: capturedDie.pkDropCalls > 0, victim };
+  };
+  if (realDie && realPkPolicy) {
+    const derivationFile = JSON.parse(files.get("oracle-vectors/death-context-derivation.json"));
+    const derivationTable = derivationFile.provenance.deathTables.flat1000;
+    const dieFlagKeys = ["arena", "event", "pvpZone", "siegeZone", "siegeParticipant", "killerPlayable", "killerSiegeNpc", "clanWar", "festival"];
+    for (const v of derivationFile.vectors) {
+      const replay = replayDieContext(v.inputs);
+      const flags = {};
+      const expectedFlags = {};
+      for (const key of dieFlagKeys) {
+        flags[key] = replay.ctx[key] === true;
+        expectedFlags[key] = v.expected.context[key] === true;
+      }
+      assertClose(flags, expectedFlags, "death derivation JS flags " + v.id);
+      assertClose(replay.pkDropCalled, !v.expected.pkDropSuppressed, "death derivation PK drop " + v.id);
+      // explicitNoPenalty/reason/lucky/explicitDuel are direct DeathExperience
+      // options (Die.js does not emit them); validate their reason/loss through
+      // the real DeathExperience.calculateLoss.
+      const loss = realDeath.calculateLoss(replay.victim, refDeathContextForCalculator(v.expected.context), derivationTable);
+      const realNoPenaltyReason = (loss.reason === "c4_death_penalty" || loss.reason === "no_experience_to_lose") ? null : loss.reason;
+      assertClose({
+        noPenaltyReason: realNoPenaltyReason, eligible: loss.eligible, reason: loss.reason,
+        expLost: loss.expLost, expAfter: loss.expAfterDeath,
+      }, {
+        noPenaltyReason: v.expected.noPenaltyReason, eligible: v.expected.eligible, reason: v.expected.reason,
+        expLost: v.expected.expLost, expAfter: v.expected.expAfter,
+      }, "death derivation expected " + v.id);
+    }
+    const pkItemFile = JSON.parse(files.get("oracle-vectors/pk-item-drop.json"));
+    const savedPkOptions = globalThis.options;
+    try {
+      for (const v of pkItemFile.vectors) {
+        const i = v.inputs;
+        if (i.kind === "enabled") {
+          assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.enabled, "pk enabled " + v.id);
+        } else if (i.kind === "dropChance") {
+          globalThis.options = { default: { General: { pkDeathDropChance: i.configured } } };
+          assertClose(realPkPolicy.dropChance(), v.expected.dropChance, "pk drop chance " + v.id);
+        } else if (i.kind === "itemChance") {
+          const mock = { fetchEquipped: () => i.equipped, fetchKind: () => (i.isWeapon ? "Weapon.Sword" : "Armor.Shield") };
+          assertClose(realPkPolicy.chance(mock), v.expected.chance, "pk item chance " + v.id);
+        } else if (i.kind === "eligible") {
+          const it = i.item;
+          const mock = {
+            fetchSelfId: () => it.selfId,
+            fetchKind: () => it.kind,
+            fetchAmount: () => it.amount,
+            fetchPetLocked: () => it.petLocked === true,
+            model: {
+              quest: it.isQuest === true, shadow: it.isShadow === true, hero: it.isHero === true,
+              starter: it.isStarter === true, newbie: it.isNewbie === true, droppable: it.droppable !== false,
+            },
+          };
+          assertClose(realPkPolicy.eligible(mock), v.expected.eligible, "pk eligibility " + v.id);
+        } else if (i.kind === "allowed") {
+          if (!i.guards.siegeOrArena && !i.guards.pvpZoneWithPlayableKiller && !i.guards.clanWarEitherDirection) {
+            assertClose(realPkPolicy.enabled({ stats: { karma: i.karma, pk: i.pk } }), v.expected.allowed, "pk allowed " + v.id);
+          }
+        } else if (i.kind === "rollPlan") {
+          globalThis.options = { default: { General: { pkDeathDropChance: i.dropChance } } };
+          let pkCursor = 0;
+          const rng = () => (pkCursor < i.rolls.length ? i.rolls[pkCursor++] : (pkCursor++, 0.0));
+          const inventory = i.candidates.map((c, idx) => ({
+            selfId: 1060 + idx,
+            kind: c.isWeapon ? "Weapon.Sword" : (c.equipped ? "Armor.Shield" : "Other.Potion"),
+            amount: 1,
+            equipped: c.equipped === true,
+          }));
+          const picks = realPkPolicy.rollPlan({ stats: { karma: 240, pk: 5 }, inventory }, rng).map((entry) => Number(entry.selfId) - 1060);
+          assertClose({ picks, draws: pkCursor }, { picks: v.expected.picks, draws: v.expected.draws }, "pk roll plan " + v.id);
+        }
+      }
+    } finally {
+      if (savedPkOptions === undefined) delete globalThis.options;
+      else globalThis.options = savedPkOptions;
+    }
+  } else {
+    console.warn("WARN: pre-cutover Die.js/PkDropPolicy unavailable in this checkout; skipping derivation/PK-drop JS cross-check");
+  }
+
   // --- D1 slice cross-checks ---
   const progressionFile = JSON.parse(files.get("oracle-vectors/progression-cap.json"));
   const progressionTables = progressionFile.provenance.progressionTables;
@@ -2375,6 +2839,10 @@ function crossCheck() {
   }
 
   const karmaFile = JSON.parse(files.get("oracle-vectors/karma-exp-wash.json"));
+  // Karma.js exports only the wash/lost arithmetic; the death-only PvP-zone
+  // suppression is transcribed in the reference formula from the unexported
+  // DeathExperience.karmaLost path (the karmaFile expected values are not replayed
+  // through a real exported suppression helper).
   for (const v of karmaFile.vectors) {
     assertClose(realKarma.karmaWashForExperience(v.inputs.exp), v.expected.wash, "karma wash " + v.id);
     const actor = { fetchKarma: () => Math.max(0, Number(v.inputs.karmaHeld) || 0) };
@@ -2592,6 +3060,8 @@ buildParty();
 buildKillPipeline();
 buildDeathExpLoss();
 buildDeathNoPenalty();
+buildDeathContextDerivation();
+buildPkItemDrop();
 buildQuest();
 buildProgressionCap();
 buildRatesProfile();

@@ -41,6 +41,8 @@ def deathExpLoss (interval bps : Nat) : Option Nat :=
 /-- `DeathExperience.noPenaltyReason` context flags. -/
 structure DeathPenaltyContext where
   explicitNoPenalty : Bool := false
+  /-- `context.reason`: custom reason used only when `explicitNoPenalty` is set. -/
+  explicitReason : Option String := none
   arena : Bool := false
   event : Bool := false
   duel : Bool := false
@@ -64,6 +66,13 @@ protects levels 1..4. -/
 def hasLuckyProtection (level : Nat) (knowsLuckySkill : Bool) : Bool :=
   decide (level ≤ 4) && knowsLuckySkill
 
+/-- `context.reason || 'explicit_no_penalty'`: a non-empty custom reason wins;
+an absent or empty reason falls back to the fixed tag. -/
+def explicitNoPenaltyReason (reason : Option String) : String :=
+  match reason with
+  | some r => if r = "" then "explicit_no_penalty" else r
+  | none => "explicit_no_penalty"
+
 /-- At or above the configured maximum level the final EXP interval is used. -/
 def isMaxLevel (level maxLevel : Nat) : Prop := maxLevel ≤ level
 
@@ -78,7 +87,7 @@ def deathLevelInterval (level maxLevel : Nat) (thresholds : Nat → Nat) : Nat :
 
 /-- `DeathExperience.noPenaltyReason` as an exact reason tag. -/
 def deathNoPenaltyReason (level : Nat) (ctx : DeathPenaltyContext) : Option String :=
-  if ctx.explicitNoPenalty then some "explicit_no_penalty"
+  if ctx.explicitNoPenalty then some (explicitNoPenaltyReason ctx.explicitReason)
   else if ctx.arena then some "arena"
   else if ctx.event then some "event"
   else if ctx.duel then some "duel"

@@ -146,10 +146,23 @@ theorem quarterPenalty_iff (ctx : DeathPenaltyContext) :
   simp [Bool.or_eq_true]
 
 theorem deathNoPenaltyReason_explicit (level : Nat) (ctx : DeathPenaltyContext)
-    (h : ctx.explicitNoPenalty = true) :
+    (h : ctx.explicitNoPenalty = true) (hreason : ctx.explicitReason = none) :
     deathNoPenaltyReason level ctx = some "explicit_no_penalty" := by
-  unfold deathNoPenaltyReason
-  simp [h]
+  unfold deathNoPenaltyReason explicitNoPenaltyReason
+  simp [h, hreason]
+
+theorem deathNoPenaltyReason_explicit_custom (level : Nat) (ctx : DeathPenaltyContext)
+    (h : ctx.explicitNoPenalty = true) (r : String)
+    (hreason : ctx.explicitReason = some r) (hr : r ≠ "") :
+    deathNoPenaltyReason level ctx = some r := by
+  unfold deathNoPenaltyReason explicitNoPenaltyReason
+  simp [h, hreason, hr]
+
+theorem deathNoPenaltyReason_explicit_empty (level : Nat) (ctx : DeathPenaltyContext)
+    (h : ctx.explicitNoPenalty = true) (hreason : ctx.explicitReason = some "") :
+    deathNoPenaltyReason level ctx = some "explicit_no_penalty" := by
+  unfold deathNoPenaltyReason explicitNoPenaltyReason
+  simp [h, hreason]
 
 theorem deathNoPenaltyReason_arena (level : Nat) (ctx : DeathPenaltyContext)
     (hex : ctx.explicitNoPenalty = false) (h : ctx.arena = true) :

@@ -17,6 +17,10 @@ use l2_c4_rules_core::death_exp_loss_bps;
 pub struct DeathPenaltyContext {
     /// Explicit `noPenalty` override.
     pub explicit_no_penalty: bool,
+    /// `context.reason`: custom reason used only when `explicit_no_penalty` is set.
+    /// An absent or empty reason falls back to the fixed `explicit_no_penalty` tag
+    /// (`context.reason || 'explicit_no_penalty'`).
+    pub explicit_reason: Option<&'static str>,
     pub arena: bool,
     pub event: bool,
     pub duel: bool,
@@ -62,7 +66,11 @@ pub fn has_lucky_protection(level: i32, knows_lucky_skill: bool) -> bool {
 #[inline]
 pub fn death_no_penalty_reason(level: i32, ctx: DeathPenaltyContext) -> Option<&'static str> {
     if ctx.explicit_no_penalty {
-        return Some("explicit_no_penalty");
+        return Some(
+            ctx.explicit_reason
+                .filter(|reason| !reason.is_empty())
+                .unwrap_or("explicit_no_penalty"),
+        );
     }
     if ctx.arena || ctx.event || ctx.duel {
         return Some(if ctx.arena {
@@ -86,6 +94,134 @@ pub fn death_no_penalty_reason(level: i32, ctx: DeathPenaltyContext) -> Option<&
         return Some("siege_participant");
     }
     None
+}
+
+/// Raw damage source kind for `Die.js` death-context derivation, after a
+/// summon/pet owner is resolved (`ReceivedHit` passes an owner-resolved
+/// `killer`, and `Die.js` falls back to `context.source` when that is null).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DeathSourceKind {
+    /// No source/killer (for example a lethal/trap/fall death without a killer id).
+    #[default]
+    None,
+    /// The source is the victim itself (self-damage, `killer === actor`).
+    SelfSource,
+    /// Another playable character: an online player or a bot.
+    Playable,
+    /// An owned summon/pet resolved to its playable owner (other than the victim).
+    OwnedSummon,
+    /// A non-playable source: an NPC/monster or a summon whose owner did not resolve.
+    Npc,
+    /// A siege guard NPC (`killer?.siegeType === 'guard'`).
+    SiegeGuard,
+}
+
+impl DeathSourceKind {
+    /// Whether the source resolves to a playable acting character other than the victim.
+    #[inline]
+    pub fn killer_playable(self) -> bool {
+        matches!(self, Self::Playable | Self::OwnedSummon)
+    }
+
+    /// Whether the source is a siege guard NPC (`killer?.siegeType === 'guard'`).
+    #[inline]
+    pub fn killer_siege_npc(self) -> bool {
+        matches!(self, Self::SiegeGuard)
+    }
+}
+
+/// Inputs to the `Die.js`/`DeathExperience` no-penalty context derivation.
+///
+/// Runtime-model fields (`source`, clan ids, `clan_war_outgoing`,
+/// `active_siege_participant`, `arena`, `lucky_skill`) come from live state; the
+/// `explicit_*`, `event`, `festival`, `pvp_zone` and `lucky` fields mirror the
+/// explicit context flags `Die.js`/`DeathExperience` accept from callers.
+/// `explicit_duel` is the direct `DeathExperience` `duel` flag (the arena/duel
+/// participant path maps to `arena` in `Die.js`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DeathContextInputs {
+    pub source: DeathSourceKind,
+    pub victim_clan_id: i64,
+    /// Acting player's clan id for a playable killer (owner-resolved for a summon/pet).
+    pub killer_clan_id: i64,
+    /// `ClanWarRuntime.between(killer, victim).outgoing`.
+    pub clan_war_outgoing: bool,
+    /// `Siege.Runtime.restartOptions(victim)` is non-null (active siege participant).
+    pub active_siege_participant: bool,
+    /// Victim arena/duel state (`arenaEphemeral || arenaDuelId || duelForActor`).
+    pub arena: bool,
+    /// Direct `DeathExperience` `duel` flag (not set by `Die.js`).
+    pub explicit_duel: bool,
+    pub event: bool,
+    pub festival: bool,
+    pub pvp_zone: bool,
+    pub explicit_clan_war: bool,
+    pub explicit_siege_zone: bool,
+    pub explicit_siege_participant: bool,
+    pub explicit_killer_siege_npc: bool,
+    pub explicit_no_penalty: bool,
+    pub explicit_reason: Option<&'static str>,
+    pub lucky: bool,
+    pub lucky_skill: bool,
+}
+
+/// Derived `DeathPenaltyContext` plus the `Die.js` PK-drop exemption bit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DerivedDeathContext {
+    pub context: DeathPenaltyContext,
+    /// `Die.js` skips `PkDeathDrop.drop` when in an active siege or an
+    /// arena/duel (`restartOptions(actor)` / `duelForActor(actor)` / ephemeral).
+    pub pk_drop_suppressed: bool,
+}
+
+/// `Die.js` death-context derivation: `{source_kind, clan war, siege, arena,
+/// event, festival, PvP zone, duel, explicit}` -> `DeathPenaltyContext` (the
+/// object passed to `DeathExperience.applyDeathPenalty`), plus the PK-drop
+/// suppression bit `Die.js` derives from the same state.
+pub fn derive_death_penalty_context(inputs: DeathContextInputs) -> DerivedDeathContext {
+    let killer_playable = inputs.source.killer_playable();
+    let killer_siege_npc = inputs.source.killer_siege_npc() || inputs.explicit_killer_siege_npc;
+    // JS: context.clanWar === true || !!killer && actor.clanId > 0 &&
+    // (killer.clanId > 0 || killer.ownerId > 0) && between(killer, actor).outgoing.
+    // The acting-player clan is already owner-resolved; non-playable sources have
+    // no clan relation (`between` resolves to neutral).
+    let clan_war = inputs.explicit_clan_war
+        || (killer_playable
+            && inputs.victim_clan_id > 0
+            && inputs.killer_clan_id > 0
+            && inputs.clan_war_outgoing);
+    // JS: siegeZone: !!siege || context.siegeZone === true;
+    //     siegeParticipant: !!siege || context.siegeParticipant === true.
+    let siege_zone = inputs.active_siege_participant || inputs.explicit_siege_zone;
+    let siege_participant = inputs.active_siege_participant || inputs.explicit_siege_participant;
+    let explicit_reason = if inputs.explicit_no_penalty {
+        inputs.explicit_reason
+    } else {
+        None
+    };
+    DerivedDeathContext {
+        context: DeathPenaltyContext {
+            explicit_no_penalty: inputs.explicit_no_penalty,
+            explicit_reason,
+            arena: inputs.arena,
+            event: inputs.event,
+            duel: inputs.explicit_duel,
+            pvp_zone: inputs.pvp_zone,
+            siege_zone,
+            siege_participant,
+            killer_playable,
+            killer_siege_npc,
+            clan_war,
+            festival: inputs.festival,
+            lucky: inputs.lucky,
+            lucky_skill: inputs.lucky_skill,
+        },
+        // JS Die.js: if (!siege && !duelForActor(actor)) PkDeathDrop.drop(...);
+        // PkDeathDrop.drop also refuses ephemeral arena sessions; `arena`
+        // covers arenaEphemeral/duelForActor. `active_siege_participant` is the
+        // native `Siege.Runtime.restartOptions` equivalent.
+        pk_drop_suppressed: inputs.active_siege_participant || inputs.arena,
+    }
 }
 
 /// `DeathExperience.levelInterval`: the EXP interval for `level` from the
@@ -246,6 +382,17 @@ mod tests {
             Some("explicit_no_penalty")
         );
         assert_eq!(
+            death_no_penalty_reason(
+                50,
+                DeathPenaltyContext {
+                    explicit_no_penalty: true,
+                    explicit_reason: Some("arena_custom"),
+                    ..base
+                }
+            ),
+            Some("arena_custom")
+        );
+        assert_eq!(
             death_no_penalty_reason(50, DeathPenaltyContext { arena: true, ..base }),
             Some("arena")
         );
@@ -308,5 +455,185 @@ mod tests {
         assert!(out.eligible);
         assert_eq!(out.exp_lost, 50);
         assert_eq!(out.exp_after, 0);
+    }
+
+    #[test]
+    fn explicit_custom_no_penalty_reason_matches_js() {
+        let table = flat_table();
+        let base = DeathPenaltyContext::default();
+        // `context.reason || 'explicit_no_penalty'`: a non-empty custom reason wins.
+        let custom = DeathPenaltyContext {
+            explicit_no_penalty: true,
+            explicit_reason: Some("arena_custom"),
+            ..base
+        };
+        assert_eq!(death_no_penalty_reason(50, custom), Some("arena_custom"));
+        let out = death_penalty(5000, 50, 78, &table, custom);
+        assert!(!out.eligible);
+        assert_eq!(out.reason, "arena_custom");
+        assert_eq!(out.exp_lost, 0);
+        assert_eq!(out.exp_after, 5000);
+
+        // An empty reason is falsy in JS and falls back to the default tag.
+        let empty = DeathPenaltyContext {
+            explicit_no_penalty: true,
+            explicit_reason: Some(""),
+            ..base
+        };
+        assert_eq!(death_no_penalty_reason(50, empty), Some("explicit_no_penalty"));
+
+        // A reason without the noPenalty flag is ignored.
+        let reason_only = DeathPenaltyContext {
+            explicit_no_penalty: false,
+            explicit_reason: Some("arena_custom"),
+            ..base
+        };
+        assert_eq!(death_no_penalty_reason(50, reason_only), None);
+        assert_eq!(death_penalty(5000, 50, 78, &table, reason_only).reason, "c4_death_penalty");
+
+        // Explicit wins over arena/lucky/clan-war quartering.
+        let over = DeathPenaltyContext {
+            explicit_no_penalty: true,
+            explicit_reason: Some("custom"),
+            arena: true,
+            lucky: true,
+            clan_war: true,
+            ..base
+        };
+        assert_eq!(death_no_penalty_reason(50, over), Some("custom"));
+        assert_eq!(death_penalty(5000, 50, 78, &table, over).exp_lost, 0);
+    }
+
+    #[test]
+    fn derivation_maps_state_flags_to_death_context() {
+        let table = flat_table();
+        let base = DeathContextInputs::default();
+
+        // No killer: no exemptions and no PK-drop suppression; the penalty applies.
+        let none = derive_death_penalty_context(base);
+        assert_eq!(none.context, DeathPenaltyContext::default());
+        assert!(!none.pk_drop_suppressed);
+
+        // A playable killer alone sets only killer_playable.
+        let player = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Playable,
+            ..base
+        });
+        assert!(player.context.killer_playable);
+        assert!(!player.context.siege_zone && !player.context.siege_participant);
+
+        // Active siege participant + playable killer: both siege flags, exemption,
+        // and PK drop suppressed (Die.js `!siege`).
+        let siege = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Playable,
+            active_siege_participant: true,
+            ..base
+        });
+        assert!(siege.context.siege_zone && siege.context.siege_participant);
+        assert!(siege.pk_drop_suppressed);
+        let out = death_penalty(5000, 50, 78, &table, siege.context);
+        assert!(!out.eligible);
+        assert_eq!(out.reason, "siege_participant");
+
+        // A lethal/trap/fall death with no killer inside an active siege keeps the
+        // siege flags and PK-drop skip, but is NOT exempt (needs a playable or
+        // siege-NPC killer).
+        let siege_no_killer = derive_death_penalty_context(DeathContextInputs {
+            active_siege_participant: true,
+            ..base
+        });
+        assert!(siege_no_killer.context.siege_zone && siege_no_killer.context.siege_participant);
+        assert!(!siege_no_killer.context.killer_playable);
+        assert!(siege_no_killer.pk_drop_suppressed);
+        let out = death_penalty(5000, 50, 78, &table, siege_no_killer.context);
+        assert!(out.eligible);
+        assert_eq!(out.exp_lost, 40);
+
+        // A siege guard NPC (no playable killer) still exempts a siege participant.
+        let guard = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::SiegeGuard,
+            active_siege_participant: true,
+            ..base
+        });
+        assert!(guard.context.killer_siege_npc && !guard.context.killer_playable);
+        assert_eq!(
+            death_penalty(5000, 50, 78, &table, guard.context).reason,
+            "siege_participant"
+        );
+
+        // Outgoing clan war quarters only with a playable acting player and both clans.
+        let war = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Playable,
+            victim_clan_id: 100,
+            killer_clan_id: 200,
+            clan_war_outgoing: true,
+            ..base
+        });
+        assert!(war.context.clan_war);
+        assert_eq!(death_penalty(5000, 50, 78, &table, war.context).exp_lost, 10);
+        let war_summon = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::OwnedSummon,
+            victim_clan_id: 100,
+            killer_clan_id: 200,
+            clan_war_outgoing: true,
+            ..base
+        });
+        assert!(war_summon.context.killer_playable && war_summon.context.clan_war);
+        // Only incoming war (outgoing false) does not quarter.
+        let war_incoming = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Playable,
+            victim_clan_id: 100,
+            killer_clan_id: 200,
+            ..base
+        });
+        assert!(!war_incoming.context.clan_war);
+        // A non-playable killer has no clan relation even when the flag is set.
+        let war_npc = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Npc,
+            victim_clan_id: 100,
+            killer_clan_id: 200,
+            clan_war_outgoing: true,
+            ..base
+        });
+        assert!(!war_npc.context.clan_war);
+
+        // Arena suppresses the penalty and the PK drop; direct `duel` only the penalty.
+        let arena = derive_death_penalty_context(DeathContextInputs { arena: true, ..base });
+        assert_eq!(
+            death_penalty(5000, 50, 78, &table, arena.context).reason,
+            "arena"
+        );
+        assert!(arena.pk_drop_suppressed);
+        let duel = derive_death_penalty_context(DeathContextInputs {
+            explicit_duel: true,
+            ..base
+        });
+        assert_eq!(
+            death_penalty(5000, 50, 78, &table, duel.context).reason,
+            "duel"
+        );
+        assert!(!duel.pk_drop_suppressed, "Die.js does not consult context.duel for PK drop");
+
+        // Explicit context flags OR with derived state; explicit no-penalty wins.
+        let explicit = derive_death_penalty_context(DeathContextInputs {
+            source: DeathSourceKind::Playable,
+            explicit_siege_zone: true,
+            explicit_siege_participant: true,
+            explicit_no_penalty: true,
+            explicit_reason: Some("war_holiday"),
+            ..base
+        });
+        assert!(explicit.context.siege_zone && explicit.context.siege_participant);
+        assert_eq!(explicit.context.explicit_reason, Some("war_holiday"));
+        assert_eq!(death_no_penalty_reason(50, explicit.context), Some("war_holiday"));
+        // Explicit siege flags alone do not suppress PK drop; only active siege/arena does.
+        assert!(!explicit.pk_drop_suppressed);
+        // A reason without noPenalty is dropped from the derived context.
+        let ignored = derive_death_penalty_context(DeathContextInputs {
+            explicit_reason: Some("arena_custom"),
+            ..base
+        });
+        assert_eq!(ignored.context.explicit_reason, None);
+        assert_eq!(death_no_penalty_reason(50, ignored.context), None);
     }
 }

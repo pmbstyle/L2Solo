@@ -1,0 +1,1905 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "death.penalty_context_derivation"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-arena-duel-service",
+      "l2solo-js-bot-pvp-threats",
+      "l2solo-js-castle-siege",
+      "l2solo-js-clan-war-rules",
+      "l2solo-js-clan-war-runtime",
+      "l2solo-js-death-experience",
+      "l2solo-js-die",
+      "l2solo-js-received-hit",
+      "l2solo-js-siege-runtime",
+      "lisvus-pc-death",
+      "mobius-player"
+    ],
+    "deathTables": {
+      "flat1000": [
+        0,
+        1000,
+        2000,
+        3000,
+        4000,
+        5000,
+        6000,
+        7000,
+        8000,
+        9000,
+        10000,
+        11000,
+        12000,
+        13000,
+        14000,
+        15000,
+        16000,
+        17000,
+        18000,
+        19000,
+        20000,
+        21000,
+        22000,
+        23000,
+        24000,
+        25000,
+        26000,
+        27000,
+        28000,
+        29000,
+        30000,
+        31000,
+        32000,
+        33000,
+        34000,
+        35000,
+        36000,
+        37000,
+        38000,
+        39000,
+        40000,
+        41000,
+        42000,
+        43000,
+        44000,
+        45000,
+        46000,
+        47000,
+        48000,
+        49000,
+        50000,
+        51000,
+        52000,
+        53000,
+        54000,
+        55000,
+        56000,
+        57000,
+        58000,
+        59000,
+        60000,
+        61000,
+        62000,
+        63000,
+        64000,
+        65000,
+        66000,
+        67000,
+        68000,
+        69000,
+        70000,
+        71000,
+        72000,
+        73000,
+        74000,
+        75000,
+        76000,
+        77000,
+        78000,
+        79000,
+        80000
+      ]
+    }
+  },
+  "vectors": [
+    {
+      "id": "no-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "self-source",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "self"
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "player-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player"
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "summon-owner-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "owned_summon",
+        "killerClanId": 201
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "npc-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "npc"
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "siege-guard-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "siege_guard",
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": true,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "siege_participant",
+        "eligible": false,
+        "reason": "siege_participant",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "active-siege-player-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "siege_participant",
+        "eligible": false,
+        "reason": "siege_participant",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "active-siege-no-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "active-siege-npc-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "npc",
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "outgoing-clan-war",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "victimClanId": 100,
+        "killerClanId": 200,
+        "clanWarOutgoing": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "incoming-only-clan-war",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "victimClanId": 100,
+        "killerClanId": 200
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "clan-war-no-victim-clan",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "victimClanId": 0,
+        "killerClanId": 200,
+        "clanWarOutgoing": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "clan-war-npc-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "npc",
+        "victimClanId": 100,
+        "killerClanId": 200,
+        "clanWarOutgoing": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "clan-war-owner-resolved-summon",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "owned_summon",
+        "victimClanId": 100,
+        "killerClanId": 200,
+        "clanWarOutgoing": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "arena-participant",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "arena": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": true,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "arena",
+        "eligible": false,
+        "reason": "arena",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "arena-player-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "arena": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": true,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "arena",
+        "eligible": false,
+        "reason": "arena",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-duel",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitDuel": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": true,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "duel",
+        "eligible": false,
+        "reason": "duel",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "event-over-arena",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "arena": true,
+        "event": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": true,
+          "event": true,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "arena",
+        "eligible": false,
+        "reason": "arena",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "pvp-zone-player-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "pvpZone": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": true,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "pvp_zone",
+        "eligible": false,
+        "reason": "pvp_zone",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "pvp-zone-npc-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "npc",
+        "pvpZone": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": true,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "pvp-zone-siege-zone-nonparticipant",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "pvpZone": true,
+        "explicitSiegeZone": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": true,
+          "siegeZone": true,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-siege-participant",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "explicitSiegeZone": true,
+        "explicitSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "siege_participant",
+        "eligible": false,
+        "reason": "siege_participant",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-killer-siege-npc",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "npc",
+        "explicitSiegeZone": true,
+        "explicitSiegeParticipant": true,
+        "explicitKillerSiegeNpc": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": true,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "siege_participant",
+        "eligible": false,
+        "reason": "siege_participant",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-siege-participant-no-killer",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitSiegeZone": true,
+        "explicitSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "clan-war-and-festival",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "festival": true,
+        "explicitClanWar": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "festival": true,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-no-penalty-custom",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "explicitReason": "arena_custom"
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": true,
+          "explicitReason": "arena_custom",
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "arena_custom",
+        "eligible": false,
+        "reason": "arena_custom",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-no-penalty-default",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitNoPenalty": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": true,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "explicit_no_penalty",
+        "eligible": false,
+        "reason": "explicit_no_penalty",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-no-penalty-empty-reason",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "explicitReason": ""
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": true,
+          "explicitReason": "",
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "explicit_no_penalty",
+        "eligible": false,
+        "reason": "explicit_no_penalty",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-reason-without-flag",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitReason": "arena_custom"
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 40,
+        "expAfter": 4960
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "explicit-no-penalty-over-clan-war",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "explicitNoPenalty": true,
+        "explicitReason": "war_holiday",
+        "festival": true,
+        "explicitClanWar": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": true,
+          "explicitReason": "war_holiday",
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "festival": true,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "war_holiday",
+        "eligible": false,
+        "reason": "war_holiday",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "lucky-skill-l4",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 4,
+        "expBefore": 5000,
+        "luckySkill": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": true
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "lucky",
+        "eligible": false,
+        "reason": "lucky",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "lucky-skill-l5",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 5,
+        "expBefore": 5000,
+        "luckySkill": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": true
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 100,
+        "expAfter": 4900
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "lucky-context-over-clan-war",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "lucky": true,
+        "explicitClanWar": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "festival": false,
+          "lucky": true,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "lucky",
+        "eligible": false,
+        "reason": "lucky",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "arena-and-active-siege",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "arena": true,
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": true,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "arena",
+        "eligible": false,
+        "reason": "arena",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "owned-summon-owner-in-siege",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "owned_summon",
+        "killerClanId": 201,
+        "activeSiegeParticipant": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": true,
+          "siegeParticipant": true,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": true,
+        "noPenaltyReason": "siege_participant",
+        "eligible": false,
+        "reason": "siege_participant",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    }
+  ]
+}
