@@ -258,7 +258,6 @@ pub(super) fn handle_bypass_admin_set_level(
     let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id) else {
         return;
     };
-    sync_expertise_penalty_flag(&runtime.world_data, state, conn_id, &ch, outbound);
     let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
         refresh_actor_after_progression_change(
             &runtime.world_data,
@@ -266,6 +265,7 @@ pub(super) fn handle_bypass_admin_set_level(
             state,
             conn_id,
             ch,
+            outbound,
         )
     else {
         return;
@@ -1411,7 +1411,6 @@ pub(super) fn handle_bypass_change_class(
     let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id) else {
         return;
     };
-    sync_expertise_penalty_flag(&runtime.world_data, state, conn_id, &ch, outbound);
     let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
         refresh_actor_after_progression_change(
             &runtime.world_data,
@@ -1419,6 +1418,7 @@ pub(super) fn handle_bypass_change_class(
             state,
             conn_id,
             ch,
+            outbound,
         )
     else {
         return;
@@ -3578,4 +3578,78 @@ mod tests {
         let snap = state.hot_world.get_entity(p1 as u32).unwrap();
         assert!((f64::from(snap.cp) - 17.5).abs() < 0.01);
     }
+
+    #[test]
+    fn admin_set_level_learning_expertise_clears_grade_penalty() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account("headless_1", "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: "headless_1".to_string(),
+                name: "AdmGrade3".to_string(),
+                class_id: 15,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level: 1,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                loc_x: 100,
+                loc_y: 100,
+                loc_z: 0,
+                starter_items: vec![NewItemSpec {
+                    self_id: 69,
+                    name: "Bastard Sword".to_string(),
+                    amount: 1,
+                    equipped: true,
+                    slot: 7,
+                    class1: 0,
+                    class2: 0,
+                }],
+                starter_skills: Vec::new(),
+                starter_shortcuts: Vec::new(),
+            })
+            .unwrap()
+            .id
+        };
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::Lobby;
+        session.username = Some("headless_1".to_string());
+        session.selected_char_id = Some(char_id);
+        state.sessions.insert(1, session);
+        let mut out = Vec::new();
+        runtime.on_enter_world(&mut state, 1, &mut out);
+        let login_etc = packets_for(&out, 1)
+            .into_iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("login EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(&login_etc), 1);
+        assert_eq!(state.sessions[&1].expertise_penalty, 1);
+
+        // Cleric learns Expertise (239) at level 20: the shared progression refresh
+        // must report the cleared grade penalty through EtcStatusUpdate.
+        let mut level_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut level_out);
+        let pkts = packets_for(&level_out, 1);
+        let etc = pkts
+            .iter()
+            .find(|p| p[0] == 0xf3)
+            .expect("learning Expertise via set-level must emit EtcStatusUpdate");
+        assert_eq!(parse_etc_expertise_penalty(etc), 0);
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert!(
+            ch.passive_skills.iter().any(|&(self_id, _)| self_id == 239),
+            "Cleric at level 20 must know Expertise (239)"
+        );
+    }
+
 }

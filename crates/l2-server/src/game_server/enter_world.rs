@@ -312,7 +312,10 @@ impl GameRuntime {
         };
         let henna_pkt = encode_henna_info([0; 6], &[]);
         // Emit the observed login EtcStatusUpdate position with the Expertise
-        // grade-penalty flag that matches the stats computed above.
+        // grade-penalty flag that matches the stats computed above. Residual
+        // (Low, documented): the reference only sends EtcStatusUpdate at login
+        // when the penalty/charge state is non-zero; native still emits the
+        // all-zero frame at the observed login slot, which clients accept.
         let etc_status_pkt = encode_etc_status_update(
             0,
             0,

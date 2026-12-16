@@ -1462,7 +1462,10 @@ fn tick_single_npc_combat(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data_loader::{NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod};
+    use crate::data_loader::{
+        NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SkillDef, SkillLevelDef,
+        SkillTreeEntry, SkillTreeLevel, SpawnPeriod,
+    };
     use crate::persistence::{NewCharacterSpec, WorldStore};
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
@@ -2408,4 +2411,120 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn kill_level_up_learning_expertise_emits_etc_status_update() {
+        // Class 1 (Warrior) learns Expertise (239) at level 20. Start at level 19
+        // with a D-grade weapon (penalty active) and level up through one kill.
+        let (mut world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 19, 0, 0, 78);
+        // The minimal test world has no skill trees; register Expertise (239) for
+        // class 1 at level 20 so the shared level-up award path can teach it.
+        world_data.add_test_skill(SkillDef {
+            self_id: 239,
+            name: "Expertise".to_string(),
+            passive: true,
+            spell: false,
+            distance: 0,
+            hit_time: 0,
+            reuse: 0,
+            buff: 0,
+            summon_total_life_time: 0,
+            summon_time_lost_idle: 0,
+            summon_time_lost_active: 0,
+            summon_item_id_ot: 0,
+            summon_item_consume_steps: 0,
+            summon_is_cubic: false,
+            levels: vec![1],
+            level_defs: vec![SkillLevelDef {
+                level: 1,
+                power: 1.0,
+                mp: 0.0,
+                hp: 0.0,
+                item_id: 0,
+                item_count: 0,
+                item_count_ot: 0,
+                npc_id: 0,
+                reuse: None,
+            }],
+        });
+        world_data.skill_trees.insert(
+            1,
+            vec![SkillTreeEntry {
+                self_id: 239,
+                name: "Expertise".to_string(),
+                levels: vec![SkillTreeLevel {
+                    level: 1,
+                    p_level: 20,
+                }],
+            }],
+        );
+        let char_id = i64::from(player_id);
+        let exp_before_level_20 = (world_data.static_world.experience().levels[19] - 1) as i64;
+        let (vhp, vmp, vcp) = world_data.vitals_for(1, 19);
+        {
+            let mut st = store.lock().unwrap();
+            st.update_class_and_vitals(char_id, 1, vhp, vhp, vmp, vmp)
+                .unwrap();
+            st.record_experience(char_id, 19, exp_before_level_20, 0, true)
+                .unwrap();
+            let added = st
+                .add_item(
+                    char_id,
+                    crate::persistence::AddItemSpec {
+                        self_id: 69,
+                        name: "Bastard Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            st.set_item_equip_state(char_id, added[0].id, true, 7)
+                .unwrap();
+        }
+        let _ = state
+            .hot_world
+            .set_vitals(player_id, vhp as f32, vhp as f32, vmp as f32, vmp as f32, vcp as f32, vcp as f32);
+        // The live grade penalty is 1 before Expertise is learned.
+        state.sessions.get_mut(&1).unwrap().expertise_penalty = 1;
+
+        // Turn the gremlin into a level-19 high-EXP mob so a single kill levels up.
+        {
+            let npc = state.npc_world.npcs.get_mut(&gremlin_id).unwrap();
+            let mut tmpl = (*npc.template).clone();
+            tmpl.level = 19;
+            // One kill awards ~36k EXP: enough to cross 835854 -> level 20, but
+            // not the 187921 gap to level 21.
+            tmpl.exp = 100.0;
+            tmpl.sp = 2;
+            npc.template = Arc::new(tmpl);
+        }
+
+        let mut out = Vec::new();
+        let lethal = apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        assert_eq!(lethal, 62);
+        let bodies = outgoing_bodies(&out);
+        let etc = bodies
+            .iter()
+            .find(|b| b[0] == 0xf3)
+            .expect("kill level-up teaching Expertise must emit EtcStatusUpdate");
+        let mut r = PacketReader::new(etc);
+        assert_eq!(r.opcode(), Some(0xf3));
+        for _ in 0..4 {
+            r.read_d().unwrap();
+        }
+        assert_eq!(r.read_d().unwrap(), 0, "Expertise learned clears the grade penalty");
+        assert_eq!(state.sessions[&1].expertise_penalty, 0);
+        let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch.level, 20);
+        assert!(
+            ch.passive_skills.iter().any(|&(self_id, _)| self_id == 239),
+            "level 20 Warrior must have learned Expertise (239)"
+        );
+    }
+
 }
