@@ -4,8 +4,10 @@
 //!
 //! The database file uses exactly the schema of the JS server (`database/sql/sqlite.sql`
 //! baseline plus whatever migrations the JS server has applied), so a `nodel2.sqlite`
-//! written by either server can be opened by the other. `l2-server` only touches the
-//! `accounts`, `characters`, `items`, `skills`, and `shortcuts` tables; every other table is left alone.
+//! written by either server can be opened by the other. `l2-server` writes the
+//! `accounts`, `characters`, `items`, `skills`, `shortcuts`, `character_quests` and
+//! `character_death_experience` tables (plus its own clan/bot-life/warehouse rows);
+//! the remaining JS tables are read-only or left alone.
 //!
 //! Hot fields (location, vitals, experience, item amounts) are coalesced in memory and
 //! written to SQLite in a single transaction by [`WorldStore::flush_hot_wal`] (called from
@@ -22,7 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
-use l2_progression_verified::resolve_exp_progression;
+use l2_cold_world_core::rng::js_round;
+use l2_progression_verified::{level_for_experience, resolve_exp_progression};
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
 use l2_quest_core::json::write_json_escaped;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -2643,11 +2646,63 @@ pub struct CharacterQuestRecord {
     pub variables: BTreeMap<String, String>,
 }
 
+/// One row of `character_death_experience` (schema-compatible with the JS
+/// server). `pending_restoration` is true while a resurrection/restart has not
+/// yet resolved the death entitlement.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeathExperienceRecord {
+    pub character_id: i64,
+    pub death_sequence: i32,
+    pub exp_before_death: i64,
+    pub exp_lost: i64,
+    pub exp_after_death: i64,
+    pub death_context: String,
+    pub penalty_applied_at: i64,
+    pub pending_restoration: bool,
+    pub resolved_at: Option<i64>,
+    pub resolution_reason: String,
+}
+
+/// Input to `WorldStore::apply_death_experience` (the committed death state).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeathExperienceApplySpec {
+    pub character_id: i64,
+    pub level: i32,
+    pub exp_before_death: i64,
+    pub exp_lost: i64,
+    pub exp_after_death: i64,
+    pub death_context: String,
+    pub penalty_applied_at: i64,
+    pub sp: Option<i64>,
+    pub karma: Option<i32>,
+}
+
+/// Result of `WorldStore::apply_death_experience`. `duplicate` is true when an
+/// existing pending death already recorded exactly the current EXP (a retried
+/// death must not apply the loss twice).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeathExperienceApplyOutcome {
+    pub record: DeathExperienceRecord,
+    pub duplicate: bool,
+}
+
+/// Result of `WorldStore::restore_character_death_experience`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeathExperienceRestoreOutcome {
+    pub record: DeathExperienceRecord,
+    pub restore_percent: f64,
+    pub restored_exp: i64,
+    pub total_exp: i64,
+    pub level: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuestStepCommitOutcome {
     pub state: String,
     pub variables: BTreeMap<String, String>,
     pub items_changed: bool,
+    /// Character level before the step's EXP award (for level-up detection).
+    pub level_before: i32,
     pub level: i32,
     pub total_exp: i64,
     pub total_sp: i64,
@@ -3423,6 +3478,36 @@ fn tx_move_item_to_wh_table(
             0,
         )))
     }
+}
+
+/// Reads one `character_death_experience` row (works on a connection or a
+/// transaction through deref).
+fn read_character_death_experience(
+    conn: &Connection,
+    character_id: i64,
+) -> io::Result<Option<DeathExperienceRecord>> {
+    conn.query_row(
+        "SELECT characterId, deathSequence, expBeforeDeath, expLost, expAfterDeath, \
+         deathContext, penaltyAppliedAt, pendingRestoration, resolvedAt, resolutionReason \
+         FROM character_death_experience WHERE characterId = ?1",
+        params![character_id],
+        |r| {
+            Ok(DeathExperienceRecord {
+                character_id: r.get(0)?,
+                death_sequence: r.get(1)?,
+                exp_before_death: r.get(2)?,
+                exp_lost: r.get(3)?,
+                exp_after_death: r.get(4)?,
+                death_context: r.get(5)?,
+                penalty_applied_at: r.get(6)?,
+                pending_restoration: r.get::<_, i64>(7)? != 0,
+                resolved_at: r.get(8)?,
+                resolution_reason: r.get(9)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(sql_err)
 }
 
 fn tx_inventory_slot_limit(tx: &Transaction<'_>, character_id: i64, race: i32) -> io::Result<usize> {
@@ -5222,6 +5307,223 @@ impl WorldStore {
         Ok((newbie, received, self.newbie_policy))
     }
 
+    /// Reads the persisted death entitlement for `character_id`.
+    pub fn fetch_character_death_experience(
+        &self,
+        character_id: i64,
+    ) -> io::Result<Option<DeathExperienceRecord>> {
+        read_character_death_experience(&self.conn, character_id)
+    }
+
+    /// Clears a pending death entitlement without restoring EXP
+    /// (`Database.clearCharacterDeathExperience`): a town/clan-hall restart or
+    /// any other non-resurrection recovery. Returns whether a row was cleared.
+    pub fn clear_character_death_experience(
+        &mut self,
+        character_id: i64,
+        reason: &str,
+        resolved_at: i64,
+    ) -> io::Result<bool> {
+        self.require_character(character_id)?;
+        let affected = self
+            .conn
+            .execute(
+                "UPDATE character_death_experience SET pendingRestoration = 0, resolvedAt = ?1, \
+                 resolutionReason = ?2 WHERE characterId = ?3 AND pendingRestoration = 1",
+                params![resolved_at, reason, character_id],
+            )
+            .map_err(sql_err)?;
+        Ok(affected > 0)
+    }
+
+    /// Atomically persists a death EXP penalty (`Database.applyCharacterDeathExperience`):
+    /// updates `characters.level/exp/sp/karma` and upserts the pending
+    /// `character_death_experience` row. A retried death whose pending row already
+    /// has the current `expAfterDeath` is reported as a duplicate with no write.
+    pub fn apply_death_experience(
+        &mut self,
+        spec: &DeathExperienceApplySpec,
+    ) -> io::Result<DeathExperienceApplyOutcome> {
+        let character_id = spec.character_id;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        let existing = read_character_death_experience(&tx, character_id)?;
+        let character_exp: i64 = tx
+            .query_row(
+                "SELECT exp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if let Some(existing) = existing.as_ref() {
+            if existing.pending_restoration && existing.exp_after_death == character_exp {
+                tx.commit().map_err(sql_err)?;
+                self.pending.remove(&character_id);
+                return Ok(DeathExperienceApplyOutcome {
+                    record: existing.clone(),
+                    duplicate: true,
+                });
+            }
+        }
+        let sequence = existing
+            .as_ref()
+            .map(|row| row.death_sequence)
+            .unwrap_or(0)
+            .saturating_add(1);
+        tx.execute(
+            "UPDATE characters SET level = ?1, exp = ?2, sp = COALESCE(?3, sp), \
+             karma = COALESCE(?4, karma) WHERE id = ?5",
+            params![
+                spec.level,
+                spec.exp_after_death,
+                spec.sp,
+                spec.karma,
+                character_id
+            ],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "INSERT INTO character_death_experience \
+             (characterId, deathSequence, expBeforeDeath, expLost, expAfterDeath, \
+              deathContext, penaltyAppliedAt, pendingRestoration, resolvedAt, resolutionReason) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, NULL, '') \
+             ON CONFLICT(characterId) DO UPDATE SET \
+              deathSequence = excluded.deathSequence, \
+              expBeforeDeath = excluded.expBeforeDeath, \
+              expLost = excluded.expLost, \
+              expAfterDeath = excluded.expAfterDeath, \
+              deathContext = excluded.deathContext, \
+              penaltyAppliedAt = excluded.penaltyAppliedAt, \
+              pendingRestoration = 1, \
+              resolvedAt = NULL, \
+              resolutionReason = ''",
+            params![
+                character_id,
+                sequence,
+                spec.exp_before_death,
+                spec.exp_lost,
+                spec.exp_after_death,
+                spec.death_context,
+                spec.penalty_applied_at
+            ],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(DeathExperienceApplyOutcome {
+            record: DeathExperienceRecord {
+                character_id,
+                death_sequence: sequence,
+                exp_before_death: spec.exp_before_death,
+                exp_lost: spec.exp_lost,
+                exp_after_death: spec.exp_after_death,
+                death_context: spec.death_context.clone(),
+                penalty_applied_at: spec.penalty_applied_at,
+                pending_restoration: true,
+                resolved_at: None,
+                resolution_reason: String::new(),
+            },
+            duplicate: false,
+        })
+    }
+
+    /// Atomically consumes a pending death entitlement for resurrection
+    /// (`Database.restoreCharacterDeathExperience`): restores
+    /// `min(expLost, round(expLost * restorePercent / 100))` capped at
+    /// `expBeforeDeath`, resolves the level from the C4 table under
+    /// `max_level`, and marks the row resolved. Returns `None` when there is
+    /// no pending entitlement, so restoration can never be applied twice.
+    pub fn restore_character_death_experience(
+        &mut self,
+        character_id: i64,
+        restore_percent: f64,
+        resolved_at: i64,
+        max_level: u32,
+    ) -> io::Result<Option<DeathExperienceRestoreOutcome>> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+        let Some(death) = read_character_death_experience(&tx, character_id)? else {
+            tx.commit().map_err(sql_err)?;
+            self.pending.remove(&character_id);
+            return Ok(None);
+        };
+        if !death.pending_restoration {
+            tx.commit().map_err(sql_err)?;
+            self.pending.remove(&character_id);
+            return Ok(None);
+        }
+        let (character_level, character_exp): (i32, i64) = tx
+            .query_row(
+                "SELECT level, exp FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(sql_err)?;
+        let percent = if restore_percent.is_finite() {
+            restore_percent.clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        let lost = death.exp_lost.max(0);
+        let restored_exp = js_round(lost as f64 * percent / 100.0)
+            .max(0.0)
+            .min(lost as f64) as i64;
+        let total_exp = death
+            .exp_before_death
+            .min(character_exp.saturating_add(restored_exp));
+        let level = match world_data.as_deref() {
+            Some(wd) => {
+                let thresholds = &wd.static_world.experience().levels;
+                level_for_experience(
+                    total_exp.max(0) as u64,
+                    character_level.max(1) as u32,
+                    max_level.max(1),
+                    thresholds,
+                ) as i32
+            }
+            None => character_level,
+        };
+        let consumed = tx
+            .execute(
+                "UPDATE character_death_experience SET pendingRestoration = 0, resolvedAt = ?1, \
+                 resolutionReason = 'resurrection' WHERE characterId = ?2 AND pendingRestoration = 1",
+                params![resolved_at, character_id],
+            )
+            .map_err(sql_err)?;
+        if consumed != 1 {
+            tx.commit().map_err(sql_err)?;
+            self.pending.remove(&character_id);
+            return Ok(None);
+        }
+        tx.execute(
+            "UPDATE characters SET level = ?1, exp = ?2 WHERE id = ?3",
+            params![level, total_exp, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        let mut record = death;
+        record.pending_restoration = false;
+        record.resolved_at = Some(resolved_at);
+        record.resolution_reason = "resurrection".to_string();
+        Ok(Some(DeathExperienceRestoreOutcome {
+            record,
+            restore_percent: percent,
+            restored_exp,
+            total_exp,
+            level,
+        }))
+    }
+
     /// Atomically applies a quest transition (`QuestStep.apply` / `Database.applyQuestStep`)
     /// with compare-and-swap on `(state, variables)`, item takes/gives, optional EXP/SP,
     /// and beginner shot receipt tracking.
@@ -5353,6 +5655,7 @@ impl WorldStore {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .map_err(sql_err)?;
+        let level_before = level;
         let mut granted_exp = 0;
         let mut granted_sp = 0;
         let mut exp_sp_changed = false;
@@ -5420,6 +5723,7 @@ impl WorldStore {
             state: next_state.to_string(),
             variables: committed_vars,
             items_changed,
+            level_before,
             level,
             total_exp,
             total_sp,
@@ -7609,6 +7913,164 @@ mod tests {
         assert_eq!(outcome2.granted_exp, 0);
         let ch = s.character_by_id(created.id).unwrap();
         assert_eq!((ch.level, ch.exp as u64), (60, exp_at_60));
+    }
+
+    #[test]
+    fn death_experience_apply_restore_clear_and_karma_update() {
+        let dir = TempDirGuard::new("death_exp");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world));
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s.create_character(spec("headless_1", "DeathHero")).unwrap();
+        s.record_experience(hero.id, 10, 55_000, 77, true).unwrap();
+        s.update_character_pvp_pk_karma(hero.id, 3, 6, 500).unwrap();
+        let before = s.character_by_id(hero.id).unwrap();
+        assert_eq!(
+            (before.level, before.exp, before.pvp, before.pk, before.karma),
+            (10, 55_000, 3, 6, 500)
+        );
+
+        // 10% of the level-10 interval (22972) = 2297; 55000 - 2297 = 52703 still level 10.
+        let applied = s
+            .apply_death_experience(&DeathExperienceApplySpec {
+                character_id: hero.id,
+                level: 10,
+                exp_before_death: 55_000,
+                exp_lost: 2_297,
+                exp_after_death: 52_703,
+                death_context: "{\"killerPlayable\":false}".to_string(),
+                penalty_applied_at: 1_000,
+                sp: None,
+                karma: Some(492),
+            })
+            .unwrap();
+        assert!(!applied.duplicate);
+        assert_eq!(applied.record.death_sequence, 1);
+        assert!(applied.record.pending_restoration);
+        let after = s.character_by_id(hero.id).unwrap();
+        assert_eq!(
+            (after.level, after.exp, after.pvp, after.pk, after.karma),
+            (10, 52_703, 3, 6, 492)
+        );
+        let row = s.fetch_character_death_experience(hero.id).unwrap().unwrap();
+        assert_eq!(row.exp_before_death, 55_000);
+        assert_eq!(row.exp_lost, 2_297);
+        assert_eq!(row.exp_after_death, 52_703);
+        assert_eq!(row.death_context, "{\"killerPlayable\":false}");
+        assert_eq!(row.penalty_applied_at, 1_000);
+        assert!(row.pending_restoration);
+        assert_eq!(row.resolved_at, None);
+        assert!(row.resolution_reason.is_empty());
+
+        // A retried death whose pending row already records the current DB EXP is
+        // reported as a duplicate and never applies the loss or karma twice.
+        let duplicate = s
+            .apply_death_experience(&DeathExperienceApplySpec {
+                character_id: hero.id,
+                level: 10,
+                exp_before_death: 55_000,
+                exp_lost: 2_297,
+                exp_after_death: 50_000,
+                death_context: String::new(),
+                penalty_applied_at: 2_000,
+                sp: None,
+                karma: Some(1),
+            })
+            .unwrap();
+        assert!(duplicate.duplicate);
+        assert_eq!(duplicate.record.exp_after_death, 52_703);
+        let unchanged = s.character_by_id(hero.id).unwrap();
+        assert_eq!((unchanged.exp, unchanged.karma), (52_703, 492));
+
+        // Resurrection restore 40%: round(2297 * 0.4) = 919; total =
+        // min(expBeforeDeath 55000, 52703 + 919 = 53622) = 53622, level 10.
+        let restored = s
+            .restore_character_death_experience(hero.id, 40.0, 2_000, 78)
+            .unwrap()
+            .expect("pending death restored");
+        assert_eq!(restored.restored_exp, 919);
+        assert_eq!(restored.total_exp, 53_622);
+        assert_eq!(restored.level, 10);
+        assert_eq!(restored.restore_percent, 40.0);
+        assert_eq!(restored.record.resolution_reason, "resurrection");
+        assert!(!restored.record.pending_restoration);
+        assert_eq!(restored.record.resolved_at, Some(2_000));
+        let ch = s.character_by_id(hero.id).unwrap();
+        assert_eq!((ch.level, ch.exp), (10, 53_622));
+        // A death entitlement is consumed once: restoration cannot be replayed.
+        assert!(s
+            .restore_character_death_experience(hero.id, 100.0, 2_500, 78)
+            .unwrap()
+            .is_none());
+
+        // Second death (new sequence) then a town restart clears the pending row.
+        let applied2 = s
+            .apply_death_experience(&DeathExperienceApplySpec {
+                character_id: hero.id,
+                level: 10,
+                exp_before_death: 53_622,
+                exp_lost: 2_297,
+                exp_after_death: 51_325,
+                death_context: "{}".to_string(),
+                penalty_applied_at: 3_000,
+                sp: None,
+                karma: None,
+            })
+            .unwrap();
+        assert!(!applied2.duplicate);
+        assert_eq!(applied2.record.death_sequence, 2);
+        assert!(s
+            .clear_character_death_experience(hero.id, "restart_to_town", 3_500)
+            .unwrap());
+        let row2 = s.fetch_character_death_experience(hero.id).unwrap().unwrap();
+        assert!(!row2.pending_restoration);
+        assert_eq!(row2.resolution_reason, "restart_to_town");
+        assert_eq!(row2.resolved_at, Some(3_500));
+        assert!(!s
+            .clear_character_death_experience(hero.id, "restart_to_town", 3_600)
+            .unwrap());
+        let ch2 = s.character_by_id(hero.id).unwrap();
+        assert_eq!((ch2.level, ch2.exp), (10, 51_325));
+    }
+
+    #[test]
+    fn death_restore_resolves_downward_level_boundary_from_experience_table() {
+        let dir = TempDirGuard::new("death_boundary");
+        let world = Arc::new(LoadedWorldData::minimal_builtin());
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.set_world_data(Arc::clone(&world));
+        s.ensure_account("headless_1", "pw").unwrap();
+        let hero = s.create_character(spec("headless_1", "BoundaryHero")).unwrap();
+        // Level 20 threshold is levels[19] = 835854; a death at 835855 loses
+        // 7% of the level-20 interval (187921) = 13154 and delevels to 19.
+        s.record_experience(hero.id, 20, 835_855, 0, true).unwrap();
+        let applied = s
+            .apply_death_experience(&DeathExperienceApplySpec {
+                character_id: hero.id,
+                level: 19,
+                exp_before_death: 835_855,
+                exp_lost: 13_154,
+                exp_after_death: 822_701,
+                death_context: "{}".to_string(),
+                penalty_applied_at: 1,
+                sp: None,
+                karma: None,
+            })
+            .unwrap();
+        assert!(!applied.duplicate);
+        let ch = s.character_by_id(hero.id).unwrap();
+        assert_eq!((ch.level, ch.exp), (19, 822_701));
+        // Restoring 100% returns to 835855 and resolves level 20 again.
+        let restored = s
+            .restore_character_death_experience(hero.id, 100.0, 2, 78)
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.restored_exp, 13_154);
+        assert_eq!(restored.total_exp, 835_855);
+        assert_eq!(restored.level, 20);
+        let ch2 = s.character_by_id(hero.id).unwrap();
+        assert_eq!((ch2.level, ch2.exp), (20, 835_855));
     }
 
 }

@@ -6,7 +6,7 @@
     "jsReferenceNote": "Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.",
     "formulaPinningNote": "Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).",
     "generatorRuntimeNote": "Committed fixture generated with the project runtime Node.js 22.23.0 (V8). Regenerating with another Node major can change last floating digits (Math.pow/round); Rust consumers compare with a 1e-9 relative tolerance, and Node 22.23.0 should be used for a byte-identical fixture diff.",
-    "c4ReferenceNote": "caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation.",
+    "c4ReferenceNote": "caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation. exp.deathLoss uses the same C4 death EXP brackets (10%/7%/4%, quarter in clan war/festival) that the final pre-cutover JS reference delegates to C4RulesNative.deathExpLossBps; overhit/questReward/karma/pkDrop expectations execute the pre-cutover JS modules (OverhitReward.js, QuestStep ordering with ProgressionRates, Karma.js, PkDropPolicy.js) unchanged between 559c85a0b and b7df731ac.",
     "roundingNote": "Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps, the live harness pins Gremlin x1 and level-up runtime values, and real-data Stakato vectors are pinned by this fixture and the Rust consumers."
   },
   "exp": {
@@ -1617,7 +1617,644 @@
           ]
         }
       ]
-    }
+    },
+    "overhit": [
+      {
+        "label": "gremlin_x1_full_overkill",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 50,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36,
+        "shareExp": 36,
+        "shareSp": 2,
+        "grantedExp": 36,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x1_ineligible",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": false,
+        "overhitDamage": 50,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": false,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29,
+        "shareExp": 29,
+        "shareSp": 2,
+        "grantedExp": 29,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x1_zero_overkill",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 0,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": false,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29,
+        "shareExp": 29,
+        "shareSp": 2,
+        "grantedExp": 29,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x1_zero_max_hp",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 100,
+        "targetMaxHp": 0,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": false,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 29,
+        "shareExp": 29,
+        "shareSp": 2,
+        "grantedExp": 29,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x1_ratio_0_125",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 25,
+        "targetMaxHp": 200,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": true,
+        "bonusRatio": 0.125,
+        "bonusExp": 4,
+        "adjustedExp": 33,
+        "shareExp": 33,
+        "shareSp": 2,
+        "grantedExp": 33,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x1_ratio_capped",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 400,
+        "targetMaxHp": 10,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36,
+        "shareExp": 36,
+        "shareSp": 2,
+        "grantedExp": 36,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_x50_expRate2",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 2,
+        "spRate": 2,
+        "expMul": 1,
+        "preset": "x50",
+        "overhitEligible": true,
+        "overhitDamage": 50,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36,
+        "shareExp": 36,
+        "shareSp": 2,
+        "grantedExp": 3600,
+        "grantedSp": 200
+      },
+      {
+        "label": "gremlin_grade_penalty_0_22",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0.22,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 50,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 29,
+        "gapSp": 2,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 7,
+        "adjustedExp": 36,
+        "shareExp": 36,
+        "shareSp": 2,
+        "grantedExp": 8,
+        "grantedSp": 2
+      },
+      {
+        "label": "stakato_l41_overhit",
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137,
+        "killerLevel": 41,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 5000,
+        "targetMaxHp": 2000,
+        "acquiredExp": 2103.000000000276,
+        "gapExp": 2103.000000000276,
+        "gapSp": 137,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 526,
+        "adjustedExp": 2629.000000000276,
+        "shareExp": 2629,
+        "shareSp": 137,
+        "grantedExp": 2629,
+        "grantedSp": 137
+      },
+      {
+        "label": "stakato_l41_no_overhit",
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137,
+        "killerLevel": 41,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": false,
+        "overhitDamage": 5000,
+        "targetMaxHp": 2000,
+        "acquiredExp": 2103.000000000276,
+        "gapExp": 2103.000000000276,
+        "gapSp": 137,
+        "outcomeEligible": false,
+        "bonusRatio": 0,
+        "bonusExp": 0,
+        "adjustedExp": 2103.000000000276,
+        "shareExp": 2103,
+        "shareSp": 137,
+        "grantedExp": 2103,
+        "grantedSp": 137
+      },
+      {
+        "label": "gremlin_l20_killer_gap_and_overhit",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 20,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "preset": "x1",
+        "overhitEligible": true,
+        "overhitDamage": 50,
+        "targetMaxHp": 100,
+        "acquiredExp": 29,
+        "gapExp": 2.258710408856833,
+        "gapSp": 0.15577313164529882,
+        "outcomeEligible": true,
+        "bonusRatio": 0.25,
+        "bonusExp": 1,
+        "adjustedExp": 3.258710408856833,
+        "shareExp": 3,
+        "shareSp": 0,
+        "grantedExp": 3,
+        "grantedSp": 0
+      }
+    ],
+    "questReward": {
+      "profiles": [
+        {
+          "name": "x1_default",
+          "progressionPreset": "x1",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expectedQuestExp": 1,
+          "expectedQuestSp": 1
+        },
+        {
+          "name": "x10_preset",
+          "progressionPreset": "x10",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expectedQuestExp": 10,
+          "expectedQuestSp": 10
+        },
+        {
+          "name": "x1_reward2",
+          "progressionPreset": "x1",
+          "questRewardRate": 2,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expectedQuestExp": 2,
+          "expectedQuestSp": 2
+        },
+        {
+          "name": "x10_specific_rates",
+          "progressionPreset": "x10",
+          "questRewardRate": 2,
+          "questExpRate": 3,
+          "questSpRate": 4,
+          "expectedQuestExp": 30,
+          "expectedQuestSp": 40
+        },
+        {
+          "name": "x50_custom_rates",
+          "progressionPreset": "x50",
+          "questRewardRate": 0.5,
+          "questExpRate": 1.5,
+          "questSpRate": 2.5,
+          "expectedQuestExp": 75,
+          "expectedQuestSp": 125
+        },
+        {
+          "name": "x1_zero_exp_rate",
+          "progressionPreset": "x1",
+          "questRewardRate": 1,
+          "questExpRate": 0,
+          "questSpRate": null,
+          "expectedQuestExp": 0,
+          "expectedQuestSp": 1
+        },
+        {
+          "name": "x1_reward4_sp2",
+          "progressionPreset": "x1",
+          "questRewardRate": 4,
+          "questExpRate": null,
+          "questSpRate": 2,
+          "expectedQuestExp": 4,
+          "expectedQuestSp": 2
+        },
+        {
+          "name": "unknown_preset_falls_back_x1",
+          "progressionPreset": "custom",
+          "questRewardRate": 3,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expectedQuestExp": 3,
+          "expectedQuestSp": 3
+        }
+      ],
+      "cases": [
+        {
+          "label": "x1_2000_10",
+          "stepExp": 2000,
+          "stepSp": 10,
+          "progressionPreset": "x1",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 1,
+          "effectiveQuestExp": 1,
+          "effectiveQuestSp": 1,
+          "expectedExp": 2000,
+          "expectedSp": 10
+        },
+        {
+          "label": "x10_specific_exp_mul",
+          "stepExp": 1000,
+          "stepSp": 10,
+          "progressionPreset": "x10",
+          "questRewardRate": 2,
+          "questExpRate": 3,
+          "questSpRate": 4,
+          "expMul": 0.22,
+          "effectiveQuestExp": 30,
+          "effectiveQuestSp": 40,
+          "expectedExp": 6600,
+          "expectedSp": 400
+        },
+        {
+          "label": "x1_grade_penalty",
+          "stepExp": 2000,
+          "stepSp": 0,
+          "progressionPreset": "x1",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 0.22,
+          "effectiveQuestExp": 1,
+          "effectiveQuestSp": 1,
+          "expectedExp": 440,
+          "expectedSp": 0
+        },
+        {
+          "label": "x1_half_rounding",
+          "stepExp": 11,
+          "stepSp": 11,
+          "progressionPreset": "x1",
+          "questRewardRate": 0.5,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 1,
+          "effectiveQuestExp": 0.5,
+          "effectiveQuestSp": 0.5,
+          "expectedExp": 6,
+          "expectedSp": 6
+        },
+        {
+          "label": "x1_negative_steps",
+          "stepExp": -5,
+          "stepSp": -5,
+          "progressionPreset": "x1",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 1,
+          "effectiveQuestExp": 1,
+          "effectiveQuestSp": 1,
+          "expectedExp": 0,
+          "expectedSp": 0
+        },
+        {
+          "label": "x1_zero_rates",
+          "stepExp": 2000,
+          "stepSp": 10,
+          "progressionPreset": "x1",
+          "questRewardRate": 0,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 1,
+          "effectiveQuestExp": 0,
+          "effectiveQuestSp": 0,
+          "expectedExp": 0,
+          "expectedSp": 0
+        },
+        {
+          "label": "x10_large",
+          "stepExp": 1000000000,
+          "stepSp": 50,
+          "progressionPreset": "x10",
+          "questRewardRate": 1,
+          "questExpRate": null,
+          "questSpRate": null,
+          "expMul": 1,
+          "effectiveQuestExp": 10,
+          "effectiveQuestSp": 10,
+          "expectedExp": 10000000000,
+          "expectedSp": 500
+        }
+      ]
+    },
+    "deathLoss": [
+      {
+        "level": 1,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 68,
+        "expectedLoss": 7
+      },
+      {
+        "level": 1,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "interval": 68,
+        "expectedLoss": 2
+      },
+      {
+        "level": 4,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 1716,
+        "expectedLoss": 172
+      },
+      {
+        "level": 5,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 3154,
+        "expectedLoss": 315
+      },
+      {
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 22972,
+        "expectedLoss": 2297
+      },
+      {
+        "level": 10,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "interval": 22972,
+        "expectedLoss": 574
+      },
+      {
+        "level": 15,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 77537,
+        "expectedLoss": 7754
+      },
+      {
+        "level": 19,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 160264,
+        "expectedLoss": 16026
+      },
+      {
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 187921,
+        "expectedLoss": 13154
+      },
+      {
+        "level": 20,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "interval": 187921,
+        "expectedLoss": 3289
+      },
+      {
+        "level": 25,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 378199,
+        "expectedLoss": 26474
+      },
+      {
+        "level": 39,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 1577972,
+        "expectedLoss": 110458
+      },
+      {
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 1714151,
+        "expectedLoss": 68566
+      },
+      {
+        "level": 40,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "interval": 1714151,
+        "expectedLoss": 17142
+      },
+      {
+        "level": 50,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 5370870,
+        "expectedLoss": 214835
+      },
+      {
+        "level": 76,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 220000006,
+        "expectedLoss": 8800000
+      },
+      {
+        "level": 78,
+        "maxLevel": 78,
+        "quarterPenalty": false,
+        "interval": 360000000,
+        "expectedLoss": 14400000
+      },
+      {
+        "level": 78,
+        "maxLevel": 78,
+        "quarterPenalty": true,
+        "interval": 360000000,
+        "expectedLoss": 3600000
+      },
+      {
+        "level": 10,
+        "maxLevel": 15,
+        "quarterPenalty": false,
+        "interval": 22972,
+        "expectedLoss": 2297
+      },
+      {
+        "level": 14,
+        "maxLevel": 15,
+        "quarterPenalty": false,
+        "interval": 62875,
+        "expectedLoss": 6288
+      },
+      {
+        "level": 15,
+        "maxLevel": 15,
+        "quarterPenalty": false,
+        "interval": 62875,
+        "expectedLoss": 6288
+      },
+      {
+        "level": 15,
+        "maxLevel": 15,
+        "quarterPenalty": true,
+        "interval": 62875,
+        "expectedLoss": 1572
+      },
+      {
+        "level": 20,
+        "maxLevel": 15,
+        "quarterPenalty": false,
+        "interval": 62875,
+        "expectedLoss": 4401
+      },
+      {
+        "level": 10,
+        "maxLevel": 50,
+        "quarterPenalty": true,
+        "interval": 22972,
+        "expectedLoss": 574
+      },
+      {
+        "level": 50,
+        "maxLevel": 50,
+        "quarterPenalty": false,
+        "interval": 3347862,
+        "expectedLoss": 133914
+      },
+      {
+        "level": 60,
+        "maxLevel": 50,
+        "quarterPenalty": false,
+        "interval": 3347862,
+        "expectedLoss": 133914
+      }
+    ]
   },
   "combat": {
     "attackTimes": {
@@ -3034,6 +3671,563 @@
       }
     ],
     "notes": "Pure Formula values generated from the JS reference. shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes."
+  },
+  "karma": {
+    "wash": [
+      {
+        "exp": 0,
+        "expectedWash": 0
+      },
+      {
+        "exp": 1,
+        "expectedWash": 0
+      },
+      {
+        "exp": 259,
+        "expectedWash": 0
+      },
+      {
+        "exp": 260,
+        "expectedWash": 1
+      },
+      {
+        "exp": 519,
+        "expectedWash": 1
+      },
+      {
+        "exp": 977,
+        "expectedWash": 3
+      },
+      {
+        "exp": 2297,
+        "expectedWash": 8
+      },
+      {
+        "exp": 100000,
+        "expectedWash": 384
+      },
+      {
+        "exp": -260,
+        "expectedWash": 1
+      },
+      {
+        "exp": -519,
+        "expectedWash": 1
+      }
+    ],
+    "lost": [
+      {
+        "karma": 0,
+        "exp": 2297,
+        "expectedLost": 0
+      },
+      {
+        "karma": -5,
+        "exp": 2297,
+        "expectedLost": 0
+      },
+      {
+        "karma": 500,
+        "exp": 2297,
+        "expectedLost": 8
+      },
+      {
+        "karma": 5,
+        "exp": 2297,
+        "expectedLost": 5
+      },
+      {
+        "karma": 500,
+        "exp": 0,
+        "expectedLost": 0
+      },
+      {
+        "karma": 10000,
+        "exp": 2600000,
+        "expectedLost": 10000
+      }
+    ],
+    "pkKill": [
+      {
+        "actorPk": 0,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 240
+      },
+      {
+        "actorPk": 1,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 240
+      },
+      {
+        "actorPk": 2,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 240
+      },
+      {
+        "actorPk": 3,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 240
+      },
+      {
+        "actorPk": 4,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 480
+      },
+      {
+        "actorPk": 5,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 480
+      },
+      {
+        "actorPk": 0,
+        "actorLevel": 50,
+        "victimLevel": 10,
+        "expected": 1200
+      },
+      {
+        "actorPk": 0,
+        "actorLevel": 50,
+        "victimLevel": 60,
+        "expected": 240
+      },
+      {
+        "actorPk": 0,
+        "actorLevel": 1,
+        "victimLevel": 60,
+        "expected": 240
+      },
+      {
+        "actorPk": 100,
+        "actorLevel": 78,
+        "victimLevel": 1,
+        "expected": 10000
+      },
+      {
+        "actorPk": -3,
+        "actorLevel": 10,
+        "victimLevel": 10,
+        "expected": 240
+      }
+    ]
+  },
+  "pkDrop": {
+    "starterIds": [
+      6,
+      10,
+      425,
+      461,
+      1146,
+      1147,
+      2368,
+      2369,
+      2370
+    ],
+    "minPk": 5,
+    "defaultDropChance": 0.7,
+    "maxDrops": 10,
+    "itemChance": [
+      {
+        "equipped": false,
+        "kind": "Other.None",
+        "expected": 0.5
+      },
+      {
+        "equipped": true,
+        "kind": "Weapon.Sword",
+        "expected": 0.1
+      },
+      {
+        "equipped": true,
+        "kind": "Armor.Wear",
+        "expected": 0.4
+      },
+      {
+        "equipped": false,
+        "kind": "Weapon.Sword",
+        "expected": 0.5
+      }
+    ],
+    "eligibility": [
+      {
+        "label": "regular_potion",
+        "selfId": 1060,
+        "kind": "Other.Potion",
+        "equipped": false,
+        "amount": 1,
+        "expectedEligible": true
+      },
+      {
+        "label": "regular_weapon",
+        "selfId": 1001,
+        "kind": "Weapon.Sword",
+        "equipped": true,
+        "amount": 1,
+        "expectedEligible": true
+      },
+      {
+        "label": "adena_excluded",
+        "selfId": 57,
+        "kind": "Other.None",
+        "equipped": false,
+        "amount": 100,
+        "expectedEligible": false
+      },
+      {
+        "label": "id_5575_excluded",
+        "selfId": 5575,
+        "kind": "Other.None",
+        "equipped": false,
+        "amount": 1,
+        "expectedEligible": false
+      },
+      {
+        "label": "starter_excluded",
+        "selfId": 10,
+        "kind": "Weapon.Knife",
+        "equipped": true,
+        "amount": 1,
+        "expectedEligible": false
+      },
+      {
+        "label": "beginner_shot_excluded",
+        "selfId": 5789,
+        "kind": "Other.Shot",
+        "equipped": false,
+        "amount": 10,
+        "expectedEligible": false
+      },
+      {
+        "label": "hero_jewel_excluded",
+        "selfId": 6611,
+        "kind": "Armor.Jewel",
+        "equipped": true,
+        "amount": 1,
+        "expectedEligible": false
+      },
+      {
+        "label": "quest_kind_excluded",
+        "selfId": 2001,
+        "kind": "Other.Quest",
+        "equipped": false,
+        "amount": 1,
+        "expectedEligible": false
+      },
+      {
+        "label": "shadow_kind_excluded",
+        "selfId": 2002,
+        "kind": "Armor.Shadow",
+        "equipped": false,
+        "amount": 1,
+        "expectedEligible": false
+      },
+      {
+        "label": "zero_amount",
+        "selfId": 2003,
+        "kind": "Other.Potion",
+        "equipped": false,
+        "amount": 0,
+        "expectedEligible": false
+      }
+    ],
+    "plan": [
+      {
+        "label": "bag_items_and_excluded",
+        "dropChance": 0.7,
+        "candidates": [
+          {
+            "selfId": 1060,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 2
+          },
+          {
+            "selfId": 1835,
+            "kind": "Other.Shot",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 57,
+            "kind": "Other.None",
+            "equipped": false,
+            "amount": 100
+          },
+          {
+            "selfId": 5789,
+            "kind": "Other.Shot",
+            "equipped": false,
+            "amount": 10
+          }
+        ],
+        "rolls": [
+          0.69,
+          0.49,
+          0.5,
+          0
+        ],
+        "expectedDroppedSelfIds": [
+          1060
+        ]
+      },
+      {
+        "label": "global_roll_fails",
+        "dropChance": 0.7,
+        "candidates": [
+          {
+            "selfId": 1060,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 2
+          },
+          {
+            "selfId": 1835,
+            "kind": "Other.Shot",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0.7,
+          0,
+          0
+        ],
+        "expectedDroppedSelfIds": []
+      },
+      {
+        "label": "weapon_armor_bag_chances",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "selfId": 1001,
+            "kind": "Weapon.Sword",
+            "equipped": true,
+            "amount": 1
+          },
+          {
+            "selfId": 1002,
+            "kind": "Armor.Wear",
+            "equipped": true,
+            "amount": 1
+          },
+          {
+            "selfId": 1003,
+            "kind": "Other.None",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0,
+          0.09,
+          0.1,
+          0.39
+        ],
+        "expectedDroppedSelfIds": [
+          1001,
+          1002,
+          1003
+        ]
+      },
+      {
+        "label": "weapon_armor_bag_boundaries",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "selfId": 1001,
+            "kind": "Weapon.Sword",
+            "equipped": true,
+            "amount": 1
+          },
+          {
+            "selfId": 1002,
+            "kind": "Armor.Wear",
+            "equipped": true,
+            "amount": 1
+          },
+          {
+            "selfId": 1003,
+            "kind": "Other.None",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0,
+          0.1,
+          0.4,
+          0.5
+        ],
+        "expectedDroppedSelfIds": []
+      },
+      {
+        "label": "max_ten_drops",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "selfId": 3000,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3001,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3002,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3003,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3004,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3005,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3006,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3007,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3008,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3009,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3010,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          },
+          {
+            "selfId": 3011,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "expectedDroppedSelfIds": [
+          3000,
+          3001,
+          3002,
+          3003,
+          3004,
+          3005,
+          3006,
+          3007,
+          3008,
+          3009
+        ]
+      },
+      {
+        "label": "drop_chance_zero",
+        "dropChance": 0,
+        "candidates": [
+          {
+            "selfId": 1060,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0,
+          0
+        ],
+        "expectedDroppedSelfIds": []
+      },
+      {
+        "label": "drop_chance_one",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "selfId": 1060,
+            "kind": "Other.Potion",
+            "equipped": false,
+            "amount": 1
+          }
+        ],
+        "rolls": [
+          0.99,
+          0
+        ],
+        "expectedDroppedSelfIds": [
+          1060
+        ]
+      },
+      {
+        "label": "no_eligible_items",
+        "dropChance": 1,
+        "candidates": [
+          {
+            "selfId": 57,
+            "kind": "Other.None",
+            "equipped": false,
+            "amount": 100
+          },
+          {
+            "selfId": 6611,
+            "kind": "Armor.Jewel",
+            "equipped": true,
+            "amount": 1
+          }
+        ],
+        "rolls": [],
+        "expectedDroppedSelfIds": []
+      }
+    ],
+    "note": "Expected values computed by executing the pre-cutover PkDropPolicy.js with an injected deterministic rng and stubbed StarterItemCatalog/beginner-shot modules extracted from the same reference commit."
   },
   "caps": {
     "clampCritRate": [

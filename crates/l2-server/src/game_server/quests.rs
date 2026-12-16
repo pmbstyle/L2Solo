@@ -25,6 +25,7 @@ use l2_quest_core::declarative::{
 };
 use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::disabled_reason;
+use l2_cold_world_core::rewards::{quest_rates, quest_reward_experience};
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
@@ -745,6 +746,37 @@ fn apply_step_and_notify(
         }
     }
 
+    // `QuestStep.apply` reward scaling: quest EXP/SP use the progression preset
+    // x `questExpRate`/`questSpRate` (falling back to `questRewardRate`), and quest
+    // EXP also takes the actor's `expMul` (Expertise grade penalty) before the
+    // DB transaction applies the effective max-level/content cap.
+    let now_ms = state.wall_clock.now_ms();
+    let class_id = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.class_id))
+        .unwrap_or(0);
+    let exp_mul = match super::progression::load_actor_record_for_refresh(
+        store, state, conn_id, char_id,
+    ) {
+        Some(ch_before) => {
+            super::progression::actor_exp_mul(world_data, state, conn_id, &ch_before, now_ms)
+        }
+        None => 1.0,
+    };
+    let general = &state.sim.config.general;
+    let (quest_exp_rate, quest_sp_rate) = quest_rates(
+        &general.progression_preset,
+        general.quest_reward_rate,
+        general.quest_exp_rate,
+        general.quest_sp_rate,
+    );
+    let (scaled_exp, scaled_sp) =
+        quest_reward_experience(step.exp, step.sp, quest_exp_rate, quest_sp_rate, exp_mul);
+    // JS `QuestStep.apply` emits the earned-exp ConsoleText and refreshes UserInfo
+    // whenever the raw step requests EXP/SP (`exp || sp`), even if configured
+    // rates scale the award to 0/0.
+    let reward_requested = step.exp != 0 || step.sp != 0;
     let max_level = state.sim.config.effective_max_level();
     let commit = {
         let Ok(mut st) = store.lock() else {
@@ -759,8 +791,8 @@ fn apply_step_and_notify(
             &step.variables,
             &takes,
             &gives,
-            step.exp,
-            step.sp,
+            scaled_exp,
+            scaled_sp,
             step.beginner_received,
             max_level,
         )
@@ -783,15 +815,15 @@ fn apply_step_and_notify(
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
     }
 
-    if outcome.items_changed || outcome.exp_sp_changed {
+    if outcome.items_changed {
         refresh_actor_equipment_and_stats(
             world_data,
             store,
             state,
             conn_id,
-            outcome.exp_sp_changed,
             false,
-            outcome.items_changed,
+            false,
+            true,
             outbound,
         );
     }
@@ -802,7 +834,7 @@ fn apply_step_and_notify(
         }
     }
 
-    if outcome.exp_sp_changed {
+    if outcome.exp_sp_changed || reward_requested {
         let pkt = encode_console_text(
             CONSOLE_EARNED_EXP_AND_SP,
             &[
@@ -817,6 +849,30 @@ fn apply_step_and_notify(
             ],
         );
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        // JS `LevelUp`: award skills, refill vitals, SocialAction 15,
+        // ConsoleText 96, SkillsList, shortcut refresh, ExStorageMaxCount.
+        if outcome.level > outcome.level_before {
+            let _ = super::progression::apply_level_up_sequence(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                class_id,
+                outcome.level,
+                outbound,
+            );
+        } else {
+            super::progression::send_exp_change_actor_refresh(
+                world_data,
+                store,
+                state,
+                conn_id,
+                char_id,
+                now_ms,
+                outbound,
+            );
+        }
     }
 
     true
@@ -1974,5 +2030,412 @@ mod tests {
         assert_eq!(ch.level, 60, "SP-only quest must not downgrade level 60");
         assert_eq!(ch.exp as u64, exp_at_60, "over-cap EXP must be preserved");
         assert_eq!(ch.sp, 5);
+    }
+
+    fn console_text_params(pkts: &[Vec<u8>], wanted_id: i32) -> Option<Vec<i32>> {
+        for pkt in pkts {
+            if pkt[0] != 0x64 {
+                continue;
+            }
+            let mut r = PacketReader::new(pkt);
+            if r.read_d().ok()? != wanted_id {
+                continue;
+            }
+            let count = r.read_d().ok()?;
+            let mut params = Vec::new();
+            for _ in 0..count.max(0) {
+                let kind = r.read_d().ok()?;
+                assert_eq!(kind, 1, "expected numeric ConsoleText params");
+                params.push(r.read_d().ok()?);
+            }
+            return Some(params);
+        }
+        None
+    }
+
+    #[test]
+    fn quest_exp_scales_by_preset_rates_and_exp_mul() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(39);
+        // Equip D-grade boots with no Expertise passive -> C4 grade penalty expMul 0.22.
+        let equipped_item_id = {
+            let mut db = runtime.store.lock().unwrap();
+            let items = db
+                .add_item(
+                    char_id,
+                    AddItemSpec {
+                        self_id: 40,
+                        name: "Leather Boots".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 12,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            let item_id = items[0].id;
+            db.apply_equip_changes(
+                char_id,
+                &[crate::persistence::EquipStateChange {
+                    item_id,
+                    equipped: true,
+                    slot: 12,
+                }],
+            )
+            .unwrap();
+            item_id
+        };
+        let (exp_before, sp_before, level_before) = {
+            let db = runtime.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            (ch.exp, ch.sp, ch.level)
+        };
+
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.progression_preset = "x10".to_string();
+        state.sim.config.general.quest_reward_rate = 2.0;
+        state.sim.config.general.quest_exp_rate = Some(3.0);
+        state.sim.config.general.quest_sp_rate = Some(4.0);
+        let step = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 1_000,
+            sp: 10,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            999,
+            None,
+            &step,
+            None,
+            &mut out,
+        ));
+        drop(state);
+        let pkts = packets_from(&out);
+        // questExp = preset 10 * questExpRate 3.0 = 30; expMul 0.22:
+        // round(1000 * 30 * 0.22) = 6600. questSp = 10 * 4.0 = 40 -> 400.
+        assert_eq!(
+            console_text_params(&pkts, 95),
+            Some(vec![6_600, 400]),
+            "ConsoleText 95 must carry the scaled quest EXP/SP"
+        );
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch.exp, exp_before + 6_600);
+        assert_eq!(ch.sp, sp_before + 400);
+        assert_eq!(ch.level, level_before);
+
+        // Negative control: remove the grade-penalized equipment -> expMul 1.0,
+        // so the same step grants 1000 * 30 = 30000 EXP and 10 * 40 = 400 SP.
+        {
+            let mut db = runtime.store.lock().unwrap();
+            db.apply_equip_changes(
+                char_id,
+                &[crate::persistence::EquipStateChange {
+                    item_id: equipped_item_id,
+                    equipped: false,
+                    slot: 0,
+                }],
+            )
+            .unwrap();
+        }
+        let mut state = runtime.state.lock().unwrap();
+        let step2 = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 1_000,
+            sp: 10,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out2 = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            998,
+            None,
+            &step2,
+            None,
+            &mut out2,
+        ));
+        drop(state);
+        let pkts2 = packets_from(&out2);
+        assert_eq!(
+            console_text_params(&pkts2, 95),
+            Some(vec![30_000, 400]),
+            "without a grade penalty expMul is 1.0"
+        );
+        let ch2 = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!(ch2.exp, exp_before + 6_600 + 30_000);
+        assert_eq!(ch2.sp, sp_before + 400 + 400);
+    }
+
+    #[test]
+    fn quest_level_up_awards_skills_fills_vitals_and_emits_levelup_packets() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(14);
+        {
+            let mut db = runtime.store.lock().unwrap();
+            db.record_experience(char_id, 14, 253_500, 0, true).unwrap();
+        }
+        let mut state = runtime.state.lock().unwrap();
+        let step = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 2_000,
+            sp: 0,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            999,
+            None,
+            &step,
+            None,
+            &mut out,
+        ));
+        drop(state);
+
+        let pkts = packets_from(&out);
+        // Level-up packet sequence: ConsoleText 95, SocialAction(15), ConsoleText 96,
+        // UserInfo, SkillsList, full StatusUpdate.
+        assert_eq!(
+            console_text_params(&pkts, 95),
+            Some(vec![2_000, 0]),
+            "earned EXP/SP ConsoleText"
+        );
+        assert!(
+            pkts.iter().any(|p| {
+                if p[0] != 0x2d {
+                    return false;
+                }
+                let mut r = PacketReader::new(p);
+                r.read_d().ok() == Some(char_id as i32) && r.read_d().ok() == Some(15)
+            }),
+            "SocialAction 15 level-up animation"
+        );
+        assert!(
+            console_text_params(&pkts, 96).is_some(),
+            "ConsoleText 96 level-up caption"
+        );
+        assert!(pkts.iter().any(|p| p[0] == 0x04), "UserInfo refresh");
+        assert!(pkts.iter().any(|p| p[0] == 0x0e), "full StatusUpdate");
+        let skills_pkt = pkts
+            .iter()
+            .find(|p| p[0] == 0x58)
+            .expect("SkillsList (0x58) after level-up");
+        let mut sr = PacketReader::new(skills_pkt);
+        let count = sr.read_d().unwrap() as usize;
+        let mut skills = std::collections::HashMap::new();
+        for _ in 0..count {
+            let passive = sr.read_d().unwrap();
+            let level = sr.read_d().unwrap();
+            let id = sr.read_d().unwrap();
+            skills.insert(id, (level, passive));
+        }
+        // C4 Level 15 Human Fighter tree awards.
+        for (id, expected_level) in [(3, 9), (16, 9), (56, 9), (141, 3), (142, 5)] {
+            assert_eq!(
+                skills.get(&id).map(|&(lv, _)| lv),
+                Some(expected_level),
+                "SkillsList must carry L15 skill {id}"
+            );
+        }
+
+        let db = runtime.store.lock().unwrap();
+        let ch = db.character_by_id(char_id).unwrap();
+        assert_eq!(ch.level, 15, "253500 + 2000 EXP reaches C4 level 15");
+        assert_eq!(ch.exp, 255_500);
+        assert_eq!(ch.hp, ch.max_hp, "level-up fills HP (fillupVitals)");
+        assert_eq!(ch.mp, ch.max_mp, "level-up fills MP (fillupVitals)");
+        assert!(ch.max_hp > 80.0, "max HP grows with the level");
+        let db_skills: std::collections::HashMap<i32, i32> = db
+            .skills_for_character(char_id)
+            .into_iter()
+            .map(|(id, lv, _)| (id, lv))
+            .collect();
+        for (id, expected_level) in [(3, 9), (16, 9), (56, 9), (141, 3), (142, 5)] {
+            assert_eq!(
+                db_skills.get(&id).copied(),
+                Some(expected_level),
+                "level-up must persist L15 skill {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn q303_quest_reward_scaling_and_levelup_over_request_packets() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(14);
+        {
+            let mut db = runtime.store.lock().unwrap();
+            db.record_experience(char_id, 14, 253_500, 0, true).unwrap();
+            db.add_item(
+                char_id,
+                AddItemSpec {
+                    self_id: 963,
+                    name: "Arrowhead".to_string(),
+                    amount: 10,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        let mut state = runtime.state.lock().unwrap();
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .unwrap()
+            .active_npc_talk
+            .as_mut()
+            .unwrap()
+            .self_id = 7029;
+        state.sim.config.general.progression_preset = "x10".to_string();
+        state.sim.config.general.quest_reward_rate = 3.0;
+        let mut start_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 303 start", &mut start_out);
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .quests_for_character(char_id)
+                .unwrap()
+                .iter()
+                .any(|row| row.quest_id == 303 && row.state == "started"),
+            "Q303 must start through the real bypass handler"
+        );
+
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 303 show_quest", &mut out);
+        drop(state);
+
+        let pkts = packets_from(&out);
+        // Raw Q303 reward EXP 2000 * preset x10 * questRewardRate 3.0 = 60000.
+        assert_eq!(
+            console_text_params(&pkts, 95),
+            Some(vec![60_000, 0]),
+            "Q303 turn-in must emit scaled ConsoleText 95 [60000, 0]"
+        );
+        assert!(
+            pkts.iter().any(|p| {
+                if p[0] != 0x2d {
+                    return false;
+                }
+                let mut r = PacketReader::new(p);
+                r.read_d().ok() == Some(char_id as i32) && r.read_d().ok() == Some(15)
+            }),
+            "level-up SocialAction 15"
+        );
+        assert!(
+            console_text_params(&pkts, 96).is_some(),
+            "level-up ConsoleText 96"
+        );
+        assert!(pkts.iter().any(|p| p[0] == 0x04), "UserInfo refresh");
+        assert!(pkts.iter().any(|p| p[0] == 0x0e), "full StatusUpdate");
+        let skills_pkt = pkts
+            .iter()
+            .find(|p| p[0] == 0x58)
+            .expect("SkillsList after quest level-up");
+        let mut sr = PacketReader::new(skills_pkt);
+        let count = sr.read_d().unwrap() as usize;
+        let mut skills = std::collections::HashMap::new();
+        for _ in 0..count {
+            let passive = sr.read_d().unwrap();
+            let level = sr.read_d().unwrap();
+            let id = sr.read_d().unwrap();
+            skills.insert(id, (level, passive));
+        }
+        for (id, expected_level) in [(3, 9), (16, 9), (56, 9), (141, 3), (142, 5)] {
+            assert_eq!(
+                skills.get(&id).map(|&(lv, _)| lv),
+                Some(expected_level),
+                "SkillsList must contain Level 15 skill {id}"
+            );
+        }
+        let db = runtime.store.lock().unwrap();
+        let ch = db.character_by_id(char_id).unwrap();
+        assert_eq!(
+            (ch.level, ch.exp),
+            (15, 313_500),
+            "253500 + 60000 EXP must resolve C4 level 15"
+        );
+        assert_eq!(ch.hp, ch.max_hp, "level-up fills HP");
+        assert_eq!(ch.mp, ch.max_mp, "level-up fills MP");
+        assert!(
+            ch.items.iter().all(|item| item.self_id != 963),
+            "Q303 turn-in consumes the 10 arrowheads"
+        );
+        assert!(
+            ch.items.iter().any(|item| item.self_id == 57),
+            "Q303 Adena reward is granted"
+        );
+    }
+
+    #[test]
+    fn quest_zero_rate_still_emits_95_and_user_info() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(39);
+        let (exp_before, sp_before) = {
+            let db = runtime.store.lock().unwrap();
+            let ch = db.character_by_id(char_id).unwrap();
+            (ch.exp, ch.sp)
+        };
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.quest_reward_rate = 0.0;
+        let step = QuestStepSpec {
+            takes: Vec::new(),
+            gives: Vec::new(),
+            exp: 2_000,
+            sp: 10,
+            status: QuestStatus::Started,
+            variables: std::collections::BTreeMap::new(),
+            beginner_received: None,
+        };
+        let mut out = Vec::new();
+        assert!(apply_step_and_notify(
+            &runtime.world_data,
+            &runtime.store,
+            &mut state,
+            conn_id,
+            char_id,
+            999,
+            None,
+            &step,
+            None,
+            &mut out,
+        ));
+        drop(state);
+        let pkts = packets_from(&out);
+        // JS QuestStep emits ConsoleText 95 and refreshes UserInfo whenever the raw
+        // step requests EXP/SP, even when configured rates scale both to zero.
+        assert_eq!(
+            console_text_params(&pkts, 95),
+            Some(vec![0, 0]),
+            "zero-rate quest reward must still emit ConsoleText 95 [0, 0]"
+        );
+        assert!(pkts.iter().any(|p| p[0] == 0x04), "UserInfo refresh");
+        assert!(
+            !pkts.iter().any(|p| p[0] == 0x2d),
+            "zero-rate reward must not emit a level-up SocialAction"
+        );
+        let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
+        assert_eq!((ch.exp, ch.sp), (exp_before, sp_before));
     }
 }

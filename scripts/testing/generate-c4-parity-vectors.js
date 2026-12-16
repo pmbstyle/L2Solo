@@ -44,7 +44,12 @@ const REFERENCE_FILES = [
     'src/GameServer/Items/NpcSellRules.js',
     'data/Templates/class-vitals.json',
     'data/Templates/Experience/experience.json',
-    'data/Npcs/c4_mobius_monsters.json'
+    'data/Npcs/c4_mobius_monsters.json',
+    'src/GameServer/Progression/OverhitReward.js',
+    'src/GameServer/Karma.js',
+    'src/GameServer/PkDropPolicy.js',
+    'src/GameServer/Items/C4BeginnerShots.js',
+    'data/Templates/Items/items.json'
 ];
 
 function parseArgs(argv) {
@@ -116,6 +121,20 @@ function evaluateWithStubRequires(file) {
     return module.exports;
 }
 
+// Evaluates a module with explicit require overrides and extra sandbox globals.
+function evaluateWithOverrides(file, requireOverrides, extraGlobals = {}) {
+    const source = fs.readFileSync(file, 'utf8');
+    const module = { exports: {} };
+    const sandbox = {
+        module,
+        exports: module.exports,
+        require: (spec) => (Object.prototype.hasOwnProperty.call(requireOverrides, spec) ? requireOverrides[spec] : {}),
+        console,
+        ...extraGlobals
+    };
+    vm.runInNewContext(source, sandbox, { filename: file });
+    return module.exports;
+}
 // Public C4 reference rules encoded here as independent expectations (not computed
 // from the Rust implementation). See the caps section provenance note.
 function c4WeightPenaltyGrade(load, maxLoad) {
@@ -208,6 +227,18 @@ function main() {
         const PartyRewardMath = require(path.join(refDir, 'src', 'GameServer', 'Actor', 'PartyRewardMath.js'));
         const ProgressionRates = require(path.join(refDir, 'src', 'GameServer', 'ProgressionRates.js'));
         const NpcSellRules = evaluateWithStubRequires(path.join(refDir, 'src', 'GameServer', 'Items', 'NpcSellRules.js'));
+        const OverhitReward = evaluateWithStubRequires(path.join(refDir, 'src', 'GameServer', 'Progression', 'OverhitReward.js'));
+        const Karma = evaluateWithStubRequires(path.join(refDir, 'src', 'GameServer', 'Karma.js'));
+        const C4BeginnerShots = evaluateWithStubRequires(path.join(refDir, 'src', 'GameServer', 'Items', 'C4BeginnerShots.js'));
+        const starterItemsSource = readJson(path.join(refDir, 'data', 'Templates', 'Items', 'items.json'));
+        const pkDropGlobal = { options: { default: { General: { pkDeathDropChance: 0.7 } } } };
+        const PkDropPolicy = evaluateWithOverrides(path.join(refDir, 'src', 'GameServer', 'PkDropPolicy.js'), {
+            './Items/C4BeginnerShots': C4BeginnerShots,
+            './Knowledge/StarterItemCatalog': {
+                importIds: (source) => new Set(source.flatMap((row) => row.items.map((item) => Number(item.selfId))))
+            },
+            '../../data/Templates/Items/items.json': starterItemsSource
+        }, { global: pkDropGlobal });
 
         const setRates = ({ expRate = 1, spRate = 1, adenaRate = 1, dropChanceRate = 1, epicDropChanceRate = 1, spoilRate = 1 } = {}) => {
             global.options.default.General = {
@@ -224,6 +255,24 @@ function main() {
             return ProgressionRates.profile();
         };
 
+        const setQuestRates = (preset, reward, expRate, spRate) => {
+            const general = {
+                maxLevel: 78,
+                progressionPreset: preset,
+                expRate: 1,
+                spRate: 1,
+                adenaRate: 1,
+                dropChanceRate: 1,
+                epicDropChanceRate: 1,
+                spoilRate: 1,
+                questRewardRate: reward
+            };
+            if (expRate !== null && expRate !== undefined) general.questExpRate = expRate;
+            if (spRate !== null && spRate !== undefined) general.questSpRate = spRate;
+            global.options.default.General = general;
+            ProgressionRates.reset();
+            return ProgressionRates.profile();
+        };
         // ------------------------------------------------------------------
         // EXP vectors
         // ------------------------------------------------------------------
@@ -432,6 +481,302 @@ function main() {
             }
         };
 
+        // ------------------------------------------------------------------
+        // TON14/L2Solo#286 overhit EXP, TON14/L2Solo#275 quest reward scaling,
+        // TON14/L2Solo#274 death EXP loss, TON14/L2Solo#286/#274 karma,
+        // TON14/L2Solo#274 PK death drop.
+        // ------------------------------------------------------------------
+        const overhitCases = [
+            { label: 'gremlin_x1_full_overkill', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 50, targetMaxHp: 100 },
+            { label: 'gremlin_x1_ineligible', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: false, overhitDamage: 50, targetMaxHp: 100 },
+            { label: 'gremlin_x1_zero_overkill', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 0, targetMaxHp: 100 },
+            { label: 'gremlin_x1_zero_max_hp', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 100, targetMaxHp: 0 },
+            { label: 'gremlin_x1_ratio_0_125', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 25, targetMaxHp: 200 },
+            { label: 'gremlin_x1_ratio_capped', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 400, targetMaxHp: 10 },
+            { label: 'gremlin_x50_expRate2', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 2, spRate: 2, expMul: 1, overhitEligible: true, overhitDamage: 50, targetMaxHp: 100, preset: 'x50' },
+            { label: 'gremlin_grade_penalty_0_22', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 1, expRate: 1, spRate: 1, expMul: 0.22, overhitEligible: true, overhitDamage: 50, targetMaxHp: 100 },
+            { label: 'stakato_l41_overhit', npcLevel: 41, rewardExp: 1.251041046996, rewardSp: 137, killerLevel: 41, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 5000, targetMaxHp: 2000 },
+            { label: 'stakato_l41_no_overhit', npcLevel: 41, rewardExp: 1.251041046996, rewardSp: 137, killerLevel: 41, expRate: 1, spRate: 1, expMul: 1, overhitEligible: false, overhitDamage: 5000, targetMaxHp: 2000 },
+            { label: 'gremlin_l20_killer_gap_and_overhit', npcLevel: 1, rewardExp: 29, rewardSp: 2, killerLevel: 20, expRate: 1, spRate: 1, expMul: 1, overhitEligible: true, overhitDamage: 50, targetMaxHp: 100 }
+        ];
+        const overhitVectors = overhitCases.map((c) => {
+            global.options.default.General = {
+                maxLevel: 78,
+                progressionPreset: c.preset || 'x1',
+                expRate: c.expRate,
+                spRate: c.spRate,
+                adenaRate: 1,
+                dropChanceRate: 1,
+                epicDropChanceRate: 1,
+                spoilRate: 1
+            };
+            ProgressionRates.reset();
+            const profile = ProgressionRates.profile();
+            const acquired = Formulas.calcAcquiredExp(c.npcLevel, c.rewardExp);
+            const gap = MobExperience.rewards(acquired, c.rewardSp, c.killerLevel, c.npcLevel);
+            const overhit = OverhitReward.resolveContext({
+                overHitEligible: c.overhitEligible,
+                overhitDamage: c.overhitDamage,
+                targetMaxHp: c.targetMaxHp
+            }, gap.exp);
+            const share = PartyRewardMath.sharesForLevels([c.killerLevel], overhit.adjustedExp, gap.sp)[0];
+            return {
+                label: c.label,
+                npcLevel: c.npcLevel,
+                rewardExp: c.rewardExp,
+                rewardSp: c.rewardSp,
+                killerLevel: c.killerLevel,
+                expRate: c.expRate,
+                spRate: c.spRate,
+                expMul: c.expMul,
+                preset: c.preset || 'x1',
+                overhitEligible: c.overhitEligible,
+                overhitDamage: c.overhitDamage,
+                targetMaxHp: c.targetMaxHp,
+                acquiredExp: acquired,
+                gapExp: gap.exp,
+                gapSp: gap.sp,
+                outcomeEligible: overhit.eligible,
+                bonusRatio: overhit.bonusRatio,
+                bonusExp: overhit.bonusExp,
+                adjustedExp: overhit.adjustedExp,
+                shareExp: share.exp,
+                shareSp: share.sp,
+                grantedExp: Math.max(0, jsRound(share.exp * profile.exp * c.expMul)),
+                grantedSp: Math.max(0, jsRound(share.sp * profile.sp))
+            };
+        });
+        setRates();
+
+        const questProfileCases = [
+            { name: 'x1_default', preset: 'x1', reward: 1, exp: null, sp: null },
+            { name: 'x10_preset', preset: 'x10', reward: 1, exp: null, sp: null },
+            { name: 'x1_reward2', preset: 'x1', reward: 2, exp: null, sp: null },
+            { name: 'x10_specific_rates', preset: 'x10', reward: 2, exp: 3, sp: 4 },
+            { name: 'x50_custom_rates', preset: 'x50', reward: 0.5, exp: 1.5, sp: 2.5 },
+            { name: 'x1_zero_exp_rate', preset: 'x1', reward: 1, exp: 0, sp: null },
+            { name: 'x1_reward4_sp2', preset: 'x1', reward: 4, exp: null, sp: 2 },
+            { name: 'unknown_preset_falls_back_x1', preset: 'custom', reward: 3, exp: null, sp: null }
+        ];
+        const questRateProfiles = questProfileCases.map((c) => {
+            const profile = setQuestRates(c.preset, c.reward, c.exp, c.sp);
+            return {
+                name: c.name,
+                progressionPreset: c.preset,
+                questRewardRate: c.reward,
+                questExpRate: c.exp,
+                questSpRate: c.sp,
+                expectedQuestExp: profile.questExp,
+                expectedQuestSp: profile.questSp
+            };
+        });
+        const questRewardCases = [
+            { label: 'x1_2000_10', preset: 'x1', reward: 1, exp: null, sp: null, expMul: 1, stepExp: 2000, stepSp: 10 },
+            { label: 'x10_specific_exp_mul', preset: 'x10', reward: 2, exp: 3, sp: 4, expMul: 0.22, stepExp: 1000, stepSp: 10 },
+            { label: 'x1_grade_penalty', preset: 'x1', reward: 1, exp: null, sp: null, expMul: 0.22, stepExp: 2000, stepSp: 0 },
+            { label: 'x1_half_rounding', preset: 'x1', reward: 0.5, exp: null, sp: null, expMul: 1, stepExp: 11, stepSp: 11 },
+            { label: 'x1_negative_steps', preset: 'x1', reward: 1, exp: null, sp: null, expMul: 1, stepExp: -5, stepSp: -5 },
+            { label: 'x1_zero_rates', preset: 'x1', reward: 0, exp: null, sp: null, expMul: 1, stepExp: 2000, stepSp: 10 },
+            { label: 'x10_large', preset: 'x10', reward: 1, exp: null, sp: null, expMul: 1, stepExp: 1000000000, stepSp: 50 }
+        ];
+        const questRewardVectors = questRewardCases.map((c) => {
+            const profile = setQuestRates(c.preset, c.reward, c.exp, c.sp);
+            return {
+                label: c.label,
+                stepExp: c.stepExp,
+                stepSp: c.stepSp,
+                progressionPreset: c.preset,
+                questRewardRate: c.reward,
+                questExpRate: c.exp,
+                questSpRate: c.sp,
+                expMul: c.expMul,
+                effectiveQuestExp: profile.questExp,
+                effectiveQuestSp: profile.questSp,
+                expectedExp: Math.max(0, jsRound(c.stepExp * profile.questExp * c.expMul)),
+                expectedSp: Math.max(0, jsRound(c.stepSp * profile.questSp))
+            };
+        });
+        setRates();
+
+        const deathLossCases = [
+            [1, 78, false], [1, 78, true], [4, 78, false], [5, 78, false],
+            [10, 78, false], [10, 78, true], [15, 78, false], [19, 78, false],
+            [20, 78, false], [20, 78, true], [25, 78, false], [39, 78, false],
+            [40, 78, false], [40, 78, true], [50, 78, false], [76, 78, false],
+            [78, 78, false], [78, 78, true],
+            [10, 15, false], [14, 15, false], [15, 15, false], [15, 15, true], [20, 15, false],
+            [10, 50, true], [50, 50, false], [60, 50, false]
+        ];
+        const deathLoss = deathLossCases.map(([level, maxLevel, quarterPenalty]) => {
+            const interval = level >= maxLevel
+                ? Math.max(0, Number(experience[maxLevel - 1] || 0) - Number(experience[maxLevel - 2] || 0))
+                : Math.max(0, Number(experience[level] || 0) - Number(experience[level - 1] || 0));
+            const percent = c4DeathExpLossBps(level, quarterPenalty) / 100;
+            return {
+                level,
+                maxLevel,
+                quarterPenalty,
+                interval,
+                expectedLoss: Math.max(0, Math.round(interval * percent / 100))
+            };
+        });
+
+        const karmaWash = [0, 1, 259, 260, 519, 977, 2297, 100000, -260, -519].map((exp) => ({
+            exp,
+            expectedWash: Karma.karmaWashForExperience(exp)
+        }));
+        const karmaLost = [
+            [0, 2297], [-5, 2297], [500, 2297], [5, 2297], [500, 0], [10000, 2600000]
+        ].map(([karma, exp]) => ({
+            karma,
+            exp,
+            expectedLost: Karma.karmaLostForExperience({ fetchKarma: () => karma }, exp)
+        }));
+        const karmaPkKill = [
+            [0, 10, 10], [1, 10, 10], [2, 10, 10], [3, 10, 10], [4, 10, 10], [5, 10, 10],
+            [0, 50, 10], [0, 50, 60], [0, 1, 60], [100, 78, 1], [-3, 10, 10]
+        ].map(([actorPk, actorLevel, victimLevel]) => ({
+            actorPk,
+            actorLevel,
+            victimLevel,
+            expected: Karma.pkKillKarma(
+                { fetchPk: () => actorPk, fetchLevel: () => actorLevel },
+                { fetchLevel: () => victimLevel }
+            )
+        }));
+
+        const starterIds = Array.from(new Set(
+            starterItemsSource.flatMap((row) => row.items.map((item) => Number(item.selfId)))
+        )).sort((a, b) => a - b);
+        const pkDropChanceVectors = [
+            { equipped: false, kind: 'Other.None' },
+            { equipped: true, kind: 'Weapon.Sword' },
+            { equipped: true, kind: 'Armor.Wear' },
+            { equipped: false, kind: 'Weapon.Sword' }
+        ].map((c) => ({
+            ...c,
+            expected: PkDropPolicy.chance({ selfId: 1, kind: c.kind, equipped: c.equipped })
+        }));
+        const pkDropEligibilityCases = [
+            { label: 'regular_potion', selfId: 1060, kind: 'Other.Potion', equipped: false, amount: 1 },
+            { label: 'regular_weapon', selfId: 1001, kind: 'Weapon.Sword', equipped: true, amount: 1 },
+            { label: 'adena_excluded', selfId: 57, kind: 'Other.None', equipped: false, amount: 100 },
+            { label: 'id_5575_excluded', selfId: 5575, kind: 'Other.None', equipped: false, amount: 1 },
+            { label: 'starter_excluded', selfId: 10, kind: 'Weapon.Knife', equipped: true, amount: 1 },
+            { label: 'beginner_shot_excluded', selfId: 5789, kind: 'Other.Shot', equipped: false, amount: 10 },
+            { label: 'hero_jewel_excluded', selfId: 6611, kind: 'Armor.Jewel', equipped: true, amount: 1 },
+            { label: 'quest_kind_excluded', selfId: 2001, kind: 'Other.Quest', equipped: false, amount: 1 },
+            { label: 'shadow_kind_excluded', selfId: 2002, kind: 'Armor.Shadow', equipped: false, amount: 1 },
+            { label: 'zero_amount', selfId: 2003, kind: 'Other.Potion', equipped: false, amount: 0 }
+        ];
+        const pkDropEligibility = pkDropEligibilityCases.map((c) => ({
+            ...c,
+            expectedEligible: PkDropPolicy.eligible({
+                selfId: c.selfId,
+                kind: c.kind,
+                equipped: c.equipped,
+                amount: c.amount
+            })
+        }));
+        const pkDropPlanCases = [
+            {
+                label: 'bag_items_and_excluded',
+                dropChance: 0.7,
+                candidates: [
+                    { selfId: 1060, kind: 'Other.Potion', equipped: false, amount: 2 },
+                    { selfId: 1835, kind: 'Other.Shot', equipped: false, amount: 1 },
+                    { selfId: 57, kind: 'Other.None', equipped: false, amount: 100 },
+                    { selfId: 5789, kind: 'Other.Shot', equipped: false, amount: 10 }
+                ],
+                rolls: [0.69, 0.49, 0.5, 0.0]
+            },
+            {
+                label: 'global_roll_fails',
+                dropChance: 0.7,
+                candidates: [
+                    { selfId: 1060, kind: 'Other.Potion', equipped: false, amount: 2 },
+                    { selfId: 1835, kind: 'Other.Shot', equipped: false, amount: 1 }
+                ],
+                rolls: [0.7, 0.0, 0.0]
+            },
+            {
+                label: 'weapon_armor_bag_chances',
+                dropChance: 1,
+                candidates: [
+                    { selfId: 1001, kind: 'Weapon.Sword', equipped: true, amount: 1 },
+                    { selfId: 1002, kind: 'Armor.Wear', equipped: true, amount: 1 },
+                    { selfId: 1003, kind: 'Other.None', equipped: false, amount: 1 }
+                ],
+                rolls: [0.0, 0.09, 0.1, 0.39]
+            },
+            {
+                label: 'weapon_armor_bag_boundaries',
+                dropChance: 1,
+                candidates: [
+                    { selfId: 1001, kind: 'Weapon.Sword', equipped: true, amount: 1 },
+                    { selfId: 1002, kind: 'Armor.Wear', equipped: true, amount: 1 },
+                    { selfId: 1003, kind: 'Other.None', equipped: false, amount: 1 }
+                ],
+                rolls: [0.0, 0.1, 0.4, 0.5]
+            },
+            {
+                label: 'max_ten_drops',
+                dropChance: 1,
+                candidates: Array.from({ length: 12 }, (_, index) => ({
+                    selfId: 3000 + index, kind: 'Other.Potion', equipped: false, amount: 1
+                })),
+                rolls: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            },
+            {
+                label: 'drop_chance_zero',
+                dropChance: 0,
+                candidates: [{ selfId: 1060, kind: 'Other.Potion', equipped: false, amount: 1 }],
+                rolls: [0.0, 0.0]
+            },
+            {
+                label: 'drop_chance_one',
+                dropChance: 1,
+                candidates: [{ selfId: 1060, kind: 'Other.Potion', equipped: false, amount: 1 }],
+                rolls: [0.99, 0.0]
+            },
+            {
+                label: 'no_eligible_items',
+                dropChance: 1,
+                candidates: [
+                    { selfId: 57, kind: 'Other.None', equipped: false, amount: 100 },
+                    { selfId: 6611, kind: 'Armor.Jewel', equipped: true, amount: 1 }
+                ],
+                rolls: []
+            }
+        ];
+        const pkDropPlan = pkDropPlanCases.map((c) => {
+            pkDropGlobal.options.default.General.pkDeathDropChance = c.dropChance;
+            let rollIndex = 0;
+            const rng = () => (rollIndex < c.rolls.length ? c.rolls[rollIndex++] : 1.0);
+            const drops = PkDropPolicy.rollPlan(
+                { karma: 240, pk: 5, inventory: c.candidates },
+                rng
+            );
+            return {
+                ...c,
+                expectedDroppedSelfIds: drops.map((item) => Number(item.selfId))
+            };
+        });
+        pkDropGlobal.options.default.General.pkDeathDropChance = 0.7;
+        const pkDropSection = {
+            starterIds,
+            minPk: PkDropPolicy.MIN_PK,
+            defaultDropChance: PkDropPolicy.DROP_CHANCE,
+            maxDrops: PkDropPolicy.MAX_DROPS,
+            itemChance: pkDropChanceVectors,
+            eligibility: pkDropEligibility,
+            plan: pkDropPlan,
+            note: 'Expected values computed by executing the pre-cutover PkDropPolicy.js with an injected deterministic rng and stubbed StarterItemCatalog/beginner-shot modules extracted from the same reference commit.'
+        };
+        const karmaSection = { wash: karmaWash, lost: karmaLost, pkKill: karmaPkKill };
+        expSection.overhit = overhitVectors;
+        expSection.questReward = { profiles: questRateProfiles, cases: questRewardVectors };
+        expSection.deathLoss = deathLoss;
         // ------------------------------------------------------------------
         // Combat vectors (pure Formulas functions unchanged between the two
         // pre-cutover reference commits; base-stat-table functions are covered by
@@ -791,11 +1136,13 @@ function main() {
                 jsReferenceNote: 'Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at commit 559c85a0b. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover pure functions unchanged across both commits.',
                 formulaPinningNote: 'Pinned from 559c85a0b: pure-JS Formulas.js, NpcSellRules.js and the reference data tables. Deliberately not taken from 559c: base-stat integer-percent tables and skill-effect helpers (moved behind C4RulesNative in b7df), and the shield perfect-block default (559c used 0; the current C4 default is 5, so shield vectors pass perfectBlockRate=5 explicitly and use DEX 20 where both stat tables agree).',
                 generatorRuntimeNote: 'Committed fixture generated with the project runtime Node.js 22.23.0 (V8). Regenerating with another Node major can change last floating digits (Math.pow/round); Rust consumers compare with a 1e-9 relative tolerance, and Node 22.23.0 should be used for a byte-identical fixture diff.',
-                c4ReferenceNote: 'caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation.',
+                c4ReferenceNote: 'caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation. exp.deathLoss uses the same C4 death EXP brackets (10%/7%/4%, quarter in clan war/festival) that the final pre-cutover JS reference delegates to C4RulesNative.deathExpLossBps; overhit/questReward/karma/pkDrop expectations execute the pre-cutover JS modules (OverhitReward.js, QuestStep ordering with ProgressionRates, Karma.js, PkDropPolicy.js) unchanged between 559c85a0b and b7df731ac.',
                 roundingNote: 'Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps, the live harness pins Gremlin x1 and level-up runtime values, and real-data Stakato vectors are pinned by this fixture and the Rust consumers.'
             },
             exp: expSection,
             combat: combatSection,
+            karma: karmaSection,
+            pkDrop: pkDropSection,
             caps: capsSection,
             drops: dropsSection,
             prices: pricesSection,
@@ -812,6 +1159,11 @@ function main() {
             expSoloKill: expSection.soloKill.length,
             expCap: expSection.progressionCap.levelForExperience.length + expSection.progressionCap.applyAward.length + expSection.progressionCap.clampLevel.length,
             expParty: expSection.party.cutoff.length + expSection.party.shares.length,
+            expOverhit: expSection.overhit.length,
+            expQuestReward: expSection.questReward.profiles.length + expSection.questReward.cases.length,
+            expDeathLoss: expSection.deathLoss.length,
+            karma: karmaSection.wash.length + karmaSection.lost.length + karmaSection.pkKill.length,
+            pkDrop: pkDropSection.itemChance.length + pkDropSection.eligibility.length + pkDropSection.plan.length,
             combatHitChance: combatSection.hitChance.length,
             combatMelee: combatSection.meleeDamage.length,
             combatBlow: combatSection.blowDamage.length,

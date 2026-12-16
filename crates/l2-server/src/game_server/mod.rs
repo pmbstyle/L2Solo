@@ -51,6 +51,7 @@ mod blow_skills;
 mod clan;
 mod combat;
 mod craft;
+mod death;
 mod effects;
 mod enchant;
 mod enter_world;
@@ -4241,6 +4242,131 @@ mod tests {
         // 8. Positive control: revived player can now move
         send_move_to_location(&mut c2, spawn.loc_x + 40, spawn.loc_y + 20, spawn.loc_z, spawn.loc_x, spawn.loc_y, spawn.loc_z);
         assert_eq!(c2.recv_until_opcode(0x01)[0], 0x01);
+
+        server.close();
+    }
+
+    #[test]
+    fn live_death_penalty_persists_and_restart_point_clears_entitlement_over_tcp() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data =
+            Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir"));
+        let temp = TempDirGuard::new("m2_death_penalty_restart");
+        let (mut store, _) = WorldStore::open(&temp.path.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let admissions = SessionAdmissionBook::new();
+        let opts = GameServerOptions {
+            hostname: "127.0.0.1".to_string(),
+            port: 0,
+            protocol: 656,
+            xor_key: [0u8; 8],
+            auto_create: true,
+            allow_direct_zero_auth: true,
+            tick_hz: 32,
+            aoi_radius: 3200.0,
+            checkpoint_interval_ms: 5000,
+            show_monster_level: true,
+        };
+        let mut server =
+            GameServer::start(opts, Arc::clone(&world_data), Arc::clone(&store), admissions).unwrap();
+        let port = server.local_port();
+        let spawn = world_data.default_spawn_for_class(0);
+
+        // 1. Login/enter world, then seed Level 10 / 55000 EXP for the death penalty.
+        let mut c1 = RawClient::connect(port, [0u8; 8]);
+        send_protocol_version(&mut c1, 656);
+        assert_eq!(c1.recv_packet()[0], 0x00);
+        send_auth_login(&mut c1, "headless_pen1", 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_create_char(&mut c1, "PenHero", 0, 0, 0);
+        assert_eq!(c1.recv_packet()[0], 0x19);
+        assert_eq!(c1.recv_packet()[0], 0x13);
+        send_char_selected(&mut c1, 0);
+        assert_eq!(c1.recv_packet()[0], 0x15);
+        send_enter_world(&mut c1);
+        let ui1 = c1.recv_packet();
+        assert_eq!(ui1[0], 0x04);
+        let mut ur = PacketReader::new(&ui1);
+        let _sx = ur.read_d().unwrap();
+        let _sy = ur.read_d().unwrap();
+        let _sz = ur.read_d().unwrap();
+        let _ = ur.read_d().unwrap();
+        let char_id = ur.read_d().unwrap();
+        let char_id_i64 = i64::from(char_id);
+        let _ = c1.recv_until_opcode(0x04); // second computed UserInfo
+        {
+            let mut db = store.lock().unwrap();
+            db.record_experience(char_id_i64, 10, 55_000, 0, true).unwrap();
+        }
+
+        // 2. Lethal damage through the real damage/death path: Level 10 interval
+        // 22972 * 10% = 2297 EXP lost, 55000 -> 52703.
+        {
+            let mut st_guard = server.runtime.state.lock().unwrap();
+            let now_ms = st_guard.wall_clock.now_ms();
+            let mut out = Vec::new();
+            let dealt = apply_damage_with_stats(
+                &world_data,
+                &store,
+                &mut st_guard,
+                1_000_000,
+                char_id as u32,
+                9999,
+                now_ms,
+                &mut out,
+            );
+            assert!(dealt > 0);
+            server.runtime.dispatch_outbound(out);
+        }
+        let die_pkt = c1.recv_until_opcode(0x06);
+        assert_eq!(PacketReader::new(&die_pkt).read_d().unwrap(), char_id);
+        {
+            let db = store.lock().unwrap();
+            let rec = db.character_by_id(char_id_i64).unwrap();
+            assert_eq!(
+                (rec.level, rec.exp),
+                (10, 52_703),
+                "death must apply the C4 10% bracket penalty"
+            );
+            let row = db
+                .fetch_character_death_experience(char_id_i64)
+                .unwrap()
+                .expect("pending death entitlement row");
+            assert!(row.pending_restoration);
+            assert_eq!(row.exp_before_death, 55_000);
+            assert_eq!(row.exp_lost, 2_297);
+            assert_eq!(row.exp_after_death, 52_703);
+        }
+
+        // 3. RestartPoint(0) over the wire clears the pending entitlement
+        // (resolutionReason=restart_to_town) without restoring EXP.
+        let mut rp = PacketWriter::new(0x6d);
+        rp.write_d(0);
+        c1.send_packet(rp.finish(false));
+        let su_pkt = c1.recv_until_opcode(0x0e);
+        assert_eq!(PacketReader::new(&su_pkt).read_d().unwrap(), char_id);
+        let revive_pkt = c1.recv_until_opcode(0x07);
+        assert_eq!(revive_pkt[0], 0x07);
+        let _user_info = c1.recv_until_opcode(0x04);
+        let tp_pkt = c1.recv_until_opcode(0x28);
+        let mut tpr = PacketReader::new(&tp_pkt);
+        assert_eq!(tpr.read_d().unwrap(), char_id);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_x);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_y);
+        assert_eq!(tpr.read_d().unwrap(), spawn.loc_z);
+        {
+            let db = store.lock().unwrap();
+            let row = db
+                .fetch_character_death_experience(char_id_i64)
+                .unwrap()
+                .expect("resolved death row");
+            assert!(!row.pending_restoration);
+            assert_eq!(row.resolution_reason, "restart_to_town");
+            assert!(row.resolved_at.is_some());
+            let rec = db.character_by_id(char_id_i64).unwrap();
+            assert_eq!((rec.level, rec.exp), (10, 52_703));
+        }
 
         server.close();
     }

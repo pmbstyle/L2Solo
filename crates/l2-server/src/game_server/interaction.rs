@@ -492,6 +492,17 @@ impl GameRuntime {
             return;
         }
 
+        // Town restart resolves the pending death entitlement without restoring
+        // EXP (`Revive` -> `DeathExperience.clearPendingRestoration` with reason
+        // `restart_to_town`); clan-hall/castle/siege-flag destinations are not
+        // modelled by the native runtime yet and were rejected above.
+        super::death::clear_pending_restoration_on_restart(
+            &self.store,
+            state,
+            char_id,
+            "restart_to_town",
+        );
+
         let respawn_hp = (f64::from(snap.max_hp) * 0.7).round().max(1.0) as f32;
         let spawn = self
             .world_data
@@ -568,6 +579,38 @@ impl GameRuntime {
 
         let revive_pkt = encode_revive(char_id as i32);
         broadcast_to_player_and_viewers(state, conn_id, &revive_pkt, outbound);
+
+        // JS `RestartPoint` sends UserInfo after revive so the client shows the
+        // post-restart level/EXP/karma alongside the 70% HP state.
+        if let Some(mut ch) =
+            super::progression::load_actor_record_for_refresh(&self.store, state, conn_id, char_id)
+        {
+            ch.hp = f64::from(respawn_hp);
+            ch.max_hp = f64::from(snap.max_hp);
+            ch.mp = f64::from(snap.mp);
+            ch.max_mp = f64::from(snap.max_mp);
+            ch.cp = f64::from(snap.cp);
+            ch.max_cp = f64::from(snap.max_cp);
+            ch.loc_x = spawn.loc_x;
+            ch.loc_y = spawn.loc_y;
+            ch.loc_z = spawn.loc_z;
+            ch.head = head;
+            let now_ms = state.wall_clock.now_ms();
+            if let Some((user_info_pkt, view, _, _, _)) =
+                super::progression::build_actor_user_info_with_effects(
+                    state,
+                    conn_id,
+                    &self.world_data,
+                    &ch,
+                    now_ms,
+                )
+            {
+                queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.actor = Some(view);
+                }
+            }
+        }
 
         let tp_pkt = encode_teleport_to_location(
             char_id as i32,

@@ -3,8 +3,8 @@
 
 use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_console_text, encode_magic_skill_canceld,
-    encode_magic_skill_launched, encode_move_to_pawn, encode_skill_duration_bar,
-    encode_skill_started, encode_stop_move, ConsoleParam,
+    encode_magic_skill_launched, encode_move_to_pawn, encode_revive, encode_skill_duration_bar,
+    encode_skill_started, encode_social_action, encode_stop_move, ConsoleParam,
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
@@ -15,6 +15,7 @@ use l2_hot_combat_core::{
 };
 use l2_cold_world_core::hit_rules::calc_drain_heal;
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
+use l2_c4_rules_core::calc_resurrect_restore_pct;
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 
 use super::combat::{
@@ -60,6 +61,12 @@ pub(super) struct PlayerActiveCast {
     pub is_drain_skill: bool,
     pub is_cleanse_skill: bool,
     pub is_create_item_skill: bool,
+    /// `semantic.over_hit`: this skill is eligible for the C4 overhit EXP bonus.
+    pub over_hit: bool,
+    /// `semantic.skill_type == "resurrect"`: revives a dead `corpse_player` target.
+    pub is_resurrect_skill: bool,
+    /// Resurrection restore percentage (`skill.power`, e.g. 20/30/.../70).
+    pub resurrect_percent: f64,
     pub is_summon_skill: bool,
     pub absorb_part: f64,
     pub absorb_abs: f64,
@@ -90,6 +97,14 @@ fn is_corpse_target_kind(target_kind: &str) -> bool {
         target_kind,
         "corpse_mob" | "corpse_player" | "corpse_pet" | "corpse_ally"
     )
+}
+
+/// Single-target player resurrection skills wired by the hot runtime. Mass
+/// `corpse_ally` (1254) and pet `corpse_pet` (2179) are explicitly rejected
+/// instead of being silently treated as single-target casts; scroll-style
+/// `corpse_player` skills (2014/2049/2062) use their base recovery.
+fn is_supported_resurrect_skill(skill_id: u32) -> bool {
+    matches!(skill_id, 1016 | 2014 | 2049 | 2062)
 }
 
 fn is_damage_skill_type(skill_type: &str) -> bool {
@@ -444,10 +459,11 @@ fn begin_skill_cast(
     let Some(psnap) = state.hot_world.get_entity(player_id) else {
         return;
     };
-    let Some((actor_name, cast_spd, atk_spd, mods)) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((actor_name, cast_spd, atk_spd, caster_wit, mods)) =
+        state.sessions.get(&conn_id).and_then(|s| {
         let a = s.actor.as_ref()?;
         let mods = super::effects::compute_modifiers(&s.effects, now_ms);
-        Some((a.name.clone(), a.cast_spd, a.combat.atk_spd, mods))
+        Some((a.name.clone(), a.cast_spd, a.combat.atk_spd, a.combat.wit, mods))
     }) else {
         return;
     };
@@ -591,6 +607,21 @@ fn begin_skill_cast(
     let is_sweep = semantic.skill_type == "sweep";
     let spoil_on_hit = semantic.spoil_on_hit;
     let is_create_item_skill = semantic.skill_type == "createItem";
+    let is_resurrect_skill =
+        semantic.skill_type == "resurrect" && is_supported_resurrect_skill(skill_id);
+    // C4SkillEffects: skill 1016 (Resurrection) scales its base recovery by the
+    // caster's effective WIT (baseStat WIT including gear/passive/buff modifiers);
+    // 2014/2049/2062 use base power unchanged. `caster_wit` comes from the
+    // refreshed actor combat view, which already folds equipment and effects.
+    let resurrect_percent = if is_resurrect_skill {
+        if skill_id == 1016 {
+            calc_resurrect_restore_pct(power, caster_wit)
+        } else {
+            power
+        }
+    } else {
+        0.0
+    };
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
@@ -622,6 +653,9 @@ fn begin_skill_cast(
             is_drain_skill,
             is_cleanse_skill,
             is_create_item_skill,
+            over_hit: semantic.over_hit,
+            is_resurrect_skill,
+            resurrect_percent,
             is_summon_skill,
             absorb_part: semantic.absorb_part,
             absorb_abs: semantic.absorb_abs,
@@ -688,6 +722,23 @@ pub(super) fn handle_skill_use_request(
         world_data, store, state, conn_id, skill_id, outbound,
     ) {
         return;
+    }
+    // Unsupported resurrection modes (mass corpse_ally 1254 / pet corpse_pet
+    // 2179) are rejected explicitly before any active-skill requirement or cast
+    // logic, so they cannot be mistaken for single-target resurrections or emit
+    // unrelated reagent/requirement failures.
+    if let Some((_, _, _, semantic)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| resolve_known_skill(world_data, s, skill_id))
+    {
+        if semantic.skill_type == "resurrect"
+            && u32::try_from(skill_id).map_or(true, |id| !is_supported_resurrect_skill(id))
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
     }
     // Active-skill requirements (Attack.skillUseConditionFailure) reject before
     // the cast starts so no MP, cooldown or movement is spent.
@@ -1303,6 +1354,8 @@ pub(super) fn tick_player_skill_cast(
                 apply_skill_damage(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
+            } else if cast.is_resurrect_skill {
+                apply_resurrection_skill(world_data, store, state, &cast, outbound);
             } else if cast.is_cleanse_skill {
                 apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
             } else if cast.is_create_item_skill {
@@ -1465,7 +1518,7 @@ fn apply_skill_damage(
             }],
         );
         queue_send(&mut state.sessions, conn_id, &hit_msg, outbound);
-        super::combat::apply_damage_with_stats(
+        super::combat::apply_damage_with_stats_overhit(
             world_data,
             store,
             state,
@@ -1473,6 +1526,7 @@ fn apply_skill_damage(
             cast.target_id,
             damage,
             now_ms,
+            cast.over_hit,
             outbound,
         );
     } else if cast.is_enemy_target && npc_attackable {
@@ -1728,6 +1782,114 @@ fn apply_skill_cleanse(
         }
     }
     removed
+}
+
+/// Hot resurrection skill (`resurrect` on `corpse_player`): revives a dead
+/// player at C4 respawn HP (70% max HP, MP/CP preserved), consumes the pending
+/// `character_death_experience` entitlement with `restorePercent = skill power`,
+/// and emits `UserInfo` (from the restore helper), `StatusUpdate`, `Revive` and
+/// `SocialAction 9`. Mass (`corpse_ally`, skill 1254) and pet resurrection
+/// remain follow-ups.
+fn apply_resurrection_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !is_supported_resurrect_skill(cast.skill_id) {
+        return;
+    }
+    let target_id = cast.target_id;
+    let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
+        return;
+    };
+    let Some(target_char_id) = state
+        .sessions
+        .get(&target_conn)
+        .and_then(|s| s.actor.as_ref().map(|a| a.char_id))
+    else {
+        return;
+    };
+    let Some(snap) = state.hot_world.get_entity(target_id) else {
+        return;
+    };
+    if (snap.flags & FLAG_ALIVE) != 0 {
+        return;
+    }
+    let respawn_hp = (f64::from(snap.max_hp) * 0.7).round().max(1.0) as f32;
+    let _ = state.hot_world.set_flags(
+        target_id,
+        (snap.flags | FLAG_ALIVE) & !l2_hot_world_core::FLAG_COMBAT,
+    );
+    let _ = state.hot_world.stop_movement(target_id);
+    let _ = state.hot_world.set_vitals(
+        target_id,
+        respawn_hp,
+        snap.max_hp,
+        snap.mp,
+        snap.max_mp,
+        snap.cp,
+        snap.max_cp,
+    );
+    if let Some(session) = state.sessions.get_mut(&target_conn) {
+        session.target_id = None;
+        session.player_approach = None;
+        session.skill_approach = None;
+        session.pickup_approach = None;
+        session.combat.reset();
+    }
+    if let Ok(mut st) = store.lock() {
+        let _ = st.record_vitals(
+            target_char_id,
+            f64::from(respawn_hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.mp),
+            f64::from(snap.max_mp),
+            f64::from(snap.cp),
+            true,
+        );
+    }
+    let restore_percent = if cast.resurrect_percent.is_finite() {
+        cast.resurrect_percent.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    let _ = super::death::restore_on_resurrection(
+        world_data,
+        store,
+        state,
+        target_conn,
+        target_char_id,
+        restore_percent,
+        outbound,
+    );
+    let status_pkt = build_vitals_status_update(
+        target_id as i32,
+        f64::from(respawn_hp),
+        f64::from(snap.max_hp),
+        f64::from(snap.mp),
+        f64::from(snap.max_mp),
+        f64::from(snap.cp),
+        f64::from(snap.max_cp),
+    );
+    queue_send(&mut state.sessions, target_conn, &status_pkt, outbound);
+    let revive_pkt = encode_revive(target_id as i32);
+    broadcast_to_player_and_viewers(state, target_conn, &revive_pkt, outbound);
+    let social = encode_social_action(target_id as i32, 9);
+    broadcast_to_player_and_viewers(state, target_conn, &social, outbound);
+    let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+        world_data,
+        store,
+        state,
+        target_conn,
+        super::items::HpRefreshChange {
+            old_hp: 0.0,
+            new_hp: f64::from(respawn_hp),
+            send_status_update: false,
+        },
+        outbound,
+    );
 }
 
 fn finish_skill_cast(
@@ -2534,6 +2696,9 @@ mod tests {
             is_spoil: false,
             is_sweep: false,
             spoil_on_hit: false,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
             is_summon_skill: false,
             absorb_part: 0.4,
             absorb_abs: 0.0,
@@ -2655,12 +2820,19 @@ mod tests {
         inject_player_effect(&mut state, 2, "stun", "shock", 2, vec![], vec![], 30_000);
         assert_eq!(state.sessions.get(&2).unwrap().effects.len(), 3);
 
-        let now = state.wall_clock.now_ms();
         let mut out = Vec::new();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1018, false, &mut out);
-        assert!(state.sessions.get(&1).unwrap().combat.active_cast.is_some(), "cleanse cast starts");
+        let land_at_ms = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("cleanse cast starts")
+            .land_at_ms;
         let mut land_out = Vec::new();
-        tick_combat(&world_data, &store, &mut state, now + 4000, &mut land_out);
+        tick_combat(&world_data, &store, &mut state, land_at_ms, &mut land_out);
         let keys: Vec<&str> = state
             .sessions
             .get(&2)
