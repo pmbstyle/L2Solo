@@ -8706,6 +8706,35 @@ mod tests {
         assert_eq!(legacy_merge.len(), 101, "merge at 101/100 rows still succeeds");
         assert_eq!(legacy_merge.iter().find(|i| i.self_id == 1060).unwrap().amount, 3);
 
+        // Legacy over-capacity withdrawal: a migrated account holding 101 rows
+        // (> C4 capacity 100) may withdraw rows; withdrawal is bounded by the
+        // receiver inventory capacity/weight, not by warehouse capacity.
+        let legacy_filler = legacy_merge.iter().find(|i| i.self_id == 9000).unwrap();
+        let after_over_capacity_withdraw = s
+            .warehouse_withdraw_batch(
+                hero.id,
+                "headless_1",
+                &[WarehouseLineSpec {
+                    item_id: legacy_filler.id,
+                    self_id: 9000,
+                    amount: 1,
+                    stackable: false,
+                }],
+                100_000.0,
+            )
+            .unwrap();
+        assert_eq!(
+            after_over_capacity_withdraw.len(),
+            100,
+            "legacy 101/100-row warehouse permits withdrawal down to C4 capacity"
+        );
+        assert!(s
+            .character_by_id(hero.id)
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| i.self_id == 9000 && i.amount == 1));
+
         // Withdraw capacity uses the pure inventory formula with the Expand
         // Inventory (1372) skill level read from the database: dwarf race 4 with
         // level 8 has capacity 148 (not the human base 80 or dwarf base 100).
