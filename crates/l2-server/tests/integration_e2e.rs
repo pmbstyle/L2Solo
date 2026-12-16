@@ -3056,6 +3056,7 @@ fn kill_drops_adena_quest_pelt_and_pickup_over_live_subprocess() {
                 0,
                 0,
                 None,
+                78,
             )
             .expect("seed Q258 started");
     }
