@@ -1,0 +1,182 @@
+# Lean/Aeneas asset inventory and baseline verification
+
+Scope: audit of all verified Rust + Lean pairs in the Cargo workspace at `develop` commit `50cf7912b`, plus the baseline run of `verification/verify.sh`. Analysis was read-only against `server/`; no prototype or verification source file was edited. Scratch artifacts are under workspace `tmp/lean-inventory/`.
+
+Toolchain observed: Lean `4.36.0` (commit `611c117`), Charon `0.1.338` (`3f69bd9f4c823f77943875ae377a43b7e2c3117a`), Aeneas `nightly-2026.12.11-0a8562f`, Charon Rust `nightly-2026-11-25` (`rustc 1.102.0-nightly 739adecd4`).
+
+## 1. Executive summary
+
+| Pair | Lean crate | Audited theorems | `lake build` | Fresh Charon+Aeneas extraction vs checked-in model | Axiom audit | Runtime use of Rust verified crate | Proof verified by `verify.sh` / `lean-verification.yml` | Classification |
+|---|---|---:|---|---|---|---|---|---|---|
+| progression | `crates/l2-progression-lean` | 10 | pass | byte-for-byte match | 10/10 standard axioms | yes | yes | canonical |
+| c4-rules | `crates/l2-c4-rules-lean` | 19 | pass | byte-for-byte match | 19/19 standard axioms | yes | yes | canonical |
+| economy | `crates/l2-economy-lean` | 9 | pass | byte-for-byte match | 9/9 standard axioms | yes | yes | canonical |
+| combat | `crates/l2-combat-lean` | 7 | **fail**: missing `CombatLean.lean` root module | byte-for-byte match | 7/7 standard axioms (temp root) | yes | no | prototype |
+| stat | `crates/l2-stat-lean` | 7 | **fail**: missing `StatLean.lean` root module | byte-for-byte match | 7/7 standard axioms (temp root) | yes | no | prototype |
+| geodata | `crates/l2-geodata-lean` | 9 | pass | **differs only in namespace** (`GeodataLean` vs generated `l2_geodata_verified`) | 9/9 standard axioms | yes | no | prototype |
+| planner | `crates/l2-planner-lean` | 9 | pass | byte-for-byte match | 9/9 standard axioms | yes | no | prototype |
+| wish | `crates/l2-wish-lean` | 11 | **fail**: missing `WishLean.lean` root module | byte-for-byte match | 11/11 standard axioms (temp root) | yes | no | prototype |
+
+Key findings:
+
+- The three canonical pairs are green and fully wired into `verify.sh` and `lean-verification.yml`.
+- All five prototype pairs are **runtime-wired** through workspace core crates (and therefore compiled/tested by `pr-checks.yml` via `cargo test --workspace --locked`), but they are absent from `verify.sh`, `check-proofs.sh`, `extract-lean.sh`, `COVERAGE.md` and the Lean CI path filters. None is stale relative to its Rust source, and none is purely R&D.
+- All 43 prototype theorems (7+7+9+9+11) depend only on `propext`, `Classical.choice`, `Quot.sound` when checked with temporary `CheckAxioms` files, and no Lean crate contains `sorry` or `admit`.
+- Three prototype Lean projects (`combat`, `stat`, `wish`) fail a plain `lake build` because their root module file is missing; their proofs compile once a two-line root module importing the generated model and `Proofs` is added in a scratch copy.
+- The checked-in geodata generated model was manually namespace-renamed; fresh Aeneas output uses namespace `l2_geodata_verified`. A byte-for-byte drift gate therefore cannot pass for geodata without normalizing the generated namespace or updating the checked-in file and `Proofs.lean`.
+
+## 2. Baseline `verification/verify.sh` result (`develop` `50cf7912b`)
+
+Command (workspace `server/`):
+
+```bash
+VERIFY_CARGO_TARGET_DIR=<scratch target dir> bash verification/verify.sh
+```
+
+The baseline used workspace scratch target `tmp/verify-target-goal2`; log: workspace `tmp/verify-baseline-50cf7912b.log`.
+
+- **Result: PASS, exit code 0**; final line `ALL VERIFICATION CHECKS PASSED`.
+- **Duration: real 8m5.618s** (user 4m7.095s, sys 2m38.426s).
+- Working tree of `server/` was clean before the run; `git status --short` was still empty after the run (generated `.lake` and `lake-manifest.json` are gitignored).
+
+Stage details:
+
+1. **Cargo tests** (`cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked`): pass. `l2-progression-verified` 5 unit + 3 `js_parity` tests, `l2-c4-rules-verified` 8 tests, `l2-economy-verified` 4 tests (20 tests total); 0 failed.
+2. **JS parity vector drift**: `JS progression vectors up to date (20471 rows)`.
+3. **Aeneas extraction drift**: all three keys `progression`, `c4-rules`, `economy` reported `OK: checked-in ... Lean model matches Aeneas extraction byte-for-byte`.
+4. **Lean proofs and axiom audit** (`verification/check-proofs.sh all`): all three static `sorry`/`admit` scans clean; each project built with Lean 4.36.0 (`Build completed successfully (3617 jobs)`); axiom reports: `all 10 progression theorems`, `all 19 c4-rules theorems`, `all 9 economy theorems` reported and only standard axioms used.
+
+Warnings (non-fatal, 58 `warning:` lines total):
+
+- 3x `cargo miri setup failed ... 'cargo-miri' is not installed for toolchain nightly-2026-11-25`; Charon fell back to rustc's default sysroot. Harmless in this environment.
+- 55 Lean linter warnings in proof files: `ProgressionLean/Proofs.lean` 35 (deprecated `if_pos`/`if_neg`/`dif_pos`/`if_false` and unused/unreachable tactics), `C4Lean/Proofs.lean` 6 (unused tactic linter), `EconomyLean/Proofs.lean` 14 (unused tactic/unnecessary seq focus).
+- Operational note: each of the three Lean projects materialized its own `.lake/packages` Mathlib tree (~7.3 GB each; ~22 GB total after the run). This is relevant to CI disk/time limits and to adding another Aeneas/Lean project.
+
+## 3. Canonical verified pairs
+
+### 3.1 Build / drift / axiom commands
+
+```bash
+lake -d crates/l2-progression-lean -KaeneasDir="$HOME/.local/opt/aeneas-toolchain/aeneas/backends/lean" build
+lake -d crates/l2-c4-rules-lean  -KaeneasDir="$HOME/.local/opt/aeneas-toolchain/aeneas/backends/lean" build
+lake -d crates/l2-economy-lean   -KaeneasDir="$HOME/.local/opt/aeneas-toolchain/aeneas/backends/lean" build
+bash verification/extract-lean.sh progression --check
+bash verification/extract-lean.sh c4-rules --check
+bash verification/extract-lean.sh economy --check
+bash verification/check-proofs.sh all
+```
+
+All three commands succeeded; details are in section 2's baseline log. At the audit baseline `extract-lean.sh` supported exactly the keys `progression`, `c4-rules`, `economy`, and `check-proofs.sh` supported those keys plus `all`; `verify.sh` loops over those three keys. This PR later extends `check-proofs.sh` with the separate `c4-spec`, `c4-refinement` and `c4` targets without changing `all`.
+
+### 3.2 Audit coverage and note on helper lemmas
+
+| Pair | Theorem declarations in `Proofs.lean` | Audited by `CheckAxioms.lean` / `REQUIRED` | Helper declarations not in axiom audit |
+|---|---:|---:|---|
+| progression | 13 | 10 | `thresholds_getElem!_eq`, `cast_u32_usize_val`, `u32_le_usize_rMax` |
+| c4-rules | 20 | 19 | `i32_saturating_add_eq` |
+| economy | 9 | 9 | none |
+
+`COVERAGE.md` / `verification/README.md` say `l2-c4-rules-lean` has 19 theorems and 19 audited; the proof file has 20 declarations, with `i32_saturating_add_eq` being a helper referenced in COVERAGE but not included in `check-proofs.sh` `REQUIRED`. The four helper lemmas are proof infrastructure; all public required theorems are audited. For completeness, future integration can include helpers in the axiom printout too.
+
+### 3.3 Runtime usage (canonical)
+
+- progression: `crates/l2-server/src/game_server/progression.rs:370`, `death.rs:92`, `living_world.rs:2396`, `party_rewards.rs:289`, and `crates/l2-server/src/persistence.rs:5859,6045` call `resolve_exp_progression` / `level_for_experience`.
+- c4-rules: re-exported wholesale by `crates/l2-c4-rules-core/src/lib.rs:7` (`pub use l2_c4_rules_verified::{...}`); used by stat/enchant/price/weight rule paths and `l2-server`.
+- economy: `crates/l2-persist-core/src/codec.rs:141` and `cow_store.rs:133` call `transfer_adena`; `crates/l2-server/src/game_server/enchant.rs:245` calls `apply_enchant`; `crates/l2-server/src/persistence.rs` calls `split_stack`, `merge_stacks`, `warehouse_deposit_fee`, `MAX_ADENA`, `MAX_STACK` (e.g. lines 3106, 3178, 3365, 4618, 4853, 5510, 5576).
+
+Note: at the audit baseline `verification/COVERAGE.md` §1/§2 and `verification/README.md` still described the progression core as wired only to the player-kill path and listed quest/cold/admin as follow-ups. Current code now calls the verified progression functions from death, living-world, party-reward and persistence paths too; this PR updates the README/COVERAGE wiring wording to match.
+
+### 3.4 CI coverage (canonical)
+
+`.github/workflows/lean-verification.yml` has two path-filtered jobs: `progression-core` (cargo tests for the 3 canonical verified crates, JS parity drift, static sorry scan) and `lean-proofs` (installs pinned Aeneas tarball + Lean 4.36.0 + Rust nightly, runs `verification/verify.sh`). Path filters include the three canonical `crates/l2-{progression,c4-rules,economy}-{verified,lean}/**` trees, selected runtime files and `verification/**`. `crates/l2-{progression,c4-rules,economy}-{verified,lean}/**` changes trigger it.
+
+## 4. Prototype pairs (outside `verify.sh`)
+
+### 4.1 Lean build results
+
+Each prototype lakefile is identical in shape to the canonical ones and requires `aeneas` from `-KaeneasDir` (default portable relative path `../aeneas/backends/lean`). Builds were run in scratch copies under workspace `tmp/lean-inventory/build/` using the same Lean 4.36.0 + Aeneas backend (package cache reused from a canonical project; no repo files changed).
+
+| Pair | Proofs count | Plain `lake build` | Evidence / prerequisite |
+|---|---:|---|---|
+| combat | 7 | fails | `error: no such file or directory .../CombatLean.lean`; `lake build CombatLean.Proofs` succeeds; after adding a temp root importing `CombatLean.L2CombatVerified` and `CombatLean.Proofs`, full build passes (3.5s) |
+| stat | 7 | fails | missing `StatLean.lean`; proofs target succeeds; temp root makes full build pass (4.3s) |
+| geodata | 9 | passes | full build passes (11.6s) |
+| planner | 9 | passes | full build passes (9.6s) |
+| wish | 11 | fails | missing `WishLean.lean`; proofs target succeeds; temp root makes full build pass (5.4s) |
+
+Root files present in the repo: `GeodataLean.lean`, `PlannerLean.lean` plus canonical roots. Missing roots: `CombatLean.lean`, `StatLean.lean`, `WishLean.lean`. No plain `lake build` was run inside the repository worktree; scratch copies were used to avoid adding ignored `.lake`/manifest artifacts to the workspace.
+
+### 4.2 Extraction drift checks (fresh Charon + Aeneas, scratch only)
+
+Fresh extractions were run from each `crates/l2-<name>-verified` with `RUSTUP_TOOLCHAIN=nightly-2026-11-25`, `charon cargo --preset=aeneas --dest-file ...`, then `aeneas -backend lean -dest ...`; generated files were diffed against the checked-in `L2*Verified.lean`. No checked-in file was overwritten. Evidence is under workspace `tmp/lean-inventory/extract-drift/` and script `tmp/lean-inventory/extract-prototypes.sh`.
+
+| Pair | Generated LLBC | Diff vs checked-in |
+|---|---|---|
+| combat | `L2CombatVerified.llbc` | identical (MATCH) |
+| stat | `L2StatVerified.llbc` | identical (MATCH) |
+| geodata | `L2GeodataVerified.llbc` | 2 hunks / 17 diff lines: only `namespace GeodataLean` vs `namespace l2_geodata_verified` and matching `end` lines |
+| planner | `L2PlannerVerified.llbc` | identical (MATCH) |
+| wish | `L2WishVerified.llbc` | identical (MATCH) |
+
+Thus four prototypes are extraction-reproducible byte-for-byte at current HEAD. Geodata's generated model was manually namespace-adjusted; fresh Aeneas output would otherwise use `l2_geodata_verified`. This is the only extraction blocker for adding a drift gate for geodata.
+
+### 4.3 Sorry/admit and axiom audit
+
+- `grep -rnE '\b(sorry|admit)\b' crates/*-lean --include='*.lean' --exclude-dir=.lake` returns none across all 8 Lean crates.
+- For each prototype, a temporary `CheckAxioms.lean` was generated in the scratch copy with `#print axioms <namespace>.Proofs.<theorem>` for every theorem in `Proofs.lean`, then run with `lake env lean`. Results: all 7/7/9/9/11 prototype theorems reported `depends on axioms: [propext, Classical.choice, Quot.sound]`; exit 0; no `sorryAx`/unexpected axioms. Logs: workspace `tmp/lean-inventory/build/<name>/axioms.log`.
+- No prototype Lean crate has a checked-in `CheckAxioms.lean` or `extract-*.sh` script today.
+
+### 4.4 Runtime usage of prototype verified crates
+
+| Pair | Runtime wiring evidence |
+|---|---|
+| combat | `crates/l2-matchup-core/src/lib.rs:18` imports/uses `clamp_hit_chance_permille`, `whole_pull`; `crates/l2-hot-combat-core/src/lib.rs:15` uses `clamp_hit_chance_permille`, `melee_reflection_split`. Both core crates are used by `l2-server` (e.g. `l2-hot-combat-core` is a direct `l2-server` dependency; `l2-matchup-core` is composed by bot/planning cores). |
+| stat | `crates/l2-stat-core/src/lib.rs:18-20` imports all six verified functions; call sites include lines 275, 284, 293, 424, 771-773, 810, 1029. `l2-stat-core` is a direct `l2-server` dependency. |
+| geodata | `crates/l2-geodata-core/src/lib.rs:16-18` imports `block_index_in_region`, `cell_in_block`, `cell_step_allowed`, `decode_cell_nswe`, `decode_cell_z`, `see_over_clear`, `vertical_heuristic_units`, `MAX_LAYER_STEP`; call sites lines 899, 919, 927-928, 953-954, 1054, 1515, 1594. `l2-geodata-core` is a direct `l2-server` dependency. |
+| planner | `crates/l2-planner-core/src/lib.rs:20-22` imports all seven verified functions; call sites lines 99, 117, 121, 125, 363, 684, 699, 708, 719, 733, 747, 761, 822. `l2-planner-core` is composed into bot/planner runtime. |
+| wish | `crates/l2-wish-core/src/lib.rs:11-13` imports `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound`, `merged_branches` (plus constants); call sites include 304, 719, 721, 761, 763, 945, 1246, 1292, 1294, 1311. `l2-wish-core` is a direct `l2-server` dependency. |
+
+All five verified Rust crates are Cargo workspace members (`Cargo.toml` lines 9, 13, 15, 20, 23, 25, 27, 28 include all eight). `.github/workflows/pr-checks.yml` `rust-server` runs `cargo test --workspace --locked` and builds `l2-server`, so their Rust unit tests (each has inline `cfg(test)` tests) and runtime compilation are covered by normal PR CI; only the Lean proof/extraction layer is excluded from verification CI.
+
+### 4.5 CI / COVERAGE status and staleness
+
+- Not present in `verification/verify.sh`, `verification/extract-lean.sh`, `verification/check-proofs.sh`, or `verification/COVERAGE.md` (no matches for the five Lean/prototype crate names). `verification/README.md` and `COVERAGE.md` scope tables describe only the three canonical cores, while `crates/README.md` lists all eight and documents `lake build` commands for the five prototypes.
+- `.github/workflows/lean-verification.yml` path filters include a few consumer files (`crates/l2-stat-core/src/lib.rs`, `crates/l2-matchup-core/src/lib.rs`, `crates/l2-hot-combat-core/src/lib.rs`) but not the prototype `*-verified/**` or `*-lean/**` paths, not `l2-geodata-core/**`/`l2-planner-core/**`/`l2-wish-core/**`, and the workflow has no build/drift/axiom steps for prototypes.
+- Staleness: git history shows the prototype crates and Lean assets were introduced in `9128a880c` (2026-12-13 19:23, Waves 1-4: wish, combat, stat, planner) and `017272a34` (2026-12-13 20:22, Wave 5: geodata); no later commit modifies any of the five `crates/l2-*-verified` or `crates/l2-*-lean` trees. Fresh extraction at `50cf7912b` matches the checked-in models (geodata namespace exception), so the pairs are **not stale**. File mtimes are checkout artifacts and were not used as staleness evidence.
+
+Classification: the three pairs in section 3 are **canonical**; all five pairs in this section are **prototype** (runtime-wired and proof-complete, but not gated by verification scripts/CI). None of the eight is **stale**; none is pure **R&D**.
+
+## 5. Integration plan
+
+### 5.1 Promote the five prototype pairs (recommended: all five, because they are runtime-wired)
+
+Prefer promoting all five rather than leaving them R&D: their verified crates are linked into shipping `l2-server` paths, so proof/extraction drift is a runtime-correctness risk. Recommended order and exact prerequisites:
+
+1. **Fix the missing root modules** (small, mechanical): add `crates/l2-combat-lean/CombatLean.lean`, `crates/l2-stat-lean/StatLean.lean`, `crates/l2-wish-lean/WishLean.lean`, each importing its generated model and `Proofs` (matching `GeodataLean.lean` / `PlannerLean.lean`). Verified in scratch copies: `lake build` succeeds and theorem axioms remain standard.
+2. **Add prototype axiom audits**: add `CheckAxioms.lean` in each prototype Lean module directory (or generate them in a script) and extend `check-proofs.sh` with prototype keys and required theorem lists. Required names: combat 7 (`whole_pull_spec`, `clamp_hit_chance_spec`, `clamp_magic_success_spec`, `melee_reflection_split_spec`, `owner_hate_cap_spec`, `pack_factor_2000_spec`, `spot_penalty_score_spec`), stat 7, geodata 9, planner 9, wish 11. Keep the existing static sorry/admit scan and only-standard-axioms check.
+3. **Fix geodata generated-model namespace**: regenerate/commit `crates/l2-geodata-lean/GeodataLean/L2GeodataVerified.lean` from Aeneas so its namespace is `l2_geodata_verified`, then update `Proofs.lean` opens/references to match (or implement a tested post-processing normalization in `extract-lean.sh`; the pure-extraction approach is preferable so drift stays byte-for-byte). Current diff is only the two namespace lines.
+4. **Extend `extract-lean.sh` key map** with `combat`, `stat`, `geodata`, `planner`, `wish` entries (LLBC names `L2CombatVerified`, `L2StatVerified`, `L2GeodataVerified`, `L2PlannerVerified`, `L2WishVerified`; output dirs `CombatLean`, `StatLean`, `GeodataLean`, `PlannerLean`, `WishLean`). Add keys to `verify.sh` stage 3 loop and stage 1 cargo test `-p` list; add them to `check-proofs.sh` target map (`all` should iterate all promoted keys).
+5. **Use a data table in the scripts** rather than adding more case branches if all 8 pairs are promoted, and keep `--check`/`--help` output listing all supported keys.
+6. **Update docs**: `verification/COVERAGE.md` scope table and `verification/README.md` should list all promoted pairs and their theorem counts/limits; fix the stale progression runtime-wiring statements in §1/§2/README (death, living-world, party-reward, persistence call sites). `crates/README.md` already lists all eight; keep it synchronized with verified theorem counts.
+
+### 5.2 Wire new `l2-c4-spec-lean` (no Mathlib/Aeneas)
+
+- The in-progress `crates/l2-c4-spec-lean` lakefile has no `require aeneas` / Mathlib dependency and a root `C4Spec.lean`; it can be built with plain Lean 4.36.0. Do **not** put it through the Aeneas extraction path.
+- Add a dedicated light verification path, e.g. `verification/check-spec-proofs.sh` (or a `spec` branch in `check-proofs.sh` that skips the Aeneas-backend existence check and does not pass `-KaeneasDir`): run `lake -d crates/l2-c4-spec-lean build`, static `sorry`/`admit` scan over `C4Spec` and `C4Spec.lean`, run `lake -d crates/l2-c4-spec-lean env lean C4Spec/CheckAxioms.lean` with `#print axioms` for its public theorems, and accept only standard Lean axioms (at most `propext`, `Classical.choice`, `Quot.sound`, depending on actual imports; no Mathlib import requirement).
+- Add this to `verification/verify.sh` as an early, fast stage (before Aeneas extraction) so local one-shot verification covers it, and add a separate lightweight CI job (for example `spec-lean`) that installs only Lean 4.36.0 via elan and runs the spec verification; it should not require Charon/Aeneas/Rust nightly/Mathlib. This gives fast feedback and avoids the ~7.3 GB Lake package tree for spec-only changes.
+- Add path filters for `crates/l2-c4-spec-lean/**` (and `verification/**`) to `.github/workflows/lean-verification.yml`; if spec is a standalone Lean-only package, do not add it to `cargo test` lists. If it later gets a Cargo crate, add it to the workspace and test list explicitly.
+
+### 5.3 Wire new `l2-c4-refinement-lean` (Aeneas bridge)
+
+- Treat it as a heavy-toolchain key in the existing `lean-proofs` job: pass `-KaeneasDir="$HOME/.local/opt/aeneas-toolchain/aeneas/backends/lean"` to `lake -d crates/l2-c4-refinement-lean build` (or its lakefile requirement path) and include it in `check-proofs.sh` target map, sorry scan and `CheckAxioms.lean` axiom audit. It should not be in the lightweight spec job because the Aeneas backend pulls Mathlib.
+- If the refinement Lean package imports `C4Spec` via a Lake path requirement (e.g. `require «l2-c4-spec-lean» from "../l2-c4-spec-lean"`) or imports canonical generated models / proof packages, add those packages' source paths to the workflow filters (`crates/l2-c4-spec-lean/**`, the relevant `crates/l2-*-lean/**` and `crates/l2-*-verified/**` trees) so changes to the bridge inputs retrigger the job. Keep the Lake manifest pinned/checked in and ensure dependency materialization order in CI.
+- If the refinement bridge includes a Rust crate that is Charon/Aeneas-extracted, add an `extract-lean.sh` key for it (and a drift check) and include the Rust crate in `verify.sh` cargo tests/CI path filters. If it is a pure Lean bridge over already-extracted models, no extraction key is needed but its build + axioms audit still belongs in `check-proofs.sh all` and the heavy job.
+- Path-filter additions for both new crates: `crates/l2-c4-spec-lean/**`, `crates/l2-c4-refinement-lean/**`, plus `verification/**` (already present). Keep `Cargo.toml`/`Cargo.lock` filters for the Rust workspace. Add prototype paths and runtime-consumer paths when promoting those pairs: `crates/l2-{combat,stat,geodata,planner,wish}-{verified,lean}/**`, `crates/l2-{geodata,planner,wish,stat,matchup,hot-combat}-core/**`, and runtime call-site files such as `crates/l2-server/src/game_server/{death,living_world,party_rewards,progression,enchant}.rs`, `crates/l2-server/src/persistence.rs`, `crates/l2-persist-core/src/**`.
+- CI resource note: the current baseline run created three ~7.3 GB `.lake/packages` trees. Adding refinement (another Aeneas/Lean package) without cleanup or cache sharing risks runner disk pressure and slower jobs. In the heavy job, consider cleaning per-project `.lake`/package caches between Lean projects or sharing a single materialized Lake package directory, and keep the 60-minute timeout under review. The spec job avoids this entirely.
+
+## 6. Reproduction notes / artifacts
+
+- Baseline log: workspace `tmp/verify-baseline-50cf7912b.log` (exit 0, real 8m5.618s).
+- Prototype extraction drift script/logs: workspace `tmp/lean-inventory/extract-prototypes.sh`, `tmp/lean-inventory/extract-prototypes.log`, and per-pair `tmp/lean-inventory/extract-drift/<pair>/diff.txt`.
+- Prototype scratch Lean builds and axiom logs: workspace `tmp/lean-inventory/build/<pair>.build.log` and `tmp/lean-inventory/build/<pair>/axioms.log` (roots were added only inside scratch copies for combat/stat/wish).
+- No tracked or untracked repo files were changed by this audit other than this report; `server/` `git status --short` remained empty.

@@ -7,9 +7,10 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 
 | Verified crate | Lean crate | Theorems | Report section | Runtime wiring summary |
 |---|---|---|---|---|
-| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | §1–§5 | Player-kill EXP path (`l2-server/src/game_server/progression.rs`); quest/cold/admin still follow-ups. |
+| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | §1–§5 | Kill/party/death/quest-commit/persistence/living-world EXP paths call the verified helpers (`resolve_exp_progression` / `level_for_experience`). |
 | `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 19 | §6 | Re-exported by `l2-c4-rules-core`; called by stat/enchant/price/weight rule paths (see §6.3). |
 | `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | §7 | Called by `l2-persist-core` (Adena/stack) and `l2-server` (enchant, warehouse/persistence; see §7.3). |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 217 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64 runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified` and §7 covers `l2-economy-verified`.
@@ -58,7 +59,7 @@ status (fallback or highest match so far), and the "no unprocessed match above r
 | Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor`; QA vectors `exp.gapFactor` (11 cases) and `exp.mobRewards` (49 cases, fractional gaps, zero/negative clamp) consumed by `exp_mob_reward_vectors_match_rust` | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
 | `expRate` / `spRate` / preset multipliers, `EffectStats expMul`, `Math.round` of the awarded EXP/SP | Runtime award path; QA vectors `exp.soloKill` (11 cases, full JS ordering `level^2 -> gap -> solo share round -> share*rate*expMul`) consumed by `exp_solo_kill_rate_vectors_match_rust`; `exp.party.cutoff` (10 cases + `validIndexes`) consumed by `exp_party_cutoff_vectors_match_rust`, and `exp.party.bonus` (9) + `exp.party.shares` (5) consumed by `exp_party_bonus_and_shares_vectors_match_rust` via `l2-party-core::{party_bonus, valid_member_indexes, comp_shares_experience, shares_for_levels}` (runtime party split in `crates/l2-server/src/game_server/party_rewards.rs` applies `kill_base_rewards` -> `shares_for_levels` -> `scale_kill_reward`, sends `SystemMessage 361` once to the killer on an eligible overhit, washes karma per member via `apply_karma_wash_after_exp_gain`, and reuses `apply_level_up_sequence`/`send_exp_change_actor_refresh`); generator `scripts/testing/generate-c4-parity-vectors.js`, provenance `docs/testing/c4-parity-vectors.md` | `f64` rate math and rounding; outside the integer core. |
 | SP addition (no cap) | Runtime saturating add | No cap/level semantics in `ProgressionCap`; SP conservation is trivial `saturating_add` and not included in this crate. |
-| Runtime wiring (player-kill path only) | Merged `pmbstyle/L2Solo#419` (`67f4cf07f`): `crates/l2-server/src/game_server/progression.rs` calls `effective_level_cap` + `resolve_exp_progression` in `grant_kill_experience` (implementation commits 1c0f6d040 / 8f213dc60 / 78c9ef9fa / 33019e2e3). Quest (`persistence.rs::apply_quest_step`), cold (`living_world.rs`) and admin paths still duplicate level-up logic and remain follow-ups; they do not call the verified core yet. | The verification worktree intentionally does not edit `crates/l2-server`; wiring is coordinated so runtime calls the verified core instead of duplicating it. |
+| Runtime wiring (kill, party, death, quest-commit, persistence, living-world) | Merged `pmbstyle/L2Solo#419` (`67f4cf07f`): `crates/l2-server/src/game_server/progression.rs` calls `effective_level_cap` + `resolve_exp_progression` in `grant_kill_experience` (implementation commits 1c0f6d040 / 8f213dc60 / 78c9ef9fa / 33019e2e3). `party_rewards.rs` and `living_world.rs` call `resolve_exp_progression`; `death.rs` calls `level_for_experience`; `persistence.rs` calls both for the quest commit/level paths. | Runtime calls the verified core instead of duplicating cap/award/level logic. |
 
 ## 3. Aeneas blocker for `f64` (reproducible evidence)
 
@@ -115,14 +116,13 @@ tested-only. This decision is coordinated with exp-fix and the test program.
    with a valid C4 table this branch is unreachable.
 2. `level_for_experience` treats a missing threshold index as 0 (matching JS `|| 0`); this differs
    from a hypothetical strict table error but matches the reference for all valid configs.
-3. Note: the proof is for the integer core only. The runtime call site must actually call
-   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; the player-kill path
-   does so after merged `pmbstyle/L2Solo#419` (`67f4cf07f`), and the rebased verification branch no
-   longer duplicates the crate source files (they are in the base). Quest/cold/admin paths are
-   follow-ups and are not claimed as wired.
-4. Follow-ups: wire quest EXP (`persistence.rs::apply_quest_step`, currently an uncapped level-up
-   loop), cold-bot progression (`living_world.rs`), and admin set-level to the same helpers; add
-   `Progression.contentCap` validation. The QA parity consumers for `exp.soloKill` and
+3. Note: the proof is for the integer core only. Runtime call sites must actually call
+   `resolve_exp_progression` / `apply_exp_award` / `level_for_experience`; the kill, party-kill,
+   death, quest-commit/persistence and living-world paths now call the verified helpers, and the
+   rebased verification branch no longer duplicates the crate source files (they are in the base).
+   Admin set-level and any remaining cold paths that do not call the helpers are not claimed as wired.
+4. Follow-ups: align any remaining admin set-level path with the same helpers; keep
+   `Progression.contentCap` validation covered by runtime config tests. The QA parity consumers for `exp.soloKill` and
    `exp.progressionCap` are now in `crates/l2-server/tests/c4_parity_vectors.rs`
    (`exp_solo_kill_rate_vectors_match_rust`, `exp_progression_cap_vectors_match_rust`).
 
@@ -268,3 +268,53 @@ withdraw functions (not a Rust export).
    `safe_level`/max-level policy source (catalog + config) remain runtime-tested.
 3. The generated extracted model includes trait-impl boilerplate (`Clone`/`Debug`/`PartialEq`)
    that is not part of the proven surface.
+
+## 8. C4 clean-room reference model — `l2-c4-spec-lean` / `l2-c4-refinement-lean` / `verification/c4`
+
+### 8.1 Proven in Lean 4
+
+`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
+C4 progression and rewards rules for exact integers/rationals. `verification/check-proofs.sh
+c4-spec` builds it, scans for `sorry`/`admit` and audits all **217** theorems in
+`C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound` or none).
+
+| Spec module | Modeled rules | Representative proven properties |
+|---|---|---|
+| `C4Spec/Progression.lean` | effective cap, clamp, max allowed EXP, award accounting, level scan | `effectiveLevelCap_c4`, `applyAward_conservation`, `applyAward_full_when_under_cap`, `applyAward_clamps_over_cap`, `levelForExperience_spec`, `levelForExperience_monotone`, `maximumAllowedExperience_valid` |
+| `C4Spec/Rewards.lean` | `level² * coeff`, gap `(5/6)^(gap-5)`, overhit `min(1/4, dmg/maxHp)`, round-before-rate pipeline | `calcAcquiredExpRat_natCast`, `gapFactor_of_le/gt`, `gapFactor_le_one`, `gapFactor_antitone_killer`, `overhitBonus_spec`, `adjustedExp_bounds`, `soloPipeline_order_matters` |
+| `C4Spec/Party.lean` | 1..9 bonus table, squared-level cutoff, share weights and rounding | `partyBonus_monotone`, `partyBonus_of_gt_nine`, `validMemberIndexes_nonempty/sorted/bounded`, `cutoffFactor_le_inv`, `shares_weights_sum_to_one`, `sum_rawShares_eq`, `roundedShare_spec` |
+| `C4Spec/DeathPenalty.lean` | 10/7/4% bps brackets, quartering, interval selection, half-up rounding, Lucky/no-penalty predicates | `deathExpLossBps_low/mid/high/quarter`, `deathExpLossRate_spec`, `deathExpLossRate_le_interval`, `deathExpLoss_getD_le_interval`, `deathLevelInterval_at_isMaxLevel`, `hasLuckyProtection_true_iff`, `deathPenaltyLoss_le_expBefore/interval` |
+| `C4Spec/Resurrect.lean` | WIT-scaled restore with base floor and base+20/100 cap | `resurrectRestorePct_bounds`, `resurrectRestorePct_between`, `resurrectRestorePct_le_base_add_twenty`, `resurrectRestorePct_mono_wit` |
+| `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up | `questEffectiveRates_sp_override/fallback`, `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, scaling monotonicity |
+
+`crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
+`l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
+(`C4Refinement/CheckAxioms.lean`): `effective_level_cap_refines`, `clamp_level_refines`,
+`maximum_allowed_experience_refines`, `apply_exp_award_refines`,
+`level_for_experience_refines`, `death_exp_loss_bps_refines`, `death_exp_loss_refines` (plus
+`clamp_level_wp` and `thresholdsFn_eq_getElem` helper lemmas). Refinement covers the discrete
+progression and death-penalty cores; reward/party/quest/resurrection runtime code is f64/pipeline
+logic with no generated Aeneas model and stays in the tested-only column.
+
+### 8.2 Tested only / oracle vectors
+
+`verification/c4/rule-registry.json` has 16 rules (14 classified `tested-only`, 2 `proven` for the
+existing `l2-c4-rules-verified` death EXP-loss bracket and quartering functions). `verification/c4/oracle-vectors/`
+contains 11 files / 944 vectors with provenance from public C4 references and the pre-cutover JS
+reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies
+semantic drift (1e-9 relative tolerance for f64 fields) and committed hashes; `check-citations.py
+--check` validates citation closure, vector hashes and forbidden-token hygiene.
+
+### 8.3 Resolved player-core discrepancies from the gap report
+
+- **Strong Type reward scaling**: hot solo and party kill rewards now multiply base EXP/SP by the
+  permanent NPC Strong Type `maxHpMul` (loaded from `data/Npcs/Skills/*.json`, e.g. Blade Stakato
+  794 = 2x -> 4206 EXP / 274 SP; Water Giant 798 = 5224 / 362; Gremlin 5198 stays 29 / 2).
+- **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
+  base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
+
+Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
+context wiring (tracked by issue 295), hot NPC combat max HP not yet using Strong Type scaling,
+pet/summon reward shares, and reference-emulator divergences. The Lean asset inventory of the
+eight existing proof pairs is in `verification/c4/lean-assets.md` (three canonical, five
+prototypes outside `verify.sh`).

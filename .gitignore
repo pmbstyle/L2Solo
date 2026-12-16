@@ -39,5 +39,11 @@ crates/l2-c4-rules-lean/*.llbc
 crates/l2-economy-lean/.lake/
 crates/l2-economy-lean/lake-manifest.json
 crates/l2-economy-lean/*.llbc
+crates/l2-c4-spec-lean/.lake/
+crates/l2-c4-spec-lean/lake-manifest.json
+crates/l2-c4-spec-lean/*.llbc
+crates/l2-c4-refinement-lean/.lake/
+crates/l2-c4-refinement-lean/lake-manifest.json
+crates/l2-c4-refinement-lean/*.llbc
 src/native/*.node
 src/native/*.stamp

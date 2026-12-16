@@ -1,0 +1,851 @@
+{
+  "schemaVersion": 1,
+  "accessed": "2026-12-16",
+  "authorityOrder": [
+    "Public C4 client data rendered on l2hub.info/c4",
+    "Public C4 reference emulators (L2J Lisvus and L2J Mobius C4) at pinned commits",
+    "NodeL2 at pinned commit (lineage formula reference only)",
+    "L2Solo pre-cutover JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414"
+  ],
+  "notes": "Only public URLs, public commits and public function/symbol names are recorded here. Content hashes are SHA-256 of the pinned file blob and are used for drift checking.",
+  "citations": {
+    "l2hub-c4-skill-194-lucky": {
+      "url": "https://l2hub.info/c4/skills/194-lucky",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Lucky"
+      ],
+      "notes": "Public C4 skill database entry for Lucky (skill id 194)."
+    },
+    "l2hub-c4-skill-1016-resurrection": {
+      "url": "https://l2hub.info/c4/skills/1016-resurrection",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Resurrection"
+      ],
+      "notes": "Public C4 skill database entry for Resurrection (skill id 1016)."
+    },
+    "lisvus-attackable": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+      "symbols": [
+        "calculateExpAndSp",
+        "calculateOverhitExp"
+      ],
+      "contentSha256": "8dc6ef38ba8d19142cf39c6d0f6351b2870377e521dabcbce4ad5600e0a334f1",
+      "notes": "L2J Lisvus level-gap and overhit reference implementation."
+    },
+    "lisvus-party": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+      "symbols": [
+        "_bonusExpSp",
+        "distributeXpAndSp",
+        "getValidMembers",
+        "getBaseExpSpBonus",
+        "getExpBonus",
+        "getSpBonus"
+      ],
+      "contentSha256": "bdc0ce8cf83fbfb23d4b86c91523ee628110bed8c51c34a8bf632b5354dc38bb",
+      "notes": "L2J Lisvus party EXP/SP bonus table, AUTO cutoff and squared-level shares."
+    },
+    "lisvus-pc-death": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+      "symbols": [
+        "deathPenalty",
+        "restoreExp"
+      ],
+      "contentSha256": "296449ce9f1448f5b82f8b473230fea7eebc8082fa555485d9fd097b95ea2c8c",
+      "notes": "L2J Lisvus death EXP penalty; uses a linear level taper rather than the canonical C4 10/7/4 brackets."
+    },
+    "lisvus-formulas-resurrect": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+      "symbols": [
+        "calculateSkillResurrectRestorePercent"
+      ],
+      "contentSha256": "faf14b453631a230393f6b11f4e6dd9a0a3f3b25b727d148227a20716dc43850",
+      "notes": "L2J Lisvus resurrection restore percent: WIT scaling, base+20 cap, 100 cap, floor at base."
+    },
+    "lisvus-basestats-wit": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/BaseStats.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/skills/BaseStats.java",
+      "symbols": [
+        "WITbonus",
+        "calcBonus"
+      ],
+      "contentSha256": "d0d6e67f610e7a77317cffa3a402f295ea1cbd5a78fa866d873e7bfd8d727a73",
+      "notes": "L2J Lisvus base-stat bonus loader used by the WIT table."
+    },
+    "lisvus-basestats-xml": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/baseStats.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/baseStats.xml",
+      "symbols": [
+        "WIT"
+      ],
+      "contentSha256": "cd8e25332d0ff43b9c1967aeaaa8d59d66b9d833f09ff316bba9fbfdd3647366",
+      "notes": "L2J Lisvus WIT bonus table values (percent offsets)."
+    },
+    "lisvus-experience": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+      "symbols": [
+        "LEVEL"
+      ],
+      "contentSha256": "99b0ef4a68fe94430bb979f75aac85c216f85aa8c542f43dd002fda42264fd1f",
+      "notes": "L2J Lisvus C4 experience thresholds."
+    },
+    "lisvus-npc-sql": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npc.sql",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/sql/npc.sql",
+      "symbols": [
+        "npc"
+      ],
+      "contentSha256": "fa33458eab63e843c6b163b8e7110ddeb7448aacbd48611c41d7eaf8e0ba5f53",
+      "notes": "L2J Lisvus NPC rows; stores base full EXP/SP values (before the MAX_HP stat multiplier)."
+    },
+    "lisvus-npcskills-sql": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npcskills.sql",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/sql/npcskills.sql",
+      "symbols": [
+        "npcskills"
+      ],
+      "contentSha256": "5d42d74acd1666a9a5bee91ffbb51156186c3c3f4857f4b4c432ef73c37c4ff9",
+      "notes": "L2J Lisvus NPC skill rows; Blade Stakato 794 and Water Giant 798 carry Strong Type 4303."
+    },
+    "lisvus-npc-instance": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2NpcInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2NpcInstance.java",
+      "symbols": [
+        "getExpReward",
+        "getSpReward"
+      ],
+      "contentSha256": "6a21d62e57411c4573cd83174666256cb4ab720edbbd7e120aeadf99c8543b55",
+      "notes": "L2J Lisvus NPC EXP/SP reward getters multiply template reward by the MAX_HP stat, so Strong Type affects the granted reward."
+    },
+    "lisvus-config": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/Config.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/Config.java",
+      "symbols": [
+        "PARTY_XP_CUTOFF_METHOD",
+        "PARTY_XP_CUTOFF_PERCENT",
+        "PARTY_XP_CUTOFF_LEVEL"
+      ],
+      "contentSha256": "57d72ab64589d2949130eee649a5ded0613fe8211796b89eb313c938a3852a1a",
+      "notes": "L2J Lisvus default PartyXpCutoffMethod is percentage (3.0); the AUTO branch matches PartyRewardMath."
+    },
+    "mobius-attackable": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+      "symbols": [
+        "calculateExpAndSp",
+        "calculateOverhitExp"
+      ],
+      "contentSha256": "690a532aeedb04ebc2ff00160eef4382ac02fc8392e0bc2b2acd870a42461d2b",
+      "notes": "L2J Mobius C4 level-gap and overhit reference implementation (includes later-era high-level multipliers)."
+    },
+    "mobius-party": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java",
+      "symbols": [
+        "BONUS_EXP_SP",
+        "distributeXpAndSp",
+        "getValidMembers",
+        "getBaseExpSpBonus",
+        "getExpBonus",
+        "getSpBonus"
+      ],
+      "contentSha256": "7d5dff885ad87d1c6b460bde842c44dcbe3c781c6d968af324cf2ae8a54f9342",
+      "notes": "L2J Mobius C4 party bonus table (8 entries) and AUTO cutoff formula."
+    },
+    "mobius-player": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+      "symbols": [
+        "calculateDeathExpPenalty",
+        "restoreExp",
+        "isLucky"
+      ],
+      "contentSha256": "efa12d26e358508be2e8c981f0311f76c99a27244e2fc9ca61b3b3ab90e20302",
+      "notes": "L2J Mobius C4 death EXP penalty uses ExperienceLossData percentages plus a 10% interval cap; restoreExp restores a percentage of lost EXP."
+    },
+    "mobius-formulas": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/stats/Formulas.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/stats/Formulas.java",
+      "symbols": [
+        "calculateSkillResurrectRestorePercent"
+      ],
+      "contentSha256": "32ed87b08c3a9a181b2d5cfacfae0f256d18604b74abfe08273079de40d4e35e",
+      "notes": "L2J Mobius C4 resurrection restore percent: floor at base, but its +20 branch and 90 cap differ from Lisvus."
+    },
+    "mobius-experience-loss-data": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/data/xml/ExperienceLossData.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/data/xml/ExperienceLossData.java",
+      "symbols": [
+        "getPercentLost"
+      ],
+      "contentSha256": "2a4593a0315d4eec224eb8917f50009359d70b108b02c442bef1d7d7d7f17d54",
+      "notes": "L2J Mobius C4 per-level death EXP loss percentage loader."
+    },
+    "mobius-experience-loss-xml": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experienceLoss.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experienceLoss.xml",
+      "symbols": [
+        "experience"
+      ],
+      "contentSha256": "d22a1775acb7e9dd0224aa095aaad054ae30d4091dc537b591d29a2d1ca3d7da",
+      "notes": "L2J Mobius C4 per-level death EXP loss percentages (10.0% at level 1 tapering to 1.5% at level 78)."
+    },
+    "mobius-experience-xml": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml",
+      "symbols": [
+        "experience"
+      ],
+      "contentSha256": "c3521b5a9590932235ff204292227971c81a5ccf9006f4a20812e5dd2d0296a3",
+      "notes": "L2J Mobius C4 experience thresholds."
+    },
+    "mobius-player-ini": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Player.ini",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Player.ini",
+      "symbols": [
+        "PartyXpCutoffMethod",
+        "PartyXpCutoffLevel",
+        "PartyXpCutoffPercent"
+      ],
+      "contentSha256": "bc224026578880333aa4b3baa1bc3aeec7c57400780bf928fb510b9d4a59b09e",
+      "notes": "L2J Mobius C4 default party cutoff method is level with PartyXpCutoffLevel=20."
+    },
+    "mobius-death-penalty": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/holders/player/DeathPenalty.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/holders/player/DeathPenalty.java",
+      "symbols": [
+        "DeathPenalty",
+        "calculate"
+      ],
+      "contentSha256": "07da1dd3b0a105954d383a304e082975e9ab879cdcf259abcd8cfc49c65beea9",
+      "notes": "Mobius DeathPenalty holder is a later-era death-penalty buff (skill 5076), not the C4 percentage-bracket model."
+    },
+    "mobius-npc-20700": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20700-20799.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20700-20799.xml",
+      "symbols": [
+        "npc 20794",
+        "npc 20798"
+      ],
+      "contentSha256": "69c11a5f8a936facbe8e73f4163b10b7ea499a662c6a03fb9aebdeb0a7f24a5b",
+      "notes": "L2J Mobius C4 Blade Stakato (20794) and Water Giant (20798) rows; stored acquire EXP/SP already include the 2x value."
+    },
+    "mobius-npc-18300": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/18300-18399.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/18300-18399.xml",
+      "symbols": [
+        "npc 18342"
+      ],
+      "contentSha256": "23edad3393339f16f6525d4babcc06f0368ea0f221bdf80ecb53eb4798e6dc00",
+      "notes": "L2J Mobius C4 Gremlin (18342) row."
+    },
+    "mobius-npc-20000": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20000-20099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20000-20099.xml",
+      "symbols": [
+        "npc 20001"
+      ],
+      "contentSha256": "f9099f0f5852249eb1d44420ae784ed3dd263ea985c06a19808d73ee6f94863a",
+      "notes": "L2J Mobius C4 Gremlin (20001) row."
+    },
+    "mobius-stat-bonus-xml": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/statBonus.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/statBonus.xml",
+      "symbols": [
+        "WIT"
+      ],
+      "contentSha256": "96d852ef436e7b0f3233b7deb5689bea03f9d089bc0038d262677772bd639564",
+      "notes": "L2J Mobius C4 WIT bonus table."
+    },
+    "mobius-npc": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Npc.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Npc.java",
+      "symbols": [
+        "getExpReward",
+        "getSpReward"
+      ],
+      "contentSha256": "186d458439ab1c810c4970bd9f8d008acb30feb29127d19c417af8dd7f9b5fa4",
+      "notes": "L2J Mobius C4 NPC EXP/SP getters return template EXP/SP multiplied by RATE_XP/RATE_SP."
+    },
+    "nodel2-formulas": {
+      "url": "https://github.com/NodeL2/NodeL2/blob/17b88fa8a5fc0e50ef5f8801976b42499abcd28c/src/GameServer/Formulas.js",
+      "kind": "public_l2solo_lineage_repo",
+      "repository": "https://github.com/NodeL2/NodeL2",
+      "commit": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c",
+      "path": "src/GameServer/Formulas.js",
+      "symbols": [
+        "calcAcquiredExp"
+      ],
+      "contentSha256": "5ac58c1869d338b47e239015355bedd6321211481e523f585b0a578afdeec8bb",
+      "notes": "NodeL2 branch: lineage formula reference for level^2 * mod only."
+    },
+    "l2solo-js-mob-experience": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/MobExperience.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Progression/MobExperience.js",
+      "symbols": [
+        "gapFactor",
+        "rewards"
+      ],
+      "contentSha256": "df246df836b42bf2ebef01972698b7029107a071fb3c94c8b846d012e665af63",
+      "notes": "Pre-cutover JS reference for the C4 level-gap factor."
+    },
+    "l2solo-js-overhit": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/OverhitReward.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Progression/OverhitReward.js",
+      "symbols": [
+        "MAX_BONUS_RATIO",
+        "resolveContext",
+        "capture",
+        "consume"
+      ],
+      "contentSha256": "e4f12e67f88f9c23c67263c8b03e65a20e7619e31085ac7794f896444f1f876e",
+      "notes": "Pre-cutover JS reference for the overhit bonus."
+    },
+    "l2solo-js-death-experience": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Progression/DeathExperience.js",
+      "symbols": [
+        "calculateLoss",
+        "noPenaltyReason",
+        "hasLuckyProtection",
+        "levelInterval",
+        "calculateRestoration"
+      ],
+      "contentSha256": "dd422045addbd63dbaeda5e2e3844f05a1296c21085cb4b5b1fc9baabbf6bdd9",
+      "notes": "Pre-cutover JS reference for death EXP loss, no-penalty reasons and restoration."
+    },
+    "l2solo-js-party-math": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/PartyRewardMath.js",
+      "symbols": [
+        "PARTY_EXP_SP_BONUS",
+        "normalizedLevel",
+        "partyBonus",
+        "validMemberIndexes",
+        "sharesForLevels"
+      ],
+      "contentSha256": "68efb04316541814695387afdca3a84f3aa5aaf565513fc85148f55391dfe3f8",
+      "notes": "Pre-cutover JS reference for the C4 party bonus table, cutoff and shares."
+    },
+    "l2solo-js-experience-reward": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/ExperienceReward.js",
+      "symbols": [
+        "experienceReward"
+      ],
+      "contentSha256": "0d02807d5b62a66754e017f28699914bbab29f5d7dc377032f54707c3847b0af",
+      "notes": "Pre-cutover JS reference for per-member rate and expMul scaling/rounding."
+    },
+    "l2solo-js-npc-died": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/NpcDied.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/NpcDied.js",
+      "symbols": [
+        "npcDied",
+        "rewardParticipants",
+        "partyRewardShares",
+        "validPartyMembers"
+      ],
+      "contentSha256": "cf08342f5f889da1eae6f155e171a2d06052e9a59aebdfbc958a69aa3953a7f3",
+      "notes": "Pre-cutover JS kill reward ordering, SystemMessage 361 and party split."
+    },
+    "l2solo-js-formulas": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Formulas.js",
+      "symbols": [
+        "calcAcquiredExp",
+        "calcResurrectRestorePercent"
+      ],
+      "contentSha256": "110cace364f62c692359bf5e0c67f142cbe159381c359634d8f3b6b8b4770339",
+      "notes": "Pre-cutover JS formulas; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod."
+    },
+    "l2solo-js-quest-step": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestStep.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Quest/QuestStep.js",
+      "symbols": [
+        "apply"
+      ],
+      "contentSha256": "48f4bbbbf7c467353e040172fcb75a5db8c3518779d7384ff57a53b058969146",
+      "notes": "Pre-cutover JS quest reward scaling."
+    },
+    "l2solo-js-progression-rates": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/ProgressionRates.js",
+      "symbols": [
+        "PRESETS",
+        "buildProfile",
+        "numberOr",
+        "normalizePreset"
+      ],
+      "contentSha256": "ab71a91526f00cb3217cddec8a3b0ea4c5fc1246ad222885ed5ab475b4f7c3df",
+      "notes": "Pre-cutover JS progression preset and quest rate construction."
+    },
+    "l2solo-js-npc": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Npc.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/Npc.js",
+      "symbols": [
+        "fetchRewardMaxHpMultiplier",
+        "fetchAcquiredExp",
+        "fetchRewardSp"
+      ],
+      "contentSha256": "dba04e2569b62cd1b8e2cda17826b169c979c86f123c9046e43588c2bd8793ce",
+      "notes": "Pre-cutover JS hot NPC reward getters multiply by the permanent Strong Type maxHpMul."
+    },
+    "l2solo-js-npc-skills": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/NpcSkills.js",
+      "symbols": [
+        "templateMaxHpMultiplierFor"
+      ],
+      "contentSha256": "36223ba204d47577828b979dadab57a8525d84eb3ece9c1419d78772f80bb9b6",
+      "notes": "Pre-cutover JS permanent NPC skill maxHpMul resolver."
+    },
+    "l2solo-js-model-npc": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Model/Npc.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Model/Npc.js",
+      "symbols": [
+        "fetchAcquiredExp"
+      ],
+      "contentSha256": "300cd486f3e31b7011fe80886aa21826b17ff0b4a3934c5fa2ce40a4cd1cffee",
+      "notes": "Pre-cutover JS base NPC acquired EXP = level^2 * reward."
+    },
+    "l2solo-js-progression-cap": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Progression/ProgressionCap.js",
+      "symbols": [
+        "maxLevel",
+        "effectiveLevelCap",
+        "applyAward",
+        "levelForExperience"
+      ],
+      "contentSha256": "efdcf417d1af764e5a997906211fec7f95c4d2da98313746c894065aedbc2744",
+      "notes": "Pre-cutover JS progression cap used by death and quest paths."
+    },
+    "l2solo-js-c4-skill-effects": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Skills/C4SkillEffects.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Skills/C4SkillEffects.js",
+      "symbols": [
+        "applyResurrection"
+      ],
+      "contentSha256": "82aeae1973fb8755d40f63be31bb6606861881787d51ff010d6281b12ca5090b",
+      "notes": "Pre-cutover JS resurrection effect scales skills 1016 and 1254 through calcResurrectRestorePercent."
+    },
+    "l2solo-js-c4-rules-native": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/C4RulesNative.js",
+      "symbols": [
+        "deathExpLossBps",
+        "calcResurrectRestorePct"
+      ],
+      "contentSha256": "adba9a11abc3b9e18dcf3aec255b0ffe17daafa093ee50931106600c15d9ea2b",
+      "notes": "Pre-cutover JS thin native bridges for death brackets and resurrect percent."
+    },
+    "l2solo-js-npc-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_mobius_monsters.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_mobius_monsters.json",
+      "symbols": [
+        "Gremlin 5198",
+        "Blade Stakato 794",
+        "Water Giant 798"
+      ],
+      "contentSha256": "9ef7a2f901ee1f50cd4c0c03051614a6ecc85dea7145ac9c2e79f64740c4b7d0",
+      "notes": "Pre-cutover L2Solo NPC data; rewards.exp stores the level^2 coefficient."
+    },
+    "l2solo-js-npc-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_mobius_monsters.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/Skills/c4_mobius_monsters.json",
+      "symbols": [
+        "npcId 794",
+        "skillId 4303"
+      ],
+      "contentSha256": "b0e4444994062281b5959bf2b7e1c93fd305a06b9c9ea219b258f516f29c31de",
+      "notes": "Pre-cutover L2Solo NPC skill table; Blade Stakato and Water Giant carry Strong Type 4303."
+    },
+    "l2solo-js-legacy-npc-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/c4_legacy_monsters.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/c4_legacy_monsters.json",
+      "symbols": [
+        "Gremlin 1"
+      ],
+      "contentSha256": "6569c7fb4568b4d731ce4f4bf94d51a9b45945669af96371b41a93fd7cabde2a",
+      "notes": "Pre-cutover legacy NPC row for Gremlin 1 (exp 29)."
+    },
+    "l2solo-js-npcs-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/npcs.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Npcs/npcs.json",
+      "symbols": [
+        "Gremlin 1"
+      ],
+      "contentSha256": "88763444f6b4ca9d09a4041ccff8420aaa8e1c53aa1b251e887980a17b28fdad",
+      "notes": "Pre-cutover base NPC data row for Gremlin 1 (exp 29.39), overridden by the legacy row in current loading."
+    },
+    "l2solo-js-experience-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Templates/Experience/experience.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Templates/Experience/experience.json",
+      "symbols": [
+        "experience"
+      ],
+      "contentSha256": "bb3975155e49e4dbe8d3f905cac1ad08e57d16d2341b17513bbe83e0a1dd7cff",
+      "notes": "Pre-cutover L2Solo C4 experience thresholds (80 entries; level 78 threshold at index 77)."
+    },
+    "l2solo-rust-c4-rules-verified": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-verified/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-c4-rules-verified/src/lib.rs",
+      "symbols": [
+        "WIT_BONUS_PCT",
+        "death_exp_loss_bps",
+        "death_exp_loss"
+      ],
+      "contentSha256": "378b62eeaea9f337a67f0b2acca402779e9f92c47621569d55d4ff5e4c5b321d",
+      "notes": "L2Solo verified integer C4 rules (WIT table, death brackets, integer death loss rounding)."
+    },
+    "l2solo-rust-c4-rules-core": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-core/src/lib.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-c4-rules-core/src/lib.rs",
+      "symbols": [
+        "calc_resurrect_restore_pct"
+      ],
+      "contentSha256": "9fc4005948b8c1c92a1e4bb82393ee37296566e14c7f5915c8409166c4c33cfb",
+      "notes": "Pre-cutover L2Solo Rust core resurrection percent (current formula lacks the base floor)."
+    },
+    "l2solo-rust-quest-low-level": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/low_level_defs.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-quest-core/src/low_level_defs.rs",
+      "symbols": [
+        "Q303 Collect Arrowheads"
+      ],
+      "contentSha256": "c971b7e678b2a40eabf9c1807ad3910e6930c19d51099935e9374ff0fa7e3736",
+      "notes": "Pre-cutover L2Solo quest reward table row for Q303 (exp 2000, adena 1000)."
+    },
+    "l2solo-rust-quest-second-prof": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/second_prof/batch_journey_213_228.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-quest-core/src/second_prof/batch_journey_213_228.rs",
+      "symbols": [
+        "Q213 trial reward"
+      ],
+      "contentSha256": "c509cf4664b63e599f88e0d8989efdb9ae8c1fdfdcd90ab83c70a0a30352e133",
+      "notes": "Pre-cutover L2Solo quest reward table row for Q213 (exp 72126, sp 11000)."
+    },
+    "l2solo-rust-quest-forest-watch": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/forest_watch.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-quest-core/src/forest_watch.rs",
+      "symbols": [
+        "CHAPTERS"
+      ],
+      "contentSha256": "4aac25fc3f7d2085de24b68b405ac7aa8f3292b3822a8328d0d2ce816ae9a55a",
+      "notes": "Pre-cutover L2Solo quest reward table rows for forest-watch chapters 1002-1006."
+    }
+  },
+  "oracleVectorFiles": {
+    "oracle-vectors/death-exp-loss.json": {
+      "sha256": "df00c6136138456d1d7ab079564411221aca6a9cbe0b4b11fa40ba1b4523d73c",
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.quarter_penalty",
+        "death.level_interval_rounding"
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-experience",
+        "lisvus-pc-death",
+        "mobius-experience-loss-xml",
+        "mobius-experience-xml",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/death-no-penalty.json": {
+      "sha256": "a44f705746ac05672d1ee88308ced95632f79d591e619a74a2ac74cd8d635414",
+      "rules": [
+        "death.lucky_protection",
+        "death.no_penalty_contexts"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-194-lucky",
+        "l2solo-js-death-experience",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/exp-acquired.json": {
+      "sha256": "4c804783abb94abd9133e2c484aed027b109d7fa2348a52a387dccbf8577f248",
+      "rules": [
+        "exp.acquired_exp",
+        "exp.strong_type_reward"
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-model-npc",
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "lisvus-attackable",
+        "lisvus-npc-instance",
+        "mobius-npc",
+        "nodel2-formulas"
+      ]
+    },
+    "oracle-vectors/exp-kill-pipeline.json": {
+      "sha256": "8fe1da0b96c78da6ae5534c19dcc2bb9ec156a344ff79989376a8fd2b5c1493b",
+      "rules": [
+        "exp.kill_pipeline_rounding"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc-died",
+        "l2solo-js-overhit",
+        "l2solo-js-party-math",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-level-gap.json": {
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
+      "rules": [
+        "exp.level_gap_factor"
+      ],
+      "citationIds": [
+        "l2solo-js-mob-experience",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-overhit.json": {
+      "sha256": "87980f848d91aa66bdcee707a1f653a0bc364c0ad8959f327bf6d45d58c77b23",
+      "rules": [
+        "exp.overhit_bonus"
+      ],
+      "citationIds": [
+        "l2solo-js-overhit",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-party.json": {
+      "sha256": "1c1e298d9c0a0d76bf50d35e232b0c0f4aa0fabb201c85a2de71a9aaf36472a0",
+      "rules": [
+        "exp.party_bonus_table",
+        "exp.party_valid_cutoff",
+        "exp.party_shares"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-party-math",
+        "lisvus-party",
+        "mobius-party"
+      ]
+    },
+    "oracle-vectors/exp-table-comparison.json": {
+      "sha256": "75c11e9437e87511a61a3ee9b4d8f1f0e40fe82a06f00685ef0feea6e7163cb2",
+      "rules": [
+        "exp.experience_table"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-data",
+        "lisvus-experience",
+        "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/npc-coefficient-comparison.json": {
+      "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
+      "rules": [
+        "exp.strong_type_reward"
+      ],
+      "citationIds": [
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "lisvus-npc-instance",
+        "lisvus-npc-sql",
+        "lisvus-npcskills-sql",
+        "mobius-npc-18300",
+        "mobius-npc-20000",
+        "mobius-npc-20700"
+      ]
+    },
+    "oracle-vectors/quest-reward-scaling.json": {
+      "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
+      "rules": [
+        "quest.reward_scaling"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-forest-watch",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-second-prof"
+      ]
+    },
+    "oracle-vectors/resurrect-restore.json": {
+      "sha256": "9589cf23ac3c42a51bc1e3512e193edb8df1bdf966bdf76e07fe2b4d5a0c6942",
+      "rules": [
+        "resurrect.restore_percent"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-1016-resurrection",
+        "lisvus-basestats-xml",
+        "lisvus-formulas-resurrect",
+        "mobius-formulas"
+      ]
+    }
+  }
+}

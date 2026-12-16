@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.strong_type_reward"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-legacy-npc-data",
+      "l2solo-js-npc",
+      "l2solo-js-npc-data",
+      "l2solo-js-npc-skills",
+      "l2solo-js-npc-skills-data",
+      "lisvus-npc-instance",
+      "lisvus-npc-sql",
+      "lisvus-npcskills-sql",
+      "mobius-npc-18300",
+      "mobius-npc-20000",
+      "mobius-npc-20700"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "npc-794",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 794,
+        "name": "Blade Stakato",
+        "level": 41,
+        "l2soloRewardExpCoefficient": 1.251041046996,
+        "l2soloRewardSp": 137,
+        "l2soloStrongTypeMultiplier": 2,
+        "sourcePath": "data/Npcs/c4_mobius_monsters.json"
+      },
+      "expected": {
+        "baseExpWithoutStrongType": 2103.000000000276,
+        "baseExpRounded": 2103,
+        "l2soloEffectiveExp": 4206.000000000552,
+        "l2soloEffectiveExpRounded": 4206,
+        "l2soloEffectiveSp": 274,
+        "lisvusStoredFullExp": 2103,
+        "lisvusEffectiveExp": 4206,
+        "lisvusEffectiveSp": 274,
+        "mobiusStoredAcquireExp": 4206,
+        "mobiusEffectiveExp": 4206,
+        "mobiusEffectiveSp": 274,
+        "allEffectiveExpAgreeAfterRounding": true,
+        "allEffectiveSpAgree": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "lisvus-npc-sql",
+          "lisvus-npcskills-sql",
+          "lisvus-npc-instance",
+          "mobius-npc-20700",
+          "l2solo-js-npc-data",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills"
+        ]
+      },
+      "notes": "Current l2-server hot progression.rs and party_rewards.rs award baseExpWithoutStrongType because they omit the Strong Type maxHpMul multiplier; cold rewards.rs applies max_hp_mul."
+    },
+    {
+      "id": "npc-798",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 798,
+        "name": "Water Giant",
+        "level": 45,
+        "l2soloRewardExpCoefficient": 1.28987654321,
+        "l2soloRewardSp": 181,
+        "l2soloStrongTypeMultiplier": 2,
+        "sourcePath": "data/Npcs/c4_mobius_monsters.json"
+      },
+      "expected": {
+        "baseExpWithoutStrongType": 2612.0000000002497,
+        "baseExpRounded": 2612,
+        "l2soloEffectiveExp": 5224.000000000499,
+        "l2soloEffectiveExpRounded": 5224,
+        "l2soloEffectiveSp": 362,
+        "lisvusStoredFullExp": 2612,
+        "lisvusEffectiveExp": 5224,
+        "lisvusEffectiveSp": 362,
+        "mobiusStoredAcquireExp": 5224,
+        "mobiusEffectiveExp": 5224,
+        "mobiusEffectiveSp": 362,
+        "allEffectiveExpAgreeAfterRounding": true,
+        "allEffectiveSpAgree": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "lisvus-npc-sql",
+          "lisvus-npcskills-sql",
+          "lisvus-npc-instance",
+          "mobius-npc-20700",
+          "l2solo-js-npc-data",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills"
+        ]
+      },
+      "notes": "Current l2-server hot progression.rs and party_rewards.rs award baseExpWithoutStrongType because they omit the Strong Type maxHpMul multiplier; cold rewards.rs applies max_hp_mul."
+    },
+    {
+      "id": "npc-5198",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 5198,
+        "name": "Gremlin",
+        "level": 1,
+        "l2soloRewardExpCoefficient": 29,
+        "l2soloRewardSp": 2,
+        "l2soloStrongTypeMultiplier": 1,
+        "sourcePath": "data/Npcs/c4_mobius_monsters.json"
+      },
+      "expected": {
+        "baseExpWithoutStrongType": 29,
+        "baseExpRounded": 29,
+        "l2soloEffectiveExp": 29,
+        "l2soloEffectiveExpRounded": 29,
+        "l2soloEffectiveSp": 2,
+        "lisvusStoredFullExp": 29,
+        "lisvusEffectiveExp": 29,
+        "lisvusEffectiveSp": 2,
+        "mobiusStoredAcquireExp": 29,
+        "mobiusEffectiveExp": 29,
+        "mobiusEffectiveSp": 2,
+        "allEffectiveExpAgreeAfterRounding": true,
+        "allEffectiveSpAgree": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "lisvus-npc-sql",
+          "lisvus-npcskills-sql",
+          "lisvus-npc-instance",
+          "mobius-npc-18300",
+          "mobius-npc-20000",
+          "l2solo-js-npc-data",
+          "l2solo-js-npc-skills-data",
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills"
+        ]
+      }
+    },
+    {
+      "id": "npc-1",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "selfId": 1,
+        "name": "Gremlin",
+        "level": 1,
+        "l2soloRewardExpCoefficient": 29,
+        "l2soloRewardSp": 2,
+        "l2soloStrongTypeMultiplier": 1,
+        "sourcePath": "data/Npcs/c4_legacy_monsters.json"
+      },
+      "expected": {
+        "baseExpWithoutStrongType": 29,
+        "baseExpRounded": 29,
+        "l2soloEffectiveExp": 29,
+        "l2soloEffectiveExpRounded": 29,
+        "l2soloEffectiveSp": 2,
+        "lisvusStoredFullExp": 29,
+        "lisvusEffectiveExp": 29,
+        "lisvusEffectiveSp": 2,
+        "mobiusStoredAcquireExp": 29,
+        "mobiusEffectiveExp": 29,
+        "mobiusEffectiveSp": 2,
+        "allEffectiveExpAgreeAfterRounding": true,
+        "allEffectiveSpAgree": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "lisvus-npc-sql",
+          "lisvus-npcskills-sql",
+          "lisvus-npc-instance",
+          "mobius-npc-18300",
+          "mobius-npc-20000",
+          "l2solo-js-legacy-npc-data",
+          "l2solo-js-npc-data",
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills"
+        ]
+      }
+    }
+  ]
+}

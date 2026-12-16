@@ -1,0 +1,91 @@
+name: C4 verification (reference spec, registry and refinement)
+
+# Independent path-filtered workflow for the clean-room C4 reference model:
+#   - l2-c4-spec-lean: hand-written Lean 4.36 spec (no Aeneas, no Mathlib)
+#   - l2-c4-refinement-lean: Aeneas bridge to the generated verified models
+#   - verification/c4: rule registry, public citations and oracle-vector drift
+#
+# Kept separate from pr-checks.yml (Cargo/JS) and lean-verification.yml
+# (Aeneas extraction drift of the original verified cores) so the new
+# reference-model layer is checked without changing the existing pipelines.
+
+on:
+  pull_request:
+    paths:
+      - 'crates/l2-c4-spec-lean/**'
+      - 'crates/l2-c4-refinement-lean/**'
+      - 'crates/l2-progression-lean/**'
+      - 'crates/l2-c4-rules-lean/**'
+      - 'crates/l2-economy-lean/**'
+      - 'verification/**'
+      - 'data/KnowledgeBase/skills.json'
+      - 'data/Npcs/c4_legacy_monsters.json'
+      - 'data/Npcs/c4_mobius_monsters.json'
+      - 'data/Npcs/Skills/c4_mobius_monsters.json'
+      - 'data/Templates/Experience/experience.json'
+      - '.github/workflows/c4-verification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  c4-spec:
+    name: C4 spec proofs + registry/oracle drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Lean 4.36.0 (elan)
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: C4 spec Lean build, sorry scan and axiom audit
+        run: bash verification/check-proofs.sh c4-spec
+
+      - name: Oracle vector generator drift check
+        run: node verification/c4/gen-oracle-vectors.mjs --check
+
+      - name: Citation and vector hash drift check
+        run: python3 verification/c4/check-citations.py --check
+
+  c4-refinement:
+    name: C4 refinement bridge proofs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Cache pinned Aeneas/Charon toolchain (bundled)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/opt/aeneas-toolchain
+          key: aeneas-nightly-2026.12.11-0a8562f-${{ runner.os }}
+
+      - name: Install pinned Aeneas toolchain (bundles matching Charon)
+        run: bash verification/install-toolchain.sh
+
+      - name: Install Lean 4.36.0 (elan)
+        shell: bash
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain leanprover/lean4:v4.36.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: C4 refinement Lean build and axiom audit
+        run: bash verification/check-proofs.sh c4-refinement

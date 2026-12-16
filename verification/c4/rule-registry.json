@@ -1,0 +1,2138 @@
+{
+  "schemaVersion": 1,
+  "baseline": {
+    "worktreeCommit": "50cf7912b2b93a9241e8b401ac3edeca1c50ea20",
+    "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "referenceCommits": {
+      "lisvus": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "mobiusC4": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
+    },
+    "generated": "2026-12-16",
+    "scope": "C4 progression and rewards first batch",
+    "leanVerification": {
+      "specCrate": "crates/l2-c4-spec-lean",
+      "specRoot": "C4Spec.lean",
+      "specAudit": "C4Spec/CheckAxioms.lean",
+      "specTheoremAudits": 217,
+      "refinementCrate": "crates/l2-c4-refinement-lean",
+      "refinementAudit": "C4Refinement/CheckAxioms.lean",
+      "refinementTheoremAudits": 9,
+      "refinementModules": [
+        "C4Refinement/Progression.lean",
+        "C4Refinement/DeathPenalty.lean"
+      ],
+      "axiomsUsed": [
+        "propext",
+        "Classical.choice",
+        "Quot.sound"
+      ],
+      "notes": "Both crates are reported by the Lean model work as build/audit clean with no sorry/admit; the clean-room spec crate has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect and Quest have clean-room rational spec proofs but no generated Aeneas implementation, so their runtime f64 behavior is oracle-tested scope."
+    }
+  },
+  "authorityOrder": [
+    "C4 client/public C4 (https://l2hub.info/c4/...)",
+    "Public C4 reference emulators (L2J Lisvus, L2J Mobius C4) at pinned commits",
+    "NodeL2 at pinned commit (lineage formula reference only)",
+    "L2Solo pre-cutover JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414"
+  ],
+  "rules": [
+    {
+      "id": "exp.acquired_exp",
+      "title": "Acquired base EXP = level^2 * reward coefficient",
+      "description": "C4 attackable NPC base awarded EXP is level squared multiplied by the NPC reward coefficient (l2_solo rewards.exp stores the coefficient; public references store or derive full EXP).",
+      "formula": "acquiredExp = level^2 * rewardExpCoefficient",
+      "authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "calcAcquiredExp",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "l2solo-js-model-npc",
+          "symbol": "fetchAcquiredExp",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Model/Npc.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Model/Npc.js"
+        },
+        {
+          "citationId": "nodel2-formulas",
+          "symbol": "calcAcquiredExp",
+          "commit": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/NodeL2/NodeL2/blob/17b88fa8a5fc0e50ef5f8801976b42499abcd28c/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "lisvus-attackable",
+          "symbol": "calculateExpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "mobius-attackable",
+          "symbol": "calculateExpAndSp",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Model/Npc.js"
+        ],
+        "symbols": [
+          "calcAcquiredExp",
+          "fetchAcquiredExp"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "calc_acquired_exp",
+            "lines": "488-496"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "297-299"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "246-247"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "progression_for_fight",
+            "lines": "318-339"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-acquired.json",
+        "oracle-vectors/npc-coefficient-comparison.json"
+      ],
+      "arithmetic": "f64 (level^2 and reward coefficient; runtime rounds later)",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rewards.lean",
+        "definitions": [
+          "C4Spec.Rewards.calcAcquiredExpRat",
+          "C4Spec.Rewards.calcAcquiredExpNat"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Rewards.calcAcquiredExpRat_nonneg",
+          "C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level",
+          "C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (217 spec theorem audits). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
+      },
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "f64 multiplication is not formally modelled; vectors exercise coefficients and levels including fractional coefficients that produce values such as 2103.000000000276 before rounding."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Reference emulators store or derive full EXP values while l2_solo stores the level^2 coefficient; effective rewards agree once the Strong Type multiplier is applied (see exp.strong_type_reward)."
+        }
+      ],
+      "citationIds": [
+        "nodel2-formulas",
+        "lisvus-attackable",
+        "mobius-attackable",
+        "l2solo-js-formulas",
+        "l2solo-js-model-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npcs-data"
+      ]
+    },
+    {
+      "id": "exp.strong_type_reward",
+      "title": "Strong Type maxHpMul scales NPC EXP/SP rewards",
+      "description": "Permanent NPC Strong Type skills carry maxHpMul (for example 4303 = 2x); C4 reward getters multiply acquired EXP and SP by that max HP multiplier. Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier at reward time; Mobius stores the already-scaled acquire value; both give the same effective reward.",
+      "formula": "effectiveExp = level^2 * rewardExpCoefficient * maxHpMul; effectiveSp = rewardSp * maxHpMul",
+      "authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-npc",
+          "symbol": "fetchRewardMaxHpMultiplier / fetchAcquiredExp / fetchRewardSp",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/Npc.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/Npc.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills",
+          "symbol": "templateMaxHpMultiplierFor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Npc/NpcSkills.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/NpcSkills.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-skills-data",
+          "symbol": "npcId 794 skillId 4303",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Npcs/Skills/c4_mobius_monsters.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Npcs/Skills/c4_mobius_monsters.json"
+        },
+        {
+          "citationId": "lisvus-npc-instance",
+          "symbol": "getExpReward / getSpReward",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2NpcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2NpcInstance.java"
+        },
+        {
+          "citationId": "lisvus-npcskills-sql",
+          "symbol": "4303 Strong Type rows (794, 798)",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/sql/npcskills.sql",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npcskills.sql"
+        },
+        {
+          "citationId": "lisvus-npc-sql",
+          "symbol": "npc rows 794, 798, 5198",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/sql/npc.sql",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/sql/npc.sql"
+        },
+        {
+          "citationId": "mobius-npc-20700",
+          "symbol": "npc 20794, 20798 acquire values",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20700-20799.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20700-20799.xml"
+        },
+        {
+          "citationId": "mobius-npc-18300",
+          "symbol": "npc 18342 acquire values",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/18300-18399.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/18300-18399.xml"
+        },
+        {
+          "citationId": "mobius-npc-20000",
+          "symbol": "npc 20001 acquire values",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20000-20099.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/npcs/20000-20099.xml"
+        },
+        {
+          "citationId": "mobius-npc",
+          "symbol": "getExpReward / getSpReward",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Npc.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Npc.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "data/Npcs/Skills/c4_mobius_monsters.json"
+        ],
+        "symbols": [
+          "fetchRewardMaxHpMultiplier",
+          "templateMaxHpMultiplierFor"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "progression_for_fight",
+            "lines": "318-339",
+            "notes": "cold path multiplies by max_hp_mul from npc_cold"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "297-299",
+            "notes": "hot solo path does not apply maxHpMul"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "246-247",
+            "notes": "hot party path does not apply maxHpMul"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-acquired.json",
+        "oracle-vectors/npc-coefficient-comparison.json"
+      ],
+      "arithmetic": "f64 coefficient product times integer multiplier",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rewards.lean",
+        "definitions": [
+          "C4Spec.Rewards.calcAcquiredExpRat",
+          "C4Spec.Rewards.calcAcquiredExpNat"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level"
+        ],
+        "status": "proven",
+        "notes": "The exact acquired-EXP multiplication model is proven in C4Spec/Rewards.lean; the permanent NPC skill lookup and f64 multiplication are runtime-only and oracle-tested (no Aeneas implementation for Rewards)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1): hot Rust solo and party kill paths now load the permanent Strong Type maxHpMul from NPC skill data (including quest NPC skills) and apply it to base EXP/SP before the gap factor. Baseline bug: they awarded baseExpWithoutStrongType (for example 2103 EXP instead of 4206 for Blade Stakato 794, and 137 SP instead of 274) because progression.rs and party_rewards.rs used template exp/sp without the Strong Type maxHpMul multiplier.",
+          "citations": [
+            "l2solo-js-npc",
+            "l2solo-js-npc-skills",
+            "lisvus-npc-instance",
+            "mobius-npc-20700"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Mobius stores already-scaled acquire EXP in its NPC XML while Lisvus stores base EXP in its NPC table and applies the MAX_HP stat multiplier in getExpReward; both give the same effective reward. The l2_solo coefficient plus JS maxHpMul matches both effective values."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "l2solo-js-npc-data",
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npcs-data",
+        "lisvus-npc-instance",
+        "lisvus-npcskills-sql",
+        "lisvus-npc-sql",
+        "mobius-npc-20700",
+        "mobius-npc-18300",
+        "mobius-npc-20000",
+        "mobius-npc"
+      ]
+    },
+    {
+      "id": "exp.level_gap_factor",
+      "title": "Level-gap EXP/SP penalty (5/6)^(gap-5) for gap > 5",
+      "description": "Killer-to-target level gap applies the same factor to base EXP and SP: factor = 1 when gap <= 5, otherwise (5/6)^(gap-5), where gap = killerLevel - targetLevel.",
+      "formula": "factor = gap > 5 ? (5/6)^(gap-5) : 1; gap = killerLevel - targetLevel",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-mob-experience",
+          "symbol": "gapFactor / rewards",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/MobExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/MobExperience.js"
+        },
+        {
+          "citationId": "lisvus-attackable",
+          "symbol": "calculateExpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "mobius-attackable",
+          "symbol": "calculateExpAndSp",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/MobExperience.js"
+        ],
+        "symbols": [
+          "gapFactor",
+          "rewards"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "mob_experience_rewards",
+            "lines": "471-481"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "kill_base_rewards",
+            "lines": "523-533"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "357-367"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "242-255"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-level-gap.json"
+      ],
+      "arithmetic": "f64 powf",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rewards.lean",
+        "definitions": [
+          "C4Spec.Rewards.gapFactor"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Rewards.gapFactor_of_le",
+          "C4Spec.Proofs.Rewards.gapFactor_of_gt",
+          "C4Spec.Proofs.Rewards.gapFactor_le_one",
+          "C4Spec.Proofs.Rewards.gapFactor_antitone_killer"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Rewards.lean gapFactor definitions and proofs build/audit clean; no generated Aeneas implementation exists for Rewards, so f64 Math.pow/powf bit-level behavior is tested-only."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Mobius Attackable.calculateExpAndSp contains later-era multipliers for characters above level 84 and a level-difference cutoff; C4 caps at level 78 so those branches do not apply to the C4 level range."
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Math.pow(5/6, gap-5) versus Rust powf could differ in final bits; oracle vectors pin values and comparisons should use tolerance or exact reference runtime."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-mob-experience",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    {
+      "id": "exp.overhit_bonus",
+      "title": "Overhit bonus ratio capped at 25% and Math.round bonus",
+      "description": "An eligible overhit skill context adds min(0.25, overhitDamage / targetMaxHp) times the gap-adjusted EXP, rounded with Math.round. The outcome is eligible only when the rounded bonus is greater than zero; SystemMessage 361 follows the eligible flag.",
+      "formula": "bonusRatio = min(0.25, overhitDamage / targetMaxHp); bonusExp = Math.round(baseExp * bonusRatio); adjustedExp = baseExp + bonusExp; eligible = bonusExp > 0",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-overhit",
+          "symbol": "resolveContext / MAX_BONUS_RATIO",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/OverhitReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/OverhitReward.js"
+        },
+        {
+          "citationId": "lisvus-attackable",
+          "symbol": "calculateOverhitExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "mobius-attackable",
+          "symbol": "calculateOverhitExp",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/OverhitReward.js",
+          "src/GameServer/Actor/Generics/NpcDied.js"
+        ],
+        "symbols": [
+          "resolveContext",
+          "MAX_BONUS_RATIO"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "resolve_overhit",
+            "lines": "654-680",
+            "notes": "OVERHIT_MAX_BONUS_RATIO = 0.25; uses js_round"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "kill_base_rewards",
+            "lines": "523-533"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "402-405"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "259-263"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-overhit.json"
+      ],
+      "arithmetic": "f64 ratio plus integer-valued Math.round bonus",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rewards.lean",
+        "definitions": [
+          "C4Spec.Rewards.overhitRatio",
+          "C4Spec.Rewards.overhitBonus",
+          "C4Spec.Rewards.adjustedExp",
+          "C4Spec.Rewards.roundHalfUp"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Rewards.overhitRatio_le_quarter",
+          "C4Spec.Proofs.Rewards.overhitRatio_eq_quarter_of_ge",
+          "C4Spec.Proofs.Rewards.overhitBonus_spec",
+          "C4Spec.Proofs.Rewards.adjustedExp_ge_base",
+          "C4Spec.Proofs.Rewards.roundHalfUp_spec"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Rewards.lean exact rational overhit ratio, round-half-up and adjustment proofs build/audit clean; eligibility flag plumbing and f64 division bits are tested-only (no Aeneas implementation for Rewards)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Division and finite-input guards (targetMaxHp > 0, overhitDamage > 0, non-finite values) are tested through vectors rather than modelled in Lean."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-overhit",
+        "l2solo-js-npc-died",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    {
+      "id": "exp.kill_pipeline_rounding",
+      "title": "Kill reward ordering and per-member rate/expMul rounding",
+      "description": "Kill rewards apply the level-gap factor, then the overhit bonus on gap-adjusted EXP, then party/solo shares (squared-level weights and party bonus, each share rounded with Math.round), then per-member rates and expMul: exp = max(0, Math.round(share * expRate * expMul)), sp = max(0, Math.round(share * spRate)). SystemMessage 361 is emitted for the killer when the overhit bonus is eligible.",
+      "formula": "gap -> overhit -> sharesForLevels(gapAdjusted) -> per member round(share * expRate * expMul) and round(share * spRate); 361 iff overhit.eligible",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-npc-died",
+          "symbol": "npcDied / partyRewardShares",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/NpcDied.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/NpcDied.js"
+        },
+        {
+          "citationId": "l2solo-js-mob-experience",
+          "symbol": "rewards",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/MobExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/MobExperience.js"
+        },
+        {
+          "citationId": "l2solo-js-overhit",
+          "symbol": "resolveContext",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/OverhitReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/OverhitReward.js"
+        },
+        {
+          "citationId": "l2solo-js-party-math",
+          "symbol": "sharesForLevels",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/PartyRewardMath.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "lisvus-attackable",
+          "symbol": "calculateExpAndSp / calculateOverhitExp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Attackable.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Attackable.java"
+        },
+        {
+          "citationId": "lisvus-party",
+          "symbol": "distributeXpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java"
+        },
+        {
+          "citationId": "mobius-attackable",
+          "symbol": "calculateExpAndSp / calculateOverhitExp",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Attackable.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Generics/NpcDied.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "npcDied",
+          "experienceReward"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "kill_base_rewards",
+            "lines": "523-533"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "scale_kill_reward",
+            "lines": "539-561"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "solo_kill_experience",
+            "lines": "577-596"
+          },
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "party_kill_rewards",
+            "lines": "210-233"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/progression.rs",
+            "symbol": "grant_kill_experience",
+            "lines": "268-486"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "181-367"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "SYSTEM_MESSAGE_OVERHIT",
+            "lines": "27"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-kill-pipeline.json",
+        "oracle-vectors/exp-party.json"
+      ],
+      "arithmetic": "f64 intermediate values with Math.round integer outputs",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Rewards.lean",
+        "definitions": [
+          "C4Spec.Rewards.soloPipelineExp",
+          "C4Spec.Rewards.soloPipelineSp",
+          "C4Spec.Rewards.soloPipelineFromShare"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Rewards.lean and C4Spec/Party.lean rational pipeline/share models build/audit clean; the Rust f64 ordering and per-member scaling are tested-only because Rewards/Party have no generated Aeneas implementation."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "Pre-cutover JS NpcDied also applies PetRuntime.rewardDamage before shares and pet ownerShare plus the servitor EXP penalty before ExperienceReward. The native l2-server reward pipeline has no pet/servitor counterpart; servitor_exp_penalty_pct exists in l2-c4-rules-verified but is unused by runtime. The native server has no pet attack domain yet, so this is a compatibility gap rather than a wrong active pet calculation.",
+          "citations": [
+            "l2solo-js-npc-died",
+            "l2solo-rust-c4-rules-verified"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "low",
+          "summary": "JS consumes an overhit context and can emit SystemMessage 361 even when the participant list is empty; the Rust party path returns before consuming overhit when there are no eligible participants, which can leave a stale context. This is an edge path only.",
+          "citations": [
+            "l2solo-js-npc-died"
+          ]
+        },
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Hot kill paths omitted the Strong Type maxHpMul reward multiplier at baseline; fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1), see exp.strong_type_reward."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-npc-died",
+        "l2solo-js-mob-experience",
+        "l2solo-js-overhit",
+        "l2solo-js-party-math",
+        "l2solo-js-experience-reward",
+        "lisvus-attackable",
+        "lisvus-party",
+        "mobius-attackable",
+        "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    {
+      "id": "exp.party_bonus_table",
+      "title": "Party EXP/SP bonus table for 1..9 members",
+      "description": "C4 party bonus table indexed by member count: 1, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.71; counts above 9 clamp to 1.71 and counts of 0 or 1 map to 1.",
+      "formula": "partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1]",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-party-math",
+          "symbol": "PARTY_EXP_SP_BONUS / partyBonus",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/PartyRewardMath.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js"
+        },
+        {
+          "citationId": "lisvus-party",
+          "symbol": "_bonusExpSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java"
+        },
+        {
+          "citationId": "mobius-party",
+          "symbol": "BONUS_EXP_SP",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js"
+        ],
+        "symbols": [
+          "partyBonus"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "party_bonus",
+            "lines": "20-53"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "shares_for_levels",
+            "lines": "140-172"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "255"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-party.json"
+      ],
+      "arithmetic": "f64 table lookup",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Party.lean",
+        "definitions": [
+          "C4Spec.Party.partyBonus",
+          "C4Spec.Party.partyBonusPct",
+          "C4Spec.Party.clampPartyCount"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Party.partyBonus_nine",
+          "C4Spec.Proofs.Party.partyBonus_of_gt_nine",
+          "C4Spec.Proofs.Party.partyBonus_monotone",
+          "C4Spec.Proofs.Party.partyBonus_bounds"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Party.lean definitions and proofs build/audit clean (partyBonus table/clamp, bounds, monotonicity). No generated Aeneas implementation exists for Party; Rust matches the proven rational table and remains oracle-tested."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "L2J Mobius C4 Party.BONUS_EXP_SP has only 8 entries (1.0 through 1.67), so a 9-member party clamps at 1.67. L2J Lisvus and pre-cutover L2Solo use the 9-entry table ending at 1.71; oracle vectors follow the 9-entry table."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-party-math",
+        "lisvus-party",
+        "mobius-party"
+      ]
+    },
+    {
+      "id": "exp.party_valid_cutoff",
+      "title": "Party level-cutoff eligibility via marginal bonus",
+      "description": "For parties of 2 or more, a member is eligible when normalizedLevel^2 >= squaredLevelSum * (1 - 1/(1 + currentBonus - previousBonus)), where previousBonus = partyBonus(n-1) and currentBonus = partyBonus(n). Parties with fewer than 2 members keep all indexes.",
+      "formula": "cutoff = sum(normalizedLevel(level)^2) * (1 - 1/(1 + partyBonus(n) - partyBonus(n-1))); valid iff normalizedLevel^2 >= cutoff",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-party-math",
+          "symbol": "validMemberIndexes",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/PartyRewardMath.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js"
+        },
+        {
+          "citationId": "lisvus-party",
+          "symbol": "getValidMembers (auto)",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java"
+        },
+        {
+          "citationId": "mobius-party",
+          "symbol": "getValidMembers (AUTO)",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js"
+        ],
+        "symbols": [
+          "validMemberIndexes"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "valid_member_indexes",
+            "lines": "67-89"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "shares_for_levels",
+            "lines": "140-172"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "reward_participants",
+            "lines": "67-114"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-party.json"
+      ],
+      "arithmetic": "f64 squared-level sum and cutoff comparison",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Party.lean",
+        "definitions": [
+          "C4Spec.Party.cutoffFactor",
+          "C4Spec.Party.validCutoff",
+          "C4Spec.Party.validMemberIndexes",
+          "C4Spec.Party.validCount"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Party.validMemberIndexes_bounded",
+          "C4Spec.Proofs.Party.validMemberIndexes_sorted",
+          "C4Spec.Proofs.Party.validMemberIndexes_nonempty",
+          "C4Spec.Proofs.Party.validCount_pos"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Party.lean cutoff definitions and proofs build/audit clean; Rust f64 division/comparison remains tested-only (no generated Aeneas implementation for Party)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "L2J Mobius C4 getValidMembers AUTO branch uses sqLevel >= sqLevelSum / (listSize * listSize) rather than the marginal-bonus cutoff used by L2J Lisvus AUTO and l2_solo PartyRewardMath. Mobius default config uses PartyXpCutoffMethod=level with PartyXpCutoffLevel=20; Lisvus default config uses PartyXpCutoffMethod=percentage (3.0). l2_solo uses the Lisvus AUTO formula; oracle vectors follow that formula.",
+          "citations": [
+            "mobius-party",
+            "mobius-player-ini",
+            "lisvus-party",
+            "lisvus-config"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-party-math",
+        "lisvus-party",
+        "lisvus-config",
+        "mobius-party",
+        "mobius-player-ini"
+      ]
+    },
+    {
+      "id": "exp.party_shares",
+      "title": "Party shares by squared level with Math.round",
+      "description": "Eligible members share the bonus-multiplied base reward in proportion to normalizedLevel^2 / sum(valid normalizedLevel^2). EXP and SP shares are each Math.round(exp * bonus * weight) and clamped at 0; the party bonus uses the count of eligible members.",
+      "formula": "weight = level^2 / sum(valid level^2); share = max(0, Math.round(base * partyBonus(validCount) * weight))",
+      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-party-math",
+          "symbol": "sharesForLevels",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/PartyRewardMath.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/PartyRewardMath.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "lisvus-party",
+          "symbol": "distributeXpAndSp",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/L2Party.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/L2Party.java"
+        },
+        {
+          "citationId": "mobius-party",
+          "symbol": "distributeXpAndSp",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/groups/Party.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "sharesForLevels",
+          "experienceReward"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "shares_for_levels",
+            "lines": "140-172"
+          },
+          {
+            "path": "crates/l2-party-core/src/shares.rs",
+            "symbol": "scale_share",
+            "lines": "179-195"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/party_rewards.rs",
+            "symbol": "grant_party_kill_experience",
+            "lines": "271-366"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-party.json",
+        "oracle-vectors/exp-kill-pipeline.json"
+      ],
+      "arithmetic": "f64 weights and Math.round integer shares",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Party.lean",
+        "definitions": [
+          "C4Spec.Party.shareWeight",
+          "C4Spec.Party.rawShare",
+          "C4Spec.Party.roundedShare"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Party.shares_weights_sum_to_one",
+          "C4Spec.Proofs.Party.roundedShare_spec",
+          "C4Spec.Proofs.Party.roundedShare_nonneg"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Party.lean share weights/rounding proofs build/audit clean; Rust f64 weights and Math.round remain tested-only (no generated Aeneas implementation for Party)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Non-finite input behavior differs: JS Number(exp || 0) can propagate Infinity while Rust bounded_nonneg_i64 maps non-finite to 0; finite C4 data is unaffected and covered by vectors."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-party-math",
+        "l2solo-js-experience-reward",
+        "lisvus-party",
+        "mobius-party"
+      ]
+    },
+    {
+      "id": "death.exp_loss_brackets",
+      "title": "Death EXP loss brackets 10% / 7% / 4%",
+      "description": "Canonical C4 death EXP loss rate by victim level: 10% (1000 bps) for levels 1..19, 7% (700 bps) for levels 20..39, and 4% (400 bps) for levels 40 and above.",
+      "formula": "bps = level <= 19 ? 1000 : level <= 39 ? 700 : 400",
+      "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "calculateLoss",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-rules-native",
+          "symbol": "deathExpLossBps",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/C4RulesNative.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js"
+        },
+        {
+          "citationId": "l2solo-rust-c4-rules-verified",
+          "symbol": "death_exp_loss_bps",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-c4-rules-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-verified/src/lib.rs"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "deathPenalty",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "mobius-player",
+          "symbol": "calculateDeathExpPenalty",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java"
+        },
+        {
+          "citationId": "mobius-experience-loss-xml",
+          "symbol": "experience",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experienceLoss.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experienceLoss.xml"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/C4RulesNative.js"
+        ],
+        "symbols": [
+          "calculateLoss",
+          "deathExpLossBps"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-c4-rules-verified/src/lib.rs",
+            "symbol": "death_exp_loss_bps",
+            "lines": "246-259"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_penalty",
+            "lines": "133-167"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "40-150"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/death-exp-loss.json"
+      ],
+      "arithmetic": "integer basis points",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-rules-lean",
+        "module": "C4Lean/Proofs.lean",
+        "definitions": [
+          "l2_c4_rules_verified.death_exp_loss_bps"
+        ],
+        "theorems": [
+          "C4Lean.Proofs.death_exp_loss_bps_spec"
+        ],
+        "status": "proven",
+        "notes": "Existing l2-c4-rules-lean proof and C4Spec/DeathPenalty.lean clean-room proof (C4Spec.Proofs.DeathPenalty.deathExpLossBps_low/mid/high/quarter) build/audit clean. C4Refinement/DeathPenalty.lean theorem death_exp_loss_bps_refines links the extracted Rust function to the C4Spec model (9 refinement audits).",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/DeathPenalty.lean",
+          "theorems": [
+            "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "L2J Lisvus deathPenalty uses a linear level taper percentLost = -0.07 * level + 6.5 (and a karma rate) rather than the canonical 10/7/4 brackets. L2J Mobius C4 uses a per-level ExperienceLossData gradient (10.0% at level 1 tapering to 1.5% at level 78) with a 10% interval cap. Neither matches the canonical bracket rule; oracle vectors follow the canonical 10/7/4 rule.",
+          "citations": [
+            "lisvus-pc-death",
+            "mobius-player",
+            "mobius-experience-loss-data",
+            "mobius-experience-loss-xml"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this canonical bracket rule."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-c4-rules-native",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-pc-death",
+        "mobius-player",
+        "mobius-experience-loss-data",
+        "mobius-experience-loss-xml"
+      ]
+    },
+    {
+      "id": "death.quarter_penalty",
+      "title": "Clan war / festival death EXP loss quartering",
+      "description": "A death in clan war or Seven Signs festival quarters the bracket loss rate: bps becomes floor(baseBps / 4), giving 250 / 175 / 100 bps.",
+      "formula": "bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival",
+      "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "calculateLoss",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "l2solo-rust-c4-rules-verified",
+          "symbol": "death_exp_loss_bps",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-c4-rules-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-verified/src/lib.rs"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "deathPenalty",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "mobius-player",
+          "symbol": "calculateDeathExpPenalty",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "calculateLoss"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-c4-rules-verified/src/lib.rs",
+            "symbol": "death_exp_loss_bps",
+            "lines": "246-259"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_penalty",
+            "lines": "133-167"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "62-78"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/death-exp-loss.json",
+        "oracle-vectors/death-no-penalty.json"
+      ],
+      "arithmetic": "integer basis points",
+      "classification": "proven",
+      "leanSpec": {
+        "crate": "crates/l2-c4-rules-lean",
+        "module": "C4Lean/Proofs.lean",
+        "definitions": [
+          "l2_c4_rules_verified.death_exp_loss_bps"
+        ],
+        "theorems": [
+          "C4Lean.Proofs.death_exp_loss_bps_spec"
+        ],
+        "status": "proven",
+        "notes": "Quartering is covered by the proven death_exp_loss_bps_spec and by C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter; C4Refinement.DeathPenalty.death_exp_loss_bps_refines covers the quarter Bool parameter (9 refinement audits). The live runtime context wiring gap (G-03) remains.",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/DeathPenalty.lean",
+          "theorems": [
+            "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "high",
+          "summary": "The live runtime death path in crates/l2-server/src/game_server/death.rs constructs DeathPenaltyContext with only killer_playable and lucky_skill; clan_war and festival are never wired, so quartering never occurs in live player deaths. The pure core implements and proves it. The code comment points to issue #295 for context wiring.",
+          "citations": [
+            "l2solo-js-death-experience"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the canonical bracket rule independently of quartering."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
+    {
+      "id": "death.level_interval_rounding",
+      "title": "Death EXP loss interval selection and Math.round",
+      "description": "The loss is computed from the victim's level EXP interval: for level < maxLevel the interval is threshold[level] - threshold[level-1]; at or above maxLevel it is threshold[maxLevel-1] - threshold[maxLevel-2]. Loss = Math.round(interval * (bps/100) / 100), equal to the verified integer round-half-up formula floor((2*interval*bps + 10000)/20000).",
+      "formula": "interval = level >= maxLevel ? table[maxLevel-1]-table[maxLevel-2] : table[level]-table[level-1]; loss = Math.round(interval * (bps/100) / 100)",
+      "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "levelInterval / calculateLoss",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-cap",
+          "symbol": "maxLevel",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/ProgressionCap.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/ProgressionCap.js"
+        },
+        {
+          "citationId": "l2solo-rust-c4-rules-verified",
+          "symbol": "death_exp_loss",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-c4-rules-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-verified/src/lib.rs"
+        },
+        {
+          "citationId": "lisvus-experience",
+          "symbol": "LEVEL",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java"
+        },
+        {
+          "citationId": "mobius-experience-xml",
+          "symbol": "experience",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/Progression/ProgressionCap.js"
+        ],
+        "symbols": [
+          "levelInterval",
+          "calculateLoss",
+          "maxLevel"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_level_interval",
+            "lines": "95-112"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_experience_loss",
+            "lines": "117-130"
+          },
+          {
+            "path": "crates/l2-c4-rules-verified/src/lib.rs",
+            "symbol": "death_exp_loss",
+            "lines": "273-279"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "81"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_penalty",
+            "lines": "152"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/death-exp-loss.json"
+      ],
+      "arithmetic": "integer interval/loss; JS reference uses f64 percent then Math.round (checked equal to integer formula)",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean",
+        "definitions": [
+          "C4Spec.DeathPenalty.deathLevelInterval",
+          "C4Spec.DeathPenalty.deathExpLossRate",
+          "C4Spec.DeathPenalty.deathExpLoss",
+          "C4Spec.DeathPenalty.deathPenaltyLoss"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DeathPenalty.deathExpLossRate_spec",
+          "C4Spec.Proofs.DeathPenalty.deathExpLoss_eq_some",
+          "C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap",
+          "C4Spec.Proofs.DeathPenalty.deathLevelInterval_at_isMaxLevel",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/DeathPenalty.lean models interval selection, the guarded rounding formula and deathPenaltyLoss, with proofs build/audit clean. C4Refinement.DeathPenalty.death_exp_loss_refines refines the extracted l2-c4-rules-verified rounding function. The l2-cold-world-core death_level_interval helper has no refinement proof yet, so this rule stays classified tested-only.",
+        "refinement": {
+          "crate": "crates/l2-c4-refinement-lean",
+          "module": "C4Refinement/DeathPenalty.lean",
+          "theorems": [
+            "C4Refinement.DeathPenalty.death_exp_loss_refines"
+          ],
+          "status": "proven"
+        }
+      },
+      "knownDivergences": [
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "The JS expression computes bps/100 as f64 and divides by 100; the generator cross-checks the exact integer formula against the JS float order for all 78 C4 levels and both quartering modes. Edge config tables that make JS throw or yield NaN (for example maxLevel=1) are not player-real."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-js-progression-cap",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-experience",
+        "mobius-experience-xml"
+      ]
+    },
+    {
+      "id": "death.lucky_protection",
+      "title": "Lucky skill 194 prevents death EXP loss at low levels",
+      "description": "A victim with the Lucky skill (id 194) is protected at low levels; the pre-cutover JS and current Rust check level <= 4 and skill presence. A context lucky override also suppresses the penalty at any level.",
+      "formula": "hasLuckyProtection(level, skill194) = level <= 4 && skill194; reason = 'lucky'",
+      "authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "hasLuckyProtection / noPenaltyReason",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "l2hub-c4-skill-194-lucky",
+          "symbol": "Lucky",
+          "url": "https://l2hub.info/c4/skills/194-lucky"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "deathPenalty",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "mobius-player",
+          "symbol": "isLucky / calculateDeathExpPenalty",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "hasLuckyProtection",
+          "noPenaltyReason"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "has_lucky_protection",
+            "lines": "54-58"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_no_penalty_reason",
+            "lines": "63-89"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "63-78"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "LUCKY_SKILL_ID",
+            "lines": "24"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/death-no-penalty.json"
+      ],
+      "arithmetic": "boolean predicate plus integer outcome",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean",
+        "definitions": [
+          "C4Spec.DeathPenalty.hasLuckyProtection",
+          "C4Spec.DeathPenalty.deathNoPenaltyReason"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DeathPenalty.hasLuckyProtection_true_iff",
+          "C4Spec.Proofs.DeathPenalty.hasLuckyProtection_false_of_gt_four",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/DeathPenalty.lean hasLuckyProtection/deathNoPenaltyReason proofs build/audit clean; the runtime predicate wiring (G-03) is still incomplete and the Rust helper is oracle-tested (no Aeneas refinement for DeathPenalty predicates)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "L2J Mobius C4 Player.isLucky checks level <= 9 while the pre-cutover JS and current Rust use level <= 4; L2J Lisvus deathPenalty as inspected has no Lucky check in that method. The oracle vectors follow the pre-cutover JS/C4 rule (level <= 4).",
+          "citations": [
+            "mobius-player",
+            "lisvus-pc-death"
+          ]
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2hub-c4-skill-194-lucky",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
+    {
+      "id": "death.no_penalty_contexts",
+      "title": "Death EXP no-penalty contexts and priority order",
+      "description": "No-penalty reasons are checked in order: explicit noPenalty (optional custom reason), arena/event/duel, Lucky/lucky context, PvP zone with a playable killer outside a siege zone, and siege participant in a siege zone with a playable or siege NPC killer. Clan war and festival do not exempt the death; they quarter the loss.",
+      "formula": "priority: explicit_no_penalty > arena/event/duel > lucky > pvp_zone > siege_participant",
+      "authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-death-experience",
+          "symbol": "noPenaltyReason",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Progression/DeathExperience.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Progression/DeathExperience.js"
+        },
+        {
+          "citationId": "lisvus-pc-death",
+          "symbol": "deathPenalty zone guards",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PcInstance.java"
+        },
+        {
+          "citationId": "mobius-player",
+          "symbol": "calculateDeathExpPenalty",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/entity/actor/Player.java"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "noPenaltyReason"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_no_penalty_reason",
+            "lines": "63-89"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/death.rs",
+            "symbol": "on_player_died",
+            "lines": "68-78"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/death-no-penalty.json"
+      ],
+      "arithmetic": "boolean context flags with string reason and integer outcome",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean",
+        "definitions": [
+          "C4Spec.DeathPenalty.DeathPenaltyContext",
+          "C4Spec.DeathPenalty.deathNoPenaltyReason",
+          "C4Spec.DeathPenalty.noDeathPenalty"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_arena",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_pvp_zone",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_siege",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_none_of_clear"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/DeathPenalty.lean context priority proofs build/audit clean; the runtime context wiring gap (G-03) remains the primary discrepancy. No Aeneas refinement exists for the no-penalty predicates."
+      },
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "high",
+          "summary": "The live runtime death path wires only killer_playable and lucky_skill. Arena, event, duel, pvp_zone, siege_zone, siege_participant, killer_siege_npc, clan_war, festival, explicit noPenalty and context lucky are left at defaults in DeathPenaltyContext, so players are penalized in C4-exempt PvP/siege/arena/event/duel situations. The pure core implements the full priority order and has tests; the code comment references issue #295.",
+          "citations": [
+            "l2solo-js-death-experience"
+          ]
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "DeathPenaltyContext has explicit_no_penalty bool but no custom reason string, so the JS custom context.reason is not representable; the Rust helper always returns the fixed string explicit_no_penalty."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
+    {
+      "id": "quest.reward_scaling",
+      "title": "Quest step EXP/SP scaling by quest rates, preset and expMul",
+      "description": "Quest steps scale authored integer EXP/SP by preset-derived quest rates: questExpRate = numberOr(questExpRate ?? questRewardRate, 1) * presetMultiplier and questSpRate = numberOr(questSpRate ?? questRewardRate, 1) * presetMultiplier. Awarded exp = max(0, Math.round(stepExp * questExpRate * expMul)), sp = max(0, Math.round(stepSp * questSpRate)); expMul applies to EXP only.",
+      "formula": "preset multiplier x numberOr(questExpRate ?? questRewardRate, 1); exp = max(0, Math.round(stepExp * questExpRate * expMul)); sp = max(0, Math.round(stepSp * questSpRate))",
+      "authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-quest-step",
+          "symbol": "apply",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Quest/QuestStep.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestStep.js"
+        },
+        {
+          "citationId": "l2solo-js-progression-rates",
+          "symbol": "buildProfile / numberOr / normalizePreset",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/ProgressionRates.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/ProgressionRates.js"
+        },
+        {
+          "citationId": "l2solo-js-experience-reward",
+          "symbol": "experienceReward expMul pattern",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Actor/Generics/ExperienceReward.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/ExperienceReward.js"
+        },
+        {
+          "citationId": "l2solo-rust-quest-low-level",
+          "symbol": "Q303 Collect Arrowheads",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/low_level_defs.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/low_level_defs.rs"
+        },
+        {
+          "citationId": "l2solo-rust-quest-second-prof",
+          "symbol": "Q213 reward",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/second_prof/batch_journey_213_228.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/second_prof/batch_journey_213_228.rs"
+        },
+        {
+          "citationId": "l2solo-rust-quest-forest-watch",
+          "symbol": "CHAPTERS",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-quest-core/src/forest_watch.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-quest-core/src/forest_watch.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Quest/QuestStep.js",
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "apply",
+          "buildProfile"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "quest_rates",
+            "lines": "627-650"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "quest_reward_experience",
+            "lines": "598-625"
+          },
+          {
+            "path": "crates/l2-cold-world-core/src/rewards.rs",
+            "symbol": "progression_preset_multiplier",
+            "lines": "498-513"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/quests.rs",
+            "symbol": "apply_step_and_notify",
+            "lines": "749-799"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/quest-reward-scaling.json"
+      ],
+      "arithmetic": "integer step inputs, f64 rates/expMul, Math.round integer outputs",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Quest.lean",
+        "definitions": [
+          "C4Spec.Quest.QuestRates",
+          "C4Spec.Quest.questEffectiveRates",
+          "C4Spec.Quest.scaledReward",
+          "C4Spec.Quest.questRewardExp",
+          "C4Spec.Quest.questRewardSp"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Quest.questRewardExp_spec_of_nonneg",
+          "C4Spec.Proofs.Quest.questRewardSp_spec_of_nonneg",
+          "C4Spec.Proofs.Quest.questEffectiveRates_exp_override",
+          "C4Spec.Proofs.Quest.questEffectiveRates_exp_fallback",
+          "C4Spec.Proofs.Quest.questEffectiveRates_sp_override",
+          "C4Spec.Proofs.Quest.questEffectiveRates_sp_fallback"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Quest.lean definitions and proofs build/audit clean. Quest has no generated Aeneas implementation, so runtime f64 rates/expMul and Math.round are tested-only through oracle vectors."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Pre-cutover JS normalizePreset accepts only x1/x10/x50 and falls back to x1 for unknown presets; Rust progression_preset_multiplier accepts any positive x<number> for native QA tooling. Normal preset configurations are identical; unusual presets such as x2 differ.",
+          "citations": [
+            "l2solo-js-progression-rates"
+          ]
+        },
+        {
+          "classification": "f64_tested_only",
+          "severity": "low",
+          "summary": "Rates and expMul are f64; rounding ties and zero/negative rate fallbacks are covered by vectors."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-quest-step",
+        "l2solo-js-progression-rates",
+        "l2solo-js-experience-reward",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-second-prof",
+        "l2solo-rust-quest-forest-watch"
+      ]
+    },
+    {
+      "id": "resurrect.restore_percent",
+      "title": "Resurrection EXP restore percent with WIT scaling, base+20/100 cap and base floor",
+      "description": "Skills 1016 and 1254 restore a base percentage of lost EXP scaled by caster WIT: scaled = base * WIT modifier, capped at min(base+20, 100), floored at base, with base 0 and base 100 preserved. The pre-cutover JS delegates to l2-c4-rules-core, whose current formula omits the floor at base and therefore under-restores for WIT below 20.",
+      "formula": "scaled = base * ((100 + WITbonusPct(wit))/100); result = clamp(scaled, base, min(base+20, 100)); base in {0,100} unchanged",
+      "authority": "C4 client/public C4 and L2J Lisvus Formula > Mobius (divergent cap) > pre-cutover L2Solo JS/native (missing floor)",
+      "referenceSources": [
+        {
+          "citationId": "lisvus-formulas-resurrect",
+          "symbol": "calculateSkillResurrectRestorePercent",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/skills/Formulas.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/skills/Formulas.java"
+        },
+        {
+          "citationId": "lisvus-basestats-xml",
+          "symbol": "WIT",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "datapack/data/stats/baseStats.xml",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/baseStats.xml"
+        },
+        {
+          "citationId": "mobius-formulas",
+          "symbol": "calculateSkillResurrectRestorePercent",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/stats/Formulas.java",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/java/org/l2jmobius/gameserver/mechanics/stats/Formulas.java"
+        },
+        {
+          "citationId": "l2hub-c4-skill-1016-resurrection",
+          "symbol": "Resurrection",
+          "url": "https://l2hub.info/c4/skills/1016-resurrection"
+        },
+        {
+          "citationId": "l2solo-js-formulas",
+          "symbol": "calcResurrectRestorePercent",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Formulas.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Formulas.js"
+        },
+        {
+          "citationId": "l2solo-js-c4-rules-native",
+          "symbol": "calcResurrectRestorePct",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/C4RulesNative.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/C4RulesNative.js"
+        },
+        {
+          "citationId": "l2solo-rust-c4-rules-core",
+          "symbol": "calc_resurrect_restore_pct",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-c4-rules-core/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-c4-rules-core/src/lib.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/C4RulesNative.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "calcResurrectRestorePercent",
+          "calcResurrectRestorePct"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-c4-rules-core/src/lib.rs",
+            "symbol": "calc_resurrect_restore_pct",
+            "lines": "160-170"
+          },
+          {
+            "path": "crates/l2-c4-rules-core/src/lib.rs",
+            "symbol": "base_stat_mod",
+            "lines": "68-70"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "resurrect_percent (skill 1016)",
+            "lines": "616-620"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/skills.rs",
+            "symbol": "apply_resurrection_skill",
+            "lines": "1793-1870"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/resurrect-restore.json"
+      ],
+      "arithmetic": "f64 with exact-rational cross-check",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Resurrect.lean",
+        "definitions": [
+          "C4Spec.Resurrect.resurrectRestorePct",
+          "C4Spec.Resurrect.resurrectCap",
+          "C4Spec.Resurrect.clampBetween"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_bounds",
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_between",
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_le_base_add_twenty",
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_mono_wit",
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_zero_base",
+          "C4Spec.Proofs.Resurrect.resurrectRestorePct_hundred_base"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Resurrect.lean resurrectRestorePct model (base floor, base+20/100 cap) and proofs build/audit clean. Resurrect has no generated Aeneas implementation, so the f64 runtime helper remains tested-only. G-01 runtime base-floor bug fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_bug",
+          "severity": "high",
+          "summary": "Fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1): crates/l2-c4-rules-core/src/lib.rs calc_resurrect_restore_pct now clamps scaled WIT restoration to [base_power, min(base+20,100)]. Baseline bug: it clamped to [0, min(base+20,100)] and lacked the floor at base_power, so caster WIT below 20 (WIT modifier < 1) restored below base (base 70 with WIT 10 modifier 0.61 gave 42.7 instead of 70 in Lisvus/C4).",
+          "citations": [
+            "lisvus-formulas-resurrect",
+            "lisvus-basestats-xml",
+            "l2solo-rust-c4-rules-core"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "L2J Mobius C4 has the base floor but a different upper branch (it adds 20 to the already-scaled value when the difference exceeds 20 instead of setting base+20) and hard-caps at 90; Lisvus and the oracle vectors use cap min(base+20, 100).",
+          "citations": [
+            "mobius-formulas",
+            "lisvus-formulas-resurrect"
+          ]
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "low",
+          "summary": "Pre-cutover JS scales both skills 1016 and 1254 through calcResurrectRestorePercent; the native runtime scales only 1016 and rejects mass resurrection 1254 and pet resurrection as follow-ups.",
+          "citations": [
+            "l2solo-js-c4-skill-effects"
+          ]
+        }
+      ],
+      "citationIds": [
+        "lisvus-formulas-resurrect",
+        "lisvus-basestats-xml",
+        "mobius-formulas",
+        "l2hub-c4-skill-1016-resurrection",
+        "l2solo-js-formulas",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-rust-c4-rules-core"
+      ]
+    },
+    {
+      "id": "exp.experience_table",
+      "title": "C4 experience thresholds 1..78 across references",
+      "description": "The C4 experience threshold table used for level intervals and level resolution matches L2J Lisvus Experience.LEVEL and L2J Mobius C4 experience.xml for all levels 1..78.",
+      "formula": "threshold(level) defines cumulative EXP at that level; level interval = threshold(level+1) - threshold(level)",
+      "authority": "C4 client/public C4 > public C4 reference emulators",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-experience-data",
+          "symbol": "experience",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "data/Templates/Experience/experience.json",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Templates/Experience/experience.json"
+        },
+        {
+          "citationId": "lisvus-experience",
+          "symbol": "LEVEL",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/base/Experience.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java"
+        },
+        {
+          "citationId": "mobius-experience-xml",
+          "symbol": "experience",
+          "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+          "file": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml",
+          "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/players/experience.xml"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "data/Templates/Experience/experience.json"
+        ],
+        "symbols": [
+          "experience"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-world-data/src/lib.rs",
+            "symbol": "ExperienceTable",
+            "lines": "529-546"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-cold-world-core/src/death.rs",
+            "symbol": "death_level_interval",
+            "lines": "95-112"
+          },
+          {
+            "path": "crates/l2-progression-verified/src/lib.rs",
+            "symbol": "resolve_exp_progression"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/exp-table-comparison.json"
+      ],
+      "arithmetic": "integer thresholds",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-progression-lean",
+        "module": "ProgressionLean/Proofs.lean",
+        "definitions": [
+          "ProgressionLean.levelForExperience",
+          "l2_progression_verified.resolve_exp_progression"
+        ],
+        "theorems": [
+          "ProgressionLean.Proofs.level_for_experience_spec",
+          "ProgressionLean.Proofs.resolve_exp_progression_spec"
+        ],
+        "status": "proven-component",
+        "notes": "Level resolution and award capping are verified in l2-progression-lean and C4Refinement/Progression.lean (thresholdsFn_eq_getElem, effective_level_cap_refines, clamp_level_refines, maximum_allowed_experience_refines, apply_exp_award_refines, level_for_experience_refines). Experience data table values themselves are reference-data comparison vectors."
+      },
+      "knownDivergences": [],
+      "citationIds": [
+        "l2solo-js-experience-data",
+        "lisvus-experience",
+        "mobius-experience-xml"
+      ]
+    }
+  ],
+  "oracleVectorHashes": {
+    "oracle-vectors/death-exp-loss.json": {
+      "sha256": "df00c6136138456d1d7ab079564411221aca6a9cbe0b4b11fa40ba1b4523d73c",
+      "rules": [
+        "death.exp_loss_brackets",
+        "death.quarter_penalty",
+        "death.level_interval_rounding"
+      ],
+      "citationIds": [
+        "l2solo-js-death-experience",
+        "l2solo-rust-c4-rules-verified",
+        "lisvus-experience",
+        "lisvus-pc-death",
+        "mobius-experience-loss-xml",
+        "mobius-experience-xml",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/death-no-penalty.json": {
+      "sha256": "a44f705746ac05672d1ee88308ced95632f79d591e619a74a2ac74cd8d635414",
+      "rules": [
+        "death.lucky_protection",
+        "death.no_penalty_contexts"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-194-lucky",
+        "l2solo-js-death-experience",
+        "lisvus-pc-death",
+        "mobius-player"
+      ]
+    },
+    "oracle-vectors/exp-acquired.json": {
+      "sha256": "4c804783abb94abd9133e2c484aed027b109d7fa2348a52a387dccbf8577f248",
+      "rules": [
+        "exp.acquired_exp",
+        "exp.strong_type_reward"
+      ],
+      "citationIds": [
+        "l2solo-js-formulas",
+        "l2solo-js-model-npc",
+        "l2solo-js-npc",
+        "l2solo-js-npc-skills",
+        "lisvus-attackable",
+        "lisvus-npc-instance",
+        "mobius-npc",
+        "nodel2-formulas"
+      ]
+    },
+    "oracle-vectors/exp-kill-pipeline.json": {
+      "sha256": "8fe1da0b96c78da6ae5534c19dcc2bb9ec156a344ff79989376a8fd2b5c1493b",
+      "rules": [
+        "exp.kill_pipeline_rounding"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-mob-experience",
+        "l2solo-js-npc-died",
+        "l2solo-js-overhit",
+        "l2solo-js-party-math",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-level-gap.json": {
+      "sha256": "7757963e0ac121e426c8c08a9cea1c7b2d90b694149f3f58077fc31fe786b552",
+      "rules": [
+        "exp.level_gap_factor"
+      ],
+      "citationIds": [
+        "l2solo-js-mob-experience",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-overhit.json": {
+      "sha256": "87980f848d91aa66bdcee707a1f653a0bc364c0ad8959f327bf6d45d58c77b23",
+      "rules": [
+        "exp.overhit_bonus"
+      ],
+      "citationIds": [
+        "l2solo-js-overhit",
+        "lisvus-attackable",
+        "mobius-attackable"
+      ]
+    },
+    "oracle-vectors/exp-party.json": {
+      "sha256": "1c1e298d9c0a0d76bf50d35e232b0c0f4aa0fabb201c85a2de71a9aaf36472a0",
+      "rules": [
+        "exp.party_bonus_table",
+        "exp.party_valid_cutoff",
+        "exp.party_shares"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-party-math",
+        "lisvus-party",
+        "mobius-party"
+      ]
+    },
+    "oracle-vectors/exp-table-comparison.json": {
+      "sha256": "75c11e9437e87511a61a3ee9b4d8f1f0e40fe82a06f00685ef0feea6e7163cb2",
+      "rules": [
+        "exp.experience_table"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-data",
+        "lisvus-experience",
+        "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/npc-coefficient-comparison.json": {
+      "sha256": "0825dd599c6675b2d5cbee88d9a6a5f301afe73f4cdc0cd95c8224bdcfa3b7f7",
+      "rules": [
+        "exp.strong_type_reward"
+      ],
+      "citationIds": [
+        "l2solo-js-legacy-npc-data",
+        "l2solo-js-npc",
+        "l2solo-js-npc-data",
+        "l2solo-js-npc-skills",
+        "l2solo-js-npc-skills-data",
+        "lisvus-npc-instance",
+        "lisvus-npc-sql",
+        "lisvus-npcskills-sql",
+        "mobius-npc-18300",
+        "mobius-npc-20000",
+        "mobius-npc-20700"
+      ]
+    },
+    "oracle-vectors/quest-reward-scaling.json": {
+      "sha256": "301ba7325dabb45e73023e66be39a69463ee345d76a1fd6be4fa5308380c23d1",
+      "rules": [
+        "quest.reward_scaling"
+      ],
+      "citationIds": [
+        "l2solo-js-experience-reward",
+        "l2solo-js-progression-rates",
+        "l2solo-js-quest-step",
+        "l2solo-rust-quest-forest-watch",
+        "l2solo-rust-quest-low-level",
+        "l2solo-rust-quest-second-prof"
+      ]
+    },
+    "oracle-vectors/resurrect-restore.json": {
+      "sha256": "9589cf23ac3c42a51bc1e3512e193edb8df1bdf966bdf76e07fe2b4d5a0c6942",
+      "rules": [
+        "resurrect.restore_percent"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-1016-resurrection",
+        "lisvus-basestats-xml",
+        "lisvus-formulas-resurrect",
+        "mobius-formulas"
+      ]
+    }
+  }
+}

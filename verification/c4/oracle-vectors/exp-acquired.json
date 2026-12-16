@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.acquired_exp",
+    "exp.strong_type_reward"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-formulas",
+      "l2solo-js-model-npc",
+      "l2solo-js-npc",
+      "l2solo-js-npc-skills",
+      "lisvus-attackable",
+      "lisvus-npc-instance",
+      "mobius-npc",
+      "nodel2-formulas"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "acquired-01",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 1,
+        "rewardExpCoefficient": 29
+      },
+      "expected": {
+        "acquiredExp": 29
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-02",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 1,
+        "rewardExpCoefficient": 29.39
+      },
+      "expected": {
+        "acquiredExp": 29.39
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-03",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 20,
+        "rewardExpCoefficient": 1.5
+      },
+      "expected": {
+        "acquiredExp": 600
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-04",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 41,
+        "rewardExpCoefficient": 1.251041046996
+      },
+      "expected": {
+        "acquiredExp": 2103.000000000276
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-05",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 45,
+        "rewardExpCoefficient": 1.28987654321
+      },
+      "expected": {
+        "acquiredExp": 2612.0000000002497
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-06",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 78,
+        "rewardExpCoefficient": 1
+      },
+      "expected": {
+        "acquiredExp": 6084
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "acquired-07",
+      "ruleId": "exp.acquired_exp",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 0,
+        "rewardExpCoefficient": 29
+      },
+      "expected": {
+        "acquiredExp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-model-npc",
+          "lisvus-attackable",
+          "nodel2-formulas"
+        ]
+      }
+    },
+    {
+      "id": "strong-type-01",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 41,
+        "rewardExpCoefficient": 1.251041046996,
+        "rewardSp": 137,
+        "strongTypeMultiplier": 2
+      },
+      "expected": {
+        "baseExp": 2103.000000000276,
+        "baseSp": 137,
+        "effectiveExp": 4206.000000000552,
+        "effectiveSp": 274
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills",
+          "lisvus-npc-instance",
+          "mobius-npc"
+        ]
+      }
+    },
+    {
+      "id": "strong-type-02",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 45,
+        "rewardExpCoefficient": 1.28987654321,
+        "rewardSp": 181,
+        "strongTypeMultiplier": 2
+      },
+      "expected": {
+        "baseExp": 2612.0000000002497,
+        "baseSp": 181,
+        "effectiveExp": 5224.000000000499,
+        "effectiveSp": 362
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills",
+          "lisvus-npc-instance",
+          "mobius-npc"
+        ]
+      }
+    },
+    {
+      "id": "strong-type-03",
+      "ruleId": "exp.strong_type_reward",
+      "arithmetic": "f64",
+      "inputs": {
+        "level": 1,
+        "rewardExpCoefficient": 29,
+        "rewardSp": 2,
+        "strongTypeMultiplier": 1
+      },
+      "expected": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "effectiveExp": 29,
+        "effectiveSp": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc",
+          "l2solo-js-npc-skills",
+          "lisvus-npc-instance",
+          "mobius-npc"
+        ]
+      }
+    }
+  ]
+}

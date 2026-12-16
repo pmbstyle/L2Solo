@@ -1,0 +1,664 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.reward_scaling"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-experience-reward",
+      "l2solo-js-progression-rates",
+      "l2solo-js-quest-step",
+      "l2solo-rust-quest-forest-watch",
+      "l2solo-rust-quest-low-level",
+      "l2solo-rust-quest-second-prof"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "quest-default-x1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {},
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 2000,
+        "grantedSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-reward-rate2",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 2
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 2,
+        "questSpRate": 2,
+        "rewardRequested": true,
+        "grantedExp": 4000,
+        "grantedSp": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-preset-x10",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x10",
+        "general": {},
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 20000,
+        "grantedSp": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-preset-x50-specific",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x50",
+        "general": {
+          "questRewardRate": 1,
+          "questExpRate": 3,
+          "questSpRate": 4
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 150,
+        "questSpRate": 200,
+        "rewardRequested": true,
+        "grantedExp": 300000,
+        "grantedSp": 2000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-preset-x10-specific",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x10",
+        "general": {
+          "questExpRate": 3,
+          "questSpRate": 4
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 30,
+        "questSpRate": 40,
+        "rewardRequested": true,
+        "grantedExp": 60000,
+        "grantedSp": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-expMul-022",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x10",
+        "general": {
+          "questExpRate": 3,
+          "questSpRate": 4
+        },
+        "stepExp": 1000,
+        "stepSp": 10,
+        "expMul": 0.22
+      },
+      "expected": {
+        "questExpRate": 30,
+        "questSpRate": 40,
+        "rewardRequested": true,
+        "grantedExp": 6600,
+        "grantedSp": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-null-exp-fallback",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 2,
+          "questExpRate": null
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 2,
+        "questSpRate": 2,
+        "rewardRequested": true,
+        "grantedExp": 4000,
+        "grantedSp": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-null-sp-fallback",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 2,
+          "questSpRate": null
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 2,
+        "questSpRate": 2,
+        "rewardRequested": true,
+        "grantedExp": 4000,
+        "grantedSp": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-half-tie-11",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questExpRate": 0.5,
+          "questSpRate": 0.5
+        },
+        "stepExp": 11,
+        "stepSp": 11,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 0.5,
+        "questSpRate": 0.5,
+        "rewardRequested": true,
+        "grantedExp": 6,
+        "grantedSp": 6
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-half-tie-1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questExpRate": 0.5,
+          "questSpRate": 0.5
+        },
+        "stepExp": 1,
+        "stepSp": 1,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 0.5,
+        "questSpRate": 0.5,
+        "rewardRequested": true,
+        "grantedExp": 1,
+        "grantedSp": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-zero-rate",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questExpRate": 0,
+          "questSpRate": 0
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 0,
+        "questSpRate": 0,
+        "rewardRequested": true,
+        "grantedExp": 0,
+        "grantedSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-no-reward",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {},
+        "stepExp": 0,
+        "stepSp": 0,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": false,
+        "grantedExp": 0,
+        "grantedSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-negative-rate-fallback",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": "x1",
+        "general": {
+          "questRewardRate": -1,
+          "questExpRate": -5
+        },
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 2000,
+        "grantedSp": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "quest-preset-whitespace",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "preset": " X10 ",
+        "general": {},
+        "stepExp": 2000,
+        "stepSp": 10,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 20000,
+        "grantedSp": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-js-experience-reward"
+        ]
+      }
+    },
+    {
+      "id": "q303-x1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 303,
+        "questName": "Collect Arrowheads",
+        "preset": "x1",
+        "general": {},
+        "stepExp": 2000,
+        "stepSp": 0,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 2000,
+        "grantedSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q303-x10",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 303,
+        "questName": "Collect Arrowheads",
+        "preset": "x10",
+        "general": {},
+        "stepExp": 2000,
+        "stepSp": 0,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 20000,
+        "grantedSp": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q213-x1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 213,
+        "questName": "Trial of the Seeker",
+        "preset": "x1",
+        "general": {},
+        "stepExp": 72126,
+        "stepSp": 11000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 72126,
+        "grantedSp": 11000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "q213-x10",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 213,
+        "questName": "Trial of the Seeker",
+        "preset": "x10",
+        "general": {},
+        "stepExp": 72126,
+        "stepSp": 11000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 721260,
+        "grantedSp": 110000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "q1002-x1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 1002,
+        "questName": "A Lamp Gone Dark",
+        "preset": "x1",
+        "general": {},
+        "stepExp": 100000,
+        "stepSp": 4000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 100000,
+        "grantedSp": 4000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-forest-watch"
+        ]
+      }
+    },
+    {
+      "id": "q1002-x10",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 1002,
+        "questName": "A Lamp Gone Dark",
+        "preset": "x10",
+        "general": {},
+        "stepExp": 100000,
+        "stepSp": 4000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 1000000,
+        "grantedSp": 40000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-forest-watch"
+        ]
+      }
+    },
+    {
+      "id": "q1003-x1",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 1003,
+        "questName": "The Missing Dispatch",
+        "preset": "x1",
+        "general": {},
+        "stepExp": 240000,
+        "stepSp": 9000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 1,
+        "questSpRate": 1,
+        "rewardRequested": true,
+        "grantedExp": 240000,
+        "grantedSp": 9000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-forest-watch"
+        ]
+      }
+    },
+    {
+      "id": "q1003-x10",
+      "ruleId": "quest.reward_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "questId": 1003,
+        "questName": "The Missing Dispatch",
+        "preset": "x10",
+        "general": {},
+        "stepExp": 240000,
+        "stepSp": 9000,
+        "expMul": 1
+      },
+      "expected": {
+        "questExpRate": 10,
+        "questSpRate": 10,
+        "rewardRequested": true,
+        "grantedExp": 2400000,
+        "grantedSp": 90000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-quest-step",
+          "l2solo-js-progression-rates",
+          "l2solo-rust-quest-forest-watch"
+        ]
+      }
+    }
+  ]
+}

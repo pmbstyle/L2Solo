@@ -1,0 +1,1122 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.party_bonus_table",
+    "exp.party_valid_cutoff",
+    "exp.party_shares"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-experience-reward",
+      "l2solo-js-party-math",
+      "lisvus-party",
+      "mobius-party"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "bonus-0",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 0
+      },
+      "expected": {
+        "bonus": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-1",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 1
+      },
+      "expected": {
+        "bonus": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-2",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 2
+      },
+      "expected": {
+        "bonus": 1.3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-3",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 3
+      },
+      "expected": {
+        "bonus": 1.39
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-4",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 4
+      },
+      "expected": {
+        "bonus": 1.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-5",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 5
+      },
+      "expected": {
+        "bonus": 1.54
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-6",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 6
+      },
+      "expected": {
+        "bonus": 1.58
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-7",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 7
+      },
+      "expected": {
+        "bonus": 1.63
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-8",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 8
+      },
+      "expected": {
+        "bonus": 1.67
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-9",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 9
+      },
+      "expected": {
+        "bonus": 1.71
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-10",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 10
+      },
+      "expected": {
+        "bonus": 1.71
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-11",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 11
+      },
+      "expected": {
+        "bonus": 1.71
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "bonus-12",
+      "ruleId": "exp.party_bonus_table",
+      "arithmetic": "f64",
+      "inputs": {
+        "memberCount": 12
+      },
+      "expected": {
+        "bonus": 1.71
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-01",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          20,
+          20
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0,
+          1
+        ],
+        "sharesAll": true,
+        "squaredLevelSum": 800,
+        "cutoff": 184.6153846153845
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-02",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          20,
+          30
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0,
+          1
+        ],
+        "sharesAll": true,
+        "squaredLevelSum": 1300,
+        "cutoff": 299.9999999999998
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-03",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          20,
+          1
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0
+        ],
+        "sharesAll": false,
+        "squaredLevelSum": 401,
+        "cutoff": 92.53846153846148
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-04",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          1,
+          1,
+          1
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0,
+          1,
+          2
+        ],
+        "sharesAll": true,
+        "squaredLevelSum": 3,
+        "cutoff": 0.2477064220183478
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-05",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          20,
+          20,
+          20
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0,
+          1,
+          2
+        ],
+        "sharesAll": true,
+        "squaredLevelSum": 1200,
+        "cutoff": 99.08256880733913
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-06",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          78
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "sharesAll": false,
+        "squaredLevelSum": 20084,
+        "cutoff": 772.4615384615402
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-07",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          78
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0
+        ],
+        "sharesAll": true,
+        "squaredLevelSum": 6084,
+        "cutoff": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-08",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": []
+      },
+      "expected": {
+        "validIndexes": [],
+        "sharesAll": true,
+        "squaredLevelSum": 0,
+        "cutoff": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-09",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "sharesAll": false,
+        "squaredLevelSum": 285,
+        "cutoff": 10.961538461538487
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-10",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          1,
+          40
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          0,
+          1,
+          3
+        ],
+        "sharesAll": false,
+        "squaredLevelSum": 4801,
+        "cutoff": 475.77477477477527
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "cutoff-11",
+      "ruleId": "exp.party_valid_cutoff",
+      "arithmetic": "f64",
+      "inputs": {
+        "levels": [
+          1,
+          5,
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70
+        ]
+      },
+      "expected": {
+        "validIndexes": [
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "sharesAll": false,
+        "squaredLevelSum": 14026,
+        "cutoff": 539.4615384615397
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-01",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          20
+        ],
+        "exp": 100,
+        "sp": 20
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 65,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "exp": 65,
+            "sp": 13
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-02",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          30
+        ],
+        "exp": 130,
+        "sp": 26
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 52,
+            "sp": 10
+          },
+          {
+            "index": 1,
+            "exp": 117,
+            "sp": 23
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-03",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          1
+        ],
+        "exp": 100,
+        "sp": 20
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 100,
+            "sp": 20
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-04",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          78
+        ],
+        "exp": 1000,
+        "sp": 100
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 2,
+            "exp": 73,
+            "sp": 7
+          },
+          {
+            "index": 3,
+            "exp": 129,
+            "sp": 13
+          },
+          {
+            "index": 4,
+            "exp": 202,
+            "sp": 20
+          },
+          {
+            "index": 5,
+            "exp": 290,
+            "sp": 29
+          },
+          {
+            "index": 6,
+            "exp": 395,
+            "sp": 40
+          },
+          {
+            "index": 7,
+            "exp": 491,
+            "sp": 49
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-05",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          1,
+          40
+        ],
+        "exp": 200,
+        "sp": 20
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 93,
+            "sp": 9
+          },
+          {
+            "index": 1,
+            "exp": 93,
+            "sp": 9
+          },
+          {
+            "index": 3,
+            "exp": 93,
+            "sp": 9
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-06",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          1,
+          1,
+          1
+        ],
+        "exp": 29,
+        "sp": 2
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "exp": 13,
+            "sp": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-07",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          1,
+          1
+        ],
+        "exp": 29,
+        "sp": 2
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 19,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "exp": 19,
+            "sp": 1
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-08",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          20
+        ],
+        "exp": 10,
+        "sp": 10
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 7,
+            "sp": 7
+          },
+          {
+            "index": 1,
+            "exp": 7,
+            "sp": 7
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-09",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          20
+        ],
+        "exp": 3,
+        "sp": 3
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 2,
+            "sp": 2
+          },
+          {
+            "index": 1,
+            "exp": 2,
+            "sp": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-10",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "exp": 90,
+        "sp": 9
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 3,
+            "exp": 8,
+            "sp": 1
+          },
+          {
+            "index": 4,
+            "exp": 13,
+            "sp": 1
+          },
+          {
+            "index": 5,
+            "exp": 19,
+            "sp": 2
+          },
+          {
+            "index": 6,
+            "exp": 26,
+            "sp": 3
+          },
+          {
+            "index": 7,
+            "exp": 34,
+            "sp": 3
+          },
+          {
+            "index": 8,
+            "exp": 43,
+            "sp": 4
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-11",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          78
+        ],
+        "exp": 100,
+        "sp": 20
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 100,
+            "sp": 20
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-12",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [],
+        "exp": 100,
+        "sp": 20
+      },
+      "expected": {
+        "shares": []
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    },
+    {
+      "id": "shares-13",
+      "ruleId": "exp.party_shares",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "levels": [
+          20,
+          20,
+          20
+        ],
+        "exp": 1,
+        "sp": 1
+      },
+      "expected": {
+        "shares": [
+          {
+            "index": 0,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "index": 1,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "index": 2,
+            "exp": 0,
+            "sp": 0
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-party",
+          "mobius-party"
+        ]
+      }
+    }
+  ]
+}

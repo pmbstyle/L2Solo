@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "exp.level_gap_factor"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-mob-experience",
+      "lisvus-attackable",
+      "mobius-attackable"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "gap-01",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "targetLevel": 1
+      },
+      "expected": {
+        "gap": 0,
+        "factor": 1,
+        "gapExp": 29,
+        "gapSp": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-02",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 20,
+        "targetLevel": 1
+      },
+      "expected": {
+        "gap": 19,
+        "factor": 0.07788656582264941,
+        "gapExp": 2.258710408856833,
+        "gapSp": 0.15577313164529882
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-03",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 10,
+        "targetLevel": 1
+      },
+      "expected": {
+        "gap": 9,
+        "factor": 0.4822530864197532,
+        "gapExp": 13.985339506172842,
+        "gapSp": 0.9645061728395063
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-04",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 6,
+        "targetLevel": 1
+      },
+      "expected": {
+        "gap": 5,
+        "factor": 1,
+        "gapExp": 29,
+        "gapSp": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-05",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 7,
+        "targetLevel": 1
+      },
+      "expected": {
+        "gap": 6,
+        "factor": 0.8333333333333334,
+        "gapExp": 24.166666666666668,
+        "gapSp": 1.6666666666666667
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-06",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 30,
+        "targetLevel": 25
+      },
+      "expected": {
+        "gap": 5,
+        "factor": 1,
+        "gapExp": 29,
+        "gapSp": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-07",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 31,
+        "targetLevel": 25
+      },
+      "expected": {
+        "gap": 6,
+        "factor": 0.8333333333333334,
+        "gapExp": 24.166666666666668,
+        "gapSp": 1.6666666666666667
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-08",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 78,
+        "targetLevel": 60
+      },
+      "expected": {
+        "gap": 18,
+        "factor": 0.09346387898717928,
+        "gapExp": 2.710452490628199,
+        "gapSp": 0.18692775797435857
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "gap-09",
+      "ruleId": "exp.level_gap_factor",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "killerLevel": 1,
+        "targetLevel": 20
+      },
+      "expected": {
+        "gap": -19,
+        "factor": 1,
+        "gapExp": 29,
+        "gapSp": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-mob-experience",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    }
+  ]
+}
