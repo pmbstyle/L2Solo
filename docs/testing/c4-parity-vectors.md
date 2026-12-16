@@ -31,8 +31,10 @@ dependency-free generator does not load.
 
 - Executed from `559c85a0b`: `MobExperience.js`, `ProgressionCap.js`,
   `PartyRewardMath.js`, `ProgressionRates.js`, `ClassProgression.js`, pure-JS
-  `Formulas.js`, `NpcSellRules.js`, and the reference data tables
-  (`experience.json`, `class-vitals.json`, `c4_mobius_monsters.json`).
+  `Formulas.js`, `NpcSellRules.js`, `OverhitReward.js`, `Karma.js`,
+  `PkDropPolicy.js` (with `C4BeginnerShots.js` and the starter-item table),
+  and the reference data tables (`experience.json`, `class-vitals.json`,
+  `c4_mobius_monsters.json`, `Templates/Items/items.json`).
 - Unchanged at `b7df731ac` (verified by `git diff` between the two commits):
   `MobExperience`, `ProgressionCap`, `PartyRewardMath`, `ProgressionRates` and
   `ClassProgression`; the `Formulas` vectors cover only pure functions unchanged
@@ -46,11 +48,19 @@ dependency-free generator does not load.
   caps section pins the C4 caps independently, and why the shield vectors pass
   `perfectBlockRate: 5` explicitly and use DEX 20 where both stat tables agree.
 - `NpcSellRules.npcBuyPrice` is evaluated from the extracted JS module with inert
-  stub requires; only the self-contained price helper is called.
+  stub requires; only the self-contained price helper is called. `PkDropPolicy` is
+  evaluated with the extracted `C4BeginnerShots` module and a starter-item stub
+  (matching `StarterItemCatalog.importIds(require('Templates/Items/items.json'))`)
+  plus an injected deterministic `rng`; its expected drop plans replay the exact
+  global-roll + per-item-chance draw order.
 - The `caps` section encodes public C4 reference caps/brackets (hard stat caps,
   death EXP brackets, weight-penalty thresholds, servitor EXP penalties, henna
   slots/fee, raid-curse level gap, base enchant chances). These expected values are
-  C4 rules, not Rust outputs.
+  C4 rules, not Rust outputs. `exp.deathLoss` uses the same C4 death EXP brackets
+  (10% / 7% / 4% for L1-19 / L20-39 / L40+, quartered in clan war/festival), which is
+  what the final pre-cutover JS reference (`2dc729593^` / `b7df731ac`)
+  delegates to `C4RulesNative.deathExpLossBps`; the older `559c85a0b` snapshot still
+  had the superseded linear `6.5 - 0.07 * level` taper.
 - **Runtime:** the committed fixture was generated with the project runtime Node.js
   22.23.0 (V8). Another Node major can change the last floating digits of
   `Math.pow`/rounding; the Rust consumers compare with a `1e-9` relative tolerance
@@ -99,7 +109,30 @@ dependency-free generator does not load.
 - **Data parity for skills:** Mana Regeneration (1047) consumes Spirit Ore 3031 at
   7/9/12/15 by level (<https://l2hub.info/c4/skills/1047-mana-regeneration>);
   Arcane Chaos (1338) shares the C4 multi_debuff stack slot with the Vortex skills
-  1339-1343 (<https://l2hub.info/c4/skills/1338-arcane-chaos>).
+  1339-1343 (<https://l2hub.info/c4/skills/1338-arcane-chaos>).- **Overhit EXP ordering (JS parity):** gap-adjusted EXP -> `OverhitReward.resolveContext`
+  bonus `round(gapExp * min(0.25, overhitDamage / targetMaxHp))` -> solo share
+  `Math.round` -> rate/expMul rounding. SystemMessage/ConsoleText 361 is emitted only
+  when the bonus is positive, and SP is never affected by overhit.
+- **Quest reward ordering (JS parity):** `QuestStep.apply` scales
+  `exp = round(stepExp * questExpRate * expMul)` and `sp = round(stepSp * questSpRate)`
+  (max 0), where `questExpRate = preset * (questExpRate ?? questRewardRate)` and
+  `questSpRate = preset * (questSpRate ?? questRewardRate)`. The DB transaction then
+  applies the effective max-level/content cap.
+- **Death EXP loss (C4 brackets):** `loss = Math.round(levelInterval * (bps / 100) / 100)`
+  with `levelInterval = table[level] - table[level - 1]` (or
+  `table[maxLevel - 1] - table[maxLevel - 2]` at/above `maxLevel`). The Rust
+  `death_experience_loss` delegates to the verified shared
+  `l2_c4_rules_core::death_exp_loss` (`floor((2 * interval * bps + 10000) / 20000)`,
+  the exact-integer form of the same operation order) and keeps the 10/7/4 brackets;
+  `exp.deathLoss` pins levels 1/4/5/10/15/19/20/25/39/40/50/76/78, quarter variants,
+  and `maxLevel` 15/50 clamps.
+- **Karma and PK drop (JS parity):** karma wash is `floor(|exp| / 260)` capped by held
+  karma; PK-kill karma is `min(10000, 240 * max(1, floor(pk/2)) * max(1, floor(actorLv/victimLv)))`
+  (the `l2_cold_world_core::karma::pk_kill_karma` wrapper delegates to the shared
+  `l2_c4_rules_core::pvp::pk_kill_karma` formula). PK drop uses the global
+  `General.pkDeathDropChance` roll (default 0.7) followed by per-item chances (bag 0.5,
+  worn weapon 0.1, other worn 0.4), at most 10 drops, with Adena/5575, starter/hero items,
+  beginner shots and quest/shadow/hero kinds excluded.
 
 ## 3. Vector families and consumers
 
@@ -112,6 +145,11 @@ dependency-free generator does not load.
 | `exp.soloKill` (rate-adjusted solo kill) | 11 | `exp_solo_kill_rate_vectors_match_rust` -> `l2_cold_world_core::rewards::solo_kill_experience` | Consumed |
 | `exp.progressionCap.applyAward` / `clampLevel` | 9 + 8 | `exp_progression_cap_vectors_match_rust` -> `l2_progression_verified` (effective cap, max allowed, clamp level, apply award, level lookup) | Consumed |
 | `exp.party.bonus` / `exp.party.shares` | 9 + 5 | no public Rust party-share helper yet | Stored; unconsumed |
+| `exp.overhit` (overhit bonus + rates) | 11 | `exp_overhit_vectors_match_rust` -> `kill_base_rewards`, `scale_kill_reward`, `resolve_overhit` | Consumed |
+| `exp.questReward.profiles` / `exp.questReward.cases` | 8 + 7 | `exp_quest_reward_vectors_match_rust` -> `quest_rates`, `quest_reward_experience` | Consumed |
+| `exp.deathLoss` (C4 bracket loss over the level interval) | 26 | `exp_death_loss_vectors_match_rust` -> `l2_cold_world_core::death::{death_level_interval, death_experience_loss}` | Consumed |
+| `karma.wash` / `karma.lost` / `karma.pkKill` | 10 + 6 + 11 | `karma_vectors_match_rust` -> `l2_cold_world_core::karma` | Consumed |
+| `pkDrop.itemChance` / `eligibility` / `plan` | 4 + 10 + 8 | `pk_drop_vectors_match_rust` -> `l2_cold_world_core::pk_drop` | Consumed |
 | `combat.attackTimes` (melee/bow/skill hit time) | 7 + 8 + 7 | Both `l2_hot_combat_core` and `l2_cold_world_core::hit_rules` in `combat_attack_time_vectors_match_rust` | Consumed |
 | `combat.hitChance` / `rollCritical` | 45 + 13 | `l2_hot_combat_core::{hit_chance, roll_critical}` in `combat_hit_and_crit_vectors_match_rust` | Consumed |
 | `combat.meleeDamage` / `blowDamage` / `magicDamage` | 10 + 5 + 6 | hot and cold implementations in `combat_damage_and_support_vectors_match_rust` | Consumed |

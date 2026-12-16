@@ -14,6 +14,9 @@ pub mod npc_choice;
 pub mod rates;
 pub mod rewards;
 pub mod rng;
+pub mod death;
+pub mod karma;
+pub mod pk_drop;
 
 #[cfg(test)]
 mod tests {

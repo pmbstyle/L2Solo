@@ -62,6 +62,25 @@ pub struct OverhitInput {
     pub target_max_hp: f64,
 }
 
+impl OverhitInput {
+    /// No overhit context: the kill is valued as an ordinary hit.
+    #[inline]
+    pub const fn none() -> Self {
+        Self {
+            eligible: false,
+            overhit_damage: 0.0,
+            target_max_hp: 0.0,
+        }
+    }
+}
+
+impl Default for OverhitInput {
+    #[inline]
+    fn default() -> Self {
+        Self::none()
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct OverhitOutcome {
     pub eligible: bool,
@@ -493,15 +512,64 @@ pub fn progression_preset_multiplier(preset: &str) -> f64 {
     1.0
 }
 
+/// `NpcDied` kill base before party shares: level-gap factor
+/// (`MobExperience.rewards`) followed by the overhit bonus
+/// (`OverhitReward.consume`), which applies to the gap-adjusted EXP only.
+///
+/// Returns `(adjusted_exp, gap_sp, overhit_outcome)`. `adjusted_exp` and
+/// `gap_sp` are unrounded, so the caller can apply party shares and
+/// `scale_kill_reward` in the JS order.
+#[inline]
+pub fn kill_base_rewards(
+    base_exp: f64,
+    base_sp: f64,
+    killer_level: f64,
+    npc_level: f64,
+    overhit: OverhitInput,
+) -> (f64, f64, OverhitOutcome) {
+    let (gap_exp, gap_sp) = mob_experience_rewards(base_exp, base_sp, killer_level, npc_level);
+    let overhit = resolve_overhit(overhit, gap_exp);
+    (overhit.adjusted_exp, gap_sp, overhit)
+}
+
+/// `ExperienceReward` scaling of one already-rounded share:
+/// `Math.max(0, Math.round(share * rate * expMul))` for EXP and
+/// `Math.max(0, Math.round(share * spRate))` for SP.
+#[inline]
+pub fn scale_kill_reward(
+    share_exp: f64,
+    share_sp: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
+    let finite_nonneg = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let granted_exp =
+        js_round((share_exp.max(0.0) * finite_nonneg(exp_rate)) * finite_nonneg(exp_effect_mul))
+            .max(0.0);
+    let granted_sp = js_round(share_sp.max(0.0) * finite_nonneg(sp_rate)).max(0.0);
+    (
+        granted_exp.min(i64::MAX as f64) as i64,
+        granted_sp.min(i64::MAX as f64) as i64,
+    )
+}
+
 /// Single-player monster-kill EXP/SP for one monster.
 ///
 /// Mirrors the pre-cutover JS pipeline order exactly:
 /// 1. `MobExperience.rewards`: apply the level-gap factor to the unrounded
 ///    template EXP/SP;
-/// 2. `PartyRewardMath.sharesForLevels` for one participant: `Math.round`
+/// 2. `OverhitReward.consume`: add the overhit bonus to gap-adjusted EXP;
+/// 3. `PartyRewardMath.sharesForLevels` for one participant: `Math.round`
 ///    the solo share;
-/// 3. `ExperienceReward`: `Math.round(share * rate * expMul)` for EXP and
-///    `Math.round(share * rate)` for SP.
+/// 4. `ExperienceReward`: `Math.round(share * rate * expMul)` for EXP and
+///    `Math.round(share * spRate)` for SP.
 ///
 /// The round-before-rate order matters for fractional gap factors: a level-20
 /// killer against a level-1 Gremlin earns `round(29 * (5/6)^14) = 2` EXP before
@@ -515,6 +583,30 @@ pub fn solo_kill_experience(
     sp_rate: f64,
     exp_effect_mul: f64,
 ) -> (i64, i64) {
+    let (adjusted_exp, gap_sp, _) = kill_base_rewards(
+        base_exp,
+        base_sp,
+        killer_level,
+        npc_level,
+        OverhitInput::none(),
+    );
+    let share_exp = js_round(adjusted_exp.max(0.0));
+    let share_sp = js_round(gap_sp.max(0.0));
+    scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_effect_mul)
+}
+
+/// Quest step EXP/SP reward scaling (`QuestStep.apply`):
+/// `max(0, round(exp * questExp * expMul))` and `max(0, round(sp * questSp))`.
+/// Quest EXP uses the same `questExpRate`/`questSpRate` progression rates and
+/// the actor's `expMul` (Expertise grade penalty) as monster kills.
+#[inline]
+pub fn quest_reward_experience(
+    step_exp: i64,
+    step_sp: i64,
+    quest_exp_rate: f64,
+    quest_sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
     let finite_nonneg = |value: f64| {
         if value.is_finite() && value > 0.0 {
             value
@@ -522,16 +614,39 @@ pub fn solo_kill_experience(
             0.0
         }
     };
-    let (gap_exp, gap_sp) = mob_experience_rewards(base_exp, base_sp, killer_level, npc_level);
-    let share_exp = js_round(gap_exp.max(0.0));
-    let share_sp = js_round(gap_sp.max(0.0));
     let granted_exp =
-        js_round((share_exp * finite_nonneg(exp_rate)) * finite_nonneg(exp_effect_mul)).max(0.0);
-    let granted_sp = js_round(share_sp * finite_nonneg(sp_rate)).max(0.0);
+        js_round(((step_exp as f64) * finite_nonneg(quest_exp_rate)) * finite_nonneg(exp_effect_mul))
+            .max(0.0);
+    let granted_sp = js_round((step_sp as f64) * finite_nonneg(quest_sp_rate)).max(0.0);
     (
         granted_exp.min(i64::MAX as f64) as i64,
         granted_sp.min(i64::MAX as f64) as i64,
     )
+}
+
+/// Effective quest EXP/SP rates (`ProgressionRates.buildProfile`):
+/// `preset * numberOr(questExpRate ?? questRewardRate, 1)` and
+/// `preset * numberOr(questSpRate ?? questRewardRate, 1)`. Non-finite or
+/// negative configured values fall back to 1 like JS `numberOr`.
+#[inline]
+pub fn quest_rates(
+    progression_preset: &str,
+    quest_reward_rate: f64,
+    quest_exp_rate: Option<f64>,
+    quest_sp_rate: Option<f64>,
+) -> (f64, f64) {
+    let preset = progression_preset_multiplier(progression_preset);
+    let number_or = |value: f64, fallback: f64| {
+        if value.is_finite() && value >= 0.0 {
+            value
+        } else {
+            fallback
+        }
+    };
+    let reward = number_or(quest_reward_rate, 1.0);
+    let exp = number_or(quest_exp_rate.unwrap_or(reward), 1.0);
+    let sp = number_or(quest_sp_rate.unwrap_or(reward), 1.0);
+    (preset * exp, preset * sp)
 }
 
 /// Overhit EXP bonus (`OverhitReward.resolveContext`).
@@ -542,7 +657,9 @@ pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
     } else {
         0.0
     };
-    if !input.eligible || !(input.overhit_damage > 0.0) || !(input.target_max_hp > 0.0) {
+    let has_overkill = input.overhit_damage > 0.0;
+    let has_target_hp = input.target_max_hp > 0.0;
+    if !input.eligible || !has_overkill || !has_target_hp {
         return OverhitOutcome {
             eligible: false,
             base_exp: normal_exp,
@@ -866,5 +983,130 @@ pub fn roll_cold_kills<R: ColdRng>(
         progression,
         adena,
         loot,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overhit_bonus_applies_to_gap_exp_before_share_and_rates() {
+        // Gremlin: level^2 * exp = 29, killer L1 vs target L1 -> gap factor 1.
+        // Overhit damage 100 against max HP 100 -> ratio capped at 0.25,
+        // bonus = round(29 * 0.25) = 7, adjusted = 36, share = 36.
+        let (exp, sp, overhit) = kill_base_rewards(
+            29.0,
+            2.0,
+            1.0,
+            1.0,
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 100.0,
+                target_max_hp: 100.0,
+            },
+        );
+        assert_eq!(exp, 36.0);
+        assert_eq!(sp, 2.0);
+        assert!(overhit.eligible);
+        assert_eq!(overhit.bonus_exp, 7.0);
+        assert_eq!(overhit.bonus_ratio, 0.25);
+        assert_eq!(
+            scale_kill_reward(js_round(exp), js_round(sp), 1.0, 1.0, 1.0),
+            (36, 2)
+        );
+        // x50 preset with expRate 2.0: 36 * 100 = 3600; SP 2 * 100 = 200.
+        assert_eq!(
+            scale_kill_reward(js_round(exp), js_round(sp), 50.0, 50.0, 1.0),
+            (1800, 100)
+        );
+        assert_eq!(
+            scale_kill_reward(js_round(exp), js_round(sp), 100.0, 100.0, 1.0),
+            (3600, 200)
+        );
+    }
+
+    #[test]
+    fn overhit_ratio_rounding_and_ineligible_contexts() {
+        // Damage 25 overkill against max HP 200 -> 0.125 -> bonus round(29*0.125)=4.
+        let (exp, sp, overhit) = kill_base_rewards(
+            29.0,
+            2.0,
+            1.0,
+            1.0,
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 25.0,
+                target_max_hp: 200.0,
+            },
+        );
+        assert_eq!(exp, 33.0);
+        assert_eq!(sp, 2.0);
+        assert_eq!(overhit.bonus_exp, 4.0);
+
+        // No overkill / not eligible: adjusted equals the gap exp.
+        for input in [
+            OverhitInput::none(),
+            OverhitInput {
+                eligible: false,
+                overhit_damage: 100.0,
+                target_max_hp: 100.0,
+            },
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 0.0,
+                target_max_hp: 100.0,
+            },
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 10.0,
+                target_max_hp: 0.0,
+            },
+        ] {
+            let (exp, sp, outcome) = kill_base_rewards(29.0, 2.0, 1.0, 1.0, input);
+            assert_eq!(exp, 29.0);
+            assert_eq!(sp, 2.0);
+            assert!(!outcome.eligible);
+            assert_eq!(outcome.bonus_exp, 0.0);
+        }
+    }
+
+    #[test]
+    fn solo_kill_experience_unchanged_by_overhit_refactor() {
+        // Existing parity vector shape: Gremlin x1 = 29/2, x50 with expRate 2 = 2900/200.
+        assert_eq!(solo_kill_experience(29.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0), (29, 2));
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 1.0, 1.0, 100.0, 100.0, 1.0),
+            (2900, 200)
+        );
+        // Level-gap rounding still precedes rates: L20 vs L1 Gremlin -> 2 -> 200.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 20.0, 1.0, 100.0, 100.0, 1.0),
+            (200, 0)
+        );
+        // Expertise 0.22 expMul applies only to EXP.
+        assert_eq!(
+            solo_kill_experience(29.0, 2.0, 1.0, 1.0, 1.0, 1.0, 0.22),
+            (6, 2)
+        );
+    }
+
+    #[test]
+    fn quest_reward_experience_matches_js_scaling() {
+        // x1, questRewardRate 2.0 -> questExp 2.0, questSp 2.0.
+        assert_eq!(quest_reward_experience(2000, 10, 2.0, 2.0, 1.0), (4000, 20));
+        // Specific questExpRate 3.0 x preset 10 = 30; spRate 4.0 x 10 = 40.
+        assert_eq!(quest_reward_experience(2000, 10, 30.0, 40.0, 1.0), (60000, 400));
+        // expMul 0.22 (Expertise penalty) applies only to EXP, rounded once.
+        assert_eq!(
+            quest_reward_experience(1000, 10, 30.0, 40.0, 0.22),
+            (6600, 400)
+        );
+        assert_eq!(quest_reward_experience(2000, 0, 1.0, 1.0, 0.22), (440, 0));
+        // Zero/negative rates and negative exp round down to zero, never negative.
+        assert_eq!(quest_reward_experience(2000, 10, 0.0, 0.0, 1.0), (0, 0));
+        assert_eq!(quest_reward_experience(-5, -5, 1.0, 1.0, 1.0), (0, 0));
+        // Rounding is Math.round (ties toward +infinity): 10 * 0.5 = 5; 11 * 0.5 = 5.5 -> 6.
+        assert_eq!(quest_reward_experience(11, 11, 0.5, 0.5, 1.0), (6, 6));
     }
 }

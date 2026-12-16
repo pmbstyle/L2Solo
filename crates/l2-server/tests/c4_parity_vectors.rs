@@ -20,15 +20,24 @@ use l2_c4_rules_core::{
     weight_penalty_blocks_combat, weight_penalty_blocks_move, weight_penalty_grade,
     weight_penalty_regen_pct, weight_penalty_run_spd_pct,
 };
+use l2_cold_world_core::death::{death_experience_loss, death_level_interval};
 use l2_cold_world_core::hit_rules as cold_hit;
+use l2_cold_world_core::karma::{
+    karma_lost_for_experience, karma_wash_for_experience, pk_kill_karma,
+};
+use l2_cold_world_core::pk_drop::{
+    pk_drop_item_chance, roll_pk_drop_plan, PkDropCandidate, PkDropItemInfo,
+};
 use l2_cold_world_core::rates::{
     drop_item_base_chance, drop_item_selection_weight, expected_drop_amount, group_rate,
     RateProfile,
 };
 use l2_cold_world_core::rewards::{
-    mob_experience_rewards, progression_for_fight, solo_kill_experience, SpotRewardInput,
+    kill_base_rewards, mob_experience_rewards, progression_for_fight, quest_rates,
+    quest_reward_experience, scale_kill_reward, solo_kill_experience, OverhitInput,
+    SpotRewardInput,
 };
-use l2_cold_world_core::rng::FastRng;
+use l2_cold_world_core::rng::{js_round, FastRng, SliceRng};
 use l2_hot_combat_core as hot;
 use l2_progression_verified::{
     apply_exp_award, clamp_level, effective_level_cap, level_for_experience,
@@ -334,6 +343,227 @@ fn exp_progression_cap_vectors_match_rust() {
             "levelForExperience total={total} config={}",
             s(case, "config")
         );
+    }
+}
+
+#[test]
+fn exp_overhit_vectors_match_rust() {
+    let root = vectors();
+    for case in arr(obj(&root, "exp"), "overhit") {
+        let label = s(case, "label");
+        let (adjusted, gap_sp, outcome) = kill_base_rewards(
+            f(case, "acquiredExp"),
+            f(case, "rewardSp"),
+            f(case, "killerLevel"),
+            f(case, "npcLevel"),
+            OverhitInput {
+                eligible: b(case, "overhitEligible"),
+                overhit_damage: f(case, "overhitDamage"),
+                target_max_hp: f(case, "targetMaxHp"),
+            },
+        );
+        assert_close(adjusted, f(case, "adjustedExp"), &format!("overhit adjustedExp {label}"));
+        assert_close(gap_sp, f(case, "gapSp"), &format!("overhit gapSp {label}"));
+        assert_eq!(outcome.eligible, b(case, "outcomeEligible"), "overhit eligible {label}");
+        assert_close(outcome.bonus_ratio, f(case, "bonusRatio"), &format!("overhit bonusRatio {label}"));
+        assert_close(outcome.bonus_exp, f(case, "bonusExp"), &format!("overhit bonusExp {label}"));
+        let share_exp = js_round(adjusted.max(0.0));
+        let share_sp = js_round(gap_sp.max(0.0));
+        assert_close(share_exp, f(case, "shareExp"), &format!("overhit shareExp {label}"));
+        assert_close(share_sp, f(case, "shareSp"), &format!("overhit shareSp {label}"));
+        let preset = l2_cold_world_core::rewards::progression_preset_multiplier(s(case, "preset"));
+        let (granted_exp, granted_sp) = scale_kill_reward(
+            share_exp,
+            share_sp,
+            preset * f(case, "expRate"),
+            preset * f(case, "spRate"),
+            f(case, "expMul"),
+        );
+        assert_eq!(granted_exp, i(case, "grantedExp"), "overhit grantedExp {label}");
+        assert_eq!(granted_sp, i(case, "grantedSp"), "overhit grantedSp {label}");
+    }
+}
+
+#[test]
+fn exp_quest_reward_vectors_match_rust() {
+    let root = vectors();
+    let quest = obj(obj(&root, "exp"), "questReward");
+    for case in arr(quest, "profiles") {
+        let label = s(case, "name");
+        let exp_opt = case.get("questExpRate").and_then(Value::as_f64);
+        let sp_opt = case.get("questSpRate").and_then(Value::as_f64);
+        let (quest_exp, quest_sp) = quest_rates(
+            s(case, "progressionPreset"),
+            f(case, "questRewardRate"),
+            exp_opt,
+            sp_opt,
+        );
+        assert_close(quest_exp, f(case, "expectedQuestExp"), &format!("questExp rate {label}"));
+        assert_close(quest_sp, f(case, "expectedQuestSp"), &format!("questSp rate {label}"));
+    }
+    for case in arr(quest, "cases") {
+        let label = s(case, "label");
+        let exp_opt = case.get("questExpRate").and_then(Value::as_f64);
+        let sp_opt = case.get("questSpRate").and_then(Value::as_f64);
+        let (quest_exp, quest_sp) = quest_rates(
+            s(case, "progressionPreset"),
+            f(case, "questRewardRate"),
+            exp_opt,
+            sp_opt,
+        );
+        assert_close(quest_exp, f(case, "effectiveQuestExp"), &format!("quest effective exp {label}"));
+        assert_close(quest_sp, f(case, "effectiveQuestSp"), &format!("quest effective sp {label}"));
+        let (exp, sp) = quest_reward_experience(
+            i(case, "stepExp"),
+            i(case, "stepSp"),
+            quest_exp,
+            quest_sp,
+            f(case, "expMul"),
+        );
+        assert_eq!(exp, i(case, "expectedExp"), "quest reward exp {label}");
+        assert_eq!(sp, i(case, "expectedSp"), "quest reward sp {label}");
+    }
+}
+
+#[test]
+fn exp_death_loss_vectors_match_rust() {
+    let root = vectors();
+    let table = repo_experience_table();
+    for case in arr(obj(&root, "exp"), "deathLoss") {
+        let label = format!(
+            "deathLoss level={} maxLevel={} quarter={}",
+            i(case, "level"),
+            i(case, "maxLevel"),
+            b(case, "quarterPenalty")
+        );
+        let level = i(case, "level") as i32;
+        let max_level = i(case, "maxLevel") as u32;
+        let quarter = b(case, "quarterPenalty");
+        assert_eq!(
+            death_level_interval(level, max_level, &table.levels),
+            i(case, "interval"),
+            "level interval {label}"
+        );
+        assert_eq!(
+            death_experience_loss(level, max_level, &table.levels, quarter),
+            i(case, "expectedLoss"),
+            "death loss {label}"
+        );
+    }
+}
+
+#[test]
+fn karma_vectors_match_rust() {
+    let root = vectors();
+    let karma = obj(&root, "karma");
+    for case in arr(karma, "wash") {
+        assert_eq!(
+            i64::from(karma_wash_for_experience(i(case, "exp"))),
+            i(case, "expectedWash"),
+            "karma wash exp={}",
+            i(case, "exp")
+        );
+    }
+    for case in arr(karma, "lost") {
+        assert_eq!(
+            i64::from(karma_lost_for_experience(
+                i(case, "karma") as i32,
+                i(case, "exp")
+            )),
+            i(case, "expectedLost"),
+            "karma lost karma={} exp={}",
+            i(case, "karma"),
+            i(case, "exp")
+        );
+    }
+    for case in arr(karma, "pkKill") {
+        assert_eq!(
+            i64::from(pk_kill_karma(
+                i(case, "actorPk") as i32,
+                i(case, "actorLevel") as i32,
+                i(case, "victimLevel") as i32
+            )),
+            i(case, "expected"),
+            "pk kill karma pk={} lvl={} victim={}",
+            i(case, "actorPk"),
+            i(case, "actorLevel"),
+            i(case, "victimLevel")
+        );
+    }
+}
+
+#[test]
+fn pk_drop_vectors_match_rust() {
+    let root = vectors();
+    let pk = obj(&root, "pkDrop");
+    let starter_ids: std::collections::HashSet<u32> = arr(pk, "starterIds")
+        .iter()
+        .map(|value| value.as_u64().expect("starter id") as u32)
+        .collect();
+    fn info_for<'a>(
+        starter_ids: &std::collections::HashSet<u32>,
+        self_id: u32,
+        kind: &'a str,
+        amount: i64,
+    ) -> PkDropItemInfo<'a> {
+        PkDropItemInfo {
+            self_id,
+            kind,
+            amount,
+            is_quest: false,
+            is_shadow: false,
+            is_hero: false,
+            is_starter: starter_ids.contains(&self_id),
+            is_newbie: false,
+            droppable: true,
+            pet_locked: false,
+        }
+    }
+    for case in arr(pk, "itemChance") {
+        let kind = s(case, "kind");
+        let actual = pk_drop_item_chance(b(case, "equipped"), kind.contains("Weapon"));
+        assert_close(actual, f(case, "expected"), &format!("pk item chance {kind}"));
+    }
+    for case in arr(pk, "eligibility") {
+        let label = s(case, "label");
+        let info = info_for(
+            &starter_ids,
+            i(case, "selfId") as u32,
+            s(case, "kind"),
+            i(case, "amount"),
+        );
+        assert_eq!(info.eligible(), b(case, "expectedEligible"), "pk eligibility {label}");
+    }
+    for case in arr(pk, "plan") {
+        let label = s(case, "label");
+        let drop_chance = f(case, "dropChance");
+        let mut eligible: Vec<(u32, PkDropCandidate)> = Vec::new();
+        for candidate in arr(case, "candidates") {
+            let self_id = i(candidate, "selfId") as u32;
+            let kind = s(candidate, "kind");
+            if info_for(&starter_ids, self_id, kind, i(candidate, "amount")).eligible() {
+                eligible.push((
+                    self_id,
+                    PkDropCandidate {
+                        equipped: b(candidate, "equipped"),
+                        is_weapon: kind.contains("Weapon"),
+                    },
+                ));
+            }
+        }
+        let candidates: Vec<PkDropCandidate> = eligible.iter().map(|(_, c)| *c).collect();
+        let rolls: Vec<f64> = arr(case, "rolls")
+            .iter()
+            .map(|value| value.as_f64().expect("roll"))
+            .collect();
+        let mut rng = SliceRng::new(&rolls, 1.0);
+        let picks = roll_pk_drop_plan(&candidates, drop_chance, &mut rng);
+        let actual: Vec<u32> = picks.iter().map(|&index| eligible[index].0).collect();
+        let expected: Vec<u32> = arr(case, "expectedDroppedSelfIds")
+            .iter()
+            .map(|value| value.as_u64().expect("dropped self id") as u32)
+            .collect();
+        assert_eq!(actual, expected, "pk drop plan {label}");
     }
 }
 
