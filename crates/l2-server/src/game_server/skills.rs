@@ -10,8 +10,8 @@ use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
     action_stop_coords, calc_death_link_power, calc_fatal_power, calc_melee_damage,
     calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d, js_round,
-    magic_critical_rate, movement_stop_radius, resolve_magic_skill_hit, MagicSkillAttacker,
-    MagicSkillDefender, PlayerCombatStats,
+    magic_critical_rate, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
+    roll_critical, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
 };
 use l2_cold_world_core::hit_rules::calc_drain_heal;
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
@@ -49,6 +49,10 @@ pub(super) struct PlayerActiveCast {
     pub mp_cost: f64,
     pub hp_cost: f64,
     pub power: f64,
+    /// `semantic.base_crit_rate`: physical-skill critical base rate (15 for
+    /// Sonic Rage 345/Force Rage 346/Earthquake 347/Spoil Crush 348/Shock Blast
+    /// 361/Armor Crush 362; 0 for other skills).
+    pub base_crit_rate: f64,
     pub magic_level: f64,
     pub level_depend: f64,
     pub rolls_magic_level: bool,
@@ -650,6 +654,7 @@ fn begin_skill_cast(
     };
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
+    let base_crit_rate = semantic.base_crit_rate.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
     let rolls_magic = rolls_magic_level(semantic, magic_skill);
     let (consume_item_id, consume_item_count) = if should_consume_skill_items(&semantic.skill_type) {
@@ -667,6 +672,7 @@ fn begin_skill_cast(
             mp_cost,
             hp_cost,
             power,
+            base_crit_rate,
             magic_level,
             level_depend,
             rolls_magic_level: rolls_magic,
@@ -1468,8 +1474,8 @@ fn compute_skill_damage(
 ) -> i32 {
     if cast.magic_skill {
         let m_crit_rate = magic_critical_rate(
-            1.0,
-            0.0,
+            combat_stats.m_crit_rate_mul,
+            combat_stats.m_crit_rate_add,
             combat_stats.wit,
             combat_stats.weapon_kind.is_armed(),
         );
@@ -1495,18 +1501,29 @@ fn compute_skill_damage(
         outcome.damage
     } else {
         let spread_roll = rng.next_f64();
-        let raw = calc_melee_damage(
+        // Attack.prepareSkillDamage passes pCritDamageMul/Add into
+        // HitRules.physicalSkill; for the non-blow formula the critical flag is
+        // false, so these matter only if the formula took its critical branch.
+        // The physical-skill critical roll then doubles the rounded damage.
+        let spread_damage = f64_to_i32(js_round(calc_melee_damage(
             combat_stats.p_atk,
             combat_stats.p_atk_rnd,
             target_p_def,
             false,
             false,
             cast.power,
-            1.0,
-            0.0,
+            combat_stats.crit_damage_mul,
+            combat_stats.crit_damage_add,
             spread_roll,
-        );
-        f64_to_i32(js_round(raw)).max(0)
+        )))
+        .max(0);
+        let skill_crit_rate =
+            physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
+        if skill_crit_rate > 0.0 && roll_critical(skill_crit_rate, rng.next_f64()) {
+            spread_damage.saturating_mul(2)
+        } else {
+            spread_damage
+        }
     }
 }
 
@@ -2725,6 +2742,7 @@ mod tests {
             mp_cost: 0.0,
             hp_cost: 0.0,
             power,
+            base_crit_rate: 0.0,
             magic_level: 0.0,
             level_depend: 0.0,
             rolls_magic_level: true,

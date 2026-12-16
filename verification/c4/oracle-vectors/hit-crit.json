@@ -1,0 +1,3529 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "crit.magic",
+    "crit.physical",
+    "crit.physical_skill",
+    "hit.night",
+    "stats.effect_stat_keys"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-attack",
+      "l2solo-js-c4-weapon-sa",
+      "l2solo-js-effect-stats",
+      "l2solo-js-equipment-skills-data",
+      "l2solo-js-formulas",
+      "l2solo-js-game-time",
+      "l2solo-js-hit-rules",
+      "l2solo-js-skill-rules-data",
+      "l2solo-js-weapon-sa-data",
+      "l2solo-rust-c4-rules-verified"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "hit-day-neutral",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": false
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 800,
+        "modifier": 100,
+        "chance": 0.8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-neutral",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 720,
+        "modifier": 90,
+        "chance": 0.72
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-day-behind-high-z",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": false
+        },
+        "zDiff": 60
+      },
+      "expected": {
+        "rawPermille": 904,
+        "modifier": 113,
+        "chance": 0.904
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-behind-high-z",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": true
+        },
+        "zDiff": 60
+      },
+      "expected": {
+        "rawPermille": 824,
+        "modifier": 103,
+        "chance": 0.824
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-behind-low-z",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": true,
+          "front": false,
+          "night": true
+        },
+        "zDiff": -60
+      },
+      "expected": {
+        "rawPermille": 776,
+        "modifier": 97,
+        "chance": 0.776
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-side",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": false,
+          "night": true
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 760,
+        "modifier": 95,
+        "chance": 0.76
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-upper-clamp",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 200,
+        "evasion": 0,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": 4320,
+        "modifier": 90,
+        "chance": 0.98
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-lower-clamp",
+      "ruleId": "hit.night",
+      "arithmetic": "f64",
+      "inputs": {
+        "accuracy": 0,
+        "evasion": 500,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0
+      },
+      "expected": {
+        "rawPermille": -8280,
+        "modifier": 90,
+        "chance": 0.2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-roll-hit",
+      "ruleId": "hit.night",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0,
+        "roll": 0.719
+      },
+      "expected": {
+        "rawPermille": 720,
+        "modifier": 90,
+        "chance": 0.72,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-roll-inclusive-boundary-hit",
+      "ruleId": "hit.night",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0,
+        "roll": 0.72
+      },
+      "expected": {
+        "rawPermille": 720,
+        "modifier": 90,
+        "chance": 0.72,
+        "hit": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "hit-night-roll-miss",
+      "ruleId": "hit.night",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "accuracy": 20,
+        "evasion": 20,
+        "context": {
+          "behind": false,
+          "front": true,
+          "night": true
+        },
+        "zDiff": 0,
+        "roll": 0.721
+      },
+      "expected": {
+        "rawPermille": 720,
+        "modifier": 90,
+        "chance": 0.72,
+        "hit": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex20-w80",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex20-w80",
+        "dex": 20,
+        "weaponCrit": 80,
+        "pCritRateMul": 1,
+        "pCritRateAdd": 0
+      },
+      "expected": {
+        "critRate": 80.8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex30-w80-focus",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex30-w80-focus",
+        "dex": 30,
+        "weaponCrit": 80,
+        "pCritRateMul": 1.5,
+        "pCritRateAdd": 50
+      },
+      "expected": {
+        "critRate": 182
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex40-w80",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex40-w80",
+        "dex": 40,
+        "weaponCrit": 80,
+        "pCritRateMul": 1,
+        "pCritRateAdd": 0
+      },
+      "expected": {
+        "critRate": 96
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex1-w80",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex1-w80",
+        "dex": 1,
+        "weaponCrit": 80,
+        "pCritRateMul": 1,
+        "pCritRateAdd": 0
+      },
+      "expected": {
+        "critRate": 68
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex99-w500-cap",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex99-w500-cap",
+        "dex": 99,
+        "weaponCrit": 500,
+        "pCritRateMul": 10,
+        "pCritRateAdd": 500
+      },
+      "expected": {
+        "critRate": 500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex20-add-floor",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex20-add-floor",
+        "dex": 20,
+        "weaponCrit": 80,
+        "pCritRateMul": 1,
+        "pCritRateAdd": -500
+      },
+      "expected": {
+        "critRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-rate-dex20-no-weapon-crit",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "dex20-no-weapon-crit",
+        "dex": 20,
+        "weaponCrit": 0,
+        "pCritRateMul": 1,
+        "pCritRateAdd": 0
+      },
+      "expected": {
+        "critRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-roll-zero",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-zero",
+        "critical": 0,
+        "roll": 0
+      },
+      "expected": {
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-roll-octa-below",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-octa-below",
+        "critical": 88.5,
+        "roll": 0.088
+      },
+      "expected": {
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-roll-octa-at",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-octa-at",
+        "critical": 88.5,
+        "roll": 0.089
+      },
+      "expected": {
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-roll-cap-below",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-cap-below",
+        "critical": 500,
+        "roll": 0.499
+      },
+      "expected": {
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "crit-roll-cap-at",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-cap-at",
+        "critical": 500,
+        "roll": 0.5
+      },
+      "expected": {
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-base",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-base",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 2369,
+        "hp": 500,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 280,
+        "damage": 280
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-spread",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-spread",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 2369,
+        "hp": 500,
+        "spreadRoll": 0.25
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 266,
+        "damage": 266
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-vicious-stance-609",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-vicious-stance-609",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 609,
+        "weaponSelfId": 2369,
+        "hp": 500,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 1132.6,
+        "damage": 1133
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-ring-of-baium-1p15",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-ring-of-baium-1p15",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1.15,
+        "critDamageAdd": 0,
+        "weaponSelfId": 2369,
+        "hp": 500,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 322,
+        "damage": 322
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-sa-critical-damage-194p1",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-sa-critical-damage-194p1",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 194.1,
+        "weaponSelfId": 2369,
+        "hp": 500,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 551.74,
+        "damage": 552
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-critical-anger-4681-hp13",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-critical-anger-4681-hp13",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 4681,
+        "hp": 13,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": true,
+        "rawDamage": 627.2,
+        "damage": 627
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-critical-anger-4681-hp12",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-critical-anger-4681-hp12",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 4681,
+        "hp": 12,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 280,
+        "damage": 280
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-critical-anger-4682",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-critical-anger-4682",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 4682,
+        "hp": 500,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": false,
+        "rawDamage": 280,
+        "damage": 280
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-no-crit",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-no-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.9,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "weaponSelfId": 4681,
+        "hp": 13,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "anger": false,
+        "rawDamage": 140,
+        "damage": 140
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "melee-crit-stacked",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "melee-crit-stacked",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "critRate": 500,
+        "critRoll": 0.0005,
+        "critDamageMul": 1.15,
+        "critDamageAdd": 609,
+        "weaponSelfId": 4681,
+        "hp": 100,
+        "spreadRoll": 0.5
+      },
+      "expected": {
+        "critical": true,
+        "anger": true,
+        "rawDamage": 1521.8,
+        "damage": 1522
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "blow-base",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-base",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 0,
+        "str": 20,
+        "critRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "skillCritRate": 0,
+        "damage": 215
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-stats",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-crit-stats",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1.5,
+        "critDamageAdd": 100,
+        "spreadRoll": 0.5,
+        "baseCritRate": 0,
+        "str": 20,
+        "critRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "skillCritRate": 0,
+        "damage": 1230
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "blow-crit-stacked",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-crit-stacked",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1.15,
+        "critDamageAdd": 857,
+        "spreadRoll": 0.5,
+        "baseCritRate": 0,
+        "str": 20,
+        "critRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "skillCritRate": 0,
+        "damage": 8045
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "blow-skill-crit",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-skill-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 20,
+        "critRoll": 0.0005
+      },
+      "expected": {
+        "critical": true,
+        "skillCritRate": 88.5,
+        "damage": 430
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "blow-skill-no-crit",
+      "ruleId": "crit.physical",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-skill-no-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 20,
+        "critRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "skillCritRate": 88.5,
+        "damage": 215
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str20",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str20",
+        "baseCritRate": 15,
+        "str": 20
+      },
+      "expected": {
+        "ratePerMille": 88.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str40",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str40",
+        "baseCritRate": 15,
+        "str": 40
+      },
+      "expected": {
+        "ratePerMille": 180
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str30",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str30",
+        "baseCritRate": 15,
+        "str": 30
+      },
+      "expected": {
+        "ratePerMille": 126
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str60",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str60",
+        "baseCritRate": 15,
+        "str": 60
+      },
+      "expected": {
+        "ratePerMille": 364.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str99",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str99",
+        "baseCritRate": 15,
+        "str": 99
+      },
+      "expected": {
+        "ratePerMille": 1450.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str1",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str1",
+        "baseCritRate": 15,
+        "str": 1
+      },
+      "expected": {
+        "ratePerMille": 45
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str0-fallback",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str0-fallback",
+        "baseCritRate": 15,
+        "str": 0
+      },
+      "expected": {
+        "ratePerMille": 45
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str-negative",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str-negative",
+        "baseCritRate": 15,
+        "str": -5
+      },
+      "expected": {
+        "ratePerMille": 45
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base15-str-fractional",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base15-str-fractional",
+        "baseCritRate": 15,
+        "str": 20.6
+      },
+      "expected": {
+        "ratePerMille": 91.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base0",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base0",
+        "baseCritRate": 0,
+        "str": 40
+      },
+      "expected": {
+        "ratePerMille": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-rate-base-negative",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "base-negative",
+        "baseCritRate": -5,
+        "str": 40
+      },
+      "expected": {
+        "ratePerMille": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-roll-below",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-below",
+        "baseCritRate": 15,
+        "str": 40,
+        "roll": 0.1799
+      },
+      "expected": {
+        "ratePerMille": 180,
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-roll-at",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-at",
+        "baseCritRate": 15,
+        "str": 40,
+        "roll": 0.18
+      },
+      "expected": {
+        "ratePerMille": 180,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-roll-above",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-above",
+        "baseCritRate": 15,
+        "str": 40,
+        "roll": 0.1801
+      },
+      "expected": {
+        "ratePerMille": 180,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-roll-zero-rate",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-zero-rate",
+        "baseCritRate": 0,
+        "str": 40,
+        "roll": 0
+      },
+      "expected": {
+        "ratePerMille": 0,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-nonblow-crit",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "nonblow-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 40,
+        "critRoll": 0.0005,
+        "blow": false
+      },
+      "expected": {
+        "damage": 420,
+        "critical": true,
+        "skillCritRate": 180
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-nonblow-no-crit",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "nonblow-no-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 40,
+        "critRoll": 0.5,
+        "blow": false
+      },
+      "expected": {
+        "damage": 210,
+        "critical": false,
+        "skillCritRate": 180
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-nonblow-no-base",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "nonblow-no-base",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 0,
+        "str": 40,
+        "critRoll": 0,
+        "blow": false
+      },
+      "expected": {
+        "damage": 210,
+        "critical": false,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-nonblow-crit-stats-ignored",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "nonblow-crit-stats-ignored",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1.5,
+        "critDamageAdd": 609,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 40,
+        "critRoll": 0.0005,
+        "blow": false
+      },
+      "expected": {
+        "damage": 420,
+        "critical": true,
+        "skillCritRate": 180
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-blow-skill-crit",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-skill-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 20,
+        "critRoll": 0.0005,
+        "blow": true
+      },
+      "expected": {
+        "damage": 430,
+        "critical": true,
+        "skillCritRate": 88.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "phys-damage-blow-skill-no-crit",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "blow-skill-no-crit",
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "power": 50,
+        "critDamageMul": 1,
+        "critDamageAdd": 0,
+        "spreadRoll": 0.5,
+        "baseCritRate": 15,
+        "str": 20,
+        "critRoll": 0.5,
+        "blow": true
+      },
+      "expected": {
+        "damage": 215,
+        "critical": false,
+        "skillCritRate": 88.5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-unarmed-base",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "unarmed-base",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 20,
+        "weapon": false
+      },
+      "expected": {
+        "magicCritRate": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-unarmed-wild-magic-x4",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "unarmed-wild-magic-x4",
+        "multiplier": 4,
+        "add": 0,
+        "wit": 20,
+        "weapon": false
+      },
+      "expected": {
+        "magicCritRate": 32
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-unarmed-add-10",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "unarmed-add-10",
+        "multiplier": 1,
+        "add": 10,
+        "wit": 20,
+        "weapon": false
+      },
+      "expected": {
+        "magicCritRate": 18
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit20-base",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit20-base",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 20,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 8
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit30-base",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit30-base",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 30,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 13.04
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit30-wild-magic",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit30-wild-magic",
+        "multiplier": 4,
+        "add": 0,
+        "wit": 30,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 52.16
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit30-wild-magic-add",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit30-wild-magic-add",
+        "multiplier": 4,
+        "add": 10,
+        "wit": 30,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 62.16
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit40-base",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit40-base",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 40,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 21.2
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-curse-of-abyss-0p7",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "curse-of-abyss-0p7",
+        "multiplier": 0.7,
+        "add": 0,
+        "wit": 20,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 5.6
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-armed-wit99-cap",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "armed-wit99-cap",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 99,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 300
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-multiplier-cap",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "multiplier-cap",
+        "multiplier": 100,
+        "add": 0,
+        "wit": 30,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 300
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-rate-add-floor",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "add-floor",
+        "multiplier": 1,
+        "add": -100,
+        "wit": 20,
+        "weapon": true
+      },
+      "expected": {
+        "magicCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-at-rate",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-at-rate",
+        "multiplier": 4,
+        "add": 0,
+        "wit": 20,
+        "weapon": false,
+        "roll": 0.032
+      },
+      "expected": {
+        "magicCritRate": 32,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-below-rate",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-below-rate",
+        "multiplier": 4,
+        "add": 0,
+        "wit": 20,
+        "weapon": false,
+        "roll": 0.031
+      },
+      "expected": {
+        "magicCritRate": 32,
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-base-below",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-base-below",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 20,
+        "weapon": false,
+        "roll": 0.007
+      },
+      "expected": {
+        "magicCritRate": 8,
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-base-at",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "id": "roll-base-at",
+        "multiplier": 1,
+        "add": 0,
+        "wit": 20,
+        "weapon": false,
+        "roll": 0.008
+      },
+      "expected": {
+        "magicCritRate": 8,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-noncrit",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "magic-noncrit",
+        "mAtk": 100,
+        "power": 12,
+        "mDef": 40,
+        "magicCritRate": 8,
+        "critRoll": 0.5
+      },
+      "expected": {
+        "critical": false,
+        "rawDamage": 273,
+        "damage": 273
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-crit",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "id": "magic-crit",
+        "mAtk": 100,
+        "power": 12,
+        "mDef": 40,
+        "magicCritRate": 32,
+        "critRoll": 0.0005
+      },
+      "expected": {
+        "critical": true,
+        "rawDamage": 1092,
+        "damage": 1092
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-base-crit-rate-skills",
+      "ruleId": "crit.physical_skill",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "source": "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+        "relation": "physicalSkillCritRate = baseCritRate * 10 * STR_mod(max(1, round(str))) when baseCritRate > 0"
+      },
+      "expected": {
+        "skillCount": 6,
+        "skills": [
+          {
+            "skillId": 345,
+            "name": "Sonic Rage",
+            "baseCritRate": 15,
+            "skillType": "damage"
+          },
+          {
+            "skillId": 346,
+            "name": "Force Rage",
+            "baseCritRate": 15,
+            "skillType": "damage"
+          },
+          {
+            "skillId": 347,
+            "name": "Earthquake",
+            "baseCritRate": 15,
+            "skillType": "damage"
+          },
+          {
+            "skillId": 348,
+            "name": "Spoil Crush",
+            "baseCritRate": 15,
+            "skillType": "damage"
+          },
+          {
+            "skillId": 361,
+            "name": "Shock Blast",
+            "baseCritRate": 15,
+            "skillType": "damageEffect"
+          },
+          {
+            "skillId": 362,
+            "name": "Armor Crush",
+            "baseCritRate": 15,
+            "skillType": "damageEffect"
+          }
+        ],
+        "blowSkillCountWithBaseCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-mcrit-rate-skills",
+      "ruleId": "crit.magic",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "source": "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+        "relation": "magicCriticalRate = clamp(8 * WIT_mod(when armed) * mCritRateMul + mCritRateAdd, 0, 300)"
+      },
+      "expected": {
+        "mCritRateMulSkillCount": 10,
+        "mCritRateMulSkills": [
+          {
+            "skillId": 365,
+            "name": "Dance of Siren",
+            "skillType": "effect",
+            "values": [
+              3
+            ]
+          },
+          {
+            "skillId": 1303,
+            "name": "Wild Magic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4
+            ]
+          },
+          {
+            "skillId": 1337,
+            "name": "Curse of Abyss",
+            "skillType": "effect",
+            "values": [
+              0.7
+            ]
+          },
+          {
+            "skillId": 1347,
+            "name": "Wizard Servitor",
+            "skillType": "effect",
+            "values": [
+              2
+            ]
+          },
+          {
+            "skillId": 1355,
+            "name": "Prophecy of Water",
+            "skillType": "effect",
+            "values": [
+              2
+            ]
+          },
+          {
+            "skillId": 4631,
+            "name": "NPC Buff - Acumen Shield WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4632,
+            "name": "NPC Buff - Acumen Empower WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4635,
+            "name": "NPC Buff - Acumen Berserk WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4637,
+            "name": "NPC Buff - Acumen WildMagic DamageShield",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4638,
+            "name": "NPC Clan Buff - Acumen Empower WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          }
+        ],
+        "mCritRateAddSkillCount": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "data-audit-crit-stat-keys",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "sources": [
+          "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+          "crates/l2-items-core/src/equipment_skills_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
+          "data/Items/weapon_sa.json @ b7df731ac2c00d773611f4e354ed4615398aa414"
+        ],
+        "relation": "EffectStats multiplier keys default 1 and multiply; add keys default 0 and sum (EffectStatModifiers::apply_stat). Skill stats are base RuleAttr::Stats/StatsByLevel only; SituationalStats are listed separately because hot does not apply situational crit stats yet. Weapon SA pCritDamageAdd includes both inline unconditional stats and conditionalStats gated by minEnchantLevel."
+      },
+      "expected": {
+        "pCritDamageAddSkills": [
+          {
+            "skillId": 193,
+            "name": "Critical Power",
+            "skillType": "passive",
+            "values": [
+              32,
+              56,
+              93,
+              177,
+              295,
+              384
+            ]
+          },
+          {
+            "skillId": 312,
+            "name": "Vicious Stance",
+            "skillType": "effect",
+            "values": [
+              35,
+              48,
+              64,
+              84,
+              109,
+              139,
+              166,
+              196,
+              229,
+              266,
+              306,
+              349,
+              379,
+              410,
+              443,
+              475,
+              509,
+              542,
+              576,
+              609
+            ]
+          }
+        ],
+        "pCritDamageMulSkills": [
+          {
+            "skillId": 274,
+            "name": "Dance of Fire",
+            "skillType": "effect",
+            "values": [
+              1.5
+            ]
+          },
+          {
+            "skillId": 1242,
+            "name": "Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.25,
+              1.3,
+              1.35
+            ]
+          },
+          {
+            "skillId": 1253,
+            "name": "Chant of Rage",
+            "skillType": "effect",
+            "values": [
+              1.3,
+              1.4,
+              1.5
+            ]
+          },
+          {
+            "skillId": 1349,
+            "name": "Final Servitor",
+            "skillType": "effect",
+            "values": [
+              1.2
+            ]
+          },
+          {
+            "skillId": 1363,
+            "name": "Chant of Victory",
+            "skillType": "healPercent",
+            "values": [
+              1.2
+            ]
+          },
+          {
+            "skillId": 1364,
+            "name": "Eye of Paagrio",
+            "skillType": "effect",
+            "values": [
+              1.5
+            ]
+          },
+          {
+            "skillId": 1366,
+            "name": "Seal of Despair",
+            "skillType": "effect",
+            "values": [
+              0.7
+            ]
+          },
+          {
+            "skillId": 2051,
+            "name": "Scroll of Death Whisper",
+            "skillType": "effect",
+            "values": [
+              1.5
+            ]
+          },
+          {
+            "skillId": 4085,
+            "name": "My critical is really scary.",
+            "skillType": "passive",
+            "values": [
+              1.25
+            ]
+          }
+        ],
+        "pCritDamageMulSituationalSkills": [
+          {
+            "skillId": 355,
+            "name": "Focus Death",
+            "skillType": "effect",
+            "situational": [
+              {
+                "position": "front",
+                "weaponKinds": [
+                  "Weapon.Knife"
+                ],
+                "values": [
+                  0.7
+                ]
+              },
+              {
+                "position": "behind",
+                "weaponKinds": [
+                  "Weapon.Knife"
+                ],
+                "values": [
+                  1.9
+                ]
+              }
+            ]
+          },
+          {
+            "skillId": 357,
+            "name": "Focus Power",
+            "skillType": "effect",
+            "situational": [
+              {
+                "position": "front",
+                "weaponKinds": [
+                  "Weapon.Knife"
+                ],
+                "values": [
+                  0.7
+                ]
+              },
+              {
+                "position": "side",
+                "weaponKinds": [
+                  "Weapon.Knife"
+                ],
+                "values": [
+                  1.3
+                ]
+              },
+              {
+                "position": "behind",
+                "weaponKinds": [
+                  "Weapon.Knife"
+                ],
+                "values": [
+                  1.6
+                ]
+              }
+            ]
+          },
+          {
+            "skillId": 1348,
+            "name": "Assassin Servitor",
+            "skillType": "effect",
+            "situational": [
+              {
+                "position": "behind",
+                "weaponKinds": [],
+                "values": [
+                  1.2
+                ]
+              }
+            ]
+          },
+          {
+            "skillId": 1357,
+            "name": "Prophecy of Wind",
+            "skillType": "effect",
+            "situational": [
+              {
+                "position": "behind",
+                "weaponKinds": [],
+                "values": [
+                  1.2
+                ]
+              }
+            ]
+          }
+        ],
+        "mCritRateMulSkills": [
+          {
+            "skillId": 365,
+            "name": "Dance of Siren",
+            "skillType": "effect",
+            "values": [
+              3
+            ]
+          },
+          {
+            "skillId": 1303,
+            "name": "Wild Magic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4
+            ]
+          },
+          {
+            "skillId": 1337,
+            "name": "Curse of Abyss",
+            "skillType": "effect",
+            "values": [
+              0.7
+            ]
+          },
+          {
+            "skillId": 1347,
+            "name": "Wizard Servitor",
+            "skillType": "effect",
+            "values": [
+              2
+            ]
+          },
+          {
+            "skillId": 1355,
+            "name": "Prophecy of Water",
+            "skillType": "effect",
+            "values": [
+              2
+            ]
+          },
+          {
+            "skillId": 4631,
+            "name": "NPC Buff - Acumen Shield WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4632,
+            "name": "NPC Buff - Acumen Empower WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4635,
+            "name": "NPC Buff - Acumen Berserk WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4637,
+            "name": "NPC Buff - Acumen WildMagic DamageShield",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          },
+          {
+            "skillId": 4638,
+            "name": "NPC Clan Buff - Acumen Empower WildMagic",
+            "skillType": "effect",
+            "values": [
+              3,
+              4,
+              4
+            ]
+          }
+        ],
+        "mCritRateAddSkills": [],
+        "pCritDamageAddEquipmentItems": [
+          {
+            "itemSelfId": 4688,
+            "name": "Katana - Critical Damage",
+            "skillId": 3023,
+            "level": 2,
+            "value": 194.1
+          },
+          {
+            "itemSelfId": 4690,
+            "name": "Spirit Sword - Critical Damage",
+            "skillId": 3023,
+            "level": 2,
+            "value": 194.1
+          },
+          {
+            "itemSelfId": 4698,
+            "name": "Caliburs - Critical Damage",
+            "skillId": 3023,
+            "level": 3,
+            "value": 213.12
+          },
+          {
+            "itemSelfId": 4703,
+            "name": "Tsurugi - Critical Damage",
+            "skillId": 3023,
+            "level": 3,
+            "value": 213.12
+          },
+          {
+            "itemSelfId": 4709,
+            "name": "Samurai Longsword - Critical Damage",
+            "skillId": 3023,
+            "level": 4,
+            "value": 231.29
+          },
+          {
+            "itemSelfId": 4711,
+            "name": "Flamberge - Critical Damage",
+            "skillId": 3023,
+            "level": 1,
+            "value": 174.78
+          },
+          {
+            "itemSelfId": 4718,
+            "name": "Sword of Damascus - Critical Damage",
+            "skillId": 3023,
+            "level": 3,
+            "value": 213.12
+          },
+          {
+            "itemSelfId": 4724,
+            "name": "Great Sword - Critical Damage",
+            "skillId": 3023,
+            "level": 5,
+            "value": 247.98
+          },
+          {
+            "itemSelfId": 5618,
+            "name": "Soul Separator - Critical Damage",
+            "skillId": 3066,
+            "level": 1,
+            "value": 180.94
+          },
+          {
+            "itemSelfId": 5647,
+            "name": "Dark Legion's Edge - Critical Damage",
+            "skillId": 3067,
+            "level": 2,
+            "value": 326.28
+          },
+          {
+            "itemSelfId": 6358,
+            "name": "Crystal Dagger - Critical Damage",
+            "skillId": 3043,
+            "level": 1,
+            "value": 106.45
+          },
+          {
+            "itemSelfId": 6359,
+            "name": "Demon Dagger - Critical Damage",
+            "skillId": 3043,
+            "level": 2,
+            "value": 118.22
+          },
+          {
+            "itemSelfId": 6612,
+            "name": "Infinity Cleaver",
+            "skillId": 3582,
+            "level": 1,
+            "value": 504
+          }
+        ],
+        "pCritDamageAddWeaponSaEntries": [
+          {
+            "weaponSelfId": 2557,
+            "name": "Elven Sword*Elven Long Sword",
+            "kind": "conditional",
+            "value": 61,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2562,
+            "name": "Stormbringer*Shamshir",
+            "kind": "conditional",
+            "value": 49,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2567,
+            "name": "Stormbringer*Sword of Limit",
+            "kind": "conditional",
+            "value": 166,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2573,
+            "name": "Shamshir*Katana",
+            "kind": "conditional",
+            "value": 84,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2577,
+            "name": "Shamshir*Sword of Limit",
+            "kind": "conditional",
+            "value": 146,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2584,
+            "name": "Katana*Raid Sword",
+            "kind": "conditional",
+            "value": 84,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2586,
+            "name": "Katana*Sword of Limit",
+            "kind": "conditional",
+            "value": 146,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2590,
+            "name": "Katana*Samurai Long Sword",
+            "kind": "conditional",
+            "value": 106,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2594,
+            "name": "Spirit Sword*Sword of Limit",
+            "kind": "conditional",
+            "value": 146,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2601,
+            "name": "Raid Sword*Sword of Limit",
+            "kind": "conditional",
+            "value": 146,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2606,
+            "name": "Caliburs*Caliburs",
+            "kind": "conditional",
+            "value": 127,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2612,
+            "name": "Sword of Limit*Sword of Limit",
+            "kind": "conditional",
+            "value": 127,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2618,
+            "name": "Sword of Delusion*Sword of Nightmare",
+            "kind": "conditional",
+            "value": 127,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 2620,
+            "name": "Sword of Delusion*Samurai Long Sword",
+            "kind": "conditional",
+            "value": 133,
+            "condition": {
+              "minEnchantLevel": 4
+            }
+          },
+          {
+            "weaponSelfId": 6348,
+            "name": "Berserker Blade - Critical Damage",
+            "kind": "unconditional",
+            "value": 270
+          },
+          {
+            "weaponSelfId": 6590,
+            "name": "Angel Slayer - Crt. Damage",
+            "kind": "unconditional",
+            "value": 265
+          }
+        ],
+        "pCritDamageAddWeaponSaSummary": {
+          "entryCount": 16,
+          "unconditionalCount": 2,
+          "conditionalCount": 14,
+          "conditionalMinEnchantLevels": [
+            4
+          ]
+        },
+        "pCritDamageMulEquipmentItems": [
+          {
+            "itemSelfId": 6658,
+            "name": "Ring of Baium",
+            "skillId": 3561,
+            "level": 1,
+            "value": 1.15
+          },
+          {
+            "itemSelfId": 6660,
+            "name": "Ring of Queen Ant",
+            "skillId": 3562,
+            "level": 1,
+            "value": 1.15
+          }
+        ],
+        "mCritRateMulEquipmentItems": [],
+        "mCritRateAddEquipmentItems": [],
+        "criticalAngerWeapon": {
+          "itemSelfId": 4681,
+          "name": "Stormbringer - Critical Anger",
+          "passiveSkillId": 3026,
+          "passiveLevel": 1,
+          "add": 248,
+          "hpHigherThan": 12
+        },
+        "residualUnhandledFlatMcritRateEquipmentItems": [
+          {
+            "itemSelfId": 6616,
+            "name": "Infinity Scepter",
+            "skillId": 3595,
+            "level": 1,
+            "value": 1.54
+          },
+          {
+            "itemSelfId": 6657,
+            "name": "Necklace of Valakas",
+            "skillId": 3557,
+            "level": 1,
+            "value": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      },
+      "notes": "Base/situational skill stats are separated: skills 355/357/1348/1357 carry pCritDamageMul only in SituationalStats (355/357 front/side/behind, 1348/1357 behind), not in base Stats. weapon_sa.json pCritDamageAdd has 2 unconditional inline stats and 14 minEnchantLevel-4 conditional entries; equipment_skills_data.rs SA items are audited separately."
+    },
+    {
+      "id": "stat-aggregate-vicious-stance-and-ring-of-baium",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "vicious-stance-and-ring-of-baium",
+        "modifiers": [
+          {
+            "key": "pCritDamageMul",
+            "value": 1.15
+          },
+          {
+            "key": "pCritDamageAdd",
+            "value": 609
+          }
+        ]
+      },
+      "expected": {
+        "pCritDamageMul": 1.15,
+        "pCritDamageAdd": 609,
+        "mCritRateMul": 1,
+        "mCritRateAdd": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "stat-aggregate-wild-magic-and-prophecy-of-water",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "wild-magic-and-prophecy-of-water",
+        "modifiers": [
+          {
+            "key": "mCritRateMul",
+            "value": 4
+          },
+          {
+            "key": "mCritRateMul",
+            "value": 2
+          }
+        ]
+      },
+      "expected": {
+        "pCritDamageMul": 1,
+        "pCritDamageAdd": 0,
+        "mCritRateMul": 8,
+        "mCritRateAdd": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "stat-aggregate-vicious-stance-plus-sa-critical-damage",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "vicious-stance-plus-sa-critical-damage",
+        "modifiers": [
+          {
+            "key": "pCritDamageAdd",
+            "value": 609
+          },
+          {
+            "key": "pCritDamageAdd",
+            "value": 194.1
+          }
+        ]
+      },
+      "expected": {
+        "pCritDamageMul": 1,
+        "pCritDamageAdd": 803.1,
+        "mCritRateMul": 1,
+        "mCritRateAdd": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "stat-aggregate-magic-mul-and-add",
+      "ruleId": "stats.effect_stat_keys",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "magic-mul-and-add",
+        "modifiers": [
+          {
+            "key": "mCritRateMul",
+            "value": 4
+          },
+          {
+            "key": "mCritRateAdd",
+            "value": 10
+          }
+        ]
+      },
+      "expected": {
+        "pCritDamageMul": 1,
+        "pCritDamageAdd": 0,
+        "mCritRateMul": 4,
+        "mCritRateAdd": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@ use l2_c4_protocol::game_responses::{
     encode_die, encode_move_to_pawn, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, attack_times, distance_2d, is_facing, is_within_range,
+    action_stop_coords, attack_times, critical_anger_add, distance_2d, is_facing, is_within_range,
     movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
     resolve_melee_hit, MeleeAttacker, MeleeDefender,
 };
@@ -1141,10 +1141,14 @@ fn start_player_melee_swing(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
-    let Some((combat_stats, _prev_head)) = state
+    let Some((combat_stats, _prev_head, weapon_self_id)) = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| s.actor.as_ref().map(|a| (a.combat, a.head)))
+        .and_then(|s| {
+            s.actor
+                .as_ref()
+                .map(|a| (a.combat, a.head, a.equipped_weapon_self_id()))
+        })
     else {
         return;
     };
@@ -1204,7 +1208,14 @@ fn start_player_melee_swing(
         1.0,
     );
 
-    let pos_ctx = position_context(px, py, tx, ty, target_head, false);
+    let pos_ctx = position_context(
+        px,
+        py,
+        tx,
+        ty,
+        target_head,
+        super::stat_sources::is_game_night_now(),
+    );
     let facing = is_facing(
         tx,
         ty,
@@ -1218,8 +1229,9 @@ fn start_player_melee_swing(
         p_atk_rnd: combat_stats.p_atk_rnd,
         accur: combat_stats.accur,
         crit_rate: combat_stats.crit_rate,
-        crit_damage_mul: 1.0,
-        crit_damage_add: 0.0,
+        crit_damage_mul: combat_stats.crit_damage_mul,
+        crit_damage_add: combat_stats.crit_damage_add,
+        critical_anger: critical_anger_add(weapon_self_id, f64::from(psnap.hp)),
         bow: combat_stats.weapon_kind.is_bow(),
         soulshot: false,
         soulshot_grade_flag: 0,
@@ -2075,7 +2087,14 @@ fn tick_single_npc_combat(
             n.head = new_head;
         }
         let timing = attack_times(f64::from(tmpl.atk_spd), false, 0.0, 1.0);
-        let pos_ctx = position_context(nx, ny, tx, ty, player_head, false);
+        let pos_ctx = position_context(
+            nx,
+            ny,
+            tx,
+            ty,
+            player_head,
+            super::stat_sources::is_game_night_now(),
+        );
         let facing = is_facing(
             tx,
             ty,
@@ -2084,13 +2103,22 @@ fn tick_single_npc_combat(
             ny,
             l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
         );
+        // Attack.prepareNpcMeleeHit reads the NPC's accumulated pCritDamageMul/
+        // Add (active effects on the NPC) and passes no Critical Anger bonus.
+        let npc_mods = state
+            .npc_world
+            .npc_effects
+            .get(&npc_id)
+            .map(|effects| super::effects::compute_modifiers(effects, now_ms))
+            .unwrap_or_default();
         let attacker = MeleeAttacker {
             p_atk: tmpl.p_atk,
             p_atk_rnd: tmpl.p_atk_rnd,
             accur: npc_collective_accur(f64::from(tmpl.level), tmpl.base_dex, tmpl.accur),
             crit_rate: tmpl.crit,
-            crit_damage_mul: 1.0,
-            crit_damage_add: 0.0,
+            crit_damage_mul: npc_mods.p_crit_damage_mul,
+            crit_damage_add: npc_mods.p_crit_damage_add,
+            critical_anger: 0.0,
             bow: false,
             soulshot: false,
             soulshot_grade_flag: 0,

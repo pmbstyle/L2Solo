@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 
 use l2_c4_protocol::wire::PacketReader;
-use l2_hot_combat_core::CombatRng;
+use l2_hot_combat_core::{
+    calc_magic_damage, calc_melee_damage, critical_anger_add, hit_chance, js_round,
+    physical_skill_crit_rate, CombatRng, PlayerCombatStats, PositionContext, HITFLAG_CRIT,
+};
 use l2_hot_world_core::{
     EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_HOSTILE, FLAG_RAID_BOSS, FLAG_REAL_PLAYER,
 };
@@ -34,6 +37,11 @@ const CONSOLE_MISSED_HIT: i32 = 43;
 
 const DAGGER_ID: u32 = 10;
 const SWORD_ID: u32 = 2369;
+const RING_OF_BAIUM_ID: u32 = 6658;
+const CRITICAL_DAMAGE_SWORD_ID: u32 = 4688;
+const STORMBRINGER_ID: u32 = 4681;
+const SAINT_SPEAR_ID: u32 = 6370;
+const IMPERIAL_STAFF_ID: u32 = 6366;
 const LEATHER_SHIELD_ID: u32 = 18;
 const DUAL_FIST_ID: u32 = 2368;
 const CRYSTAL_A_GRADE_ID: u32 = 1461;
@@ -41,7 +49,7 @@ const MITHRIL_ARROW_ID: u32 = 1344;
 const HELPER_NPC_ID: u32 = 5199;
 const CONSOLE_DEPLETED_MP: i32 = 24;
 
-fn gremlin_template(mob_hp: f64) -> NpcTemplate {
+fn gremlin_template(mob_hp: f64, evasion: f64) -> NpcTemplate {
     NpcTemplate {
         self_id: 5198,
         display_id: None,
@@ -63,7 +71,7 @@ fn gremlin_template(mob_hp: f64) -> NpcTemplate {
         m_atk: 3.0,
         m_def: 32.0,
         accur: 4.75,
-        evasion: 0.0,
+        evasion,
         crit: 40.0,
         atk_spd: 278,
         cast_spd: 253,
@@ -96,6 +104,7 @@ struct WorldSpec<'a> {
     player_x: i32,
     mob_x: i32,
     mob_hp: f64,
+    mob_evasion: f64,
     mob_hostile: bool,
     mob_clan: &'a str,
     spawn_helper: bool,
@@ -113,6 +122,7 @@ fn base_spec<'a>() -> WorldSpec<'a> {
         player_x: MOB_X - 30,
         mob_x: MOB_X,
         mob_hp: 50_000.0,
+        mob_evasion: 0.0,
         mob_hostile: false,
         mob_clan: "",
         spawn_helper: false,
@@ -151,7 +161,7 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
     world_data.npc_templates.clear();
     world_data.npc_spawns.clear();
     world_data.seven_signs_npcs.clear();
-    let mut gremlin = gremlin_template(spec.mob_hp);
+    let mut gremlin = gremlin_template(spec.mob_hp, spec.mob_evasion);
     gremlin.hostile = spec.mob_hostile;
     world_data.add_test_npc(
         gremlin,
@@ -178,7 +188,7 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
         },
     );
     if spec.spawn_helper {
-        let mut helper = gremlin_template(spec.mob_hp);
+        let mut helper = gremlin_template(spec.mob_hp, spec.mob_evasion);
         helper.self_id = HELPER_NPC_ID;
         helper.name = "Gremlin Helper".to_string();
         helper.hostile = false;
@@ -464,6 +474,69 @@ fn seed_with_first_roll(pred: impl Fn(f64) -> bool) -> u64 {
             pred(rng.next_f64())
         })
         .expect("deterministic seed")
+}
+
+fn seed_with_rolls(n: usize, pred: impl Fn(&[f64]) -> bool) -> u64 {
+    (1u64..500_000)
+        .find(|&seed| {
+            let mut rng = CombatRng::new(seed);
+            let rolls: Vec<f64> = (0..n).map(|_| rng.next_f64()).collect();
+            pred(&rolls)
+        })
+        .expect("deterministic seed")
+}
+
+/// Decodes an Attack (0x05) packet into `(src, target, damage, flags)`.
+fn attack_packet(pkts: &[Vec<u8>]) -> Option<(i32, i32, i32, u8)> {
+    let pkt = pkts.iter().find(|p| p.first() == Some(&0x05))?;
+    let mut r = PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x05));
+    Some((
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_c().unwrap(),
+    ))
+}
+
+/// Decodes the actor-hit ConsoleText (0x64, caption 35) damage parameter.
+fn actor_hit_damage(pkts: &[Vec<u8>]) -> Option<i32> {
+    for pkt in pkts.iter().filter(|p| p.first() == Some(&0x64)) {
+        let mut r = PacketReader::new(pkt);
+        assert_eq!(r.opcode(), Some(0x64));
+        let caption = r.read_d().unwrap();
+        let count = r.read_d().unwrap();
+        if caption != CONSOLE_ACTOR_HIT || count < 1 {
+            continue;
+        }
+        let kind = r.read_d().unwrap();
+        let value = r.read_d().unwrap();
+        if kind == 1 {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn expected_melee_damage(
+    stats: &PlayerCombatStats,
+    critical: bool,
+    crit_add: f64,
+    spread: f64,
+    p_def: f64,
+) -> i32 {
+    js_round(calc_melee_damage(
+        stats.p_atk,
+        stats.p_atk_rnd,
+        p_def,
+        critical,
+        false,
+        0.0,
+        stats.crit_damage_mul,
+        crit_add,
+        spread,
+    ))
+    .max(0.0) as i32
 }
 
 // ---------------------------------------------------------------------------
@@ -2227,4 +2300,459 @@ fn toggle_state_is_dropped_on_logout_and_relogin_like_js() {
     assert!(w.state.sessions.get(&1).unwrap().effects.is_empty());
     let fresh = ConnSession::new([0x11; 8]);
     assert!(fresh.effects.is_empty());
+}
+
+/// `Attack.prepareMeleeHit` passes pCritDamageMul/Add and WeaponSA.criticalAnger
+/// into HitRules.melee. Drive real hot melee swings with representative stats
+/// and weapons and compare the Attack packet damage/flags with the JS formula.
+#[test]
+fn melee_crit_damage_modifiers_and_critical_anger_follow_stats() {
+    // (a) Vicious Stance 312 lvl 20 adds pCritDamageAdd 609 on a normal crit.
+    let mut w = build_world(
+        "melee_vicious_stance",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7)],
+            skills: &[(312, 20)],
+            ..base_spec()
+        },
+    );
+    let pkts = request_skill(&mut w, 312);
+    assert!(!opcodes(&pkts).contains(&0x48));
+    assert!(has_toggle_effect(&w, 312), "Vicious Stance active: {:?}", opcodes(&pkts));
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    assert!(
+        (stats.crit_damage_add - 609.0).abs() < 1e-9,
+        "Vicious Stance 312 lvl 20 pCritDamageAdd: {}",
+        stats.crit_damage_add
+    );
+    let seed = seed_with_rolls(5, |r| r[0] < 0.97 && r[3] * 1000.0 < stats.crit_rate);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (src, dst, damage, flags) = attack_packet(&pkts).expect("player melee Attack (0x05)");
+    assert_eq!((src, dst), (w.player_id as i32, w.mob_id as i32));
+    assert_ne!(flags & HITFLAG_CRIT, 0, "seed {seed} must crit");
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    let expected = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
+    assert_eq!(damage, expected, "Vicious Stance crit damage");
+    let without_stance = expected_melee_damage(&stats, true, 0.0, spread, 39.0);
+    assert!(damage > without_stance, "pCritDamageAdd 609 must raise a crit");
+
+    // (b) Ring of Baium 6658 adds pCritDamageMul 1.15 from the full stat snapshot.
+    let mut w = build_world(
+        "melee_ring_baium",
+        WorldSpec {
+            equipped: &[(SWORD_ID, 7), (RING_OF_BAIUM_ID, 4)],
+            ..base_spec()
+        },
+    );
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    assert!(
+        (stats.crit_damage_mul - 1.15).abs() < 1e-9,
+        "Ring of Baium pCritDamageMul: {}",
+        stats.crit_damage_mul
+    );
+    let seed = seed_with_rolls(5, |r| r[0] < 0.97 && r[3] * 1000.0 < stats.crit_rate);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("Ring of Baium Attack");
+    assert_ne!(flags & HITFLAG_CRIT, 0);
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    let expected = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
+    assert_eq!(damage, expected, "Ring of Baium crit damage with x1.15");
+
+    // (c) SA Critical Damage weapon 4688 (Katana - Critical Damage, skill 3023 lvl 2)
+    // adds pCritDamageAdd 194.1.
+    let mut w = build_world(
+        "melee_sa_crit_damage",
+        WorldSpec {
+            equipped: &[(CRITICAL_DAMAGE_SWORD_ID, 7)],
+            ..base_spec()
+        },
+    );
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    assert!(
+        (stats.crit_damage_add - 194.1).abs() < 1e-9,
+        "Katana - Critical Damage pCritDamageAdd: {}",
+        stats.crit_damage_add
+    );
+    let seed = seed_with_rolls(5, |r| r[0] < 0.97 && r[3] * 1000.0 < stats.crit_rate);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("SA crit damage Attack");
+    assert_ne!(flags & HITFLAG_CRIT, 0);
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    let expected = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
+    assert_eq!(damage, expected, "SA Critical Damage crit damage");
+
+    // (d) Stormbringer 4681 adds Critical Anger 248 on a crit above 12 HP.
+    let mut w = build_world(
+        "melee_critical_anger_high_hp",
+        WorldSpec {
+            equipped: &[(STORMBRINGER_ID, 7)],
+            hp_fraction: 0.5,
+            ..base_spec()
+        },
+    );
+    let hp = f64::from(w.state.hot_world.get_entity(w.player_id).unwrap().hp);
+    assert!(hp > 12.0, "high-HP world starts above 12 HP: {hp}");
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    let anger = critical_anger_add(STORMBRINGER_ID, hp);
+    assert!((anger - 248.0).abs() < 1e-9);
+    let seed = seed_with_rolls(5, |r| r[0] < 0.97 && r[3] * 1000.0 < stats.crit_rate);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("Critical Anger Attack");
+    assert_ne!(flags & HITFLAG_CRIT, 0);
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    let expected = expected_melee_damage(&stats, true, stats.crit_damage_add + anger, spread, 39.0);
+    assert_eq!(damage, expected, "Critical Anger +248 on crit");
+    let no_anger = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
+    assert!(damage > no_anger, "Critical Anger must raise a crit");
+
+    // (e) Same weapon at 12 HP or below gets no Critical Anger bonus.
+    let mut w = build_world(
+        "melee_critical_anger_low_hp",
+        WorldSpec {
+            equipped: &[(STORMBRINGER_ID, 7)],
+            hp_fraction: 0.008,
+            ..base_spec()
+        },
+    );
+    let hp = f64::from(w.state.hot_world.get_entity(w.player_id).unwrap().hp);
+    assert!(hp > 0.0 && hp <= 12.0, "low-HP world stays above 0 and <= 12 HP: {hp}");
+    assert_eq!(critical_anger_add(STORMBRINGER_ID, hp), 0.0);
+    let stats = w.session().actor.as_ref().unwrap().combat;
+    let seed = seed_with_rolls(5, |r| r[0] < 0.97 && r[3] * 1000.0 < stats.crit_rate);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&w);
+    let mut out = Vec::new();
+    rt.on_action(&mut w.state, 1, w.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("low-HP Critical Anger Attack");
+    assert_ne!(flags & HITFLAG_CRIT, 0);
+    let mut rng = CombatRng::new(seed);
+    let _hit = rng.next_f64();
+    let _perfect = rng.next_f64();
+    let _block = rng.next_f64();
+    let _crit = rng.next_f64();
+    let spread = rng.next_f64();
+    let expected = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
+    assert_eq!(damage, expected, "no Critical Anger at <= 12 HP");
+}
+
+/// Shock Blast 361 and Spoil Crush 348 carry BaseCritRate 15: the hot generic
+/// physical-skill path rolls `15 * 10 * STR_mod` after the rounded formula and
+/// doubles the rounded damage on success (`HitRules.physicalSkill`).
+#[test]
+fn physical_skill_crit_rolls_and_doubles_damage() {
+    let crit_world = |tag: &str, seed: u64| {
+        build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(SAINT_SPEAR_ID, 7)],
+                skills: &[(361, 1)],
+                seed,
+                ..base_spec()
+            },
+        )
+    };
+    let stats_for = |w: &CombatWorld| w.session().actor.as_ref().unwrap().combat;
+    let probe = crit_world("phys_skill_probe", 7);
+    let probe_stats = stats_for(&probe);
+    let rate = physical_skill_crit_rate(15.0, f64::from(probe_stats.str));
+    assert!(rate > 0.0, "BaseCritRate 15 with STR {} gives a rate", probe_stats.str);
+    let crit_seed = seed_with_rolls(2, |r| r[1] * 1000.0 < rate);
+    let plain_seed = seed_with_rolls(2, |r| r[1] * 1000.0 >= rate);
+
+    for (tag, seed, expect_crit) in [
+        ("phys_skill_shock_blast_crit", crit_seed, true),
+        ("phys_skill_shock_blast_plain", plain_seed, false),
+    ] {
+        let mut w = crit_world(tag, seed);
+        let stats = stats_for(&w);
+        let mp_before = w.entity_mp(w.player_id);
+        let hp_before = w.entity_hp(w.mob_id);
+        let pkts = request_skill(&mut w, 361);
+        assert!(opcodes(&pkts).contains(&0x48), "361 cast starts: {:?}", opcodes(&pkts));
+        let cast = w.session().combat.active_cast.expect("active cast snapshot");
+        assert_eq!(cast.base_crit_rate, 15.0, "Shock Blast BaseCritRate loaded");
+        let power = cast.power;
+        let hit_ms = skill_started_hit_time(&pkts);
+        w.state.npc_world.rng = CombatRng::new(seed);
+        let pkts = land_skill(&mut w, hit_ms);
+        let damage = actor_hit_damage(&pkts).expect("Shock Blast damage console text");
+        let mut rng = CombatRng::new(seed);
+        let spread = rng.next_f64();
+        let crit_roll = rng.next_f64();
+        let base = js_round(calc_melee_damage(
+            stats.p_atk,
+            stats.p_atk_rnd,
+            39.0,
+            false,
+            false,
+            power,
+            stats.crit_damage_mul,
+            stats.crit_damage_add,
+            spread,
+        ))
+        .max(0.0) as i32;
+        let rolled_crit = rate > 0.0 && rate > crit_roll * 1000.0;
+        assert_eq!(rolled_crit, expect_crit, "seed {seed} crit roll {crit_roll}");
+        let expected = if rolled_crit { base * 2 } else { base };
+        assert_eq!(damage, expected, "{tag}: crit={expect_crit} rate={rate}");
+        assert!(w.entity_hp(w.mob_id) < hp_before, "{tag}: damage applied");
+        assert!(w.entity_mp(w.player_id) < mp_before, "{tag}: MP spent");
+    }
+
+    // Spoil Crush 348 (damage + spoil_on_hit) uses the same loaded BaseCritRate
+    // for both a critical and a non-critical roll.
+    let probe = build_world(
+        "phys_skill_spoil_crush_probe",
+        WorldSpec {
+            equipped: &[(IMPERIAL_STAFF_ID, 14)],
+            skills: &[(348, 1)],
+            ..base_spec()
+        },
+    );
+    let probe_rate = physical_skill_crit_rate(15.0, f64::from(stats_for(&probe).str));
+    let crit_seed = seed_with_rolls(2, |r| r[1] * 1000.0 < probe_rate);
+    let plain_seed = seed_with_rolls(2, |r| r[1] * 1000.0 >= probe_rate);
+    for (tag, seed, expect_crit) in [
+        ("phys_skill_spoil_crush_crit", crit_seed, true),
+        ("phys_skill_spoil_crush_plain", plain_seed, false),
+    ] {
+        let mut w = build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(IMPERIAL_STAFF_ID, 14)],
+                skills: &[(348, 1)],
+                seed,
+                ..base_spec()
+            },
+        );
+        let stats = stats_for(&w);
+        let rate = physical_skill_crit_rate(15.0, f64::from(stats.str));
+        w.state.npc_world.rng = CombatRng::new(seed);
+        let pkts = request_skill(&mut w, 348);
+        assert!(opcodes(&pkts).contains(&0x48), "{tag}: 348 cast starts: {:?}", opcodes(&pkts));
+        let cast = w.session().combat.active_cast.expect("Spoil Crush cast");
+        assert_eq!(cast.base_crit_rate, 15.0, "Spoil Crush BaseCritRate loaded");
+        let power = cast.power;
+        let hit_ms = skill_started_hit_time(&pkts);
+        w.state.npc_world.rng = CombatRng::new(seed);
+        let pkts = land_skill(&mut w, hit_ms);
+        let damage = actor_hit_damage(&pkts).expect("Spoil Crush damage");
+        let mut rng = CombatRng::new(seed);
+        let spread = rng.next_f64();
+        let crit_roll = rng.next_f64();
+        let base = js_round(calc_melee_damage(
+            stats.p_atk,
+            stats.p_atk_rnd,
+            39.0,
+            false,
+            false,
+            power,
+            stats.crit_damage_mul,
+            stats.crit_damage_add,
+            spread,
+        ))
+        .max(0.0) as i32;
+        let rolled_crit = rate > 0.0 && rate > crit_roll * 1000.0;
+        assert_eq!(rolled_crit, expect_crit, "{tag}: seed {seed} crit roll {crit_roll}");
+        let expected = if rolled_crit { base * 2 } else { base };
+        assert_eq!(damage, expected, "{tag}: Spoil Crush crit={expect_crit}");
+    }
+}
+
+/// Wild Magic 1303 lvl 2 gives mCritRateMul 4.0; hot magic damage must use it
+/// when resolving the magic critical (`Attack.prepareSkillDamage` ->
+/// `Formulas.magicCriticalRate`). The seed crits under x4 but not under x1.
+#[test]
+fn magic_crit_rate_uses_wild_magic_multiplier() {
+    let mut w = build_world(
+        "magic_wild_magic_buff",
+        WorldSpec {
+            skills: &[(1303, 2), (1177, 1)],
+            ..base_spec()
+        },
+    );
+    let base_stats = w.session().actor.as_ref().unwrap().combat;
+    let base_rate = l2_hot_combat_core::magic_critical_rate(
+        base_stats.m_crit_rate_mul,
+        base_stats.m_crit_rate_add,
+        base_stats.wit,
+        base_stats.weapon_kind.is_armed(),
+    );
+    assert!((base_stats.m_crit_rate_mul - 1.0).abs() < 1e-9);
+
+    // Wild Magic 1303 lvl 2 is a friendly buff; target self.
+    w.state.sessions.get_mut(&1).unwrap().target_id = Some(w.player_id as i32);
+    let pkts = request_skill(&mut w, 1303);
+    assert!(opcodes(&pkts).contains(&0x48), "Wild Magic cast starts: {:?}", opcodes(&pkts));
+    let hit_ms = skill_started_hit_time(&pkts);
+    let _ = land_skill(&mut w, hit_ms);
+    let mods = mods_now(&w);
+    assert!(
+        (mods.m_crit_rate_mul - 4.0).abs() < 1e-9,
+        "Wild Magic lvl 2 mCritRateMul: {}",
+        mods.m_crit_rate_mul
+    );
+    let buff_stats = w.session().actor.as_ref().unwrap().combat;
+    assert!((buff_stats.m_crit_rate_mul - 4.0).abs() < 1e-9);
+    let buff_rate = l2_hot_combat_core::magic_critical_rate(
+        buff_stats.m_crit_rate_mul,
+        buff_stats.m_crit_rate_add,
+        buff_stats.wit,
+        buff_stats.weapon_kind.is_armed(),
+    );
+    assert!((buff_rate - base_rate * 4.0).abs() < 1e-9, "x4 rate: base {base_rate} buff {buff_rate}");
+
+    let seed = seed_with_rolls(3, |r| {
+        r[0] < 0.5 && r[2] * 1000.0 >= base_rate && r[2] * 1000.0 < buff_rate
+    });
+    w.state.sessions.get_mut(&1).unwrap().target_id = Some(w.mob_id as i32);
+    w.state.npc_world.rng = CombatRng::new(seed);
+    let pkts = request_skill(&mut w, 1177);
+    assert!(opcodes(&pkts).contains(&0x48), "Wind Strike cast starts: {:?}", opcodes(&pkts));
+    let hit_ms = skill_started_hit_time(&pkts);
+    let pkts = land_skill(&mut w, hit_ms);
+    let damage = actor_hit_damage(&pkts).expect("Wind Strike damage with Wild Magic");
+    let expected = js_round(calc_magic_damage(
+        buff_stats.m_atk,
+        12.0,
+        32.0,
+        false,
+        false,
+        true,
+    ))
+    .max(0.0) as i32;
+    assert_eq!(damage, expected, "Wild Magic x4 magic crit damage");
+
+    // Negative control: the same seed and cast without Wild Magic does not crit.
+    let mut plain = build_world(
+        "magic_plain",
+        WorldSpec {
+            skills: &[(1177, 1)],
+            ..base_spec()
+        },
+    );
+    let plain_stats = plain.session().actor.as_ref().unwrap().combat;
+    let plain_rate = l2_hot_combat_core::magic_critical_rate(
+        plain_stats.m_crit_rate_mul,
+        plain_stats.m_crit_rate_add,
+        plain_stats.wit,
+        plain_stats.weapon_kind.is_armed(),
+    );
+    assert!((plain_rate - base_rate).abs() < 1e-9);
+    plain.state.npc_world.rng = CombatRng::new(seed);
+    let pkts = request_skill(&mut plain, 1177);
+    assert!(opcodes(&pkts).contains(&0x48));
+    let hit_ms = skill_started_hit_time(&pkts);
+    let pkts = land_skill(&mut plain, hit_ms);
+    let plain_damage = actor_hit_damage(&pkts).expect("Wind Strike damage without Wild Magic");
+    let plain_expected = js_round(calc_magic_damage(
+        plain_stats.m_atk,
+        12.0,
+        32.0,
+        false,
+        false,
+        false,
+    ))
+    .max(0.0) as i32;
+    assert_eq!(plain_damage, plain_expected, "plain magic damage");
+    assert!(damage > plain_damage * 3, "x4 crit {damage} vs non-crit {plain_damage}");
+}
+
+/// `Attack.positionContext` passes `GameTime.isNight()`; the hot player melee
+/// path now calls `stat_sources::is_game_night_now()`. With a front-facing target
+/// and evasion 80 the day chance is ~0.95 and the night chance ~0.855, so a
+/// first roll in (0.87, 0.93) lands by day and misses at night.
+#[test]
+fn night_hit_chance_penalty_applies_to_hot_melee() {
+    let seed = seed_with_first_roll(|roll| roll > 0.87 && roll < 0.93);
+    let make_world = |tag: &str| {
+        build_world(
+            tag,
+            WorldSpec {
+                equipped: &[(SWORD_ID, 7)],
+                player_x: MOB_X + 30,
+                mob_evasion: 46.14,
+                seed,
+                ..base_spec()
+            },
+        )
+    };
+
+    let mut day = make_world("night_penalty_day");
+    let stats = day.session().actor.as_ref().unwrap().combat;
+    let front = PositionContext {
+        behind: false,
+        front: true,
+        night: false,
+    };
+    let night = PositionContext {
+        night: true,
+        ..front
+    };
+    let target_evasion = l2_hot_combat_core::npc_collective_evasion(1.0, 30, 46.14);
+    let day_chance = hit_chance(stats.accur, target_evasion, front, 0.0);
+    let night_chance = hit_chance(stats.accur, target_evasion, night, 0.0);
+    assert!(
+        day_chance > 0.94 && night_chance > 0.85 && night_chance < 0.86,
+        "expected day ~0.95 and night ~0.855, got {day_chance}/{night_chance}"
+    );
+
+    let guard = super::stat_sources::force_game_night_for_test(false);
+    day.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&day);
+    let mut out = Vec::new();
+    rt.on_action(&mut day.state, 1, day.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("day Attack packet");
+    assert_eq!(flags & l2_hot_combat_core::HITFLAG_MISS, 0, "day roll must land");
+    assert!(damage > 0, "day hit deals damage");
+    drop(guard);
+
+    let mut at_night = make_world("night_penalty_night");
+    let _guard = super::stat_sources::force_game_night_for_test(true);
+    at_night.state.npc_world.rng = CombatRng::new(seed);
+    let rt = test_runtime(&at_night);
+    let mut out = Vec::new();
+    rt.on_action(&mut at_night.state, 1, at_night.mob_id as i32, &mut out);
+    let pkts = packets_of(&out);
+    let (_, _, damage, flags) = attack_packet(&pkts).expect("night Attack packet");
+    assert_ne!(flags & l2_hot_combat_core::HITFLAG_MISS, 0, "night -10% turns the roll into a miss");
+    assert_eq!(damage, 0, "missed night swing deals no damage");
 }

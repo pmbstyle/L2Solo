@@ -271,6 +271,19 @@ struct PlayerActorView {
     weight_penalty: i32,
 }
 
+impl PlayerActorView {
+    /// Equipped weapon self id (`Backpack.fetchEquippedWeapon`): right hand,
+    /// falling back to the two-handed slot (`build_char_info_packet` layout).
+    pub(super) fn equipped_weapon_self_id(&self) -> u32 {
+        let id = if self.paperdoll[7].self_id != 0 {
+            self.paperdoll[7].self_id
+        } else {
+            self.paperdoll[14].self_id
+        };
+        u32::try_from(id).unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct PendingClanInvite {
     requestor_conn: u64,

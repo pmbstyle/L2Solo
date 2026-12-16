@@ -4,12 +4,12 @@
 
 Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `834e0d8ae07b4eec49abc9595f553321118713ed`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity and D2-1 castle shop tax/treasury registered
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity, D2-1 castle shop tax/treasury and D3a combat crit/modifier registered
 
 ## Summary
 
-- Rows: **110**
-- Registry rules mapped: **50**
+- Rows: **115**
+- Registry rules mapped: **55**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -22,13 +22,13 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
 | D2 | Economy / inventory / trade / items | 22 | 16 | 8 | 0 | 0 |
-| D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
+| D3 | Combat / stats / skills / effects / enchant | 17 | 6 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **110** | **50** | **53** | **2** | **7** |
+| **Total** | | **115** | **55** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 37 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 42 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -1447,8 +1447,8 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 
 | Area | Rows |
 | --- | --- |
-| Stats, modifiers and caps | `D3.stats-modifiers-caps` |
-| Hit, critical, land and resist | `D3.hit-crit-land-resist` |
+| Stats, modifiers and caps | `D3.stats-modifiers-caps`, `stats.effect_stat_keys` |
+| Hit, critical, land and resist | `D3.hit-crit-land-resist`, `hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` |
 | Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit` |
 | Skills, effects and summons | `D3.skills-effects-summons` |
 | Soulshots and spiritshots | `D3.soulshots-spiritshots` |
@@ -1464,9 +1464,14 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 
 | Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
-| `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
-| `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `stats.effect_stat_keys` | `stats.effect_stat_keys` | Stats, modifiers and caps | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `hit.night` | `hit.night` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | closed | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `crit.physical` | `crit.physical` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `crit.physical_skill` | `crit.physical_skill` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `crit.magic` | `crit.magic` | Hit, critical, land and resist | tested-only | yes | not-modeled | none | 1 | partial | m4-combat-crit | [#330](https://github.com/TON14/L2Solo/issues/330) |
+| `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | planned | lead | [#330](https://github.com/TON14/L2Solo/issues/330) |
 | `D3.skills-effects-summons` | - | Skills, effects and summons | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `D3.soulshots-spiritshots` | - | Soulshots and spiritshots | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
 | `D3.regen` | - | HP/MP/CP regeneration | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
@@ -1492,12 +1497,31 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: crates/l2-stat-core, l2-hot-combat-core and l2-server stat/modifier paths; issue 297 records hall/castle recovery and conditional consumers.
+- Rust implementation: l2-stat-core, l2-hot-combat-core (EffectStatModifiers/PlayerCombatStats) and l2-server stat_sources/effects/packets/combat/skills/bot paths; crit modifier keys wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/CalculateStats.js, src/GameServer/Actor/CharacterStatus.js, src/GameServer/Effects/EffectStats.js
-- Data audit: Planned: audit C4 stat tables and caps.
-- Gap status: `planned`
-- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
-- Plan: Formalize stat modifier composition, caps and conditional stat application against C4 formulas; issue 297 tracks residuals (hall/castle recovery, conditional consumers); add vectors and register rule ids.
+- Data audit: hit-crit.json audits the crit modifier keys and sources; full C4 stat tables/caps and remaining key-domain coverage are planned.
+- Gap status: `planned` - Crit modifier keys are closed by stats.effect_stat_keys (hit-crit.json data audit + runtime tests); flat item key mCritRate on items 6657/6616 (skills 3557/3595) and the wider stat-key domain remain open (issue 330).
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: Crit modifier keys (pCritDamageMul/Add, mCritRateMul/Add) are wired and audited in stats.effect_stat_keys; remaining work: full C4 stat tables/composition/caps, conditional and situational gating, and the still-dropped target/race/undead/PvP/weapon/elemental/absorb/shieldDefAngle/cancelAdd keys in EffectStatModifiers::apply_stat. Cross-link issues 330, 293, 287 and 297.
+
+##### `stats.effect_stat_keys` - Crit modifier stat keys accumulated from effect/equipment sources (pCritDamageMul/Add, mCritRateMul/Add)
+
+- Rule mapping: registry rule `stats.effect_stat_keys`
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0)
+- Model: No Lean model: f64 add/mul accumulation and source gating are tested-only; hit-crit.json audits the pinned skill/equipment/weapon data for the four crit keys and representative aggregates.
+- C4 authority: C4 skill/item data and pre-cutover L2Solo JS EffectStats multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage and C4WeaponSA/C4EquipmentItemSkills parity reference
+- Semantic owner: l2-hot-combat-core EffectStatModifiers/PlayerCombatStats + l2-server stat_sources and combat/skill/bot consumers; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-effect-stats`, `l2solo-js-equipment-skills-data`, `l2solo-js-skill-rules-data`, `l2solo-js-weapon-sa-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/effects.rs::EffectStatModifiers::apply_stat`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`, `crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions`, `crates/l2-server/src/game_server/effects.rs::compute_modifiers`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Effects/EffectStats.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`, `crates/l2-skills-core/src/skill_rules_data.rs`, `crates/l2-items-core/src/equipment_skills_data.rs`, `data/Items/weapon_sa.json`; symbols `multiplier`, `add`, `prepareMeleeHit`, `prepareNpcMeleeHit`, `prepareSkillDamage`, `criticalAnger`, `pCritDamageMul`, `pCritDamageAdd`, `mCritRateMul`, `mCritRateAdd`
+- Data audit: hit-crit.json (stats.effect_stat_keys vectors): data-audit-crit-stat-keys (skill pCritDamageAdd 193/312; 9 base pCritDamageMul skills plus 355/357/1348/1357 in SituationalStats only; 10 mCritRateMul skills; 0 mCritRateAdd skills; 13 equipment pCritDamageAdd items; 16 weapon_sa.json pCritDamageAdd entries = 2 unconditional inline + 14 minEnchantLevel-4 conditional; 4681 Critical Anger passive 3026 with +248 at HP > 12; residual flat mCritRate items 6657/6616 (skills 3557/3595)) and stat-aggregate vectors for Vicious Stance + Ring of Baium, Wild Magic + Prophecy of Water and add/mul combinations; crate tests also pin the runtime stat_sources values.
+- Gap status: `partial` - Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 
 ##### `D3.hit-crit-land-resist` - Hit, critical, land and resist rules
 
@@ -1512,12 +1536,88 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: crates/l2-hot-combat-core and l2-combat-verified.
+- Rust implementation: l2-hot-combat-core (hit_chance/position_context/crit helpers) and l2-combat-verified; crit/night paths wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Actor/Generics/ReceivedHit.js
-- Data audit: Planned: audit C4 hit/crit/land/resist constants and caps.
-- Gap status: `planned`
-- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
-- Plan: Model hit/critical/land/resist probability and bounds rules (accuracy/evasion, level difference, lucky and conditional modifiers) from C4/Lisvus/Mobius and pre-cutover JS; extract exact integer/rational bounds and vectors.
+- Data audit: hit-crit.json audits the BaseCritRate/mCritRateMul/crit-stat-key data; hit/land/resist data audits beyond these remain planned.
+- Gap status: `planned` - Night hit penalty and the physical/skill/magic crit modifier wiring are closed in this slice; hit/crit residuals (situational crit, shield landing, effect land/resist, magic resist/lethal/cast-break) remain open under issue 330 and issue 293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+- Plan: hit.night and the physical crit rules (crit.physical, crit.physical_skill, crit.magic) are registered with vectors and runtime tests; remaining work: hit.physical context/is_facing head=0 edge and cold-bot/expected-hit context policy, situational behind-target crit stats, shield block/perfect-block semantics, physical-skill shields, effect land/resist save-stat mapping/sources, and magic resist/lethal/cast-break rules. Cross-link issues 330, 293 and 287.
+
+##### `hit.night` - Night hit-chance penalty (-10%) in hot combat position context
+
+- Rule mapping: registry rule `hit.night`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: modifier = 100 + (zDiff > 50 ? 3 : zDiff < -50 ? -3 : 0) + (behind ? 10 : (!front ? 5 : 0)) + (night ? -10 : 0); rawPermille = (80 + 2*(accuracy - evasion)) * 10 * modifier / 100; chance = clamp(rawPermille, 200, 980) / 1000; hit = chance >= rng
+- Model: No Lean model for this runtime context wiring; the hit-chance formula is f64/RNG tested-only (the integer [200,980] clamp helper has CombatLean.Proofs.clamp_hit_chance_spec).
+- C4 authority: C4/L2J Lisvus calcHitMiss night -10 modifier > pre-cutover L2Solo JS Formulas.hitChance/Attack.positionContext/GameTime.isNight parity reference
+- Semantic owner: l2-hot-combat-core position_context/hit_chance + l2-server hot melee/NPC/bot position context; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-formulas`, `l2solo-js-game-time`, `l2solo-js-hit-rules`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::hit_chance`, `crates/l2-hot-combat-core/src/lib.rs::position_context`; runtime: `crates/l2-server/src/game_server/stat_sources.rs::is_game_night_now`, `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/World/GameTime.js`; symbols `hitChance`, `positionContext`, `isNight`
+- Data audit: hit-crit.json (hit.night vectors): day/night neutral, behind/side/front and z +/-60 combinations, upper/lower clamp and the 0.719/0.72/0.721 roll boundaries (0.72 is an inclusive hit; 0.721 is a true miss), cross-checked against real Formulas.hitChance. Hot tests force day and night and assert the same seed lands by day but misses at night.
+- Gap status: `closed` - The night -10% penalty is applied at the three hot position_context call sites (player melee, NPC melee, hot bot melee) and covered by hit-crit.json plus deterministic runtime day/night tests for player normal melee and hot bot melee; NPC melee passes the same is_game_night_now into position_context and is inspection-only. Remaining hit/crit residuals (head=0 facing edge, cold-bot/expected-hit context policy) stay under hit.physical and issue 330; cross-link issue 293 for the hot-skill follow-up list.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `crit.physical` - Physical critical branch: collective crit roll, pCritDamageMul/Add and Critical Anger 4681
+
+- Rule mapping: registry rule `crit.physical`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: collectiveCritRate = clamp(DEX_mod * weaponCrit * pCritRateMul + pCritRateAdd, 0, 500); roll when collectiveCritRate > rng*1000; critDamage = 2*max(0,critDamageMul)*(70*(pAtk*shot + skillPower)/pDef) + (critDamageAdd + anger)*70/pDef; anger = (weapon == 4681 && hp > 12) ? 248 : 0 only on a critical normal player or hot bot melee hit (not NPC melee or a perfect block); blowDamage = 70*(max(0,critDamageMul)*(pAtk*shot + power) + critDamageAdd*6.5)/max(1,pDef) + max(0,pAtkRnd)*spread
+- Model: No Lean model: f64 crit-rate/crit-damage arithmetic and RNG rolls are pinned by hit-crit.json and hot runtime tests; the integer [0,500] crit clamp helper is covered by C4Lean.Proofs.clamp_crit_rate_spec only.
+- C4 authority: C4/L2J Lisvus calcCrit/calcPhysDam/calcBlowDamage > pre-cutover L2Solo JS Formulas.calcMeleeDamage/calcBlowDamage, HitRules.melee, Attack.prepareMeleeHit/prepareNpcMeleeHit and C4WeaponSA.criticalAnger parity reference
+- Semantic owner: l2-hot-combat-core melee/blow formulas + l2-server player/NPC/bot melee callers; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-c4-weapon-sa`, `l2solo-js-equipment-skills-data`, `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-skill-rules-data`, `l2solo-js-weapon-sa-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`, `crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage`, `crates/l2-hot-combat-core/src/lib.rs::critical_anger_add`, `crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/combat.rs::start_player_melee_swing`, `crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`, `crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Items/C4WeaponSA.js`, `data/Items/weapon_sa.json`; symbols `calcMeleeDamage`, `calcBlowDamage`, `rollCritical`, `melee`, `prepareMeleeHit`, `prepareNpcMeleeHit`, `criticalAnger`
+- Data audit: hit-crit.json (crit.physical vectors): collective crit-rate composition/cap, roll boundaries, melee crit damage with Vicious Stance 312 (+609), Ring of Baium 6658 (x1.15), SA Critical Damage 194.1, Critical Anger 4681 at HP 13/12 and other weapons, non-crit/blocked-by-critical conditions, blow crit damage and blow skill crit, cross-checked against real Formulas and HitRules; hot tests drive Vicious Stance, Ring of Baium, SA Critical Damage and Stormbringer player melee, and bot tests cover cached-view crit stats plus 4681 Critical Anger from the cached weapon/HP; core tests cover shield-succeed Critical Anger and perfect-block suppression.
+- Gap status: `partial` - Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats, Critical Anger HP drain/on-crit procs and target/PvP/weapon/undead/race damage multipliers remain open and are tracked under issue 330 (cross-link issue 293). The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
+
+##### `crit.physical_skill` - Physical skill and blow critical rate, roll and post-round double damage
+
+- Rule mapping: registry rule `crit.physical_skill`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: rate = baseCritRate > 0 ? baseCritRate * 10 * STR_mod(max(1, round(str))) : 0; critical = rate > 0 && rate > rng*1000; damage = critical ? round(formula * modifier) * 2 : round(formula * modifier)
+- Model: No Lean model: f64 rate formula and RNG roll are tested-only; hit-crit.json pins rate/roll/damage doubling and a data audit of all BaseCritRate skills, and hot runtime tests cast Shock Blast 361 and Spoil Crush 348 with deterministic crit/non-crit seeds.
+- C4 authority: C4 skill BaseCritRate data and L2J Lisvus calcCrit-for-skills shape > pre-cutover L2Solo JS HitRules.physicalSkillCritRate/physicalSkill and Attack.prepareSkillDamage parity reference
+- Semantic owner: l2-hot-combat-core physical_skill_crit_rate + l2-server physical skill/blow/charge-spender damage paths; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate`, `crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit`, `crates/l2-hot-combat-core/src/lib.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage`; runtime: `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage`, `crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Combat/HitRules.js`, `src/GameServer/Actor/Attack.js`, `crates/l2-skills-core/src/skill_rules_data.rs`, `src/GameServer/Formulas.js`; symbols `physicalSkillCritRate`, `physicalSkill`, `prepareSkillDamage`, `BaseCritRate`, `rollCritical`
+- Data audit: hit-crit.json (crit.physical_skill vectors): BaseCritRate 15 x STR 0/1/20/20.6/30/40/60/99 and negative/fractional STR, zero/negative base, roll boundaries at 0.1799/0.18, non-blow and blow post-round doubling, and data-audit-base-crit-rate-skills (6 skills at 15, 0 blow skills). Hot tests assert base_crit_rate loading and crit/non-crit damage for Shock Blast 361 and Spoil Crush 348.
+- Gap status: `partial` - Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block, target/PvP modifiers and shots in physical-skill resolution remain open in other slices (issue 330, cross-link issue 293).
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+
+##### `crit.magic` - Magic critical rate/roll with mCritRateMul/Add and x4 damage
+
+- Rule mapping: registry rule `crit.magic`
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: magicCritRate = clamp(8 * (weapon ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300); critical = magicCritRate > rng*1000; magicDamage = magicCritical ? 4 * (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef)) : (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef))
+- Model: No Lean model for the f64/RNG runtime path; hit-crit.json pins rate composition with WIT/weapon, mCritRateMul/Add and cap 300, roll boundaries, x4 damage and a data audit of the 10 mCritRateMul skills.
+- C4 authority: C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical max 300 > pre-cutover L2Solo JS Formulas.magicCriticalRate/HitRules.magicSkill/Attack.prepareSkillDamage parity reference
+- Semantic owner: l2-hot-combat-core magic_critical_rate/resolve_magic_skill_hit + l2-server hot skill and bot magic callers; row owner: m4-combat-crit
+- Public citations: `l2solo-js-attack`, `l2solo-js-equipment-skills-data`, `l2solo-js-formulas`, `l2solo-js-hit-rules`, `l2solo-js-skill-rules-data`
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/hit-crit.json`
+- Rust implementation: pureCore: `crates/l2-hot-combat-core/src/lib.rs::magic_critical_rate`, `crates/l2-hot-combat-core/src/lib.rs::roll_critical`, `crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage`, `crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit`, `crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects`; runtime: `crates/l2-server/src/game_server/skills.rs::compute_skill_damage`, `crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Actor/Attack.js`, `src/GameServer/Combat/HitRules.js`, `crates/l2-skills-core/src/skill_rules_data.rs`; symbols `magicCriticalRate`, `prepareSkillDamage`, `magicSkill`, `mCritRateMul`, `mCritRateAdd`
+- Data audit: hit-crit.json (crit.magic vectors): unarmed/armed base rates, WIT 20/30/40/99, Wild Magic x4, Curse of Abyss x0.7, add 10/-100, multiplier/add caps, roll boundaries 0.007/0.008 and 0.031/0.032, x4 magic damage, data-audit-mcrit-rate-skills (10 mCritRateMul skills, 0 mCritRateAdd) and data-audit-crit-stat-keys residual flat mCritRate items; hot test casts Wild Magic 1303 lvl 2 then Wind Strike 1177 and proves the same seed crits at x4 but not at x1.
+- Gap status: `partial` - mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage is unchanged and tested. Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and magic resist/order divergences are separate; tracked under issue 330.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 
 ##### `D3.physical-magic-blow-overhit` - Physical, magic, blow and overhit damage
 
@@ -1532,13 +1632,13 @@ Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/over
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
-- Rust implementation: Discovery target: crates/l2-hot-combat-core and l2-combat-verified damage paths.
+- Rust implementation: l2-hot-combat-core and l2-combat-verified damage paths; crit modifiers and Critical Anger wired in this slice.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Skills/C4SkillRules.js
-- Data audit: Planned: audit C4 damage constants, weapon/SA contributions and caps.
-- Gap status: `planned`
-- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Data audit: hit-crit.json audits the crit modifier sources; full C4 damage constants/SA contributions and overhit data audits remain planned.
+- Gap status: `planned` - Crit damage modifiers and Critical Anger damage add are wired (crit.physical); target/PvP/weapon/undead/race modifiers and shield/reflect/absorb remain open under issue 330/293.
+- Issue: [#330](https://github.com/TON14/L2Solo/issues/330)
 - Cross domains: D1
-- Plan: Model physical/magic/blow/overhit damage formulas and caps; cross-link D1 exp.overhit_bonus (reward side already oracle-tested) and issue 288 blow/effect parity; add vectors and register rule ids.
+- Plan: Physical/blow/magic formulas exist and crit/Magic crit modifiers are wired; remaining work: target/PvP/weapon/undead/race damage multipliers, shield/NPC shield/shieldDefAngle handling in physical skills, melee reflection/absorb, non-blow physical-skill shield/perfect-block, overhit edge rails, and the reference divergences R-D3a-1..5. Cross-link issues 330, 293, 288 and 287.
 
 ##### `D3.skills-effects-summons` - Skills, effects and summons
 

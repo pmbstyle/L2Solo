@@ -1069,13 +1069,43 @@ fn rank_index(rank: &str) -> i32 {
 // JS GameTime day/night parity (EffectStats.SituationContext.night).
 // ---------------------------------------------------------------------------
 
-/// JS `GameTime.isNight()` at the current wall clock.
-fn is_game_night_now() -> bool {
+/// JS `GameTime.isNight()` at the current wall clock. Shared by the stat
+/// condition sources and the hot combat hit-chance context.
+pub(super) fn is_game_night_now() -> bool {
+    #[cfg(test)]
+    if let Some(value) = NIGHT_OVERRIDE.with(|cell| cell.get()) {
+        return value;
+    }
     let unix_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as u64)
         .unwrap_or(0);
     is_game_night_at(unix_ms)
+}
+
+// Test-only thread-local night override so hot combat tests can pin day/night
+// without depending on the wall clock. Runtime builds compile this out.
+#[cfg(test)]
+thread_local! {
+    static NIGHT_OVERRIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) struct TestNightOverride(Option<bool>);
+
+#[cfg(test)]
+impl Drop for TestNightOverride {
+    fn drop(&mut self) {
+        NIGHT_OVERRIDE.with(|cell| cell.set(self.0));
+    }
+}
+
+/// Forces `is_game_night_now()` to return `value` until the returned guard is
+/// dropped (restoring the previous thread-local override).
+#[cfg(test)]
+pub(super) fn force_game_night_for_test(value: bool) -> TestNightOverride {
+    let previous = NIGHT_OVERRIDE.with(|cell| cell.replace(Some(value)));
+    TestNightOverride(previous)
 }
 
 fn is_game_night_at(unix_ms: u64) -> bool {

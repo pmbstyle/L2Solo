@@ -1239,8 +1239,8 @@ fn tick_single_bot_retaliation(
             return;
         };
         let m_crit_rate = magic_critical_rate(
-            1.0,
-            0.0,
+            cached.view.combat.m_crit_rate_mul,
+            cached.view.combat.m_crit_rate_add,
             cached.view.combat.wit,
             cached.view.combat.weapon_kind.is_armed(),
         );
@@ -1445,7 +1445,14 @@ fn tick_single_bot_retaliation(
         cached.view.combat.reuse_delay,
         1.0,
     );
-    let pos_ctx = position_context(bx, by, ax, ay, attacker_head, false);
+    let pos_ctx = position_context(
+        bx,
+        by,
+        ax,
+        ay,
+        attacker_head,
+        super::stat_sources::is_game_night_now(),
+    );
     let facing = is_facing(
         ax,
         ay,
@@ -1459,8 +1466,16 @@ fn tick_single_bot_retaliation(
         p_atk_rnd: cached.view.combat.p_atk_rnd,
         accur: cached.view.combat.accur,
         crit_rate: cached.view.combat.crit_rate,
-        crit_damage_mul: 1.0,
-        crit_damage_add: 0.0,
+        crit_damage_mul: cached.view.combat.crit_damage_mul,
+        crit_damage_add: cached.view.combat.crit_damage_add,
+        // Pre-cutover bots attack through Attack.prepareMeleeHit, which passes
+        // WeaponSA.criticalAnger(actor): Stormbringer 4681 adds 248 while the
+        // bot's HP is above 12. Read the cached view's equipped weapon id and
+        // the bot's live hot-world HP.
+        critical_anger: l2_hot_combat_core::critical_anger_add(
+            cached.view.equipped_weapon_self_id(),
+            f64::from(bot_snap.hp),
+        ),
         bow: cached.view.combat.weapon_kind.is_bow(),
         soulshot: false,
         soulshot_grade_flag: 0,
@@ -3827,6 +3842,7 @@ mod tests {
                 mp_cost: 0.0,
                 hp_cost: 0.0,
                 power: 500.0,
+                base_crit_rate: 0.0,
                 magic_level: 0.0,
                 level_depend: 1.0,
                 rolls_magic_level: false,
@@ -4829,5 +4845,464 @@ mod tests {
         );
         assert!(packets(&out).iter().any(|p| p.first() == Some(&0x06)), "bot Die packet");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Bot retaliation melee reads the cached view's crit-damage stats
+    /// (`Attack.prepareMeleeHit`-shaped) and applies the matched pCritDamageMul/
+    /// Add from the full stat snapshot. This case uses the default non-4681
+    /// weapon, so Critical Anger does not apply; see the 4681 test below.
+    #[test]
+    fn bot_melee_uses_cached_view_crit_damage_modifiers() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut state = empty_state(&world);
+        add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+        {
+            let view = &mut state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get_mut(&BOT_ID)
+                .unwrap()
+                .view;
+            view.combat.crit_rate = 500.0;
+            view.combat.crit_damage_mul = 1.5;
+            view.combat.crit_damage_add = 100.0;
+        }
+        let bot_stats = state
+            .sim
+            .living
+            .bot_visibility
+            .views
+            .get(&BOT_ID)
+            .unwrap()
+            .view
+            .combat;
+        let defender_p_def = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .actor
+            .as_ref()
+            .unwrap()
+            .combat
+            .p_def;
+        let seed = (1u64..100_000)
+            .find(|&candidate| {
+                let mut rng = l2_hot_combat_core::CombatRng::new(candidate);
+                let hit = rng.next_f64();
+                let _perfect = rng.next_f64();
+                let _block = rng.next_f64();
+                let crit = rng.next_f64();
+                hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
+            })
+            .expect("deterministic bot melee crit seed");
+        notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+        state
+            .sim
+            .living
+            .bot_visibility
+            .retaliation
+            .get_mut(&BOT_ID)
+            .unwrap()
+            .next_action_ms = 0;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+        let mut out = Vec::new();
+        tick_bot_combat(&mut state, &mut out);
+        let pkts = packets(&out);
+        let atk = pkts
+            .iter()
+            .find(|p| p.first().copied() == Some(0x05))
+            .expect("bot retaliation Attack (0x05)");
+        let mut r = PacketReader::new(atk);
+        assert_eq!(r.read_d().unwrap(), BOT_ID as i32);
+        assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+        let damage = r.read_d().unwrap();
+        let flags = r.read_c().unwrap();
+        assert_ne!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0, "bot melee crit flag");
+        let mut rng = l2_hot_combat_core::CombatRng::new(seed);
+        let _hit = rng.next_f64();
+        let _perfect = rng.next_f64();
+        let _block = rng.next_f64();
+        let _crit = rng.next_f64();
+        let spread = rng.next_f64();
+        let expected = l2_hot_combat_core::js_round(l2_hot_combat_core::calc_melee_damage(
+            bot_stats.p_atk,
+            bot_stats.p_atk_rnd,
+            defender_p_def,
+            true,
+            false,
+            0.0,
+            1.5,
+            100.0,
+            spread,
+        ))
+        .max(0.0) as i32;
+        assert_eq!(
+            damage, expected,
+            "bot melee must use cached view pCritDamageMul/Add; non-4681 weapon adds no Critical Anger"
+        );
+        let no_mods = l2_hot_combat_core::js_round(l2_hot_combat_core::calc_melee_damage(
+            bot_stats.p_atk,
+            bot_stats.p_atk_rnd,
+            defender_p_def,
+            true,
+            false,
+            0.0,
+            1.0,
+            0.0,
+            spread,
+        ))
+        .max(0.0) as i32;
+        assert!(damage > no_mods, "cached view crit mods must raise the bot crit");
+    }
+
+    /// Pre-cutover bots attack through Attack.prepareMeleeHit, which passes
+    /// WeaponSA.criticalAnger(actor). Hot bot melee computes Critical Anger from
+    /// the cached view's equipped weapon id (Stormbringer 4681) and the bot's
+    /// live hot-world HP (> 12 adds 248; HP <= 12 adds 0).
+    #[test]
+    fn bot_melee_applies_critical_anger_from_equipped_weapon() {
+        let world = LoadedWorldData::minimal_builtin();
+        let run = |hp_override: Option<f32>| -> (f64, i32) {
+            let mut state = empty_state(&world);
+            add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+            {
+                let view = &mut state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .views
+                    .get_mut(&BOT_ID)
+                    .unwrap()
+                    .view;
+                view.paperdoll[7].self_id = 4681;
+                view.paperdoll[14].self_id = 0;
+                view.paperdoll[7].enchant = 0;
+                view.combat.crit_rate = 500.0;
+                view.combat.crit_damage_mul = 1.0;
+                view.combat.crit_damage_add = 0.0;
+            }
+            if let Some(hp) = hp_override {
+                let snap = state.hot_world.get_entity(BOT_ID as u32).unwrap();
+                let _ = state.hot_world.set_vitals(
+                    BOT_ID as u32,
+                    hp,
+                    snap.max_hp,
+                    snap.mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                );
+            }
+            let bot_hp = f64::from(state.hot_world.get_entity(BOT_ID as u32).unwrap().hp);
+            let bot_stats = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get(&BOT_ID)
+                .unwrap()
+                .view
+                .combat;
+            let defender_p_def = state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .actor
+                .as_ref()
+                .unwrap()
+                .combat
+                .p_def;
+            let seed = (1u64..100_000)
+                .find(|&candidate| {
+                    let mut rng = l2_hot_combat_core::CombatRng::new(candidate);
+                    let hit = rng.next_f64();
+                    let _perfect = rng.next_f64();
+                    let _block = rng.next_f64();
+                    let crit = rng.next_f64();
+                    hit < 0.2 && crit * 1000.0 < bot_stats.crit_rate
+                })
+                .expect("deterministic bot melee crit seed");
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .retaliation
+                .get_mut(&BOT_ID)
+                .unwrap()
+                .next_action_ms = 0;
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            let pkts = packets(&out);
+            let atk = pkts
+                .iter()
+                .find(|p| p.first().copied() == Some(0x05))
+                .expect("bot retaliation Attack (0x05)");
+            let mut r = PacketReader::new(atk);
+            assert_eq!(r.read_d().unwrap(), BOT_ID as i32);
+            assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+            let damage = r.read_d().unwrap();
+            let flags = r.read_c().unwrap();
+            assert_ne!(flags & l2_hot_combat_core::HITFLAG_CRIT, 0, "bot melee crit flag");
+            let mut rng = l2_hot_combat_core::CombatRng::new(seed);
+            let _hit = rng.next_f64();
+            let _perfect = rng.next_f64();
+            let _block = rng.next_f64();
+            let _crit = rng.next_f64();
+            let spread = rng.next_f64();
+            let anger = l2_hot_combat_core::critical_anger_add(4681, bot_hp);
+            let expected = l2_hot_combat_core::js_round(l2_hot_combat_core::calc_melee_damage(
+                bot_stats.p_atk,
+                bot_stats.p_atk_rnd,
+                defender_p_def,
+                true,
+                false,
+                0.0,
+                1.0,
+                anger,
+                spread,
+            ))
+            .max(0.0) as i32;
+            assert_eq!(
+                damage, expected,
+                "bot melee Critical Anger at HP {bot_hp}: expected add {anger}"
+            );
+            (bot_hp, damage)
+        };
+
+        let (high_hp, high_damage) = run(None);
+        assert!(high_hp > 12.0, "default bot HP is above the 12-HP gate: {high_hp}");
+        assert_eq!(
+            l2_hot_combat_core::critical_anger_add(4681, high_hp),
+            248.0
+        );
+        let (low_hp, low_damage) = run(Some(10.0));
+        assert!(low_hp <= 12.0, "low-HP bot world: {low_hp}");
+        assert_eq!(
+            l2_hot_combat_core::critical_anger_add(4681, low_hp),
+            0.0
+        );
+        assert!(
+            high_damage > low_damage,
+            "4681 bot crit at HP {high_hp} ({high_damage}) must outdamage HP {low_hp} ({low_damage})"
+        );
+    }
+
+    /// Bot melee position_context passes the current GameTime night flag; the
+    /// same first roll lands by day and misses at night. NPC melee night wiring
+    /// uses the same shared helper and is inspection-only (see gap report).
+    #[test]
+    fn bot_melee_night_penalty_applies_to_hit_chance() {
+        let world = LoadedWorldData::minimal_builtin();
+        let run = |night: bool| -> (bool, i32) {
+            let mut state = empty_state(&world);
+            add_tracked_bot(&mut state, &world, -71338 + 20, 258271, -3104, None);
+            let bot_stats = state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get(&BOT_ID)
+                .unwrap()
+                .view
+                .combat;
+            let (player_evasion, player_head) = {
+                let actor = state.sessions.get(&1).unwrap().actor.as_ref().unwrap();
+                (actor.combat.evasion, actor.head)
+            };
+            let bot_snap = state.hot_world.get_entity(BOT_ID as u32).unwrap();
+            let player_snap = state.hot_world.get_entity(PLAYER_ID as u32).unwrap();
+            let day_ctx = l2_hot_combat_core::position_context(
+                f64::from(bot_snap.x),
+                f64::from(bot_snap.y),
+                f64::from(player_snap.x),
+                f64::from(player_snap.y),
+                player_head,
+                false,
+            );
+            let night_ctx = l2_hot_combat_core::position_context(
+                f64::from(bot_snap.x),
+                f64::from(bot_snap.y),
+                f64::from(player_snap.x),
+                f64::from(player_snap.y),
+                player_head,
+                true,
+            );
+            let day_chance = l2_hot_combat_core::hit_chance(bot_stats.accur, player_evasion, day_ctx, 0.0);
+            let night_chance = l2_hot_combat_core::hit_chance(bot_stats.accur, player_evasion, night_ctx, 0.0);
+            assert!(
+                day_chance > night_chance,
+                "night -10% must lower bot hit chance: day {day_chance} night {night_chance}"
+            );
+            let seed = (1u64..100_000)
+                .find(|&candidate| {
+                    let mut rng = l2_hot_combat_core::CombatRng::new(candidate);
+                    let roll = rng.next_f64();
+                    roll > night_chance && roll < day_chance
+                })
+                .expect("deterministic day-hit/night-miss seed");
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .retaliation
+                .get_mut(&BOT_ID)
+                .unwrap()
+                .next_action_ms = 0;
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            let pkts = packets(&out);
+            let atk = pkts
+                .iter()
+                .find(|p| p.first().copied() == Some(0x05))
+                .expect("bot retaliation Attack (0x05)");
+            let mut r = PacketReader::new(atk);
+            assert_eq!(r.read_d().unwrap(), BOT_ID as i32);
+            assert_eq!(r.read_d().unwrap(), PLAYER_ID as i32);
+            let damage = r.read_d().unwrap();
+            let flags = r.read_c().unwrap();
+            let landed = flags & l2_hot_combat_core::HITFLAG_MISS == 0;
+            let _ = night;
+            (landed, damage)
+        };
+
+        let day_guard = super::super::stat_sources::force_game_night_for_test(false);
+        let (day_landed, day_damage) = run(false);
+        drop(day_guard);
+        let (night_landed, night_damage) = {
+            let _night_guard = super::super::stat_sources::force_game_night_for_test(true);
+            run(true)
+        };
+        assert!(day_landed && day_damage > 0, "day bot melee lands ({day_landed}, {day_damage})");
+        assert!(!night_landed && night_damage == 0, "night -10% turns bot melee into a miss ({night_landed}, {night_damage})");
+    }
+
+    /// Bot magic critical reads mCritRateMul from the cached view; the same
+    /// seed crits with x4 (Wild Magic-shaped) but not at the base rate.
+    #[test]
+    fn bot_magic_uses_cached_view_mcrit_rate_modifiers() {
+        let world = LoadedWorldData::minimal_builtin();
+        let mut probe_state = empty_state(&world);
+        add_tracked_bot(&mut probe_state, &world, -71338 + 50, 258271, -3104, None);
+        let (wit, armed) = {
+            let view = &probe_state
+                .sim
+                .living
+                .bot_visibility
+                .views
+                .get(&BOT_ID)
+                .unwrap()
+                .view;
+            (view.combat.wit, view.combat.weapon_kind.is_armed())
+        };
+        let base_rate = l2_hot_combat_core::magic_critical_rate(1.0, 0.0, wit, armed);
+        let x4_rate = l2_hot_combat_core::magic_critical_rate(4.0, 0.0, wit, armed);
+        let seed = (1u64..100_000)
+            .find(|&candidate| {
+                let mut rng = l2_hot_combat_core::CombatRng::new(candidate);
+                let crit = rng.next_f64();
+                crit * 1000.0 >= base_rate && crit * 1000.0 < x4_rate
+            })
+            .expect("deterministic bot magic crit seed");
+        let run = |mult: f64| -> (f64, i32) {
+            let mut state = empty_state(&world);
+            let skill = BotCombatSkill {
+                skill_id: 1177,
+                level: 1,
+                magic: true,
+                power: 5.0,
+                magic_level: 0.0,
+                level_depend: 1.0,
+                rolls_magic: false,
+                base_hit_time: 100.0,
+                static_hit_time: true,
+                base_reuse: 1000.0,
+                static_reuse: true,
+                mp_cost: 5.0,
+                range: 600.0,
+            };
+            add_tracked_bot(&mut state, &world, -71338 + 50, 258271, -3104, Some(skill));
+            let target_m_def = state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .actor
+                .as_ref()
+                .unwrap()
+                .combat
+                .m_def;
+            let (m_atk, wit, armed) = {
+                let view = &mut state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .views
+                    .get_mut(&BOT_ID)
+                    .unwrap()
+                    .view;
+                view.combat.m_crit_rate_mul = mult;
+                (
+                    view.combat.m_atk,
+                    view.combat.wit,
+                    view.combat.weapon_kind.is_armed(),
+                )
+            };
+            let rate = l2_hot_combat_core::magic_critical_rate(mult, 0.0, wit, armed);
+            notify_bot_attacked(&mut state, BOT_ID as u32, PLAYER_ID as u32);
+            state
+                .sim
+                .living
+                .bot_visibility
+                .retaliation
+                .get_mut(&BOT_ID)
+                .unwrap()
+                .next_action_ms = 0;
+            let mut out = Vec::new();
+            tick_bot_combat(&mut state, &mut out);
+            {
+                let pending = state
+                    .sim
+                    .living
+                    .bot_visibility
+                    .retaliation
+                    .get_mut(&BOT_ID)
+                    .unwrap()
+                    .pending
+                    .as_mut()
+                    .expect("bot magic pending launch");
+                pending.land_at_ms = 0;
+            }
+            state.npc_world.rng = l2_hot_combat_core::CombatRng::new(seed);
+            let before = state.hot_world.get_entity(PLAYER_ID as u32).unwrap();
+            let before_total = f64::from(before.hp) + f64::from(before.cp);
+            let mut out2 = Vec::new();
+            tick_bot_combat(&mut state, &mut out2);
+            let after = state.hot_world.get_entity(PLAYER_ID as u32).unwrap();
+            let dealt = (before_total - (f64::from(after.hp) + f64::from(after.cp))).round() as i32;
+            let mut rng = l2_hot_combat_core::CombatRng::new(seed);
+            let roll = rng.next_f64();
+            let critical = rate > roll * 1000.0;
+            assert_eq!(critical, mult > 1.0, "seed crits only under the x4 multiplier");
+            let expected = l2_hot_combat_core::js_round(l2_hot_combat_core::calc_magic_damage(
+                m_atk,
+                5.0,
+                target_m_def,
+                false,
+                false,
+                critical,
+            ))
+            .max(0.0) as i32;
+            assert_eq!(dealt, expected, "bot magic crit damage mult={mult} rate={rate}");
+            (rate, dealt)
+        };
+        let (base_rate, plain) = run(1.0);
+        let (buff_rate, buffed) = run(4.0);
+        assert!((buff_rate - base_rate * 4.0).abs() < 1e-9);
+        assert!(buffed > plain * 3, "x4 crit {buffed} vs plain {plain}");
     }
 }

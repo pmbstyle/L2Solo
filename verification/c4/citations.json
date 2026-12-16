@@ -594,10 +594,19 @@
       "path": "src/GameServer/Formulas.js",
       "symbols": [
         "calcAcquiredExp",
-        "calcResurrectRestorePercent"
+        "calcResurrectRestorePercent",
+        "calcBaseMod",
+        "hitChance",
+        "calcHitChance",
+        "rollCritical",
+        "calcMeleeDamage",
+        "calcPhysicalDamage",
+        "calcBlowDamage",
+        "magicCriticalRate",
+        "calcMagicDamage"
       ],
       "contentSha256": "110cace364f62c692359bf5e0c67f142cbe159381c359634d8f3b6b8b4770339",
-      "notes": "Pre-cutover JS formulas; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod."
+      "notes": "Pre-cutover JS formulas: base stat modifiers, hit chance/roll, melee/blow/magic damage, magic critical rate; resurrection delegates to the native helper, calcAcquiredExp is level^2 * mod."
     },
     "l2solo-js-quest-step": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Quest/QuestStep.js",
@@ -1721,10 +1730,16 @@
       "symbols": [
         "resolveSkillTargets",
         "isValidSkillTarget",
-        "distance2d"
+        "distance2d",
+        "prepareMeleeHit",
+        "prepareNpcMeleeHit",
+        "prepareSkillDamage",
+        "positionContext",
+        "fetchSituationalCriticalRate",
+        "targetPosition"
       ],
       "contentSha256": "08fbaef67d4f8d37756bb3274f4d4c0abee4311f63fdbe6e3f8ecd33622d3112",
-      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity."
+      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity. Also covers attack preparation: pCritDamageMul/Add and WeaponSA.criticalAnger at melee, pCritDamageMul/Add at skill, magic mCritRateMul/Add and GameTime night in positionContext."
     },
     "l2solo-js-skill-exec": {
       "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/SkillExec.js",
@@ -1991,6 +2006,99 @@
       ],
       "contentSha256": "7e4714887ff01e763718e5fdaacf1499b516caa14dfa4fbf396571340e83aefd",
       "notes": "Pre-cutover JS Seven Signs rules used by the tax-limit vectors: controls(state, seal) is period VALIDATE && winner != 0 && owners[seal] === winner, and STRIFE is seal index 3; SevenSigns.taxLimit maps strife() 0/1/2 to [15, 5, 25]."
+    },
+    "l2solo-js-hit-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Combat/HitRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Combat/HitRules.js",
+      "symbols": [
+        "melee",
+        "physicalSkill",
+        "magicSkill",
+        "physicalSkillCritRate",
+        "blowLandChance",
+        "blowLands"
+      ],
+      "contentSha256": "cc024d5a8529c4f3d23fb31f2237ba6dc53d30fecd090011feb6c1bb6261f428",
+      "notes": "Pre-cutover JS hit resolution: physical skill crit rate/roll, melee crit damage/anger, blow and magic branches."
+    },
+    "l2solo-js-c4-weapon-sa": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4WeaponSA.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4WeaponSA.js",
+      "symbols": [
+        "criticalAnger",
+        "pvpMultiplier",
+        "onCritical"
+      ],
+      "contentSha256": "24e3da6917601f65b9e9a153a1521c37f937ab6e69ba9268a6f7a53d00f72e04",
+      "notes": "Pre-cutover JS weapon SA: criticalAnger returns 248 while weapon 4681 is equipped and HP > 12; onCritical drains 12 HP and runs on-crit procs (proc wiring remains D3b)."
+    },
+    "l2solo-js-game-time": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/GameTime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/GameTime.js",
+      "symbols": [
+        "isNight",
+        "gameMinute",
+        "elapsedInGameDay",
+        "SUNRISE_MINUTE"
+      ],
+      "contentSha256": "68eec6795447a26aa51e666654ff20c0190cd8c9d045b71c1c6d39dfa4c20d80",
+      "notes": "Pre-cutover JS game clock: a 4-hour real day with 24 game hours; night is gameMinute < 360 (00:00-06:00), matching stat_sources::game_is_night."
+    },
+    "l2solo-js-skill-rules-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-skills-core/src/skill_rules_data.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-skills-core/src/skill_rules_data.rs",
+      "symbols": [
+        "BaseCritRate",
+        "mCritRateMul",
+        "mCritRateAdd",
+        "pCritDamageMul",
+        "pCritDamageAdd"
+      ],
+      "contentSha256": "8b2666f10bafea04fd611354349667e9ee7298bf720d989897f433d5dc13a881",
+      "notes": "Pre-cutover typed skill rule data read by the JS C4SkillRules resolver: BaseCritRate 15 on skills 345/346/347/348/361/362, 10 mCritRateMul entries, pCritDamageMul/Add entries."
+    },
+    "l2solo-js-equipment-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/equipment_skills_data.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-items-core/src/equipment_skills_data.rs",
+      "symbols": [
+        "pCritDamageMul",
+        "pCritDamageAdd",
+        "pCritRateMul",
+        "pCritRateAdd",
+        "mCritRate",
+        "SkillLevelData"
+      ],
+      "contentSha256": "41f1964adcb26369547d873f43db1ce687edcf8e10a25c96add1e5a1cd73847b",
+      "notes": "Pre-cutover typed equipment item skill data: Ring of Baium 6658 pCritDamageMul 1.15 (skill 3561), Critical Damage SAs 3023/3043/3066/3067, Ring of Queen Ant 6660, and flat mCritRate skill entries 3557/3595 (items 6657/6616)."
+    },
+    "l2solo-js-weapon-sa-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Items/weapon_sa.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Items/weapon_sa.json",
+      "symbols": [
+        "4681 Stormbringer - Critical Anger",
+        "4688 Katana - Critical Damage",
+        "passive"
+      ],
+      "contentSha256": "d1dac55b78b08490ee41e117be58d6b4e11691b8baafbc5d954e4b883eb2df18",
+      "notes": "Pre-cutover weapon Special Ability catalog: 4681 Stormbringer passive 3026 Critical Anger (no stat rows; conditional +248 at HP > 12), 4688 Katana - Critical Damage passive 3023 lvl 2."
     }
   },
   "oracleVectorFiles": {
@@ -2158,6 +2266,28 @@
         "l2solo-js-experience-data",
         "lisvus-experience",
         "mobius-experience-xml"
+      ]
+    },
+    "oracle-vectors/hit-crit.json": {
+      "sha256": "38d5f40c0ce97a930843e6988672e17340fe195aecfff48bf583b65d807bec76",
+      "rules": [
+        "crit.magic",
+        "crit.physical",
+        "crit.physical_skill",
+        "hit.night",
+        "stats.effect_stat_keys"
+      ],
+      "citationIds": [
+        "l2solo-js-attack",
+        "l2solo-js-c4-weapon-sa",
+        "l2solo-js-effect-stats",
+        "l2solo-js-equipment-skills-data",
+        "l2solo-js-formulas",
+        "l2solo-js-game-time",
+        "l2solo-js-hit-rules",
+        "l2solo-js-skill-rules-data",
+        "l2solo-js-weapon-sa-data",
+        "l2solo-rust-c4-rules-verified"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {

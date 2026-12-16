@@ -5,7 +5,8 @@
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
 use l2_hot_combat_core::{
     blow_lands, calc_blow_damage, calc_melee_damage, is_behind_target, is_facing, js_round,
-    roll_shield_use, shield_block_rate, DEFAULT_SHIELD_DEFENCE_ANGLE,
+    physical_skill_crit_rate, roll_critical, roll_shield_use, shield_block_rate,
+    DEFAULT_SHIELD_DEFENCE_ANGLE,
     SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
 };
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
@@ -306,11 +307,21 @@ fn apply_blow_damage(
         guarded_p_def,
         cast.power,
         false,
-        mods.p_crit_damage_mul,
-        mods.p_crit_damage_add,
+        combat_stats.crit_damage_mul,
+        combat_stats.crit_damage_add,
         spread_roll,
     );
-    let damage = f64_to_i32(js_round(raw)).max(0);
+    let mut damage = f64_to_i32(js_round(raw)).max(0);
+    // HitRules.physicalSkill rolls the skill's critical after the rounded
+    // formula and doubles the result; no current blow skill has a BaseCritRate,
+    // so this path activates for future/data-driven blow crit rates.
+    let skill_crit_rate =
+        physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
+    if skill_crit_rate > 0.0
+        && roll_critical(skill_crit_rate, state.npc_world.rng.next_f64())
+    {
+        damage = damage.saturating_mul(2);
+    }
     apply_cast_hit(
         world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
         now_ms, outbound,
@@ -371,11 +382,18 @@ fn apply_charge_spender_damage(
         false,
         false,
         cast.power,
-        1.0,
-        0.0,
+        combat_stats.crit_damage_mul,
+        combat_stats.crit_damage_add,
         spread_roll,
     );
-    let base = f64_to_i32(js_round(raw)).max(0);
+    let mut base = f64_to_i32(js_round(raw)).max(0);
+    let skill_crit_rate =
+        physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
+    if skill_crit_rate > 0.0
+        && roll_critical(skill_crit_rate, state.npc_world.rng.next_f64())
+    {
+        base = base.saturating_mul(2);
+    }
     let damage = f64_to_i32(js_round(
         f64::from(base) * super::skill_requirements::charge_damage_multiplier(charge_count),
     ))
