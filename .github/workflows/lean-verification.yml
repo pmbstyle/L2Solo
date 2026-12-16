@@ -65,7 +65,7 @@ jobs:
           rustc -vV
           cargo --version
 
-      - name: Cargo tests (verified cores: progression, C4 rules, economy)
+      - name: "Cargo tests (verified cores: progression, C4 rules, economy)"
         run: cargo test -p l2-progression-verified -p l2-c4-rules-verified -p l2-economy-verified --locked
 
       - name: JS parity vector drift check
