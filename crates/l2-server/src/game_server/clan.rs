@@ -1153,11 +1153,12 @@ pub(super) fn broadcast_relation_changed_for(
     clan_leader: Option<i64>,
     outbound: &mut Vec<OutboundCmd>,
 ) {
-    let Some((char_id, karma, neighbors)) = state.sessions.get(&conn_id).and_then(|s| {
+    let Some((char_id, karma, pvp_flag, neighbors)) = state.sessions.get(&conn_id).and_then(|s| {
         let actor = s.actor.as_ref()?;
         Some((
             actor.char_id,
             actor.karma,
+            actor.pvp_flag,
             s.known_actors.iter().copied().collect::<Vec<_>>(),
         ))
     }) else {
@@ -1167,8 +1168,8 @@ pub(super) fn broadcast_relation_changed_for(
         Some(leader_id) => relation_mask_for_target(target_clan_id, char_id, leader_id),
         None => 0,
     };
-    let auto_attackable = i32::from(karma > 0);
-    let pkt = encode_relation_changed(char_id as i32, relation, auto_attackable, karma, 0);
+    let auto_attackable = i32::from(karma > 0 || pvp_flag > 0);
+    let pkt = encode_relation_changed(char_id as i32, relation, auto_attackable, karma, pvp_flag);
     for other_id in neighbors {
         if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
             queue_send(&mut state.sessions, other_conn, &pkt, outbound);

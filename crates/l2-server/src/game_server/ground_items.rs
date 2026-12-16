@@ -241,7 +241,7 @@ pub(super) fn spawn_ground_item_and_notify(
     ground_id
 }
 
-fn transmit_pickup_console_text(
+pub(super) fn transmit_pickup_console_text(
     state: &mut WorldState,
     conn_id: u64,
     self_id: u32,

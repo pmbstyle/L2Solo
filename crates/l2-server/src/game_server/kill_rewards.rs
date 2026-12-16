@@ -3,7 +3,8 @@
 //! Mirrors the pre-cutover `NpcDied -> World.removeNpc -> NpcRewards` (drop/Adena
 //! groups spawned as ground items around the corpse) and `QuestService.onKill`
 //! hooks. Single-player native kills only: the last-hit player (or a summon's
-//! owner) is the killer. Spoil/Sweeper is a separate follow-up.
+//! owner) is the killer. Spoil marking and Sweep rewards live in
+//! `spoil_sweep.rs`.
 
 use l2_cold_world_core::rates::{
     reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
@@ -29,7 +30,7 @@ struct RolledDrop {
 ///
 /// `adena`/`drop`/`spoil` scale with the progression preset; epic jewelry keeps
 /// C4's independent one-item rate (`epicDropChanceRate`, 1.0 by default).
-fn reward_rate_profile(general: &crate::config::GeneralConfig) -> RateProfile {
+pub(super) fn reward_rate_profile(general: &crate::config::GeneralConfig) -> RateProfile {
     let preset = progression_preset_multiplier(&general.progression_preset);
     RateProfile {
         exp: general.exp_rate * preset,
@@ -89,7 +90,7 @@ fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
 
 /// Resolves ground-item metadata from the item wire table (falling back to
 /// the static item catalog when a test world only registers one of them).
-fn dropped_item_meta(world_data: &LoadedWorldData, item_id: u32) -> (String, bool, f64) {
+pub(super) fn dropped_item_meta(world_data: &LoadedWorldData, item_id: u32) -> (String, bool, f64) {
     let wire = world_data.item_wire.get(&item_id);
     let name = wire
         .map(|w| w.name.clone())

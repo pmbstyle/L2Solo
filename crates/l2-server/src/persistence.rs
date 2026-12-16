@@ -970,6 +970,32 @@ impl WorldStore {
         Ok(updated > 0)
     }
 
+    /// Updates a character's persisted PvP/PK tally and karma
+    /// (`PvpRules.tallyAfterKill` -> `Database.updateCharacterPvpPkKarma`).
+    pub fn update_character_pvp_pk_karma(
+        &mut self,
+        character_id: i64,
+        pvp: i32,
+        pk: i32,
+        karma: i32,
+    ) -> io::Result<()> {
+        self.require_character(character_id)?;
+        let updated = self
+            .conn
+            .execute(
+                "UPDATE characters SET pvp = ?1, pk = ?2, karma = ?3 WHERE id = ?4",
+                params![pvp, pk, karma, character_id],
+            )
+            .map_err(sql_err)?;
+        if updated == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "character not found",
+            ));
+        }
+        Ok(())
+    }
+
     /// Reads one `clan_crests` row by id (server-side crest id stored in `clans.crestId`).
     pub fn fetch_clan_crest(&self, crest_id: i32) -> Option<ClanCrestRecord> {
         self.conn

@@ -68,6 +68,7 @@ mod observer_bridge;
 mod packets;
 mod private_store;
 mod progression;
+mod pvp;
 mod quests;
 mod session;
 mod seven_signs;
@@ -78,6 +79,7 @@ mod shortcuts;
 mod simulation;
 mod skills;
 mod skills_list;
+mod spoil_sweep;
 mod stat_sources;
 mod summon;
 mod teleport;
@@ -205,6 +207,8 @@ struct PlayerActorView {
     sex: i32,
     level: i32,
     karma: i32,
+    /// Active C4 PvP flag (0 or 1) for UserInfo/CharInfo/RelationChanged.
+    pvp_flag: i32,
     hair: i32,
     hair_color: i32,
     face: i32,
@@ -295,6 +299,8 @@ struct ConnSession {
     /// Last reported Expertise penalty grade (`C4GradePenalty.penalty`); used to
     /// emit `EtcStatusUpdate` only when the grade changes.
     expertise_penalty: i32,
+    /// Wall-clock deadline of the 15 s C4 PvP flag (0 = unflagged).
+    pvp_flag_until_ms: u64,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -341,6 +347,7 @@ impl ConnSession {
             skill_reuse_duration_ms: HashMap::new(),
             skill_reuse_level: HashMap::new(),
             expertise_penalty: 0,
+            pvp_flag_until_ms: 0,
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -3270,6 +3277,7 @@ mod tests {
             state_run: false,
             state_attack: false,
             combat: None,
+            spoil: None,
         };
         let cat_snap = l2_hot_world_core::EntitySnapshot {
             entity_id: 1_033_995,

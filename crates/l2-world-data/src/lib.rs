@@ -13,6 +13,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 
+pub mod zones;
+
 /// Vulnerability vector length matching C4 combat stat table:
 /// [bowWpnVuln, bluntWpnVuln, daggerWpnVuln, fireVuln, waterVuln,
 ///  windVuln, earthVuln, holyVuln, darkVuln].

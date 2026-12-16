@@ -53,6 +53,9 @@ pub(super) struct PlayerActiveCast {
     pub is_enemy_target: bool,
     pub is_damage_skill: bool,
     pub is_effect_skill: bool,
+    pub is_spoil: bool,
+    pub is_sweep: bool,
+    pub spoil_on_hit: bool,
     pub is_summon_skill: bool,
     pub summon_npc_template_id: u32,
     pub summon_item_id: u32,
@@ -497,6 +500,9 @@ fn begin_skill_cast(
     let is_enemy_target = semantic.target == "enemy";
     let is_damage_skill = is_damage_skill_type(&semantic.skill_type);
     let is_effect_skill = is_effect_skill_type(&semantic.skill_type);
+    let is_spoil = semantic.skill_type == "spoil";
+    let is_sweep = semantic.skill_type == "sweep";
+    let spoil_on_hit = semantic.spoil_on_hit;
     let is_corpse_target = is_corpse_target_kind(&semantic.target);
     let magic_level = semantic.magic_level.unwrap_or(0.0);
     let level_depend = semantic.level_depend;
@@ -517,6 +523,9 @@ fn begin_skill_cast(
             is_enemy_target,
             is_damage_skill,
             is_effect_skill,
+            is_spoil,
+            is_sweep,
+            spoil_on_hit,
             is_summon_skill,
             summon_npc_template_id,
             summon_item_id,
@@ -605,7 +614,7 @@ pub(super) fn handle_skill_use_request(
 
     // Validate the target before stopping movement or cancelling an active
     // attack/approach: an invalid target must leave existing combat state alone.
-    let (tx, ty, _tz, _target_radius) = match target_is_valid(
+    let (tx, ty, tz, _target_radius) = match target_is_valid(
         state,
         conn_id,
         player_id,
@@ -627,6 +636,47 @@ pub(super) fn handle_skill_use_request(
             return;
         }
     };
+
+    // C4 peace-zone refusal (`SkillExec.handleUser`): an enemy skill against a
+    // playable bot is refused when the caster or target stands in a peace zone
+    // (checked after the Ctrl/relation permission gate, before cast start).
+    let target_is_bot = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|s| s.known_bots.contains(&i64::from(target_u32)))
+        && super::bot_visibility::is_bot_id(state, target_u32);
+    if target_is_bot && semantic.target == "enemy" {
+        if let Some(psnap) = state.hot_world.get_entity(player_id) {
+            if super::pvp::refuse_peace_zone_attack(
+                world_data,
+                state,
+                conn_id,
+                player_id,
+                (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z)),
+                (tx, ty, tz),
+                outbound,
+            ) {
+                return;
+            }
+        }
+    }
+
+    // Spoil/Sweeper pre-cast gates (`SpoilSweep.castSpoil/castSweep` send
+    // ActionFailed before any SkillStarted when the target is ineligible).
+    if semantic.skill_type == "spoil"
+        && !super::spoil_sweep::can_spoil(state, target_u32)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    if semantic.skill_type == "sweep"
+        && !super::spoil_sweep::validate_sweep_cast_target(state, player_id, target_u32)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
 
     cancel_player_attack_and_approach(state, conn_id);
     if is_moving {
@@ -879,7 +929,25 @@ pub(super) fn tick_player_skill_cast(
                 cast.launched = true;
             }
 
-            if cast.is_summon_skill {
+            if cast.is_spoil {
+                super::spoil_sweep::land_spoil(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    player_id,
+                    cast.skill_id,
+                    cast.skill_level,
+                    cast.magic_level,
+                    cast.target_id,
+                    now_ms,
+                    outbound,
+                );
+            } else if cast.is_sweep {
+                super::spoil_sweep::land_sweep(
+                    world_data, store, state, conn_id, player_id, cast.target_id, outbound,
+                );
+            } else if cast.is_summon_skill {
                 let char_id = i64::from(player_id);
                 if state.npc_world.active_summon_for_owner(char_id).is_some()
                     || !super::summon::consume_summon_items(
@@ -939,6 +1007,21 @@ pub(super) fn tick_player_skill_cast(
                         new_hp: f64::from(new_hp),
                         send_status_update: false,
                     },
+                    outbound,
+                );
+            }
+
+            // C4 flags the attacker at an offensive skill's landing, resisted or
+            // not (`Attack.applyRemoteCastEffect` -> `PvpFlag.attack`).
+            if cast.is_enemy_target {
+                super::pvp::mark_attack_on_bot(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    player_id,
+                    cast.target_id,
+                    now_ms,
                     outbound,
                 );
             }
@@ -1101,12 +1184,27 @@ fn apply_skill_damage(
         );
     } else if cast.is_enemy_target && npc_attackable {
         enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+        super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
     } else if cast.is_enemy_target {
         if super::bot_visibility::is_bot_id(state, cast.target_id) {
             super::bot_visibility::notify_bot_attacked(state, cast.target_id, player_id);
         } else if npc_attackable {
             enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
+            super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
         }
+    }
+    // Spoil Crush (`spoil_on_hit`): after the hit resolves, a surviving
+    // unspoiled target rolls the same C4 Spoil chance.
+    if cast.spoil_on_hit {
+        super::spoil_sweep::try_spoil_crush(
+            state,
+            conn_id,
+            cast.skill_id,
+            cast.magic_level,
+            cast.target_id,
+            now_ms,
+            outbound,
+        );
     }
 }
 

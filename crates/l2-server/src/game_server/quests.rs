@@ -74,6 +74,42 @@ pub(super) trait QuestHandler: Send + Sync {
         npc_id: i32,
         rng: &mut dyn FnMut() -> f64,
     ) -> QuestOutcome;
+    /// NPC template ids whose hits trigger `on_attack` (pre-cutover
+    /// `QuestService.attackQuests`, e.g. Q230/Q421 second-prof trials).
+    fn attack_npcs(&self) -> &[i32] {
+        &[]
+    }
+    /// NPC template ids whose casts trigger `on_skill_see` (`skillQuests`,
+    /// e.g. Q216).
+    fn skill_npcs(&self) -> &[i32] {
+        &[]
+    }
+    /// Whether `on_summon_death` is dispatched for this handler
+    /// (`QuestService.onSummonDeath`).
+    fn supports_summon_death(&self) -> bool {
+        false
+    }
+    /// Kill-adjacent quest hook: a player/summon hit on `npc_id` for `damage`.
+    fn on_attack(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        damage: i32,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let _ = (ctx, npc_id, damage, rng);
+        QuestOutcome::None
+    }
+    /// Kill-adjacent quest hook: `skill_id` was cast on `npc_id`.
+    fn on_skill_see(&self, ctx: &ActorContext, npc_id: i32, skill_id: i32) -> QuestOutcome {
+        let _ = (ctx, npc_id, skill_id);
+        QuestOutcome::None
+    }
+    /// Kill-adjacent quest hook: the player's summon/pet `pet_npc_id` died.
+    fn on_summon_death(&self, ctx: &ActorContext, pet_npc_id: i32) -> QuestOutcome {
+        let _ = (ctx, pet_npc_id);
+        QuestOutcome::None
+    }
     fn on_abort(&self, ctx: &ActorContext) -> QuestStepSpec;
 }
 
@@ -177,11 +213,173 @@ impl NameLookup for WorldNameLookup<'_> {
     }
 }
 
+#[cfg(test)]
+pub(super) mod test_hooks {
+    use super::*;
+    use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+
+    pub(crate) const TEST_QUEST_ID: i32 = 990_001;
+    pub(crate) const TEST_ATTACK_NPC: i32 = 794;
+
+    static ATTACK_CALLS: AtomicUsize = AtomicUsize::new(0);
+    static SKILL_SEE_CALLS: AtomicUsize = AtomicUsize::new(0);
+    static SUMMON_DEATH_CALLS: AtomicUsize = AtomicUsize::new(0);
+    static ATTACK_DAMAGE: AtomicI32 = AtomicI32::new(0);
+    static ATTACK_NPC: AtomicI32 = AtomicI32::new(0);
+    static SKILL_ID: AtomicI32 = AtomicI32::new(0);
+    static PET_SELF_ID: AtomicI32 = AtomicI32::new(0);
+    static HOOK_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Serializes tests that inspect the shared counters across modules.
+    pub(crate) fn lock() -> std::sync::MutexGuard<'static, ()> {
+        HOOK_TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) fn reset() {
+        ATTACK_CALLS.store(0, Ordering::SeqCst);
+        SKILL_SEE_CALLS.store(0, Ordering::SeqCst);
+        SUMMON_DEATH_CALLS.store(0, Ordering::SeqCst);
+        ATTACK_DAMAGE.store(0, Ordering::SeqCst);
+        ATTACK_NPC.store(0, Ordering::SeqCst);
+        SKILL_ID.store(0, Ordering::SeqCst);
+        PET_SELF_ID.store(0, Ordering::SeqCst);
+    }
+
+    pub(crate) fn attack_calls() -> usize {
+        ATTACK_CALLS.load(Ordering::SeqCst)
+    }
+    pub(crate) fn skill_see_calls() -> usize {
+        SKILL_SEE_CALLS.load(Ordering::SeqCst)
+    }
+    pub(crate) fn summon_death_calls() -> usize {
+        SUMMON_DEATH_CALLS.load(Ordering::SeqCst)
+    }
+    pub(crate) fn attack_damage() -> i32 {
+        ATTACK_DAMAGE.load(Ordering::SeqCst)
+    }
+    pub(crate) fn attack_npc() -> i32 {
+        ATTACK_NPC.load(Ordering::SeqCst)
+    }
+    pub(crate) fn skill_id() -> i32 {
+        SKILL_ID.load(Ordering::SeqCst)
+    }
+    pub(crate) fn pet_self_id() -> i32 {
+        PET_SELF_ID.load(Ordering::SeqCst)
+    }
+
+    /// Test-only handler verifying the generic hook dispatch; it is only ever
+    /// `started` for tests that seed quest id `990001`.
+    pub(super) struct TestHookHandler;
+
+    const NO_NPCS: &[i32] = &[];
+    const ATTACK_NPCS: &[i32] = &[TEST_ATTACK_NPC];
+    const SKILL_NPCS: &[i32] = &[TEST_ATTACK_NPC];
+
+    impl QuestHandler for TestHookHandler {
+        fn id(&self) -> i32 {
+            TEST_QUEST_ID
+        }
+        fn name(&self) -> &str {
+            "Hook Dispatch Test"
+        }
+        fn npcs(&self) -> &[i32] {
+            NO_NPCS
+        }
+        fn start_npcs(&self) -> &[i32] {
+            NO_NPCS
+        }
+        fn kill_npcs(&self) -> &[i32] {
+            NO_NPCS
+        }
+        fn client_journal(&self) -> bool {
+            false
+        }
+        fn attack_npcs(&self) -> &[i32] {
+            ATTACK_NPCS
+        }
+        fn skill_npcs(&self) -> &[i32] {
+            SKILL_NPCS
+        }
+        fn supports_summon_death(&self) -> bool {
+            true
+        }
+        fn can_talk(&self, _ctx: &ActorContext, _npc_id: i32) -> bool {
+            false
+        }
+        fn event_permits_npc(&self, _event: &str, _npc_id: i32) -> bool {
+            false
+        }
+        fn on_talk(
+            &self,
+            _ctx: &ActorContext,
+            _npc_id: i32,
+            _names: &WorldNameLookup<'_>,
+            _rng: &mut dyn FnMut() -> f64,
+        ) -> QuestOutcome {
+            QuestOutcome::None
+        }
+        fn on_event(
+            &self,
+            _ctx: &ActorContext,
+            _event: &str,
+            _names: &WorldNameLookup<'_>,
+            _rng: &mut dyn FnMut() -> f64,
+        ) -> QuestOutcome {
+            QuestOutcome::None
+        }
+        fn on_kill(
+            &self,
+            _ctx: &ActorContext,
+            _npc_id: i32,
+            _rng: &mut dyn FnMut() -> f64,
+        ) -> QuestOutcome {
+            QuestOutcome::None
+        }
+        fn on_attack(
+            &self,
+            _ctx: &ActorContext,
+            npc_id: i32,
+            damage: i32,
+            _rng: &mut dyn FnMut() -> f64,
+        ) -> QuestOutcome {
+            ATTACK_CALLS.fetch_add(1, Ordering::SeqCst);
+            ATTACK_NPC.store(npc_id, Ordering::SeqCst);
+            ATTACK_DAMAGE.store(damage, Ordering::SeqCst);
+            QuestOutcome::None
+        }
+        fn on_skill_see(&self, _ctx: &ActorContext, npc_id: i32, skill_id: i32) -> QuestOutcome {
+            let _ = npc_id;
+            SKILL_SEE_CALLS.fetch_add(1, Ordering::SeqCst);
+            SKILL_ID.store(skill_id, Ordering::SeqCst);
+            QuestOutcome::None
+        }
+        fn on_summon_death(&self, _ctx: &ActorContext, pet_npc_id: i32) -> QuestOutcome {
+            SUMMON_DEATH_CALLS.fetch_add(1, Ordering::SeqCst);
+            PET_SELF_ID.store(pet_npc_id, Ordering::SeqCst);
+            QuestOutcome::None
+        }
+        fn on_abort(&self, _ctx: &ActorContext) -> QuestStepSpec {
+            QuestStepSpec {
+                takes: Vec::new(),
+                gives: Vec::new(),
+                exp: 0,
+                sp: 0,
+                status: QuestStatus::Created,
+                variables: BTreeMap::new(),
+                beginner_received: None,
+            }
+        }
+    }
+}
+
 struct QuestRegistry {
     handlers: Vec<Box<dyn QuestHandler>>,
     by_id: HashMap<i32, usize>,
     by_npc: HashMap<i32, Vec<usize>>,
     by_kill_npc: HashMap<i32, Vec<usize>>,
+    by_attack_npc: HashMap<i32, Vec<usize>>,
+    by_skill_npc: HashMap<i32, Vec<usize>>,
+    summon_death: Vec<usize>,
 }
 
 impl QuestRegistry {
@@ -196,10 +394,15 @@ impl QuestRegistry {
             }
             handlers.push(Box::new(DeclarativeQuestHandler::new(def)));
         }
+        #[cfg(test)]
+        handlers.push(Box::new(test_hooks::TestHookHandler));
 
         let mut by_id = HashMap::with_capacity(handlers.len());
         let mut by_npc: HashMap<i32, Vec<usize>> = HashMap::new();
         let mut by_kill_npc: HashMap<i32, Vec<usize>> = HashMap::new();
+        let mut by_attack_npc: HashMap<i32, Vec<usize>> = HashMap::new();
+        let mut by_skill_npc: HashMap<i32, Vec<usize>> = HashMap::new();
+        let mut summon_death: Vec<usize> = Vec::new();
         for (idx, h) in handlers.iter().enumerate() {
             by_id.insert(h.id(), idx);
             for &npc_id in h.npcs() {
@@ -214,6 +417,21 @@ impl QuestRegistry {
                     list.push(idx);
                 }
             }
+            for &npc_id in h.attack_npcs() {
+                let list = by_attack_npc.entry(npc_id).or_default();
+                if !list.contains(&idx) {
+                    list.push(idx);
+                }
+            }
+            for &npc_id in h.skill_npcs() {
+                let list = by_skill_npc.entry(npc_id).or_default();
+                if !list.contains(&idx) {
+                    list.push(idx);
+                }
+            }
+            if h.supports_summon_death() {
+                summon_death.push(idx);
+            }
         }
 
         Self {
@@ -221,6 +439,9 @@ impl QuestRegistry {
             by_id,
             by_npc,
             by_kill_npc,
+            by_attack_npc,
+            by_skill_npc,
+            summon_death,
         }
     }
 
@@ -246,6 +467,28 @@ impl QuestRegistry {
             .get(&npc_id)
             .into_iter()
             .flat_map(|v| v.iter())
+            .map(|&idx| self.handlers[idx].as_ref())
+    }
+
+    fn for_attack_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
+        self.by_attack_npc
+            .get(&npc_id)
+            .into_iter()
+            .flat_map(|v| v.iter())
+            .map(|&idx| self.handlers[idx].as_ref())
+    }
+
+    fn for_skill_npc(&self, npc_id: i32) -> impl Iterator<Item = &dyn QuestHandler> {
+        self.by_skill_npc
+            .get(&npc_id)
+            .into_iter()
+            .flat_map(|v| v.iter())
+            .map(|&idx| self.handlers[idx].as_ref())
+    }
+
+    fn summon_death_handlers(&self) -> impl Iterator<Item = &dyn QuestHandler> {
+        self.summon_death
+            .iter()
             .map(|&idx| self.handlers[idx].as_ref())
     }
 }
@@ -1036,6 +1279,220 @@ pub(super) fn on_npc_kill(
     }
 }
 
+/// Resolves the connection whose actor owns `attacker_id` for quest hooks:
+/// direct player hits use the player's session, summon/pet hits credit the
+/// summon's owner session (`QuestService.onAttack`: `actor.ownerSession || session`).
+pub(super) fn quest_session_for_attacker(state: &WorldState, attacker_id: u32) -> Option<u64> {
+    let attacker_char_id = i64::from(attacker_id);
+    let owner_char_id = if state.char_to_conn.contains_key(&attacker_char_id) {
+        attacker_char_id
+    } else {
+        state
+            .npc_world
+            .summons
+            .get(&attacker_id)
+            .map(|summon| summon.owner_char_id)?
+    };
+    let &conn_id = state.char_to_conn.get(&owner_char_id)?;
+    let session = state.sessions.get(&conn_id)?;
+    if session.phase != ConnPhase::InWorld || session.actor.is_none() {
+        return None;
+    }
+    Some(conn_id)
+}
+
+fn sync_quest_list_after_hook(
+    state: &mut WorldState,
+    conn_id: u64,
+    before_active: &[i32],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let after_active = state
+        .sessions
+        .get(&conn_id)
+        .map(|s| active_quest_entries(&s.quest_states))
+        .unwrap_or_default();
+    if after_active.as_slice() != before_active {
+        let ql = encode_quest_list(&after_active);
+        queue_send(&mut state.sessions, conn_id, &ql, outbound);
+    }
+}
+
+/// Kill-adjacent quest hook `QuestService.onAttack`: delivers a hit on an NPC
+/// (resolved damage before death state changes) to active quests whose
+/// `attackNpcs` include `npc_self_id`. Callers pass the ownership-resolved
+/// connection returned by `quest_session_for_attacker`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_npc_attacked(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+    damage: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Ok(npc_id) = i32::try_from(npc_self_id) else {
+        return;
+    };
+    let (char_id, before_active, handler_ids) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return;
+        }
+        let Some(char_id) = ensure_quests_loaded(store, session) else {
+            return;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        let ids: Vec<i32> = QuestRegistry::global()
+            .for_attack_npc(npc_id)
+            .filter(|h| {
+                quest_record(&session.quest_states, h.id())
+                    .is_some_and(|r| r.state == "started")
+            })
+            .map(|h| h.id())
+            .collect();
+        (char_id, before, ids)
+    };
+
+    for qid in handler_ids {
+        let Some(handler) = QuestRegistry::global().get(qid) else {
+            continue;
+        };
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, qid).cloned());
+        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+            continue;
+        };
+        let mut rng = || state.npc_world.rng.next_f64();
+        let outcome = handler.on_attack(&ctx, npc_id, damage, &mut rng);
+        let _ = execute_quest_outcome(
+            world_data, store, state, conn_id, char_id, handler, npc_id, outcome, 0, outbound,
+        );
+    }
+    sync_quest_list_after_hook(state, conn_id, &before_active, outbound);
+}
+
+/// Kill-adjacent quest hook `QuestService.onSkillSee`: delivers a skill cast
+/// on a live NPC to active quests whose `skillNpcs` include `npc_self_id`.
+/// Currently invoked by the Spoil/Spoil Festival landing (the pre-cutover
+/// caller set; Q216 reads it).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_skill_see(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    npc_self_id: u32,
+    skill_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let (Ok(npc_id), Ok(skill_id_i32)) = (i32::try_from(npc_self_id), i32::try_from(skill_id)) else {
+        return;
+    };
+    let (char_id, before_active, handler_ids) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return;
+        }
+        let Some(char_id) = ensure_quests_loaded(store, session) else {
+            return;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        let ids: Vec<i32> = QuestRegistry::global()
+            .for_skill_npc(npc_id)
+            .filter(|h| {
+                quest_record(&session.quest_states, h.id())
+                    .is_some_and(|r| r.state == "started")
+            })
+            .map(|h| h.id())
+            .collect();
+        (char_id, before, ids)
+    };
+
+    for qid in handler_ids {
+        let Some(handler) = QuestRegistry::global().get(qid) else {
+            continue;
+        };
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, qid).cloned());
+        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+            continue;
+        };
+        let outcome = handler.on_skill_see(&ctx, npc_id, skill_id_i32);
+        let _ = execute_quest_outcome(
+            world_data, store, state, conn_id, char_id, handler, npc_id, outcome, 0, outbound,
+        );
+    }
+    sync_quest_list_after_hook(state, conn_id, &before_active, outbound);
+}
+
+/// Kill-adjacent quest hook `QuestService.onSummonDeath`: reports a dead
+/// summon/pet to every active handler that implements the hook. The pet
+/// template id is passed to handlers; the world object id is kept for future
+/// spawn-ownership checks.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn on_summon_death(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    pet_self_id: u32,
+    _pet_object_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Ok(pet_id) = i32::try_from(pet_self_id) else {
+        return;
+    };
+    let (char_id, before_active, handler_ids) = {
+        let Some(session) = state.sessions.get_mut(&conn_id) else {
+            return;
+        };
+        if session.phase != ConnPhase::InWorld {
+            return;
+        }
+        let Some(char_id) = ensure_quests_loaded(store, session) else {
+            return;
+        };
+        let before = active_quest_entries(&session.quest_states);
+        let ids: Vec<i32> = QuestRegistry::global()
+            .summon_death_handlers()
+            .filter(|h| {
+                quest_record(&session.quest_states, h.id())
+                    .is_some_and(|r| r.state == "started")
+            })
+            .map(|h| h.id())
+            .collect();
+        (char_id, before, ids)
+    };
+
+    for qid in handler_ids {
+        let Some(handler) = QuestRegistry::global().get(qid) else {
+            continue;
+        };
+        let row = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|s| quest_record(&s.quest_states, qid).cloned());
+        let Some(ctx) = build_actor_context(store, char_id, row.as_ref()) else {
+            continue;
+        };
+        let outcome = handler.on_summon_death(&ctx, pet_id);
+        let _ = execute_quest_outcome(
+            world_data, store, state, conn_id, char_id, handler, pet_id, outcome, 0, outbound,
+        );
+    }
+    sync_quest_list_after_hook(state, conn_id, &before_active, outbound);
+}
+
 impl GameRuntime {
     /// Handles `QuestList` (opcode `0x63` -> `QuestList` `0x80`).
     pub(super) fn on_quest_list(
@@ -1213,6 +1670,7 @@ mod tests {
                 state_run: false,
                 state_attack: false,
                 combat: None,
+                spoil: None,
             },
         );
 
@@ -1356,6 +1814,64 @@ mod tests {
             let rows = db.quests_for_character(char_id).unwrap();
             assert_eq!(rows[0].state, "created");
         }
+    }
+
+    // Generic hook dispatch for onAttack / onSkillSee / onSummonDeath.
+    // The test-only handler (quest 990001) records each hook invocation; it is
+    // registered only in test builds and only runs when a session has the quest
+    // marked `started`, so production/other tests are unaffected.
+    #[test]
+    fn quest_hook_dispatch_runs_on_attack_skill_see_and_summon_death() {
+        let _guard = super::test_hooks::lock();
+        super::test_hooks::reset();
+        let (_temp, runtime, conn_id, _char_id, _) = setup_quest_runtime(5);
+        let world_data = Arc::clone(&runtime.world_data);
+        let mut state = runtime.state.lock().unwrap();
+        let mut out = Vec::new();
+
+        // Negative control: with no started quest, every hook is a no-op.
+        on_npc_attacked(&world_data, &runtime.store, &mut state, conn_id, 794, 25, &mut out);
+        on_skill_see(&world_data, &runtime.store, &mut state, conn_id, 794, 254, &mut out);
+        on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, 1, &mut out);
+        assert_eq!(super::test_hooks::attack_calls(), 0);
+        assert_eq!(super::test_hooks::skill_see_calls(), 0);
+        assert_eq!(super::test_hooks::summon_death_calls(), 0);
+        assert!(out.is_empty());
+
+        // Start the test-only hook quest.
+        {
+            let session = state.sessions.get_mut(&conn_id).unwrap();
+            session.quest_states.push(CharacterQuestRecord {
+                quest_id: super::test_hooks::TEST_QUEST_ID,
+                state: "started".to_string(),
+                variables: BTreeMap::new(),
+            });
+            session.quest_states_loaded = true;
+        }
+
+        // onAttack: damage and npc self id reach the handler.
+        out.clear();
+        on_npc_attacked(&world_data, &runtime.store, &mut state, conn_id, 794, 25, &mut out);
+        assert_eq!(super::test_hooks::attack_calls(), 1);
+        assert_eq!(super::test_hooks::attack_npc(), 794);
+        assert_eq!(super::test_hooks::attack_damage(), 25);
+        assert!(out.is_empty(), "None outcome emits no packets");
+
+        // onSkillSee: skill id reaches the handler.
+        on_skill_see(&world_data, &runtime.store, &mut state, conn_id, 794, 254, &mut out);
+        assert_eq!(super::test_hooks::skill_see_calls(), 1);
+        assert_eq!(super::test_hooks::skill_id(), 254);
+
+        // onSummonDeath: pet self id reaches the handler.
+        on_summon_death(&world_data, &runtime.store, &mut state, conn_id, 12006, 1, &mut out);
+        assert_eq!(super::test_hooks::summon_death_calls(), 1);
+        assert_eq!(super::test_hooks::pet_self_id(), 12006);
+
+        // Negative control: a non-matching NPC id does not dispatch onAttack.
+        on_npc_attacked(&world_data, &runtime.store, &mut state, conn_id, 7001, 25, &mut out);
+        on_skill_see(&world_data, &runtime.store, &mut state, conn_id, 7001, 254, &mut out);
+        assert_eq!(super::test_hooks::attack_calls(), 1);
+        assert_eq!(super::test_hooks::skill_see_calls(), 1);
     }
 
     #[test]

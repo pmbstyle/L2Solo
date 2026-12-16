@@ -10,7 +10,7 @@ use l2_hot_combat_core::{
     movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
     resolve_melee_hit, MeleeAttacker, MeleeDefender,
 };
-use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT};
+use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD};
 
 use super::npc_world::{
     NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_COMBAT_START_DELAY_MS,
@@ -23,6 +23,18 @@ use super::*;
 const PLAYER_STANCE_IDLE_MS: u64 = 15_000;
 pub(super) const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
 pub(super) const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
+/// `NpcAggro` runs once per second at the 1 Hz C4 AI cadence.
+const AGGRO_SWEEP_INTERVAL_MS: u64 = 1000;
+/// Longest C4 siege bow range (1100) plus collision slack.
+const AGGRO_SCAN_RADIUS: f32 = 1200.0;
+/// `NpcAggro.MAX_AGGRO_Z_DIFFERENCE`: vertical aggro tolerance.
+const MAX_AGGRO_Z_DIFFERENCE: f32 = 400.0;
+/// A Silent Move actor is ignored by ordinary mobs outside this radius.
+const AGGRO_SILENT_GUARD_RADIUS: f32 = 250.0;
+/// `TownGuard.AGGRO_RADIUS`: town guards engage red-name (karma > 0) players.
+const TOWN_GUARD_AGGRO_RADIUS: f64 = 1000.0;
+/// `SocialAggro.MAX_ASSIST_Z_DIFFERENCE`: vertical tolerance for clan assists.
+pub(super) const SOCIAL_ASSIST_MAX_Z_DIFFERENCE: f64 = 600.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerApproachState {
@@ -132,7 +144,7 @@ fn apply_damage_inner(
 ) -> i32 {
     if super::bot_visibility::is_bot_id(state, target_id) {
         return super::bot_visibility::apply_damage_to_bot(
-            state, attacker_id, target_id, damage, now_ms, outbound,
+            state, attacker_id, target_id, damage, now_ms, outbound, refresh,
         );
     }
     if state.npc_world.npcs.contains_key(&target_id) {
@@ -151,6 +163,46 @@ fn apply_damage_inner(
     )
 }
 
+/// `(acting player level, attacker level)` for a hit's drop context:
+/// - direct player hit: the player's actor level is both fields;
+/// - summon/pet hit: the owner's actor level (acting player) + summon template level;
+/// - other NPC attacker: its template level.
+fn attacker_drop_levels(state: &WorldState, attacker_id: u32) -> (f64, f64) {
+    let attacker_i64 = i64::from(attacker_id);
+    if let Some(&conn_id) = state.char_to_conn.get(&attacker_i64) {
+        let level = state
+            .sessions
+            .get(&conn_id)
+            .and_then(|session| session.actor.as_ref())
+            .map(|actor| f64::from(actor.level.max(1)))
+            .unwrap_or(0.0);
+        return (level, level);
+    }
+    if let Some(summon) = state.npc_world.summons.get(&attacker_id) {
+        let acting = state
+            .char_to_conn
+            .get(&summon.owner_char_id)
+            .and_then(|&conn_id| state.sessions.get(&conn_id))
+            .and_then(|session| session.actor.as_ref())
+            .map(|actor| f64::from(actor.level.max(1)))
+            .unwrap_or(0.0);
+        let attacker = state
+            .npc_world
+            .npcs
+            .get(&attacker_id)
+            .map(|npc| f64::from(npc.template.level.max(1)))
+            .unwrap_or(0.0);
+        return (acting, attacker);
+    }
+    let level = state
+        .npc_world
+        .npcs
+        .get(&attacker_id)
+        .map(|npc| f64::from(npc.template.level.max(1)))
+        .unwrap_or(0.0);
+    (0.0, level)
+}
+
 fn apply_damage_to_npc(
     state: &mut WorldState,
     attacker_id: u32,
@@ -160,7 +212,16 @@ fn apply_damage_to_npc(
     outbound: &mut Vec<OutboundCmd>,
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
 ) -> i32 {
-    let (is_dead, is_killable, is_attackable, corpse_time_ms, blueprint) = {
+    let (
+        is_dead,
+        is_killable,
+        is_attackable,
+        corpse_time_ms,
+        blueprint,
+        npc_self_id,
+        npc_spoil,
+        summon_owner,
+    ) = {
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
             return 0;
         };
@@ -170,14 +231,46 @@ fn apply_damage_to_npc(
             npc.template.is_attackable(),
             npc.template.corpse_time_ms,
             npc.blueprint.clone(),
+            npc.template.self_id,
+            npc.spoil,
+            state
+                .npc_world
+                .summons
+                .get(&npc_id)
+                .map(|summon| summon.owner_char_id),
         )
     };
     if is_dead {
         return 0;
     }
+    // `QuestService.onAttack` (kill-adjacent quest hook): deliver the hit with
+    // its resolved damage before HP/death state changes, matching
+    // `Npc/Generics/ReceivedHit.receivedHit`.
+    if let Some((world_data, store)) = refresh {
+        if let Some(conn_id) = super::quests::quest_session_for_attacker(state, attacker_id) {
+            super::quests::on_npc_attacked(
+                world_data, store, state, conn_id, npc_self_id, damage, outbound,
+            );
+        }
+    }
+    // Record drop-context attacker levels before HP/death changes
+    // (`Npc/Generics/ReceivedHit`: `dropLastAttackerLevel` + `dropAttackerLevels`).
+    // Spoil rolls use the killer/attackers' levels at Sweep time, not the
+    // later sweeper's level.
+    let (acting_player_level, attacker_level) = attacker_drop_levels(state, attacker_id);
+    state
+        .npc_world
+        .record_drop_attacker_levels(npc_id, acting_player_level, attacker_level);
     let Some(snap) = state.hot_world.get_entity(npc_id) else {
         return 0;
     };
+
+    // A spoiled corpse with spoil loot stays sweepable for the extended C4
+    // corpse time (`SpoilSweep.corpseTime`) and is flagged in `Die`.
+    let sweepable = npc_spoil.is_some_and(|spoil| spoil.spoiled && !spoil.swept)
+        && blueprint
+            .as_ref()
+            .is_some_and(|blueprint| blueprint.has_spoils);
 
     let min_hp = if is_killable { 0.0f32 } else { 1.0f32 };
     let dmg = damage.max(0) as f32;
@@ -244,8 +337,18 @@ fn apply_damage_to_npc(
             }
         }
 
-        let die_pkt = encode_die(npc_id as i32, false, false, false, false);
+        let die_pkt = encode_die(npc_id as i32, sweepable, false, false, false);
         broadcast_to_npc_viewers(state, npc_id, Some(attacker_id), &die_pkt, outbound);
+
+        // `QuestService.onSummonDeath`: a dying summon reports to its owner's
+        // active quests (`NpcDied` handles summons before player kill rewards).
+        if let (Some((world_data, store)), Some(owner_char_id)) = (refresh, summon_owner) {
+            if let Some(&owner_conn) = state.char_to_conn.get(&owner_char_id) {
+                super::quests::on_summon_death(
+                    world_data, store, state, owner_conn, npc_self_id, npc_id, outbound,
+                );
+            }
+        }
 
         // Player-facing kill side effects: drop/Adena ground items and quest
         // kill credit first (JS Die -> SpawnItem/quest packets), then EXP/SP.
@@ -258,9 +361,14 @@ fn apply_damage_to_npc(
             );
         }
 
+        let decay_ms = if sweepable {
+            corpse_time_ms.max(super::spoil_sweep::SPOILED_CORPSE_TIME_MS)
+        } else {
+            corpse_time_ms
+        };
         state
             .npc_world
-            .schedule_decay(npc_id, now_ms.saturating_add(corpse_time_ms));
+            .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));
         if let Some(bp) = blueprint {
             state.npc_world.schedule_respawn(bp, now_ms);
         }
@@ -269,6 +377,8 @@ fn apply_damage_to_npc(
 
     if is_attackable {
         enter_npc_combat(state, npc_id, attacker_id, now_ms, outbound);
+        // Non-lethal hit: same-clan idle helpers inside `clan.helpRadius` join.
+        notify_social_aggro(state, npc_id, attacker_id, now_ms, outbound);
     }
 
     hp_lost
@@ -355,6 +465,11 @@ fn apply_damage_to_player(
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
+        if let Some((world_data, store)) = refresh {
+            super::pvp::clear_pvp_flag_on_death(
+                world_data, store, state, target_conn, outbound,
+            );
+        }
         return hp_lost;
     }
 
@@ -388,11 +503,35 @@ pub(super) fn enter_npc_combat(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, true);
+}
+
+/// Town-guard engagement for red-name players (`TownGuard.engageNearby`):
+/// guards are `Guard` kind (not attackable monster templates) and enter combat
+/// against a player with positive karma.
+pub(super) fn enter_guard_combat(
+    state: &mut WorldState,
+    npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    enter_npc_combat_impl(state, npc_id, attacker_id, now_ms, outbound, false);
+}
+
+fn enter_npc_combat_impl(
+    state: &mut WorldState,
+    npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+    require_attackable: bool,
+) {
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
             return;
         };
-        if npc.dead || !npc.template.is_attackable() {
+        if npc.dead || (require_attackable && !npc.template.is_attackable()) {
             return;
         }
         if let Some(combat) = npc.combat.as_mut() {
@@ -606,7 +745,7 @@ impl GameRuntime {
                 ))
             })()
         };
-        let Some((target_attackable, target_dead, target_radius, tx, ty, _tz)) = target_info else {
+        let Some((target_attackable, target_dead, target_radius, tx, ty, tz)) = target_info else {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -621,6 +760,23 @@ impl GameRuntime {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
+        }
+        // C4 peace-zone refusal (`AttackExec.handleUser`): a permitted attack on
+        // a playable bot is refused when either side stands in a peace zone.
+        if target_is_bot && target_attackable {
+            if let Some(psnap) = state.hot_world.get_entity(player_id) {
+                if super::pvp::refuse_peace_zone_attack(
+                    &self.world_data,
+                    state,
+                    conn_id,
+                    player_id,
+                    (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z)),
+                    (tx, ty, tz),
+                    outbound,
+                ) {
+                    return;
+                }
+            }
         }
         let talk_only = !target_attackable && !ctrl;
         let required_range = if talk_only {
@@ -678,7 +834,16 @@ impl GameRuntime {
                 outbound,
             );
         } else {
-            start_player_melee_swing(state, conn_id, player_id, target_u32, now_ms, outbound);
+            start_player_melee_swing(
+                &self.world_data,
+                &self.store,
+                state,
+                conn_id,
+                player_id,
+                target_u32,
+                now_ms,
+                outbound,
+            );
         }
     }
 }
@@ -762,7 +927,10 @@ fn begin_player_approach(
     broadcast_to_player_and_viewers(state, conn_id, &move_pkt, outbound);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn start_player_melee_swing(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
     conn_id: u64,
     player_id: u32,
@@ -894,6 +1062,218 @@ fn start_player_melee_swing(
             landed: outcome.landed,
         });
     }
+    // C4 sets the PvP flag at the swing, before it is known to land
+    // (`Attack.meleeHit` -> `PvpFlag.attack`).
+    super::pvp::mark_attack_on_bot(
+        world_data, store, state, conn_id, player_id, target_id, now_ms, outbound,
+    );
+}
+
+/// Whether `session`'s actor is hidden from ordinary monster aggro via a
+/// `silentMoving` effect (Silent Move / Chameleon Rest / Dance of Shadow).
+fn session_is_silent_moving(session: &ConnSession, now_ms: u64) -> bool {
+    session.effects.iter().any(|eff| {
+        eff.expires_at_ms.is_none_or(|exp| exp > now_ms)
+            && eff
+                .stats
+                .iter()
+                .any(|(key, value)| key == "silentMoving" && *value != 0.0)
+    })
+}
+
+/// 1 Hz C4 auto-aggro sweep (`NpcAggro.tickLiveActors`): live players pull
+/// eligible hostile NPCs inside their C4 aggro range. Range, Z tolerance,
+/// spawn grace, Silent Move/raid-boss and town-guard rules are evaluated by
+/// `HotWorldEngine::sweep_aggro`; the hot-world Silent Move flag is kept in
+/// sync with the player's active effects before each sweep.
+fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<OutboundCmd>) {
+    let silent_updates: Vec<(u32, bool)> = state
+        .sessions
+        .values()
+        .filter_map(|session| {
+            if session.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = session.actor.as_ref()?;
+            Some((
+                actor.char_id as u32,
+                session_is_silent_moving(session, now_ms),
+            ))
+        })
+        .collect();
+    for (player_id, silent) in silent_updates {
+        if let Some(snap) = state.hot_world.get_entity(player_id) {
+            let is_silent = (snap.flags & FLAG_SILENT_MOVING) != 0;
+            if is_silent != silent {
+                let flags = if silent {
+                    snap.flags | FLAG_SILENT_MOVING
+                } else {
+                    snap.flags & !FLAG_SILENT_MOVING
+                };
+                let _ = state.hot_world.set_flags(player_id, flags);
+            }
+        }
+    }
+
+    let pairs = state.hot_world.sweep_aggro(
+        now_ms,
+        AGGRO_SCAN_RADIUS,
+        MAX_AGGRO_Z_DIFFERENCE,
+        AGGRO_SILENT_GUARD_RADIUS,
+    );
+    for (actor_id, npc_id) in pairs {
+        let actor_i64 = i64::from(actor_id);
+        let Some(&conn_id) = state.char_to_conn.get(&actor_i64) else {
+            // Hot bots and other non-player actors are not pulled by the
+            // player-facing aggro sweep yet.
+            continue;
+        };
+        let live = state.sessions.get(&conn_id).is_some_and(|session| {
+            session.phase == ConnPhase::InWorld
+                && session
+                    .actor
+                    .as_ref()
+                    .is_some_and(|actor| actor.char_id == actor_i64)
+        }) && state
+            .hot_world
+            .get_entity(actor_id)
+            .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+        if !live {
+            continue;
+        }
+        // Native has no hot-path geodata line-of-sight reader; JS
+        // `GeodataEngine.hasLineOfSight` also returns true when geodata is
+        // unloaded, so the sweep treats LOS as clear.
+        enter_npc_combat(state, npc_id, actor_id, now_ms, outbound);
+    }
+
+    // Town guards engage red-name players (`NpcAggro.engageGuards` ->
+    // `TownGuard.engageNearby`): positive-karma actors within 1000u (2D, no Z
+    // gate in the reference); guards already in combat or dead are skipped.
+    let red_actors: Vec<u32> = state
+        .sessions
+        .values()
+        .filter_map(|session| {
+            if session.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = session.actor.as_ref()?;
+            (actor.karma > 0).then_some(actor.char_id as u32)
+        })
+        .collect();
+    for actor_id in red_actors {
+        let Some(psnap) = state.hot_world.get_entity(actor_id) else {
+            continue;
+        };
+        if (psnap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let px = f64::from(psnap.x);
+        let py = f64::from(psnap.y);
+        for guard_id in state
+            .aoi_grid
+            .query_radius(px, py, TOWN_GUARD_AGGRO_RADIUS)
+        {
+            let Some(npc) = state.npc_world.npcs.get(&guard_id) else {
+                continue;
+            };
+            if npc.dead || npc.combat.is_some() {
+                continue;
+            }
+            let Some(gsnap) = state.hot_world.get_entity(guard_id) else {
+                continue;
+            };
+            if (gsnap.flags & (FLAG_TOWN_GUARD | FLAG_ALIVE)) != (FLAG_TOWN_GUARD | FLAG_ALIVE) {
+                continue;
+            }
+            let dx = f64::from(gsnap.x) - px;
+            let dy = f64::from(gsnap.y) - py;
+            if dx * dx + dy * dy > TOWN_GUARD_AGGRO_RADIUS * TOWN_GUARD_AGGRO_RADIUS {
+                continue;
+            }
+            enter_guard_combat(state, guard_id, actor_id, now_ms, outbound);
+        }
+    }
+}
+
+/// Social aggro (`SocialAggro.notifyClan`): a non-lethal hit pulls idle
+/// same-clan attackable NPCs inside the attacked NPC's C4 `clan.helpRadius`
+/// (and within 600 units of Z) into the fight against the attacker.
+pub(super) fn notify_social_aggro(
+    state: &mut WorldState,
+    attacked_npc_id: u32,
+    attacker_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((attacked_clan, help_radius, ax, ay, az)) = ({
+        let npc = state.npc_world.npcs.get(&attacked_npc_id);
+        npc.and_then(|npc| {
+            let bp = npc.blueprint.as_ref()?;
+            if bp.clan_name.is_empty() || bp.help_radius <= 0.0 {
+                return None;
+            }
+            let snap = state.hot_world.get_entity(attacked_npc_id)?;
+            Some((
+                Arc::clone(&bp.clan_name),
+                bp.help_radius,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+            ))
+        })
+    }) else {
+        return;
+    };
+    // A summon's hit credits its owner for player-facing NPC combat.
+    let effective_attacker = state
+        .npc_world
+        .summons
+        .get(&attacker_id)
+        .map(|summon| summon.owner_char_id as u32)
+        .unwrap_or(attacker_id);
+    if effective_attacker == attacked_npc_id
+        || !state.char_to_conn.contains_key(&i64::from(effective_attacker))
+    {
+        return;
+    }
+
+    let helper_ids = state.aoi_grid.query_radius(ax, ay, help_radius);
+    let radius_sq = help_radius * help_radius;
+    for helper_id in helper_ids {
+        if helper_id == attacked_npc_id {
+            continue;
+        }
+        let Some(helper) = state.npc_world.npcs.get(&helper_id) else {
+            continue;
+        };
+        let Some(helper_blueprint) = helper.blueprint.as_ref() else {
+            continue;
+        };
+        if helper_blueprint.clan_name != attacked_clan || !helper.template.is_attackable() {
+            continue;
+        }
+        let script_call = helper.template.self_id == 12173;
+        if helper.dead || (helper.combat.is_some() && !script_call) {
+            continue;
+        }
+        let Some(hsnap) = state.hot_world.get_entity(helper_id) else {
+            continue;
+        };
+        if (hsnap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let dx = f64::from(hsnap.x) - ax;
+        let dy = f64::from(hsnap.y) - ay;
+        if dx * dx + dy * dy > radius_sq {
+            continue;
+        }
+        if (f64::from(hsnap.z) - az).abs() > SOCIAL_ASSIST_MAX_Z_DIFFERENCE {
+            continue;
+        }
+        // Native has no hot-path geodata LOS; JS treats unloaded geodata as clear.
+        enter_npc_combat(state, helper_id, effective_attacker, now_ms, outbound);
+    }
 }
 
 /// Advances player melee approaches/swings/casts/stances and NPC retaliation combat at 32 Hz.
@@ -904,6 +1284,12 @@ pub(super) fn tick_combat(
     now_ms: u64,
     outbound: &mut Vec<OutboundCmd>,
 ) {
+    super::pvp::tick_pvp_flag_expiries(world_data, store, state, now_ms, outbound);
+    if now_ms >= state.npc_world.next_aggro_sweep_ms {
+        state.npc_world.next_aggro_sweep_ms = now_ms.saturating_add(AGGRO_SWEEP_INTERVAL_MS);
+        tick_npc_aggro(state, now_ms, outbound);
+    }
+
     state.scratch_combat_conns.clear();
     for (&conn_id, session) in &state.sessions {
         if session.phase == ConnPhase::InWorld
@@ -1035,6 +1421,8 @@ fn tick_player_combat(
                         );
                     } else {
                         start_player_melee_swing(
+                            world_data,
+                            store,
                             state,
                             conn_id,
                             player_id,
@@ -1113,6 +1501,7 @@ fn tick_player_combat(
                 {
                     // Even a 0-dmg/miss triggers NPC aggression (`NpcAttacked`).
                     enter_npc_combat(state, hit.target_id, player_id, now_ms, outbound);
+                    notify_social_aggro(state, hit.target_id, player_id, now_ms, outbound);
                 }
             }
         }
@@ -1176,6 +1565,8 @@ fn tick_player_combat(
                     if distance_2d(px, py, tx, ty) < WORLD_CLIENT_VIEW_RADIUS {
                         if is_within_range(px, py, player_radius, tx, ty, t_radius, attack_range) {
                             start_player_melee_swing(
+                                world_data,
+                                store,
                                 state,
                                 conn_id,
                                 player_id,
@@ -1467,6 +1858,7 @@ mod tests {
         SkillTreeEntry, SkillTreeLevel, SpawnPeriod,
     };
     use crate::persistence::{NewCharacterSpec, WorldStore};
+    use std::collections::BTreeMap;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1877,6 +2269,509 @@ mod tests {
             .iter()
             .find(|&&(key, _)| key == id)
             .map(|&(_, value)| value)
+    }
+
+    fn arm_hostile_aggro(
+        state: &mut WorldState,
+        npc_id: u32,
+        aggro_radius: f32,
+        eligible_at_ms: u64,
+        extra_flags: u32,
+    ) {
+        let snap = state.hot_world.get_entity(npc_id).expect("npc snapshot");
+        let _ = state.hot_world.set_flags(
+            npc_id,
+            snap.flags | l2_hot_world_core::FLAG_HOSTILE | extra_flags,
+        );
+        assert!(state
+            .hot_world
+            .set_aggro_state(npc_id, aggro_radius, eligible_at_ms));
+    }
+
+    fn set_npc_clan(state: &mut WorldState, npc_id: u32, clan: &str, help_radius: f64) {
+        let npc = state.npc_world.npcs.get_mut(&npc_id).expect("npc instance");
+        let blueprint = npc.blueprint.as_mut().expect("spawned npc blueprint");
+        let blueprint = Arc::get_mut(blueprint).expect("unique spawn blueprint");
+        blueprint.clan_name = Arc::from(clan);
+        blueprint.help_radius = help_radius;
+    }
+
+    fn silent_move_effect() -> super::super::effects::ActiveEffect {
+        super::super::effects::ActiveEffect {
+            key: "silent_move".to_string(),
+            id: 221,
+            level: 1,
+            name: "Silent Move".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: String::new(),
+            stack_family: None,
+            stack_order: 0.0,
+            dispellable: true,
+            toggle: true,
+            stats: vec![("silentMoving".to_string(), 1.0)],
+            expires_at_ms: None,
+            sequence: 0,
+        }
+    }
+
+    // Aggro: hostile NPC auto-aggros a nearby live player after the 10 s spawn
+    // grace, with a 1 Hz sweep cadence like `NpcAggro.tickLiveActors`.
+    #[test]
+    fn aggro_sweep_engages_hostile_npc_after_spawn_grace() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        state.npc_world.next_aggro_sweep_ms = 0;
+
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 9_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "negative control: spawn grace must block aggro before 10 s"
+        );
+        assert!(!state.npc_world.active_combat_npcs.contains(&gremlin_id));
+
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        let combat = state
+            .npc_world
+            .npcs
+            .get(&gremlin_id)
+            .and_then(|n| n.combat)
+            .expect("hostile NPC must enter combat after spawn grace");
+        assert_eq!(combat.target_id, player_id);
+        assert!(state.npc_world.active_combat_npcs.contains(&gremlin_id));
+        let ops = opcodes_of(&out);
+        assert!(ops.contains(&0x2b), "AutoAttackStart broadcast to player: {ops:?}");
+        assert!(ops.contains(&0x2e), "WalkAndRun broadcast to player: {ops:?}");
+    }
+
+    #[test]
+    fn aggro_sweep_respects_range_height_hostility_and_town_guard() {
+        // Range: player at -71338, NPC moved to 600 units away (range 500).
+        let (world_data, store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        assert!(state
+            .hot_world
+            .set_position(gremlin_id, -71338.0 + 600.0, 258271.0, -3104.0));
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+
+        // Height: 500 units above the player exceeds MAX_AGGRO_Z_DIFFERENCE (400).
+        let (world_data, store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        assert!(state
+            .hot_world
+            .set_position(gremlin_id, -71300.0, 258271.0, -3104.0 + 500.0));
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+
+        // Non-hostile NPC (attackable but not hostile) never auto-aggros.
+        let (world_data, store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        assert!(state.hot_world.set_aggro_state(gremlin_id, 500.0, 0));
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+
+        // Town guard (FLAG_TOWN_GUARD) is excluded from the generic sweep.
+        let (world_data, store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(
+            &mut state,
+            gremlin_id,
+            500.0,
+            10_000,
+            l2_hot_world_core::FLAG_TOWN_GUARD,
+        );
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+
+        // Configured C4 aggro range is honored: 150-unit range ignores 200u.
+        let (world_data, store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(&mut state, gremlin_id, 150.0, 10_000, 0);
+        assert!(state
+            .hot_world
+            .set_position(gremlin_id, -71338.0 + 200.0, 258271.0, -3104.0));
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none());
+    }
+
+    #[test]
+    fn aggro_sweep_respects_silent_move_but_raid_bosses_see_through_it() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .effects
+            .push(silent_move_effect());
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 10_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "Silent Move must hide the player from ordinary hostile NPCs"
+        );
+        let player_snap = state.hot_world.get_entity(player_id).unwrap();
+        assert_ne!(
+            player_snap.flags & l2_hot_world_core::FLAG_SILENT_MOVING,
+            0,
+            "sweep must publish the player's Silent Move flag to the hot world"
+        );
+
+        // Raid bosses ignore Silent Move (`NpcAggro.engages`).
+        let snap = state.hot_world.get_entity(gremlin_id).unwrap();
+        let _ = state
+            .hot_world
+            .set_flags(gremlin_id, snap.flags | l2_hot_world_core::FLAG_RAID_BOSS);
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, t0 + 11_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
+    }
+
+    #[test]
+    fn social_aggro_pulls_same_clan_helpers_with_negative_controls() {
+        // Positive: idle same-clan helper within helpRadius joins the fight.
+        let (_world_data, _store, mut state, player_id, gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .expect("stakato")
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, helper_id, "Goblin", 300.0);
+        let mut out = Vec::new();
+        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some());
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .and_then(|n| n.combat)
+                .map(|c| c.target_id),
+            Some(player_id),
+            "same-clan helper must join"
+        );
+        assert!(
+            state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none(),
+            "non-attackable NPC must never be pulled into combat"
+        );
+
+        // Negative: different clan does not assist.
+        let (_world_data, _store, mut state, player_id, gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .unwrap()
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Orc", 300.0);
+        let _ = helper_id;
+        let mut out = Vec::new();
+        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none());
+
+        // Negative: helper outside helpRadius does not assist.
+        let (_world_data, _store, mut state, player_id, gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .unwrap()
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 5.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 5.0);
+        let _ = helper_id;
+        let mut out = Vec::new();
+        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none());
+
+        // Negative: helper above the 600-unit Z tolerance does not assist.
+        let (_world_data, _store, mut state, player_id, gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .unwrap()
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
+        let _ = helper_id;
+        // Gremlin Z is -3104; move Stakato 601 units above the attacked NPC.
+        assert!(state
+            .hot_world
+            .set_position(stakato_id, -71320.0, 258271.0, -3104.0 + 601.0));
+        let mut out = Vec::new();
+        apply_damage(&mut state, player_id, gremlin_id, 10, 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none());
+    }
+
+    /// Town guards engage red-name (karma > 0) players within the C4 1000-unit
+    /// guard radius; neutral players and guards outside 1000u are not engaged.
+    #[test]
+    fn town_guards_engage_red_name_players_within_1000_units() {
+        // Positive: karma 240 player, guard 18u away -> guard enters combat and
+        // broadcasts AutoAttackStart + WalkAndRun.
+        let (world_data, store, mut state, player_id, _gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        {
+            let snap = state.hot_world.get_entity(helper_id).unwrap();
+            let _ = state
+                .hot_world
+                .set_flags(helper_id, snap.flags | l2_hot_world_core::FLAG_TOWN_GUARD);
+            assert!(state.hot_world.set_position(helper_id, -71320.0, 258271.0, -3104.0));
+            state.aoi_grid.upsert(helper_id, -71320.0, 258271.0);
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 240;
+        }
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 1_000, &mut out);
+        let guard = state.npc_world.npcs.get(&helper_id).unwrap();
+        assert_eq!(
+            guard.combat.map(|c| c.target_id),
+            Some(player_id),
+            "red player within 1000u must pull the town guard"
+        );
+        assert!(state.npc_world.active_combat_npcs.contains(&helper_id));
+        let ops = opcodes_of(&out);
+        assert!(
+            ops.contains(&0x2b) && ops.contains(&0x2e),
+            "guard AutoAttackStart + WalkAndRun expected: {ops:?}"
+        );
+        // Guard's combat loop starts its swing after the 1 s combat start delay.
+        out.clear();
+        tick_combat(&world_data, &store, &mut state, t0 + 2_100, &mut out);
+        let guard_combat = state
+            .npc_world
+            .npcs
+            .get(&helper_id)
+            .and_then(|n| n.combat)
+            .expect("guard combat state");
+        assert!(
+            guard_combat.swing_end_ms > 0 || guard_combat.pending_hit.is_some(),
+            "guard should begin an attack swing on the red player"
+        );
+
+        // Negative control: neutral (karma 0) player is never guard-engaged.
+        let (world_data, store, mut state, _player_id, _gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        {
+            let snap = state.hot_world.get_entity(helper_id).unwrap();
+            let _ = state
+                .hot_world
+                .set_flags(helper_id, snap.flags | l2_hot_world_core::FLAG_TOWN_GUARD);
+            assert!(state.hot_world.set_position(helper_id, -71320.0, 258271.0, -3104.0));
+            state.aoi_grid.upsert(helper_id, -71320.0, 258271.0);
+        }
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none());
+
+        // Negative control: red player with the guard 1200u away is not engaged.
+        let (world_data, store, mut state, _player_id, _gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        {
+            let snap = state.hot_world.get_entity(helper_id).unwrap();
+            let _ = state
+                .hot_world
+                .set_flags(helper_id, snap.flags | l2_hot_world_core::FLAG_TOWN_GUARD);
+            assert!(state
+                .hot_world
+                .set_position(helper_id, -71338.0 + 1200.0, 258271.0, -3104.0));
+            state
+                .aoi_grid
+                .upsert(helper_id, -71338.0 + 1200.0, 258271.0);
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 240;
+        }
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none());
+
+        // Negative control: a non-guard NPC is not pulled by the karma path.
+        let (world_data, store, mut state, _player_id, _gremlin_id, helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let t0 = state.wall_clock.now_ms();
+        {
+            assert!(state.hot_world.set_position(helper_id, -71320.0, 258271.0, -3104.0));
+            state.aoi_grid.upsert(helper_id, -71320.0, 258271.0);
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 240;
+        }
+        let mut out = Vec::new();
+        tick_combat(&world_data, &store, &mut state, t0 + 1_000, &mut out);
+        assert!(state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none());
+    }
+
+    // Quest hooks: the damage path must dispatch `QuestService.onAttack` (with the
+    // resolved damage) and a dying summon must dispatch `onSummonDeath` to its
+    // owner's active quests.
+    #[test]
+    fn damage_path_dispatches_on_attack_and_summon_death_quest_hooks() {
+        use crate::game_server::summon::{SummonControlMode, SummonState};
+        use crate::persistence::CharacterQuestRecord;
+        let _guard = super::super::quests::test_hooks::lock();
+        super::super::quests::test_hooks::reset();
+        let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .expect("stakato")
+            .id;
+        let t0 = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+
+        // Negative control: quest not started -> handler is not invoked.
+        apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            stakato_id,
+            10,
+            t0,
+            &mut out,
+        );
+        assert_eq!(super::super::quests::test_hooks::attack_calls(), 0);
+
+        // Start the test hook quest and hit again: damage + npc id are delivered.
+        {
+            let session = state.sessions.get_mut(&1).unwrap();
+            session.quest_states.push(CharacterQuestRecord {
+                quest_id: super::super::quests::test_hooks::TEST_QUEST_ID,
+                state: "started".to_string(),
+                variables: BTreeMap::new(),
+            });
+            session.quest_states_loaded = true;
+        }
+        out.clear();
+        apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            stakato_id,
+            7,
+            t0 + 100,
+            &mut out,
+        );
+        assert_eq!(super::super::quests::test_hooks::attack_calls(), 1);
+        assert_eq!(super::super::quests::test_hooks::attack_npc(), 794);
+        assert_eq!(super::super::quests::test_hooks::attack_damage(), 7);
+
+        // Fake summon owned by the player; killing it dispatches onSummonDeath.
+        let summon_self_id = 12006u32;
+        let mut summon_tmpl = (*state.npc_world.npcs.get(&stakato_id).unwrap().template).clone();
+        summon_tmpl.self_id = summon_self_id;
+        summon_tmpl.kind = "Summon".to_string();
+        summon_tmpl.max_hp = 100.0;
+        let summon_id = state.npc_world.allocate_id();
+        let owner_char_id = i64::from(player_id);
+        state.npc_world.npcs.insert(
+            summon_id,
+            super::super::npc_world::NpcInstance {
+                id: summon_id,
+                template: Arc::new(summon_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+            },
+        );
+        state.npc_world.summons.insert(
+            summon_id,
+            SummonState {
+                owner_char_id,
+                control_mode: SummonControlMode::Follow,
+                follow_owner: true,
+                time_remaining_ms: 60_000,
+                total_life_time_ms: 60_000,
+                time_lost_idle_ms: 0,
+                time_lost_active_ms: 0,
+                item_consume_id: 0,
+                item_consume_count: 0,
+                item_consume_steps: 0,
+                next_item_consume_time_ms: 0,
+                next_follow_tick_ms: 0,
+                next_lifetime_tick_ms: 0,
+            },
+        );
+        state.npc_world.owner_to_summon.insert(owner_char_id, summon_id);
+        let p_pos = state.hot_world.get_entity(player_id).unwrap();
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: summon_id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 10.0,
+                max_mp: 10.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: p_pos.x,
+                y: p_pos.y,
+                z: p_pos.z,
+                move_speed: 100.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(summon_id, f64::from(p_pos.x), f64::from(p_pos.y));
+        out.clear();
+        apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            summon_id,
+            500,
+            t0 + 200,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs.get(&summon_id).unwrap().dead);
+        assert_eq!(super::super::quests::test_hooks::summon_death_calls(), 1);
+        assert_eq!(super::super::quests::test_hooks::pet_self_id(), 12006);
+        // The summon's death does not fire onAttack for its non-matching id.
+        assert_eq!(super::super::quests::test_hooks::attack_calls(), 1);
     }
 
     fn skill_id_present_in_skills_list(body: &[u8], skill_id: i32) -> bool {

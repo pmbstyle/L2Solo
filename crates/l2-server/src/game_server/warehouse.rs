@@ -691,6 +691,7 @@ mod tests {
                 state_run: false,
                 state_attack: false,
                 combat: None,
+                spoil: None,
             },
         );
 

@@ -1,0 +1,316 @@
+//! C4 PvP/peace-zone runtime helpers: peace-zone refusal, PvP flag
+//! marking/expiry, and bot-kill tally persistence.
+//!
+//! Pure rule decisions live in `l2_c4_rules_core::pvp` and
+//! `l2_world_data::zones`; this module wires them into the hot world.
+
+use std::sync::Arc;
+
+use l2_c4_protocol::game_responses::encode_speak;
+use l2_c4_rules_core::pvp::{
+    flags_attacker, kill_outcome, tally_after_kill, KillOutcome, PVP_FLAG_MS,
+};
+
+use super::*;
+
+/// C4 refusal text for attacking a player (or playable bot) inside a peace
+/// zone (`AttackExec.handleUser` / `SkillExec.handleUser`).
+pub(super) const PEACE_ZONE_ATTACK_TEXT: &str = "You cannot attack players in a peace zone.";
+
+fn in_peace_zone(world_data: &LoadedWorldData, x: f64, y: f64, z: f64) -> bool {
+    world_data.zones.is_in_peace_zone(x, y, Some(z.round() as i32))
+}
+
+/// Sends the C4 chat message `Response.speak(actor, {kind: 0, text})` (Say2
+/// 0x4a) refusing an attack inside a peace zone.
+fn send_peace_zone_refusal(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let actor_name = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref().map(|actor| actor.name.clone()))
+        .unwrap_or_default();
+    let pkt = encode_speak(
+        player_id as i32,
+        0,
+        &actor_name,
+        PEACE_ZONE_ATTACK_TEXT,
+    );
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+/// Returns `true` (and sends the C4 refusal) when the attacker or the bot
+/// target stands inside a peace zone; callers must already have passed the
+/// Ctrl/hostile-relation permission gate, matching `AttackExec.handleUser`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn refuse_peace_zone_attack(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    attacker_pos: (f64, f64, f64),
+    target_pos: (f64, f64, f64),
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    if in_peace_zone(world_data, attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        || in_peace_zone(world_data, target_pos.0, target_pos.1, target_pos.2)
+    {
+        send_peace_zone_refusal(state, conn_id, player_id, outbound);
+        true
+    } else {
+        false
+    }
+}
+
+fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
+    viewer_clan != 0
+        && bot_clan_id != 0
+        && viewer_clan != bot_clan_id
+        && state
+            .sim
+            .living
+            .clans
+            .iter()
+            .find(|clan| clan.id == bot_clan_id)
+            .is_some_and(|clan| clan.at_war_with.contains(&viewer_clan))
+}
+
+/// `PvpFlag.attack` gate for a bot target: the attacker is flagged when the
+/// bot has no karma (hunting a PK is free). Pre-cutover `PvpFlag.attack` only
+/// suppresses Siege.Runtime enemies and arena restrictions, not clan-war
+/// targets; native has no hot-bot siege-enemy classification, so declarations
+/// of clan war do not suppress the flag.
+fn bot_attack_flags_attacker(state: &WorldState, _viewer_clan: i64, bot_id: i64) -> bool {
+    flags_attacker(super::bot_visibility::bot_view_karma(state, bot_id))
+}
+
+/// Rebuilds and broadcasts the actor's `UserInfo` (self), `CharInfo` (viewers)
+/// and per-viewer `RelationChanged` after a PvP-flag or karma change.
+pub(super) fn refresh_flag_packets(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(clan_id) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref().map(|actor| actor.clan_id))
+    else {
+        return;
+    };
+    let clan_leader = if clan_id != 0 {
+        store
+            .lock()
+            .ok()
+            .and_then(|st| st.clan_by_id(clan_id).map(|clan| clan.leader_id))
+    } else {
+        None
+    };
+    let _ = mut_refresh(world_data, store, state, conn_id, outbound);
+    super::clan::broadcast_relation_changed_for(
+        state,
+        conn_id,
+        clan_id,
+        if clan_id != 0 { clan_leader } else { None },
+        outbound,
+    );
+}
+
+fn mut_refresh(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> Option<()> {
+    super::items::refresh_actor_equipment_and_stats(
+        world_data, store, state, conn_id, true, true, false, outbound,
+    )
+    .map(|_| ())
+}
+
+/// Marks the 15 s C4 PvP flag on a player who attacks a playable bot
+/// (`PvpFlag.attack` at a melee swing or offensive-skill landing).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn mark_attack_on_bot(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    target_id: u32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let target_i64 = i64::from(target_id);
+    if !super::bot_visibility::is_bot_id(state, target_id) {
+        return;
+    }
+    let Some(viewer_clan) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| session.actor.as_ref().map(|actor| actor.clan_id))
+    else {
+        return;
+    };
+    if !bot_attack_flags_attacker(state, viewer_clan, target_i64) {
+        return;
+    }
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    let already_flagged = session.pvp_flag_until_ms > now_ms;
+    session.pvp_flag_until_ms = now_ms.saturating_add(PVP_FLAG_MS);
+    if !already_flagged {
+        refresh_flag_packets(world_data, store, state, conn_id, outbound);
+    }
+    let _ = player_id;
+}
+
+/// Clears expired 15 s PvP flags and sends the C4 flag-off packet set.
+pub(super) fn tick_pvp_flag_expiries(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let expired: Vec<u64> = state
+        .sessions
+        .iter()
+        .filter_map(|(&conn_id, session)| {
+            (session.phase == ConnPhase::InWorld
+                && session.pvp_flag_until_ms != 0
+                && now_ms >= session.pvp_flag_until_ms)
+                .then_some(conn_id)
+        })
+        .collect();
+    for conn_id in expired {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.pvp_flag_until_ms = 0;
+        }
+        refresh_flag_packets(world_data, store, state, conn_id, outbound);
+    }
+}
+
+/// Clears the victim's PvP flag when a player dies.
+pub(super) fn clear_pvp_flag_on_death(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let active = state
+        .sessions
+        .get(&conn_id)
+        .is_some_and(|session| session.pvp_flag_until_ms != 0);
+    if !active {
+        return;
+    }
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.pvp_flag_until_ms = 0;
+    }
+    refresh_flag_packets(world_data, store, state, conn_id, outbound);
+}
+
+/// Applies `PvpRules.killOutcome` / `tallyAfterKill` when a player kills a
+/// bot: PvP/PK count and karma are persisted and broadcast to viewers.
+pub(super) fn on_bot_killed(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    attacker_id: u32,
+    bot_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let attacker_char_id = i64::from(attacker_id);
+    let Some(&conn_id) = state.char_to_conn.get(&attacker_char_id) else {
+        return;
+    };
+    let Some((actor_level, actor_karma, viewer_clan)) = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|session| {
+            session
+                .actor
+                .as_ref()
+                .map(|actor| (actor.level, actor.karma, actor.clan_id))
+        })
+    else {
+        return;
+    };
+    let bot_i64 = i64::from(bot_id);
+    let Some(&idx) = state.sim.living.by_id.get(&bot_i64) else {
+        return;
+    };
+    let bot_level = state.sim.living.bots[idx].level;
+    let bot_clan_id = state.sim.living.bots[idx].clan_id;
+    let bot_karma = super::bot_visibility::bot_view_karma(state, bot_i64);
+    let mutual_war = bot_clan_at_war(state, viewer_clan, bot_clan_id);
+    let outcome = kill_outcome(actor_karma, bot_karma, false, mutual_war, true);
+    if outcome == KillOutcome::None {
+        return;
+    }
+    let Some(ch) = store
+        .lock()
+        .ok()
+        .and_then(|st| st.character_by_id(attacker_char_id))
+    else {
+        // Test fixtures without a persisted character still update the view.
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            if let Some(actor) = session.actor.as_mut() {
+                let tally = tally_after_kill(
+                    0,
+                    0,
+                    actor.karma,
+                    actor_level,
+                    outcome,
+                    bot_level,
+                );
+                actor.karma = tally.karma;
+            }
+        }
+        refresh_flag_packets(world_data, store, state, conn_id, outbound);
+        return;
+    };
+    let tally = tally_after_kill(ch.pvp, ch.pk, ch.karma, actor_level, outcome, bot_level);
+    if let Ok(mut st) = store.lock() {
+        if st
+            .update_character_pvp_pk_karma(
+                attacker_char_id,
+                tally.pvp,
+                tally.pk,
+                tally.karma,
+            )
+            .is_err()
+        {
+            return;
+        }
+    }
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        if let Some(actor) = session.actor.as_mut() {
+            actor.karma = tally.karma;
+        }
+    }
+    refresh_flag_packets(world_data, store, state, conn_id, outbound);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn peace_zone_refusal_text_matches_c4_reference() {
+        assert_eq!(
+            PEACE_ZONE_ATTACK_TEXT,
+            "You cannot attack players in a peace zone."
+        );
+    }
+}

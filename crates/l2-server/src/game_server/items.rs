@@ -68,6 +68,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         neighbors,
         mods,
         abnormal_mask,
+        pvp_flag,
     ) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
@@ -77,6 +78,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
             .map_or(0, |&(lv, _)| lv);
         let mods = super::effects::compute_modifiers(&session.effects, now_ms);
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
+        let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
         (
             actor.char_id,
             actor.head,
@@ -87,6 +89,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
             session.known_actors.iter().copied().collect::<Vec<_>>(),
             mods,
             mask,
+            pvp_flag,
         )
     };
 
@@ -110,7 +113,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
     }
     super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
 
-    let (user_info_pkt, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
+        build_user_info_and_view_with_effects_and_pvp(
         &ch,
         world_data,
         expand_inv_level,
@@ -120,6 +124,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         &mods,
         abnormal_mask,
         walking,
+        pvp_flag,
     );
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))
@@ -208,6 +213,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         expand_inv_level,
         mods,
         abnormal_mask,
+        pvp_flag,
     )) = state.sessions.get(&conn_id).and_then(|session| {
         let actor = session.actor.as_ref()?;
         if actor.hp_condition_thresholds.is_empty() {
@@ -227,6 +233,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             .map_or(0, |&(lv, _)| lv);
         let mods = super::effects::compute_modifiers(&session.effects, now_ms);
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
+        let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
         Some((
             actor.char_id,
             actor.hp_condition_thresholds.clone(),
@@ -238,6 +245,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             expand_inv,
             mods,
             mask,
+            pvp_flag,
         ))
     })
     else {
@@ -277,7 +285,8 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
-    let (user_info_pkt, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
+        build_user_info_and_view_with_effects_and_pvp(
         &ch,
         world_data,
         expand_inv_level,
@@ -287,6 +296,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         &mods,
         abnormal_mask,
         prev_walking,
+        pvp_flag,
     );
     let (clamped_hp, clamped_mp, clamped_cp) = state
         .hot_world
@@ -990,6 +1000,16 @@ mod tests {
         (read(off + 11 * 4), read(off + 13 * 4))
     }
 
+    /// `pvp_flag` from a UserInfo body (ints[62], after the paperdoll block).
+    fn user_info_pvp_flag(body: &[u8]) -> i32 {
+        let mut off = 21usize;
+        while off + 1 < body.len() && !(body[off] == 0 && body[off + 1] == 0) {
+            off += 2;
+        }
+        off += 2 + 16 * 4 + 12 + 32 * 4 + 10 * 4;
+        i32::from_le_bytes([body[off], body[off + 1], body[off + 2], body[off + 3]])
+    }
+
     fn assert_hot_caps_match_user_info(state: &WorldState, char_id: i64, body: &[u8], label: &str) {
         let snap = state
             .hot_world
@@ -1492,5 +1512,117 @@ mod tests {
         assert!((at_1020.evasion - base_evasion).abs() < 1e-6, "Rsk drops above 60%");
         assert!((at_1020.p_atk - base_p_atk).abs() < 1e-6);
         assert_eq!(opcodes_of(&out), vec![0x04], "caller-sends-status path: UserInfo only");
+    }
+
+    /// An HP-threshold conditional-stat refresh rebuilds UserInfo + the cached
+    /// actor view; it must preserve an active 15 s PvP flag instead of resetting
+    /// `pvp_flag` to 0 while `pvp_flag_until_ms` is still in the future.
+    #[test]
+    fn hp_threshold_refresh_preserves_active_pvp_flag() {
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "hp-thresholds-pvp",
+            vec![NewItemSpec {
+                self_id: 4808,
+                name: String::new(),
+                amount: 1,
+                equipped: true,
+                slot: 14,
+                class1: 0,
+                class2: 0,
+            }],
+            vec![NewSkillSpec {
+                self_id: 239,
+                name: String::new(),
+                passive: true,
+                level: 4,
+            }],
+            1500.0,
+        );
+        let now_ms = state.wall_clock.now_ms();
+        {
+            let session = state.sessions.get_mut(&1).expect("session");
+            session.pvp_flag_until_ms = now_ms + 15_000;
+            session
+                .actor
+                .as_mut()
+                .expect("actor")
+                .pvp_flag = 1;
+        }
+        let mut out = Vec::new();
+        let dealt = crate::game_server::combat::apply_damage_with_stats(
+            &rt.world_data,
+            &store,
+            &mut state,
+            char_id as u32,
+            char_id as u32,
+            590,
+            now_ms,
+            &mut out,
+        );
+        assert_eq!(dealt, 590);
+        assert_eq!(
+            opcodes_of(&out),
+            vec![0x0e, 0x04],
+            "crossing <=60% while flagged: StatusUpdate + UserInfo"
+        );
+        let body = last_user_info_body(&out);
+        assert_eq!(
+            user_info_pvp_flag(&body),
+            1,
+            "HP-threshold rebuild must keep pvp_flag=1 in UserInfo"
+        );
+        assert_eq!(
+            state.sessions.get(&1).unwrap().actor.as_ref().unwrap().pvp_flag,
+            1,
+            "cached actor view must keep pvp_flag=1"
+        );
+        assert!(
+            state
+                .sessions
+                .get(&1)
+                .unwrap()
+                .pvp_flag_until_ms
+                > now_ms,
+            "flag timer stays active"
+        );
+
+        // Negative control: the same crossing without an active flag emits pvp_flag=0.
+        let (_dir2, store2, rt2, mut state2, char_id2) = real_data_actor(
+            "hp-thresholds-pvp-off",
+            vec![NewItemSpec {
+                self_id: 4808,
+                name: String::new(),
+                amount: 1,
+                equipped: true,
+                slot: 14,
+                class1: 0,
+                class2: 0,
+            }],
+            vec![NewSkillSpec {
+                self_id: 239,
+                name: String::new(),
+                passive: true,
+                level: 4,
+            }],
+            1500.0,
+        );
+        let now2 = state2.wall_clock.now_ms();
+        let mut out2 = Vec::new();
+        crate::game_server::combat::apply_damage_with_stats(
+            &rt2.world_data,
+            &store2,
+            &mut state2,
+            char_id2 as u32,
+            char_id2 as u32,
+            590,
+            now2,
+            &mut out2,
+        );
+        assert_eq!(opcodes_of(&out2), vec![0x0e, 0x04]);
+        assert_eq!(
+            user_info_pvp_flag(&last_user_info_body(&out2)),
+            0,
+            "unflagged crossing emits pvp_flag=0"
+        );
     }
 }

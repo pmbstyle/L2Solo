@@ -6,7 +6,9 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::Arc;
 
 use l2_hot_combat_core::CombatRng;
-use l2_hot_world_core::{EntitySpec, FLAG_ALIVE, FLAG_HOSTILE, FLAG_NPC};
+use l2_hot_world_core::{
+    EntitySpec, FLAG_ALIVE, FLAG_HOSTILE, FLAG_NPC, FLAG_RAID_BOSS, FLAG_TOWN_GUARD,
+};
 
 use crate::data_loader::{
     LoadedWorldData, NpcSpawnCoord, NpcSpawnDef, NpcTemplate, NpcTerritoryBound, SpawnPeriod,
@@ -15,7 +17,12 @@ use crate::data_loader::{
 use super::*;
 
 pub(super) const INITIAL_NPC_OBJECT_ID: u32 = 1_000_000;
-const DEFAULT_HOSTILE_AGGRO_RADIUS: f32 = 400.0;
+/// Fallback C4 aggro range for NPCs missing from `aggro-ranges.json`
+/// (`NpcAggroRange.DEFAULT_RANGE`).
+pub(super) const DEFAULT_HOSTILE_AGGRO_RANGE: f32 = 500.0;
+/// C4 spawn aggro grace: a newly spawned attackable cannot auto-aggro for its
+/// first ten seconds in the world (`NpcAggro.armSpawnGrace`).
+pub(super) const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
 pub(super) const NPC_COMBAT_START_DELAY_MS: u64 = 1000;
 pub(super) const NPC_CHASE_GIVEUP_RANGE: f64 = 1500.0;
 pub(super) const NPC_ATTACK_TIMEOUT_MS: u64 = 120_000;
@@ -29,6 +36,14 @@ pub(super) struct SpawnBlueprint {
     pub respawn_sec: u32,
     pub bias_sec: u32,
     pub period: SpawnPeriod,
+    /// C4 aggro range (`data/Npcs/aggro-ranges.json`, else 500).
+    pub aggro_radius: f32,
+    /// C4 clan name used for social aggro assistance (empty if none).
+    pub clan_name: Arc<str>,
+    /// C4 clan help radius used for social aggro assistance (0 if none).
+    pub help_radius: f64,
+    /// Whether the NPC's C4 reward row has any non-empty spoil groups.
+    pub has_spoils: bool,
 }
 
 /// Active retaliation swing state for an NPC in combat.
@@ -50,6 +65,28 @@ pub(super) struct NpcCombatState {
     pub pending_hit: Option<NpcPendingHit>,
 }
 
+/// Spoil/Sweeper state recorded on an NPC by a successful Spoil cast
+/// (`SpoilSweep.markSpoiled`). A respawn creates a fresh instance with `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct NpcSpoilState {
+    pub spoiled: bool,
+    pub swept: bool,
+    pub spoiler_id: i64,
+    pub spoiled_at_ms: u64,
+}
+
+/// Drop-context attacker levels recorded on every hit
+/// (`Npc.dropLastAttackerLevel` + `Npc.dropAttackerLevels`). Spoil rolls read
+/// these after death so Deep Blue uses the killer's / attackers' levels rather
+/// than the later sweeper's level.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct DropAttackerLevels {
+    /// Acting player level of the last hit (summon owner for pet hits).
+    pub last: f64,
+    /// Highest acting-player or attacker level seen on any hit.
+    pub highest: f64,
+}
+
 /// Compact runtime state for a single live or corpse NPC in the world.
 #[derive(Debug)]
 pub(super) struct NpcInstance {
@@ -61,6 +98,7 @@ pub(super) struct NpcInstance {
     pub state_run: bool,
     pub state_attack: bool,
     pub combat: Option<NpcCombatState>,
+    pub spoil: Option<NpcSpoilState>,
 }
 
 #[derive(Debug, Clone)]
@@ -119,6 +157,8 @@ pub(super) struct NpcWorld {
     pub next_npc_id: u32,
     pub npcs: HashMap<u32, NpcInstance>,
     pub npc_effects: HashMap<u32, Vec<super::effects::ActiveEffect>>,
+    /// Per-NPC drop-context attacker levels recorded on damage hits.
+    pub drop_attacker_levels: HashMap<u32, DropAttackerLevels>,
     pub summons: HashMap<u32, super::summon::SummonState>,
     pub owner_to_summon: HashMap<i64, u32>,
     pub active_combat_npcs: Vec<u32>,
@@ -131,6 +171,11 @@ pub(super) struct NpcWorld {
     pub show_monster_level: bool,
     pub aoi_radius: f64,
     pub rng: CombatRng,
+    /// Wall-clock timestamp used to arm the spawn aggro grace for initial
+    /// spawns (0 at boot; respawns overwrite it with the respawn time).
+    pub aggro_spawn_at_ms: u64,
+    /// Next 1 Hz auto-aggro sweep deadline.
+    pub next_aggro_sweep_ms: u64,
 }
 
 impl NpcWorld {
@@ -139,6 +184,7 @@ impl NpcWorld {
             next_npc_id: INITIAL_NPC_OBJECT_ID,
             npcs: HashMap::new(),
             npc_effects: HashMap::new(),
+            drop_attacker_levels: HashMap::new(),
             summons: HashMap::new(),
             owner_to_summon: HashMap::new(),
             active_combat_npcs: Vec::new(),
@@ -151,12 +197,15 @@ impl NpcWorld {
             show_monster_level: true,
             aoi_radius: DEFAULT_AOI_RADIUS,
             rng: CombatRng::new(seed),
+            aggro_spawn_at_ms: 0,
+            next_aggro_sweep_ms: 0,
         }
     }
 
     pub(super) fn clear(&mut self) {
         self.npcs.clear();
         self.npc_effects.clear();
+        self.drop_attacker_levels.clear();
         self.summons.clear();
         self.owner_to_summon.clear();
         self.active_combat_npcs.clear();
@@ -164,6 +213,8 @@ impl NpcWorld {
         self.pending_decays.clear();
         self.pending_effect_expiries.clear();
         self.pending_respawns.clear();
+        self.aggro_spawn_at_ms = 0;
+        self.next_aggro_sweep_ms = 0;
     }
 
     pub(super) fn active_summon_for_owner(&self, owner_char_id: i64) -> Option<u32> {
@@ -173,6 +224,34 @@ impl NpcWorld {
         } else {
             None
         }
+    }
+
+    /// Records `(acting player level, attacker level)` for one damaging hit on
+    /// `npc_id`, mirroring `Npc/Generics/ReceivedHit` drop-state updates.
+    pub(super) fn record_drop_attacker_levels(
+        &mut self,
+        npc_id: u32,
+        acting_player_level: f64,
+        attacker_level: f64,
+    ) {
+        let entry = self.drop_attacker_levels.entry(npc_id).or_default();
+        if acting_player_level.is_finite() && acting_player_level > 0.0 {
+            entry.highest = entry.highest.max(acting_player_level);
+        }
+        if attacker_level.is_finite() && attacker_level > 0.0 {
+            entry.highest = entry.highest.max(attacker_level);
+        }
+        if acting_player_level.is_finite() && acting_player_level > 0.0 {
+            entry.last = acting_player_level;
+        } else if attacker_level.is_finite() && attacker_level > 0.0 {
+            entry.last = attacker_level;
+        }
+    }
+
+    /// Last recorded attacker/acting-player level for an NPC, if any hit
+    /// recorded one.
+    pub(super) fn drop_attacker_levels_for(&self, npc_id: u32) -> Option<DropAttackerLevels> {
+        self.drop_attacker_levels.get(&npc_id).copied()
     }
 
     pub(super) fn is_owned_summon(&self, npc_id: u32, owner_char_id: i64) -> bool {
@@ -330,6 +409,12 @@ fn spawn_instance_from_blueprint(
     if tmpl.hostile {
         flags |= FLAG_HOSTILE;
     }
+    if tmpl.raid_boss {
+        flags |= FLAG_RAID_BOSS;
+    }
+    if is_town_guard(tmpl) {
+        flags |= FLAG_TOWN_GUARD;
+    }
 
     let spec = EntitySpec {
         entity_id: npc_id,
@@ -348,11 +433,17 @@ fn spawn_instance_from_blueprint(
         z: loc_z as f32,
         move_speed: tmpl.run_spd as f32,
         aggro_radius: if tmpl.hostile {
-            DEFAULT_HOSTILE_AGGRO_RADIUS
+            blueprint.aggro_radius
         } else {
             0.0
         },
-        aggro_eligible_at_ms: 0,
+        aggro_eligible_at_ms: if tmpl.hostile {
+            npc_world
+                .aggro_spawn_at_ms
+                .saturating_add(SPAWN_AGGRO_DELAY_MS)
+        } else {
+            0
+        },
         lod_tier: 0,
     };
 
@@ -372,14 +463,42 @@ fn spawn_instance_from_blueprint(
             state_run: false,
             state_attack: false,
             combat: None,
+            spoil: None,
         },
     );
 
     Some((npc_id, loc_x, loc_y, loc_z))
 }
 
+/// Mirrors `TownGuard.isTownGuard`: town guards are excluded from the generic
+/// auto-aggro sweep and are engaged only through the red-name guard path.
+fn is_town_guard(tmpl: &NpcTemplate) -> bool {
+    if tmpl.kind == "Guard" || tmpl.name == "Guard" {
+        return true;
+    }
+    let lower = tmpl.name.to_ascii_lowercase();
+    let town_named = [
+        "gludio", "dion", "giran", "oren", "aden", "goddard", "rune", "innadril", "heine",
+    ]
+    .iter()
+    .any(|town| lower.starts_with(town));
+    town_named
+        && lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| matches!(word, "guard" | "knight" | "wizard" | "cleric"))
+}
+
 fn spawn_period_active(period: SpawnPeriod) -> bool {
     matches!(period, SpawnPeriod::Always | SpawnPeriod::Day)
+}
+
+/// Whether the NPC has at least one C4 spoil group with items; only such
+/// corpses stay sweepable for the extended spoil corpse time.
+fn npc_has_spoils(world_data: &LoadedWorldData, self_id: u32) -> bool {
+    world_data
+        .static_world
+        .get_reward(self_id)
+        .is_some_and(|record| record.spoils.iter().any(|group| !group.items.is_empty()))
 }
 
 /// Spawns all initial NPCs from `LoadedWorldData` into `HotWorldEngine` and `SpatialGrid2D`.
@@ -402,10 +521,25 @@ pub(super) fn spawn_initial_npcs(
             if spawn_def.self_id == 12053 {
                 continue;
             }
+            let aggro_radius = world_data
+                .npc_aggro_ranges
+                .get(&spawn_def.self_id)
+                .copied()
+                .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+            let (clan_name, help_radius) = world_data
+                .npc_clans
+                .get(&spawn_def.self_id)
+                .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+                .unwrap_or_else(|| (Arc::from(""), 0.0));
+            let has_spoils = npc_has_spoils(world_data, spawn_def.self_id);
             spawned += spawn_definition_instances(
                 tmpl,
                 spawn_def,
                 &bounds,
+                aggro_radius,
+                clan_name,
+                help_radius,
+                has_spoils,
                 npc_world,
                 hot_world,
                 aoi_grid,
@@ -431,10 +565,25 @@ pub(super) fn spawn_extra_npc_areas(
             let Some(tmpl) = world_data.npc_templates.get(&spawn_def.self_id) else {
                 continue;
             };
+            let aggro_radius = world_data
+                .npc_aggro_ranges
+                .get(&spawn_def.self_id)
+                .copied()
+                .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+            let (clan_name, help_radius) = world_data
+                .npc_clans
+                .get(&spawn_def.self_id)
+                .map(|c| (Arc::from(c.clan_name.as_str()), c.help_radius))
+                .unwrap_or_else(|| (Arc::from(""), 0.0));
+            let has_spoils = npc_has_spoils(world_data, spawn_def.self_id);
             spawned += spawn_definition_instances(
                 tmpl,
                 spawn_def,
                 &bounds,
+                aggro_radius,
+                clan_name,
+                help_radius,
+                has_spoils,
                 npc_world,
                 hot_world,
                 aoi_grid,
@@ -444,10 +593,15 @@ pub(super) fn spawn_extra_npc_areas(
     spawned
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_definition_instances(
     tmpl: &Arc<NpcTemplate>,
     spawn_def: &NpcSpawnDef,
     bounds: &Arc<[NpcTerritoryBound]>,
+    aggro_radius: f32,
+    clan_name: Arc<str>,
+    help_radius: f64,
+    has_spoils: bool,
     npc_world: &mut NpcWorld,
     hot_world: &mut HotWorldEngine,
     aoi_grid: &mut SpatialGrid2D,
@@ -471,6 +625,10 @@ fn spawn_definition_instances(
                     respawn_sec: spawn_def.respawn_sec,
                     bias_sec: spawn_def.bias_sec,
                     period: spawn_def.period,
+                    aggro_radius,
+                    clan_name: Arc::clone(&clan_name),
+                    help_radius,
+                    has_spoils,
                 });
                 if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
                     count += 1;
@@ -486,6 +644,10 @@ fn spawn_definition_instances(
                 respawn_sec: spawn_def.respawn_sec,
                 bias_sec: spawn_def.bias_sec,
                 period: spawn_def.period,
+                aggro_radius,
+                clan_name: Arc::clone(&clan_name),
+                help_radius,
+                has_spoils,
             });
             for _ in 0..spawn_def.total {
                 if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
@@ -501,6 +663,10 @@ fn spawn_definition_instances(
             respawn_sec: spawn_def.respawn_sec,
             bias_sec: spawn_def.bias_sec,
             period: spawn_def.period,
+            aggro_radius,
+            clan_name: Arc::clone(&clan_name),
+            help_radius,
+            has_spoils,
         });
         for _ in 0..spawn_def.total {
             if spawn_instance_from_blueprint(npc_world, hot_world, aoi_grid, &bp).is_some() {
@@ -532,6 +698,7 @@ pub(super) fn tick_npc_lifecycle(
         }
         state.npc_world.npcs.remove(&npc_id);
         state.npc_world.npc_effects.remove(&npc_id);
+        state.npc_world.drop_attacker_levels.remove(&npc_id);
         state.hot_world.remove_entity(npc_id);
         state.aoi_grid.remove(npc_id);
 
@@ -559,6 +726,7 @@ pub(super) fn tick_npc_lifecycle(
         if !spawn_period_active(ev.blueprint.period) {
             continue;
         }
+        state.npc_world.aggro_spawn_at_ms = now_ms;
         if let Some((npc_id, x, y, _z)) = spawn_instance_from_blueprint(
             &mut state.npc_world,
             &mut state.hot_world,
@@ -588,6 +756,36 @@ mod tests {
     fn real_datapack_spawns_all_npcs_including_talking_island_gremlins() {
         let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        assert!(
+            world_data.npc_aggro_ranges.len() > 1_000,
+            "expected C4 aggro ranges from data/Npcs/aggro-ranges.json"
+        );
+        let goblin_clan = world_data.npc_clans.get(&3).expect("Goblin clan metadata");
+        assert_eq!(goblin_clan.clan_name, "goblin_clan");
+        assert_eq!(goblin_clan.help_radius, 300.0);
+        // C4 town/peace-zone geometry loads and matches Global.js isInPeaceZone.
+        assert_eq!(world_data.zones.towns.len(), 16);
+        assert_eq!(world_data.zones.peace_zones.len(), 61);
+        assert!(world_data
+            .zones
+            .is_in_peace_zone(79500.0, 147500.0, Some(-3100))); // Giran Castle Town
+        assert!(!world_data
+            .zones
+            .is_in_peace_zone(79500.0, 147500.0, Some(0))); // wrong Z floor
+        assert!(world_data
+            .zones
+            .is_in_peace_zone(-91000.0, 247700.0, Some(-3200))); // mage_start_peace_1
+        assert!(!world_data.zones.is_in_peace_zone(0.0, 0.0, Some(0)));
+        // Floran Village is a town zone but not a peace zone.
+        assert!(world_data.zones.is_in_town_zone(16579.0, 170398.0, Some(-3600)));
+        assert!(!world_data.zones.is_in_peace_zone(16579.0, 170398.0, Some(-3600)));
+        // Character start fields are inside non-town peace zones.
+        assert!(world_data
+            .zones
+            .is_in_peace_zone(-71338.0, 258271.0, Some(-3104)));
+        assert!(!world_data
+            .zones
+            .is_in_town_zone(-71338.0, 258271.0, Some(-3104)));
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut npc_world = NpcWorld::new(12345);
@@ -611,5 +809,34 @@ mod tests {
             !gremlins.is_empty(),
             "expected at least one attackable Gremlin within 600u of Talking Island spawn"
         );
+
+        // C4 spawn flags and aggro range metadata reach the hot world.
+        let hostile = npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.hostile && n.template.is_attackable())
+            .expect("a hostile attackable NPC is spawned");
+        let hostile_snap = hot_world.get_entity(hostile.id).expect("hostile entity");
+        assert_ne!(
+            hostile_snap.flags & FLAG_HOSTILE,
+            0,
+            "hostile template must set FLAG_HOSTILE"
+        );
+        assert_eq!(hostile_snap.flags & FLAG_TOWN_GUARD, 0);
+        let expected_range = world_data
+            .npc_aggro_ranges
+            .get(&hostile.template.self_id)
+            .copied()
+            .unwrap_or(DEFAULT_HOSTILE_AGGRO_RANGE);
+        assert_eq!(hostile_snap.aggro_radius, expected_range);
+
+        let guard = npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.kind == "Guard")
+            .expect("a town Guard is spawned");
+        let guard_snap = hot_world.get_entity(guard.id).expect("guard entity");
+        assert_ne!(guard_snap.flags & FLAG_TOWN_GUARD, 0);
+        assert_eq!(guard_snap.flags & FLAG_HOSTILE, 0);
     }
 }

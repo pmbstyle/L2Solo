@@ -2046,6 +2046,7 @@ mod tests {
                 state_run: false,
                 state_attack: false,
                 combat: None,
+                spoil: None,
             },
         );
         let mut talk_out = Vec::new();
@@ -2171,6 +2172,7 @@ mod tests {
                 state_run: false,
                 state_attack: false,
                 combat: None,
+                spoil: None,
             },
         );
         let mut ptalk_out = Vec::new();
