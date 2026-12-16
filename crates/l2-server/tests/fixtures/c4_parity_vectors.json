@@ -1,0 +1,4587 @@
+{
+  "schemaVersion": 1,
+  "provenance": {
+    "generator": "scripts/testing/generate-c4-parity-vectors.js",
+    "jsReferenceCommit": "559c85a0b",
+    "jsReferenceNote": "Expected values are produced by executing the pre-cutover JS reference modules and data tables extracted from public git history at this commit. MobExperience, ProgressionCap, PartyRewardMath, ProgressionRates and ClassProgression are unchanged at the final pre-cutover commit b7df731ac; Formulas vectors cover the pure functions unchanged across both commits.",
+    "c4ReferenceNote": "caps and prices expectations encode public C4 reference behavior (hard stat caps, death EXP brackets, weight penalty thresholds, servitor EXP penalties, NPC sell floor); they are not computed by the Rust implementation.",
+    "roundingNote": "Solo kills follow JS ordering: level^2 * reward -> gap factor -> solo party share Math.round -> Math.round(share * expRate * expMul) and Math.round(share * spRate). The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39 while the JS reward row stores exp 29; the vector uses 29 (x1 = 29/2; x50 with expRate 2.0 = 2900/200). Base-stat tables moved from the older JS floating formula to C4 integer-percent tables in the final pre-cutover reference; caps vectors pin the C4 caps and the live harness pins current runtime values."
+  },
+  "exp": {
+    "gremlin": {
+      "selfId": 5198,
+      "name": "Gremlin",
+      "level": 1,
+      "rewardExp": 29,
+      "rewardSp": 2,
+      "c4ReferenceAcquireRate": 29.39,
+      "c4ReferenceNote": "The C4 reference sample for Gremlin 5198 lists acquire_exp_rate 29.39, while the JS reference reward row stores exp 29. The JS formula level^2 * reward uses 29, so both round to 29 solo at x1; x50 with expRate 2.0 gives 2900 from the JS value."
+    },
+    "realDataMobs": [
+      {
+        "selfId": 794,
+        "name": "Blade Stakato",
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137
+      },
+      {
+        "selfId": 798,
+        "name": "Water Giant",
+        "npcLevel": 45,
+        "rewardExp": 1.28987654321,
+        "rewardSp": 181
+      }
+    ],
+    "gapFactor": [
+      {
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "factor": 1
+      },
+      {
+        "killerLevel": 5,
+        "npcLevel": 1,
+        "factor": 1
+      },
+      {
+        "killerLevel": 6,
+        "npcLevel": 1,
+        "factor": 1
+      },
+      {
+        "killerLevel": 7,
+        "npcLevel": 1,
+        "factor": 0.8333333333333334
+      },
+      {
+        "killerLevel": 10,
+        "npcLevel": 1,
+        "factor": 0.4822530864197532
+      },
+      {
+        "killerLevel": 20,
+        "npcLevel": 1,
+        "factor": 0.07788656582264941
+      },
+      {
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "factor": 1
+      },
+      {
+        "killerLevel": 40,
+        "npcLevel": 20,
+        "factor": 0.06490547151887452
+      },
+      {
+        "killerLevel": 78,
+        "npcLevel": 40,
+        "factor": 0.0024379168015552263
+      },
+      {
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "factor": 1
+      },
+      {
+        "killerLevel": 1,
+        "npcLevel": 20,
+        "factor": 1
+      }
+    ],
+    "acquiredExp": [
+      {
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "acquiredExp": 29
+      },
+      {
+        "npcLevel": 5,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "acquiredExp": 2500
+      },
+      {
+        "npcLevel": 10,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "acquiredExp": 10000
+      },
+      {
+        "npcLevel": 20,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "acquiredExp": 40000
+      },
+      {
+        "npcLevel": 40,
+        "rewardExp": 1000,
+        "rewardSp": 100,
+        "acquiredExp": 1600000
+      },
+      {
+        "npcLevel": 70,
+        "rewardExp": 5000,
+        "rewardSp": 500,
+        "acquiredExp": 24500000
+      },
+      {
+        "npcLevel": 78,
+        "rewardExp": 10000,
+        "rewardSp": 1000,
+        "acquiredExp": 60840000
+      },
+      {
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137,
+        "acquiredExp": 2103.000000000276
+      },
+      {
+        "npcLevel": 45,
+        "rewardExp": 1.28987654321,
+        "rewardSp": 181,
+        "acquiredExp": 2612.0000000002497
+      }
+    ],
+    "mobRewards": [
+      {
+        "label": "mob1_killer1",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "expectedExp": 29,
+        "expectedSp": 2
+      },
+      {
+        "label": "mob1_killer5",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 5,
+        "npcLevel": 1,
+        "expectedExp": 29,
+        "expectedSp": 2
+      },
+      {
+        "label": "mob1_killer6",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 6,
+        "npcLevel": 1,
+        "expectedExp": 29,
+        "expectedSp": 2
+      },
+      {
+        "label": "mob1_killer7",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 7,
+        "npcLevel": 1,
+        "expectedExp": 24.166666666666668,
+        "expectedSp": 1.6666666666666667
+      },
+      {
+        "label": "mob1_killer10",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 10,
+        "npcLevel": 1,
+        "expectedExp": 13.985339506172842,
+        "expectedSp": 0.9645061728395063
+      },
+      {
+        "label": "mob1_killer20",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 20,
+        "npcLevel": 1,
+        "expectedExp": 2.258710408856833,
+        "expectedSp": 0.15577313164529882
+      },
+      {
+        "label": "mob1_killer40",
+        "exp": 29,
+        "sp": 2,
+        "killerLevel": 40,
+        "npcLevel": 1,
+        "expectedExp": 0.05891632270425131,
+        "expectedSp": 0.004063194669258711
+      },
+      {
+        "label": "mob5_killer5",
+        "exp": 2500,
+        "sp": 10,
+        "killerLevel": 5,
+        "npcLevel": 5,
+        "expectedExp": 2500,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob5_killer10",
+        "exp": 2500,
+        "sp": 10,
+        "killerLevel": 10,
+        "npcLevel": 5,
+        "expectedExp": 2500,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob5_killer11",
+        "exp": 2500,
+        "sp": 10,
+        "killerLevel": 11,
+        "npcLevel": 5,
+        "expectedExp": 2083.3333333333335,
+        "expectedSp": 8.333333333333334
+      },
+      {
+        "label": "mob5_killer25",
+        "exp": 2500,
+        "sp": 10,
+        "killerLevel": 25,
+        "npcLevel": 5,
+        "expectedExp": 162.2636787971863,
+        "expectedSp": 0.6490547151887451
+      },
+      {
+        "label": "mob5_killer78",
+        "exp": 2500,
+        "sp": 10,
+        "killerLevel": 78,
+        "npcLevel": 5,
+        "expectedExp": 0.010318469325182753,
+        "expectedSp": 0.00004127387730073101
+      },
+      {
+        "label": "mob10_killer10",
+        "exp": 10000,
+        "sp": 10,
+        "killerLevel": 10,
+        "npcLevel": 10,
+        "expectedExp": 10000,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob10_killer15",
+        "exp": 10000,
+        "sp": 10,
+        "killerLevel": 15,
+        "npcLevel": 10,
+        "expectedExp": 10000,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob10_killer16",
+        "exp": 10000,
+        "sp": 10,
+        "killerLevel": 16,
+        "npcLevel": 10,
+        "expectedExp": 8333.333333333334,
+        "expectedSp": 8.333333333333334
+      },
+      {
+        "label": "mob10_killer30",
+        "exp": 10000,
+        "sp": 10,
+        "killerLevel": 30,
+        "npcLevel": 10,
+        "expectedExp": 649.0547151887451,
+        "expectedSp": 0.6490547151887451
+      },
+      {
+        "label": "mob10_killer78",
+        "exp": 10000,
+        "sp": 10,
+        "killerLevel": 78,
+        "npcLevel": 10,
+        "expectedExp": 0.10270261436495498,
+        "expectedSp": 0.00010270261436495497
+      },
+      {
+        "label": "mob20_killer20",
+        "exp": 40000,
+        "sp": 10,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "expectedExp": 40000,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob20_killer25",
+        "exp": 40000,
+        "sp": 10,
+        "killerLevel": 25,
+        "npcLevel": 20,
+        "expectedExp": 40000,
+        "expectedSp": 10
+      },
+      {
+        "label": "mob20_killer26",
+        "exp": 40000,
+        "sp": 10,
+        "killerLevel": 26,
+        "npcLevel": 20,
+        "expectedExp": 33333.333333333336,
+        "expectedSp": 8.333333333333334
+      },
+      {
+        "label": "mob20_killer40",
+        "exp": 40000,
+        "sp": 10,
+        "killerLevel": 40,
+        "npcLevel": 20,
+        "expectedExp": 2596.2188607549806,
+        "expectedSp": 0.6490547151887451
+      },
+      {
+        "label": "mob20_killer78",
+        "exp": 40000,
+        "sp": 10,
+        "killerLevel": 78,
+        "npcLevel": 20,
+        "expectedExp": 2.5436300721567715,
+        "expectedSp": 0.0006359075180391928
+      },
+      {
+        "label": "mob40_killer40",
+        "exp": 1600000,
+        "sp": 100,
+        "killerLevel": 40,
+        "npcLevel": 40,
+        "expectedExp": 1600000,
+        "expectedSp": 100
+      },
+      {
+        "label": "mob40_killer45",
+        "exp": 1600000,
+        "sp": 100,
+        "killerLevel": 45,
+        "npcLevel": 40,
+        "expectedExp": 1600000,
+        "expectedSp": 100
+      },
+      {
+        "label": "mob40_killer46",
+        "exp": 1600000,
+        "sp": 100,
+        "killerLevel": 46,
+        "npcLevel": 40,
+        "expectedExp": 1333333.3333333335,
+        "expectedSp": 83.33333333333334
+      },
+      {
+        "label": "mob40_killer60",
+        "exp": 1600000,
+        "sp": 100,
+        "killerLevel": 60,
+        "npcLevel": 40,
+        "expectedExp": 103848.75443019923,
+        "expectedSp": 6.490547151887452
+      },
+      {
+        "label": "mob40_killer78",
+        "exp": 1600000,
+        "sp": 100,
+        "killerLevel": 78,
+        "npcLevel": 40,
+        "expectedExp": 3900.6668824883623,
+        "expectedSp": 0.24379168015552263
+      },
+      {
+        "label": "mob70_killer70",
+        "exp": 24500000,
+        "sp": 500,
+        "killerLevel": 70,
+        "npcLevel": 70,
+        "expectedExp": 24500000,
+        "expectedSp": 500
+      },
+      {
+        "label": "mob70_killer75",
+        "exp": 24500000,
+        "sp": 500,
+        "killerLevel": 75,
+        "npcLevel": 70,
+        "expectedExp": 24500000,
+        "expectedSp": 500
+      },
+      {
+        "label": "mob70_killer76",
+        "exp": 24500000,
+        "sp": 500,
+        "killerLevel": 76,
+        "npcLevel": 70,
+        "expectedExp": 20416666.666666668,
+        "expectedSp": 416.6666666666667
+      },
+      {
+        "label": "mob70_killer78",
+        "exp": 24500000,
+        "sp": 500,
+        "killerLevel": 78,
+        "npcLevel": 70,
+        "expectedExp": 14178240.74074074,
+        "expectedSp": 289.35185185185185
+      },
+      {
+        "label": "mob70_killer78",
+        "exp": 24500000,
+        "sp": 500,
+        "killerLevel": 78,
+        "npcLevel": 70,
+        "expectedExp": 14178240.74074074,
+        "expectedSp": 289.35185185185185
+      },
+      {
+        "label": "mob78_killer78",
+        "exp": 60840000,
+        "sp": 1000,
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "expectedExp": 60840000,
+        "expectedSp": 1000
+      },
+      {
+        "label": "mob78_killer78",
+        "exp": 60840000,
+        "sp": 1000,
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "expectedExp": 60840000,
+        "expectedSp": 1000
+      },
+      {
+        "label": "mob78_killer78",
+        "exp": 60840000,
+        "sp": 1000,
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "expectedExp": 60840000,
+        "expectedSp": 1000
+      },
+      {
+        "label": "mob78_killer78",
+        "exp": 60840000,
+        "sp": 1000,
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "expectedExp": 60840000,
+        "expectedSp": 1000
+      },
+      {
+        "label": "mob78_killer78",
+        "exp": 60840000,
+        "sp": 1000,
+        "killerLevel": 78,
+        "npcLevel": 78,
+        "expectedExp": 60840000,
+        "expectedSp": 1000
+      },
+      {
+        "label": "mob41_killer41",
+        "exp": 2103.000000000276,
+        "sp": 137,
+        "killerLevel": 41,
+        "npcLevel": 41,
+        "expectedExp": 2103.000000000276,
+        "expectedSp": 137
+      },
+      {
+        "label": "mob41_killer46",
+        "exp": 2103.000000000276,
+        "sp": 137,
+        "killerLevel": 46,
+        "npcLevel": 41,
+        "expectedExp": 2103.000000000276,
+        "expectedSp": 137
+      },
+      {
+        "label": "mob41_killer47",
+        "exp": 2103.000000000276,
+        "sp": 137,
+        "killerLevel": 47,
+        "npcLevel": 41,
+        "expectedExp": 1752.50000000023,
+        "expectedSp": 114.16666666666667
+      },
+      {
+        "label": "mob41_killer61",
+        "exp": 2103.000000000276,
+        "sp": 137,
+        "killerLevel": 61,
+        "npcLevel": 41,
+        "expectedExp": 136.49620660421104,
+        "expectedSp": 8.892049598085809
+      },
+      {
+        "label": "mob41_killer78",
+        "exp": 2103.000000000276,
+        "sp": 137,
+        "killerLevel": 78,
+        "npcLevel": 41,
+        "expectedExp": 6.152326840405577,
+        "expectedSp": 0.4007935221756792
+      },
+      {
+        "label": "mob45_killer45",
+        "exp": 2612.0000000002497,
+        "sp": 181,
+        "killerLevel": 45,
+        "npcLevel": 45,
+        "expectedExp": 2612.0000000002497,
+        "expectedSp": 181
+      },
+      {
+        "label": "mob45_killer50",
+        "exp": 2612.0000000002497,
+        "sp": 181,
+        "killerLevel": 50,
+        "npcLevel": 45,
+        "expectedExp": 2612.0000000002497,
+        "expectedSp": 181
+      },
+      {
+        "label": "mob45_killer51",
+        "exp": 2612.0000000002497,
+        "sp": 181,
+        "killerLevel": 51,
+        "npcLevel": 45,
+        "expectedExp": 2176.666666666875,
+        "expectedSp": 150.83333333333334
+      },
+      {
+        "label": "mob45_killer65",
+        "exp": 2612.0000000002497,
+        "sp": 181,
+        "killerLevel": 65,
+        "npcLevel": 45,
+        "expectedExp": 169.53309160731644,
+        "expectedSp": 11.747890344916287
+      },
+      {
+        "label": "mob45_killer78",
+        "exp": 2612.0000000002497,
+        "sp": 181,
+        "killerLevel": 78,
+        "npcLevel": 45,
+        "expectedExp": 15.845220358308605,
+        "expectedSp": 1.0980034015519078
+      },
+      {
+        "label": "zero_rewards",
+        "exp": 0,
+        "sp": 0,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "expectedExp": 0,
+        "expectedSp": 0
+      },
+      {
+        "label": "negative_rewards_clamped",
+        "exp": -5,
+        "sp": -2,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "expectedExp": 0,
+        "expectedSp": 0
+      }
+    ],
+    "soloKill": [
+      {
+        "label": "gremlin_l1_x1",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 29,
+        "preRateExp": 29,
+        "preRateSp": 2,
+        "shareExp": 29,
+        "shareSp": 2,
+        "grantedExp": 29,
+        "grantedSp": 2
+      },
+      {
+        "label": "gremlin_l1_x50_expRate2",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 1,
+        "expRate": 100,
+        "spRate": 100,
+        "expMul": 1,
+        "acquiredExp": 29,
+        "preRateExp": 29,
+        "preRateSp": 2,
+        "shareExp": 29,
+        "shareSp": 2,
+        "grantedExp": 2900,
+        "grantedSp": 200
+      },
+      {
+        "label": "gremlin_l1_killer_l20_x1",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 20,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 29,
+        "preRateExp": 2.258710408856833,
+        "preRateSp": 0.15577313164529882,
+        "shareExp": 2,
+        "shareSp": 0,
+        "grantedExp": 2,
+        "grantedSp": 0
+      },
+      {
+        "label": "gremlin_l1_killer_l20_x100",
+        "npcLevel": 1,
+        "rewardExp": 29,
+        "rewardSp": 2,
+        "killerLevel": 20,
+        "expRate": 100,
+        "spRate": 100,
+        "expMul": 1,
+        "acquiredExp": 29,
+        "preRateExp": 2.258710408856833,
+        "preRateSp": 0.15577313164529882,
+        "shareExp": 2,
+        "shareSp": 0,
+        "grantedExp": 200,
+        "grantedSp": 0
+      },
+      {
+        "label": "mob_l20_reward100_killer_l20_x1",
+        "npcLevel": 20,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "killerLevel": 20,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 40000,
+        "preRateExp": 40000,
+        "preRateSp": 10,
+        "shareExp": 40000,
+        "shareSp": 10,
+        "grantedExp": 40000,
+        "grantedSp": 10
+      },
+      {
+        "label": "mob_l20_reward100_killer_l40_x1",
+        "npcLevel": 20,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "killerLevel": 40,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 40000,
+        "preRateExp": 2596.2188607549806,
+        "preRateSp": 0.6490547151887451,
+        "shareExp": 2596,
+        "shareSp": 1,
+        "grantedExp": 2596,
+        "grantedSp": 1
+      },
+      {
+        "label": "mob_l20_reward100_killer_l40_x100",
+        "npcLevel": 20,
+        "rewardExp": 100,
+        "rewardSp": 10,
+        "killerLevel": 40,
+        "expRate": 100,
+        "spRate": 100,
+        "expMul": 1,
+        "acquiredExp": 40000,
+        "preRateExp": 2596.2188607549806,
+        "preRateSp": 0.6490547151887451,
+        "shareExp": 2596,
+        "shareSp": 1,
+        "grantedExp": 259600,
+        "grantedSp": 100
+      },
+      {
+        "label": "real_mob794_l41_x1",
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137,
+        "killerLevel": 41,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 2103.000000000276,
+        "preRateExp": 2103.000000000276,
+        "preRateSp": 137,
+        "shareExp": 2103,
+        "shareSp": 137,
+        "grantedExp": 2103,
+        "grantedSp": 137
+      },
+      {
+        "label": "real_mob794_l41_killer_l78_x1",
+        "npcLevel": 41,
+        "rewardExp": 1.251041046996,
+        "rewardSp": 137,
+        "killerLevel": 78,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 2103.000000000276,
+        "preRateExp": 6.152326840405577,
+        "preRateSp": 0.4007935221756792,
+        "shareExp": 6,
+        "shareSp": 0,
+        "grantedExp": 6,
+        "grantedSp": 0
+      },
+      {
+        "label": "real_mob798_l45_x1",
+        "npcLevel": 45,
+        "rewardExp": 1.28987654321,
+        "rewardSp": 181,
+        "killerLevel": 45,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 2612.0000000002497,
+        "preRateExp": 2612.0000000002497,
+        "preRateSp": 181,
+        "shareExp": 2612,
+        "shareSp": 181,
+        "grantedExp": 2612,
+        "grantedSp": 181
+      },
+      {
+        "label": "real_mob798_l45_killer_l78_x1",
+        "npcLevel": 45,
+        "rewardExp": 1.28987654321,
+        "rewardSp": 181,
+        "killerLevel": 78,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 1,
+        "acquiredExp": 2612.0000000002497,
+        "preRateExp": 15.845220358308605,
+        "preRateSp": 1.0980034015519078,
+        "shareExp": 16,
+        "shareSp": 1,
+        "grantedExp": 16,
+        "grantedSp": 1
+      }
+    ],
+    "table": [
+      {
+        "level": 1,
+        "threshold": 0
+      },
+      {
+        "level": 2,
+        "threshold": 68
+      },
+      {
+        "level": 3,
+        "threshold": 363
+      },
+      {
+        "level": 4,
+        "threshold": 1168
+      },
+      {
+        "level": 5,
+        "threshold": 2884
+      },
+      {
+        "level": 6,
+        "threshold": 6038
+      },
+      {
+        "level": 7,
+        "threshold": 11287
+      },
+      {
+        "level": 8,
+        "threshold": 19423
+      },
+      {
+        "level": 9,
+        "threshold": 31378
+      },
+      {
+        "level": 10,
+        "threshold": 48229
+      },
+      {
+        "level": 11,
+        "threshold": 71201
+      },
+      {
+        "level": 12,
+        "threshold": 101676
+      },
+      {
+        "level": 13,
+        "threshold": 141192
+      },
+      {
+        "level": 14,
+        "threshold": 191452
+      },
+      {
+        "level": 15,
+        "threshold": 254327
+      },
+      {
+        "level": 16,
+        "threshold": 331864
+      },
+      {
+        "level": 17,
+        "threshold": 426284
+      },
+      {
+        "level": 18,
+        "threshold": 539995
+      },
+      {
+        "level": 19,
+        "threshold": 675590
+      },
+      {
+        "level": 20,
+        "threshold": 835854
+      },
+      {
+        "level": 21,
+        "threshold": 1023775
+      },
+      {
+        "level": 22,
+        "threshold": 1242536
+      },
+      {
+        "level": 23,
+        "threshold": 1495531
+      },
+      {
+        "level": 24,
+        "threshold": 1786365
+      },
+      {
+        "level": 25,
+        "threshold": 2118860
+      },
+      {
+        "level": 26,
+        "threshold": 2497059
+      },
+      {
+        "level": 27,
+        "threshold": 2925229
+      },
+      {
+        "level": 28,
+        "threshold": 3407873
+      },
+      {
+        "level": 29,
+        "threshold": 3949727
+      },
+      {
+        "level": 30,
+        "threshold": 4555766
+      },
+      {
+        "level": 31,
+        "threshold": 5231213
+      },
+      {
+        "level": 32,
+        "threshold": 5981539
+      },
+      {
+        "level": 33,
+        "threshold": 6812472
+      },
+      {
+        "level": 34,
+        "threshold": 7729999
+      },
+      {
+        "level": 35,
+        "threshold": 8740372
+      },
+      {
+        "level": 36,
+        "threshold": 9850111
+      },
+      {
+        "level": 37,
+        "threshold": 11066012
+      },
+      {
+        "level": 38,
+        "threshold": 12395149
+      },
+      {
+        "level": 39,
+        "threshold": 13844879
+      },
+      {
+        "level": 40,
+        "threshold": 15422851
+      },
+      {
+        "level": 41,
+        "threshold": 17137002
+      },
+      {
+        "level": 42,
+        "threshold": 18995573
+      },
+      {
+        "level": 43,
+        "threshold": 21007103
+      },
+      {
+        "level": 44,
+        "threshold": 23180442
+      },
+      {
+        "level": 45,
+        "threshold": 25524751
+      },
+      {
+        "level": 46,
+        "threshold": 28049509
+      },
+      {
+        "level": 47,
+        "threshold": 30764519
+      },
+      {
+        "level": 48,
+        "threshold": 33679907
+      },
+      {
+        "level": 49,
+        "threshold": 36806133
+      },
+      {
+        "level": 50,
+        "threshold": 40153995
+      },
+      {
+        "level": 51,
+        "threshold": 45524865
+      },
+      {
+        "level": 52,
+        "threshold": 51262204
+      },
+      {
+        "level": 53,
+        "threshold": 57383682
+      },
+      {
+        "level": 54,
+        "threshold": 63907585
+      },
+      {
+        "level": 55,
+        "threshold": 70852742
+      },
+      {
+        "level": 56,
+        "threshold": 80700339
+      },
+      {
+        "level": 57,
+        "threshold": 91162131
+      },
+      {
+        "level": 58,
+        "threshold": 102265326
+      },
+      {
+        "level": 59,
+        "threshold": 114038008
+      },
+      {
+        "level": 60,
+        "threshold": 126509030
+      },
+      {
+        "level": 61,
+        "threshold": 146307211
+      },
+      {
+        "level": 62,
+        "threshold": 167243291
+      },
+      {
+        "level": 63,
+        "threshold": 189363788
+      },
+      {
+        "level": 64,
+        "threshold": 212716741
+      },
+      {
+        "level": 65,
+        "threshold": 237351413
+      },
+      {
+        "level": 66,
+        "threshold": 271973532
+      },
+      {
+        "level": 67,
+        "threshold": 308441375
+      },
+      {
+        "level": 68,
+        "threshold": 346825235
+      },
+      {
+        "level": 69,
+        "threshold": 387197529
+      },
+      {
+        "level": 70,
+        "threshold": 429632402
+      },
+      {
+        "level": 71,
+        "threshold": 474205751
+      },
+      {
+        "level": 72,
+        "threshold": 532692055
+      },
+      {
+        "level": 73,
+        "threshold": 606319094
+      },
+      {
+        "level": 74,
+        "threshold": 696376867
+      },
+      {
+        "level": 75,
+        "threshold": 804219972
+      },
+      {
+        "level": 76,
+        "threshold": 931275828
+      },
+      {
+        "level": 77,
+        "threshold": 1151275834
+      },
+      {
+        "level": 78,
+        "threshold": 1511275834
+      }
+    ],
+    "progressionCap": {
+      "configs": [
+        {
+          "name": "default",
+          "maxLevel": 78,
+          "contentCap": 78,
+          "effectiveLevelCap": 78,
+          "maxAllowedExp": 2099275833
+        },
+        {
+          "name": "contentCap40",
+          "maxLevel": 78,
+          "contentCap": 40,
+          "effectiveLevelCap": 40,
+          "maxAllowedExp": 17137001
+        }
+      ],
+      "levelForExperience": [
+        {
+          "totalExp": 0,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "totalExp": 67,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "totalExp": 68,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 2
+        },
+        {
+          "totalExp": 79,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 2
+        },
+        {
+          "totalExp": 362,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 2
+        },
+        {
+          "totalExp": 363,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 3
+        },
+        {
+          "totalExp": 1168,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 4
+        },
+        {
+          "totalExp": 50,
+          "fallback": 5,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "totalExp": 2099275833,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 78
+        },
+        {
+          "totalExp": 2099275933,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 78
+        },
+        {
+          "totalExp": 999999999999,
+          "fallback": 1,
+          "config": "default",
+          "expectedLevel": 78
+        },
+        {
+          "totalExp": 1000000,
+          "fallback": 1,
+          "config": "contentCap40",
+          "expectedLevel": 20
+        },
+        {
+          "totalExp": 2099275833,
+          "fallback": 1,
+          "config": "contentCap40",
+          "expectedLevel": 40
+        }
+      ],
+      "applyAward": [
+        {
+          "currentExp": 0,
+          "requestedExp": 29,
+          "config": "default",
+          "requested": 29,
+          "accepted": 29,
+          "discarded": 0,
+          "totalExp": 29
+        },
+        {
+          "currentExp": 50,
+          "requestedExp": 29,
+          "config": "default",
+          "requested": 29,
+          "accepted": 29,
+          "discarded": 0,
+          "totalExp": 79
+        },
+        {
+          "currentExp": 67,
+          "requestedExp": 29,
+          "config": "default",
+          "requested": 29,
+          "accepted": 29,
+          "discarded": 0,
+          "totalExp": 96
+        },
+        {
+          "currentExp": 68,
+          "requestedExp": 29,
+          "config": "default",
+          "requested": 29,
+          "accepted": 29,
+          "discarded": 0,
+          "totalExp": 97
+        },
+        {
+          "currentExp": 2099275823,
+          "requestedExp": 100,
+          "config": "default",
+          "requested": 100,
+          "accepted": 10,
+          "discarded": 90,
+          "totalExp": 2099275833
+        },
+        {
+          "currentExp": 2099275833,
+          "requestedExp": 100,
+          "config": "default",
+          "requested": 100,
+          "accepted": 0,
+          "discarded": 100,
+          "totalExp": 2099275833
+        },
+        {
+          "currentExp": 0,
+          "requestedExp": 0,
+          "config": "default",
+          "requested": 0,
+          "accepted": 0,
+          "discarded": 0,
+          "totalExp": 0
+        },
+        {
+          "currentExp": 0,
+          "requestedExp": -5,
+          "config": "default",
+          "requested": 0,
+          "accepted": 0,
+          "discarded": 0,
+          "totalExp": 0
+        },
+        {
+          "currentExp": 1000000,
+          "requestedExp": 500000,
+          "config": "contentCap40",
+          "requested": 500000,
+          "accepted": 500000,
+          "discarded": 0,
+          "totalExp": 1500000
+        }
+      ],
+      "clampLevel": [
+        {
+          "level": -5,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "level": 0,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "level": 1,
+          "config": "default",
+          "expectedLevel": 1
+        },
+        {
+          "level": 50,
+          "config": "default",
+          "expectedLevel": 50
+        },
+        {
+          "level": 78,
+          "config": "default",
+          "expectedLevel": 78
+        },
+        {
+          "level": 100,
+          "config": "default",
+          "expectedLevel": 78
+        },
+        {
+          "level": 40,
+          "config": "contentCap40",
+          "expectedLevel": 40
+        },
+        {
+          "level": 41,
+          "config": "contentCap40",
+          "expectedLevel": 40
+        }
+      ]
+    },
+    "party": {
+      "bonus": [
+        {
+          "members": 1,
+          "bonus": 1
+        },
+        {
+          "members": 2,
+          "bonus": 1.3
+        },
+        {
+          "members": 3,
+          "bonus": 1.39
+        },
+        {
+          "members": 4,
+          "bonus": 1.5
+        },
+        {
+          "members": 5,
+          "bonus": 1.54
+        },
+        {
+          "members": 6,
+          "bonus": 1.58
+        },
+        {
+          "members": 7,
+          "bonus": 1.63
+        },
+        {
+          "members": 8,
+          "bonus": 1.67
+        },
+        {
+          "members": 9,
+          "bonus": 1.71
+        }
+      ],
+      "cutoff": [
+        {
+          "levels": [
+            20,
+            20
+          ],
+          "validIndexes": [
+            0,
+            1
+          ],
+          "sharesAll": true
+        },
+        {
+          "levels": [
+            20,
+            30
+          ],
+          "validIndexes": [
+            0,
+            1
+          ],
+          "sharesAll": true
+        },
+        {
+          "levels": [
+            20,
+            1
+          ],
+          "validIndexes": [
+            0
+          ],
+          "sharesAll": false
+        },
+        {
+          "levels": [
+            1,
+            1,
+            1
+          ],
+          "validIndexes": [
+            0,
+            1,
+            2
+          ],
+          "sharesAll": true
+        },
+        {
+          "levels": [
+            20,
+            20,
+            20
+          ],
+          "validIndexes": [
+            0,
+            1,
+            2
+          ],
+          "sharesAll": true
+        },
+        {
+          "levels": [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            78
+          ],
+          "validIndexes": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "sharesAll": false
+        },
+        {
+          "levels": [
+            78
+          ],
+          "validIndexes": [
+            0
+          ],
+          "sharesAll": true
+        },
+        {
+          "levels": [],
+          "validIndexes": [],
+          "sharesAll": true
+        },
+        {
+          "levels": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "validIndexes": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "sharesAll": false
+        },
+        {
+          "levels": [
+            40,
+            40,
+            1,
+            40
+          ],
+          "validIndexes": [
+            0,
+            1,
+            3
+          ],
+          "sharesAll": false
+        }
+      ],
+      "shares": [
+        {
+          "levels": [
+            20,
+            20
+          ],
+          "exp": 100,
+          "sp": 20,
+          "shares": [
+            {
+              "index": 0,
+              "exp": 65,
+              "sp": 13
+            },
+            {
+              "index": 1,
+              "exp": 65,
+              "sp": 13
+            }
+          ]
+        },
+        {
+          "levels": [
+            20,
+            30
+          ],
+          "exp": 130,
+          "sp": 26,
+          "shares": [
+            {
+              "index": 0,
+              "exp": 52,
+              "sp": 10
+            },
+            {
+              "index": 1,
+              "exp": 117,
+              "sp": 23
+            }
+          ]
+        },
+        {
+          "levels": [
+            20,
+            1
+          ],
+          "exp": 100,
+          "sp": 20,
+          "shares": [
+            {
+              "index": 0,
+              "exp": 100,
+              "sp": 20
+            }
+          ]
+        },
+        {
+          "levels": [
+            10,
+            20,
+            30,
+            40,
+            50,
+            60,
+            70,
+            78
+          ],
+          "exp": 1000,
+          "sp": 100,
+          "shares": [
+            {
+              "index": 2,
+              "exp": 73,
+              "sp": 7
+            },
+            {
+              "index": 3,
+              "exp": 129,
+              "sp": 13
+            },
+            {
+              "index": 4,
+              "exp": 202,
+              "sp": 20
+            },
+            {
+              "index": 5,
+              "exp": 290,
+              "sp": 29
+            },
+            {
+              "index": 6,
+              "exp": 395,
+              "sp": 40
+            },
+            {
+              "index": 7,
+              "exp": 491,
+              "sp": 49
+            }
+          ]
+        },
+        {
+          "levels": [
+            40,
+            40,
+            1,
+            40
+          ],
+          "exp": 200,
+          "sp": 20,
+          "shares": [
+            {
+              "index": 0,
+              "exp": 93,
+              "sp": 9
+            },
+            {
+              "index": 1,
+              "exp": 93,
+              "sp": 9
+            },
+            {
+              "index": 3,
+              "exp": 93,
+              "sp": 9
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "combat": {
+    "attackTimes": {
+      "meleeAtkTime": [
+        {
+          "atkSpd": 0,
+          "expected": 2700
+        },
+        {
+          "atkSpd": 1,
+          "expected": 2700
+        },
+        {
+          "atkSpd": 2,
+          "expected": 235000
+        },
+        {
+          "atkSpd": 100,
+          "expected": 4700
+        },
+        {
+          "atkSpd": 278,
+          "expected": 1690.6474820143885
+        },
+        {
+          "atkSpd": 333,
+          "expected": 1411.4114114114113
+        },
+        {
+          "atkSpd": 1000,
+          "expected": 470
+        }
+      ],
+      "bowAttackTimes": [
+        {
+          "atkSpd": 0,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 2700,
+            "reuseMs": 2700,
+            "cycleMs": 5400
+          }
+        },
+        {
+          "atkSpd": 1,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 2700,
+            "reuseMs": 2700,
+            "cycleMs": 5400
+          }
+        },
+        {
+          "atkSpd": 2,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 258750,
+            "reuseMs": 258750,
+            "cycleMs": 517500
+          }
+        },
+        {
+          "atkSpd": 278,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 1861.5107913669065,
+            "reuseMs": 1861.5107913669065,
+            "cycleMs": 3723.021582733813
+          }
+        },
+        {
+          "atkSpd": 333,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 1554.054054054054,
+            "reuseMs": 1554.054054054054,
+            "cycleMs": 3108.108108108108
+          }
+        },
+        {
+          "atkSpd": 500,
+          "reuseDelay": 1500,
+          "reuseModifier": 1,
+          "expected": {
+            "drawMs": 1035,
+            "reuseMs": 1035,
+            "cycleMs": 2070
+          }
+        },
+        {
+          "atkSpd": 345,
+          "reuseDelay": 1200,
+          "reuseModifier": 1.5,
+          "expected": {
+            "drawMs": 1500,
+            "reuseMs": 1800,
+            "cycleMs": 3300
+          }
+        },
+        {
+          "atkSpd": 345,
+          "reuseDelay": 1500,
+          "reuseModifier": 0.5,
+          "expected": {
+            "drawMs": 1500,
+            "reuseMs": 750,
+            "cycleMs": 2250
+          }
+        }
+      ],
+      "skillHitTime": [
+        {
+          "baseHitTime": 1000,
+          "speed": 333,
+          "magic": false,
+          "spiritshot": false,
+          "staticHitTime": false,
+          "expected": 999.9999999999999
+        },
+        {
+          "baseHitTime": 1000,
+          "speed": 333,
+          "magic": true,
+          "spiritshot": false,
+          "staticHitTime": false,
+          "expected": 999.9999999999999
+        },
+        {
+          "baseHitTime": 1000,
+          "speed": 333,
+          "magic": true,
+          "spiritshot": true,
+          "staticHitTime": false,
+          "expected": 699
+        },
+        {
+          "baseHitTime": 400,
+          "speed": 333,
+          "magic": false,
+          "spiritshot": false,
+          "staticHitTime": false,
+          "expected": 400
+        },
+        {
+          "baseHitTime": 400,
+          "speed": 333,
+          "magic": true,
+          "spiritshot": true,
+          "staticHitTime": false,
+          "expected": 280
+        },
+        {
+          "baseHitTime": 400,
+          "speed": 333,
+          "magic": false,
+          "spiritshot": false,
+          "staticHitTime": true,
+          "expected": 400
+        },
+        {
+          "baseHitTime": 500,
+          "speed": 500,
+          "magic": true,
+          "spiritshot": false,
+          "staticHitTime": false,
+          "expected": 500
+        }
+      ]
+    },
+    "hitChance": [
+      {
+        "accuracy": 0,
+        "evasion": 0,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 10,
+        "evasion": 10,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 20,
+        "evasion": 50,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.2
+      },
+      {
+        "accuracy": 100,
+        "evasion": 100,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": -51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 500,
+        "evasion": 100,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": -10,
+        "evasion": 0,
+        "context": "default",
+        "behind": false,
+        "front": true,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.6
+      },
+      {
+        "accuracy": 0,
+        "evasion": 0,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.88
+      },
+      {
+        "accuracy": 10,
+        "evasion": 10,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.88
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 20,
+        "evasion": 50,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.22
+      },
+      {
+        "accuracy": 100,
+        "evasion": 100,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.88
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": -51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 500,
+        "evasion": 100,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": -10,
+        "evasion": 0,
+        "context": "behind",
+        "behind": true,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.66
+      },
+      {
+        "accuracy": 0,
+        "evasion": 0,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.84
+      },
+      {
+        "accuracy": 10,
+        "evasion": 10,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.84
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 20,
+        "evasion": 50,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.21
+      },
+      {
+        "accuracy": 100,
+        "evasion": 100,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.84
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": -51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 500,
+        "evasion": 100,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": -10,
+        "evasion": 0,
+        "context": "side",
+        "behind": false,
+        "front": false,
+        "night": false,
+        "zDiff": 0,
+        "expected": 0.63
+      },
+      {
+        "accuracy": 0,
+        "evasion": 0,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.72
+      },
+      {
+        "accuracy": 10,
+        "evasion": 10,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.72
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 20,
+        "evasion": 50,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.2
+      },
+      {
+        "accuracy": 100,
+        "evasion": 100,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.72
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": -51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 500,
+        "evasion": 100,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": -10,
+        "evasion": 0,
+        "context": "night",
+        "behind": false,
+        "front": true,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.54
+      },
+      {
+        "accuracy": 0,
+        "evasion": 0,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 10,
+        "evasion": 10,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 20,
+        "evasion": 50,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.2
+      },
+      {
+        "accuracy": 100,
+        "evasion": 100,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.8
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 50,
+        "evasion": 20,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": -51,
+        "expected": 0.98
+      },
+      {
+        "accuracy": 500,
+        "evasion": 100,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.98
+      },
+      {
+        "accuracy": -10,
+        "evasion": 0,
+        "context": "behind_night",
+        "behind": true,
+        "front": false,
+        "night": true,
+        "zDiff": 0,
+        "expected": 0.6
+      }
+    ],
+    "rollCritical": [
+      {
+        "critical": 0,
+        "roll": 0,
+        "expected": false
+      },
+      {
+        "critical": 0,
+        "roll": 0.5,
+        "expected": false
+      },
+      {
+        "critical": 1,
+        "roll": 0.0009,
+        "expected": true
+      },
+      {
+        "critical": 1,
+        "roll": 0.001,
+        "expected": false
+      },
+      {
+        "critical": 40,
+        "roll": 0.039,
+        "expected": true
+      },
+      {
+        "critical": 40,
+        "roll": 0.0399,
+        "expected": true
+      },
+      {
+        "critical": 40,
+        "roll": 0.04,
+        "expected": false
+      },
+      {
+        "critical": 100,
+        "roll": 0.099,
+        "expected": true
+      },
+      {
+        "critical": 100,
+        "roll": 0.1,
+        "expected": false
+      },
+      {
+        "critical": 500,
+        "roll": 0.499,
+        "expected": true
+      },
+      {
+        "critical": 500,
+        "roll": 0.5,
+        "expected": false
+      },
+      {
+        "critical": 500,
+        "roll": 0.501,
+        "expected": false
+      },
+      {
+        "critical": 1000,
+        "roll": 0.999,
+        "expected": true
+      }
+    ],
+    "meleeDamage": [
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 87.5
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": true,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 175
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": true,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 175
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 50,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 131.25
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": true,
+        "soulshot": false,
+        "skillPower": 50,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "spreadRoll": 0.5,
+        "expected": 402.5
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0,
+        "expected": 70
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.25,
+        "expected": 78.75
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.99,
+        "expected": 105
+      },
+      {
+        "pAtk": 4,
+        "pAtkRnd": 30,
+        "pDef": 39,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 7.17948717948718
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 0,
+        "pDef": 80,
+        "critical": false,
+        "soulshot": false,
+        "skillPower": 0,
+        "critMul": 1,
+        "critAdd": 0,
+        "spreadRoll": 0.5,
+        "expected": 87.5
+      }
+    ],
+    "blowDamage": [
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 0,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0.5,
+        "expected": 97.5
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 40,
+        "soulshot": false,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "rngRoll": 0.25,
+        "expected": 245.625
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 40,
+        "soulshot": true,
+        "critMul": 1.5,
+        "critAdd": 10,
+        "rngRoll": 0.99,
+        "expected": 391.675
+      },
+      {
+        "pAtk": 50,
+        "pAtkRnd": 0,
+        "pDef": 40,
+        "power": 10,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0,
+        "expected": 105
+      },
+      {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "power": 0,
+        "soulshot": false,
+        "critMul": 1,
+        "critAdd": 0,
+        "rngRoll": 0.75,
+        "expected": 102.5
+      }
+    ],
+    "magicDamage": [
+      {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 546
+      },
+      {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 772.1606050557099
+      },
+      {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": true,
+        "magicCritical": false,
+        "expected": 1092
+      },
+      {
+        "mAtk": 100,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": true,
+        "expected": 2184
+      },
+      {
+        "mAtk": 50,
+        "power": 100,
+        "mDef": 80,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "magicCritical": true,
+        "expected": 4550
+      },
+      {
+        "mAtk": 0,
+        "power": 30,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "magicCritical": false,
+        "expected": 0
+      }
+    ],
+    "deathLinkPower": [
+      {
+        "power": 100,
+        "currentHp": 100,
+        "maxHp": 100,
+        "expected": 29.621578824999993
+      },
+      {
+        "power": 100,
+        "currentHp": 50,
+        "maxHp": 100,
+        "expected": 85.388628825
+      },
+      {
+        "power": 100,
+        "currentHp": 0,
+        "maxHp": 100,
+        "expected": 170.00567882499996
+      },
+      {
+        "power": 250,
+        "currentHp": 10,
+        "maxHp": 100,
+        "expected": 376.9356720624999
+      },
+      {
+        "power": 0,
+        "currentHp": 50,
+        "maxHp": 100,
+        "expected": 0
+      },
+      {
+        "power": 100,
+        "currentHp": 50,
+        "maxHp": 0,
+        "expected": 29.621578824999993
+      }
+    ],
+    "fatalPower": [
+      {
+        "power": 100,
+        "currentHp": 100,
+        "maxHp": 100,
+        "expected": 0
+      },
+      {
+        "power": 100,
+        "currentHp": 50,
+        "maxHp": 100,
+        "expected": 175
+      },
+      {
+        "power": 100,
+        "currentHp": 0,
+        "maxHp": 100,
+        "expected": 350
+      },
+      {
+        "power": 250,
+        "currentHp": 10,
+        "maxHp": 100,
+        "expected": 787.5
+      },
+      {
+        "power": 0,
+        "currentHp": 50,
+        "maxHp": 100,
+        "expected": 0
+      }
+    ],
+    "drainHeal": [
+      {
+        "damage": 100,
+        "targetHp": 80,
+        "absorbPart": 0.5,
+        "absorbAbs": 10,
+        "expected": 50
+      },
+      {
+        "damage": 100,
+        "targetHp": 150,
+        "absorbPart": 0.5,
+        "absorbAbs": 10,
+        "expected": 60
+      },
+      {
+        "damage": 0,
+        "targetHp": 80,
+        "absorbPart": 0.5,
+        "absorbAbs": 10,
+        "expected": 10
+      },
+      {
+        "damage": 100,
+        "targetHp": 80,
+        "absorbPart": 0,
+        "absorbAbs": 0,
+        "expected": 0
+      },
+      {
+        "damage": 100,
+        "targetHp": 80,
+        "absorbPart": 1,
+        "absorbAbs": 0,
+        "expected": 80
+      }
+    ],
+    "healAmount": [
+      {
+        "power": 100,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "expected": 100
+      },
+      {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": false,
+        "expected": 130
+      },
+      {
+        "power": 100,
+        "spiritshot": false,
+        "blessedSpiritshot": true,
+        "expected": 150
+      },
+      {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": true,
+        "expected": 150
+      },
+      {
+        "power": 0,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "expected": 0
+      },
+      {
+        "power": -5,
+        "spiritshot": false,
+        "blessedSpiritshot": false,
+        "expected": 0
+      }
+    ],
+    "lethalStrikeChance": [
+      {
+        "attackerLevel": 10,
+        "targetLevel": 10,
+        "magicLevel": 0,
+        "expected": 2
+      },
+      {
+        "attackerLevel": 20,
+        "targetLevel": 10,
+        "magicLevel": 0,
+        "expected": 4
+      },
+      {
+        "attackerLevel": 10,
+        "targetLevel": 20,
+        "magicLevel": 0,
+        "expected": 1
+      },
+      {
+        "attackerLevel": 40,
+        "targetLevel": 20,
+        "magicLevel": 20,
+        "expected": 4
+      },
+      {
+        "attackerLevel": 40,
+        "targetLevel": 20,
+        "magicLevel": 0,
+        "expected": 4
+      },
+      {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 60,
+        "expected": 2.3333333333333335
+      },
+      {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 50,
+        "expected": 2.3333333333333335
+      },
+      {
+        "attackerLevel": 70,
+        "targetLevel": 60,
+        "magicLevel": 40,
+        "expected": 0
+      }
+    ],
+    "shieldBlockRate": [
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "expected": 0
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "expected": 0
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "expected": 0
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "expected": 0
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "expected": 6.565
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "expected": 5.05
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "expected": 0
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "expected": 0
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "expected": 26.26
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "expected": 20.2
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "expected": 0
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "expected": 0
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "expected": 52.52
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "expected": 40.4
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "expected": 0
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "expected": 0
+      }
+    ],
+    "shieldChances": [
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 0,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.0623675
+        }
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.047975
+        }
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 5,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.24947
+        }
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.1919
+        }
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.49894
+        }
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0.05,
+          "succeed": 0.3838
+        }
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": true,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      },
+      {
+        "shieldRate": 40,
+        "dex": 20,
+        "facing": false,
+        "bow": false,
+        "perfectBlockRate": 5,
+        "expected": {
+          "perfect": 0,
+          "succeed": 0
+        }
+      }
+    ],
+    "notes": "Pure Formula values generated from the JS reference. shieldBlockRate/shieldChances use DEX 20, where the JS base-stat value (1.01) and the current C4 integer stat table agree; base-stat table rounding is documented in the caps/provenance notes."
+  },
+  "caps": {
+    "clampCritRate": [
+      {
+        "input": -10,
+        "expected": 0
+      },
+      {
+        "input": 0,
+        "expected": 0
+      },
+      {
+        "input": 1,
+        "expected": 1
+      },
+      {
+        "input": 250,
+        "expected": 250
+      },
+      {
+        "input": 499,
+        "expected": 499
+      },
+      {
+        "input": 500,
+        "expected": 500
+      },
+      {
+        "input": 501,
+        "expected": 500
+      },
+      {
+        "input": 9999,
+        "expected": 500
+      }
+    ],
+    "clampPatkSpd": [
+      {
+        "input": -5,
+        "expected": 1
+      },
+      {
+        "input": 0,
+        "expected": 1
+      },
+      {
+        "input": 1,
+        "expected": 1
+      },
+      {
+        "input": 2,
+        "expected": 2
+      },
+      {
+        "input": 500,
+        "expected": 500
+      },
+      {
+        "input": 1499,
+        "expected": 1499
+      },
+      {
+        "input": 1500,
+        "expected": 1500
+      },
+      {
+        "input": 1501,
+        "expected": 1500
+      },
+      {
+        "input": 9999,
+        "expected": 1500
+      }
+    ],
+    "clampCastSpd": [
+      {
+        "input": -5,
+        "expected": 1
+      },
+      {
+        "input": 0,
+        "expected": 1
+      },
+      {
+        "input": 1,
+        "expected": 1
+      },
+      {
+        "input": 500,
+        "expected": 500
+      },
+      {
+        "input": 1999,
+        "expected": 1999
+      },
+      {
+        "input": 2000,
+        "expected": 1999
+      },
+      {
+        "input": 99999,
+        "expected": 1999
+      }
+    ],
+    "clampRunSpd": [
+      {
+        "input": -5,
+        "expected": 0
+      },
+      {
+        "input": 0,
+        "expected": 0
+      },
+      {
+        "input": 1,
+        "expected": 1
+      },
+      {
+        "input": 100,
+        "expected": 100
+      },
+      {
+        "input": 250,
+        "expected": 250
+      },
+      {
+        "input": 251,
+        "expected": 250
+      },
+      {
+        "input": 999,
+        "expected": 250
+      }
+    ],
+    "clampBaseStatIndex": [
+      {
+        "input": -5,
+        "expected": 1
+      },
+      {
+        "input": 0,
+        "expected": 1
+      },
+      {
+        "input": 1,
+        "expected": 1
+      },
+      {
+        "input": 2,
+        "expected": 2
+      },
+      {
+        "input": 50,
+        "expected": 50
+      },
+      {
+        "input": 98,
+        "expected": 98
+      },
+      {
+        "input": 99,
+        "expected": 99
+      },
+      {
+        "input": 100,
+        "expected": 99
+      },
+      {
+        "input": 999,
+        "expected": 99
+      }
+    ],
+    "deathExpLossBps": [
+      {
+        "level": 1,
+        "quarterPenalty": false,
+        "expected": 1000
+      },
+      {
+        "level": 1,
+        "quarterPenalty": true,
+        "expected": 250
+      },
+      {
+        "level": 19,
+        "quarterPenalty": false,
+        "expected": 1000
+      },
+      {
+        "level": 19,
+        "quarterPenalty": true,
+        "expected": 250
+      },
+      {
+        "level": 20,
+        "quarterPenalty": false,
+        "expected": 700
+      },
+      {
+        "level": 20,
+        "quarterPenalty": true,
+        "expected": 175
+      },
+      {
+        "level": 39,
+        "quarterPenalty": false,
+        "expected": 700
+      },
+      {
+        "level": 39,
+        "quarterPenalty": true,
+        "expected": 175
+      },
+      {
+        "level": 40,
+        "quarterPenalty": false,
+        "expected": 400
+      },
+      {
+        "level": 40,
+        "quarterPenalty": true,
+        "expected": 100
+      },
+      {
+        "level": 78,
+        "quarterPenalty": false,
+        "expected": 400
+      },
+      {
+        "level": 78,
+        "quarterPenalty": true,
+        "expected": 100
+      }
+    ],
+    "weightPenalty": [
+      {
+        "load": 0,
+        "maxLoad": 100,
+        "expectedGrade": 0,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 100,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 49,
+        "maxLoad": 100,
+        "expectedGrade": 0,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 100,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 50,
+        "maxLoad": 100,
+        "expectedGrade": 1,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 50,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 66,
+        "maxLoad": 100,
+        "expectedGrade": 1,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 50,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 67,
+        "maxLoad": 100,
+        "expectedGrade": 2,
+        "expectedRunSpdPct": 50,
+        "expectedRegenPct": 50,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 79,
+        "maxLoad": 100,
+        "expectedGrade": 2,
+        "expectedRunSpdPct": 50,
+        "expectedRegenPct": 50,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 80,
+        "maxLoad": 100,
+        "expectedGrade": 3,
+        "expectedRunSpdPct": 50,
+        "expectedRegenPct": 10,
+        "expectedBlocksCombat": true,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 99,
+        "maxLoad": 100,
+        "expectedGrade": 3,
+        "expectedRunSpdPct": 50,
+        "expectedRegenPct": 10,
+        "expectedBlocksCombat": true,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 100,
+        "maxLoad": 100,
+        "expectedGrade": 4,
+        "expectedRunSpdPct": 0,
+        "expectedRegenPct": 10,
+        "expectedBlocksCombat": true,
+        "expectedBlocksMove": true
+      },
+      {
+        "load": 150,
+        "maxLoad": 100,
+        "expectedGrade": 4,
+        "expectedRunSpdPct": 0,
+        "expectedRegenPct": 10,
+        "expectedBlocksCombat": true,
+        "expectedBlocksMove": true
+      },
+      {
+        "load": 10,
+        "maxLoad": 0,
+        "expectedGrade": 0,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 100,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      },
+      {
+        "load": 0,
+        "maxLoad": 0,
+        "expectedGrade": 0,
+        "expectedRunSpdPct": 100,
+        "expectedRegenPct": 100,
+        "expectedBlocksCombat": false,
+        "expectedBlocksMove": false
+      }
+    ],
+    "servitorExpPenaltyPct": [
+      {
+        "skillId": 1331,
+        "expectedPct": 5
+      },
+      {
+        "skillId": 1332,
+        "expectedPct": 5
+      },
+      {
+        "skillId": 1333,
+        "expectedPct": 5
+      },
+      {
+        "skillId": 1276,
+        "expectedPct": 10
+      },
+      {
+        "skillId": 1277,
+        "expectedPct": 10
+      },
+      {
+        "skillId": 1278,
+        "expectedPct": 10
+      },
+      {
+        "skillId": 25,
+        "expectedPct": 15
+      },
+      {
+        "skillId": 283,
+        "expectedPct": 15
+      },
+      {
+        "skillId": 1129,
+        "expectedPct": 15
+      },
+      {
+        "skillId": 1334,
+        "expectedPct": 15
+      },
+      {
+        "skillId": 301,
+        "expectedPct": 30
+      },
+      {
+        "skillId": 1111,
+        "expectedPct": 30
+      },
+      {
+        "skillId": 1128,
+        "expectedPct": 30
+      },
+      {
+        "skillId": 1226,
+        "expectedPct": 30
+      },
+      {
+        "skillId": 1154,
+        "expectedPct": 90
+      },
+      {
+        "skillId": 1225,
+        "expectedPct": 90
+      },
+      {
+        "skillId": 1227,
+        "expectedPct": 90
+      },
+      {
+        "skillId": 1228,
+        "expectedPct": 90
+      },
+      {
+        "skillId": 13,
+        "expectedPct": 0
+      },
+      {
+        "skillId": 299,
+        "expectedPct": 0
+      },
+      {
+        "skillId": 999999,
+        "expectedPct": 0
+      }
+    ],
+    "hennaSlots": [
+      {
+        "lineageLen": 0,
+        "expected": 0
+      },
+      {
+        "lineageLen": 1,
+        "expected": 0
+      },
+      {
+        "lineageLen": 2,
+        "expected": 2
+      },
+      {
+        "lineageLen": 3,
+        "expected": 3
+      },
+      {
+        "lineageLen": 4,
+        "expected": 3
+      }
+    ],
+    "hennaCancelFee": [
+      {
+        "wearFee": 0,
+        "expected": 0
+      },
+      {
+        "wearFee": 1,
+        "expected": 0
+      },
+      {
+        "wearFee": 4,
+        "expected": 0
+      },
+      {
+        "wearFee": 5,
+        "expected": 1
+      },
+      {
+        "wearFee": 19,
+        "expected": 3
+      },
+      {
+        "wearFee": 20,
+        "expected": 4
+      },
+      {
+        "wearFee": 100,
+        "expected": 20
+      },
+      {
+        "wearFee": 1000,
+        "expected": 200
+      }
+    ],
+    "raidCurseApplies": [
+      {
+        "attackerLevel": 9,
+        "bossLevel": 0,
+        "expected": true
+      },
+      {
+        "attackerLevel": 8,
+        "bossLevel": 0,
+        "expected": false
+      },
+      {
+        "attackerLevel": 10,
+        "bossLevel": 1,
+        "expected": true
+      },
+      {
+        "attackerLevel": 20,
+        "bossLevel": 12,
+        "expected": false
+      },
+      {
+        "attackerLevel": 21,
+        "bossLevel": 12,
+        "expected": true
+      },
+      {
+        "attackerLevel": 78,
+        "bossLevel": 70,
+        "expected": false
+      },
+      {
+        "attackerLevel": 79,
+        "bossLevel": 70,
+        "expected": true
+      }
+    ],
+    "weaponEnchantChancePct": [
+      {
+        "isMagic": false,
+        "expected": 66
+      },
+      {
+        "isMagic": true,
+        "expected": 40
+      }
+    ],
+    "note": "Expected values encode public C4 reference caps/brackets (hard stat caps, death EXP loss brackets, weight penalty thresholds, servitor EXP penalties, henna slots/fee, raid curse level gap, enchant chances); the JS reference delegates these rules to the C4 rules engine rather than implementing them in pure JS."
+  },
+  "drops": {
+    "groups": {
+      "adena": {
+        "overall": 100,
+        "items": [
+          {
+            "selfId": 57,
+            "min": 7,
+            "max": 13,
+            "chance": 100
+          }
+        ]
+      },
+      "regular": {
+        "overall": 12.5,
+        "items": [
+          {
+            "selfId": 1060,
+            "min": 1,
+            "max": 3,
+            "chance": 40
+          },
+          {
+            "selfId": 1864,
+            "min": 1,
+            "max": 1,
+            "chance": 30
+          }
+        ]
+      },
+      "epic": {
+        "overall": 30,
+        "epic": true,
+        "items": [
+          {
+            "selfId": 6659,
+            "min": 1,
+            "max": 1,
+            "chance": 100
+          }
+        ]
+      },
+      "spoil": {
+        "overall": 50,
+        "items": [
+          {
+            "selfId": 1874,
+            "min": 1,
+            "max": 2,
+            "chance": 25
+          }
+        ]
+      }
+    },
+    "groupRate": [
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "adena",
+        "kind": "drop",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "adena",
+        "kind": "spoil",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "regular",
+        "kind": "drop",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "regular",
+        "kind": "spoil",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "epic",
+        "kind": "drop",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "epic",
+        "kind": "spoil",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "spoil",
+        "kind": "drop",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "x1",
+          "adena": 1,
+          "drop": 1,
+          "epicDrop": 1,
+          "spoil": 1
+        },
+        "group": "spoil",
+        "kind": "spoil",
+        "expected": 1
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "adena",
+        "kind": "drop",
+        "expected": 2
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "adena",
+        "kind": "spoil",
+        "expected": 2
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "regular",
+        "kind": "drop",
+        "expected": 1.5
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "regular",
+        "kind": "spoil",
+        "expected": 3
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "epic",
+        "kind": "drop",
+        "expected": 2
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "epic",
+        "kind": "spoil",
+        "expected": 3
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "spoil",
+        "kind": "drop",
+        "expected": 1.5
+      },
+      {
+        "profile": {
+          "name": "custom",
+          "adena": 2,
+          "drop": 1.5,
+          "epicDrop": 2,
+          "spoil": 3
+        },
+        "group": "spoil",
+        "kind": "spoil",
+        "expected": 3
+      }
+    ],
+    "dropItemBaseChance": [
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "expected": 100
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "expected": 5
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "expected": 3.75
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "expected": 30
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "expected": 12.5
+      }
+    ],
+    "dropItemSelectionWeight": [
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 1,
+        "expected": 100
+      },
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 1.5,
+        "expected": 100
+      },
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 2,
+        "expected": 100
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 1,
+        "expected": 5
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 1.5,
+        "expected": 7.5
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 2,
+        "expected": 10
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 1,
+        "expected": 3.75
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 1.5,
+        "expected": 5.625
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 2,
+        "expected": 7.5
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 1,
+        "expected": 30
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 1.5,
+        "expected": 45
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 2,
+        "expected": 60
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 1,
+        "expected": 12.5
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 1.5,
+        "expected": 18.75
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 2,
+        "expected": 25
+      }
+    ],
+    "expectedDropAmount": [
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 1,
+        "expected": 10
+      },
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 1.5,
+        "expected": 15
+      },
+      {
+        "group": "adena",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 57,
+          "min": 7,
+          "max": 13,
+          "chance": 100
+        },
+        "rate": 2,
+        "expected": 20
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 1,
+        "expected": 2
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 1.5,
+        "expected": 2
+      },
+      {
+        "group": "regular",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1060,
+          "min": 1,
+          "max": 3,
+          "chance": 40
+        },
+        "rate": 2,
+        "expected": 2
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 1,
+        "expected": 1
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 1.5,
+        "expected": 1
+      },
+      {
+        "group": "regular",
+        "itemIndex": 1,
+        "item": {
+          "selfId": 1864,
+          "min": 1,
+          "max": 1,
+          "chance": 30
+        },
+        "rate": 2,
+        "expected": 1
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 1,
+        "expected": 1
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 1.5,
+        "expected": 1
+      },
+      {
+        "group": "epic",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 6659,
+          "min": 1,
+          "max": 1,
+          "chance": 100
+        },
+        "rate": 2,
+        "expected": 1
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 1,
+        "expected": 1.5
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 1.5,
+        "expected": 1.5
+      },
+      {
+        "group": "spoil",
+        "itemIndex": 0,
+        "item": {
+          "selfId": 1874,
+          "min": 1,
+          "max": 2,
+          "chance": 25
+        },
+        "rate": 2,
+        "expected": 1.5
+      }
+    ]
+  },
+  "prices": {
+    "npcBuyPrice": [
+      {
+        "basePrice": 1,
+        "expected": 1
+      },
+      {
+        "basePrice": 2,
+        "expected": 1
+      },
+      {
+        "basePrice": 3,
+        "expected": 1
+      },
+      {
+        "basePrice": 4,
+        "expected": 2
+      },
+      {
+        "basePrice": 5,
+        "expected": 2
+      },
+      {
+        "basePrice": 7,
+        "expected": 3
+      },
+      {
+        "basePrice": 10,
+        "expected": 5
+      },
+      {
+        "basePrice": 17,
+        "expected": 8
+      },
+      {
+        "basePrice": 50,
+        "expected": 25
+      },
+      {
+        "basePrice": 99,
+        "expected": 49
+      },
+      {
+        "basePrice": 100,
+        "expected": 50
+      },
+      {
+        "basePrice": 999,
+        "expected": 499
+      },
+      {
+        "basePrice": 1000,
+        "expected": 500
+      },
+      {
+        "basePrice": 12345,
+        "expected": 6172
+      },
+      {
+        "basePrice": 1000000,
+        "expected": 500000
+      }
+    ],
+    "note": "Positive sellable C4 item prices only. The JS helper clamps 0/negative input to 1, while the Rust helper returns 0 for non-positive prices; that unsellable-input edge is intentionally excluded from parity vectors."
+  },
+  "professions": {
+    "secondProf": [
+      {
+        "classId": 1,
+        "options": [
+          2,
+          3
+        ]
+      },
+      {
+        "classId": 4,
+        "options": [
+          5,
+          6
+        ]
+      },
+      {
+        "classId": 7,
+        "options": [
+          8,
+          9
+        ]
+      },
+      {
+        "classId": 11,
+        "options": [
+          12,
+          13,
+          14
+        ]
+      },
+      {
+        "classId": 15,
+        "options": [
+          16,
+          17
+        ]
+      },
+      {
+        "classId": 19,
+        "options": [
+          20,
+          21
+        ]
+      },
+      {
+        "classId": 22,
+        "options": [
+          23,
+          24
+        ]
+      },
+      {
+        "classId": 26,
+        "options": [
+          27,
+          28
+        ]
+      },
+      {
+        "classId": 29,
+        "options": [
+          30
+        ]
+      },
+      {
+        "classId": 32,
+        "options": [
+          33,
+          34
+        ]
+      },
+      {
+        "classId": 35,
+        "options": [
+          36,
+          37
+        ]
+      },
+      {
+        "classId": 39,
+        "options": [
+          40,
+          41
+        ]
+      },
+      {
+        "classId": 42,
+        "options": [
+          43
+        ]
+      },
+      {
+        "classId": 45,
+        "options": [
+          46
+        ]
+      },
+      {
+        "classId": 47,
+        "options": [
+          48
+        ]
+      },
+      {
+        "classId": 50,
+        "options": [
+          51,
+          52
+        ]
+      },
+      {
+        "classId": 54,
+        "options": [
+          55
+        ]
+      },
+      {
+        "classId": 56,
+        "options": [
+          57
+        ]
+      }
+    ],
+    "thirdClassParent": [
+      {
+        "classId": 88,
+        "parentClassId": 2,
+        "name": "Duelist"
+      },
+      {
+        "classId": 89,
+        "parentClassId": 3,
+        "name": "Dreadnought"
+      },
+      {
+        "classId": 90,
+        "parentClassId": 5,
+        "name": "Phoenix Knight"
+      },
+      {
+        "classId": 91,
+        "parentClassId": 6,
+        "name": "Hell Knight"
+      },
+      {
+        "classId": 92,
+        "parentClassId": 9,
+        "name": "Sagittarius"
+      },
+      {
+        "classId": 93,
+        "parentClassId": 8,
+        "name": "Adventurer"
+      },
+      {
+        "classId": 94,
+        "parentClassId": 12,
+        "name": "Archmage"
+      },
+      {
+        "classId": 95,
+        "parentClassId": 13,
+        "name": "Soultaker"
+      },
+      {
+        "classId": 96,
+        "parentClassId": 14,
+        "name": "Arcana Lord"
+      },
+      {
+        "classId": 97,
+        "parentClassId": 16,
+        "name": "Cardinal"
+      },
+      {
+        "classId": 98,
+        "parentClassId": 17,
+        "name": "Hierophant"
+      },
+      {
+        "classId": 99,
+        "parentClassId": 20,
+        "name": "Eva's Templar"
+      },
+      {
+        "classId": 100,
+        "parentClassId": 21,
+        "name": "Sword Muse"
+      },
+      {
+        "classId": 101,
+        "parentClassId": 23,
+        "name": "Wind Rider"
+      },
+      {
+        "classId": 102,
+        "parentClassId": 24,
+        "name": "Moonlight Sentinel"
+      },
+      {
+        "classId": 103,
+        "parentClassId": 27,
+        "name": "Mystic Muse"
+      },
+      {
+        "classId": 104,
+        "parentClassId": 28,
+        "name": "Elemental Master"
+      },
+      {
+        "classId": 105,
+        "parentClassId": 30,
+        "name": "Eva's Saint"
+      },
+      {
+        "classId": 106,
+        "parentClassId": 33,
+        "name": "Shillien Templar"
+      },
+      {
+        "classId": 107,
+        "parentClassId": 34,
+        "name": "Spectral Dancer"
+      },
+      {
+        "classId": 108,
+        "parentClassId": 36,
+        "name": "Ghost Hunter"
+      },
+      {
+        "classId": 109,
+        "parentClassId": 37,
+        "name": "Ghost Sentinel"
+      },
+      {
+        "classId": 110,
+        "parentClassId": 40,
+        "name": "Storm Screamer"
+      },
+      {
+        "classId": 111,
+        "parentClassId": 41,
+        "name": "Spectral Master"
+      },
+      {
+        "classId": 112,
+        "parentClassId": 43,
+        "name": "Shillien Saint"
+      },
+      {
+        "classId": 113,
+        "parentClassId": 46,
+        "name": "Titan"
+      },
+      {
+        "classId": 114,
+        "parentClassId": 48,
+        "name": "Grand Khavatari"
+      },
+      {
+        "classId": 115,
+        "parentClassId": 51,
+        "name": "Dominator"
+      },
+      {
+        "classId": 116,
+        "parentClassId": 52,
+        "name": "Doomcryer"
+      },
+      {
+        "classId": 117,
+        "parentClassId": 55,
+        "name": "Fortune Seeker"
+      },
+      {
+        "classId": 118,
+        "parentClassId": 57,
+        "name": "Maestro"
+      }
+    ]
+  }
+}
