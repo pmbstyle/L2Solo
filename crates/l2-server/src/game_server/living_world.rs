@@ -525,6 +525,13 @@ fn make_bot(
     let level = level_hint
         .unwrap_or_else(|| 1 + (hash64(seq) % 8) as i32)
         .clamp(1, max_level.max(1) as i32);
+    // Match JS GeneratedColdSeeder: a bot at level L starts with the cumulative
+    // EXP threshold for L, so ProgressionCap levelForExperience preserves L.
+    let baseline_exp = world
+        .static_world
+        .experience()
+        .exp_for_level(level.max(1) as u32)
+        .unwrap_or(0) as i64;
     let class_id = base.class_id.max(0) as u32;
     let (max_hp, max_mp, _) = world.vitals_for(class_id, level.max(1) as u32);
     let spawn = spawn_point_for(world, class_id, base.race, seq);
@@ -560,7 +567,7 @@ fn make_bot(
         race: base.race,
         sex: base.sex as i32,
         level,
-        exp: 0,
+        exp: baseline_exp,
         sp: 0,
         adena: 0,
         hp: max_hp,
@@ -1014,8 +1021,17 @@ impl LivingWorld {
                 continue;
             };
             let level = row.level.max(1).min(cap_level as i32);
+            // Legacy rows were seeded at level 2..45 with exp=0; normalize them to
+            // the cumulative threshold for their level so the next kill cannot
+            // demote them, and clamp any over-cap stored EXP.
+            let baseline_exp = world
+                .static_world
+                .experience()
+                .exp_for_level(level.max(1) as u32)
+                .unwrap_or(0) as i64;
             let stored_exp = row
                 .exp
+                .max(baseline_exp)
                 .min(max_allowed_bot_exp.min(i64::MAX as u64) as i64);
             let stored_class = class_id.max(0) as u32;
             // Reconcile bots that gained levels while the server was down (or
@@ -1881,7 +1897,7 @@ impl LivingWorld {
         }
     }
 
-    fn review_raids(&mut self, _world: &LoadedWorldData, config: &SimulationConfig, now_ms: i64) {
+    fn review_raids(&mut self, world: &LoadedWorldData, config: &SimulationConfig, now_ms: i64) {
         // Respawn fallen bosses.
         for boss in &mut self.raid_bosses {
             if !boss.alive && now_ms >= boss.respawn_at_ms {
@@ -1920,6 +1936,7 @@ impl LivingWorld {
                 .find(|p| p.id == fight.party_id)
                 .map(|p| p.members.clone())
                 .unwrap_or_default();
+            let max_level = config.effective_max_level().max(1);
             for id in &members {
                 if let Some(&idx) = self.by_id.get(id) {
                     let bot = &mut self.bots[idx];
@@ -1929,7 +1946,29 @@ impl LivingWorld {
                         f64::from(bot.level),
                         f64::from(boss_level),
                     );
-                    bot.exp = bot.exp.saturating_add((exp * 2.0).max(1.0) as i64);
+                    let requested_exp = (exp * 2.0).max(1.0) as u64;
+                    let (new_level, new_exp) =
+                        resolve_bot_exp_award(world, bot.level, bot.exp, requested_exp, max_level);
+                    bot.exp = new_exp;
+                    if new_level != bot.level {
+                        bot.level = new_level;
+                        let new_class =
+                            resolve_profession_class(bot.class_id, bot.level, bot.id);
+                        if new_class != bot.class_id {
+                            bot.class_id = new_class;
+                            bot.role = infer_role(&ActorRoleInput {
+                                class_id: Some(i64::from(bot.class_id)),
+                                level: None,
+                                bot_character_id: Some(bot.id),
+                            })
+                            .to_string();
+                        }
+                        let (hp, mp, _) = world.vitals_for(bot.class_id, bot.level as u32);
+                        bot.max_hp = hp;
+                        bot.max_mp = mp;
+                        bot.hp = hp;
+                        bot.mp = mp;
+                    }
                     bot.sp = bot.sp.saturating_add((sp * 2.0).max(1.0) as i64);
                     bot.adena = bot.adena.saturating_add(i64::from(boss_level) * 50);
                     bot.observing_raid = None;
@@ -2344,6 +2383,29 @@ impl LivingWorld {
     }
 }
 
+/// Resolves one bot EXP award through the effective cap without ever lowering
+/// the bot's current level or EXP (legacy rows may carry exp=0 at a high level).
+fn resolve_bot_exp_award(
+    world: &LoadedWorldData,
+    level: i32,
+    exp: i64,
+    requested_exp: u64,
+    max_level: u32,
+) -> (i32, i64) {
+    let thresholds = &world.static_world.experience().levels;
+    let progression = resolve_exp_progression(
+        exp.max(0) as u64,
+        requested_exp,
+        level.max(1) as u32,
+        max_level.max(1),
+        thresholds,
+    );
+    (
+        level.max(i32::try_from(progression.level).unwrap_or(level)),
+        i64::try_from(progression.total_exp).unwrap_or(i64::MAX),
+    )
+}
+
 fn simulate_cold_bot(
     bot: &BotState,
     world: &LoadedWorldData,
@@ -2374,7 +2436,6 @@ fn simulate_cold_bot(
         let total = progress + dt as f64 / kill_ms;
         let whole = total.floor().clamp(0.0, 100_000.0) as u64;
         progress = total - whole as f64;
-        let exp_table = world.static_world.experience();
         let rest = rest_limits(false, false);
         for _ in 0..whole {
             // MobExperience.rewards already applies the C4 level-gap factor
@@ -2388,15 +2449,10 @@ fn simulate_cold_bot(
             let gain_exp = gain_exp * exp_mult;
             let gain_sp = gain_sp * sp_mult;
             let requested_exp = gain_exp.max(0.0).round() as u64;
-            let progression = resolve_exp_progression(
-                exp.max(0) as u64,
-                requested_exp,
-                level.max(1) as u32,
-                max_level.max(1),
-                &exp_table.levels,
-            );
-            exp = i64::try_from(progression.total_exp).unwrap_or(i64::MAX);
-            level = i32::try_from(progression.level).unwrap_or(level);
+            let (resolved_level, resolved_exp) =
+                resolve_bot_exp_award(world, level, exp, requested_exp, max_level);
+            level = resolved_level;
+            exp = resolved_exp;
             sp = sp.saturating_add(gain_sp.round() as i64);
             let base_adena = (bot.mob_level * 10.0 + rng.next_f64() * bot.mob_level * 4.0)
                 * adena_mult;
@@ -3045,6 +3101,7 @@ mod tests {
         let close = cold_progress_bot(15, 12.0, 100.0, 20.0);
         let close_delta = simulate_cold_bot(&close, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(close_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(close_delta.level, 15, "a level-15/exp-0 fixture must not demote");
         assert_eq!((close_delta.exp, close_delta.sp), (100, 20), "gap 3 literals");
         assert_eq!(
             (close_delta.exp, close_delta.sp),
@@ -3057,6 +3114,7 @@ mod tests {
         let far = cold_progress_bot(15, 8.0, 100.0, 20.0);
         let far_delta = simulate_cold_bot(&far, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(far_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(far_delta.level, 15, "gap 7 must not demote the level-15 bot");
         // Literal golden values for one 100 EXP / 20 SP kill at gap 7:
         // exp 100*(5/6)^2 -> 69, sp 20*(5/6)^2 -> 14.
         assert_eq!((far_delta.exp, far_delta.sp), (69, 14), "gap 7 literals");
@@ -3070,6 +3128,7 @@ mod tests {
         let deep = cold_progress_bot(20, 10.0, 100.0, 20.0);
         let deep_delta = simulate_cold_bot(&deep, &world, now, 1.0, 1.0, 1.0, 78);
         assert_eq!(deep_delta.kills, 1, "fixture must resolve exactly one kill");
+        assert_eq!(deep_delta.level, 20, "gap 10 must keep the level-20 bot");
         // Literal golden values at gap 10: exp 100*(5/6)^5 -> 40, sp 20*(5/6)^5 -> 8.
         assert_eq!((deep_delta.exp, deep_delta.sp), (40, 8), "gap 10 literals");
         assert_eq!(
@@ -3349,6 +3408,137 @@ mod tests {
         let delta_below = simulate_cold_bot(&below, &world, 100_000, 1.0, 1.0, 1.0, 40);
         assert_eq!(delta_below.level, 40);
         assert_eq!(delta_below.exp as u64, max_allowed_40);
+    }
+
+    #[test]
+    fn legacy_exp_zero_bot_keeps_level_on_small_kill() {
+        // Legacy rows and test fixtures can carry exp=0 at a high level. The
+        // resolver must not demote them when a small kill resolves to level 2.
+        let world = LoadedWorldData::minimal_builtin();
+        let bot = cold_progress_bot(15, 12.0, 100.0, 20.0);
+        let delta = simulate_cold_bot(&bot, &world, 1_200, 1.0, 1.0, 1.0, 78);
+        assert_eq!(delta.kills, 1);
+        assert_eq!(delta.level, 15, "exp=0 legacy bot must keep its level");
+        assert_eq!((delta.exp, delta.sp), (100, 20));
+    }
+
+    #[test]
+    fn make_bot_uses_level_baseline_exp_and_restore_normalizes_legacy_rows() {
+        let (_dir, store, world) = temp_dir("bot-legacy-exp");
+        let now = 1_000i64;
+        let config = SimulationConfig {
+            general: GeneralConfig {
+                max_level: 50,
+                ..GeneralConfig::default()
+            },
+            progression: crate::config::ProgressionConfig {
+                content_cap: Some(40),
+            },
+            bot_population: BotPopulationConfig {
+                enabled: true,
+                starter_bots_per_race: 0,
+                max_playing_population: 8,
+                max_bots: 8,
+                ..BotPopulationConfig::default()
+            },
+            ..SimulationConfig::default()
+        };
+        let baseline_15 = world.static_world.experience().exp_for_level(15).unwrap() as i64;
+        let bot = make_bot(&world, &[], &store, 77, "human", 0, Some(15), now, 40)
+            .expect("create bot");
+        assert_eq!(bot.level, 15);
+        assert_eq!(bot.exp, baseline_15, "make_bot must seed the level baseline EXP");
+
+        // Persist a legacy-style row (exp=0 at level 15) and restore it.
+        let id = bot.id;
+        let mut legacy = bot.clone();
+        legacy.exp = 0;
+        store
+            .lock()
+            .unwrap()
+            .upsert_bot_life_states(&[bot_life_row(&legacy, now)])
+            .unwrap();
+        let mut restored = LivingWorld::default();
+        restored.initialize(&world, &config, &store, now);
+        let restored_bot = restored
+            .bots
+            .iter()
+            .find(|b| b.id == id)
+            .expect("legacy bot restored");
+        assert_eq!(restored_bot.level, 15);
+        assert_eq!(
+            restored_bot.exp, baseline_15,
+            "restore must normalize legacy exp=0 to the level baseline"
+        );
+
+        // The restored bot's next small kill keeps it at 15 and adds to baseline EXP.
+        let mut next = restored_bot.clone();
+        next.mob_level = 15.0;
+        next.mob_exp = 100.0;
+        next.mob_sp = 20.0;
+        next.mob_max_hp = 1.0;
+        next.kill_progress = 0.0;
+        next.last_resolved_ms = now;
+        let delta = simulate_cold_bot(&next, &world, now + 1_200, 1.0, 1.0, 1.0, 40);
+        assert_eq!(delta.level, 15, "restored legacy bot must not demote");
+        assert_eq!(delta.exp, baseline_15 + 100);
+    }
+
+    #[test]
+    fn raid_reward_at_cap_clamps_level_and_exp() {
+        let (_dir, store, world) = temp_dir("raid-cap");
+        let config = SimulationConfig {
+            general: GeneralConfig {
+                max_level: 50,
+                ..GeneralConfig::default()
+            },
+            progression: crate::config::ProgressionConfig {
+                content_cap: Some(40),
+            },
+            ..SimulationConfig::default()
+        };
+        let max_allowed_40 = world.static_world.experience().levels[40] - 1;
+        let mut bot = make_bot(&world, &[], &store, 7, "human", 0, Some(40), 1_000, 40)
+            .expect("create bot");
+        let id = bot.id;
+        bot.level = 40;
+        bot.exp = (max_allowed_40 - 1) as i64;
+        bot.hp = bot.max_hp;
+        bot.mp = bot.max_mp;
+
+        let mut living = LivingWorld::default();
+        living.by_id.insert(id, 0);
+        living.bots.push(bot);
+        living.parties.push(SimParty {
+            id: "raid-party".to_string(),
+            members: vec![id],
+        });
+        living.raid_bosses.push(RaidBossSim {
+            npc_id: 1,
+            name: "Cap Raid Boss".to_string(),
+            level: 40,
+            max_hp: 100.0,
+            hp: 100.0,
+            x: 0,
+            y: 0,
+            z: 0,
+            alive: true,
+            respawn_at_ms: 0,
+            respawn_ms: 18_000_000,
+        });
+        living.raid_fights.push(RaidFight {
+            boss_idx: 0,
+            party_id: "raid-party".to_string(),
+            finish_at_ms: 1_000,
+        });
+        living.review_raids(&world, &config, 2_000);
+        let after = &living.bots[0];
+        assert_eq!(after.level, 40, "raid reward must not exceed contentCap");
+        assert_eq!(
+            after.exp as u64, max_allowed_40,
+            "raid reward must clamp to maximumAllowedExperience(40)"
+        );
+        assert!(!living.raid_bosses[0].alive);
     }
 
 }
