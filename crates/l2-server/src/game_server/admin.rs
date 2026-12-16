@@ -8,11 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use l2_c4_protocol::economy_responses::{encode_purchase_list, PURCHASE_LIST_F64_STRIDE};
-use l2_c4_protocol::game_responses::{
-    encode_action_failed, encode_add_shortcut, encode_social_action, encode_speak,
-    encode_status_update,
-};
-use l2_c4_protocol::social_responses::{encode_party_spelled, encode_skills_list};
+use l2_c4_protocol::game_responses::{encode_action_failed, encode_social_action, encode_speak};
+use l2_c4_protocol::social_responses::encode_party_spelled;
 use l2_hot_combat_core::PARTY_PACKET_LIMIT;
 use l2_skills_core::skill_rules::resolve_rule;
 use l2_world_data::ADENA_ITEM_ID;
@@ -20,17 +17,21 @@ use l2_world_data::ADENA_ITEM_ID;
 use crate::config::C4_MAX_LEVEL;
 use crate::data_loader::LoadedWorldData;
 use crate::json::{parse_json, JsonValue};
-use crate::persistence::{AddItemSpec, NewSkillSpec, WorldStore};
+use crate::persistence::AddItemSpec;
 
 use super::aoi::{broadcast_to_npc_viewers, broadcast_to_player_and_viewers, live_char_info_for_session};
 use super::effects::{
-    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples,
-    compute_abnormal_mask, compute_modifiers, next_expiry_ms, refresh_player_after_effect_change,
-    serialize_effects_json, ActiveEffect,
+    apply_to_store, build_effect_from_semantic, collect_packet_effect_triples, next_expiry_ms,
+    refresh_player_after_effect_change, serialize_effects_json, ActiveEffect,
 };
 use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::{html_esc, inject_before_body_end, send_npc_html};
 use super::private_store::send_ex_storage_max_count;
+use super::progression::{
+    award_skills_for_class_and_level, load_actor_record_for_refresh,
+    refresh_actor_after_progression_change, send_full_status_update,
+    send_skills_and_shortcut_refresh,
+};
 use super::shop::{total_adena_of, wire_body_part, ActiveNpcShop};
 use super::summon::build_pet_status_update_packet;
 use super::teleport::{has_nearby_talk_npc, teleport_to};
@@ -41,7 +42,6 @@ const PET_GEAR_JSON: &str = include_str!("../../../../data/Pets/c4-gear.json");
 
 const SAVED_LOCATIONS_PAGE_SIZE: usize = 8;
 const THIRD_PROFESSION_QUEST_ID: i32 = 1001;
-const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 
 const TEMPLE_PRIEST_IDS: &[u32] = &[
     7022, 7037, 7375, // Gludin
@@ -167,89 +167,6 @@ pub(super) fn open_admin_panel(
     send_npc_html(&mut state.sessions, conn_id, char_id as u32, html, outbound);
 }
 
-/// Mirrors `Skillset.awardSkills` (non-downgrading upsert from `world_data.skill_trees`).
-fn award_skills_for_class_and_level(
-    store: &mut WorldStore,
-    world_data: &LoadedWorldData,
-    character_id: i64,
-    class_id: i32,
-    level: i32,
-) -> Vec<(i32, i32, bool)> {
-    let owned = store.skills_for_character(character_id);
-    let Ok(class_u32) = u32::try_from(class_id) else {
-        return owned;
-    };
-    let Some(tree) = world_data.skill_trees.get(&class_u32) else {
-        return owned;
-    };
-
-    let mut owned_map: HashMap<i32, i32> = HashMap::with_capacity(owned.len());
-    for &(id, lv, _) in &owned {
-        owned_map.insert(id, lv);
-    }
-
-    let mut to_upsert = Vec::new();
-    for entry in tree {
-        let Some(requested) = entry.levels.iter().filter(|lv| lv.p_level <= level).last() else {
-            continue;
-        };
-        let Some(def) = world_data.skill_def(entry.self_id) else {
-            continue;
-        };
-        let Some(resolved_level) = def.resolve_level(requested.level) else {
-            continue;
-        };
-        let stored_level = owned_map.get(&(entry.self_id as i32)).copied().unwrap_or(0);
-        if stored_level >= resolved_level {
-            continue;
-        }
-        to_upsert.push(NewSkillSpec {
-            self_id: entry.self_id,
-            name: if entry.name.is_empty() {
-                def.name.clone()
-            } else {
-                entry.name.clone()
-            },
-            passive: def.passive,
-            level: resolved_level,
-        });
-    }
-
-    if !to_upsert.is_empty() {
-        let _ = store.upsert_skills(character_id, &to_upsert);
-    }
-    store.skills_for_character(character_id)
-}
-
-fn send_skills_and_shortcut_refresh(
-    store: &WorldStore,
-    state: &mut WorldState,
-    conn_id: u64,
-    char_id: i64,
-    skills: &[(i32, i32, bool)],
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let mut flat = Vec::with_capacity(skills.len() * 3);
-    for &(self_id, lv, passive) in skills {
-        flat.extend_from_slice(&[i32::from(passive), lv, self_id]);
-    }
-    let sl_pkt = encode_skills_list(&flat);
-    queue_send(&mut state.sessions, conn_id, &sl_pkt, outbound);
-
-    let shortcuts = store.shortcuts_for_character(char_id);
-    for sc in shortcuts {
-        if sc.kind != 2 {
-            continue;
-        }
-        if let Some(&(_, lv, passive)) = skills.iter().find(|&&(id, _, _)| id == sc.id) {
-            if !passive {
-                let sc_pkt = encode_add_shortcut(sc.kind, sc.slot, sc.id, lv, sc.unknown);
-                queue_send(&mut state.sessions, conn_id, &sc_pkt, outbound);
-            }
-        }
-    }
-}
-
 fn broadcast_char_info_to_viewers(
     state: &mut WorldState,
     conn_id: u64,
@@ -267,184 +184,6 @@ fn broadcast_char_info_to_viewers(
             }
         }
     }
-}
-
-fn send_full_status_update(
-    state: &mut WorldState,
-    conn_id: u64,
-    ch: &crate::persistence::CharacterRecord,
-    view: &PlayerActorView,
-    hp: f64,
-    max_hp: f64,
-    mp: f64,
-    max_mp: f64,
-    cp: f64,
-    max_cp: f64,
-    include_exp_and_load: bool,
-    outbound: &mut Vec<OutboundCmd>,
-) {
-    let d = |v: f64| v.round();
-    let pkt = if include_exp_and_load {
-        let attr_ids = [
-            0x01, 0x02, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x11, 0x12, 0x13, 0x14, 0x15,
-            0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x21, 0x22,
-        ];
-        let attr_vals = [
-            f64::from(ch.level),
-            f64::from(bounded_i64_to_i32(ch.exp)),
-            d(hp),
-            d(max_hp),
-            d(mp),
-            d(max_mp),
-            f64::from(bounded_i64_to_i32(ch.sp)),
-            d(view.cur_load),
-            d(view.max_load),
-            d(view.combat.p_atk),
-            f64::from(view.combat.atk_spd),
-            d(view.combat.p_def),
-            d(view.combat.evasion),
-            d(view.combat.accur),
-            d(view.combat.crit_rate),
-            d(view.combat.m_atk),
-            f64::from(view.combat.cast_spd),
-            d(view.combat.m_def),
-            f64::from(ch.pvp),
-            f64::from(ch.karma),
-            d(cp),
-            d(max_cp),
-        ];
-        encode_status_update(ch.id as i32, &attr_ids, &attr_vals)
-    } else {
-        let attr_ids = [
-            0x01, 0x09, 0x0a, 0x0b, 0x0c, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19,
-        ];
-        let attr_vals = [
-            f64::from(ch.level),
-            d(hp),
-            d(max_hp),
-            d(mp),
-            d(max_mp),
-            d(view.combat.p_atk),
-            f64::from(view.combat.atk_spd),
-            d(view.combat.p_def),
-            d(view.combat.evasion),
-            d(view.combat.accur),
-            d(view.combat.crit_rate),
-            d(view.combat.m_atk),
-            f64::from(view.combat.cast_spd),
-            d(view.combat.m_def),
-        ];
-        encode_status_update(ch.id as i32, &attr_ids, &attr_vals)
-    };
-    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-}
-
-/// Loads `char_id` from `WorldStore` and overlays the live position/heading from
-/// the session and `hot_world` so admin refresh packets match the actor's current
-/// place in the world. Unlike the generic equipment refresh, stored base vitals
-/// are not overlaid because the caller recomputes effective maxes with effects.
-fn load_admin_actor_record(
-    runtime: &GameRuntime,
-    state: &WorldState,
-    conn_id: u64,
-    char_id: i64,
-) -> Option<crate::persistence::CharacterRecord> {
-    let mut ch = runtime.store.lock().ok()?.character_by_id(char_id)?;
-    let session = state.sessions.get(&conn_id)?;
-    let actor = session.actor.as_ref()?;
-    ch.head = actor.head;
-    if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
-        ch.loc_x = f64_to_i32(f64::from(snap.x));
-        ch.loc_y = f64_to_i32(f64::from(snap.y));
-        ch.loc_z = f64_to_i32(f64::from(snap.z));
-    }
-    Some(ch)
-}
-
-/// Builds `UserInfo` with the current session's active effect modifiers and
-/// abnormal mask, matching `refresh_player_after_effect_change`.
-fn build_actor_user_info_with_effects(
-    state: &WorldState,
-    conn_id: u64,
-    world_data: &LoadedWorldData,
-    ch: &crate::persistence::CharacterRecord,
-    now_ms: u64,
-) -> Option<(Vec<u8>, PlayerActorView, f64, f64, f64)> {
-    let session = state.sessions.get(&conn_id)?;
-    let actor = session.actor.as_ref()?;
-    let expand_inv_level = session
-        .known_skills
-        .get(&EXPAND_INVENTORY_SKILL_ID)
-        .map_or(0, |&(lv, _)| lv);
-    let mods = compute_modifiers(&session.effects, now_ms);
-    let abnormal_mask = compute_abnormal_mask(&session.effects, now_ms);
-    Some(build_user_info_and_view_with_effects(
-        ch,
-        world_data,
-        expand_inv_level,
-        true,
-        actor.private_store_type,
-        actor.seated,
-        &mods,
-        abnormal_mask,
-        actor.walking,
-    ))
-}
-
-/// Refreshes an actor after a level/class progression change: computes effective
-/// max HP/MP/CP with the active effects, fills vitals (`fillupVitals`), persists
-/// them, updates `hot_world` caps, and rebuilds `UserInfo`/`PlayerActorView` with
-/// the same effect modifiers and abnormal mask. Everything (UserInfo,
-/// StatusUpdate, CharInfo, session.actor, DB, hot_world) is derived from this
-/// single effective-vitals snapshot so they cannot disagree.
-fn refresh_admin_actor_after_progression_change(
-    runtime: &GameRuntime,
-    state: &mut WorldState,
-    conn_id: u64,
-    mut ch: crate::persistence::CharacterRecord,
-) -> Option<(
-    crate::persistence::CharacterRecord,
-    PlayerActorView,
-    Vec<u8>,
-    f64,
-    f64,
-    f64,
-)> {
-    let now_ms = state.wall_clock.now_ms();
-    let char_id = ch.id;
-    let (_, _, max_hp, max_mp, max_cp) =
-        build_actor_user_info_with_effects(state, conn_id, &runtime.world_data, &ch, now_ms)?;
-
-    if let Ok(mut st) = runtime.store.lock() {
-        let _ = st.record_vitals(char_id, max_hp, max_hp, max_mp, max_mp, true);
-    }
-    ch.hp = max_hp;
-    ch.max_hp = max_hp;
-    ch.mp = max_mp;
-    ch.max_mp = max_mp;
-    ch.cp = max_cp;
-    // Keep `ch.max_cp` at the class base value: `build_user_info_and_view_with_effects`
-    // applies the max-CP effect modifiers to it.
-
-    let entity_id = char_id as u32;
-    if state.hot_world.get_entity(entity_id).is_some() {
-        let _ = state.hot_world.set_vitals(
-            entity_id,
-            max_hp as f32,
-            max_hp as f32,
-            max_mp as f32,
-            max_mp as f32,
-            max_cp as f32,
-            max_cp as f32,
-        );
-    }
-
-    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
-        build_actor_user_info_with_effects(state, conn_id, &runtime.world_data, &ch, now_ms)?;
-    if let Some(session) = state.sessions.get_mut(&conn_id) {
-        session.actor = Some(view.clone());
-    }
-    Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp))
 }
 
 /// Handles `bypass -h admin-set-level <level>` (`AdminSetLevel.js`).
@@ -512,11 +251,17 @@ pub(super) fn handle_bypass_admin_set_level(
         }
     }
 
-    let Some(ch) = load_admin_actor_record(runtime, state, conn_id, char_id) else {
+    let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id) else {
         return;
     };
     let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-        refresh_admin_actor_after_progression_change(runtime, state, conn_id, ch)
+        refresh_actor_after_progression_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            ch,
+        )
     else {
         return;
     };
@@ -1658,11 +1403,17 @@ pub(super) fn handle_bypass_change_class(
         }
     }
 
-    let Some(ch) = load_admin_actor_record(runtime, state, conn_id, char_id) else {
+    let Some(ch) = load_actor_record_for_refresh(&runtime.store, state, conn_id, char_id) else {
         return;
     };
     let Some((ch, view, user_info_pkt, max_hp, max_mp, max_cp)) =
-        refresh_admin_actor_after_progression_change(runtime, state, conn_id, ch)
+        refresh_actor_after_progression_change(
+            &runtime.world_data,
+            &runtime.store,
+            state,
+            conn_id,
+            ch,
+        )
     else {
         return;
     };
@@ -1709,6 +1460,7 @@ pub(super) fn handle_bypass_change_class(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::persistence::WorldStore;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
     use l2_c4_protocol::PacketReader;

@@ -66,6 +66,7 @@ mod npc_world;
 mod observer_bridge;
 mod packets;
 mod private_store;
+mod progression;
 mod quests;
 mod session;
 mod seven_signs;

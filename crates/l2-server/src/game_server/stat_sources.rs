@@ -1284,19 +1284,24 @@ mod source_tests {
         close(pen.reg_hp_mul, 0.22);
         close(pen.reg_mp_mul, 0.22);
         close(pen.reg_cp_mul, 0.22);
+        close(pen.exp_mul, 0.22);
 
         // C-grade (2) matches Expertise level 2 -> no penalty.
         let exp2 = character(vec![gear(1, 84, 7, 0)], vec![(239, 2)]);
         close(add(&exp2).mods.p_atk_spd_mul, 1.0);
+        close(add(&exp2).mods.exp_mul, 1.0);
         // C-grade (2) above Expertise level 1 -> penalty.
         let exp1 = character(vec![gear(1, 84, 7, 0)], vec![(239, 1)]);
         close(add(&exp1).mods.p_atk_spd_mul, 0.22);
+        close(add(&exp1).mods.exp_mul, 0.22);
         // Rank-none gear never triggers the penalty, even without Expertise.
         let none_grade = character(vec![gear(1, 2369, 7, 0)], vec![]);
         close(add(&none_grade).mods.p_atk_spd_mul, 1.0);
+        close(add(&none_grade).mods.exp_mul, 1.0);
         // B-grade (3) with Expertise 3 (ton14-style) -> no penalty.
         let b_grade = character(vec![gear(1, 2406, 15, 0)], vec![(239, 3)]);
         close(add(&b_grade).mods.p_atk_spd_mul, 1.0);
+        close(add(&b_grade).mods.exp_mul, 1.0);
     }
 
     #[test]
