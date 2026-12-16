@@ -47,6 +47,12 @@ pub const HITFLAG_MISS: u8 = 0x80;
 pub const BLOW_COND_BEHIND: u32 = 0x0008;
 pub const BLOW_COND_CRIT: u32 = 0x0010;
 
+/// Stormbringer weapon (`C4WeaponSA.criticalAnger`): an equipped 4681 adds
+/// this flat critical-damage bonus on a normal melee critical while HP > 12.
+pub const CRITICAL_ANGER_WEAPON_SELF_ID: u32 = 4681;
+pub const CRITICAL_ANGER_ADD: f64 = 248.0;
+pub const CRITICAL_ANGER_MIN_HP: f64 = 12.0;
+
 /// Weapon category parsed from C4 item template `kind` strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WeaponKind {
@@ -444,6 +450,18 @@ pub struct PlayerCombatStats {
     pub reuse_delay: f64,
     pub shield_p_def: f64,
     pub shield_rate: f64,
+    /// Effective STR (`EffectStats.baseStat(actor, 'STR', 1)`), read by the
+    /// physical-skill critical rate while a skill has `BaseCritRate > 0`.
+    pub str: i32,
+    /// `EffectStats.multiplier(actor, 'pCritDamageMul')` / `add(actor,
+    /// 'pCritDamageAdd')` over the full stat snapshot (active effects,
+    /// passives, armor sets, equipment skills and weapon SAs).
+    pub crit_damage_mul: f64,
+    pub crit_damage_add: f64,
+    /// `EffectStats.multiplier(actor, 'mCritRateMul')` / `add(actor,
+    /// 'mCritRateAdd')`; read by `Attack.prepareSkillDamage` magic critical rate.
+    pub m_crit_rate_mul: f64,
+    pub m_crit_rate_add: f64,
     pub dex: i32,
     pub wit: i32,
 }
@@ -604,6 +622,11 @@ pub fn compute_player_combat_stats_with_effects(
         } else {
             0.0
         },
+        str: eff_str,
+        crit_damage_mul: mods.p_crit_damage_mul,
+        crit_damage_add: mods.p_crit_damage_add,
+        m_crit_rate_mul: mods.m_crit_rate_mul,
+        m_crit_rate_add: mods.m_crit_rate_add,
         dex: eff_dex,
         wit: eff_wit,
     }
@@ -696,6 +719,49 @@ pub fn hit_chance(accuracy: f64, evasion: f64, context: PositionContext, z_diff:
 #[inline]
 pub fn roll_critical(critical: f64, roll: f64) -> bool {
     finite_or_zero(critical) > finite_or_zero(roll) * 1000.0
+}
+
+/// Physical skill critical rate in per mille (`HitRules.physicalSkillCritRate`):
+/// `baseCritRate * 10 * STR_mod(max(1, round(str)))` when `baseCritRate > 0`,
+/// else 0. Reads the effective STR (`EffectStats.baseStat(actor, 'STR', 1)`).
+#[inline]
+pub fn physical_skill_crit_rate(base_crit_rate: f64, str_stat: f64) -> f64 {
+    let base = if base_crit_rate.is_nan() {
+        0.0
+    } else {
+        base_crit_rate
+    };
+    if !(base > 0.0) {
+        return 0.0;
+    }
+    let rounded = if str_stat.is_finite() {
+        js_round(str_stat)
+    } else if str_stat > 0.0 {
+        99.0
+    } else {
+        1.0
+    };
+    let index = rounded.clamp(1.0, 99.0) as i32;
+    base * 10.0 * base_stat_mod(STAT_STR, index)
+}
+
+/// Physical skill critical roll (`HitRules.physicalSkill`: only rolls when the
+/// rate is positive, then `rate > rng * 1000`).
+#[inline]
+pub fn roll_physical_skill_crit(base_crit_rate: f64, str_stat: f64, roll: f64) -> bool {
+    let rate = physical_skill_crit_rate(base_crit_rate, str_stat);
+    rate > finite_or_zero(roll) * 1000.0
+}
+
+/// Critical Anger (Stormbringer 4681) flat critical-damage bonus: +248 while
+/// the actor's HP is above 12 (`C4WeaponSA.criticalAnger`).
+#[inline]
+pub fn critical_anger_add(weapon_self_id: u32, hp: f64) -> f64 {
+    if weapon_self_id == CRITICAL_ANGER_WEAPON_SELF_ID && hp > CRITICAL_ANGER_MIN_HP {
+        CRITICAL_ANGER_ADD
+    } else {
+        0.0
+    }
 }
 
 /// Shield block percentage (`Formulas.shieldBlockRate`).
@@ -854,6 +920,9 @@ pub struct MeleeAttacker {
     pub crit_rate: f64,
     pub crit_damage_mul: f64,
     pub crit_damage_add: f64,
+    /// Critical Anger bonus (`WeaponSA.criticalAnger`), added only on a
+    /// critical hit that is not a perfect block (`HitRules.melee`).
+    pub critical_anger: f64,
     pub bow: bool,
     pub soulshot: bool,
     pub soulshot_grade_flag: u8,
@@ -954,6 +1023,11 @@ pub fn resolve_melee_hit(
     let raw_damage = if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
         1
     } else {
+        let anger = if critical {
+            finite_or_zero(attacker.critical_anger)
+        } else {
+            0.0
+        };
         let eff_p_def = defender.p_def
             + if shield == SHIELD_DEFENSE_SUCCEED {
                 defender.shield_p_def
@@ -968,7 +1042,7 @@ pub fn resolve_melee_hit(
             attacker.soulshot,
             0.0,
             attacker.crit_damage_mul,
-            attacker.crit_damage_add,
+            attacker.crit_damage_add + anger,
             spread_roll,
         ) * finite_or_zero(modifier).max(0.0);
         js_round_i32(raw).max(0)
@@ -1373,6 +1447,7 @@ mod tests {
             crit_rate: stats.crit_rate,
             crit_damage_mul: 1.0,
             crit_damage_add: 0.0,
+            critical_anger: 0.0,
             bow: false,
             soulshot: false,
             soulshot_grade_flag: 0,
@@ -1440,6 +1515,7 @@ mod tests {
             crit_rate: 0.0,
             crit_damage_mul: 1.0,
             crit_damage_add: 0.0,
+            critical_anger: 0.0,
             bow: false,
             soulshot: false,
             soulshot_grade_flag: 0,
@@ -1718,5 +1794,258 @@ mod blow_tests {
             700.0,
             "pDef clamp",
         );
+    }
+
+    #[test]
+    fn physical_skill_crit_rate_matches_js_formula() {
+        // BaseCritRate 15 (Sonic Rage 345/Force Rage 346/Earthquake 347/Spoil Crush 348/Shock Blast 361/Armor Crush 362):
+        // 15 * 10 * STR_mod(max(1, round(str))).
+        close(physical_skill_crit_rate(15.0, 20.0), 88.5, "STR 20 -41%");
+        close(physical_skill_crit_rate(15.0, 40.0), 180.0, "STR 40 +20%");
+        close(physical_skill_crit_rate(15.0, 60.0), 364.5, "STR 60 +143%");
+        close(physical_skill_crit_rate(15.0, 30.0), 126.0, "STR 30 -16%");
+        close(physical_skill_crit_rate(15.0, 99.0), 1450.5, "STR 99 +867%");
+        close(physical_skill_crit_rate(15.0, 1.0), 45.0, "STR 1 -70%");
+        close(physical_skill_crit_rate(15.0, 20.6), 91.5, "STR rounds before table");
+        close(physical_skill_crit_rate(15.0, -5.0), 45.0, "STR floors at 1");
+        close(physical_skill_crit_rate(15.0, 0.0), 45.0, "STR 0 falls back to 1");
+        close(physical_skill_crit_rate(0.0, 40.0), 0.0, "no base rate -> 0");
+        close(physical_skill_crit_rate(-5.0, 40.0), 0.0, "negative base -> 0");
+        // Roll boundary: strict `rate > rng * 1000` (`Formulas.rollCritical`).
+        assert!(roll_physical_skill_crit(15.0, 40.0, 0.1799));
+        assert!(!roll_physical_skill_crit(15.0, 40.0, 0.18));
+        assert!(!roll_physical_skill_crit(0.0, 40.0, 0.0));
+        // Negative control: base 15 with a stronger STR raises the rate.
+        assert!(physical_skill_crit_rate(15.0, 60.0) > physical_skill_crit_rate(15.0, 20.0));
+    }
+
+    #[test]
+    fn magic_critical_rate_applies_multiplier_add_wit_and_cap() {
+        // No weapon: WIT ignored, base 8 * multiplier + add, clamped 0..300.
+        close(magic_critical_rate(1.0, 0.0, 20, false), 8.0, "unarmed base");
+        close(magic_critical_rate(4.0, 0.0, 20, false), 32.0, "Wild Magic x4");
+        close(magic_critical_rate(1.0, 10.0, 20, false), 18.0, "mCritRateAdd");
+        close(magic_critical_rate(0.7, 0.0, 20, true), 5.6, "Curse of Abyss x0.7");
+        // Armed: 8 * WIT_mod * multiplier + add.
+        // WIT 20 -> +0%, 30 -> +63%, 99 -> +4620%.
+        close(magic_critical_rate(1.0, 0.0, 30, true), 13.04, "WIT 30 armed");
+        close(magic_critical_rate(4.0, 0.0, 30, true), 52.16, "WIT 30 Wild Magic");
+        close(magic_critical_rate(4.0, 10.0, 30, true), 62.16, "WIT 30 Wild Magic + add");
+        close(magic_critical_rate(1.0, 0.0, 40, true), 21.2, "WIT 40 armed");
+        close(magic_critical_rate(1.0, 0.0, 99, true), 300.0, "WIT 99 cap 300");
+        close(magic_critical_rate(100.0, 0.0, 30, true), 300.0, "multiplier cap 300");
+        close(magic_critical_rate(1.0, -100.0, 20, true), 0.0, "add clamp 0");
+    }
+
+    #[test]
+    fn critical_anger_matches_weapon_and_hp_gate() {
+        close(critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, 13.0), 248.0, "4681 hp 13");
+        close(critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, 12.0), 0.0, "4681 hp 12");
+        close(critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, 12.001), 248.0, "4681 hp above 12");
+        close(critical_anger_add(4682, 500.0), 0.0, "other SA weapon");
+        close(critical_anger_add(2369, 500.0), 0.0, "plain sword");
+        close(critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, f64::NAN), 0.0, "NaN hp");
+    }
+
+    #[test]
+    fn resolve_melee_hit_uses_crit_modifiers_and_critical_anger() {
+        let defender = MeleeDefender {
+            p_def: 50.0,
+            evasion: 0.0,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            dex: 30,
+            max_hp: 500.0,
+            reflect_pct: 0.0,
+        };
+        let base_attacker = MeleeAttacker {
+            p_atk: 100.0,
+            p_atk_rnd: 0.0,
+            accur: 200.0,
+            crit_rate: 500.0,
+            crit_damage_mul: 1.5,
+            crit_damage_add: 100.0,
+            critical_anger: 0.0,
+            bow: false,
+            soulshot: false,
+            soulshot_grade_flag: 0,
+        };
+        let mut with_anger = base_attacker;
+        with_anger.critical_anger = critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, 100.0);
+        // Find a deterministic seed whose first draw lands and whose crit roll succeeds.
+        let mut checked = 0;
+        for seed in 1..5000u64 {
+            let mut rng = CombatRng::new(seed);
+            let out = resolve_melee_hit(
+                &with_anger,
+                &defender,
+                PositionContext {
+                    behind: false,
+                    front: true,
+                    night: false,
+                },
+                0.0,
+                true,
+                1.0,
+                &mut rng,
+            );
+            if !(out.landed && out.critical) {
+                continue;
+            }
+            let mut r = CombatRng::new(seed);
+            let _hit = r.next_f64();
+            let _perfect = r.next_f64();
+            let _block = r.next_f64();
+            let crit = roll_critical(with_anger.crit_rate, r.next_f64());
+            let spread = r.next_f64();
+            assert!(crit);
+            let expected = js_round(calc_melee_damage(
+                with_anger.p_atk,
+                with_anger.p_atk_rnd,
+                defender.p_def,
+                true,
+                false,
+                0.0,
+                with_anger.crit_damage_mul,
+                with_anger.crit_damage_add + with_anger.critical_anger,
+                spread,
+            ))
+            .max(0.0) as i32;
+            let expected_no_anger = js_round(calc_melee_damage(
+                base_attacker.p_atk,
+                base_attacker.p_atk_rnd,
+                defender.p_def,
+                true,
+                false,
+                0.0,
+                base_attacker.crit_damage_mul,
+                base_attacker.crit_damage_add,
+                spread,
+            ))
+            .max(0.0) as i32;
+            assert_eq!(out.damage, expected, "seed {seed} crit damage with all mods");
+            assert!(out.flags & HITFLAG_CRIT != 0);
+            assert!(expected > expected_no_anger, "Critical Anger must raise a crit");
+            checked += 1;
+            break;
+        }
+        assert_eq!(checked, 1, "expected a deterministic crit seed");
+    }
+
+    #[test]
+    fn resolve_melee_hit_shield_succeed_applies_anger_and_perfect_block_suppresses_it() {
+        let attacker = MeleeAttacker {
+            p_atk: 100.0,
+            p_atk_rnd: 0.0,
+            accur: 200.0,
+            crit_rate: 500.0,
+            crit_damage_mul: 1.0,
+            crit_damage_add: 0.0,
+            critical_anger: critical_anger_add(CRITICAL_ANGER_WEAPON_SELF_ID, 100.0),
+            bow: false,
+            soulshot: false,
+            soulshot_grade_flag: 0,
+        };
+        let defender = MeleeDefender {
+            p_def: 50.0,
+            evasion: 0.0,
+            shield_p_def: 20.0,
+            shield_rate: 80.0,
+            dex: 30,
+            max_hp: 500.0,
+            reflect_pct: 0.0,
+        };
+        let context = PositionContext {
+            behind: false,
+            front: true,
+            night: false,
+        };
+        let mut found_succeed = false;
+        let mut found_perfect = false;
+        for seed in 1..20_000u64 {
+            let mut rng = CombatRng::new(seed);
+            let out = resolve_melee_hit(&attacker, &defender, context, 0.0, true, 1.0, &mut rng);
+            if !(out.landed && out.critical) {
+                continue;
+            }
+            if out.shield == SHIELD_DEFENSE_SUCCEED && !found_succeed {
+                let mut r = CombatRng::new(seed);
+                let _hit = r.next_f64();
+                let _perfect = r.next_f64();
+                let _block = r.next_f64();
+                let _crit = r.next_f64();
+                let spread = r.next_f64();
+                let guarded_p_def = defender.p_def + defender.shield_p_def;
+                let expected = js_round(calc_melee_damage(
+                    attacker.p_atk,
+                    attacker.p_atk_rnd,
+                    guarded_p_def,
+                    true,
+                    false,
+                    0.0,
+                    attacker.crit_damage_mul,
+                    attacker.crit_damage_add + attacker.critical_anger,
+                    spread,
+                ))
+                .max(0.0) as i32;
+                assert_eq!(
+                    out.damage, expected,
+                    "shield-succeed crit must include Critical Anger 248 (guarded pDef)"
+                );
+                let no_anger = js_round(calc_melee_damage(
+                    attacker.p_atk,
+                    attacker.p_atk_rnd,
+                    guarded_p_def,
+                    true,
+                    false,
+                    0.0,
+                    attacker.crit_damage_mul,
+                    attacker.crit_damage_add,
+                    spread,
+                ))
+                .max(0.0) as i32;
+                assert!(out.damage > no_anger, "anger must raise a shield-succeed crit");
+                assert_ne!(out.flags & HITFLAG_SHLD, 0);
+                found_succeed = true;
+            }
+            if out.shield == SHIELD_DEFENSE_PERFECT_BLOCK && !found_perfect {
+                assert_eq!(
+                    out.damage, 1,
+                    "perfect block returns 1 even with Critical Anger equipped"
+                );
+                assert_ne!(out.flags & HITFLAG_SHLD, 0);
+                let mut no_anger_attacker = attacker;
+                no_anger_attacker.critical_anger = 0.0;
+                let mut rng2 = CombatRng::new(seed);
+                let out2 = resolve_melee_hit(
+                    &no_anger_attacker,
+                    &defender,
+                    context,
+                    0.0,
+                    true,
+                    1.0,
+                    &mut rng2,
+                );
+                assert_eq!(out2.shield, SHIELD_DEFENSE_PERFECT_BLOCK);
+                assert_eq!(out2.damage, 1, "anger is suppressed on perfect block");
+                found_perfect = true;
+            }
+            if found_succeed && found_perfect {
+                break;
+            }
+        }
+        assert!(found_succeed, "expected a shield-succeed crit seed");
+        assert!(found_perfect, "expected a perfect-block crit seed");
+    }
+
+    #[test]
+    fn position_context_passes_night_to_hit_chance() {
+        // Target at (100,0) facing +X; attacker at (200,0) is in front.
+        let day = position_context(200.0, 0.0, 100.0, 0.0, 0, false);
+        let night = position_context(200.0, 0.0, 100.0, 0.0, 0, true);
+        assert!(!day.night);
+        assert!(night.night);
+        close(hit_chance(20.0, 20.0, day, 0.0), 0.80, "day neutral hit");
+        close(hit_chance(20.0, 20.0, night, 0.0), 0.72, "night -10% hit");
     }
 }
