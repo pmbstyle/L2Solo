@@ -473,6 +473,20 @@ pub(super) fn build_actor_user_info_with_effects(
         .get_entity(actor.char_id as u32)
         .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
     let effects = session.effects.clone();
+    let siege_relation = state
+        .hot_world
+        .get_entity(actor.char_id as u32)
+        .map(|snap| {
+            super::siege::relation_bits(
+                state,
+                ch.clan_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+                None,
+            )
+        })
+        .unwrap_or(0);
     let ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -485,6 +499,7 @@ pub(super) fn build_actor_user_info_with_effects(
         effects: &effects,
         now_ms,
         pvp_flag,
+        siege_relation,
     };
     Some(super::packets::build_user_info_and_view_with_context(ch, world_data, &ctx))
 }

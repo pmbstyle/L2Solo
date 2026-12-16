@@ -120,6 +120,20 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.cp = f64::from(snap.cp);
         ch.max_cp = f64::from(snap.max_cp);
     }
+    let siege_relation = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .map(|snap| {
+            super::siege::relation_bits(
+                state,
+                ch.clan_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+                None,
+            )
+        })
+        .unwrap_or(0);
     let stat_ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -132,10 +146,16 @@ pub(super) fn refresh_actor_equipment_and_stats(
         effects: &effects,
         now_ms,
         pvp_flag,
+        siege_relation,
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
     super::sync_etc_status_flags(world_data, state, conn_id, &ch, view.weight_penalty, outbound);
+    // C4 Weight Penalty Lv3+ (skill 4270 magicMute/physicalMute): crossing 80%
+    // interrupts an in-flight cast (JS EffectRestrictions.interruptOnApply).
+    if super::stat_sources::weight_penalty_blocks_combat(view.weight_penalty) {
+        let _ = super::skills::interrupt_player_cast(state, conn_id, outbound);
+    }
     // C4 Weight Penalty Lv4 (immobile): a load change that crosses 100% stops
     // an active move immediately and tells the client via StopMove.
     if super::stat_sources::weight_penalty_blocks_move(view.weight_penalty) {
@@ -151,6 +171,24 @@ pub(super) fn refresh_actor_equipment_and_stats(
                 );
                 broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
             }
+        }
+    } else if let Some(snap) = state.hot_world.get_entity(char_id as u32) {
+        // Load/equipment changes alter the active run/walk speed: update the
+        // current movement leg's destination speed so the client and hot-world
+        // interpolation do not keep the stale speed until arrival.
+        if (snap.flags & FLAG_MOVING) != 0 {
+            let speed = if walking {
+                view.walk_speed
+            } else {
+                view.run_speed
+            };
+            let _ = state.hot_world.set_destination(
+                char_id as u32,
+                snap.dest_x,
+                snap.dest_y,
+                snap.dest_z,
+                speed as f32,
+            );
         }
     }
     let items_pkt = if send_items_list {
@@ -324,6 +362,20 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
+    let siege_relation = state
+        .hot_world
+        .get_entity(char_id as u32)
+        .map(|snap| {
+            super::siege::relation_bits(
+                state,
+                ch.clan_id,
+                f64::from(snap.x),
+                f64::from(snap.y),
+                f64::from(snap.z),
+                None,
+            )
+        })
+        .unwrap_or(0);
     let stat_ctx = PlayerStatContext {
         expand_inventory_level: expand_inv_level,
         use_computed_stats: true,
@@ -336,6 +388,7 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         effects: &effects,
         now_ms,
         pvp_flag,
+        siege_relation,
     };
     let (user_info_pkt, view, max_hp, max_mp, max_cp) =
         build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);

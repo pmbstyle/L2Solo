@@ -264,6 +264,9 @@ pub(super) struct PlayerStatContext<'a> {
     pub effects: &'a [super::effects::ActiveEffect],
     pub now_ms: u64,
     pub pvp_flag: i32,
+    /// Active-siege relation bits (0x200 participant / 0x400 attacker) for the
+    /// UserInfo relation field, computed from the live CastleState and position.
+    pub siege_relation: i32,
 }
 
 /// Backwards-compatible wrapper for static callers without active effects.
@@ -320,6 +323,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         effects: &[],
         now_ms: 0,
         pvp_flag,
+        siege_relation: 0,
     };
     build_user_info_and_view_with_context(ch, world_data, &ctx)
 }
@@ -814,7 +818,7 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[73] = ch.clan_crest_id; // clan crest id
     ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
     ints[75] = ch.clan_ally_crest_id; // ally crest id
-    ints[76] = clan_relation; // leader/siege relation flags
+    ints[76] = clan_relation | ctx.siege_relation; // leader/siege relation flags
     ints[77] = 0; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;

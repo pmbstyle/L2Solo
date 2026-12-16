@@ -737,6 +737,20 @@ pub(super) fn refresh_player_after_effect_change(
                 .hot_world
                 .get_entity(entity_id)
                 .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+            let siege_relation = state
+                .hot_world
+                .get_entity(entity_id)
+                .map(|snap| {
+                    super::siege::relation_bits(
+                        state,
+                        ch.clan_id,
+                        f64::from(snap.x),
+                        f64::from(snap.y),
+                        f64::from(snap.z),
+                        None,
+                    )
+                })
+                .unwrap_or(0);
             let ctx = PlayerStatContext {
                 expand_inventory_level: expand_inv_level,
                 use_computed_stats: true,
@@ -749,6 +763,7 @@ pub(super) fn refresh_player_after_effect_change(
                 effects: &effects,
                 now_ms,
                 pvp_flag,
+                siege_relation,
             };
             let (ui_pkt, view, max_hp, max_mp, max_cp) =
                 build_user_info_and_view_with_context(ch, world_data, &ctx);

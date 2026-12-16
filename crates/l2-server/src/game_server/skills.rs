@@ -540,6 +540,38 @@ fn begin_skill_cast(
     }
 }
 
+/// Interrupts an in-flight cast (JS `Attack.abortCast`): clears the cast and
+/// queued action state, broadcasts `MagicSkillCanceled` (0x49) and sends
+/// `ActionFailed` to the caster. Returns `true` when a cast was in flight.
+pub(super) fn interrupt_player_cast(
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((player_id, was_casting)) = state.sessions.get(&conn_id).and_then(|session| {
+        let actor = session.actor.as_ref()?;
+        Some((
+            actor.char_id as u32,
+            session.combat.active_cast.is_some(),
+        ))
+    }) else {
+        return false;
+    };
+    if !was_casting {
+        return false;
+    }
+    if let Some(session) = state.sessions.get_mut(&conn_id) {
+        session.combat.active_cast = None;
+        session.combat.queued_skill = None;
+        session.combat.queued_move = None;
+    }
+    let cancel = encode_magic_skill_canceld(player_id as i32);
+    broadcast_to_player_and_viewers(state, conn_id, &cancel, outbound);
+    let fail = encode_action_failed();
+    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+    true
+}
+
 pub(super) fn handle_skill_use_request(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,

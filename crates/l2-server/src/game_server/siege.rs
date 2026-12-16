@@ -409,3 +409,187 @@ pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 
         .map(|c| c.id as i32)
         .unwrap_or(0)
 }
+
+/// C4 siege relation bits (`Siege/Runtime.relation`): participant 0x200,
+/// attacker 0x400, and viewer-dependent ally 0x800 / enemy 0x1000.
+pub(super) const SIEGE_RELATION_PARTICIPANT: i32 = 0x200;
+pub(super) const SIEGE_RELATION_ATTACKER: i32 = 0x400;
+pub(super) const SIEGE_RELATION_ALLY: i32 = 0x800;
+pub(super) const SIEGE_RELATION_ENEMY: i32 = 0x1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SiegeFaction {
+    Attacker,
+    Defender,
+}
+
+fn battlefield_for_castle(castle_id: u32) -> Option<&'static l2_siege_core::catalog_data::ZoneAreaDef> {
+    if GLUDIO_DEF.id == castle_id {
+        return Some(&GLUDIO_DEF.battlefield);
+    }
+    CASTLE_DEFS
+        .iter()
+        .find(|def| def.id == castle_id)
+        .map(|def| &def.battlefield)
+}
+
+fn bounds_contain(bounds: &[f64; 6], x: f64, y: f64, z: f64) -> bool {
+    x >= bounds[0]
+        && x <= bounds[3]
+        && y >= bounds[1]
+        && y <= bounds[4]
+        && z >= bounds[2]
+        && z <= bounds[5]
+}
+
+/// `Siege/Rules.contains(coords, zone)`: polygon/bounds/area containment.
+fn zone_contains(zone: &l2_siege_core::catalog_data::ZoneAreaDef, x: f64, y: f64, z: f64) -> bool {
+    if !zone.areas.is_empty() {
+        return zone.areas.iter().any(|area| bounds_contain(area, x, y, z));
+    }
+    if !bounds_contain(&zone.bounds, x, y, z) {
+        return false;
+    }
+    if zone.points.is_empty() {
+        return true;
+    }
+    let mut inside = false;
+    let mut j = zone.points.len() - 1;
+    for i in 0..zone.points.len() {
+        let (ax, ay) = (zone.points[j][0], zone.points[j][1]);
+        let (bx, by) = (zone.points[i][0], zone.points[i][1]);
+        if (ay > y) != (by > y) && x < ax + (bx - ax) * (y - ay) / (by - ay) {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// `Siege/Rules.side`: owner clan defends; registered attacker/defender sides
+/// come from the castle registrations.
+fn siege_side(castle: &CastleState, clan_id: i64) -> Option<SiegeFaction> {
+    if clan_id == 0 {
+        return None;
+    }
+    if castle.owner_clan_id == Some(clan_id) {
+        return Some(SiegeFaction::Defender);
+    }
+    castle
+        .registrations
+        .iter()
+        .find(|(registered, _)| *registered == clan_id)
+        .and_then(|(_, side)| match side.as_str() {
+            "attacker" => Some(SiegeFaction::Attacker),
+            "defender" => Some(SiegeFaction::Defender),
+            _ => None,
+        })
+}
+
+/// Active-siege participant for a character at `(x, y, z)`: inside an active
+/// castle's battlefield, holding a side, and attackers must not own another
+/// castle (JS `CastleSiege.participant`).
+pub(super) fn active_siege_participant(
+    state: &WorldState,
+    clan_id: i64,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> Option<(u32, SiegeFaction)> {
+    if clan_id == 0 {
+        return None;
+    }
+    let sieges = &state.sim.living.sieges;
+    for castle in sieges {
+        if !castle.active {
+            continue;
+        }
+        let Some(zone) = battlefield_for_castle(castle.id) else {
+            continue;
+        };
+        if !zone_contains(zone, x, y, z) {
+            continue;
+        }
+        let Some(faction) = siege_side(castle, clan_id) else {
+            continue;
+        };
+        if faction == SiegeFaction::Attacker
+            && sieges
+                .iter()
+                .any(|other| other.id != castle.id && other.owner_clan_id == Some(clan_id))
+        {
+            return None;
+        }
+        return Some((castle.id, faction));
+    }
+    None
+}
+
+/// JS `Siege/Runtime.enemies`: both characters are participants of the same
+/// active siege, come from different clans, and at least one is an attacker.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn siege_enemies(
+    state: &WorldState,
+    actor_clan_id: i64,
+    actor_x: f64,
+    actor_y: f64,
+    actor_z: f64,
+    viewer_clan_id: i64,
+    viewer_x: f64,
+    viewer_y: f64,
+    viewer_z: f64,
+) -> bool {
+    let Some((castle_id, actor_side)) =
+        active_siege_participant(state, actor_clan_id, actor_x, actor_y, actor_z)
+    else {
+        return false;
+    };
+    let Some((viewer_castle, viewer_side)) =
+        active_siege_participant(state, viewer_clan_id, viewer_x, viewer_y, viewer_z)
+    else {
+        return false;
+    };
+    castle_id == viewer_castle
+        && actor_clan_id != viewer_clan_id
+        && (actor_side == SiegeFaction::Attacker || viewer_side == SiegeFaction::Attacker)
+}
+
+/// JS `Siege/Runtime.relation(actor, viewer)`: participant/attacker bits and,
+/// when a viewer is supplied, the viewer-dependent ally/enemy bits.
+pub(super) fn relation_bits(
+    state: &WorldState,
+    actor_clan_id: i64,
+    actor_x: f64,
+    actor_y: f64,
+    actor_z: f64,
+    viewer: Option<(i64, f64, f64, f64)>,
+) -> i32 {
+    let Some((castle_id, faction)) =
+        active_siege_participant(state, actor_clan_id, actor_x, actor_y, actor_z)
+    else {
+        return 0;
+    };
+    let mut bits = SIEGE_RELATION_PARTICIPANT
+        | if faction == SiegeFaction::Attacker {
+            SIEGE_RELATION_ATTACKER
+        } else {
+            0
+        };
+    if let Some((viewer_clan_id, viewer_x, viewer_y, viewer_z)) = viewer {
+        if let Some((viewer_castle, viewer_faction)) =
+            active_siege_participant(state, viewer_clan_id, viewer_x, viewer_y, viewer_z)
+        {
+            if viewer_castle == castle_id {
+                let enemies = actor_clan_id != viewer_clan_id
+                    && (faction == SiegeFaction::Attacker
+                        || viewer_faction == SiegeFaction::Attacker);
+                bits |= if enemies {
+                    SIEGE_RELATION_ENEMY
+                } else {
+                    SIEGE_RELATION_ALLY
+                };
+            }
+        }
+    }
+    bits
+}

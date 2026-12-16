@@ -130,6 +130,13 @@ impl StatsEnv {
         created.id
     }
 
+    fn move_character_to(&self, char_id: i64, x: i32, y: i32, z: i32) {
+        let mut store = self.store.lock().unwrap();
+        store
+            .record_location(char_id, x, y, z, 0, true)
+            .expect("record character location");
+    }
+
     fn login(&self, account: &str) -> RawClient {
         let mut client = RawClient::connect(self.port, [0u8; 8]);
         send_protocol_version(&mut client, PROTOCOL);
@@ -400,6 +407,35 @@ fn parse_char_info_clan(pkt: &[u8]) -> (i32, i32, i64, i32, i32) {
     let _ = (r.read_c().unwrap(), r.read_c().unwrap()); // enchant, team
     let large_crest_id = r.read_d().unwrap();
     (clan_id, crest_id, ally_id, ally_crest_id, large_crest_id)
+}
+
+/// Parses a C4 RelationChanged (0xce): (actor_id, relation, auto_attackable).
+fn parse_relation_changed(pkt: &[u8]) -> (i32, i32, i32) {
+    let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0xce), "expected RelationChanged");
+    (
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+        r.read_d().unwrap(),
+    )
+}
+
+/// Sends Action (0x04) to select a target and returns the RelationChanged
+/// (relation, auto_attackable) the server emits for that target.
+fn select_target_relation(client: &mut RawClient, target_id: i64) -> (i32, i32) {
+    drain_packets(client, Duration::from_millis(80));
+    let mut pkt = vec![0x04];
+    pkt.extend_from_slice(&(target_id as i32).to_le_bytes());
+    pkt.extend_from_slice(&0i32.to_le_bytes());
+    pkt.extend_from_slice(&0i32.to_le_bytes());
+    pkt.extend_from_slice(&0i32.to_le_bytes());
+    pkt.push(0);
+    client.send_packet(pkt);
+    let rel_pkt = recv_until_any_packet(client, &[0xce], Duration::from_millis(1500))
+        .expect("target selection must emit RelationChanged");
+    let (actor_id, relation, auto_attackable) = parse_relation_changed(&rel_pkt);
+    assert_eq!(actor_id, target_id as i32, "RelationChanged actor id");
+    (relation, auto_attackable)
 }
 
 fn recv_char_info_for(
@@ -848,6 +884,110 @@ fn active_effect_conditional_stats_bison_292_threshold_and_persistence() {
         );
     }
 
+    // Up-cross: raising HP above 60% must rebuild and drop the conditional bonus.
+    let up_crossed = {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let snap = state.hot_world.get_entity(low as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            low as u32,
+            70.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let mut out = Vec::new();
+        items::refresh_player_conditional_stats_after_hp_change(
+            env.world_data.as_ref(),
+            &env.store,
+            &mut state,
+            low_conn,
+            items::HpRefreshChange {
+                old_hp: 29.0,
+                new_hp: 70.0,
+                send_status_update: true,
+            },
+            &mut out,
+        )
+    };
+    assert!(up_crossed, "HP crossing 60% upward must rebuild stats");
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        let actor = state.sessions[&low_conn].actor.as_ref().unwrap();
+        close(
+            actor.combat.crit_rate,
+            low_base_crit,
+            0.01,
+            "292 conditional crit drops above 60%",
+        );
+    }
+
+    // Drop back below 60%, then expire the effect: has_stats includes conditional
+    // blocks, so expiry must rebuild and remove the bonus (relogin parity).
+    let down_again = {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let snap = state.hot_world.get_entity(low as u32).unwrap();
+        let _ = state.hot_world.set_vitals(
+            low as u32,
+            55.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let mut out = Vec::new();
+        items::refresh_player_conditional_stats_after_hp_change(
+            env.world_data.as_ref(),
+            &env.store,
+            &mut state,
+            low_conn,
+            items::HpRefreshChange {
+                old_hp: 70.0,
+                new_hp: 55.0,
+                send_status_update: true,
+            },
+            &mut out,
+        )
+    };
+    assert!(down_again, "HP crossing 60% downward rebuilds again");
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        let actor = state.sessions[&low_conn].actor.as_ref().unwrap();
+        close(
+            actor.combat.crit_rate - low_base_crit,
+            200.0,
+            0.01,
+            "292 conditional crit re-applied below 60%",
+        );
+    }
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let now_ms = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        effects::tick_effects(
+            env.world_data.as_ref(),
+            &env.store,
+            &mut state,
+            now_ms + 2_000_000,
+            true,
+            &mut out,
+        );
+    }
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        let session = &state.sessions[&low_conn];
+        assert!(session.effects.is_empty(), "292 must expire");
+        let actor = session.actor.as_ref().unwrap();
+        close(
+            actor.combat.crit_rate,
+            low_base_crit,
+            0.01,
+            "292 conditional crit drops after expiry rebuild",
+        );
+    }
+
     // Char B above 60%: 292 is active but inert at 70.7% HP.
     {
         let mut state = env.server.runtime.state.lock().unwrap();
@@ -925,19 +1065,24 @@ fn active_effect_conditional_stats_bison_292_threshold_and_persistence() {
 fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     let env = StatsEnv::start("stats_weight_penalty");
     // Human Mystic (CON 27 = 0.98x) max load = 0.98 * 69000 = 67620.
-    // Heavy Sword (5285, mass 1520): 22/23/31/36 swords -> 49.5%, 51.7%,
-    // 69.7%, 80.9% -> C4 weight grades 0..3. Grade 4 uses a stackable 750-mass
-    // package (5140): 91 packages = 68250 (100.9%), and trashing 45 leaves 46 =
-    // 34500 (51.0%, grade 1) for the load-change refresh check.
+    // Heavy Sword (5285, mass 1520): 22/23/31 swords -> 49.5%, 51.7%, 69.7%
+    // -> C4 weight grades 0..2. Grade 1 also carries a C-grade weapon (5793,
+    // 1380 mass) for the mid-leg equip test (total 36340 = 53.7%, still grade 1).
+    // Grade 3/4 use stackable 750-mass packages (5140): 73 packages = 54750
+    // (81.0%, grade 3) and 91 packages = 68250 (100.9%, grade 4).
     let heavy_sword = 5285u32;
     let stackable_package = 5140u32;
-    let amounts = [(0, 22i64), (1, 23), (2, 31), (3, 36), (4, 91)];
+    let c_grade_weapon = 5793u32;
+    let amounts = [(0, 22i64), (1, 23), (2, 31), (3, 73), (4, 91)];
     let mut ids = Vec::new();
     for (grade, amount) in amounts {
-        let (item_id, amount, slot) = if grade == 4 {
-            (stackable_package, amount, 0)
-        } else {
-            (heavy_sword, amount, 14)
+        let items = match grade {
+            1 => vec![
+                env.make_item(heavy_sword, amount, false, 14),
+                env.make_item(c_grade_weapon, 1, false, 7),
+            ],
+            3 | 4 => vec![env.make_item(stackable_package, amount, false, 0)],
+            _ => vec![env.make_item(heavy_sword, amount, false, 14)],
         };
         let id = env.seed_character(
             &format!("headless_w{grade}"),
@@ -946,7 +1091,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
             0,
             1,
             40.0,
-            vec![env.make_item(item_id, amount, false, slot)],
+            items,
             vec![NewSkillSpec {
                 self_id: 1216,
                 name: "Self Heal".to_string(),
@@ -956,6 +1101,23 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         );
         ids.push((grade, id));
     }
+    // Extra grade-2 character for the pickup -> grade-3 cast interruption test:
+    // 35 Heavy Swords = 53200 (78.7%); picking up 2 packages (1500) crosses 80%.
+    let w5 = env.seed_character(
+        "headless_w5",
+        "WeightHero5",
+        10,
+        0,
+        1,
+        40.0,
+        vec![env.make_item(heavy_sword, 35, false, 14)],
+        vec![NewSkillSpec {
+            self_id: 1216,
+            name: "Self Heal".to_string(),
+            passive: false,
+            level: 1,
+        }],
+    );
 
     let mut clients = Vec::new();
     let mut etc = Vec::new();
@@ -1032,6 +1194,73 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         );
     }
 
+    // Mid-leg run speed refresh on equipment change: equipping the C-grade
+    // weapon at Expertise 0 applies the C4 grade penalty (runSpdMul 0.22) while
+    // w1 is moving; the active movement leg must adopt the new speed.
+    let spawn = env.world_data.default_spawn_for_class(10);
+    let w1_id = ids[1].1;
+    let c_weapon_id = env
+        .store
+        .lock()
+        .unwrap()
+        .character_by_id(w1_id)
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.self_id == c_grade_weapon)
+        .unwrap()
+        .id;
+    drain_packets(&mut clients[1], Duration::from_millis(80));
+    send_move(
+        &mut clients[1],
+        spawn.loc_x + 8000,
+        spawn.loc_y,
+        spawn.loc_z,
+        spawn.loc_x,
+        spawn.loc_y,
+        spawn.loc_z,
+    );
+    assert_eq!(
+        recv_until_any_opcode(&mut clients[1], &[0x01, 0x25], Duration::from_millis(1000)),
+        Some(0x01),
+        "grade 1 may move"
+    );
+    assert!(
+        env.wait_until(Duration::from_millis(800), |state| {
+            state
+                .hot_world
+                .get_entity(w1_id as u32)
+                .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0)
+        }),
+        "w1 movement must start"
+    );
+    let (w1_old_run, w1_old_move_speed) = {
+        let state = env.server.runtime.state.lock().unwrap();
+        let conn = *state.char_to_conn.get(&w1_id).unwrap();
+        let actor = state.sessions[&conn].actor.as_ref().unwrap();
+        let snap = state.hot_world.get_entity(w1_id as u32).unwrap();
+        (actor.run_speed, snap.move_speed)
+    };
+    let mut equip_weapon = vec![0x14];
+    equip_weapon.extend_from_slice(&(c_weapon_id as i32).to_le_bytes());
+    clients[1].send_packet(equip_weapon);
+    let w1_speed_updated = env.wait_until(Duration::from_millis(1000), |state| {
+        let Some(conn) = state.char_to_conn.get(&w1_id).copied() else {
+            return false;
+        };
+        let Some(actor) = state.sessions.get(&conn).and_then(|s| s.actor.as_ref()) else {
+            return false;
+        };
+        let Some(snap) = state.hot_world.get_entity(w1_id as u32) else {
+            return false;
+        };
+        actor.run_speed < w1_old_run && (snap.move_speed - actor.run_speed as f32).abs() <= 1.0
+    });
+    assert!(
+        w1_speed_updated,
+        "equipping a C-grade weapon mid-leg must update the movement leg speed (was {w1_old_move_speed})"
+    );
+
     // Skill restriction: grade 2 may cast (positive control); grade 3/4 are
     // physical/magic muted by Weight Penalty 4270.
     drain_packets(&mut clients[2], Duration::from_millis(80));
@@ -1054,7 +1283,6 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     }
 
     // Movement restriction: grade 3 may still move (slowly); grade 4 is immobile.
-    let spawn = env.world_data.default_spawn_for_class(10);
     drain_packets(&mut clients[3], Duration::from_millis(80));
     send_move(
         &mut clients[3],
@@ -1076,6 +1304,61 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
                 .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0)
         }),
         "grade 3 movement must start"
+    );
+    // Mid-leg load change: trashing 20 of 73 packages leaves 53 (39750 = 58.8%,
+    // grade 1) while w3 is moving; the new full run speed must replace the
+    // half-speed destination leg and EtcStatusUpdate reports grade 1.
+    let (w3_slow_run, w3_slow_move_speed) = {
+        let state = env.server.runtime.state.lock().unwrap();
+        let conn = *state.char_to_conn.get(&w3_id).unwrap();
+        let actor = state.sessions[&conn].actor.as_ref().unwrap();
+        let snap = state.hot_world.get_entity(w3_id as u32).unwrap();
+        (actor.run_speed, snap.move_speed)
+    };
+    assert!(
+        (w3_slow_move_speed - w3_slow_run as f32).abs() <= 1.0,
+        "grade 3 moving leg uses the half run speed"
+    );
+    let w3_package_id = env
+        .store
+        .lock()
+        .unwrap()
+        .character_by_id(w3_id)
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.self_id == stackable_package)
+        .unwrap()
+        .id;
+    let mut trash_w3 = vec![0x59];
+    trash_w3.extend_from_slice(&(w3_package_id as i32).to_le_bytes());
+    trash_w3.extend_from_slice(&20i32.to_le_bytes());
+    drain_packets(&mut clients[3], Duration::from_millis(80));
+    clients[3].send_packet(trash_w3);
+    let w3_etc = recv_until_any_packet(&mut clients[3], &[0xf3], Duration::from_millis(1000))
+        .expect("mid-leg load change must emit EtcStatusUpdate");
+    assert_eq!(
+        parse_etc_status(&w3_etc)[1],
+        1,
+        "dropping to 58.8% load reports weight grade 1"
+    );
+    let w3_speed_updated = env.wait_until(Duration::from_millis(1000), |state| {
+        let Some(conn) = state.char_to_conn.get(&w3_id).copied() else {
+            return false;
+        };
+        let Some(actor) = state.sessions.get(&conn).and_then(|s| s.actor.as_ref()) else {
+            return false;
+        };
+        let Some(snap) = state.hot_world.get_entity(w3_id as u32) else {
+            return false;
+        };
+        (snap.flags & FLAG_MOVING) != 0
+            && actor.run_speed > w3_slow_run
+            && (snap.move_speed - actor.run_speed as f32).abs() <= 1.0
+    });
+    assert!(
+        w3_speed_updated,
+        "grade 3 -> 1 mid-leg load change must restore full run speed"
     );
 
     drain_packets(&mut clients[4], Duration::from_millis(80));
@@ -1149,6 +1432,82 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         Some(0x01),
         "grade 1 may move after load drops"
     );
+
+    // Pickup load change during a cast: w5 is grade 2 (78.7%) and starts Self
+    // Heal; picking up 2 packages crosses 80% (grade 3), which must emit
+    // EtcStatusUpdate(weightPenalty=3) and interrupt the in-flight cast
+    // (MagicSkillCanceled 0x49 + ActionFailed; JS Attack.abortCast).
+    let (mut w5_client, w5_packets) = env.login_capture("headless_w5");
+    let w5_etc = parse_etc_status(
+        w5_packets
+            .iter()
+            .find(|pkt| pkt.first() == Some(&0xf3))
+            .expect("w5 login EtcStatusUpdate"),
+    );
+    assert_eq!(w5_etc[1], 2, "w5 starts at 78.7% load (grade 2)");
+    let w5_conn = env.conn_for(w5);
+    drain_packets(&mut w5_client, Duration::from_millis(80));
+    send_skill_use(&mut w5_client, 1216);
+    assert_eq!(
+        recv_until_any_opcode(&mut w5_client, &[0x48, 0x25], Duration::from_millis(1000)),
+        Some(0x48),
+        "grade 2 starts Self Heal"
+    );
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        assert!(
+            state.sessions[&w5_conn].combat.active_cast.is_some(),
+            "Self Heal cast must be in flight before pickup"
+        );
+    }
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let snap = state.hot_world.get_entity(w5 as u32).unwrap();
+        let (ground_id, _evicted) = state.ground_items.spawn(
+            stackable_package,
+            "Compressed Package of Spiritshots: No Grade".to_string(),
+            2,
+            0,
+            true,
+            750.0,
+            snap.x as i32,
+            snap.y as i32,
+            snap.z as i32,
+        );
+        state.sessions.get_mut(&w5_conn).unwrap().pickup_approach = Some(ground_id);
+    }
+    let mut saw_cast_cancel = false;
+    let mut w5_weight_grade = None;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(2500) && !(saw_cast_cancel && w5_weight_grade.is_some()) {
+        if let Some(pkt) = w5_client.try_recv_packet(Duration::from_millis(50)) {
+            match pkt.first().copied() {
+                Some(0x49) => saw_cast_cancel = true,
+                Some(0xf3) => w5_weight_grade = Some(parse_etc_status(&pkt)[1]),
+                _ => {}
+            }
+        }
+    }
+    assert!(
+        saw_cast_cancel,
+        "crossing 80% weight while casting must interrupt the cast (MagicSkillCanceled)"
+    );
+    assert_eq!(
+        w5_weight_grade,
+        Some(3),
+        "pickup crossing 80% must report weight grade 3"
+    );
+    {
+        let state = env.server.runtime.state.lock().unwrap();
+        assert!(
+            state.sessions[&w5_conn].combat.active_cast.is_none(),
+            "interrupted cast must be cleared"
+        );
+        assert_eq!(
+            state.sessions[&w5_conn].actor.as_ref().unwrap().weight_penalty,
+            3
+        );
+    }
 }
 
 #[test]
@@ -1281,4 +1640,272 @@ fn clan_fields_populate_user_info_and_char_info_and_refresh_on_crest() {
             .expect("leader receives refreshed member CharInfo");
     let (_, c_crest2, _, _, _) = parse_char_info_clan(&refreshed_char_info);
     assert_eq!(c_crest2, new_crest, "refreshed CharInfo crest id");
+}
+
+#[test]
+fn siege_relation_bits_in_user_info_and_relation_changed() {
+    let env = StatsEnv::start("stats_siege_relation");
+    // Gludio battlefield bounds: x [-22400, -13200], y [103800, 117800],
+    // z [-4700, -900]. Inside cluster near the east edge; the outside member is
+    // 1100 units east (x -12900) so they stay in AoI but outside the battlefield.
+    let att_leader = env.seed_character(
+        "headless_sa",
+        "SiegeAtkLead",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let att_member = env.seed_character(
+        "headless_sb",
+        "SiegeAtkMate",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let def_leader = env.seed_character(
+        "headless_sd",
+        "SiegeDefLead",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let def_member = env.seed_character(
+        "headless_se",
+        "SiegeDefMate",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let spectator = env.seed_character(
+        "headless_sf",
+        "SiegeWatcher",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let outside_att = env.seed_character(
+        "headless_sg",
+        "SiegeOutMate",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    env.move_character_to(att_leader, -14000, 110000, -3000);
+    env.move_character_to(att_member, -14010, 110000, -3000);
+    env.move_character_to(def_leader, -14020, 110000, -3000);
+    env.move_character_to(def_member, -14030, 110000, -3000);
+    env.move_character_to(spectator, -14040, 110000, -3000);
+    env.move_character_to(outside_att, -12900, 110000, -3000);
+    let (att_clan, def_clan) = {
+        let mut store = env.store.lock().unwrap();
+        let att = store.create_clan("SiegeAtk", att_leader).unwrap();
+        let def = store.create_clan("SiegeDef", def_leader).unwrap();
+        assert!(store
+            .assign_clan_members_batch(&[(att_member, att.id), (outside_att, att.id)])
+            .unwrap()
+            .into_iter()
+            .all(|ok| ok));
+        assert!(store
+            .assign_clan_members_batch(&[(def_member, def.id)])
+            .unwrap()
+            .into_iter()
+            .all(|ok| ok));
+        (att.id, def.id)
+    };
+    assert!(
+        env.wait_until(Duration::from_millis(1500), |state| {
+            !state.sim.living.sieges.is_empty()
+        }),
+        "living world must initialize the castle states on its first tick"
+    );
+    // Active Gludio siege: defender clan owns the castle, attacker clan is
+    // registered; spectator is clanless.
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let castle = state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|castle| castle.id == 1)
+            .expect("Gludio CastleState");
+        castle.active = true;
+        castle.owner_clan_id = Some(def_clan);
+        castle.attacker_clan_id = Some(att_clan);
+        castle.registrations = vec![
+            (att_clan, "attacker".to_string()),
+            (def_clan, "defender".to_string()),
+        ];
+    }
+
+    let (mut att_leader_c, att_leader_pkts) = env.login_capture("headless_sa");
+    let (mut att_member_c, att_member_pkts) = env.login_capture("headless_sb");
+    let (mut def_leader_c, def_leader_pkts) = env.login_capture("headless_sd");
+    let (mut def_member_c, def_member_pkts) = env.login_capture("headless_se");
+    let (mut spectator_c, spectator_pkts) = env.login_capture("headless_sf");
+    let (mut outside_c, outside_pkts) = env.login_capture("headless_sg");
+
+    let login_relation = |packets: &[Vec<u8>]| -> i32 {
+        let ui = packets
+            .iter()
+            .rev()
+            .find(|pkt| pkt.first() == Some(&0x04))
+            .expect("login UserInfo");
+        parse_user_info_clan(ui).4
+    };
+    assert_eq!(
+        login_relation(&att_leader_pkts),
+        0x40 | 0x200 | 0x400,
+        "attacker leader inside battlefield: 0x600 siege + 0x40 leader"
+    );
+    assert_eq!(
+        login_relation(&att_member_pkts),
+        0x200 | 0x400,
+        "attacker member inside battlefield: 0x600"
+    );
+    assert_eq!(
+        login_relation(&def_leader_pkts),
+        0x40 | 0x200,
+        "defender/owner leader inside battlefield: 0x200 + 0x40 leader"
+    );
+    assert_eq!(
+        login_relation(&def_member_pkts),
+        0x200,
+        "defender member inside battlefield: 0x200"
+    );
+    assert_eq!(
+        login_relation(&spectator_pkts),
+        0,
+        "clanless spectator inside battlefield has no siege relation"
+    );
+    assert_eq!(
+        login_relation(&outside_pkts),
+        0,
+        "registered attacker outside the battlefield has no siege relation"
+    );
+
+    // Inactive siege: all siege bits drop, only the leader 0x40 remains.
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let castle = state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|castle| castle.id == 1)
+            .unwrap();
+        castle.active = false;
+    }
+    let appeared_relation = |client: &mut RawClient| -> i32 {
+        drain_packets(client, Duration::from_millis(80));
+        client.send_packet(vec![0x30]);
+        let ui = recv_until_any_packet(client, &[0x04], Duration::from_millis(1200))
+            .expect("Appeared must emit UserInfo");
+        parse_user_info_clan(&ui).4
+    };
+    assert_eq!(appeared_relation(&mut att_leader_c), 0x40, "inactive siege: attacker leader keeps only 0x40");
+    assert_eq!(appeared_relation(&mut att_member_c), 0, "inactive siege: attacker member has no relation");
+    assert_eq!(appeared_relation(&mut def_leader_c), 0x40, "inactive siege: defender leader keeps only 0x40");
+    assert_eq!(appeared_relation(&mut def_member_c), 0, "inactive siege: defender member has no relation");
+    assert_eq!(appeared_relation(&mut spectator_c), 0, "inactive siege: spectator has no relation");
+    assert_eq!(appeared_relation(&mut outside_c), 0, "inactive siege: outside attacker has no relation");
+
+    // Re-activate the siege and verify viewer-dependent RelationChanged bits.
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let castle = state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|castle| castle.id == 1)
+            .unwrap();
+        castle.active = true;
+    }
+    // Inactive first (single packet check): leader-only clan bits.
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|castle| castle.id == 1)
+            .unwrap()
+            .active = false;
+    }
+    assert_eq!(
+        select_target_relation(&mut att_leader_c, def_leader),
+        (0xC0, 0),
+        "inactive siege: defender leader relation is clan 0xC0 only"
+    );
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        state
+            .sim
+            .living
+            .sieges
+            .iter_mut()
+            .find(|castle| castle.id == 1)
+            .unwrap()
+            .active = true;
+    }
+    assert_eq!(
+        select_target_relation(&mut att_leader_c, def_leader),
+        (0xC0 | 0x200 | 0x1000, 1),
+        "attacker viewer -> defender leader: clan 0xC0 + defender 0x200 + enemy 0x1000, auto-attackable"
+    );
+    assert_eq!(
+        select_target_relation(&mut def_leader_c, att_member),
+        (0x40 | 0x200 | 0x400 | 0x1000, 1),
+        "defender viewer -> attacker member: clan 0x40 + attacker 0x600 + enemy 0x1000, auto-attackable"
+    );
+    assert_eq!(
+        select_target_relation(&mut att_leader_c, att_member),
+        (0x40 | 0x200 | 0x400 | 0x800, 0),
+        "attacker viewer -> attacker clanmate: clan 0x40 + attacker 0x600 + ally 0x800"
+    );
+    assert_eq!(
+        select_target_relation(&mut def_leader_c, def_member),
+        (0x40 | 0x200 | 0x800, 0),
+        "defender viewer -> defender clanmate: clan 0x40 + defender 0x200 + ally 0x800"
+    );
+    assert_eq!(
+        select_target_relation(&mut att_leader_c, spectator),
+        (0, 0),
+        "attacker viewer -> clanless spectator: no relation bits"
+    );
+    assert_eq!(
+        select_target_relation(&mut att_leader_c, outside_att),
+        (0x40, 0),
+        "attacker viewer -> attacker outside battlefield: clan 0x40 only"
+    );
+    assert_eq!(
+        select_target_relation(&mut spectator_c, att_member),
+        (0x40 | 0x200 | 0x400, 0),
+        "spectator viewer -> attacker member: actor 0x600 without viewer ally/enemy bits"
+    );
+    assert_eq!(
+        select_target_relation(&mut def_leader_c, outside_att),
+        (0x40, 0),
+        "defender viewer -> attacker outside battlefield: clan 0x40 only"
+    );
 }
