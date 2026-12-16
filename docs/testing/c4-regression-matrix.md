@@ -392,7 +392,9 @@ rebase owns the CI surface).
   request path (Elven/Shillien Oracle plus a WIT buff); 2014/2049/2062 are raw-power
   single-target casts (0/100/100) tested through the same request path, including
   exactly-one scroll-item consumption (Items 737/3936/3959) and a missing-scroll
-  rejection control. Scroll `UseItem` -> cast dispatch (the client item-use path) is
+  rejection control; non-player corpse_player targets (dead NPC/summon, disconnected
+  actors) are rejected before cast start and landing re-validates the player session
+  before consuming the scroll. Scroll `UseItem` -> cast dispatch (the client item-use path) is
   still not wired and remains the generic item-skill gap tracked in
   https://github.com/TON14/L2Solo/issues/295. The M2-3 resurrection batch adds
   `l2-cold-world-core::resurrect` (WIT scope/base table, death restoration,

@@ -1159,10 +1159,13 @@
         "skill 1228 expPenalty 0.9",
         "skill 1276 expPenalty 0.1",
         "skill 1277 expPenalty 0.1",
-        "skill 1278 expPenalty 0.1"
+        "skill 1278 expPenalty 0.1",
+        "skill 1254 power 0.0..55.0",
+        "skill 1254 TARGET_CORPSE_ALLY",
+        "skill 1254 skillRadius 900"
       ],
       "contentSha256": "ccb2949f0ae37fbc13def3cc181f945533c397f2d6a85ddf7a5e819d65afaebe",
-      "notes": "Lisvus skill XML 1200-1299.xml: expPenalty values for summon/servitor skills."
+      "notes": "Lisvus skill XML 1200-1299.xml: expPenalty values for summon/servitor skills and Mass Resurrection (1254) levels 1..6 power 0/20/30/40/50/55, TARGET_CORPSE_ALLY, skillRadius 900."
     },
     "lisvus-skills-xml-1300-1399": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml",
@@ -2219,7 +2222,7 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "d5b1923a488d725d817126a6f1c9d04d36211fc61d2c6989cee27d7fdab7c3cc",
+      "sha256": "6237afc53e6f52e551192262723c55369a4f946db19796fa899482c019917b0b",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",

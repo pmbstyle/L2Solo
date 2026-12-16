@@ -100,6 +100,19 @@ pub fn clamp_resurrection_percent(percent: f64) -> f64 {
     }
 }
 
+/// `PetRules.clamp(n, 0, 100)`: finite values clamp into `[0, 100]`, while
+/// non-finite values fall back to the minimum `0` (`Number.isFinite(n) ? n : 0`).
+/// This differs from the death-restoration clamp above: JS
+/// `Math.max(0, Math.min(100, Number(value) || 0))` maps `+Infinity` to 100.
+#[inline]
+pub fn clamp_pet_recovery_percent(percent: f64) -> f64 {
+    if percent.is_finite() {
+        percent.clamp(0.0, 100.0)
+    } else {
+        0.0
+    }
+}
+
 /// Caster view for Mass Resurrection (1254) target selection.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MassResurrectCaster {
@@ -206,11 +219,13 @@ pub fn death_restoration(
     }
 }
 
-/// `PetRuntime.revive`: `Math.round(lostExp * clamp(recovery, 0, 100) / 100)`.
-/// The revived pet's level is recomputed from pet stats by the pet domain; this
-/// rule only models the restored EXP.
+/// `PetRuntime.revive`: `Math.round(lostExp * PetRules.clamp(recovery, 0, 100) / 100)`.
+/// `PetRules.clamp` maps non-finite recovery (NaN/Infinity) to `0`; a positive
+/// infinite recovery therefore restores nothing, unlike the death-restoration
+/// clamp where `+Infinity` means 100%. The revived pet's level is recomputed
+/// from pet stats by the pet domain; this rule only models the restored EXP.
 pub fn pet_revive_restored_exp(lost_exp: i64, recovery_percent: f64) -> i64 {
-    let percent = clamp_resurrection_percent(recovery_percent);
+    let percent = clamp_pet_recovery_percent(recovery_percent);
     let lost = lost_exp.max(0);
     js_round(lost as f64 * percent / 100.0).max(0.0) as i64
 }
@@ -425,6 +440,10 @@ mod tests {
         assert_eq!(pet_revive_restored_exp(2_297, 150.0), 2_297);
         assert_eq!(pet_revive_restored_exp(2_297, -10.0), 0);
         assert_eq!(pet_revive_restored_exp(2_297, f64::NAN), 0);
+        // PetRules.clamp maps every non-finite value to the minimum 0, so
+        // +Infinity restores nothing (contrast with death restoration +Inf -> 100%).
+        assert_eq!(pet_revive_restored_exp(2_297, f64::INFINITY), 0);
+        assert_eq!(pet_revive_restored_exp(2_297, f64::NEG_INFINITY), 0);
         assert_eq!(pet_revive_restored_exp(0, 100.0), 0);
         assert_eq!(pet_revive_restored_exp(1, 50.0), 1); // 0.5 -> 1
         assert_eq!(pet_revive_restored_exp(3, 50.0), 2); // 1.5 -> 2

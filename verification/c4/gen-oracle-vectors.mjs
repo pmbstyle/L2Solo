@@ -381,8 +381,14 @@ function refDeathRestoration(input) {
   return { restorePercent, creditedExp, restoredExp, totalExp, level };
 }
 // PetRuntime.revive + PetRules.levelFor (pre-cutover JS).
+// PetRules.clamp(n, 0, 100) maps non-finite input to the minimum 0 (unlike the
+// death-restoration JS clamp where Number(+Infinity) || 0 yields 100).
+function refPetClampPercent(percent) {
+  const n = Number(percent);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+}
 function refPetRevive(input) {
-  const recoveryPercent = refClampPercent(parseRestorePercentInput(input.recoveryPercent));
+  const recoveryPercent = refPetClampPercent(parseRestorePercentInput(input.recoveryPercent));
   const lostExp = Math.max(0, Number(input.lostExp) || 0);
   const expBefore = Number(input.exp) || 0;
   const restoredExp = Math.round(lostExp * recoveryPercent / 100);
@@ -1916,6 +1922,7 @@ function buildResurrectMassPet() {
     { id: "pet-2179-over-100-clamps", npcId: 12077, exp: 100, lostExp: 500, recoveryPercent: 150 },
     { id: "pet-2179-negative-clamps", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: -10 },
     { id: "pet-2179-nan-recovery", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: "NaN" },
+    { id: "pet-2179-positive-infinity-clamps-zero", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: "Infinity" },
     { id: "pet-baby-buffalo-50-level-up", npcId: 12780, exp: 125001, lostExp: 250000, recoveryPercent: 50 },
   ];
   for (const c of petCases) {
@@ -3511,6 +3518,7 @@ function crossCheck() {
       assertClose(expected, v.expected, "pet revive reference " + v.id);
       assertClose(realPetRules.levelFor(v.inputs.npcId, expected.expAfter), v.expected.level, "pet levelFor " + v.id);
       const clamped = realPetRules.clamp(parsedRecovery, 0, 100);
+      assertClose(clamped, v.expected.recoveryPercent, "pet recovery clamp " + v.id);
       assertClose(Math.round(v.inputs.lostExp * clamped / 100), v.expected.restoredExp, "pet revive formula " + v.id);
     }
   }

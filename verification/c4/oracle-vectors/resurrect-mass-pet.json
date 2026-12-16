@@ -2092,6 +2092,36 @@
       }
     },
     {
+      "id": "pet-2179-positive-infinity-clamps-zero",
+      "ruleId": "resurrect.pet",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "skillId": 2179,
+        "npcId": 12077,
+        "exp": 700,
+        "lostExp": 100,
+        "recoveryPercent": "Infinity"
+      },
+      "expected": {
+        "recoveryPercent": 0,
+        "restoredExp": 0,
+        "expAfter": 700,
+        "level": 2
+      },
+      "provenance": {
+        "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-summon-control",
+          "l2solo-js-backpack",
+          "lisvus-skills-xml-2100-2199",
+          "lisvus-pet-instance"
+        ]
+      }
+    },
+    {
       "id": "pet-baby-buffalo-50-level-up",
       "ruleId": "resurrect.pet",
       "arithmetic": "f64+integer",

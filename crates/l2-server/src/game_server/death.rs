@@ -2398,4 +2398,163 @@ mod tests {
         assert!(!row.pending_restoration, "non-penalized death clears the stale pending row");
         assert_eq!(row.resolution_reason, "lucky");
     }
+
+    #[test]
+    fn resurrection_scroll_rejects_non_player_corpse_targets_without_consuming_reagent() {
+        let (_temp, runtime, _victim_conn, _victim_id, caster_conn, caster_id) =
+            setup_real_cast_runtime(29, 7);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        learn_skills(&mut state, caster_conn, &[2049]);
+        add_test_items(&store, caster_id, 3936, 1);
+
+        // 1) Dead NPC corpse target: a player resurrection scroll cannot revive it
+        // and must be rejected before the cast starts (no reagent consumption).
+        let npc_id = state.npc_world.allocate_id();
+        let template = Arc::new(
+            (**world_data
+                .npc_templates
+                .get(&5198)
+                .expect("Gremlin template"))
+                .clone(),
+        );
+        state.npc_world.npcs.insert(
+            npc_id,
+            NpcInstance {
+                id: npc_id,
+                template,
+                blueprint: None,
+                head: 0,
+                dead: true,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: npc_id,
+                flags: 0,
+                hp: 0.0,
+                max_hp: 1.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: -71338.0,
+                y: 258271.0,
+                z: -3104.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(npc_id, -71338.0, 258271.0);
+        {
+            let caster = state.sessions.get_mut(&caster_conn).unwrap();
+            caster.known_npcs.insert(npc_id);
+            caster.target_id = Some(npc_id as i32);
+        }
+        let mut out = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world_data,
+            &store,
+            &mut state,
+            caster_conn,
+            2049,
+            false,
+            &mut out,
+        );
+        let pkts = bodies(&out);
+        assert!(
+            pkts.iter().any(|b| b[0] == 0x25),
+            "dead NPC corpse target must ActionFailed: {pkts:?}"
+        );
+        assert!(
+            state
+                .sessions
+                .get(&caster_conn)
+                .unwrap()
+                .combat
+                .active_cast
+                .is_none(),
+            "dead NPC corpse target must not start a resurrection cast"
+        );
+        assert_eq!(
+            item_count(&store, caster_id, 3936),
+            1,
+            "dead-NPC rejection must not consume the scroll"
+        );
+
+        // 2) Dead actor with no player session (disconnected corpse / bot actor):
+        // the scroll must not be spent on a no-op revive either.
+        let ghost_id = 424_242u32;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: ghost_id,
+                flags: 0,
+                hp: 0.0,
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: -71338.0,
+                y: 258271.0,
+                z: -3104.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(ghost_id, -71338.0, 258271.0);
+        {
+            let caster = state.sessions.get_mut(&caster_conn).unwrap();
+            caster.known_actors.insert(i64::from(ghost_id));
+            caster.target_id = Some(ghost_id as i32);
+        }
+        let mut out2 = Vec::new();
+        super::super::skills::handle_skill_use_request(
+            &world_data,
+            &store,
+            &mut state,
+            caster_conn,
+            2049,
+            false,
+            &mut out2,
+        );
+        let pkts2 = bodies(&out2);
+        assert!(
+            pkts2.iter().any(|b| b[0] == 0x25),
+            "disconnected corpse target must ActionFailed: {pkts2:?}"
+        );
+        assert!(
+            state
+                .sessions
+                .get(&caster_conn)
+                .unwrap()
+                .combat
+                .active_cast
+                .is_none(),
+            "disconnected corpse target must not start a resurrection cast"
+        );
+        assert_eq!(
+            item_count(&store, caster_id, 3936),
+            1,
+            "disconnected-corpse rejection must not consume the scroll"
+        );
+    }
 }

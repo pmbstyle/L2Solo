@@ -333,7 +333,7 @@ proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
 `death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
 against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`.
-`verification/c4/oracle-vectors/` contains 30 files / 1916 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 30 files / 1917 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
@@ -352,7 +352,7 @@ scatter geodata landing simplification (R-D2-1), the 0.0001%-per-million Deep Bl
 equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot policy are recorded in
 `rule-registry.json` `knownDivergences` / vector annotations. The M2-3 resurrection batch records the pre-cutover JS base-floor divergence for WIT below 20, the DB credited-vs-applied restoration delta when `expBeforeDeath` caps, and the Lisvus vs pre-cutover pet revive `_expBeforeDeath`/`lostExp` difference in `resurrect.*` `knownDivergences` and vector annotations.
 
-The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`) with 49 new C4Spec/Resurrect theorems, 990 base-power/WIT vectors, 51 mass/pet vectors and 26 restoration/lifecycle vectors; `resurrect-restore.json` was extended from 693 to 990 vectors. Runtime 1016/scroll single-target resurrection, scroll reagent consumption, restoration rounding/caps and the pending-entitlement lifecycle are tested; mass 1254 and pet 2179 remain explicitly rejected (issue 295).
+The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`) with 49 new C4Spec/Resurrect theorems, 990 base-power/WIT vectors, 52 mass/pet vectors and 26 restoration/lifecycle vectors; `resurrect-restore.json` was extended from 693 to 990 vectors. Runtime 1016/scroll single-target resurrection, scroll reagent consumption, restoration rounding/caps and the pending-entitlement lifecycle are tested; mass 1254 and pet 2179 remain explicitly rejected (issue 295).
 
 ### 8.3 Resolved player-core discrepancies from the gap report
 
@@ -369,7 +369,7 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
   round-half-up/min-1 model and `npc-strong-type-hp.json` audits all 588 Strong Type NPC rows plus
   formula boundaries and the raw binding/skill-rule maxHpAdd scan. Strong Type reward scaling
   remains the PR #434 fix above.
-- **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
+- **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, non-player corpse targets (dead NPC/summon, disconnected actors) rejected without reagent consumption, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; pet revive non-finite recovery clamps to 0 like PetRules; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
 - **Quest Adena scaling (G-09)**: `General.questAdenaRate` (fallback `questRewardRate`) is now

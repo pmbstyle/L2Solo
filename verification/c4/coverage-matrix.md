@@ -497,7 +497,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_base_power`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_recovery_percent`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`, `crates/l2-server/src/game_server/skills.rs::should_consume_skill_items`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Skills/C4SkillEffects.js`, `src/GameServer/Actor/Backpack.js`, `data/Skills/Active/active.json`; symbols `applyResurrection`, `useResurrectionItem`, `useSkillItem`
 - Data audit: Base powers audited from Lisvus skill XML 1000-1099/1200-1299/2000-2099/2100-2199 and pre-cutover data/Skills/Active/active.json; scroll item consume ids 737/3936/3959/6387 from Lisvus XML and L2Solo item-skill data.
-- Gap status: `partial` - Base table and WIT scope are covered by the pure helper and vectors; runtime resolves 1016/scrolls and explicitly rejects 1254/2179 (G-08, issue 295). Scroll reagent consumption is wired for resurrect casts in this branch; the generic UseItem scroll-item cast path remains a tracked gap (issue 295).
+- Gap status: `partial` - Base table and WIT scope are covered by the pure helper and vectors; runtime resolves 1016/scrolls and explicitly rejects 1254/2179 (G-08, issue 295). Scroll reagent consumption is wired for resurrect casts in this branch; non-player corpse_player targets (dead NPC/summon, disconnected actors) are rejected before cast start and landing re-validates the player session before consuming the scroll, so no reagent is spent on a no-op revive. The generic UseItem scroll-item cast path remains a tracked gap (issue 295).
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D3
 
@@ -526,7 +526,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rule mapping: registry rule `resurrect.pet`
 - Area: Resurrection (single, mass, pet)
 - In scope: yes
-- Formula: recovery = clamp(power, 0, 100); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}
+- Formula: recovery = PetRules.clamp(power, 0, 100) (non-finite -> 0); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}
 - Model: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only.
 - C4 authority: C4 public skill 2179/Lisvus L2PetInstance and skill XML > pre-cutover L2Solo pet revive JS and pet stats data
 - Semantic owner: l2-cold-world-core (resurrect pet formula) + l2-server skills resurrection paths; row owner: m2-3-resurrect
@@ -536,7 +536,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Oracle vectors: `oracle-vectors/resurrect-mass-pet.json`
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit`, `crates/l2-cold-world-core/src/resurrect.rs::resurrect_base_power`, `crates/l2-cold-world-core/src/resurrect.rs::pet_revive_restored_exp`; runtime: `crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill`, `crates/l2-server/src/game_server/skills.rs::handle_skill_use_request`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Pets/PetRuntime.js`, `src/GameServer/Pets/PetRules.js`, `src/GameServer/Npc/SummonControl.js`, `src/GameServer/Actor/Backpack.js`, `src/GameServer/Skills/C4SkillEffects.js`, `data/Pets/c4-stats.json`, `data/Skills/Active/active.json`; symbols `revive`, `die`, `levelFor`, `clamp`, `revivePet`, `useResurrectionItem`, `applyResurrection`
-- Data audit: Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json.
+- Data audit: Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json; non-finite recovery (NaN/Infinity/-Infinity) maps to 0 via PetRules.clamp and is pinned by vectors and unit tests.
 - Gap status: `open` - The native server has no hot pet domain (client pet requests have no native domain yet), so 2179 remains explicitly rejected with ActionFailed (G-08, issue 295). The pure revive restore formula and pet level recompute are covered by vectors/tests; item 6387 and pet packets/persistence remain follow-up work.
 - Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
 - Cross domains: D3

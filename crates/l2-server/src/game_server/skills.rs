@@ -274,7 +274,9 @@ fn target_is_valid(
     };
     let target_i64 = i64::from(target_id);
     if session.known_bots.contains(&target_i64) {
-        if semantic.target == "corpse_mob" {
+        // Corpse-target skills only accept their own corpse domain; bot corpses
+        // are not player resurrection targets (and cannot be revived by scrolls).
+        if semantic.target == "corpse_mob" || semantic.target == "corpse_player" {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         // Bot targets: offensive skills only (bots have no effect store yet).
@@ -298,6 +300,12 @@ fn target_is_valid(
         return Ok((x, y, z, radius));
     }
     if session.known_npcs.contains(&target_id) {
+        // Player resurrection skills (1016/2014/2049/2062) only target playable
+        // corpses. Reject NPC/summon corpses before the cast starts so a scroll
+        // reagent can never be consumed for a target that cannot be revived.
+        if semantic.target == "corpse_player" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         let Some(npc) = state.npc_world.npcs.get(&target_id) else {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         };
@@ -335,6 +343,12 @@ fn target_is_valid(
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         if semantic.target == "enemy" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        // A player resurrection target must have a live player session; a dead
+        // actor with no connection (for example a bot actor or a disconnected
+        // corpse) is rejected before casting instead of consuming a scroll later.
+        if semantic.target == "corpse_player" && !state.char_to_conn.contains_key(&target_i64) {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         let Some(tsnap) = state.hot_world.get_entity(target_id) else {
@@ -1187,6 +1201,22 @@ pub(super) fn tick_player_skill_cast(
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
+                return;
+            }
+
+            // A resurrection cast must land on a connected player corpse; if the
+            // target lost its session mid-cast, abort before consuming any scroll
+            // reagent so the item is not spent on a no-op revive.
+            if cast.is_resurrect_skill
+                && !state
+                    .char_to_conn
+                    .contains_key(&i64::from(cast.target_id))
+            {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
 

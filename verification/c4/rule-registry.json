@@ -2936,13 +2936,13 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "451-690",
+            "lines": "465-701",
             "notes": "resurrect_recovery_percent resolves 1016/1254 WIT scaling and raw scroll power; caster_wit comes from the effective combat view"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1805-1903",
+            "lines": "1835-1933",
             "notes": "single-target 1016/2014/2049/2062 revive; 1254/2179 rejected before cast"
           }
         ]
@@ -3159,7 +3159,7 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "resurrect_base_power",
-            "lines": "55-67"
+            "lines": "55-66"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
@@ -3176,12 +3176,12 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "begin_skill_cast",
-            "lines": "451-690"
+            "lines": "465-701"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1805-1903"
+            "lines": "1835-1933"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
@@ -3275,7 +3275,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Base table and WIT scope are covered by the pure helper and vectors; runtime resolves 1016/scrolls and explicitly rejects 1254/2179 (G-08, issue 295). Scroll reagent consumption is wired for resurrect casts in this branch; the generic UseItem scroll-item cast path remains a tracked gap (issue 295).",
+      "gapNotes": "Base table and WIT scope are covered by the pure helper and vectors; runtime resolves 1016/scrolls and explicitly rejects 1254/2179 (G-08, issue 295). Scroll reagent consumption is wired for resurrect casts in this branch; non-player corpse_player targets (dead NPC/summon, disconnected actors) are rejected before cast start and landing re-validates the player session before consuming the scroll, so no reagent is spent on a no-op revive. The generic UseItem scroll-item cast path remains a tracked gap (issue 295).",
       "owner": "m2-3-resurrect",
       "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
@@ -3367,12 +3367,12 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "is_mass_resurrect_target",
-            "lines": "128-150"
+            "lines": "141-162"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "mass_resurrect_targets",
-            "lines": "153-163"
+            "lines": "166-178"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
@@ -3382,7 +3382,7 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "death_restoration",
-            "lines": "186-208"
+            "lines": "199-220"
           }
         ],
         "runtime": [
@@ -3394,12 +3394,12 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "721-998"
+            "lines": "735-1012"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1805-1903"
+            "lines": "1835-1933"
           }
         ]
       },
@@ -3435,7 +3435,7 @@
       "knownDivergences": [
         {
           "classification": "runtime_gap",
-          "severity": "medium",
+          "severity": "low",
           "summary": "Mass Resurrection 1254 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; no multi-target cast pipeline exists yet. Player clan/alliance fields exist (clan_id/clan_ally_id), so the pure selection is ready for a follow-up; issue 295 tracks the runtime wiring."
         }
       ],
@@ -3500,8 +3500,8 @@
     {
       "id": "resurrect.pet",
       "title": "Pet resurrection (2179) revive lost-EXP restore and pet level recompute",
-      "description": "Pet scroll 2179 (Blessed Scroll of Resurrection: For Pets) has raw power 100 with no WIT scaling and consumes item 6387. On a dead, non-expired pet it restores round(lostExp * clamp(recovery, 0, 100) / 100) EXP, recomputes the pet level as the highest level <= 80 whose c4-stats exp threshold is <= the restored EXP, clears dead/deadUntil/lostExp and restores HP/MP to max. The hot pet domain is absent in native Rust, so 2179 remains explicitly rejected; this rule covers the pure revive formula and the pinned data table.",
-      "formula": "recovery = clamp(power, 0, 100); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}",
+      "description": "Pet scroll 2179 (Blessed Scroll of Resurrection: For Pets) has raw power 100 with no WIT scaling and consumes item 6387. On a dead, non-expired pet it restores round(lostExp * PetRules.clamp(recovery, 0, 100) / 100) EXP, where PetRules.clamp maps non-finite recovery (NaN/Infinity) to 0; it recomputes the pet level as the highest level <= 80 whose c4-stats exp threshold is <= the restored EXP, clears dead/deadUntil/lostExp and restores HP/MP to max. The hot pet domain is absent in native Rust, so 2179 remains explicitly rejected; this rule covers the pure revive formula and the pinned data table.",
+      "formula": "recovery = PetRules.clamp(power, 0, 100) (non-finite -> 0); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}",
       "authority": "C4 public skill 2179 / Lisvus skill XML 2100-2199 and L2PetInstance.doRevive/restoreExp > pre-cutover L2Solo PetRuntime.revive/PetRules.levelFor/SummonControl.revivePet and data/Pets/c4-stats.json",
       "referenceSources": [
         {
@@ -3599,12 +3599,12 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "resurrect_base_power",
-            "lines": "55-67"
+            "lines": "55-66"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "pet_revive_restored_exp",
-            "lines": "212-220"
+            "lines": "227-231"
           }
         ],
         "runtime": [
@@ -3616,12 +3616,12 @@
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "handle_skill_use_request",
-            "lines": "721-998"
+            "lines": "735-1012"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1805-1903"
+            "lines": "1835-1933"
           }
         ]
       },
@@ -3650,13 +3650,18 @@
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_half_tie"
         ],
         "status": "proven",
-        "notes": "C4Spec/Resurrect.lean models petReviveRestoredExp and the recovery clamp with bounds/tie proofs; the pet exp table lookup (data/Pets/c4-stats.json), f64 rounding and the absent native pet domain remain tested-only."
+        "notes": "C4Spec/Resurrect.lean models petReviveRestoredExp and the recovery clamp with bounds/tie proofs; the pet exp table lookup (data/Pets/c4-stats.json), f64 rounding, the PetRules.clamp non-finite -> 0 edge and the absent native pet domain remain tested-only."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "low",
           "summary": "Lisvus L2PetInstance.restoreExp restores from _expBeforeDeath minus current EXP and uses a linear pet death penalty; pre-cutover JS records lostExp at pet death and revives round(lostExp * recovery / 100). Vectors follow the pre-cutover JS lostExp formula (the parity reference); the pet death-loss formula itself is outside this rule."
+        },
+        {
+          "classification": "runtime_gap",
+          "severity": "low",
+          "summary": "Pet resurrection 2179 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; the native server has no hot pet/summon domain (pet item 6387, pet data persistence and pet packets absent). The pure revive formula and vectors are ready for a follow-up; issue 295 tracks the runtime wiring."
         }
       ],
       "citationIds": [
@@ -3708,7 +3713,7 @@
           "applyResurrection"
         ]
       },
-      "dataAudit": "Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json.",
+      "dataAudit": "Pet stats/EXP rows audited from pinned data/Pets/c4-stats.json (972 rows, npcId 12077/12780 vectors) and skill 2179 power 100 / item 6387 from Lisvus 2100-2199.xml and pre-cutover active.json; non-finite recovery (NaN/Infinity/-Infinity) maps to 0 via PetRules.clamp and is pinned by vectors and unit tests.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
@@ -3813,7 +3818,7 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "death_restoration",
-            "lines": "186-208"
+            "lines": "199-220"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
@@ -3823,29 +3828,29 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "respawn_hp",
-            "lines": "87-90"
+            "lines": "87-89"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5843-5933"
+            "lines": "5843-5929"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "restore_on_resurrection",
-            "lines": "361-398"
+            "lines": "563-594"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
             "symbol": "apply_resurrection_skill",
-            "lines": "1805-1903"
+            "lines": "1835-1933"
           },
           {
             "path": "crates/l2-server/src/game_server/interaction.rs",
             "symbol": "on_restart_point",
-            "lines": "478-519",
+            "lines": "478-643",
             "notes": "town restart uses the same 70% respawn HP helper"
           }
         ]
@@ -4018,64 +4023,64 @@
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "DeathEntitlement",
-            "lines": "223-260"
+            "lines": "238-283"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "DeathEntitlement::pending",
-            "lines": "232-244"
+            "lines": "247-256"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "DeathEntitlement::is_duplicate",
-            "lines": "246-249"
+            "lines": "261-263"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "DeathEntitlement::clear",
-            "lines": "251-257"
+            "lines": "266-270"
           },
           {
             "path": "crates/l2-cold-world-core/src/resurrect.rs",
             "symbol": "DeathEntitlement::restore",
-            "lines": "259-267"
+            "lines": "274-282"
           }
         ],
         "runtime": [
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "apply_death_experience",
-            "lines": "5746-5841"
+            "lines": "5746-5835"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5843-5933"
+            "lines": "5843-5929"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "clear_character_death_experience",
-            "lines": "5724-5744"
+            "lines": "5724-5740"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "fetch_character_death_experience",
-            "lines": "5714-5722"
+            "lines": "5714-5719"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "40-155"
+            "lines": "215-366"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "clear_pending_restoration_on_restart",
-            "lines": "342-355"
+            "lines": "544-557"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "restore_on_resurrection",
-            "lines": "361-398"
+            "lines": "563-594"
           }
         ]
       },
@@ -4792,7 +4797,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5844-5929"
+            "lines": "5843-5929"
           }
         ]
       },
@@ -7631,22 +7636,22 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_add_item",
-            "lines": "2837-2964"
+            "lines": "2836-2963"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_debit_adena",
-            "lines": "3097-3158"
+            "lines": "3096-3161"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "sell_to_npc",
-            "lines": "4393-4517"
+            "lines": "4392-4516"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "settle_player_trade",
-            "lines": "5319-5640"
+            "lines": "5318-5659"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
@@ -7836,32 +7841,32 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_add_item",
-            "lines": "2837-2964"
+            "lines": "2836-2963"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_consume_item",
-            "lines": "3011-3095"
+            "lines": "3010-3094"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4542-4705"
+            "lines": "4541-4702"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_withdraw_batch",
-            "lines": "4707-4930"
+            "lines": "4706-4931"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "settle_player_trade",
-            "lines": "5319-5640"
+            "lines": "5318-5659"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "buy_items_from_live_private_store",
-            "lines": "4938-5320"
+            "lines": "4937-5308"
           }
         ]
       },
@@ -8051,12 +8056,12 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "compute_wh_deposit_fee",
-            "lines": "3201-3220"
+            "lines": "3200-3217"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4542-4705"
+            "lines": "4541-4702"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
@@ -8249,12 +8254,12 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4542-4705"
+            "lines": "4541-4702"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_withdraw_batch",
-            "lines": "4707-4930"
+            "lines": "4706-4931"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
@@ -8407,7 +8412,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_inventory_slot_limit",
-            "lines": "3544-3560"
+            "lines": "3543-3554"
           },
           {
             "path": "crates/l2-server/src/game_server/private_store.rs",
@@ -8581,7 +8586,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "sell_to_npc",
-            "lines": "4393-4517"
+            "lines": "4392-4516"
           }
         ]
       },
@@ -9825,7 +9830,7 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "d5b1923a488d725d817126a6f1c9d04d36211fc61d2c6989cee27d7fdab7c3cc",
+      "sha256": "6237afc53e6f52e551192262723c55369a4f946db19796fa899482c019917b0b",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",
