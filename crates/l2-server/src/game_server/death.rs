@@ -1082,18 +1082,18 @@ mod tests {
         assert_eq!(wit, 19, "Shillien Oracle (class 42) effective WIT");
         let percent = l2_c4_rules_core::calc_resurrect_restore_pct(70.0, wit);
         assert!(
-            (percent - 66.5).abs() < 1e-9,
-            "power 70 / WIT 19 recovery must be 66.5%, got {percent}"
+            (percent - 70.0).abs() < 1e-9,
+            "power 70 / WIT 19 must be floored at the 70% base recovery, got {percent}"
         );
         let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
         drop(state);
 
         let restored = expected_restored_exp(2_297, percent);
-        assert_eq!(restored, 1_528, "2297 * 66.5% rounds to 1528");
+        assert_eq!(restored, 1_608, "2297 * 70% rounds to 1608");
         let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
-        assert_eq!(expected_total, 54_231);
+        assert_eq!(expected_total, 54_311);
         let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 54_231));
+        assert_eq!((ch.level, ch.exp), (10, 54_311));
         let row = store
             .lock()
             .unwrap()

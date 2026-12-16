@@ -2239,6 +2239,7 @@ mod tests {
             reuse_time: 0,
             exp: 29.0,
             sp: 2,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         };
         let town_npc = NpcTemplate {
@@ -3638,6 +3639,191 @@ mod tests {
                 (20, LEVEL_20_EXP + 2103, 137)
             );
         }
+    }
+
+    #[test]
+    fn kill_rewards_apply_strong_type_max_hp_mul_to_stakato_exp_and_sp() {
+        // Blade Stakato (794) has permanent Strong Type 4303 (`maxHpMul` 2.0).
+        // `Npc.fetchAcquiredExp`/`fetchRewardSp` scale the template base before
+        // the level-gap factor: 2103/137 -> 4206/274.
+        let (world_data, store, mut state, player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .map(|n| n.id)
+            .expect("fixture must spawn Blade Stakato (794)");
+        let mut strong_template =
+            (*state.npc_world.npcs.get(&stakato_id).unwrap().template).clone();
+        strong_template.strong_type_max_hp_mul = 2.0;
+        state.npc_world.npcs.get_mut(&stakato_id).unwrap().template = Arc::new(strong_template);
+        let actor = player_id as i32;
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, stakato_id, 100, 10_000, &mut out,
+        );
+        assert!(state.npc_world.npcs.get(&stakato_id).unwrap().dead);
+        assert_eq!(
+            console_texts(&out),
+            vec![(95, vec![4206, 274])],
+            "Strong Type maxHpMul 2.0 must double base 2103/137 to 4206/274"
+        );
+        let uis = player_user_info_states(&out, actor);
+        assert_eq!(
+            (uis[0].0, uis[0].1, uis[0].2),
+            (20, (LEVEL_20_EXP + 4206) as i32, 274)
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (20, LEVEL_20_EXP + 4206, 274)
+            );
+        }
+    }
+
+    fn real_npc_template(self_id: u32) -> NpcTemplate {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        world
+            .npc_templates
+            .get(&self_id)
+            .unwrap_or_else(|| panic!("real NPC template {self_id}"))
+            .as_ref()
+            .clone()
+    }
+
+    fn override_spawned_stakato_template(state: &mut WorldState, template: NpcTemplate) -> u32 {
+        let npc_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .map(|n| n.id)
+            .expect("fixture must spawn Blade Stakato (794)");
+        state.npc_world.npcs.get_mut(&npc_id).unwrap().template = Arc::new(template);
+        npc_id
+    }
+
+    #[test]
+    fn kill_rewards_use_real_loader_strong_type_for_water_giant_798() {
+        // Real data: 798 lv45, reward 1.28987654321 EXP / 181 SP, Strong Type
+        // 4303 => maxHpMul 2.0; non-positive level gap keeps full base 5224/362.
+        let template = real_npc_template(798);
+        assert_eq!(template.level, 45);
+        assert_eq!(template.sp, 181);
+        assert_eq!(template.strong_type_max_hp_mul, 2.0);
+        let (world_data, store, mut state, player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let npc_id = override_spawned_stakato_template(&mut state, template);
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            npc_id,
+            10_000_000,
+            10_000,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs.get(&npc_id).unwrap().dead);
+        assert_eq!(
+            console_texts(&out),
+            vec![(95, vec![5224, 362])],
+            "Water Giant 798 real loader Strong Type must grant 5224 EXP / 362 SP"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (20, LEVEL_20_EXP + 5224, 362)
+            );
+        }
+    }
+
+    #[test]
+    fn kill_rewards_use_real_loader_half_strong_type_for_quest_npc_919() {
+        // Real data: 919 Maille Lizardman lv20, reward 1.6025 EXP / 28 SP,
+        // Strong Type 4311 from data/Pets/c4-quest-npcs.json => 0.5.
+        // 20^2 * 1.6025 * 0.5 = 320.5 -> Math.round => 321 EXP; SP 28*0.5=14.
+        let template = real_npc_template(919);
+        assert_eq!(template.level, 20);
+        assert_eq!(template.sp, 28);
+        assert_eq!(template.strong_type_max_hp_mul, 0.5);
+        let (world_data, store, mut state, player_id, _gremlin, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let npc_id = override_spawned_stakato_template(&mut state, template);
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            npc_id,
+            10_000_000,
+            10_000,
+            &mut out,
+        );
+        assert!(state.npc_world.npcs.get(&npc_id).unwrap().dead);
+        assert_eq!(
+            console_texts(&out),
+            vec![(95, vec![321, 14])],
+            "quest NPC 919 Strong Type 0.5 must grant half-scaled 321 EXP / 14 SP"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!(
+                (ch.level, ch.exp, ch.sp),
+                (20, LEVEL_20_EXP + 321, 14)
+            );
+        }
+    }
+
+    #[test]
+    fn solo_strong_type_multiplier_applies_before_level_gap_factor() {
+        // Pre-cutover JS order for a level-20 killer vs a level-1 Gremlin with
+        // Strong Type 2.0: fetchAcquiredExp = 29*2 = 58; MobExperience gap
+        // factor is (5/6)^(20-1-5) = (5/6)^14; solo share round(58*factor) = 5
+        // EXP and round(2*2*factor) = 0 SP. Applying the multiplier after the
+        // share rounding would yield 4 EXP, so this pins multiplier-before-gap.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let mut strong = (*state.npc_world.npcs.get(&gremlin_id).unwrap().template).clone();
+        strong.strong_type_max_hp_mul = 2.0;
+        state.npc_world.npcs.get_mut(&gremlin_id).unwrap().template = Arc::new(strong);
+        let mut out = Vec::new();
+        apply_damage_with_stats(
+            &world_data, &store, &mut state, player_id, gremlin_id, 100, 10_000, &mut out,
+        );
+        assert_eq!(
+            console_texts(&out),
+            vec![(95, vec![5, 0])],
+            "Strong Type must scale before the level-gap factor and solo share rounding"
+        );
+        {
+            let st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(player_id)).unwrap();
+            assert_eq!((ch.level, ch.exp, ch.sp), (20, LEVEL_20_EXP + 5, 0));
+        }
+
+        // Negative control: the same gap without Strong Type keeps round(29*f)=2.
+        let (world_data2, store2, mut state2, player_id2, gremlin_id2, _helper2) =
+            test_world_state_seeded(62.0, 20, LEVEL_20_EXP, 0, 78);
+        let mut out2 = Vec::new();
+        apply_damage_with_stats(
+            &world_data2, &store2, &mut state2, player_id2, gremlin_id2, 100, 10_000, &mut out2,
+        );
+        assert_eq!(
+            console_texts(&out2),
+            vec![(95, vec![2, 0])],
+            "non-strong level-gap control must keep 2 EXP"
+        );
     }
 
     #[test]

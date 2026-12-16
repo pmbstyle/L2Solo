@@ -475,8 +475,17 @@ pub fn mob_experience_rewards(exp: f64, sp: f64, killer_level: f64, target_level
     } else {
         1.0
     };
-    let base_exp = if exp.is_finite() { exp.max(0.0) } else { 0.0 };
-    let base_sp = if sp.is_finite() { sp.max(0.0) } else { 0.0 };
+    // JS `Math.max(0, Number(value) || 0)`: NaN and negative values become
+    // zero, while positive infinity stays infinity (e.g. Infinity * factor).
+    let normalize = |value: f64| {
+        if value.is_nan() {
+            0.0
+        } else {
+            value.max(0.0)
+        }
+    };
+    let base_exp = normalize(exp);
+    let base_sp = normalize(sp);
     (base_exp * factor, base_sp * factor)
 }
 
@@ -486,12 +495,10 @@ pub fn mob_experience_rewards(exp: f64, sp: f64, killer_level: f64, target_level
 /// yields 2103 base EXP before the level-gap factor.
 #[inline]
 pub fn calc_acquired_exp(level: i32, exp_mod: f64) -> f64 {
-    let lv = if level > 0 { f64::from(level) } else { 0.0 };
-    let exp_mod = if exp_mod.is_finite() {
-        exp_mod.max(0.0)
-    } else {
-        0.0
-    };
+    // `Formulas.calcAcquiredExp(level, mod) = Math.pow(level, 2) * mod`.
+    // Keep the raw product (including a negative level's positive square and
+    // non-finite/negative mods); `MobExperience.rewards` is the clamping layer.
+    let lv = f64::from(level);
     lv * lv * exp_mod
 }
 
@@ -652,10 +659,12 @@ pub fn quest_rates(
 /// Overhit EXP bonus (`OverhitReward.resolveContext`).
 #[inline]
 pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
-    let normal_exp = if base_exp.is_finite() {
-        base_exp.max(0.0)
-    } else {
+    // JS `Math.max(0, Number(baseExp) || 0)`: +Infinity passes through while
+    // NaN and negative values become zero.
+    let normal_exp = if base_exp.is_nan() {
         0.0
+    } else {
+        base_exp.max(0.0)
     };
     let has_overkill = input.overhit_damage > 0.0;
     let has_target_hp = input.target_max_hp > 0.0;
@@ -668,7 +677,14 @@ pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
             adjusted_exp: normal_exp,
         };
     }
-    let bonus_ratio = OVERHIT_MAX_BONUS_RATIO.min(input.overhit_damage / input.target_max_hp);
+    let raw_ratio = input.overhit_damage / input.target_max_hp;
+    // JS `Math.min(0.25, NaN)` is NaN; Rust `f64::min` would ignore the NaN
+    // and return 0.25 (e.g. Infinity / Infinity).
+    let bonus_ratio = if raw_ratio.is_nan() {
+        f64::NAN
+    } else {
+        OVERHIT_MAX_BONUS_RATIO.min(raw_ratio)
+    };
     let bonus_exp = js_round(normal_exp * bonus_ratio);
     OverhitOutcome {
         eligible: bonus_exp > 0.0,
@@ -1108,5 +1124,81 @@ mod tests {
         assert_eq!(quest_reward_experience(-5, -5, 1.0, 1.0, 1.0), (0, 0));
         // Rounding is Math.round (ties toward +infinity): 10 * 0.5 = 5; 11 * 0.5 = 5.5 -> 6.
         assert_eq!(quest_reward_experience(11, 11, 0.5, 0.5, 1.0), (6, 6));
+    }
+
+    #[test]
+    fn mob_experience_edges_match_js_oracle() {
+        // Positive control: finite inputs keep the pre-gap/clamp behavior.
+        assert_eq!(mob_experience_rewards(29.0, 2.0, 1.0, 1.0), (29.0, 2.0));
+        assert_eq!(mob_experience_rewards(-5.0, -2.0, 1.0, 1.0), (0.0, 0.0));
+        assert_eq!(mob_experience_rewards(f64::NAN, 2.0, 1.0, 1.0), (0.0, 2.0));
+        // JS `Math.max(0, Number(exp) || 0)` keeps +Infinity: Infinity * factor.
+        let (inf_exp, sp) = mob_experience_rewards(f64::INFINITY, 2.0, 1.0, 1.0);
+        assert!(inf_exp.is_infinite() && inf_exp > 0.0);
+        assert_eq!(sp, 2.0);
+        // Negative infinity clamps to zero, matching Math.max(0, -Infinity).
+        assert_eq!(mob_experience_rewards(f64::NEG_INFINITY, 2.0, 1.0, 1.0), (0.0, 2.0));
+        // A gap factor that underflows to zero times +Infinity is NaN in JS.
+        let (nan_exp, _) = mob_experience_rewards(f64::INFINITY, 2.0, 5000.0, 1.0);
+        assert!(nan_exp.is_nan());
+    }
+
+    #[test]
+    fn acquired_exp_matches_js_formulas_product() {
+        // Positive control: level^2 * reward coefficient.
+        assert_eq!(calc_acquired_exp(1, 29.0), 29.0);
+        assert!((calc_acquired_exp(41, 1.251041046996) - 2103.0).abs() < 1e-9);
+        // JS Math.pow(-5, 2) * 29 == 725; the square is positive for any level.
+        assert_eq!(calc_acquired_exp(-5, 29.0), 725.0);
+        // The helper is the raw product; MobExperience performs the clamp.
+        assert_eq!(calc_acquired_exp(5, -2.0), -50.0);
+        assert!(calc_acquired_exp(2, f64::INFINITY).is_infinite());
+        assert!(calc_acquired_exp(0, f64::INFINITY).is_nan());
+        assert!(calc_acquired_exp(2, f64::NAN).is_nan());
+    }
+
+    #[test]
+    fn overhit_infinity_and_nan_boundaries_match_js_oracle() {
+        let valid = OverhitInput {
+            eligible: true,
+            overhit_damage: 50.0,
+            target_max_hp: 100.0,
+        };
+        // Base +Infinity remains Infinity (Math.max(0, Infinity)).
+        let out = resolve_overhit(valid, f64::INFINITY);
+        assert!(out.eligible);
+        assert_eq!(out.bonus_ratio, 0.25);
+        assert!(out.bonus_exp.is_infinite());
+        assert!(out.adjusted_exp.is_infinite());
+        // NaN base becomes zero.
+        let out = resolve_overhit(valid, f64::NAN);
+        assert_eq!(out.base_exp, 0.0);
+        assert_eq!(out.bonus_exp, 0.0);
+        assert!(!out.eligible);
+        // JS Math.min(0.25, Infinity / Infinity) is NaN, so the bonus and
+        // adjusted EXP are NaN and the outcome is ineligible (not capped 25%).
+        let inf_ratio = OverhitInput {
+            eligible: true,
+            overhit_damage: f64::INFINITY,
+            target_max_hp: f64::INFINITY,
+        };
+        let out = resolve_overhit(inf_ratio, 29.0);
+        assert!(!out.eligible);
+        assert!(out.bonus_ratio.is_nan());
+        assert!(out.bonus_exp.is_nan());
+        assert!(out.adjusted_exp.is_nan());
+        // Negative control: one finite side of the ratio still caps at 0.25.
+        let out = resolve_overhit(
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 100.0,
+                target_max_hp: 1.0,
+            },
+            29.0,
+        );
+        assert!(out.eligible);
+        assert_eq!(out.bonus_ratio, 0.25);
+        assert_eq!(out.bonus_exp, 7.0);
+        assert_eq!(out.adjusted_exp, 36.0);
     }
 }

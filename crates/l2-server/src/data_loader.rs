@@ -239,6 +239,10 @@ pub struct NpcTemplate {
     pub reuse_time: i32,
     pub exp: f64,
     pub sp: i64,
+    /// Permanent C4 Strong Type `maxHpMul` (1.0 when the NPC has none).
+    /// `Npc.fetchAcquiredExp` / `fetchRewardSp` multiply the template EXP/SP
+    /// by this before the level-gap factor is applied.
+    pub strong_type_max_hp_mul: f64,
     pub undead: bool,
 }
 
@@ -441,6 +445,7 @@ impl LoadedWorldData {
         let npc_spawns = load_npc_spawns(data_dir)?;
         let seven_signs_npcs =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
+        apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
@@ -2323,6 +2328,7 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
             .and_then(|r| r.get("sp"))
             .and_then(JsonValue::as_i64)
             .unwrap_or(0),
+        strong_type_max_hp_mul: 1.0,
         undead: traits
             .and_then(|t| t.get("undead"))
             .and_then(JsonValue::as_bool)
@@ -2824,6 +2830,133 @@ fn load_npc_templates(
     Ok((out, clans))
 }
 
+/// Resolves permanent C4 Strong Type `maxHpMul` from `data/Npcs/Skills/*.json`
+/// and `data/Pets/c4-quest-npcs.json`'s `skills` array (the same sources the
+/// pre-cutover `NpcSkills.js` combines). Assignment rows are
+/// `{npcId, skillId, level}` arrays (or an object with a `rows` array);
+/// definition arrays such as `active.json` and `*_templates.json` are skipped
+/// because they have no `npcId`/`skillId`. `(npcId, skillId, level)` triples
+/// are deduplicated across files and only positive finite passive `maxHpMul`
+/// values are multiplied.
+fn load_npc_strong_type_max_hp_muls(
+    data_dir: &Path,
+) -> Result<HashMap<u32, f64>, DataLoadError> {
+    let skills_dir = data_dir.join("Npcs").join("Skills");
+    let mut out: HashMap<u32, f64> = HashMap::new();
+    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
+    let mut cache: HashMap<(i32, i32), Option<f64>> = HashMap::new();
+    if skills_dir.exists() {
+        let entries = fs::read_dir(&skills_dir).map_err(|err| DataLoadError::Io {
+            path: skills_dir.clone(),
+            message: err.to_string(),
+        })?;
+        let mut files: Vec<PathBuf> = Vec::new();
+        for entry_res in entries {
+            let entry = entry_res.map_err(|err| DataLoadError::Io {
+                path: skills_dir.clone(),
+                message: err.to_string(),
+            })?;
+            let path = entry.path();
+            if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("json") {
+                files.push(path);
+            }
+        }
+        files.sort();
+        for path in files {
+            let root = read_json_file(&path)?;
+            if let Some(arr) = root.as_array() {
+                accumulate_npc_strong_type_muls(arr, &mut seen, &mut cache, &mut out);
+            } else if let Some(rows) = root.get("rows").and_then(JsonValue::as_array) {
+                accumulate_npc_strong_type_muls(rows, &mut seen, &mut cache, &mut out);
+            }
+        }
+    }
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.exists() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(rows) = root.get("skills").and_then(JsonValue::as_array) {
+            accumulate_npc_strong_type_muls(rows, &mut seen, &mut cache, &mut out);
+        }
+    }
+    out.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
+    Ok(out)
+}
+
+fn accumulate_npc_strong_type_muls(
+    rows: &[JsonValue],
+    seen: &mut HashSet<(u32, i32, i32)>,
+    cache: &mut HashMap<(i32, i32), Option<f64>>,
+    out: &mut HashMap<u32, f64>,
+) {
+    for row in rows {
+        let Some(npc_id) = row.get("npcId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        let Some(skill_id_raw) = row.get("skillId").and_then(JsonValue::as_i64) else {
+            continue;
+        };
+        if skill_id_raw <= 0 || skill_id_raw > i64::from(i32::MAX) {
+            continue;
+        }
+        let skill_id = skill_id_raw as i32;
+        let level = row
+            .get("level")
+            .and_then(JsonValue::as_i64)
+            .map(|value| value.clamp(1, i64::from(i32::MAX)) as i32)
+            .unwrap_or(1);
+        if !seen.insert((npc_id, skill_id, level)) {
+            continue;
+        }
+        let max_hp_mul = *cache
+            .entry((skill_id, level))
+            .or_insert_with(|| resolved_skill_max_hp_mul(skill_id, level));
+        let Some(max_hp_mul) = max_hp_mul else {
+            continue;
+        };
+        if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
+            *out.entry(npc_id).or_insert(1.0) *= max_hp_mul;
+        }
+    }
+}
+
+fn resolved_skill_max_hp_mul(skill_id: i32, level: i32) -> Option<f64> {
+    let semantic = l2_skills_core::skill_rules::resolve_rule(
+        skill_id, level, "", 0.0, 0.0, false, 0.0,
+    );
+    if semantic.skill_type != "passive" {
+        return None;
+    }
+    let mut mul = 1.0;
+    let mut found = false;
+    for (key, value) in &semantic.stats {
+        if key != "maxHpMul" {
+            continue;
+        }
+        if let l2_skills_core::skill_rules::StatValue::Num(num) = value {
+            if num.is_finite() && *num > 0.0 {
+                mul *= *num;
+                found = true;
+            }
+        }
+    }
+    found.then_some(mul)
+}
+
+fn apply_npc_strong_type_max_hp_muls(
+    data_dir: &Path,
+    templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+) -> Result<(), DataLoadError> {
+    let multipliers = load_npc_strong_type_max_hp_muls(data_dir)?;
+    for (self_id, template) in templates.iter_mut() {
+        if let Some(&mul) = multipliers.get(self_id) {
+            if mul.is_finite() && mul > 0.0 {
+                Arc::make_mut(template).strong_type_max_hp_mul = mul;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Seven Signs priests, guides and Mammon NPCs are spawned dynamically in the JS
 /// server (`Events/SevenSigns/World.js`) from `data/World/c4_seven_signs.json`.
 /// The native server adds them as fixed spawn definitions at load time.
@@ -2961,6 +3094,7 @@ fn synthetic_town_npc_template(
         reuse_time: 0,
         exp: 0.1,
         sp: 10,
+        strong_type_max_hp_mul: 1.0,
         undead: false,
     }
 }
@@ -3007,6 +3141,7 @@ fn synthetic_ziggurat_template(self_id: u32) -> NpcTemplate {
         reuse_time: 0,
         exp: 0.0,
         sp: 0,
+        strong_type_max_hp_mul: 1.0,
         undead: false,
     }
 }
@@ -3359,6 +3494,37 @@ mod tests {
         assert_eq!(gremlin.name, "Gremlin");
         assert!(gremlin.is_attackable());
         assert_eq!(gremlin.max_hp, 62.0);
+        // Strong Type 4302 only (no maxHpMul) leaves Gremlin rewards unscaled.
+        assert_eq!(gremlin.strong_type_max_hp_mul, 1.0);
+        // Permanent Strong Type 4303 (`maxHpMul` 2.0) is loaded from
+        // data/Npcs/Skills/*.json for hot kill EXP/SP scaling.
+        assert_eq!(
+            world.npc_templates.get(&794).expect("Blade Stakato template").strong_type_max_hp_mul,
+            2.0,
+            "Blade Stakato 794 Strong Type 4303 must resolve maxHpMul 2.0"
+        );
+        assert_eq!(
+            world.npc_templates.get(&798).expect("Water Giant template").strong_type_max_hp_mul,
+            2.0,
+            "Water Giant 798 Strong Type 4303 must resolve maxHpMul 2.0"
+        );
+        // Quest NPC Strong Type rows live in data/Pets/c4-quest-npcs.json
+        // (`skills` array), not under data/Npcs/Skills.
+        for (npc_id, name) in [
+            (919_u32, "Maille Lizardman"),
+            (920, "Maille Lizardman Scout"),
+            (921, "Maille Lizardman Guard"),
+            (5189, "Soul of Tree Guardian"),
+        ] {
+            let template = world
+                .npc_templates
+                .get(&npc_id)
+                .unwrap_or_else(|| panic!("{name} {npc_id} template"));
+            assert_eq!(
+                template.strong_type_max_hp_mul, 0.5,
+                "{name} {npc_id} quest Strong Type 4311 must resolve maxHpMul 0.5"
+            );
+        }
         let gremlin_area = world
             .npc_spawns
             .iter()
@@ -3522,5 +3688,75 @@ mod tests {
         assert_eq!(world.base_skills_for_class(10).len(), 7);
         assert_eq!(world.starter_shortcuts_for_class(0).len(), 3);
         assert!(world.skill_def(1320).is_some());
+    }
+
+    #[test]
+    fn strong_type_skill_rules_resolve_canonical_max_hp_muls() {
+        assert_eq!(resolved_skill_max_hp_mul(4303, 1), Some(2.0));
+        assert_eq!(resolved_skill_max_hp_mul(4304, 1), Some(3.0));
+        assert_eq!(resolved_skill_max_hp_mul(4305, 1), Some(4.0));
+        assert_eq!(resolved_skill_max_hp_mul(4306, 1), Some(5.0));
+        assert_eq!(resolved_skill_max_hp_mul(4307, 1), Some(6.0));
+        assert_eq!(resolved_skill_max_hp_mul(4310, 1), Some(9.0));
+        assert_eq!(resolved_skill_max_hp_mul(4311, 1), Some(0.5));
+        // 4302 is only the race trait (no maxHpMul); unknown ids resolve none.
+        assert_eq!(resolved_skill_max_hp_mul(4302, 1), None);
+        assert_eq!(resolved_skill_max_hp_mul(999_999, 1), None);
+    }
+
+    #[test]
+    fn npc_strong_type_loader_dedupes_pairs_and_handles_rows_shapes() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "l2_npc_strong_type_loader_{}_{}",
+            std::process::id(),
+            unique
+        ));
+        let skills = root.join("Npcs").join("Skills");
+        std::fs::create_dir_all(&skills).unwrap();
+        std::fs::write(
+            skills.join("a.json"),
+            r#"[{"npcId":1,"skillId":4303,"level":1},{"npcId":2,"skillId":4304,"level":1}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            skills.join("b.json"),
+            r#"[{"npcId":1,"skillId":4303,"level":1},{"npcId":3,"skillId":4302,"level":1},{"npcId":5,"skillId":4311,"level":1},{"npcId":6,"skillId":-1,"level":1},{"npcId":7,"skillId":4303,"level":1},{"npcId":7,"skillId":4303,"level":2}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            skills.join("c_rows.json"),
+            r#"{"revision":"x","rows":[{"npcId":4,"skillId":4303,"level":1}]}"#,
+        )
+        .unwrap();
+        std::fs::write(skills.join("active.json"), r#"[{"selfId":4001}]"#).unwrap();
+        let pets = root.join("Pets");
+        std::fs::create_dir_all(&pets).unwrap();
+        std::fs::write(
+            pets.join("c4-quest-npcs.json"),
+            r#"{"revision":"x","npcs":[],"skills":[{"npcId":8,"skillId":4311,"level":1},{"npcId":8,"skillId":4311,"level":1}],"spawns":[]}"#,
+        )
+        .unwrap();
+        let muls = load_npc_strong_type_max_hp_muls(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(
+            muls.get(&1),
+            Some(&2.0),
+            "duplicate (npcId, skillId, level) triple must not square"
+        );
+        assert_eq!(muls.get(&2), Some(&3.0));
+        assert_eq!(muls.get(&3), None, "4302 has no maxHpMul");
+        assert_eq!(muls.get(&4), Some(&2.0), "rows objects are scanned");
+        assert_eq!(muls.get(&5), Some(&0.5));
+        assert_eq!(muls.get(&6), None, "invalid skill id is skipped");
+        assert_eq!(
+            muls.get(&7),
+            Some(&4.0),
+            "same skill at different levels is not collapsed by the (npcId, skillId, level) key"
+        );
+        assert_eq!(muls.get(&8), Some(&0.5), "Pets/c4-quest-npcs.json skills array is scanned");
     }
 }

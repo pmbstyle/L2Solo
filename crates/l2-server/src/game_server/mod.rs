@@ -3424,6 +3424,7 @@ mod tests {
             reuse_time: 0,
             exp: 0.0,
             sp: 0,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         };
         let cat_npc = NpcInstance {
@@ -3536,6 +3537,7 @@ mod tests {
             reuse_time: 0,
             exp: 29.0,
             sp: 2,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         };
         let helper_tmpl = NpcTemplate {
@@ -3931,6 +3933,7 @@ mod tests {
             reuse_time: 0,
             exp: 29.0,
             sp: 2,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         };
         world_data.add_test_npc(
@@ -4445,6 +4448,7 @@ mod tests {
             reuse_time: 0,
             exp: 29.0,
             sp: 2,
+            strong_type_max_hp_mul: 1.0,
             undead: false,
         };
         let mystic_spawn = world_data.default_spawn_for_class(10);

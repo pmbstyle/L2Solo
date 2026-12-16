@@ -295,8 +295,12 @@ pub(super) fn grant_kill_experience(
     // C4 acquired reward: NPC data stores the level-squared EXP coefficient
     // (Formulas.calcAcquiredExp = level^2 * rewards.exp); SP is the raw reward.
     let npc_level = npc.template.level;
-    let base_exp = calc_acquired_exp(npc_level, npc.template.exp);
-    let base_sp = npc.template.sp as f64;
+    // `Npc.fetchAcquiredExp` / `fetchRewardSp` multiply the template reward by
+    // the permanent Strong Type `maxHpMul` before `MobExperience.rewards`
+    // applies the level-gap factor (`Npc.js` b7df731ac lines 683-697).
+    let strong_type_max_hp_mul = npc.template.strong_type_max_hp_mul;
+    let base_exp = calc_acquired_exp(npc_level, npc.template.exp) * strong_type_max_hp_mul;
+    let base_sp = npc.template.sp as f64 * strong_type_max_hp_mul;
     let Some(npc_snap) = state.hot_world.get_entity(npc_id) else {
         return;
     };

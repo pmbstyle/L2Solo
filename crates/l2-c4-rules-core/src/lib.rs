@@ -155,7 +155,10 @@ pub fn enchant_stat_bonus(
 }
 
 /// Chronicle 4 skill resurrection EXP recovery percent with caster WIT scaling.
-/// `Resurrection` (1016) and `Mass Resurrection` (1254): `min(100, min(base + 20, base * witMod))`.
+/// `Resurrection` (1016) and `Mass Resurrection` (1254) (L2J Lisvus
+/// `Formulas.calculateSkillResurrectRestorePercent`): the WIT-scaled base is
+/// capped at `base + 20` and at `100`, and floored at the base power so a
+/// caster below WIT 20 never restores less than the skill's base percent.
 #[inline]
 pub fn calc_resurrect_restore_pct(base_power: f64, caster_wit: i32) -> f64 {
     if !base_power.is_finite() || base_power <= 0.0 {
@@ -166,7 +169,7 @@ pub fn calc_resurrect_restore_pct(base_power: f64, caster_wit: i32) -> f64 {
     }
     let scaled = base_power * base_stat_mod(STAT_WIT, caster_wit);
     let cap = (base_power + 20.0).min(100.0);
-    scaled.clamp(0.0, cap)
+    scaled.clamp(base_power, cap)
 }
 
 /// Chronicle 4 debuff target base-stat resistance multiplier: `max(0, 2 - sqrt(statBonus))`.
@@ -491,6 +494,21 @@ mod tests {
         // Scroll of Resurrection (0%) stays 0%, Blessed (100%) stays 100%
         assert_eq!(calc_resurrect_restore_pct(0.0, 30), 0.0);
         assert_eq!(calc_resurrect_restore_pct(100.0, 20), 100.0);
+        // C4 floors the WIT-scaled result at the base power
+        // (`Math.max(restorePercent, baseRestorePercent)`): WIT 10 (0.61x)
+        // would otherwise drop base 70 to 42.7%. WIT 19 (0.95x) must stay 70%
+        // for Shillien Oracle, whose base WIT is 19.
+        assert!((calc_resurrect_restore_pct(70.0, 10) - 70.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 11) - 70.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 12) - 70.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(70.0, 19) - 70.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(60.0, 12) - 60.0).abs() < 1e-9);
+        assert!((calc_resurrect_restore_pct(20.0, 10) - 20.0).abs() < 1e-9);
+        // Positive control: above WIT 20 the WIT gain still applies
+        // (WIT 21 = 1.05x -> base 60 becomes 63, inside the base+20 cap).
+        assert!((calc_resurrect_restore_pct(60.0, 21) - 63.0).abs() < 1e-9);
+        // WIT 20 (1.00x) is the regression control for the old clamp result.
+        assert!((calc_resurrect_restore_pct(70.0, 20) - 70.0).abs() < 1e-9);
     }
 
     #[test]

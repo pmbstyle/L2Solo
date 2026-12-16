@@ -83,6 +83,7 @@ fn gremlin_template(mob_hp: f64) -> NpcTemplate {
         reuse_time: 0,
         exp: 29.0,
         sp: 2,
+        strong_type_max_hp_mul: 1.0,
         undead: false,
     }
 }
