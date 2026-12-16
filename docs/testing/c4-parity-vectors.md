@@ -142,10 +142,10 @@ dependency-free generator does not load.
 | `exp.gapFactor` + `exp.mobRewards` | 11 + 49 | `exp_mob_reward_vectors_match_rust` -> `l2_cold_world_core::rewards::mob_experience_rewards` | Consumed |
 | `exp.acquiredExp` (`level^2 * reward`) | 9 | `exp_acquired_base_vectors_match_cold_progression` -> `progression_for_fight` over a synthetic `StaticWorldData` | Consumed |
 | `exp.table` + `exp.progressionCap.configs/levelForExperience` | 78 + 13 + 2 | `exp_table_and_level_boundary_vectors_match_rust` -> `ExperienceTable::exp_for_level`, `maxAllowed = threshold above cap - 1`, boundary checks | Consumed |
-| `exp.party.cutoff` | 10 | `exp_party_cutoff_vectors_match_rust` -> `l2_bot_party_core::party_rules::comp_shares_experience` | Consumed (cutoff boolean) |
+| `exp.party.cutoff` | 10 | `exp_party_cutoff_vectors_match_rust` -> `l2_party_core::{comp_shares_experience, valid_member_indexes}` (`l2_bot_party_core::party_rules::comp_shares_experience` delegates to it) | Consumed (cutoff boolean + valid indexes) |
 | `exp.soloKill` (rate-adjusted solo kill) | 11 | `exp_solo_kill_rate_vectors_match_rust` -> `l2_cold_world_core::rewards::solo_kill_experience` | Consumed |
 | `exp.progressionCap.applyAward` / `clampLevel` | 9 + 8 | `exp_progression_cap_vectors_match_rust` -> `l2_progression_verified` (effective cap, max allowed, clamp level, apply award, level lookup) | Consumed |
-| `exp.party.bonus` / `exp.party.shares` | 9 + 5 | no public Rust party-share helper yet | Stored; unconsumed |
+| `exp.party.bonus` / `exp.party.shares` | 9 + 5 | `exp_party_bonus_and_shares_vectors_match_rust` -> `l2_party_core::{party_bonus, shares_for_levels}` (runtime party EXP/SP split calls the same `shares_for_levels`/`scale_share`) | Consumed |
 | `exp.overhit` (overhit bonus + rates) | 11 | `exp_overhit_vectors_match_rust` -> `kill_base_rewards`, `scale_kill_reward`, `resolve_overhit` | Consumed |
 | `exp.questReward.profiles` / `exp.questReward.cases` | 8 + 7 | `exp_quest_reward_vectors_match_rust` -> `quest_rates`, `quest_reward_experience` | Consumed |
 | `exp.deathLoss` (C4 bracket loss over the level interval) | 26 | `exp_death_loss_vectors_match_rust` -> `l2_cold_world_core::death::{death_level_interval, death_experience_loss}` | Consumed |
@@ -161,10 +161,12 @@ dependency-free generator does not load.
 | `professions.secondProf` / `thirdClassParent` | 49 | `profession_vectors_match_rust` -> `l2_bot_ops_core::bot_roles` | Consumed |
 
 `exp.soloKill` and `exp.progressionCap` are consumed by the Rust tests against the
-helpers that landed with the kill EXP fix (pmbstyle/L2Solo#419); `exp.party.cutoff`
-is consumed via `comp_shares_experience`. `exp.party.bonus` (9 values) and
-`exp.party.shares` (5 cases) are stored **but unconsumed** until a public Rust
-party-share helper exists. The real-data Stakato expectations (794 L41 ->
+helpers that landed with the kill EXP fix (pmbstyle/L2Solo#419); `exp.party.cutoff`,
+`exp.party.bonus` (9 values) and `exp.party.shares` (5 cases) are consumed by
+`c4_parity_vectors.rs` through `l2-party-core` (`comp_shares_experience`,
+`valid_member_indexes`, `party_bonus`, `shares_for_levels`), which is also the pure
+core called by the native party runtime (`party_rewards.rs`). The real-data Stakato
+expectations (794 L41 ->
 2103/137, L78 killer -> 6/0; 798 L45 -> 2612/181, L78 -> 16/1) are pinned by the
 fixture and the Rust unit tests, not by the live smoke; the smoke covers Gremlin x1
 and level-up (2/79/2).

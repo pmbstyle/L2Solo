@@ -12,7 +12,8 @@
         "NodeL2": "node scripts/run-server.js",
         "geodata": "node scripts/ensure-geodata.js",
         "check": "node scripts/check-syntax.js && node scripts/check-tables.js --strict",
-        "smoke:exp": "node scripts/live-exp-smoke.js",
+       "smoke:exp": "node scripts/live-exp-smoke.js",
+        "smoke:party-trade": "node scripts/live-party-trade-smoke.js",
         "test": "npm --prefix launcher test",
         "test:launcher": "npm --prefix launcher test"
     },
