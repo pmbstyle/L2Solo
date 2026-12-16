@@ -1,0 +1,425 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "quest.adena_scaling"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-declarative-quest",
+      "l2solo-js-progression-rates",
+      "l2solo-js-quest-native",
+      "l2solo-js-quest-service",
+      "l2solo-rust-quest-beginner",
+      "l2solo-rust-quest-declarative",
+      "l2solo-rust-quest-low-level",
+      "lisvus-rates-properties"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "q303-authored1000-x1-rate1",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 1
+        },
+        "questId": 303
+      },
+      "expected": {
+        "questAdenaRate": 1,
+        "grantedAdena": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q303-authored1000-x10-rate3",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3
+        },
+        "questId": 303
+      },
+      "expected": {
+        "questAdenaRate": 30,
+        "grantedAdena": 30000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q303-authored1000-x50-default",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x50",
+        "general": {},
+        "questId": 303
+      },
+      "expected": {
+        "questAdenaRate": 50,
+        "grantedAdena": 50000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q303-adena-override-2-x10-rate3",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3,
+          "questAdenaRate": 2
+        },
+        "questId": 303
+      },
+      "expected": {
+        "questAdenaRate": 20,
+        "grantedAdena": 20000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q303-adena-zero-rate",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3,
+          "questAdenaRate": 0
+        },
+        "questId": 303
+      },
+      "expected": {
+        "questAdenaRate": 0,
+        "grantedAdena": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-low-level"
+        ]
+      }
+    },
+    {
+      "id": "q257-bonus1000-x1-rate1",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 1
+        },
+        "questId": 257
+      },
+      "expected": {
+        "questAdenaRate": 1,
+        "grantedAdena": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "q257-bonus1000-x10-rate3",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3
+        },
+        "questId": 257
+      },
+      "expected": {
+        "questAdenaRate": 30,
+        "grantedAdena": 30000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "q257-sale100-plus-bonus1000-x10-rate3",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1100,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3
+        },
+        "questId": 257
+      },
+      "expected": {
+        "questAdenaRate": 30,
+        "grantedAdena": 33000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-rust-quest-beginner"
+        ]
+      }
+    },
+    {
+      "id": "fraction-floor-11-at-1.5",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 11,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 1.5
+        }
+      },
+      "expected": {
+        "questAdenaRate": 1.5,
+        "grantedAdena": 16
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "fraction-floor-13-at-1.5",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 13,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 1.5
+        }
+      },
+      "expected": {
+        "questAdenaRate": 1.5,
+        "grantedAdena": 19
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "fraction-floor-3-at-0.25",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 3,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 0.25
+        }
+      },
+      "expected": {
+        "questAdenaRate": 0.25,
+        "grantedAdena": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "negative-reward-rate-js-fallback",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": -1
+        }
+      },
+      "expected": {
+        "questAdenaRate": 1,
+        "grantedAdena": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      },
+      "notes": "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values."
+    },
+    {
+      "id": "blank-adena-rate-fallback",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 1000,
+        "preset": "x1",
+        "general": {
+          "questRewardRate": 3,
+          "questAdenaRate": ""
+        }
+      },
+      "expected": {
+        "questAdenaRate": 1,
+        "grantedAdena": 1000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      },
+      "notes": "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values."
+    },
+    {
+      "id": "adena-take-unscaled",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 0,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3
+        },
+        "takenAdena": 500
+      },
+      "expected": {
+        "questAdenaRate": 30,
+        "grantedAdena": 0,
+        "takenAdenaUnscaled": 500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties"
+        ]
+      }
+    }
+  ]
+}

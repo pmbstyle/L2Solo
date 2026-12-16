@@ -200,6 +200,212 @@ function resurrectCurrent(basePower, wit) {
   return Math.min(Math.max(scaled, 0), cap);
 }
 
+// --- D1 slice reference formulas (pre-cutover JS / public C4 references) ---
+
+const PROGRESSION_TABLE = C4_TABLE;
+const SPARSE_LEVEL_TABLE = [100, 200, 300];
+const LEVEL_TABLES = { c4: PROGRESSION_TABLE, sparse: SPARSE_LEVEL_TABLE };
+
+function refValidProgressionConfig(maxLevel, contentCap) {
+  const parsedMax = Number(maxLevel);
+  if (!Number.isInteger(parsedMax) || parsedMax < 1) {
+    return { valid: false, error: "max_level_not_positive_integer" };
+  }
+  if (parsedMax > 78) return { valid: false, error: "max_level_exceeds_c4_cap" };
+  let cap = parsedMax;
+  if (contentCap !== undefined) {
+    const parsedCap = Number(contentCap);
+    if (!Number.isInteger(parsedCap) || parsedCap < 1) {
+      return { valid: false, error: "content_cap_not_positive_integer" };
+    }
+    if (parsedCap > parsedMax) return { valid: false, error: "content_cap_exceeds_max_level" };
+    cap = parsedCap;
+  }
+  return { valid: true, maxLevel: parsedMax, contentCap: cap, effectiveCap: Math.min(parsedMax, cap) };
+}
+function refMaximumAllowedExperience(capLevel, table = PROGRESSION_TABLE) {
+  if (capLevel >= table.length) throw new Error("experience table has no upper boundary for level " + capLevel);
+  return Math.max(0, Number(table[capLevel]) - 1);
+}
+function refClampLevel(level, cap) {
+  return Math.max(1, Math.min(Number(level) || 1, cap));
+}
+function refClampTotalExperience(totalExp, capLevel, table = PROGRESSION_TABLE) {
+  return Math.max(0, Math.min(Number(totalExp) || 0, refMaximumAllowedExperience(capLevel, table)));
+}
+function refApplyAward(currentExp, requestedExp, capLevel, table = PROGRESSION_TABLE) {
+  const current = Math.max(0, Number(currentExp) || 0);
+  const requested = Math.max(0, Number(requestedExp) || 0);
+  const totalExp = refClampTotalExperience(current + requested, capLevel, table);
+  const accepted = Math.max(0, totalExp - Math.min(current, totalExp));
+  return { requested, accepted, discarded: Math.max(0, requested - accepted), totalExp };
+}
+function refLevelForExperience(totalExp, fallback, capLevel, table = PROGRESSION_TABLE) {
+  if (capLevel >= table.length) throw new Error("experience table has no upper boundary for level " + capLevel);
+  const value = refClampTotalExperience(totalExp, capLevel, table);
+  for (let level = capLevel; level >= 1; level -= 1) {
+    if (value >= Number(table[level - 1] || 0)) return level;
+  }
+  return Math.max(1, Math.min(capLevel, Number(fallback) || 1));
+}
+function refOvercapPolicy(input) {
+  const table = LEVEL_TABLES[input.tableId || "c4"];
+  const award = refApplyAward(input.currentExp, input.requestedExp, input.capLevel, table);
+  const resolved = refLevelForExperience(award.totalExp, input.currentLevel, input.capLevel, table);
+  let referenceLevel;
+  if (input.path === "kill") {
+    referenceLevel = resolved > input.currentLevel
+      ? resolved
+      : (resolved < input.currentLevel && input.currentLevel > input.capLevel ? resolved : input.currentLevel);
+  } else {
+    referenceLevel = Math.max(input.currentLevel, resolved);
+  }
+  const currentExp = Math.max(0, Number(input.currentExp) || 0);
+  return {
+    referenceTotalExp: award.totalExp,
+    referenceLevel,
+    acceptedExp: award.accepted,
+    discardedExp: award.discarded,
+    nativeTotalExp: Math.max(currentExp, award.totalExp),
+    nativeLevel: Math.max(input.currentLevel, resolved),
+  };
+}
+
+function refBuildProfile(env, general) {
+  const g = general || {};
+  const preset = PRESETS[normalizePreset(env || g.progressionPreset)];
+  const multiplier = preset.multiplier;
+  return {
+    preset: preset.label,
+    multiplier,
+    exp: numberOr(g.expRate, 1) * multiplier,
+    sp: numberOr(g.spRate ?? g.expRate, 1) * multiplier,
+    adena: numberOr(g.adenaRate, 1) * multiplier,
+    drop: numberOr(g.dropChanceRate, 1) * multiplier,
+    epicDrop: numberOr(g.epicDropChanceRate, 1),
+    spoil: numberOr(g.spoilRate ?? g.dropChanceRate, 1) * multiplier,
+    questDrop: 1,
+    questReward: numberOr(g.questRewardRate, 1) * multiplier,
+    questAdena: numberOr(g.questAdenaRate ?? g.questRewardRate, 1) * multiplier,
+    questExp: numberOr(g.questExpRate ?? g.questRewardRate, 1) * multiplier,
+    questSp: numberOr(g.questSpRate ?? g.questRewardRate, 1) * multiplier,
+  };
+}
+function l2soloPresetMultiplier(preset) {
+  const normalized = String(preset || "").trim().toLowerCase();
+  if (!normalized.startsWith("x")) return 1;
+  const rest = normalized.slice(1);
+  if (!rest || rest.trim() !== rest) return 1;
+  const parsed = Number(rest);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function refQuestAdenaRate(preset, general) {
+  const g = general || {};
+  return refBuildProfile(null, { ...g, progressionPreset: preset }).questAdena;
+}
+function refQuestAdenaReward(authoredAdena, preset, general) {
+  const rate = refQuestAdenaRate(preset, general);
+  return { questAdenaRate: rate, grantedAdena: Math.max(0, Math.floor(Number(authoredAdena) * rate)) };
+}
+
+const KARMA_XP_DIVIDER = 260;
+function refKarmaWash(exp) {
+  return Math.max(0, Math.floor(Math.abs(Number(exp) || 0) / KARMA_XP_DIVIDER));
+}
+function refKarmaLost(karmaHeld, exp) {
+  const held = Math.max(0, Number(karmaHeld) || 0);
+  return Math.min(held, refKarmaWash(exp));
+}
+function refKarmaVector(input) {
+  const wash = refKarmaWash(input.exp);
+  const lost = refKarmaLost(input.karmaHeld, input.exp);
+  const held = Math.max(0, Number(input.karmaHeld) || 0);
+  const pvpZoneSuppressed = input.path === "death_exp_loss" && input.context && input.context.pvpZone === true;
+  const applied = pvpZoneSuppressed ? 0 : lost;
+  return {
+    expMagnitude: Math.abs(Number(input.exp) || 0),
+    wash,
+    lost,
+    appliedKarmaLost: applied,
+    karmaAfter: Math.max(0, held - applied),
+  };
+}
+
+const PVP_FLAG_MS = 15000;
+function refFlagsAttacker(targetKarma) {
+  return !(Number(targetKarma) > 0);
+}
+function refJsonSafeOutcome(value) {
+  return value === undefined ? null : value;
+}
+function refKillOutcome(input) {
+  if (input.arenaSuppressed === true) return null;
+  const killerWhite = !(Number(input.killerKarma) > 0);
+  const victimWhite = !(Number(input.victimKarma) > 0);
+  const player = (outcome) => (input.victimIsPlayer ? outcome : "none");
+  let outcome;
+  if (killerWhite && victimWhite && input.victimFlagged) outcome = player("pvp");
+  else if (input.mutualWar) outcome = player("pvp");
+  else if (!victimWhite) outcome = player("pvp");
+  else if (!input.victimFlagged) outcome = input.victimIsPlayer ? "pk" : "karma";
+  else outcome = "none";
+  if (input.activeSiegeBattlefield === true && (outcome === "pk" || outcome === "karma")) outcome = "none";
+  return outcome;
+}
+function refPkKillKarma(actorPk, actorLevel, victimLevel) {
+  const pkMultiplier = Math.max(1, Math.floor((Number(actorPk) || 0) / 2));
+  const actor = Math.max(1, Number(actorLevel) || 1);
+  const victim = Math.max(1, Number(victimLevel) || 1);
+  const levelMultiplier = Math.max(1, Math.floor(actor / victim));
+  return Math.min(10000, 240 * pkMultiplier * levelMultiplier);
+}
+function refTallyAfterKill(killer, outcome, victimLevel) {
+  const pvp = Number(killer.pvp) || 0;
+  const pk = Number(killer.pk) || 0;
+  const karma = Number(killer.karma) || 0;
+  const award = outcome === "pk" || outcome === "karma"
+    ? refPkKillKarma(pk, killer.level, victimLevel)
+    : 0;
+  return { pvp: pvp + Number(outcome === "pvp"), pk: pk + Number(outcome === "pk"), karma: karma + award };
+}
+
+const SERVITOR_EXP_PENALTY_RANGES = [
+  [1331, 1333, 5],
+  [1276, 1278, 10],
+  [25, 25, 15],
+  [283, 283, 15],
+  [1129, 1129, 15],
+  [1334, 1334, 15],
+  [301, 301, 30],
+  [1111, 1111, 30],
+  [1128, 1128, 30],
+  [1226, 1226, 30],
+  [1154, 1154, 90],
+  [1225, 1225, 90],
+  [1227, 1227, 90],
+  [1228, 1228, 90],
+];
+function refServitorExpPenaltyPct(rawSkillId) {
+  const num = Number(rawSkillId);
+  if (!Number.isFinite(num) || num <= 0 || num > 4294967295) return 0;
+  const id = Math.trunc(num);
+  for (const [low, high, pct] of SERVITOR_EXP_PENALTY_RANGES) {
+    if (id >= low && id <= high) return pct;
+  }
+  return 0;
+}
+function servitorXmlCitation(skillId) {
+  const id = Number(skillId);
+  if (id === 25) return "lisvus-skills-xml-0000-0099";
+  if (id === 283) return "lisvus-skills-xml-0200-0299";
+  if (id === 301) return "lisvus-skills-xml-0300-0399";
+  if ([1111, 1128, 1129, 1154].includes(id)) return "lisvus-skills-xml-1100-1199";
+  if ([1225, 1226, 1227, 1228, 1276, 1277, 1278].includes(id)) return "lisvus-skills-xml-1200-1299";
+  if ([1331, 1332, 1333, 1334].includes(id)) return "lisvus-skills-xml-1300-1399";
+  return null;
+}
+
 function vec(ruleId, id, inputs, expected, arithmetic, citationIds, method) {
   return { id, ruleId, arithmetic, inputs, expected, provenance: { method, citationIds } };
 }
@@ -469,6 +675,402 @@ function buildQuest() {
   addFile("quest-reward-scaling.json", makeFile(["quest.reward_scaling"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] }, vectors));
 }
 
+function buildProgressionCap() {
+  const vectors = [];
+  const maxAllowed78 = refMaximumAllowedExperience(78);
+  const maxAllowed40 = refMaximumAllowedExperience(40);
+  const maxAllowed1 = refMaximumAllowedExperience(1);
+  const tableLevel = (level) => Number(PROGRESSION_TABLE[level - 1] || 0);
+  const capCitations = [
+    "l2solo-js-progression-cap",
+    "l2solo-js-experience-data",
+    "l2solo-js-experience-reward",
+    "l2solo-js-database",
+    "lisvus-experience",
+    "lisvus-playablestat",
+    "mobius-experience-xml",
+    "mobius-player",
+  ];
+
+  const maxLevelCases = [
+    { id: "default-max78", maxLevel: 78, level: 100 },
+    { id: "content-cap40", maxLevel: 78, contentCap: 40, level: 60 },
+    { id: "content-cap1", maxLevel: 78, contentCap: 1, level: 1 },
+    { id: "content-cap-equal-max", maxLevel: 60, contentCap: 60, level: 0 },
+    { id: "level-negative-clamped", maxLevel: 78, contentCap: 40, level: -5 },
+    { id: "content-cap40-level1", maxLevel: 78, contentCap: 40, level: 1 },
+    { id: "invalid-max0", maxLevel: 0 },
+    { id: "invalid-max79", maxLevel: 79 },
+    { id: "invalid-max-fraction", maxLevel: 78.5 },
+    { id: "invalid-content0", maxLevel: 78, contentCap: 0 },
+    { id: "invalid-content61", maxLevel: 60, contentCap: 61 },
+    { id: "invalid-content-fraction", maxLevel: 78, contentCap: 40.5 },
+  ];
+  for (const c of maxLevelCases) {
+    const inputs = { maxLevel: c.maxLevel };
+    if (c.contentCap !== undefined) inputs.contentCap = c.contentCap;
+    if (c.level !== undefined) inputs.level = c.level;
+    const cfg = refValidProgressionConfig(c.maxLevel, c.contentCap);
+    let expected;
+    if (!cfg.valid) {
+      expected = { valid: false, error: cfg.error };
+    } else {
+      expected = {
+        valid: true,
+        maxLevel: cfg.maxLevel,
+        contentCap: cfg.contentCap,
+        effectiveCap: cfg.effectiveCap,
+        maxAllowedExp: refMaximumAllowedExperience(cfg.effectiveCap),
+        levelStartExp: tableLevel(cfg.effectiveCap),
+      };
+      if (c.level !== undefined) expected.clampedLevel = refClampLevel(c.level, cfg.effectiveCap);
+    }
+    vectors.push(vec("progression.max_level", c.id, inputs, expected, "integer", capCitations, "reference_formula_checked_against_js"));
+  }
+
+  const awardCases = [
+    { id: "under-cap", currentExp: 0, requestedExp: 50, capLevel: 78 },
+    { id: "zero-request", currentExp: 1000, requestedExp: 0, capLevel: 78 },
+    { id: "exact-max-level78", currentExp: 0, requestedExp: maxAllowed78, capLevel: 78 },
+    { id: "over-request-level78", currentExp: 0, requestedExp: maxAllowed78 + 1000, capLevel: 78 },
+    { id: "partial-accept-level78", currentExp: maxAllowed78 - 100, requestedExp: 500, capLevel: 78 },
+    { id: "already-over-cap", currentExp: maxAllowed78, requestedExp: 500, capLevel: 78 },
+    { id: "cap1-clamp", currentExp: 0, requestedExp: 100, capLevel: 1 },
+    { id: "cap40-full", currentExp: 0, requestedExp: 1000, capLevel: 40 },
+    { id: "cap40-partial", currentExp: maxAllowed40 - 200, requestedExp: 500, capLevel: 40 },
+    { id: "js-negative-inputs", currentExp: -100, requestedExp: -50, capLevel: 78 },
+    { id: "js-null-request", currentExp: null, requestedExp: null, capLevel: 78 },
+  ];
+  for (const c of awardCases) {
+    const award = refApplyAward(c.currentExp, c.requestedExp, c.capLevel);
+    const expected = { ...award, maxAllowedExp: refMaximumAllowedExperience(c.capLevel) };
+    vectors.push(vec("progression.exp_cap_award", c.id, { currentExp: c.currentExp, requestedExp: c.requestedExp, capLevel: c.capLevel }, expected, "integer", capCitations, "reference_formula_checked_against_js"));
+  }
+
+  const levelCases = [
+    { id: "exp0-level1", totalExp: 0, fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "threshold-l2", totalExp: tableLevel(2), fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "below-l2", totalExp: tableLevel(2) - 1, fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "threshold-l20", totalExp: tableLevel(20), fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "threshold-l40", totalExp: tableLevel(40), fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "threshold-l78-start", totalExp: tableLevel(78), fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "max-level78-exp", totalExp: maxAllowed78, fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "above-level78-max-clamped", totalExp: maxAllowed78 + 100000, fallback: 78, capLevel: 78, tableId: "c4" },
+    { id: "multi-level-jump", totalExp: 1000000, fallback: 1, capLevel: 78, tableId: "c4" },
+    { id: "cap40-clamps-to-level40", totalExp: tableLevel(61), fallback: 1, capLevel: 40, tableId: "c4" },
+    { id: "level-cap1-max", totalExp: maxAllowed1, fallback: 1, capLevel: 1, tableId: "c4" },
+    { id: "sparse-fallback2", totalExp: 0, fallback: 2, capLevel: 2, tableId: "sparse" },
+    { id: "sparse-fallback5-clamped", totalExp: 0, fallback: 5, capLevel: 2, tableId: "sparse" },
+    { id: "sparse-fallback0", totalExp: 0, fallback: 0, capLevel: 2, tableId: "sparse" },
+    { id: "sparse-level1", totalExp: 150, fallback: 2, capLevel: 2, tableId: "sparse" },
+    { id: "sparse-level2", totalExp: 250, fallback: 1, capLevel: 2, tableId: "sparse" },
+    { id: "negative-exp-js-fallback", totalExp: -100, fallback: 3, capLevel: 78, tableId: "c4" },
+  ];
+  for (const c of levelCases) {
+    const table = LEVEL_TABLES[c.tableId];
+    const expected = {
+      level: refLevelForExperience(c.totalExp, c.fallback, c.capLevel, table),
+      clampedExp: refClampTotalExperience(c.totalExp, c.capLevel, table),
+      maxAllowedExp: refMaximumAllowedExperience(c.capLevel, table),
+    };
+    const inputs = { totalExp: c.totalExp, fallback: c.fallback, capLevel: c.capLevel, tableId: c.tableId };
+    const vector = vec("progression.level_resolution", c.id, inputs, expected, "integer", capCitations, "reference_formula_checked_against_js");
+    if (c.tableId === "sparse") vector.notes = "Synthetic sparse threshold table exercises JS levelForExperience fallback clamping.";
+    vectors.push(vector);
+  }
+
+  const overcapCases = [
+    { id: "kill-under-cap", path: "kill", currentLevel: 20, currentExp: tableLevel(20) + 100, requestedExp: 1000, capLevel: 78, tableId: "c4" },
+    { id: "kill-level-up", path: "kill", currentLevel: 19, currentExp: tableLevel(19), requestedExp: tableLevel(20) - tableLevel(19), capLevel: 78, tableId: "c4" },
+    { id: "kill-over-cap-level60-cap40", path: "kill", currentLevel: 60, currentExp: tableLevel(60), requestedExp: 1000, capLevel: 40, tableId: "c4" },
+    { id: "kill-over-cap-exp-at-cap40", path: "kill", currentLevel: 40, currentExp: maxAllowed40 + 500, requestedExp: 1000, capLevel: 40, tableId: "c4" },
+    { id: "quest-under-cap-levelup", path: "quest", currentLevel: 19, currentExp: tableLevel(19), requestedExp: tableLevel(20) - tableLevel(19), capLevel: 78, tableId: "c4" },
+    { id: "quest-over-cap-level60-cap40", path: "quest", currentLevel: 60, currentExp: tableLevel(60), requestedExp: 1000, capLevel: 40, tableId: "c4" },
+    { id: "quest-over-cap-exp-at-cap40", path: "quest", currentLevel: 40, currentExp: maxAllowed40 + 500, requestedExp: 1000, capLevel: 40, tableId: "c4" },
+    { id: "kill-max-level78-over-exp", path: "kill", currentLevel: 78, currentExp: maxAllowed78 + 100000, requestedExp: 100, capLevel: 78, tableId: "c4" },
+    { id: "quest-max-level78-over-exp", path: "quest", currentLevel: 78, currentExp: maxAllowed78 + 100000, requestedExp: 100, capLevel: 78, tableId: "c4" },
+  ];
+  for (const c of overcapCases) {
+    const r = refOvercapPolicy(c);
+    const expected = { totalExp: r.referenceTotalExp, level: r.referenceLevel, acceptedExp: r.acceptedExp, discardedExp: r.discardedExp };
+    const vector = vec("progression.overcap_policy", c.id, c, expected, "integer", capCitations, "reference_formula_checked_against_js");
+    if (r.nativeTotalExp !== r.referenceTotalExp || r.nativeLevel !== r.referenceLevel) {
+      vector.currentL2SoloBehavior = {
+        totalExp: r.nativeTotalExp,
+        level: r.nativeLevel,
+        note: "Intentional L2Solo extension: kill/party/quest awards preserve an over-cap character's existing level and EXP; pre-cutover JS clamps EXP (and the kill path lowers the level to the effective cap).",
+      };
+    }
+    vectors.push(vector);
+  }
+
+  addFile("progression-cap.json", makeFile(
+    ["progression.max_level", "progression.exp_cap_award", "progression.level_resolution", "progression.overcap_policy"],
+    {
+      generator: "verification/c4/gen-oracle-vectors.mjs",
+      referenceCommit: JS_REF_COMMIT,
+      methods: ["reference_formula", "reference_data_comparison"],
+      citationIds: [],
+      progressionTables: { c4: PROGRESSION_TABLE, sparse: SPARSE_LEVEL_TABLE },
+    },
+    vectors
+  ));
+}
+
+function buildRatesProfile() {
+  const vectors = [];
+  const baseCitations = ["l2solo-js-progression-rates", "lisvus-rates-properties"];
+  const profileCases = [
+    { id: "default-x1", env: null, general: {} },
+    { id: "general-x10", env: null, general: { progressionPreset: "x10" } },
+    { id: "env-overrides-preset", env: " X50 ", general: { progressionPreset: "x10" } },
+    { id: "invalid-preset-falls-back-x1", env: null, general: { progressionPreset: " banana " } },
+    {
+      id: "all-overrides-x50",
+      env: null,
+      general: {
+        progressionPreset: "x50",
+        expRate: 2, spRate: 3, adenaRate: 4, dropChanceRate: 5, epicDropChanceRate: 6, spoilRate: 7,
+        questRewardRate: 8, questAdenaRate: 9, questExpRate: 10, questSpRate: 11,
+      },
+    },
+    { id: "sp-fallback-exp", env: null, general: { progressionPreset: "x10", expRate: 2 } },
+    { id: "sp-null-falls-to-exp", env: null, general: { progressionPreset: "x10", expRate: 2, spRate: null } },
+    { id: "sp-empty-string-fallback", env: null, general: { progressionPreset: "x10", expRate: 2, spRate: "" } },
+    { id: "spoil-fallback-drop", env: null, general: { progressionPreset: "x10", dropChanceRate: 3 } },
+    { id: "epic-drop-independent", env: null, general: { progressionPreset: "x10", epicDropChanceRate: 2 } },
+    { id: "quest-rates-fallback-reward", env: null, general: { progressionPreset: "x10", questRewardRate: 3 } },
+    { id: "quest-adena-override", env: null, general: { progressionPreset: "x10", questRewardRate: 3, questAdenaRate: 2 } },
+    { id: "quest-rate-overrides", env: null, general: { questRewardRate: 2, questExpRate: 3, questSpRate: 4, questAdenaRate: 5 } },
+    { id: "zero-rates", env: null, general: { progressionPreset: "x10", expRate: 0, adenaRate: 0, questRewardRate: 0, questAdenaRate: 0 } },
+    {
+      id: "invalid-values-fallback",
+      env: null,
+      general: {
+        progressionPreset: "x10",
+        expRate: -1, spRate: "abc", adenaRate: null, dropChanceRate: "", epicDropChanceRate: -5,
+        spoilRate: "nan", questRewardRate: -2, questAdenaRate: "bad", questExpRate: null, questSpRate: -3,
+      },
+    },
+    { id: "blank-quest-adenarate-fallback", env: null, general: { questRewardRate: 3, questAdenaRate: "" } },
+  ];
+  for (const c of profileCases) {
+    const expected = refBuildProfile(c.env, c.general);
+    const inputs = { env: c.env, general: c.general };
+    const vector = vec("rates.progression_profile", c.id, inputs, expected, "f64", baseCitations, "reference_formula_checked_against_js");
+    if (c.general.progressionPreset === "x2") vector.currentL2SoloBehavior = { note: "G-07: native accepts x2; pre-cutover JS normalizes it to x1." };
+    vectors.push(vector);
+  }
+  const presetCases = ["x1", "x10", "x50", " X10 ", "X50", "x2", "x5", "x0", "x-1", "x", "", "banana", "xNaN", "xInfinity", "x1e1", "x10.0", "x01", "x 10"];
+  for (const preset of presetCases) {
+    const normalizedPreset = normalizePreset(preset);
+    const expected = { normalizedPreset, multiplier: PRESETS[normalizedPreset].multiplier };
+    const inputs = { preset };
+    const vector = vec("rates.preset_normalization", "preset-" + JSON.stringify(preset), inputs, expected, "string+integer", [...baseCitations, "l2solo-rust-cold-world-core-rewards"], "reference_formula_checked_against_js");
+    const l2soloMultiplier = l2soloPresetMultiplier(preset);
+    if (l2soloMultiplier !== expected.multiplier) {
+      vector.currentL2SoloBehavior = {
+        accepted: true,
+        multiplier: l2soloMultiplier,
+        note: "G-07 documented native QA extension: progression_preset_multiplier accepts any positive finite xN; pre-cutover normalizePreset falls back to x1.",
+      };
+    }
+    vectors.push(vector);
+  }
+  addFile("rates-profile.json", makeFile(
+    ["rates.progression_profile", "rates.preset_normalization"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors
+  ));
+}
+
+function buildQuestAdena() {
+  const vectors = [];
+  const commonCitations = [
+    "l2solo-js-progression-rates",
+    "l2solo-js-declarative-quest",
+    "l2solo-js-quest-service",
+    "l2solo-js-quest-native",
+    "l2solo-rust-quest-declarative",
+    "lisvus-rates-properties",
+  ];
+  const cases = [
+    { id: "q303-authored1000-x1-rate1", questId: 303, authoredAdena: 1000, preset: "x1", general: { questRewardRate: 1 }, citations: ["l2solo-rust-quest-low-level"] },
+    { id: "q303-authored1000-x10-rate3", questId: 303, authoredAdena: 1000, preset: "x10", general: { questRewardRate: 3 }, citations: ["l2solo-rust-quest-low-level"] },
+    { id: "q303-authored1000-x50-default", questId: 303, authoredAdena: 1000, preset: "x50", general: {}, citations: ["l2solo-rust-quest-low-level"] },
+    { id: "q303-adena-override-2-x10-rate3", questId: 303, authoredAdena: 1000, preset: "x10", general: { questRewardRate: 3, questAdenaRate: 2 }, citations: ["l2solo-rust-quest-low-level"] },
+    { id: "q303-adena-zero-rate", questId: 303, authoredAdena: 1000, preset: "x10", general: { questRewardRate: 3, questAdenaRate: 0 }, citations: ["l2solo-rust-quest-low-level"] },
+    { id: "q257-bonus1000-x1-rate1", questId: 257, authoredAdena: 1000, preset: "x1", general: { questRewardRate: 1 }, citations: ["l2solo-rust-quest-beginner"] },
+    { id: "q257-bonus1000-x10-rate3", questId: 257, authoredAdena: 1000, preset: "x10", general: { questRewardRate: 3 }, citations: ["l2solo-rust-quest-beginner"] },
+    { id: "q257-sale100-plus-bonus1000-x10-rate3", questId: 257, authoredAdena: 1100, preset: "x10", general: { questRewardRate: 3 }, citations: ["l2solo-rust-quest-beginner"] },
+    { id: "fraction-floor-11-at-1.5", authoredAdena: 11, preset: "x1", general: { questRewardRate: 1.5 }, citations: [] },
+    { id: "fraction-floor-13-at-1.5", authoredAdena: 13, preset: "x1", general: { questRewardRate: 1.5 }, citations: [] },
+    { id: "fraction-floor-3-at-0.25", authoredAdena: 3, preset: "x1", general: { questRewardRate: 0.25 }, citations: [] },
+    { id: "negative-reward-rate-js-fallback", authoredAdena: 1000, preset: "x1", general: { questRewardRate: -1 }, citations: [] },
+    { id: "blank-adena-rate-fallback", authoredAdena: 1000, preset: "x1", general: { questRewardRate: 3, questAdenaRate: "" }, citations: [] },
+    { id: "adena-take-unscaled", authoredAdena: 0, takenAdena: 500, preset: "x10", general: { questRewardRate: 3 }, citations: [] },
+  ];
+  for (const c of cases) {
+    const reward = refQuestAdenaReward(c.authoredAdena, c.preset, c.general);
+    const expected = { ...reward };
+    if (c.takenAdena !== undefined) expected.takenAdenaUnscaled = c.takenAdena;
+    const inputs = { authoredAdena: c.authoredAdena, preset: c.preset, general: c.general };
+    if (c.questId !== undefined) inputs.questId = c.questId;
+    if (c.takenAdena !== undefined) inputs.takenAdena = c.takenAdena;
+    const citations = [...commonCitations, ...c.citations];
+    const vector = vec("quest.adena_scaling", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
+    if (c.id === "negative-reward-rate-js-fallback" || c.id === "blank-adena-rate-fallback") {
+      vector.notes = "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values.";
+    }
+    vectors.push(vector);
+  }
+  addFile("quest-adena-scaling.json", makeFile(
+    ["quest.adena_scaling"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors
+  ));
+}
+
+function buildKarmaExpWash() {
+  const vectors = [];
+  const citations = ["l2solo-js-karma", "l2solo-js-death-experience", "l2solo-js-experience-reward", "lisvus-pcstat", "lisvus-pvp-properties", "lisvus-pc-death"];
+  const cases = [
+    { id: "gain-exp0", karmaHeld: 0, exp: 0, path: "exp_gain" },
+    { id: "gain-exp259", karmaHeld: 500, exp: 259, path: "exp_gain" },
+    { id: "gain-exp260", karmaHeld: 500, exp: 260, path: "exp_gain" },
+    { id: "gain-exp519", karmaHeld: 500, exp: 519, path: "exp_gain" },
+    { id: "gain-exp977", karmaHeld: 500, exp: 977, path: "exp_gain" },
+    { id: "gain-exp2297", karmaHeld: 500, exp: 2297, path: "exp_gain" },
+    { id: "gain-negative-exp-260", karmaHeld: 500, exp: -260, path: "exp_gain" },
+    { id: "gain-negative-exp-519", karmaHeld: 500, exp: -519, path: "exp_gain" },
+    { id: "gain-karma5-caps-held", karmaHeld: 5, exp: 2297, path: "exp_gain" },
+    { id: "gain-karma0", karmaHeld: 0, exp: 2297, path: "exp_gain" },
+    { id: "gain-karma-negative-js", karmaHeld: -5, exp: 2297, path: "exp_gain" },
+    { id: "gain-karma-above-max", karmaHeld: 20000, exp: 2297, path: "exp_gain" },
+    { id: "death-exp-loss-2297", karmaHeld: 500, exp: 2297, path: "death_exp_loss" },
+    { id: "death-exp-loss-pvp-zone-suppressed", karmaHeld: 500, exp: 2297, path: "death_exp_loss", context: { pvpZone: true } },
+    { id: "gain-pvp-zone-not-suppressed", karmaHeld: 500, exp: 2297, path: "exp_gain", context: { pvpZone: true } },
+    { id: "large-exp-wash", karmaHeld: 500, exp: 1000000000000, path: "exp_gain" },
+  ];
+  for (const c of cases) {
+    const inputs = { karmaHeld: c.karmaHeld, exp: c.exp, path: c.path };
+    if (c.context !== undefined) inputs.context = c.context;
+    const expected = refKarmaVector(inputs);
+    const vector = vec("karma.exp_wash", c.id, inputs, expected, "integer", citations, "reference_formula_checked_against_js");
+    if (expected.wash > 2147483647) {
+      vector.currentL2SoloBehavior = {
+        wash: 2147483647,
+        note: "Native karma_wash_for_experience caps the intermediate wash at i32::MAX; the capped karma lost is identical because held karma is an i32.",
+      };
+    }
+    vectors.push(vector);
+  }
+  addFile("karma-exp-wash.json", makeFile(
+    ["karma.exp_wash"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors
+  ));
+}
+
+function buildPvpKillTally() {
+  const vectors = [];
+  const citations = ["l2solo-js-pvp-rules", "l2solo-js-karma", "l2solo-js-received-hit", "lisvus-pvp-properties", "lisvus-pc-death"];
+  vectors.push(vec("pvp.kill_tally", "flag-duration-ms", {}, { flagMs: PVP_FLAG_MS, lisvusPvpVsNormalMs: 40000, lisvusPvpVsPvpMs: 20000 }, "integer", ["l2solo-js-pvp-rules", "lisvus-pvp-properties"], "reference_data_comparison"));
+  for (const targetKarma of [0, 1, 240, -1]) {
+    vectors.push(vec("pvp.kill_tally", "flags-attacker-karma" + targetKarma, { targetKarma }, { flagsAttacker: refFlagsAttacker(targetKarma) }, "boolean", ["l2solo-js-pvp-rules", "lisvus-pc-death"], "reference_formula_checked_against_js"));
+  }
+  const outcomeCases = [
+    { id: "white-vs-flagged-white-player", killerKarma: 0, victimKarma: 0, victimFlagged: true, mutualWar: false, victimIsPlayer: true },
+    { id: "mutual-war-player", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: true, victimIsPlayer: true },
+    { id: "mutual-war-summon", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: true, victimIsPlayer: false },
+    { id: "karma-victim-player", killerKarma: 0, victimKarma: 240, victimFlagged: false, mutualWar: false, victimIsPlayer: true },
+    { id: "karma-victim-summon", killerKarma: 0, victimKarma: 240, victimFlagged: false, mutualWar: false, victimIsPlayer: false },
+    { id: "white-unflagged-player", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: true },
+    { id: "white-unflagged-summon", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: false },
+    { id: "flagged-white-victim-karma-killer", killerKarma: 240, victimKarma: 0, victimFlagged: true, mutualWar: false, victimIsPlayer: true },
+    { id: "mutual-war-karma-killer", killerKarma: 240, victimKarma: 0, victimFlagged: true, mutualWar: true, victimIsPlayer: true },
+    { id: "unflagged-white-victim-karma-killer", killerKarma: 240, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: true },
+    { id: "flagged-summon-white-killer", killerKarma: 0, victimKarma: 0, victimFlagged: true, mutualWar: false, victimIsPlayer: false },
+    { id: "arena-suppressed", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: true, arenaSuppressed: true },
+    { id: "siege-battlefield-pk-suppressed", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: true, activeSiegeBattlefield: true },
+    { id: "siege-battlefield-karma-suppressed", killerKarma: 0, victimKarma: 0, victimFlagged: false, mutualWar: false, victimIsPlayer: false, activeSiegeBattlefield: true },
+    { id: "siege-battlefield-pvp-kept", killerKarma: 0, victimKarma: 0, victimFlagged: true, mutualWar: false, victimIsPlayer: true, activeSiegeBattlefield: true },
+  ];
+  for (const c of outcomeCases) {
+    const inputs = { killerKarma: c.killerKarma, victimKarma: c.victimKarma, victimFlagged: c.victimFlagged, mutualWar: c.mutualWar, victimIsPlayer: c.victimIsPlayer };
+    if (c.arenaSuppressed !== undefined) inputs.arenaSuppressed = c.arenaSuppressed;
+    if (c.activeSiegeBattlefield !== undefined) inputs.activeSiegeBattlefield = c.activeSiegeBattlefield;
+    const expected = { outcome: refJsonSafeOutcome(refKillOutcome(inputs)) };
+    vectors.push(vec("pvp.kill_tally", "outcome-" + c.id, inputs, expected, "string+boolean", citations, "reference_formula_checked_against_js"));
+  }
+  const tallyCases = [
+    { id: "pk-kill", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, outcome: "pk", victimLevel: 20, expected: { pvp: 0, pk: 1, karma: 480 } },
+    { id: "pk-kill-pk5-level50-victim10", killer: { pvp: 2, pk: 5, karma: 0, level: 50 }, outcome: "pk", victimLevel: 10, expected: { pvp: 2, pk: 6, karma: 2400 } },
+    { id: "pk-kill-negative-pk", killer: { pvp: 0, pk: -3, karma: 0, level: 40 }, outcome: "pk", victimLevel: 20, expected: { pvp: 0, pk: -2, karma: 480 } },
+    { id: "karma-only-summon", killer: { pvp: 0, pk: 3, karma: 10, level: 40 }, outcome: "karma", victimLevel: 20, expected: { pvp: 0, pk: 3, karma: 490 } },
+    { id: "pvp-kill", killer: { pvp: 2, pk: 1, karma: 0, level: 40 }, outcome: "pvp", victimLevel: 20, expected: { pvp: 3, pk: 1, karma: 0 } },
+    { id: "none-outcome", killer: { pvp: 1, pk: 2, karma: 30, level: 40 }, outcome: "none", victimLevel: 20, expected: { pvp: 1, pk: 2, karma: 30 } },
+    { id: "karma-cap-10000", killer: { pvp: 0, pk: 20, karma: 0, level: 80 }, outcome: "pk", victimLevel: 1, expected: { pvp: 0, pk: 21, karma: 10000 } },
+    { id: "zero-levels-js-fallback", killer: { pvp: 0, pk: 0, karma: 0, level: 0 }, outcome: "pk", victimLevel: 0, expected: { pvp: 0, pk: 1, karma: 240 } },
+    { id: "killer-karma-adds", killer: { pvp: 0, pk: 1, karma: 500, level: 40 }, outcome: "pk", victimLevel: 20, expected: { pvp: 0, pk: 2, karma: 740 } },
+  ];
+  for (const c of tallyCases) {
+    const tally = refTallyAfterKill(c.killer, c.outcome, c.victimLevel);
+    const inputs = { killer: c.killer, outcome: c.outcome, victimLevel: c.victimLevel };
+    vectors.push(vec("pvp.kill_tally", "tally-" + c.id, inputs, tally, "integer", citations, "reference_formula_checked_against_js"));
+  }
+  const scenarioCases = [
+    { id: "scenario-pk-player", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, victim: { karma: 0, flagged: false, isPlayer: true, level: 20 }, mutualWar: false },
+    { id: "scenario-pvp-flagged", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, victim: { karma: 0, flagged: true, isPlayer: true, level: 20 }, mutualWar: false },
+    { id: "scenario-karma-summon", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, victim: { karma: 0, flagged: false, isPlayer: false, level: 20 }, mutualWar: false },
+    { id: "scenario-arena-suppressed", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, victim: { karma: 0, flagged: false, isPlayer: true, level: 20 }, mutualWar: false, arenaSuppressed: true },
+    { id: "scenario-siege-pk-suppressed", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, victim: { karma: 0, flagged: false, isPlayer: true, level: 20 }, mutualWar: false, activeSiegeBattlefield: true },
+  ];
+  for (const c of scenarioCases) {
+    const outcome = refKillOutcome({
+      killerKarma: c.killer.karma, victimKarma: c.victim.karma, victimFlagged: c.victim.flagged,
+      mutualWar: c.mutualWar, victimIsPlayer: c.victim.isPlayer,
+      arenaSuppressed: c.arenaSuppressed, activeSiegeBattlefield: c.activeSiegeBattlefield,
+    });
+    const applied = outcome !== null && outcome !== "none";
+    const expected = { outcome: refJsonSafeOutcome(outcome), applied, tally: applied ? refTallyAfterKill(c.killer, outcome, c.victim.level) : null };
+    const inputs = { killer: c.killer, victim: c.victim, mutualWar: c.mutualWar };
+    if (c.arenaSuppressed !== undefined) inputs.arenaSuppressed = c.arenaSuppressed;
+    if (c.activeSiegeBattlefield !== undefined) inputs.activeSiegeBattlefield = c.activeSiegeBattlefield;
+    vectors.push(vec("pvp.kill_tally", c.id, inputs, expected, "string+integer", citations, "reference_formula_checked_against_js"));
+  }
+  addFile("pvp-kill-tally.json", makeFile(
+    ["pvp.kill_tally"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors
+  ));
+}
+
+function buildServitorExpPenalty() {
+  const vectors = [];
+  const baseCitations = ["l2solo-js-c4-rules-native", "l2solo-rust-c4-rules-verified", "lisvus-skill-summon", "lisvus-summon-instance"];
+  const skillIds = [
+    0, 13, 24, 25, 26, 282, 283, 284, 299, 300, 301, 302,
+    1110, 1111, 1112, 1127, 1128, 1129, 1130, 1153, 1154, 1155,
+    1224, 1225, 1226, 1227, 1228, 1229, 1275, 1276, 1277, 1278, 1279,
+    1328, 1330, 1331, 1332, 1333, 1334, 1335, 4294967295, 4294967296, -5,
+  ];
+  for (const skillId of skillIds) {
+    const expected = { penaltyPct: refServitorExpPenaltyPct(skillId) };
+    const citation = servitorXmlCitation(skillId);
+    const citations = citation ? [...baseCitations, citation] : baseCitations;
+    vectors.push(vec("servitor.exp_penalty", "skill-" + String(skillId).replace("-", "neg"), { skillId }, expected, "integer", citations, "reference_data_comparison"));
+  }
+  vectors.push(vec("servitor.exp_penalty", "skill-fractional-trunc-25.9", { skillId: 25.9 }, { penaltyPct: 15 }, "integer", [...baseCitations, "lisvus-skills-xml-0000-0099"], "reference_data_comparison"));
+  vectors.push(vec("servitor.exp_penalty", "skill-null", { skillId: null }, { penaltyPct: 0 }, "integer", baseCitations, "reference_data_comparison"));
+  vectors.push(vec("servitor.exp_penalty", "skill-string-25", { skillId: "25" }, { penaltyPct: 15 }, "integer", [...baseCitations, "lisvus-skills-xml-0000-0099"], "reference_data_comparison"));
+  addFile("servitor-exp-penalty.json", makeFile(
+    ["servitor.exp_penalty"],
+    { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_comparison"], citationIds: [] },
+    vectors
+  ));
+}
+
 function buildResurrect() {
   const vectors = [];
   const basePowers = [0, 30, 40, 50, 60, 70, 100];
@@ -609,7 +1211,21 @@ function crossCheck() {
       throw new Error("unexpected invoke " + name);
     }
   });
-  if (!realMob || !realParty || !realOverhit || !realDeath) {
+  const realCap = loadPreCutover("src/GameServer/Progression/ProgressionCap.js", {
+    invoke: (name) => {
+      if (name === "GameServer/DataCache") return { experience: C4_TABLE };
+      throw new Error("unexpected invoke " + name);
+    },
+  });
+  const realRates = loadPreCutover("src/GameServer/ProgressionRates.js");
+  const realKarma = loadPreCutover("src/GameServer/Karma.js");
+  const realPvp = loadPreCutover("src/GameServer/PvpRules.js", {
+    require: (p) => {
+      if (p === "./Karma") return realKarma;
+      throw new Error("unexpected require " + p);
+    },
+  });
+  if (!realMob || !realParty || !realOverhit || !realDeath || !realCap || !realRates || !realKarma || !realPvp) {
     console.warn("WARN: pre-cutover JS reference commit unavailable in this checkout; skipping real-module cross-check");
     return;
   }
@@ -666,6 +1282,129 @@ function crossCheck() {
     const result = realDeath.calculateLoss(actor, ctx, noPenaltyFile.provenance.deathTables[v.inputs.tableId]);
     assertClose({ eligible: result.eligible, reason: result.reason, expLost: result.expLost, expAfter: result.expAfterDeath }, { eligible: v.expected.eligible, reason: v.expected.reason, expLost: v.expected.expLost, expAfter: v.expected.expAfter }, "death no penalty " + v.id);
   }
+
+  // --- D1 slice cross-checks ---
+  const progressionFile = JSON.parse(files.get("oracle-vectors/progression-cap.json"));
+  const progressionTables = progressionFile.provenance.progressionTables;
+  for (const v of progressionFile.vectors) {
+    const table = progressionTables[v.inputs.tableId || "c4"];
+    if (v.ruleId === "progression.max_level") {
+      const cfg = { General: { maxLevel: v.inputs.maxLevel }, Progression: {} };
+      if (v.inputs.contentCap !== undefined) cfg.Progression.contentCap = v.inputs.contentCap;
+      if (v.expected.valid) {
+        const validated = realCap.validate(cfg);
+        assertClose({ maxLevel: validated.maxLevel, contentCap: validated.contentCap, effectiveCap: realCap.effectiveLevelCap(cfg) }, { maxLevel: v.expected.maxLevel, contentCap: v.expected.contentCap, effectiveCap: v.expected.effectiveCap }, "max level config " + v.id);
+        assertClose(realCap.maximumAllowedExperience(cfg, table), v.expected.maxAllowedExp, "max allowed exp " + v.id);
+        if (v.inputs.level !== undefined) assertClose(realCap.clampLevel(v.inputs.level, cfg), v.expected.clampedLevel, "clamp level " + v.id);
+      } else {
+        let threw = false;
+        try { realCap.validate(cfg); } catch { threw = true; }
+        if (!threw) throw new Error("progression.max_level invalid vector did not throw in JS: " + v.id);
+      }
+    } else if (v.ruleId === "progression.exp_cap_award") {
+      const cfg = { General: { maxLevel: v.inputs.capLevel }, Progression: { contentCap: v.inputs.capLevel } };
+      const actual = realCap.applyAward(v.inputs.currentExp, v.inputs.requestedExp, cfg, table);
+      assertClose(actual, { requested: v.expected.requested, accepted: v.expected.accepted, discarded: v.expected.discarded, totalExp: v.expected.totalExp }, "award " + v.id);
+      assertClose(realCap.maximumAllowedExperience(cfg, table), v.expected.maxAllowedExp, "award max allowed " + v.id);
+    } else if (v.ruleId === "progression.level_resolution") {
+      const cfg = { General: { maxLevel: v.inputs.capLevel }, Progression: { contentCap: v.inputs.capLevel } };
+      assertClose(realCap.levelForExperience(v.inputs.totalExp, v.inputs.fallback, cfg, table), v.expected.level, "level resolution " + v.id);
+      assertClose(realCap.clampTotalExperience(v.inputs.totalExp, cfg, table), v.expected.clampedExp, "level resolution clamp " + v.id);
+      assertClose(realCap.maximumAllowedExperience(cfg, table), v.expected.maxAllowedExp, "level resolution max " + v.id);
+    } else if (v.ruleId === "progression.overcap_policy") {
+      const cfg = { General: { maxLevel: v.inputs.capLevel }, Progression: { contentCap: v.inputs.capLevel } };
+      const award = realCap.applyAward(v.inputs.currentExp, v.inputs.requestedExp, cfg, table);
+      const resolved = realCap.levelForExperience(award.totalExp, v.inputs.currentLevel, cfg, table);
+      const level = v.inputs.path === "kill"
+        ? (resolved > v.inputs.currentLevel ? resolved : (resolved < v.inputs.currentLevel && v.inputs.currentLevel > v.inputs.capLevel ? resolved : v.inputs.currentLevel))
+        : Math.max(v.inputs.currentLevel, resolved);
+      assertClose({ totalExp: award.totalExp, level }, { totalExp: v.expected.totalExp, level: v.expected.level }, "overcap reference " + v.id);
+    }
+  }
+
+  const ratesFile = JSON.parse(files.get("oracle-vectors/rates-profile.json"));
+  const savedOptions = globalThis.options;
+  const savedEnv = process.env.L2NODE_PROGRESSION_RATE;
+  try {
+    for (const v of ratesFile.vectors) {
+      if (v.ruleId === "rates.progression_profile") {
+        globalThis.options = { default: { General: v.inputs.general } };
+        if (v.inputs.env === null || v.inputs.env === undefined) delete process.env.L2NODE_PROGRESSION_RATE;
+        else process.env.L2NODE_PROGRESSION_RATE = String(v.inputs.env);
+        realRates.reset();
+        assertClose(realRates.profile(), v.expected, "rates profile " + v.id);
+      } else if (v.ruleId === "rates.preset_normalization") {
+        assertClose(realRates.normalizePreset(v.inputs.preset), v.expected.normalizedPreset, "preset normalize " + v.id);
+        assertClose(realRates.PRESETS[v.expected.normalizedPreset].multiplier, v.expected.multiplier, "preset multiplier " + v.id);
+      }
+    }
+    const questAdenaFile = JSON.parse(files.get("oracle-vectors/quest-adena-scaling.json"));
+    for (const v of questAdenaFile.vectors) {
+      globalThis.options = { default: { General: { ...v.inputs.general, progressionPreset: v.inputs.preset } } };
+      delete process.env.L2NODE_PROGRESSION_RATE;
+      realRates.reset();
+      const rate = realRates.profile().questAdena;
+      assertClose(rate, v.expected.questAdenaRate, "quest adena rate " + v.id);
+      assertClose(Math.max(0, Math.floor(v.inputs.authoredAdena * rate)), v.expected.grantedAdena, "quest adena reward " + v.id);
+    }
+  } finally {
+    if (savedOptions === undefined) delete globalThis.options;
+    else globalThis.options = savedOptions;
+    if (savedEnv === undefined) delete process.env.L2NODE_PROGRESSION_RATE;
+    else process.env.L2NODE_PROGRESSION_RATE = savedEnv;
+    realRates.reset();
+  }
+
+  const karmaFile = JSON.parse(files.get("oracle-vectors/karma-exp-wash.json"));
+  for (const v of karmaFile.vectors) {
+    assertClose(realKarma.karmaWashForExperience(v.inputs.exp), v.expected.wash, "karma wash " + v.id);
+    const actor = { fetchKarma: () => Math.max(0, Number(v.inputs.karmaHeld) || 0) };
+    assertClose(realKarma.karmaLostForExperience(actor, v.inputs.exp), v.expected.lost, "karma lost " + v.id);
+  }
+
+  const pvpFile = JSON.parse(files.get("oracle-vectors/pvp-kill-tally.json"));
+  for (const v of pvpFile.vectors) {
+    if (v.id === "flag-duration-ms") {
+      assertClose(realPvp.FLAG_MS, v.expected.flagMs, "pvp flag ms");
+    } else if (v.id.startsWith("flags-attacker-")) {
+      assertClose(realPvp.flagsAttacker(v.inputs.targetKarma), v.expected.flagsAttacker, "flags attacker " + v.id);
+    } else if (v.id.startsWith("outcome-")) {
+      let outcome = null;
+      if (v.inputs.arenaSuppressed !== true) {
+        outcome = realPvp.killOutcome({
+          killerKarma: v.inputs.killerKarma,
+          victimKarma: v.inputs.victimKarma,
+          victimFlagged: v.inputs.victimFlagged,
+          mutualWar: v.inputs.mutualWar,
+          victimIsPlayer: v.inputs.victimIsPlayer,
+        });
+        if (v.inputs.activeSiegeBattlefield === true && (outcome === "pk" || outcome === "karma")) outcome = "none";
+      }
+      assertClose(outcome, v.expected.outcome, "kill outcome " + v.id);
+    } else if (v.id.startsWith("tally-")) {
+      const actual = realPvp.tallyAfterKill(v.inputs.killer, v.inputs.outcome, v.inputs.victimLevel);
+      assertClose(actual, v.expected, "kill tally " + v.id);
+    } else if (v.id.startsWith("scenario-")) {
+      let outcome = null;
+      if (v.inputs.arenaSuppressed !== true) {
+        outcome = realPvp.killOutcome({
+          killerKarma: v.inputs.killer.karma,
+          victimKarma: v.inputs.victim.karma,
+          victimFlagged: v.inputs.victim.flagged,
+          mutualWar: v.inputs.mutualWar,
+          victimIsPlayer: v.inputs.victim.isPlayer,
+        });
+        if (v.inputs.activeSiegeBattlefield === true && (outcome === "pk" || outcome === "karma")) outcome = "none";
+      }
+      const applied = outcome !== null && outcome !== "none";
+      const expected = {
+        outcome,
+        applied,
+        tally: applied ? realPvp.tallyAfterKill(v.inputs.killer, outcome, v.inputs.victim.level) : null,
+      };
+      assertClose(expected, v.expected, "kill tally scenario " + v.id);
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -717,6 +1456,12 @@ buildKillPipeline();
 buildDeathExpLoss();
 buildDeathNoPenalty();
 buildQuest();
+buildProgressionCap();
+buildRatesProfile();
+buildQuestAdena();
+buildKarmaExpWash();
+buildPvpKillTally();
+buildServitorExpPenalty();
 buildResurrect();
 buildExpTableComparison();
 buildNpcComparison();

@@ -117,8 +117,11 @@ dependency-free generator does not load.
 - **Quest reward ordering (JS parity):** `QuestStep.apply` scales
   `exp = round(stepExp * questExpRate * expMul)` and `sp = round(stepSp * questSpRate)`
   (max 0), where `questExpRate = preset * (questExpRate ?? questRewardRate)` and
-  `questSpRate = preset * (questSpRate ?? questRewardRate)`. The DB transaction then
-  applies the effective max-level/content cap.
+  `questSpRate = preset * (questSpRate ?? questRewardRate)`. Quest Adena (item 57)
+  scales independently as `floor(authoredAdena * questAdenaRate)` where
+  `questAdenaRate = preset * (questAdenaRate ?? questRewardRate)`; quest items and
+  objectives keep their authored counts. The DB transaction then applies the
+  effective max-level/content cap.
 - **Death EXP loss (C4 brackets):** `loss = Math.round(levelInterval * (bps / 100) / 100)`
   with `levelInterval = table[level] - table[level - 1]` (or
   `table[maxLevel - 1] - table[maxLevel - 2]` at/above `maxLevel`). The Rust

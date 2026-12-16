@@ -1,0 +1,967 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "servitor.exp_penalty"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_data_comparison"
+    ],
+    "citationIds": [
+      "l2solo-js-c4-rules-native",
+      "l2solo-rust-c4-rules-verified",
+      "lisvus-skill-summon",
+      "lisvus-skills-xml-0000-0099",
+      "lisvus-skills-xml-0200-0299",
+      "lisvus-skills-xml-0300-0399",
+      "lisvus-skills-xml-1100-1199",
+      "lisvus-skills-xml-1200-1299",
+      "lisvus-skills-xml-1300-1399",
+      "lisvus-summon-instance"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "skill-0",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 0
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-13",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 13
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-24",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 24
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-25",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 25
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-0000-0099"
+        ]
+      }
+    },
+    {
+      "id": "skill-26",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 26
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-282",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 282
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-283",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 283
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-0200-0299"
+        ]
+      }
+    },
+    {
+      "id": "skill-284",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 284
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-299",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 299
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-300",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 300
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-301",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 301
+      },
+      "expected": {
+        "penaltyPct": 30
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-0300-0399"
+        ]
+      }
+    },
+    {
+      "id": "skill-302",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 302
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1110",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1110
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1111",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1111
+      },
+      "expected": {
+        "penaltyPct": 30
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1100-1199"
+        ]
+      }
+    },
+    {
+      "id": "skill-1112",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1112
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1127",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1127
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1128",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1128
+      },
+      "expected": {
+        "penaltyPct": 30
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1100-1199"
+        ]
+      }
+    },
+    {
+      "id": "skill-1129",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1129
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1100-1199"
+        ]
+      }
+    },
+    {
+      "id": "skill-1130",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1130
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1153",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1153
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1154",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1154
+      },
+      "expected": {
+        "penaltyPct": 90
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1100-1199"
+        ]
+      }
+    },
+    {
+      "id": "skill-1155",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1155
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1224",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1224
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1225",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1225
+      },
+      "expected": {
+        "penaltyPct": 90
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1226",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1226
+      },
+      "expected": {
+        "penaltyPct": 30
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1227",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1227
+      },
+      "expected": {
+        "penaltyPct": 90
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1228",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1228
+      },
+      "expected": {
+        "penaltyPct": 90
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1229",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1229
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1275",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1275
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1276",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1276
+      },
+      "expected": {
+        "penaltyPct": 10
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1277",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1277
+      },
+      "expected": {
+        "penaltyPct": 10
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1278",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1278
+      },
+      "expected": {
+        "penaltyPct": 10
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1200-1299"
+        ]
+      }
+    },
+    {
+      "id": "skill-1279",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1279
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1328",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1328
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1330",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1330
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-1331",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1331
+      },
+      "expected": {
+        "penaltyPct": 5
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "skill-1332",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1332
+      },
+      "expected": {
+        "penaltyPct": 5
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "skill-1333",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1333
+      },
+      "expected": {
+        "penaltyPct": 5
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "skill-1334",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1334
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-1300-1399"
+        ]
+      }
+    },
+    {
+      "id": "skill-1335",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 1335
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-4294967295",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 4294967295
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-4294967296",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 4294967296
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-neg5",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": -5
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-fractional-trunc-25.9",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": 25.9
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-0000-0099"
+        ]
+      }
+    },
+    {
+      "id": "skill-null",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": null
+      },
+      "expected": {
+        "penaltyPct": 0
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance"
+        ]
+      }
+    },
+    {
+      "id": "skill-string-25",
+      "ruleId": "servitor.exp_penalty",
+      "arithmetic": "integer",
+      "inputs": {
+        "skillId": "25"
+      },
+      "expected": {
+        "penaltyPct": 15
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-rules-native",
+          "l2solo-rust-c4-rules-verified",
+          "lisvus-skill-summon",
+          "lisvus-summon-instance",
+          "lisvus-skills-xml-0000-0099"
+        ]
+      }
+    }
+  ]
+}
