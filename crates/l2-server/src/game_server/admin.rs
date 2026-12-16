@@ -205,7 +205,11 @@ pub(super) fn handle_bypass_admin_set_level(
     };
 
     let exp_table = runtime.world_data.static_world.experience();
-    let max_level = C4_MAX_LEVEL
+    let max_level = state
+        .sim
+        .config
+        .effective_max_level()
+        .min(C4_MAX_LEVEL)
         .min(exp_table.max_level().max(1) as u32)
         .max(1) as i32;
     let parsed_level = parts
@@ -3257,5 +3261,61 @@ mod tests {
         super::super::tests::send_logout(&mut c1);
         let _ = live_recv_until(&mut c1, 0x7e);
         server.close();
+    }
+
+    #[test]
+    fn admin_set_level_clamps_to_configured_effective_level_cap() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        state.sim.config.general.max_level = 60;
+        state.sim.config.progression.content_cap = Some(40);
+        let p1 = spawn_player(
+            &runtime,
+            &mut state,
+            1,
+            "headless_1",
+            "AdmCap1",
+            0,
+            1,
+            100,
+            100,
+            0,
+        );
+
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut out);
+        let pkts = packets_for(&out, 1);
+        let ui = parse_user_info_probe(pkts.iter().find(|p| p[0] == 0x04).unwrap());
+        assert_eq!(ui.level, 40, "admin-set-level must clamp to contentCap");
+        let su = pkts.iter().find(|p| p[0] == 0x0e).unwrap();
+        let (_, attrs) = parse_status_update_probe(su);
+        assert_eq!(attrs.get(&0x01).copied(), Some(40));
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(p1).unwrap().level,
+            40
+        );
+
+        // Without a contentCap the clamp is General.maxLevel.
+        state.sim.config.progression.content_cap = None;
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 76", &mut out);
+        let ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(ui.level, 60, "no contentCap clamps to General.maxLevel");
+
+        // A request above the effective cap is clamped, never rejected.
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 999", &mut out);
+        let ui = parse_user_info_probe(
+            packets_for(&out, 1)
+                .iter()
+                .find(|p| p[0] == 0x04)
+                .unwrap(),
+        );
+        assert_eq!(ui.level, 60);
     }
 }
