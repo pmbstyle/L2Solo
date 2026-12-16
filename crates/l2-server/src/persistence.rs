@@ -138,6 +138,10 @@ pub struct ClanMemberRow {
     pub level: i32,
     pub class_id: i32,
     pub privileges: i32,
+    /// True when the member's account is a bot (`bot_%`) or the character has a
+    /// persisted `bot_life_state` row. Used by the observer to tell legacy bot
+    /// clans from real player-managed clans.
+    pub is_bot: bool,
 }
 
 /// One persisted native bot life row (`bot_life_state`).
@@ -1402,8 +1406,10 @@ impl WorldStore {
     /// Members of one clan ordered by id.
     pub fn fetch_clan_members(&self, clan_id: i64) -> Vec<ClanMemberRow> {
         let Ok(mut stmt) = self.conn.prepare_cached(
-            "SELECT id, name, title, level, classId, clanPrivileges FROM characters \
-             WHERE clanId = ?1 ORDER BY id",
+            "SELECT c.id, c.name, c.title, c.level, c.classId, c.clanPrivileges, \
+             (c.username LIKE 'bot\\_%' ESCAPE '\\' \
+              OR EXISTS (SELECT 1 FROM bot_life_state l WHERE l.characterId = c.id)) \
+             FROM characters c WHERE c.clanId = ?1 ORDER BY c.id",
         ) else {
             return Vec::new();
         };
@@ -1415,9 +1421,34 @@ impl WorldStore {
                 level: r.get(3)?,
                 class_id: r.get(4)?,
                 privileges: r.get(5)?,
+                is_bot: r.get(6)?,
             })
         }) else {
             return Vec::new();
+        };
+        rows.filter_map(Result::ok).collect()
+    }
+
+    /// True when `character_id` belongs to a bot account (`bot_%`) or has a
+    /// persisted native bot life row.
+    pub fn character_is_bot(&self, character_id: i64) -> bool {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM characters c WHERE c.id = ?1 AND (c.username LIKE 'bot\\_%' ESCAPE '\\' \
+                 OR EXISTS (SELECT 1 FROM bot_life_state l WHERE l.characterId = c.id))",
+                params![character_id],
+                |_| Ok(()),
+            )
+            .is_ok()
+    }
+
+    /// Clan ids registered in the autonomous `clan_simulation_clans` table.
+    pub fn autonomous_clan_ids(&self) -> HashSet<i64> {
+        let Ok(mut stmt) = self.conn.prepare_cached("SELECT clanId FROM clan_simulation_clans") else {
+            return HashSet::new();
+        };
+        let Ok(rows) = stmt.query_map([], |r| r.get::<_, i64>(0)) else {
+            return HashSet::new();
         };
         rows.filter_map(Result::ok).collect()
     }

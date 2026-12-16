@@ -87,7 +87,7 @@ fn live_player_online(live: &ObserverLive, id: i64) -> bool {
 }
 
 pub(crate) fn effective_bots(live: &ObserverLive, now: u64) -> Vec<Value> {
-    if live.bots.is_empty() {
+    if live.bots.is_empty() && live.bots_enabled {
         fallback_bots(now)
     } else {
         live.bots.clone()
@@ -269,7 +269,7 @@ pub(crate) fn population_json(live: &ObserverLive) -> Value {
             .cloned()
             .unwrap_or(fallback)
     };
-    let market_stores = if live.market_stores.is_empty() {
+    let market_stores = if live.market_stores.is_empty() && live.bots_enabled {
         fallback_market_stores()
     } else {
         live.market_stores.clone()
@@ -1148,7 +1148,7 @@ fn default_history_window() -> Value {
 
 impl ObserverShared {
     pub(crate) fn market_json(&self, live: &ObserverLive, now: u64) -> Value {
-        let stores = if live.market_stores.is_empty() {
+        let stores = if live.market_stores.is_empty() && live.bots_enabled {
             fallback_market_stores()
         } else {
             live.market_stores.clone()
@@ -1158,7 +1158,13 @@ impl ObserverShared {
         } else {
             derive_items_from_stores(self, &stores)
         };
-        let (fallback_recent, fallback_by_item) = fallback_transactions(&stores, now);
+        // The synthetic idle-market transaction is part of the static demo
+        // fallback, so a no-bots runtime reports an empty market instead.
+        let (fallback_recent, fallback_by_item) = if live.bots_enabled {
+            fallback_transactions(&stores, now)
+        } else {
+            (Vec::new(), Vec::new())
+        };
         let recent = if live.market_transactions_recent.is_empty() {
             fallback_recent
         } else {

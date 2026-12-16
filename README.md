@@ -233,6 +233,8 @@ Committed defaults live in `config/default.ini`.
 
 Private local overrides go to `config/local.ini`. This is where API keys and a machine-specific SQLite path belong.
 
+The tracked `config/profiles/c4-player.ini` profile runs a no-bots player-core world on isolated ports and a separate database path; see [docs/testing/no-bots-player-core.md](docs/testing/no-bots-player-core.md) and `scripts/live-no-bots-smoke.js`.
+
 
 ## In-Game Commands
 

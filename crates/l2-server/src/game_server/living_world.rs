@@ -1543,7 +1543,9 @@ impl LivingWorld {
         }
 
         if now_ms >= self.next_party_ms {
-            self.form_parties();
+            if config.bot_population.enabled && config.bot_population.background_party_enabled {
+                self.form_parties();
+            }
             self.next_party_ms = now_ms + 15_000;
         }
         if now_ms >= self.next_clan_review_ms {
@@ -3541,4 +3543,52 @@ mod tests {
         assert!(!living.raid_bosses[0].alive);
     }
 
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn bots_disabled_ignores_persisted_bots_and_never_seeds_clans_or_merchants() {
+        let (dir, store, world) = temp_dir("no-bots");
+        let legacy_id = seed_bot_life(&store, 1, 0, 10, 500, -71_000);
+        let before = store.lock().unwrap().load_bot_life_states();
+        assert_eq!(before.len(), 1);
+        let mut config = SimulationConfig::default();
+        config.general = GeneralConfig::default();
+        config.seven_signs = SevenSignsConfig {
+            enabled: false,
+            ..SevenSignsConfig::default()
+        };
+        config.bot_population = BotPopulationConfig {
+            enabled: false,
+            ..BotPopulationConfig::default()
+        };
+        config.clan_simulation = ClanSimulationConfig {
+            enabled: false,
+            ..ClanSimulationConfig::default()
+        };
+        config.clan_wars = ClanWarsConfig { enabled: false };
+        config.sieges = SiegesConfig {
+            enabled: false,
+            bot_sieges: false,
+            ..SiegesConfig::default()
+        };
+        let mut living = LivingWorld::default();
+        let now = 3_000_000i64;
+        living.initialize(&world, &config, &store, now);
+        living.tick(&world, &config, &store, now + 1_000, &[]);
+        living.tick(&world, &config, &store, now + 600_000, &[]);
+        assert!(living.bots.is_empty(), "disabled population must not restore persisted bots");
+        assert!(living.clans.is_empty());
+        assert!(living.parties.is_empty());
+        assert!(living.market.is_empty());
+        assert!(
+            living.events.iter().all(|event| {
+                event.get("type").and_then(serde_json::Value::as_str) != Some("population")
+            }),
+            "disabled population must not queue bot waves"
+        );
+        let after = store.lock().unwrap().load_bot_life_states();
+        assert_eq!(after.len(), 1, "legacy bot rows must be preserved, not deleted or migrated");
+        assert_eq!(after[0].character_id, legacy_id);
+        assert_eq!(after[0].exp, 500);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
