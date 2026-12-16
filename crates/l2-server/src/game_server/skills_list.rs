@@ -79,6 +79,100 @@ pub(super) fn build_skills_list_packet(
     encode_skills_list(&entries)
 }
 
+/// Serializes active reuse deadlines into the JS-compatible
+/// `characters.skillCooldowns` JSON array: `[{id, until, level, duration}, ...]`
+/// ordered by skill id. Expired entries are omitted and `duration` keeps the
+/// original reuse duration when it is longer than the remaining time
+/// (`SkillReuse.entries`).
+pub(super) fn serialize_skill_cooldowns(session: &ConnSession, now_ms: u64) -> String {
+    let mut rows: Vec<(u32, u64, i32, u64)> = session
+        .skill_reuse_until
+        .iter()
+        .filter(|(_, &until)| until > now_ms)
+        .map(|(&skill_id, &until)| {
+            let remaining_ms = until.saturating_sub(now_ms);
+            let stored_duration = session
+                .skill_reuse_duration_ms
+                .get(&skill_id)
+                .copied()
+                .unwrap_or(0);
+            let level = session
+                .known_skills
+                .get(&(skill_id as i32))
+                .map(|&(level, _)| level.max(1))
+                .unwrap_or(1);
+            (skill_id, until, level, stored_duration.max(remaining_ms))
+        })
+        .collect();
+    rows.sort_by_key(|row| row.0);
+    let values: Vec<serde_json::Value> = rows
+        .into_iter()
+        .map(|(id, until, level, duration)| {
+            serde_json::json!({
+                "id": id,
+                "until": until,
+                "level": level,
+                "duration": duration,
+            })
+        })
+        .collect();
+    serde_json::to_string(&values).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// Restores active reuse deadlines from the JS-compatible `skillCooldowns` JSON
+/// (`SkillReuse.restore`): positive integer ids, finite `until` strictly in the
+/// future, level defaults to 1, and `duration` is at least the remaining time.
+/// Invalid JSON or rows are ignored and any previous state is cleared.
+pub(super) fn restore_skill_cooldowns(session: &mut ConnSession, raw: &str, now_ms: u64) {
+    session.skill_reuse_until.clear();
+    session.skill_reuse_duration_ms.clear();
+    let Ok(parsed) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return;
+    };
+    let Some(rows) = parsed.as_array() else {
+        return;
+    };
+    for row in rows {
+        let Some(obj) = row.as_object() else {
+            continue;
+        };
+        let id = obj
+            .get("id")
+            .and_then(serde_json::Value::as_i64)
+            .filter(|value| *value > 0 && *value <= i64::from(u32::MAX));
+        let Some(id) = id else {
+            continue;
+        };
+        let until = obj.get("until").and_then(|value| {
+            value.as_u64().or_else(|| {
+                value
+                    .as_f64()
+                    .filter(|number| number.is_finite() && *number >= 0.0)
+                    .map(|number| number.floor() as u64)
+            })
+        });
+        let Some(until) = until.filter(|until| *until > now_ms) else {
+            continue;
+        };
+        let stored_duration = obj
+            .get("duration")
+            .and_then(serde_json::Value::as_u64)
+            .or_else(|| {
+                obj.get("duration").and_then(|value| {
+                    value
+                        .as_f64()
+                        .filter(|number| number.is_finite() && *number >= 0.0)
+                        .map(|number| number.floor() as u64)
+                })
+            })
+            .unwrap_or(0);
+        session.skill_reuse_until.insert(id as u32, until);
+        session
+            .skill_reuse_duration_ms
+            .insert(id as u32, stored_duration.max(until.saturating_sub(now_ms)));
+    }
+}
+
 /// Builds `SkillCoolTime` (`0xc1`) entries `[id, level, durationSec, remainingSec, ...]`
 /// for active reuse deadlines, sorted by skill id for deterministic packets.
 pub(super) fn build_skill_cool_time_entries(session: &ConnSession, now_ms: u64) -> Vec<i32> {
@@ -299,5 +393,61 @@ mod tests {
         session.skill_reuse_until.clear();
         session.skill_reuse_until.insert(1177, now_ms);
         assert!(build_skill_cool_time_entries(&session, now_ms).is_empty());
+    }
+
+    #[test]
+    fn skill_cooldowns_serialize_and_restore_js_compatible_json() {
+        let now_ms = 1_700_000_000_000u64;
+        let mut session = ConnSession::new([0u8; 8]);
+        session.known_skills.insert(1216, (2, false));
+        session.skill_reuse_until.insert(1216, now_ms + 6_500);
+        session.skill_reuse_duration_ms.insert(1216, 10_000);
+        session.skill_reuse_until.insert(1177, now_ms + 3_000);
+        session.skill_reuse_until.insert(9999, now_ms); // expired -> omitted
+
+        let json = serialize_skill_cooldowns(&session, now_ms);
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
+        let rows = parsed.as_array().expect("JSON array");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["id"].as_i64(), Some(1177));
+        assert_eq!(rows[0]["until"].as_u64(), Some(now_ms + 3_000));
+        assert_eq!(rows[0]["level"].as_i64(), Some(1), "unknown skill level falls back to 1");
+        assert_eq!(rows[0]["duration"].as_u64(), Some(3_000), "remaining pays when no stored duration");
+        assert_eq!(rows[1]["id"].as_i64(), Some(1216));
+        assert_eq!(rows[1]["level"].as_i64(), Some(2));
+        assert_eq!(rows[1]["duration"].as_u64(), Some(10_000), "stored duration preserved");
+
+        let mut restored = ConnSession::new([0u8; 8]);
+        restored.known_skills.insert(1216, (2, false));
+        restore_skill_cooldowns(&mut restored, &json, now_ms);
+        assert_eq!(restored.skill_reuse_until.get(&1216), Some(&(now_ms + 6_500)));
+        assert_eq!(restored.skill_reuse_until.get(&1177), Some(&(now_ms + 3_000)));
+        assert_eq!(restored.skill_reuse_duration_ms.get(&1216), Some(&10_000));
+        assert_eq!(restored.skill_reuse_duration_ms.get(&1177), Some(&3_000));
+        assert_eq!(
+            build_skill_cool_time_entries(&restored, now_ms),
+            vec![1177, 1, 3, 3, 1216, 2, 10, 6]
+        );
+
+        // JS-style rows: missing level defaults to 1; expired, negative-id and
+        // missing-until rows are dropped; stored duration wins when longer.
+        let legacy = format!(
+            r#"[{{"id":1177,"until":{},"level":3,"duration":5000}},{{"id":1216,"until":{},"level":1,"duration":1}},{{"id":-1,"until":{}}},{{"id":3000,"until":{},"level":0}},{{"id":4000,"duration":1000}}]"#,
+            now_ms + 4_000,
+            now_ms - 1,
+            now_ms + 9_000,
+            now_ms + 2_000
+        );
+        restore_skill_cooldowns(&mut restored, &legacy, now_ms);
+        assert_eq!(restored.skill_reuse_until.len(), 2);
+        assert_eq!(restored.skill_reuse_until.get(&1177), Some(&(now_ms + 4_000)));
+        assert_eq!(restored.skill_reuse_duration_ms.get(&1177), Some(&5_000));
+        assert_eq!(restored.skill_reuse_until.get(&3000), Some(&(now_ms + 2_000)));
+        assert_eq!(restored.skill_reuse_duration_ms.get(&3000), Some(&2_000));
+
+        // Invalid JSON clears the maps instead of panicking (JS restore try/catch).
+        restore_skill_cooldowns(&mut restored, "not-json", now_ms);
+        assert!(restored.skill_reuse_until.is_empty());
+        assert!(restored.skill_reuse_duration_ms.is_empty());
     }
 }

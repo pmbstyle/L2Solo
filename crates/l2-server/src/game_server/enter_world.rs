@@ -112,6 +112,7 @@ impl GameRuntime {
             shortcut_pkt,
             expand_inv_level,
             effects_json,
+            skill_cooldowns_json,
             macros,
         ) = {
             let Ok(mut st) = self.store.lock() else {
@@ -122,6 +123,7 @@ impl GameRuntime {
             let shortcuts = st.shortcuts_for_character(ch.id);
             let macros = st.fetch_macros(ch.id);
             let effects_json = st.fetch_character_effects(ch.id);
+            let skill_cooldowns_json = st.fetch_character_skill_cooldowns(ch.id);
             let expand_inv = skills
                 .iter()
                 .find(|&&(id, _, _)| id == EXPAND_INVENTORY_SKILL_ID)
@@ -136,6 +138,7 @@ impl GameRuntime {
                 sc_pkt,
                 expand_inv,
                 effects_json,
+                skill_cooldowns_json,
                 macros,
             )
         };
@@ -181,7 +184,6 @@ impl GameRuntime {
             );
         let login_max_item_id = ch.items.iter().map(|it| it.id).max().unwrap_or(0);
         let items_pkt = build_items_list_sorted_packet(false, &ch.items);
-        let skill_cool_time_pkt = encode_skill_cool_time(&[]);
 
         let entity_id = ch.id as u32;
         let is_dead = ch.hp <= 0.0;
@@ -244,6 +246,11 @@ impl GameRuntime {
             for (self_id, level, passive) in skills {
                 session.known_skills.insert(self_id, (level, passive));
             }
+            super::skills_list::restore_skill_cooldowns(
+                session,
+                &skill_cooldowns_json,
+                now_ms,
+            );
             session.dwarven_recipes.clear();
             session.common_recipes.clear();
             for (recipe_id, recipe_type) in recipes {
@@ -263,6 +270,15 @@ impl GameRuntime {
             session.combat.reset();
             session.actor = Some(view);
         }
+        let skill_cool_time_pkt = state
+            .sessions
+            .get(&conn_id)
+            .map(|session| {
+                encode_skill_cool_time(&super::skills_list::build_skill_cool_time_entries(
+                    session, now_ms,
+                ))
+            })
+            .unwrap_or_else(|| encode_skill_cool_time(&[]));
 
         // Clan login window and relation mask for the final self broadcast.
         let (clan_window, entering_clan_leader): (ClanLoginPackets, Option<i64>) =

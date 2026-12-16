@@ -504,6 +504,25 @@ impl WorldStore {
                 ON character_saved_locations(characterId, id);",
         )
         .map_err(sql_err)?;
+        // Existing saves created before skill cooldowns were persisted (or by
+        // older native builds) get the JS-compatible column in place.
+        let has_skill_cooldowns = {
+            let mut stmt = conn
+                .prepare("PRAGMA table_info(characters)")
+                .map_err(sql_err)?;
+            let names = stmt
+                .query_map([], |r| r.get::<_, String>(1))
+                .map_err(sql_err)?;
+            let column_names: Vec<String> = names.flatten().collect();
+            column_names.iter().any(|name| name == "skillCooldowns")
+        };
+        if !has_skill_cooldowns {
+            conn.execute(
+                "ALTER TABLE characters ADD COLUMN skillCooldowns TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )
+            .map_err(sql_err)?;
+        }
         let accounts: i64 = conn
             .query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))
             .map_err(sql_err)?;
@@ -1073,6 +1092,39 @@ impl WorldStore {
         tx.execute(
             "UPDATE characters SET effects = ?1 WHERE id = ?2",
             params![effects_json, character_id],
+        )
+        .map_err(sql_err)?;
+        tx.commit().map_err(sql_err)?;
+        Ok(())
+    }
+
+    /// Reads the serialized `characters.skillCooldowns` JSON column for `character_id`
+    /// (empty string when absent). The value is a JS-compatible array of
+    /// `{id, until, level, duration}` rows.
+    pub fn fetch_character_skill_cooldowns(&self, character_id: i64) -> String {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(skillCooldowns, '') FROM characters WHERE id = ?1",
+                params![character_id],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap_or_default()
+    }
+
+    /// Persists the serialized `characters.skillCooldowns` JSON column for `character_id`.
+    pub fn save_character_skill_cooldowns(
+        &mut self,
+        character_id: i64,
+        cooldowns_json: &str,
+    ) -> io::Result<()> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        tx_require_character(&tx, character_id)?;
+        tx.execute(
+            "UPDATE characters SET skillCooldowns = ?1 WHERE id = ?2",
+            params![cooldowns_json, character_id],
         )
         .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
@@ -5946,6 +5998,39 @@ mod tests {
         let partial = s.character_by_id(created.id).unwrap();
         assert!((partial.max_cp - expected_max_cp).abs() < 1e-6);
         assert!((partial.cp - 12.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn open_migrates_skill_cooldowns_column_and_roundtrips_js_json() {
+        let dir = TempDirGuard::new("skill-cooldowns");
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        s.ensure_account("alice", "pw").unwrap();
+        let hero = s.create_character(spec("alice", "CooldownHero")).unwrap();
+
+        // Simulate a save created by an older native build without the column.
+        Connection::open(dir.db())
+            .unwrap()
+            .execute("ALTER TABLE characters DROP COLUMN skillCooldowns", [])
+            .expect("drop column to simulate pre-migration DB");
+        drop(s);
+
+        // Re-opening migrates the existing save in place.
+        let (mut s, _) = WorldStore::open(&dir.db()).unwrap();
+        assert_eq!(
+            s.fetch_character_skill_cooldowns(hero.id),
+            "[]",
+            "migrated column gets the JS default empty array"
+        );
+
+        let saved = r#"[{"id":1216,"until":1797405000000,"level":1,"duration":10000}]"#;
+        s.save_character_skill_cooldowns(hero.id, saved).unwrap();
+        assert_eq!(s.fetch_character_skill_cooldowns(hero.id), saved);
+        assert_eq!(s.fetch_character_skill_cooldowns(999_999), "");
+
+        // The value survives a reopen (existing JS databases keep their column).
+        drop(s);
+        let (s, _) = WorldStore::open(&dir.db()).unwrap();
+        assert_eq!(s.fetch_character_skill_cooldowns(hero.id), saved);
     }
 
     #[test]

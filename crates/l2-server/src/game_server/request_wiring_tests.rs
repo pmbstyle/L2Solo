@@ -715,6 +715,77 @@ fn live_skills_list_armor_sets_cool_time_and_shortcuts_over_tcp() {
     assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
 }
 
+#[test]
+fn live_skill_cooldowns_persist_across_relogin_over_tcp() {
+    let env = TestEnv::start("wave1_cooldown_relogin");
+    let char_id = env.seed_character("headless_1", "CooldownMage", 10, 0, vec![], vec![]);
+
+    let mut c = login_and_enter(env.port, "headless_1", 0);
+    c.set_read_timeout(Duration::from_secs(8));
+
+    // Cast Self Heal (1216, self target, 10 s reuse), then confirm the live cooldown.
+    send_skill_use(&mut c, 1216);
+    let _ = c.recv_until_opcode(0x48);
+    send_cool_time_request(&mut c);
+    let cool = c.recv_until_opcode(0xc1);
+    let mut cr = PacketReader::new(&cool);
+    assert_eq!(cr.read_d().unwrap(), 1, "one live cooldown");
+    assert_eq!(cr.read_d().unwrap(), 1216);
+
+    send_logout(&mut c);
+    assert_eq!(c.recv_until_opcode(0x7e)[0], 0x7e);
+
+    // Logout persists the JS-compatible cooldown rows in SQLite.
+    let persisted = env
+        .store
+        .lock()
+        .unwrap()
+        .fetch_character_skill_cooldowns(char_id);
+    let parsed: serde_json::Value =
+        serde_json::from_str(&persisted).expect("persisted skillCooldowns must be JSON");
+    let rows = parsed.as_array().expect("JSON array");
+    assert_eq!(rows.len(), 1, "persisted rows: {persisted}");
+    assert_eq!(rows[0]["id"].as_i64(), Some(1216));
+    assert_eq!(rows[0]["level"].as_i64(), Some(1));
+    assert!(rows[0]["until"].as_u64().unwrap() > 0);
+    assert!(rows[0]["duration"].as_u64().unwrap() >= 1);
+
+    // Relogin within the 10 s window restores the cooldown into ItemWorld and the
+    // login SkillCoolTime packet.
+    let mut c2 = connect_and_select(env.port, "headless_1", 0);
+    c2.set_read_timeout(Duration::from_secs(8));
+    send_enter_world(&mut c2);
+    let login_cool = c2.recv_until_opcode(0xc1);
+    let mut lr = PacketReader::new(&login_cool);
+    assert_eq!(
+        lr.read_d().unwrap(),
+        1,
+        "login SkillCoolTime must carry the restored cooldown"
+    );
+    assert_eq!(lr.read_d().unwrap(), 1216);
+    assert_eq!(lr.read_d().unwrap(), 1);
+    let duration_sec = lr.read_d().unwrap();
+    let remaining_sec = lr.read_d().unwrap();
+    assert!(
+        duration_sec >= remaining_sec && remaining_sec >= 1,
+        "restored duration {duration_sec} / remaining {remaining_sec}"
+    );
+
+    send_cool_time_request(&mut c2);
+    let cool2 = c2.recv_until_opcode(0xc1);
+    let mut cr2 = PacketReader::new(&cool2);
+    assert_eq!(cr2.read_d().unwrap(), 1);
+    assert_eq!(cr2.read_d().unwrap(), 1216);
+    assert_eq!(cr2.read_d().unwrap(), 1);
+
+    // Recasting while the restored cooldown is live is rejected.
+    send_skill_use(&mut c2, 1216);
+    assert_eq!(c2.recv_until_opcode(0x25)[0], 0x25);
+
+    send_logout(&mut c2);
+    let _ = c2.recv_until_opcode(0x7e);
+}
+
 // ---------------------------------------------------------------------------
 // P0: macros + persistence + MacroList + shortcut cleanup + 24-macro cap
 // ---------------------------------------------------------------------------

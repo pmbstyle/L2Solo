@@ -83,6 +83,9 @@ pub(super) fn despawn_session_actor(
     session.known_bots.clear();
     let now_ms = state.wall_clock.now_ms();
     let effects_json = super::effects::serialize_effects_json(&session.effects, now_ms);
+    // Capture reuse deadlines while known_skills is still populated for the JS
+    // {id, until, level, duration} rows; the maps are cleared just below.
+    let cooldowns_json = super::skills_list::serialize_skill_cooldowns(session, now_ms);
     session.effects.clear();
     session.next_effect_expiry_ms = None;
     session.pending_death_effect_recompute = false;
@@ -139,9 +142,11 @@ pub(super) fn despawn_session_actor(
             let _ = st.record_location(char_id, lx, ly, lz, actor.head, false);
             let _ = st.record_vitals(char_id, hp, max_hp, mp, max_mp, true);
             let _ = st.save_character_effects(char_id, &effects_json);
+            let _ = st.save_character_skill_cooldowns(char_id, &cooldowns_json);
         }
     } else if let Ok(mut st) = store.lock() {
         let _ = st.save_character_effects(char_id, &effects_json);
+        let _ = st.save_character_skill_cooldowns(char_id, &cooldowns_json);
     }
 
     let del_pkt = encode_delete_ob(char_id as i32);

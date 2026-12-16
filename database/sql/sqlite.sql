@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS characters (
     maxMp REAL NOT NULL,
     cp REAL,
     effects TEXT,
+    skillCooldowns TEXT NOT NULL DEFAULT '[]',
     exp INTEGER NOT NULL DEFAULT 0,
     sp INTEGER NOT NULL DEFAULT 0,
     pk INTEGER NOT NULL DEFAULT 0,
