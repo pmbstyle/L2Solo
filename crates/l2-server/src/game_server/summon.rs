@@ -248,6 +248,7 @@ pub(super) fn place_summon(
             head: owner_head,
             dead: false,
             state_run: false,
+            show_summon_animation: true,
             state_attack: false,
             combat: None,
             spoil: None,
@@ -295,6 +296,9 @@ pub(super) fn place_summon(
     );
     state.npc_world.owner_to_summon.insert(char_id, npc_id);
 
+    // C4 fresh summons spawn in run/follow mode and play the client summon
+    // materialization animation, so the run state must be set before NpcInfo.
+    start_follow_owner(state, npc_id, now_ms, outbound);
     notify_npc_spawned_to_nearby(
         state,
         npc_id,
@@ -304,8 +308,9 @@ pub(super) fn place_summon(
         state.npc_world.show_monster_level,
         outbound,
     );
-
-    start_follow_owner(state, npc_id, now_ms, outbound);
+    if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+        npc.show_summon_animation = false;
+    }
     Some(npc_id)
 }
 
@@ -605,6 +610,35 @@ pub(super) fn clear_npc_references_and_send_delete(
             }
         }
     }
+}
+
+/// Removes a consumed monster corpse immediately and tells its viewers
+/// `DeleteObject`; the already-scheduled respawn entry keeps running.
+pub(super) fn consume_npc_corpse(
+    state: &mut WorldState,
+    npc_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+        return;
+    };
+    // Corpse-mob summons consume only dead attackable monster corpses; dead
+    // summons/pets are killable but never valid corpse targets.
+    if !npc.dead || !npc.template.is_attackable() {
+        return;
+    }
+    state.npc_world.npcs.remove(&npc_id);
+    state.npc_world.npc_effects.remove(&npc_id);
+    state.npc_world.drop_attacker_levels.remove(&npc_id);
+    if state.npc_world.active_combat_set.remove(&npc_id) {
+        state
+            .npc_world
+            .active_combat_npcs
+            .retain(|&id| id != npc_id);
+    }
+    state.hot_world.remove_entity(npc_id);
+    state.aoi_grid.remove(npc_id);
+    clear_npc_references_and_send_delete(state, npc_id, None, outbound);
 }
 
 pub(super) struct MovedSummonTravel {
@@ -1596,6 +1630,15 @@ mod tests {
             .find(|p| p[0] == 0x16)
             .expect("NpcInfo emitted on place_summon");
         assert_matches_summon_golden("summon.NpcInfo.12006", "NpcInfo", npc_info);
+        // Fresh C4 summons must spawn in run state with the summon materialization
+        // flag (state_invisible=2) and the real movement speed ratio (1.0 unbuffed).
+        assert_eq!(npc_info[118], 1, "fresh summon NpcInfo state_run");
+        assert_eq!(npc_info[121], 2, "fresh summon NpcInfo summon spawn flag");
+        assert_eq!(
+            f64::from_le_bytes(npc_info[73..81].try_into().unwrap()),
+            1.0,
+            "fresh summon NpcInfo movement speed ratio"
+        );
 
         let pet_info = build_pet_info_packet(&state, summon_id, now_ms, 1).unwrap();
         assert_matches_summon_golden("summon.PetInfo", "PetInfo", &pet_info);

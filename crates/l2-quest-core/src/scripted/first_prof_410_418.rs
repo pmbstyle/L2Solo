@@ -704,6 +704,7 @@ fn q410_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 3050)
             .take(Q410_COFFIN_ETERNAL_REST)
             .give(Q410_GAZE_OF_ABYSS, 1)
             .sound(SOUND_FINISH)
@@ -855,6 +856,7 @@ fn q411_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 3930)
             .take(Q411_ARKENIA_RECOMMEND)
             .give(Q411_IRON_HEART, 1)
             .sound(SOUND_FINISH)
@@ -1048,6 +1050,7 @@ fn q412_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 1650)
             .take(Q412_SEED_OF_DESPAIR)
             .take(Q412_SEED_OF_ANGER)
             .take(Q412_SEED_OF_HORROR)
@@ -1228,6 +1231,7 @@ fn q413_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 3120)
             .take(Q413_ANDARIEL_BOOK)
             .take(Q413_GARMIEL_BOOK)
             .give(Q413_ORB_OF_ABYSS, 1)
@@ -1402,6 +1406,7 @@ fn q414_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                 "",
             ),
         )
+        .reward_exp_sp(3200, 2360)
         .take_all(Q414_HEAD_OF_BETRAYER)
         .take(Q414_BETRAYER_UMBAR_REPORT)
         .remove_radar(Q414_UMBAR_LOC.0, Q414_UMBAR_LOC.1, Q414_UMBAR_LOC.2)
@@ -1600,6 +1605,7 @@ fn q415_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 3380)
             .take(Q415_IRON)
             .take(Q415_FIERY)
             .take(Q415_TORUKU_LETTER)
@@ -1804,6 +1810,7 @@ fn q416_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 2600)
             .take_all(Q416_TOTEM_BLOOD)
             .give(Q416_MEDIUM, 1)
             .sound(SOUND_FINISH)
@@ -2061,6 +2068,7 @@ fn q417_on_talk(
                 "",
             ),
         )
+        .reward_exp_sp(3200, 7080)
         .take(Q417_UNDIES)
         .give(Q417_RING, 1)
         .sound(SOUND_FINISH)
@@ -2221,6 +2229,7 @@ fn q418_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 2790)
             .take(Q418_PASS1)
             .take(Q418_PASS2)
             .take(Q418_BOX2)

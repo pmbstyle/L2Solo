@@ -483,11 +483,15 @@ impl WorldStore {
         }
         let existed = db_path.exists();
         let conn = Connection::open(db_path).map_err(sql_err)?;
+        // Set the busy timeout before switching journal mode: changing to WAL
+        // takes a write lock and otherwise fails immediately with SQLITE_BUSY
+        // when another connection (or a parallel test process) holds the file.
         conn.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; \
-             PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;",
+            "PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;",
         )
         .map_err(sql_err)?;
+        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")
+            .map_err(sql_err)?;
         let has_accounts: bool = conn
             .query_row(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'",

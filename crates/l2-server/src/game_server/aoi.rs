@@ -21,6 +21,10 @@ pub(super) fn live_char_info_for_session(
     ))
 }
 
+/// Vertical window for NPC visibility. Multi-level catacombs sit ~1,700u
+/// below the surface while normal hills/walls stay inside this window.
+const NPC_VISIBILITY_MAX_Z_DELTA: f64 = 1200.0;
+
 pub(super) fn refresh_all_aoi(
     state: &mut WorldState,
     aoi_radius: f64,
@@ -35,13 +39,14 @@ pub(super) fn refresh_all_aoi(
                 char_id,
                 f64::from(snap.x),
                 f64::from(snap.y),
+                f64::from(snap.z),
             ));
         }
     }
 
     let online_len = state.aoi_online_scratch.len();
     for idx in 0..online_len {
-        let (conn_id, char_id, x, y) = state.aoi_online_scratch[idx];
+        let (conn_id, char_id, x, y, z) = state.aoi_online_scratch[idx];
         state.aoi_scratch_ids.clear();
         state
             .aoi_grid
@@ -68,7 +73,14 @@ pub(super) fn refresh_all_aoi(
                     .scratch_desired_bots
                     .insert(id_i64);
             } else if state.npc_world.npcs.contains_key(&eid) {
-                state.aoi_desired_npcs.insert(eid);
+                let dz = state
+                    .hot_world
+                    .get_entity(eid)
+                    .map(|s| (f64::from(s.z) - z).abs())
+                    .unwrap_or(0.0);
+                if dz <= NPC_VISIBILITY_MAX_Z_DELTA {
+                    state.aoi_desired_npcs.insert(eid);
+                }
             } else if state.ground_items.contains(eid) {
                 state.aoi_desired_ground_items.insert(eid);
             }
@@ -291,7 +303,7 @@ pub(super) fn notify_npc_spawned_to_nearby(
     outbound: &mut Vec<OutboundCmd>,
 ) {
     let now_ms = state.wall_clock.now_ms();
-    let Some(pkt) = state.npc_world.npcs.get(&npc_id).and_then(|npc| {
+    let Some((pkt, npc_z)) = state.npc_world.npcs.get(&npc_id).and_then(|npc| {
         let snap = state.hot_world.get_entity(npc_id)?;
         let effs = state
             .npc_world
@@ -299,12 +311,9 @@ pub(super) fn notify_npc_spawned_to_nearby(
             .get(&npc_id)
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        Some(build_npc_info_packet_with_effects(
-            npc,
-            &snap,
-            show_monster_level,
-            effs,
-            now_ms,
+        Some((
+            build_npc_info_packet_with_effects(npc, &snap, show_monster_level, effs, now_ms),
+            f64::from(snap.z),
         ))
     }) else {
         return;
@@ -316,7 +325,8 @@ pub(super) fn notify_npc_spawned_to_nearby(
         if let Some(psnap) = state.hot_world.get_entity(char_id as u32) {
             let dx = f64::from(psnap.x) - npc_x;
             let dy = f64::from(psnap.y) - npc_y;
-            if dx * dx + dy * dy <= radius_sq {
+            let dz = f64::from(psnap.z) - npc_z;
+            if dx * dx + dy * dy <= radius_sq && dz.abs() <= NPC_VISIBILITY_MAX_Z_DELTA {
                 state.aoi_scratch_ids.push(char_id as u32);
             }
         }

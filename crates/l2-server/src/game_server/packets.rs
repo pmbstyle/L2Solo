@@ -1078,6 +1078,17 @@ pub(super) fn build_npc_info_packet_with_effects(
         f64::from(tmpl.atk_spd),
         f64::from(eff_atk_spd),
     );
+    // C4 NpcInfo carries the current movement speed ratio, not a fixed 1.1.
+    let (base_move_spd, eff_move_spd) = if npc.state_run {
+        (tmpl.run_spd, eff_run_spd)
+    } else {
+        (tmpl.walk_spd, eff_walk_spd)
+    };
+    let move_spd_mult = if base_move_spd > 0 {
+        f64::from(eff_move_spd) / f64::from(base_move_spd)
+    } else {
+        1.0
+    };
 
     let mut ints = [0i32; NPC_INFO_INTS_LEN];
     ints[0] = npc.id as i32;
@@ -1097,10 +1108,11 @@ pub(super) fn build_npc_info_packet_with_effects(
     ints[14] = i32::from(npc.state_run);
     ints[15] = i32::from(npc.state_attack);
     ints[16] = i32::from(npc.dead);
-    ints[17] = 0; // state_invisible
+    // C4 state_invisible: 0 normal/teleported, 1 invisible, 2 summoned spawn animation.
+    ints[17] = if npc.show_summon_animation { 2 } else { 0 };
     ints[18] = abnormal_mask as i32;
 
-    let f64s: [f64; NPC_INFO_F64S_LEN] = [atk_spd_mult, tmpl.radius, tmpl.size];
+    let f64s: [f64; NPC_INFO_F64S_LEN] = [atk_spd_mult, tmpl.radius, tmpl.size, move_spd_mult];
     encode_npc_info(&ints, &f64s, &tmpl.name, title)
 }
 

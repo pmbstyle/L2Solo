@@ -252,6 +252,9 @@ fn target_is_valid(
     };
     let target_i64 = i64::from(target_id);
     if session.known_bots.contains(&target_i64) {
+        if semantic.target == "corpse_mob" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         // Bot targets: offensive skills only (bots have no effect store yet).
         if semantic.target != "enemy" {
             return Err(None);
@@ -280,6 +283,9 @@ fn target_is_valid(
             return Err(None);
         };
         let corpse_target = is_corpse_target_kind(&semantic.target);
+        if semantic.target == "corpse_mob" && !npc.template.is_attackable() {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         if corpse_target != npc.dead {
             return Err(None);
         }
@@ -301,6 +307,11 @@ fn target_is_valid(
     }
 
     if session.known_actors.contains(&target_i64) {
+        // Corpse-mob skills consume monster corpses only; living players,
+        // bots and player corpses are not valid targets in C4.
+        if semantic.target == "corpse_mob" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         if semantic.target == "enemy" {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
@@ -1268,7 +1279,7 @@ pub(super) fn tick_player_skill_cast(
                     .and_then(|d| d.resolve_level_def(cast.skill_level).map(|ld| (d, ld)))
                 {
                     let aoi_radius = state.npc_world.aoi_radius;
-                    super::summon::place_summon(
+                    let placed = super::summon::place_summon(
                         world_data,
                         state,
                         conn_id,
@@ -1280,6 +1291,9 @@ pub(super) fn tick_player_skill_cast(
                         aoi_radius,
                         outbound,
                     );
+                    if placed.is_some() && cast.is_corpse_target {
+                        super::summon::consume_npc_corpse(state, cast.target_id, outbound);
+                    }
                 }
             } else if cast.is_drain_skill {
                 apply_skill_drain(
@@ -2767,5 +2781,184 @@ mod tests {
         let semantic = resolve_rule(1047, 1, "Mana Regeneration", 1.0, 1_200_000.0, true, -1.0);
         assert_eq!(semantic.item_consume_id, Some(3031.0));
         assert_eq!(semantic.level_depend, None, "absent levelDepend stays distinguishable from explicit 0");
+    }
+
+    /// Inserts a dead summon/pet-like NPC (killable, but not attackable) for
+    /// corpse-mob target negative controls.
+    fn insert_dead_summon_for_test(state: &mut WorldState, like_npc_id: u32) -> u32 {
+        let summon_id = state.npc_world.allocate_id();
+        let mut template = (*state.npc_world.npcs.get(&like_npc_id).unwrap().template).clone();
+        template.kind = "Summon".to_string();
+        let (x, y, z) = {
+            let snap = state.hot_world.get_entity(like_npc_id).expect("source entity");
+            (snap.x, snap.y, snap.z)
+        };
+        state.npc_world.npcs.insert(
+            summon_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: summon_id,
+                template: Arc::new(template),
+                blueprint: None,
+                head: 0,
+                dead: true,
+                state_run: false,
+                show_summon_animation: false,
+                state_attack: false,
+                combat: None,
+                spoil: None,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: summon_id,
+                flags: 0,
+                hp: 1.0,
+                max_hp: 1.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x,
+                y,
+                z,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(summon_id);
+        summon_id
+    }
+
+    #[test]
+    fn corpse_mob_skill_rejects_living_players_bots_player_corpses_and_dead_summons() {
+        use l2_skills_core::skill_rules::resolve_rule;
+
+        let (_world_data, _store, mut state, player_id, mob_id) = mystic_test_world(62.0, -90400);
+        let semantic = resolve_rule(1129, 1, "Summon Reanimated Man", 1.0, 0.0, true, -1.0);
+        assert_eq!(semantic.target, "corpse_mob", "skill 1129 target kind");
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(mob_id);
+
+        // Self is never a valid corpse target.
+        assert!(matches!(
+            target_is_valid(&state, 1, player_id, player_id, &semantic, false),
+            Err(Some(CONSOLE_INCORRECT_TARGET))
+        ));
+
+        // A living player, and even a dead player corpse, is not a monster corpse.
+        let other_player_id = player_id + 1;
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: other_player_id,
+                flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+                hp: 100.0,
+                max_hp: 100.0,
+                mp: 50.0,
+                max_mp: 50.0,
+                cp: 40.0,
+                max_cp: 40.0,
+                hp_regen: 2.0,
+                mp_regen: 1.0,
+                cp_regen: 1.0,
+                x: -90500.0,
+                y: 248250.0,
+                z: -3568.0,
+                move_speed: 120.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.char_to_conn.insert(i64::from(other_player_id), 2);
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_actors
+            .insert(i64::from(other_player_id));
+        assert!(matches!(
+            target_is_valid(&state, 1, player_id, other_player_id, &semantic, false),
+            Err(Some(CONSOLE_INCORRECT_TARGET))
+        ));
+        state.hot_world.set_flags(other_player_id, 0);
+        assert!(matches!(
+            target_is_valid(&state, 1, player_id, other_player_id, &semantic, false),
+            Err(Some(CONSOLE_INCORRECT_TARGET))
+        ));
+
+        // Bots are rejected too.
+        let bot_id = other_player_id + 1;
+        state
+            .sessions
+            .get_mut(&1)
+            .unwrap()
+            .known_bots
+            .insert(i64::from(bot_id));
+        assert!(matches!(
+            target_is_valid(&state, 1, player_id, bot_id, &semantic, false),
+            Err(Some(CONSOLE_INCORRECT_TARGET))
+        ));
+
+        // Dead summons/pets are killable but not attackable, so they must never be
+        // consumed as corpse_mob targets (JS SkillExec requires attackable && dead).
+        let dead_summon_id = insert_dead_summon_for_test(&mut state, mob_id);
+        assert!(matches!(
+            target_is_valid(&state, 1, player_id, dead_summon_id, &semantic, false),
+            Err(Some(CONSOLE_INCORRECT_TARGET))
+        ));
+
+        // Positive control: a dead attackable monster corpse is a valid corpse_mob target.
+        state.npc_world.npcs.get_mut(&mob_id).unwrap().dead = true;
+        state.hot_world.set_flags(mob_id, 0);
+        assert!(target_is_valid(&state, 1, player_id, mob_id, &semantic, false).is_ok());
+    }
+
+    #[test]
+    fn consuming_a_monster_corpse_removes_it_and_broadcasts_delete() {
+        let (_world_data, _store, mut state, _player_id, mob_id) = mystic_test_world(62.0, -90400);
+        let session = state.sessions.get_mut(&1).unwrap();
+        session.known_npcs.insert(mob_id);
+        session.target_id = Some(mob_id as i32);
+        state.npc_world.npcs.get_mut(&mob_id).unwrap().dead = true;
+        state.hot_world.set_flags(mob_id, 0);
+        state.npc_world.record_drop_attacker_levels(mob_id, 5.0, 5.0);
+
+        let mut out = Vec::new();
+        crate::game_server::summon::consume_npc_corpse(&mut state, mob_id, &mut out);
+
+        assert!(!state.npc_world.npcs.contains_key(&mob_id), "corpse must leave NpcWorld");
+        assert!(state.hot_world.get_entity(mob_id).is_none(), "corpse must leave hot world");
+        assert!(
+            !state.npc_world.drop_attacker_levels.contains_key(&mob_id),
+            "consumed corpse must clear recorded drop-attacker levels"
+        );
+        let session = state.sessions.get(&1).unwrap();
+        assert!(!session.known_npcs.contains(&mob_id), "viewer must forget the corpse");
+        assert!(session.target_id.is_none(), "target must be cleared");
+        let ops: Vec<u8> = packets_of(&out).iter().map(|p| p[0]).collect();
+        assert!(ops.contains(&0x12), "consumed corpse must broadcast DeleteObject, got {ops:?}");
+
+        // Negative control: a living NPC is never removed by corpse consumption.
+        let (_world_data, _store, mut state, _player_id, living_mob_id) =
+            mystic_test_world(62.0, -90400);
+        let mut out = Vec::new();
+        crate::game_server::summon::consume_npc_corpse(&mut state, living_mob_id, &mut out);
+        assert!(state.npc_world.npcs.contains_key(&living_mob_id));
+        assert!(packets_of(&out).is_empty());
+
+        // Negative control: a dead summon/pet is killable but not attackable, so
+        // corpse consumption must leave it alone and emit no DeleteObject.
+        let (_world_data, _store, mut state, _player_id, mob_id) = mystic_test_world(62.0, -90400);
+        let dead_summon_id = insert_dead_summon_for_test(&mut state, mob_id);
+        let mut out = Vec::new();
+        crate::game_server::summon::consume_npc_corpse(&mut state, dead_summon_id, &mut out);
+        assert!(state.npc_world.npcs.contains_key(&dead_summon_id));
+        assert!(packets_of(&out).is_empty());
     }
 }

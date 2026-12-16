@@ -1029,7 +1029,7 @@ fn q215_on_event(ctx: &SecondProfContext, event: &str) -> SecondProfOutcome {
             .takes(takes)
             .gives(row.gives.to_vec());
         if finish {
-            st = st.completed(77832, 16000);
+            st = st.completed(77382, 16000);
         }
         out.h_step(st);
     } else {

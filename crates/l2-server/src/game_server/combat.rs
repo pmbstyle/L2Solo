@@ -2095,7 +2095,10 @@ mod tests {
     use std::collections::BTreeMap;
     use l2_c4_protocol::wire::PacketReader;
     use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_REAL_PLAYER};
+    use std::sync::atomic::AtomicU64;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT_TEMP_DB: AtomicU64 = AtomicU64::new(0);
 
     fn test_world_state(
         gremlin_hp: f64,
@@ -2268,7 +2271,11 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let db_path = std::env::temp_dir().join(format!("l2_combat_exp_{nanos}.sqlite"));
+        let db_path = std::env::temp_dir().join(format!(
+            "l2_combat_exp_{}_{}_{nanos}.sqlite",
+            std::process::id(),
+            NEXT_TEMP_DB.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        ));
         let _ = std::fs::remove_file(&db_path);
         let (mut store, _) = WorldStore::open(&db_path).unwrap();
         store.ensure_account("headless_1", "test").unwrap();
@@ -2948,6 +2955,7 @@ mod tests {
                 head: 0,
                 dead: false,
                 state_run: false,
+                show_summon_animation: false,
                 state_attack: false,
                 combat: None,
                 spoil: None,
@@ -3732,6 +3740,41 @@ mod tests {
         let st = store.lock().unwrap();
         let ch = st.character_by_id(i64::from(player_id)).unwrap();
         assert_eq!((ch.level, ch.exp, ch.sp), (3, 2000, 2));
+    }
+
+    #[test]
+    fn underground_npc_is_not_visible_to_surface_player() {
+        let (_world_data, _store, mut state, _player_id, gremlin_id, helper_id) =
+            test_world_state(62.0);
+        let npc_info_ids = |out: &[OutboundCmd]| -> Vec<i32> {
+            outgoing_bodies(out)
+                .iter()
+                .filter(|body| body.first().copied() == Some(0x16))
+                .filter_map(|body| PacketReader::new(body).read_d().ok())
+                .collect()
+        };
+
+        // Catacomb monster ~2,300u below the surface at the same X/Y.
+        state
+            .hot_world
+            .set_position(gremlin_id, -71300.0, 258271.0, -5404.0);
+        state.sessions.get_mut(&1).unwrap().known_npcs.clear();
+        let mut out = Vec::new();
+        refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        let known = &state.sessions.get(&1).unwrap().known_npcs;
+        assert!(known.contains(&helper_id), "surface NPC stays visible");
+        assert!(!known.contains(&gremlin_id), "underground NPC must be filtered by |dz|");
+        assert!(!npc_info_ids(&out).contains(&(gremlin_id as i32)));
+
+        // Positive control: moving the same monster to surface Z makes it visible.
+        state
+            .hot_world
+            .set_position(gremlin_id, -71300.0, 258271.0, -3104.0);
+        state.sessions.get_mut(&1).unwrap().known_npcs.remove(&gremlin_id);
+        out.clear();
+        refresh_all_aoi(&mut state, 3200.0, true, &mut out);
+        assert!(state.sessions.get(&1).unwrap().known_npcs.contains(&gremlin_id));
+        assert!(npc_info_ids(&out).contains(&(gremlin_id as i32)));
     }
 
 }

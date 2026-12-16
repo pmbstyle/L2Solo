@@ -737,6 +737,7 @@ fn q401_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                 "",
             ),
         )
+        .reward_exp_sp(3200, 1500)
         .take_all(Q401_POISON_SPIDER_LEG)
         .take(Q401_RUSTED_SWORD_3)
         .give(Q401_MEDALLION_OF_WARRIOR, 1)
@@ -1108,6 +1109,7 @@ fn q403_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                 "",
             ),
         );
+        out.reward_exp_sp(3200, 1130);
         for item in [
             Q403_NETIS_BOW,
             Q403_NETIS_DAGGER,
@@ -1432,6 +1434,7 @@ fn q404_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             );
+            out.reward_exp_sp(3200, 2020);
             for item in signs {
                 out.take(item);
             }
@@ -1588,6 +1591,7 @@ fn q405_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 5610)
             .take(Q405_LETTER_OF_ORDER_2)
             .take(Q405_LIONEL_COVENANT)
             .give(Q405_MARK_OF_FAITH, 1)
@@ -1829,6 +1833,7 @@ fn q406_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 2280)
             .take_all(Q406_KLUTO_BOX);
             if !ctx.has(Q406_ELVEN_KNIGHT_BROOCH) {
                 out.give(Q406_ELVEN_KNIGHT_BROOCH, 1);
@@ -2006,6 +2011,7 @@ fn q407_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 1000)
             .take(Q407_HONORARY_GUARD)
             .give(Q407_REISAS_RECOMMENDATION, 1)
             .sound(SOUND_FINISH)
@@ -2262,6 +2268,7 @@ fn q408_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 1890)
             .take_all(Q408_MAGICAL_POWERS_RUBY)
             .take_all(Q408_PURE_AQUAMARINE)
             .take_all(Q408_NOBILITY_AMETHYST)
@@ -2576,6 +2583,7 @@ fn q409_on_talk(ctx: &ScriptedContext, npc_id: i32) -> ScriptedOutcome {
                     "",
                 ),
             )
+            .reward_exp_sp(3200, 1130)
             .take(Q409_MONEY_OF_SWINDLER)
             .take(Q409_DIARY_OF_ALLANA)
             .take(Q409_LIZARD_CAPTAIN_ORDER)

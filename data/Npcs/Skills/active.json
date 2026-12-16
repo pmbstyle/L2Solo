@@ -4198,5 +4198,39 @@
     "template": { "name": "Bright Heal", "passive": false, "spell": true, "distance": 0 },
     "time": { "hitTime": 3000, "reuse": 12000, "buff": 0 },
     "levels": [{ "level": 1, "power": 33, "mp": 5, "hp": 0, "itemId": 0, "itemCount": 0 }]
+  },
+  {
+    "selfId": 4708,
+    "template": { "name": "Cursed Strike", "passive": false, "spell": false, "distance": 40 },
+    "time": { "hitTime": 2000, "reuse": 10000, "buff": 9000 },
+    "levels": [
+      { "level": 1, "power": 1046, "mp": 65, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 2, "power": 1230, "mp": 69, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 3, "power": 1425, "mp": 74, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 4, "power": 1626, "mp": 79, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 5, "power": 1727, "mp": 81, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 6, "power": 1827, "mp": 83, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 7, "power": 1925, "mp": 85, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 8, "power": 2020, "mp": 87, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 9, "power": 2067, "mp": 88, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 10, "power": 2112, "mp": 89, "hp": 0, "itemId": 0, "itemCount": 0 }
+    ]
+  },
+  {
+    "selfId": 4709,
+    "template": { "name": "Cursed Blow", "passive": false, "spell": false, "distance": 40 },
+    "time": { "hitTime": 2000, "reuse": 10000, "buff": 0 },
+    "levels": [
+      { "level": 1, "power": 4181, "mp": 65, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 2, "power": 4920, "mp": 69, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 3, "power": 5700, "mp": 74, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 4, "power": 6503, "mp": 79, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 5, "power": 6906, "mp": 81, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 6, "power": 7305, "mp": 83, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 7, "power": 7698, "mp": 85, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 8, "power": 8079, "mp": 87, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 9, "power": 8265, "mp": 88, "hp": 0, "itemId": 0, "itemCount": 0 },
+      { "level": 10, "power": 8447, "mp": 89, "hp": 0, "itemId": 0, "itemCount": 0 }
+    ]
   }
 ]

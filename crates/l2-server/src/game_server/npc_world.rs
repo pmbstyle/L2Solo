@@ -97,6 +97,7 @@ pub(super) struct NpcInstance {
     pub dead: bool,
     pub state_run: bool,
     pub state_attack: bool,
+    pub show_summon_animation: bool,
     pub combat: Option<NpcCombatState>,
     pub spoil: Option<NpcSpoilState>,
 }
@@ -461,6 +462,7 @@ fn spawn_instance_from_blueprint(
             head,
             dead: false,
             state_run: false,
+            show_summon_animation: false,
             state_attack: false,
             combat: None,
             spoil: None,
