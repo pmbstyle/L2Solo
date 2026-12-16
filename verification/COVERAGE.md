@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 400 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 421 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -285,9 +285,9 @@ withdraw functions (not a Rust export).
 ### 8.1 Proven in Lean 4
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression, rewards, D2 drop/spoil, D3a Strong Type NPC max HP and D1 resurrection rules for exact integers/rationals.
+C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP and D1 resurrection rules for exact integers/rationals.
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**400** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**421** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -302,6 +302,7 @@ or none).
 | `C4Spec/Pvp.lean` | PvP flag predicate, kill-outcome matrix, PvP/PK/karma tally transitions | `flagsAttacker_true_iff`, `killOutcome_flagged_white_pair`, `killOutcome_mutual_war`, `killOutcome_karma_victim`, `killOutcome_summon_white_unflagged`, `killOutcome_not_player`, `tallyAfterKill_pk/pvp/karma`, `tallyAfterKill_karma_reads_before_pk`, `tallyAfterKill_karma_le_max` |
 | `C4Spec/Drops.lean` | Deep Blue gap/penalty/`/3` multiplier/0.0001% floor/Adena normalization; spoil 4-decimal round-half-up, guaranteed/remainder split and yield bounds | `deepBlueRule_gap8_inactive`, `deepBlueRule_gap9`, `deepBlueRule_gap10`, `deepBlueRule_gap20_zero_multiplier`, `deepBlueRule_multi_attacker_eq`, `deepBluePenaltyPercent_mono`, `deepBlueChanceMultiplier_antitone`, `deepBlueRate_adena_preset_cancels`, `spoilChanceUnits_tie_rounds_up`, `spoilChanceUnits_below_tie_rounds_down`, `spoilGuaranteed_add_remainder`, `spoilYieldMin_le_max` |
 | `C4Spec/Npc.lean` | Strong Type NPC max HP: `max(1, roundHalfUp(base * maxHpMul + maxHpAdd))` with C4 `maxHpAdd = 0`, half-point ties and min-1 clamp | `strongTypeMaxHp_eq`, `strongTypeMaxHp_natCast`, `strongTypeMaxHp_half`, `roundHalfUp_half_nat`, `roundHalfUpClamped_half_nat`, `strongTypeMaxHp_mono_base/mul`, `strongTypeMaxHp_min_clamp`, `strongTypeMaxHp_known_values` (794/798/3054x9/784/783/541/62/1/3) |
+| `C4Spec/Trade.lean` | Player trade raw-row/weight give-away allowance, row-freed predicate and MAX_STACK stack merge cap | `slotsAllowed_eq`, `slotsAllowed_giveaway_over_limit`, `slotsAllowed_full_bag_new_row`, `remainingRowCount_full/partial`, `weightAllowed_giveaway_over_limit`, `weightAllowed_overweight_cannot_get_heavier`, `weightAllowed_neutral_equal`, `stackMergeAllowed_overflow`, `stackMergeAllowed_known_values` |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -318,10 +319,13 @@ f64 rates, level arithmetic and RNG draws have no Aeneas model and stay `tested-
 C4Spec/Npc clean-room proofs cover the exact rational/integer Strong Type max HP scaling and
 round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot snapshot and JSON
 skill lookup have no Aeneas model and stay `tested-only`.
+C4Spec/Trade clean-room proofs cover the exact integer/rational raw-row allowance, row-freed
+predicate, weight allowance and MAX_STACK merge cap; the runtime f64 load sum, SQLite slot-limit
+reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 48 rules (35 classified `tested-only`, 11 `proven`
+`verification/c4/rule-registry.json` has 49 rules (36 classified `tested-only`, 11 `proven`
 and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
 `craft.recipe_data` pin the D2 data-invariant baseline under issue 318). The `proven` rules are
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
@@ -332,12 +336,12 @@ proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`).
 `death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
 `death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
-against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`.
-`verification/c4/oracle-vectors/` contains 30 files / 1917 vectors with provenance from public C4
+against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`. `trade.capacity_guards` is the D2-5 tested-only rule pinned by `trade-capacity.json` (30 vectors), with C4Spec/Trade proofs and cross-checks against real `BotTradeService.inventoryCapacity`.
+`verification/c4/oracle-vectors/` contains 31 files / 1947 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 108 rows — 48 registry rules (35 tested-only, 11 proven, 2 open-gap
+`coverage-matrix.md`) maps all 109 rows — 49 registry rules (36 tested-only, 11 proven, 2 open-gap
 data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
 2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
@@ -349,7 +353,8 @@ distinct missing ids in 634 references, 3,368 reward rows / 8,178 groups (11 ove
 87 shop lists / 100 NPCs / 3,832 entries with 0 missing templates and 0 bad base prices. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
 semantics, over-cap policy, the raw stage-gives Adena exception, the D2-2 attacker-level fix, the
 scatter geodata landing simplification (R-D2-1), the 0.0001%-per-million Deep Blue floor
-equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot policy are recorded in
+equivalence, overall > 100 yield semantics, the D2-4 warehouse 300-slot policy, the D2-5
+trade delivery-target/enchant stack-key divergence (recorded JS output in `referenceDivergence`) and the D2-12 bot-vs-player trade policy decision are recorded in
 `rule-registry.json` `knownDivergences` / vector annotations. The M2-3 resurrection batch records the pre-cutover JS base-floor divergence for WIT below 20, the DB credited-vs-applied restoration delta when `expBeforeDeath` caps, and the Lisvus vs pre-cutover pet revive `_expBeforeDeath`/`lostExp` difference in `resurrect.*` `knownDivergences` and vector annotations.
 
 The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`) with 49 new C4Spec/Resurrect theorems, 990 base-power/WIT vectors, 52 mass/pet vectors and 26 restoration/lifecycle vectors; `resurrect-restore.json` was extended from 693 to 990 vectors. Runtime 1016/scroll single-target resurrection, scroll reagent consumption, restoration rounding/caps and the pending-entitlement lifecycle are tested; mass 1254 and pet 2179 remain explicitly rejected (issue 295).
@@ -379,6 +384,16 @@ The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_reco
   such as Q370 (3600) are granted verbatim and remain unscaled, matching pre-cutover JS/Lisvus.
   C4Spec/Quest Adena floor proofs, 14 quest-Adena vectors and the blank-rate native/JS divergence
   note are included.
+- **Trade receiver capacity and give-away allowance (D2-5, issue 320)**: `settle_player_trade`
+  now projects both receivers with raw inventory rows and the `max(current, limit)` allowance
+  (overweight/over-capacity characters may give items away or swap equal weight, but cannot get
+  heavier or grow rows), uses the delivery-target `(selfId, enchant, equipped = 0, no pet metadata)`
+  stack projection, treats non-finite `maxLoad` as unlimited and finite `0` as a zero allowance, and
+  applies slots -> weight -> stack error priority across both receivers. The pure helper lives in
+  `crates/l2-items-core/src/trade_capacity.rs`; `trade-capacity.json` has 30 vectors (25
+  cross-checked against real `BotTradeService.inventoryCapacity` and 5 delivery-target
+  divergences recording the real JS output); `C4Spec/Trade.lean` adds 21 audited theorems. Five
+  new settlement tests fail on the pre-fix receiver check and pass after the fix.
 - **Normal-drop Deep Blue attacker levels (D2-2, ordinary NPCs)**: `kill_rewards.rs::roll_reward_groups`
   now consumes the highest/last recorded attacker levels like JS `NpcRewards` -> `deepBlueRule`
   instead of only the last-hit killer level for ordinary NPCs; the multi-attacker regression test
@@ -399,8 +414,9 @@ site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences
 `L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
 DoT attacker-level recording (issue 293), NPC castle tax/treasury (issue 317), recipe item
 references and catalog/stackable data gaps (issue 318; read-only baseline green, data fix open),
-warehouse capacity policy (issue 319), trade capacity/overweight give-away
-parity (issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
+warehouse capacity policy (issue 319), trade escrow/settlement conservation
+modelling and the D2-12 bot-vs-player policy decision (trade receiver capacity parity is fixed in
+issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
 crafting/shop/trade/enchant rule registration, and the canonical item/shop data audit (D2-11). The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).

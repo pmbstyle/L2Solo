@@ -9,7 +9,7 @@ import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventor
 // Expected vector values come from independent reference formulas and public C4/L2Solo
 // references, never from calling Rust. crossCheck() replays the real pre-cutover JS
 // modules for the exp/death/quest/rates/karma/PvP families and for the D2
-// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// drops-deep-blue, drops-roll, spoil, inventory-capacity, shop-sell and trade-capacity vectors;
 // the karma replay covers Karma.js wash/lost only: the death-loss PvP-zone
 // suppression is a reference-formula transcription of the unexported
 // DeathExperience.karmaLost path, not a direct callback. For M2-2 the replay loads
@@ -678,7 +678,7 @@ function servitorXmlCitation(skillId) {
 // Transcribed from the pinned pre-cutover JS (`ProgressionRates.js`, `NpcRewards.js`,
 // `EconomyNative.js`, `InventoryLimits.js`, `NpcSellRules.js`) and C4 rules; values are
 // never produced by calling Rust. `crossCheck()` replays the real JS modules for the
-// drops-deep-blue, drops-roll, spoil, inventory-capacity and shop-sell vectors;
+// drops-deep-blue, drops-roll, spoil, inventory-capacity, shop-sell and trade-capacity vectors;
 // economy-adena-stack and warehouse use `reference_formula` only (Adena/stack/warehouse
 // arithmetic is proved in l2-economy-lean and has no JS replay hook).
 const MAX_ADENA = 2_147_483_647;
@@ -903,6 +903,131 @@ function refCanSell(item) {
     && item.petLocked !== true
     && item.equipped !== true
     && Number(item.selfId) !== 57;
+}
+
+// ---- D2 trade receiver capacity reference (D2-5, pre-cutover BotTradeService.inventoryCapacity) ----
+function refTradeMaxLoad(inputs) {
+  if (inputs.maxLoadSpecial === "NaN") return NaN;
+  if (inputs.maxLoadSpecial === "Infinity") return Infinity;
+  if (inputs.maxLoadSpecial === "-Infinity") return -Infinity;
+  return Number(inputs.maxLoad);
+}
+function refTradeFailureOf(slotsOk, weightOk, stackOk) {
+  if (!slotsOk) return "slots";
+  if (!weightOk) return "weight";
+  if (!stackOk) return "stack";
+  return null;
+}
+function refTradeCombineFailures(a, b) {
+  if (!a.slotsOk || !b.slotsOk) return "slots";
+  if (!a.weightOk || !b.weightOk) return "weight";
+  if (!a.stackOk || !b.stackOk) return "stack";
+  return null;
+}
+// Canonical settlement projection: raw-row allowance projected <= max(slotLimit, currentRows),
+// weight allowance projectedLoad <= max(maxLoad, currentLoad), and stack merge targets matching
+// the delivery SQL target rule (lowest-id remaining row for (selfId, enchant) with equipped = 0
+// and no pet metadata). Pre-cutover JS inventoryCapacity keys stack targets by selfId only and
+// ignores equipped/pet-metadata rows; crossCheck records and verifies those divergences.
+function refTradeCapacityDeliveryAware(inputs) {
+  const slotLimit = refInventoryCapacity(inputs.race, inputs.expandInventoryLevel || 0);
+  const maxLoad = refTradeMaxLoad(inputs);
+  const bag = (inputs.bag || []).filter((row) => Number(row.amount) > 0);
+  const outgoing = inputs.outgoing || [];
+  const incoming = inputs.incoming || [];
+  const outgoingQty = new Map(outgoing.map((line) => [Number(line.objectId), Number(line.amount)]));
+  const currentRows = bag.length;
+  const currentLoad = bag.reduce((sum, row) => sum + Number(row.mass || 0) * Number(row.amount), 0);
+  const lineLoad = (lines) => lines.reduce((sum, line) => sum + Number(line.mass || 0) * Number(line.amount), 0);
+  const projectedLoad = currentLoad - lineLoad(outgoing) + lineLoad(incoming);
+  let remainingRows = 0;
+  const targets = new Map();
+  for (const row of bag) {
+    const remaining = Number(row.amount) - (outgoingQty.get(Number(row.id)) || 0);
+    if (remaining <= 0) continue;
+    remainingRows += 1;
+    if (row.equipped === true || row.petItem === true) continue;
+    const key = String(row.selfId) + ":" + String(row.enchant || 0);
+    const current = targets.get(key);
+    if (!current || Number(row.id) < current.id) targets.set(key, { id: Number(row.id), amount: remaining });
+  }
+  let incomingNew = 0;
+  let stackOk = true;
+  for (const line of incoming) {
+    const amount = Number(line.amount);
+    if (!(amount > 0)) { stackOk = false; continue; }
+    if (line.stackable === true) {
+      const key = String(line.selfId) + ":" + String(line.enchant || 0);
+      const current = targets.get(key);
+      if (current) {
+        const next = current.amount + amount;
+        if (next > MAX_STACK) { stackOk = false; current.amount = MAX_STACK; } else { current.amount = next; }
+      } else {
+        if (amount > MAX_STACK) stackOk = false;
+        incomingNew += 1;
+        targets.set(key, { id: -Infinity, amount: Math.min(amount, MAX_STACK) });
+      }
+    } else {
+      incomingNew += amount;
+    }
+  }
+  const projectedRows = remainingRows + incomingNew;
+  const slotsOk = projectedRows <= Math.max(slotLimit, currentRows);
+  const weightOk = !Number.isFinite(maxLoad) || projectedLoad <= Math.max(maxLoad, currentLoad);
+  return {
+    slotLimit, currentRows, remainingRows, incomingNewRows: incomingNew, projectedRows,
+    slotsOk, currentLoad, projectedLoad, weightOk, stackOk,
+    failure: refTradeFailureOf(slotsOk, weightOk, stackOk),
+  };
+}
+// Exact transcription of the pre-cutover JS BotTradeService.inventoryCapacity projection
+// (stack targets and incomingNew keyed by selfId only; equipped/pet-metadata rows are not filtered).
+function refTradeCapacityJsLike(inputs) {
+  const slotLimit = refInventoryCapacity(inputs.race, inputs.expandInventoryLevel || 0);
+  const maxLoad = refTradeMaxLoad(inputs);
+  const inventory = inputs.bag || [];
+  const outgoing = inputs.outgoing || [];
+  const incoming = inputs.incoming || [];
+  const outgoingAmounts = new Map(outgoing.map((line) => [Number(line.objectId), Number(line.amount)]));
+  const remaining = inventory.filter((row) => Number(row.amount) > (outgoingAmounts.get(Number(row.id)) || 0));
+  const remainingStacks = new Set(remaining.filter((row) => row.stackable === true).map((row) => Number(row.selfId)));
+  const remainingStackTargets = new Map();
+  for (const row of remaining) {
+    if (row.stackable !== true) continue;
+    const selfId = Number(row.selfId);
+    const remainingAmount = Number(row.amount) - (outgoingAmounts.get(Number(row.id)) || 0);
+    const current = remainingStackTargets.get(selfId);
+    if (!current || Number(row.id) < current.id) remainingStackTargets.set(selfId, { id: Number(row.id), amount: remainingAmount });
+  }
+  const projectedStackAmounts = new Map([...remainingStackTargets.entries()].map(([selfId, entry]) => [selfId, entry.amount]));
+  let incomingNew = 0;
+  let stackOk = true;
+  for (const line of incoming) {
+    if (line.stackable !== true) {
+      incomingNew += Number(line.amount);
+    } else {
+      const selfId = Number(line.selfId);
+      if (!remainingStacks.has(selfId)) {
+        incomingNew += 1;
+        remainingStacks.add(selfId);
+      }
+      const nextAmount = (projectedStackAmounts.get(selfId) || 0) + Number(line.amount);
+      if (!Number.isSafeInteger(nextAmount) || nextAmount > MAX_STACK) stackOk = false;
+      projectedStackAmounts.set(selfId, nextAmount);
+    }
+  }
+  const currentRows = inventory.length;
+  const projectedRows = remaining.length + incomingNew;
+  const currentLoad = inventory.reduce((sum, row) => sum + Number(row.mass || 0) * Number(row.amount), 0);
+  const lineLoad = (lines) => lines.reduce((sum, line) => sum + Number(line.mass || 0) * Number(line.amount), 0);
+  const projectedLoad = currentLoad - lineLoad(outgoing) + lineLoad(incoming);
+  const slotsOk = projectedRows <= Math.max(slotLimit, currentRows);
+  const weightOk = !Number.isFinite(maxLoad) || projectedLoad <= Math.max(maxLoad, currentLoad);
+  return {
+    slotLimit, currentRows, remainingRows: remaining.length, incomingNewRows: incomingNew, projectedRows,
+    slotsOk, currentLoad, projectedLoad, weightOk, stackOk,
+    failure: refTradeFailureOf(slotsOk, weightOk, stackOk),
+  };
 }
 
 function vec(ruleId, id, inputs, expected, arithmetic, citationIds, method) {
@@ -2776,6 +2901,329 @@ function buildInventoryCapacity() {
   addFile("inventory-capacity.json", makeFile(["inventory.capacity"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
 }
 
+function buildTradeCapacity() {
+  const citations = ["l2solo-js-bot-trade-service", "l2solo-js-inventory-limits", "l2solo-rust-economy-verified"];
+  const vectors = [];
+  const row = (id, selfId, amount, o = {}) => ({
+    id,
+    selfId,
+    amount,
+    enchant: o.enchant === undefined ? 0 : o.enchant,
+    equipped: o.equipped === true,
+    petItem: o.petItem === true,
+    stackable: o.stackable === true,
+    mass: o.mass === undefined ? 1 : o.mass,
+  });
+  const fillers = (count, o = {}) => Array.from({ length: count }, (_, i) => row(2000 + i, 2000 + i, o.amount === undefined ? 1 : o.amount, { stackable: o.stackable === true, mass: o.mass === undefined ? 1 : o.mass }));
+  const out = (objectId, amount, mass) => ({ objectId, amount, mass });
+  const inn = (selfId, amount, o = {}) => ({
+    selfId,
+    amount,
+    enchant: o.enchant === undefined ? 0 : o.enchant,
+    stackable: o.stackable === true,
+    mass: o.mass === undefined ? 1 : o.mass,
+  });
+  const inputsOf = (bag, outgoing, incoming, o = {}) => {
+    const inputs = {
+      bag,
+      outgoing,
+      incoming,
+      race: o.race === undefined ? 0 : o.race,
+      expandInventoryLevel: o.expandInventoryLevel === undefined ? 0 : o.expandInventoryLevel,
+    };
+    if (o.maxLoadSpecial) inputs.maxLoadSpecial = o.maxLoadSpecial;
+    else inputs.maxLoad = o.maxLoad === undefined ? 100000 : o.maxLoad;
+    return inputs;
+  };
+  const add = (id, inputs, o = {}) => {
+    const expected = refTradeCapacityDeliveryAware(inputs);
+    const js = refTradeCapacityJsLike(inputs);
+    if (o.divergent) {
+      if (JSON.stringify(js) === JSON.stringify(expected)) throw new Error("expected divergence missing for " + id);
+    } else if (JSON.stringify(js) !== JSON.stringify(expected)) {
+      throw new Error("delivery-aware and JS reference differ without divergence annotation for " + id + ": " + JSON.stringify({ js, expected }));
+    }
+    const vector = vec("trade.capacity_guards", id, inputs, expected, "integer+f64", citations, o.divergent ? "reference_formula_delivery_rule_with_js_divergence" : "reference_formula_checked_against_js");
+    if (o.divergent) vector.referenceDivergence = { note: o.divergentNote, jsInventoryCapacity: js };
+    if (o.notes) vector.notes = o.notes;
+    vectors.push(vector);
+  };
+  const addSettlement = (id, receiverA, receiverB, o = {}) => {
+    const a = refTradeCapacityDeliveryAware(receiverA);
+    const b = refTradeCapacityDeliveryAware(receiverB);
+    const jsA = refTradeCapacityJsLike(receiverA);
+    const jsB = refTradeCapacityJsLike(receiverB);
+    if (JSON.stringify(a) !== JSON.stringify(jsA) || JSON.stringify(b) !== JSON.stringify(jsB)) {
+      throw new Error("settlement vector sides must be JS-aligned: " + id);
+    }
+    const expected = { aFailure: a.failure, bFailure: b.failure, settlementFailure: refTradeCombineFailures(a, b) };
+    const vector = vec("trade.capacity_guards", id, { receiverA, receiverB }, expected, "integer+f64", citations, "reference_formula_checked_against_js");
+    if (o.notes) vector.notes = o.notes;
+    vectors.push(vector);
+  };
+
+  // --- Normal in-limit trades ---
+  add("normal-in-limit-incoming-and-outgoing", inputsOf(
+    [row(10, 10, 1, { mass: 1160 }), row(20, 57, 100, { stackable: true, mass: 0 })],
+    [out(10, 1, 1160)],
+    [inn(1060, 5, { stackable: true, mass: 5 })],
+    { maxLoad: 100000 }
+  ), { notes: "Normal in-limit swap: one outgoing dagger (mass 1160) and an incoming potion stack (25 mass) fit both the slot and weight limits." });
+
+  add("full-bag-outgoing-freed-slot-swap", inputsOf(
+    [...fillers(79), row(9000, 9000, 1, { stackable: true, mass: 0 })],
+    [out(2000, 1, 1)],
+    [inn(9100, 1, { stackable: true, mass: 1 })],
+    { maxLoad: 100000 }
+  ), { notes: "80-row bag: the fully consumed outgoing row frees one slot, so the incoming new stack fits at 80/80 (full bags can swap whole stacks)." });
+
+  add("full-bag-new-stack-rejected", inputsOf(
+    fillers(80),
+    [],
+    [inn(9100, 1, { stackable: true, mass: 1 })],
+    { maxLoad: 100000 }
+  ), { notes: "80-row bag receiving a new stack kind would grow to 81 > max(80, 80), rejected as slots." });
+
+  add("normal-exact-weight-limit", inputsOf(
+    [row(1, 2509, 10, { stackable: true, mass: 5 })],
+    [],
+    [inn(1060, 10, { stackable: true, mass: 5 })],
+    { maxLoad: 100 }
+  ), { notes: "Current load 50 + incoming 50 = 100 <= maxLoad 100 is admitted." });
+
+  add("normal-over-weight-limit", inputsOf(
+    [row(1, 2509, 10, { stackable: true, mass: 5 })],
+    [],
+    [inn(1060, 11, { stackable: true, mass: 5 })],
+    { maxLoad: 100 }
+  ), { notes: "Current load 50 + incoming 55 = 105 > maxLoad 100 is rejected as weight." });
+
+  // --- Overweight give-away and no-worsening allowance ---
+  add("overweight-sender-gives-away", inputsOf(
+    [row(1, 1835, 50, { stackable: true, mass: 4 })],
+    [out(1, 5, 4)],
+    [],
+    { maxLoad: 100 }
+  ), { notes: "Current load 200 > maxLoad 100; giving 5 units (20 mass) away projects 180 <= max(100, 200), admitted." });
+
+  add("overweight-sender-cannot-get-heavier", inputsOf(
+    [row(1, 1835, 50, { stackable: true, mass: 4 })],
+    [],
+    [inn(1835, 5, { stackable: true, mass: 4 })],
+    { maxLoad: 100 }
+  ), { notes: "Already overloaded at 200/100; receiving 20 more would reach 220 > max(100, 200), rejected as weight." });
+
+  add("overweight-parties-swap-equal-weight", inputsOf(
+    [row(1, 1835, 50, { stackable: true, mass: 4 })],
+    [out(1, 5, 4)],
+    [inn(1835, 5, { stackable: true, mass: 4 })],
+    { maxLoad: 100 }
+  ), { notes: "Overloaded receiver swaps 20 mass away for 20 mass back; projected load stays 200 <= max(100, 200), admitted." });
+
+  // --- Finite-zero and non-finite maxLoad edges ---
+  add("max-load-zero-rejects-added-weight", inputsOf(
+    [row(1, 1060, 2, { stackable: true, mass: 5 })],
+    [],
+    [inn(9000, 20, { stackable: true, mass: 1 })],
+    { maxLoad: 0 }
+  ), { notes: "Finite maxLoad 0 matches JS: projected load 30 > max(0, 10), rejected as weight." });
+
+  add("max-load-zero-allows-unload", inputsOf(
+    [row(1, 1060, 2, { stackable: true, mass: 5 })],
+    [out(1, 1, 5)],
+    [],
+    { maxLoad: 0 }
+  ), { notes: "Finite maxLoad 0 with current load 10: unloading to 5 <= max(0, 10), admitted." });
+
+  add("max-load-nan-disables-weight-guard", inputsOf(
+    [row(1, 1060, 2, { stackable: true, mass: 5 })],
+    [],
+    [inn(9000, 1000, { stackable: true, mass: 1 })],
+    { maxLoadSpecial: "NaN" }
+  ), { notes: "JS !Number.isFinite(NaN) disables the weight guard; the incoming 1000-mass stack is admitted." });
+
+  add("max-load-infinity-disables-weight-guard", inputsOf(
+    [row(1, 1060, 2, { stackable: true, mass: 5 })],
+    [],
+    [inn(9000, 1000, { stackable: true, mass: 1 })],
+    { maxLoadSpecial: "Infinity" }
+  ), { notes: "JS !Number.isFinite(Infinity) disables the weight guard; the incoming 1000-mass stack is admitted." });
+
+  // --- Over-capacity give-away ---
+  add("over-capacity-83-row-sender-gives-stocking", inputsOf(
+    [...fillers(82), row(5000, 461, 1, { mass: 1 })],
+    [out(5000, 1, 1)],
+    [],
+    { maxLoad: 100000 }
+  ), { notes: "82 raw rows + one non-stackable stocking = 83 rows, over the 80-row limit; giving the stocking away leaves 82 <= max(80, 83), admitted (pre-cutover JS 83-slot sender case)." });
+
+  add("over-capacity-sender-cannot-grow", inputsOf(
+    [...fillers(82), row(5000, 461, 1, { mass: 1 })],
+    [out(5000, 1, 1)],
+    [inn(425, 1, { mass: 1 }), inn(1146, 1, { mass: 1 })],
+    { maxLoad: 100000 }
+  ), { notes: "83-row bag gives one row away but receives two new rows -> 84 > max(80, 83), rejected as slots." });
+
+  add("over-capacity-neutral-stack-merge", inputsOf(
+    [row(9000, 1060, 1, { stackable: true, mass: 5 }), ...fillers(81)],
+    [],
+    [inn(1060, 5, { stackable: true, mass: 5 })],
+    { maxLoad: 100000 }
+  ), { notes: "82-row bag (over limit) receives a stack merge into an existing row: projected rows stay 82 <= max(80, 82), admitted." });
+
+  add("over-capacity-partial-stack-does-not-free-slot", inputsOf(
+    [row(1000, 1060, 2, { stackable: true, mass: 5 }), ...fillers(79)],
+    [out(1000, 1, 5)],
+    [inn(9100, 1, { stackable: true, mass: 1 })],
+    { maxLoad: 100000 }
+  ), { notes: "80-row bag; taking one unit from a two-unit stack leaves the row (a partial stack does not free a slot), so an incoming new stack would reach 81 > max(80, 80), rejected as slots." });
+
+  add("over-capacity-duplicate-stack-rows-give-away", inputsOf(
+    [...fillers(80), row(9000, 1060, 2, { stackable: true, mass: 5 }), row(9001, 1060, 1, { stackable: true, mass: 5 })],
+    [out(9001, 1, 5)],
+    [],
+    { maxLoad: 100000 }
+  ), { notes: "82-row bag with two duplicate potion stack rows; giving one whole row away leaves 81 <= max(80, 82), admitted; duplicate rows each count as a raw row." });
+
+  add("incoming-lines-share-one-new-stack", inputsOf(
+    fillers(80),
+    [],
+    [inn(9100, 1, { stackable: true, mass: 1 }), inn(9100, 1, { stackable: true, mass: 1 })],
+    { maxLoad: 100000 }
+  ), { notes: "80-row bag receives two stackable lines of one new kind: they share one new row (projected 81 > 80), rejected as slots; incomingNewRows is 1." });
+
+  // --- Duplicate stack rows ---
+  add("duplicate-stack-rows-merge-lowest-id", inputsOf(
+    [row(10, 57, 10, { stackable: true, mass: 0 }), row(20, 57, MAX_STACK - 5, { stackable: true, mass: 0 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0 })],
+    { maxLoad: 100 }
+  ), { notes: "Duplicate Adena rows: the lower-id row (10) has room, so the incoming 100 merges there; the later near-MAX row must not cause a false overflow." });
+
+  add("duplicate-stack-rows-first-row-overflow", inputsOf(
+    [row(20, 57, MAX_STACK - 5, { stackable: true, mass: 0 }), row(50, 57, 10, { stackable: true, mass: 0 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0 })],
+    { maxLoad: 100 }
+  ), { notes: "The lower-id row (20) is near MAX_STACK; merging 100 into it overflows even though the later row (50) has headroom, rejected as stack." });
+
+  // --- Enchanted stacks and delivery-target eligibility ---
+  add("enchanted-stack-new-enchant-target-overflow", inputsOf(
+    [row(10, 57, 10, { stackable: true, mass: 0, enchant: 0 }), row(50, 57, MAX_STACK - 5, { stackable: true, mass: 0, enchant: 1 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0, enchant: 1 })],
+    { maxLoad: 100000 }
+  ), {
+    divergent: true,
+    divergentNote: "Pre-cutover JS inventoryCapacity keys stack targets by selfId only and picks the lowest id (id 10, enchant 0, amount 10), so it computes 110 <= MAX_STACK and admits. The delivery SQL targets (selfId, enchant) = (57, 1), i.e. id 50 near MAX_STACK, and overflows; the vector expected follows the delivery-target rule.",
+    notes: "Enchanted stack rows must merge into the matching (selfId, enchant) delivery target, not a lower-id row of another enchant.",
+  });
+
+  add("enchanted-stack-lowest-row-not-delivery-target", inputsOf(
+    [row(10, 57, MAX_STACK - 5, { stackable: true, mass: 0, enchant: 0 }), row(50, 57, 10, { stackable: true, mass: 0, enchant: 1 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0, enchant: 1 })],
+    { maxLoad: 100000 }
+  ), {
+    divergent: true,
+    divergentNote: "Pre-cutover JS inventoryCapacity keys stack targets by selfId only and picks the lowest id (id 10, enchant 0, near MAX_STACK), so it reports a false stack overflow. The delivery SQL targets (selfId, enchant) = (57, 1), i.e. id 50 with headroom; the vector expected follows the delivery-target rule.",
+    notes: "A near-MAX lower-id row with a different enchant must not cause a false overflow for an enchanted incoming stack.",
+  });
+
+  add("enchanted-stack-different-enchant-needs-row", inputsOf(
+    [row(9000, 1060, 1, { stackable: true, mass: 5, enchant: 0 }), ...fillers(79)],
+    [],
+    [inn(1060, 1, { stackable: true, mass: 5, enchant: 1 })],
+    { maxLoad: 100000 }
+  ), {
+    divergent: true,
+    divergentNote: "Pre-cutover JS inventoryCapacity tracks remaining stackable selfIds without enchant and would merge into the existing enchant-0 potion row (incomingNew 0, projected 80 <= 80, admitted). The delivery SQL finds no (1060, enchant 1) target and inserts a new row, so the full bag would reach 81 > 80; the vector expected follows the delivery-target rule.",
+    notes: "Incoming stackable lines only merge into a delivery target with the same (selfId, enchant); a different enchant needs a new raw row.",
+  });
+
+  add("equipped-stack-row-not-delivery-target", inputsOf(
+    [row(10, 57, MAX_STACK - 5, { stackable: true, mass: 0, equipped: true }), row(20, 57, 10, { stackable: true, mass: 0 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0 })],
+    { maxLoad: 100000 }
+  ), {
+    divergent: true,
+    divergentNote: "Pre-cutover JS inventoryCapacity ignores equipped when choosing the lowest-id stack target and picks the equipped near-MAX id 10, reporting a false stack overflow. The delivery SQL target requires equipped = 0, so it merges 100 into id 20 (10 + 100); the vector expected follows the delivery-target rule.",
+    notes: "An equipped row is not a delivery merge target; the projection must still count it as one raw inventory row.",
+  });
+
+  add("pet-row-stack-not-delivery-target", inputsOf(
+    [row(10, 57, MAX_STACK - 5, { stackable: true, mass: 0, petItem: true }), row(20, 57, 10, { stackable: true, mass: 0 })],
+    [],
+    [inn(57, 100, { stackable: true, mass: 0 })],
+    { maxLoad: 100000 }
+  ), {
+    divergent: true,
+    divergentNote: "Pre-cutover JS inventoryCapacity ignores pet metadata when choosing the lowest-id stack target and picks the pet-row near-MAX id 10, reporting a false stack overflow. The delivery SQL target requires no pet metadata, so it merges 100 into id 20 (10 + 100); the vector expected follows the delivery-target rule.",
+    notes: "A row carrying pet metadata is not a delivery merge target; the projection must still count it as one raw inventory row.",
+  });
+
+  // --- Race and Expand Inventory slot limits ---
+  add("dwarf-race-4-slot-limit-100", inputsOf(
+    [row(1, 57, 1, { stackable: true, mass: 0 })],
+    [],
+    [inn(9100, 1, { stackable: true, mass: 1 })],
+    { race: 4, maxLoad: 100000 }
+  ), { notes: "Dwarf (race 4) base capacity is 100 (InventoryLimits.forActor), so slotLimit is 100; the incoming new stack is admitted." });
+
+  add("expand-inventory-level-2-slot-limit-92", inputsOf(
+    [row(1, 57, 1, { stackable: true, mass: 0 })],
+    [],
+    [inn(9100, 1, { stackable: true, mass: 1 })],
+    { expandInventoryLevel: 2, maxLoad: 100000 }
+  ), { notes: "Expand Inventory (skill 1372) level 2 adds 12 slots: slotLimit 92." });
+
+  add("dwarf-over-capacity-give-away", inputsOf(
+    [...fillers(101), row(5000, 461, 1, { mass: 1 })],
+    [out(5000, 1, 1)],
+    [],
+    { race: 4, maxLoad: 100000 }
+  ), { notes: "Dwarf 102-row bag over the 100-row dwarf limit; giving the non-stackable row away leaves 101 <= max(100, 102), admitted." });
+
+  // --- Two-receiver settlement error priority (capacity -> weight -> stack) ---
+  addSettlement("settlement-priority-slots-before-weight",
+    inputsOf(
+      [row(1, 1835, 2, { stackable: true, mass: 4 })],
+      [out(1, 1, 4)],
+      [inn(461, 1, { stackable: false, mass: 1100 })],
+      { maxLoad: 10 }
+    ),
+    inputsOf(
+      fillers(80),
+      [],
+      [inn(57, 5, { stackable: true, mass: 0 })],
+      { maxLoad: 1000 }
+    ),
+    { notes: "Receiver A fails weight (8 -> 1104 > max(10, 8), stockings mass 1100); receiver B fails slots (80 + 1 new row > 80). JS prepareCommit checks both receivers' capacity before either receiver's weight, so the settlement failure is slots." });
+
+  addSettlement("settlement-priority-weight-before-stack",
+    inputsOf(
+      [row(1, 57, MAX_STACK - 5, { stackable: true, mass: 0 })],
+      [],
+      [inn(57, 100, { stackable: true, mass: 0 })],
+      { maxLoad: 100 }
+    ),
+    inputsOf(
+      [row(1, 1835, 2, { stackable: true, mass: 4 })],
+      [],
+      [inn(461, 1, { stackable: false, mass: 1100 })],
+      { maxLoad: 10 }
+    ),
+    { notes: "Receiver A fails stack overflow (Adena MAX_STACK - 5 + 100); receiver B fails weight (8 -> 1108 > max(10, 8), stockings mass 1100). JS prepareCommit checks both receivers' weight before either receiver's stack, so the settlement failure is weight." });
+
+  addFile("trade-capacity.json", makeFile(["trade.capacity_guards"], {
+    generator: "verification/c4/gen-oracle-vectors.mjs",
+    referenceCommit: JS_REF_COMMIT,
+    methods: ["reference_formula", "reference_formula_delivery_rule", "js_divergence"],
+    citationIds: [],
+  }, vectors));
+}
+
 function buildShopSell() {
   const citations = ["l2solo-js-npc-sell-rules", "l2solo-rust-c4-rules-verified", "l2solo-js-c4-rules-native", "l2solo-js-c4-beginner-shots"];
   const vectors = [];
@@ -2924,13 +3372,13 @@ function gitShow(relPath) {
     return null;
   }
 }
-function loadPreCutover(relPath, stubs = {}) {
+function loadPreCutover(relPath, stubs = {}, extraSource = "") {
   const src = gitShow(relPath);
   if (src === null) return null;
   const module = { exports: {} };
   const invokeStub = stubs.invoke || (() => { throw new Error("unexpected invoke in " + relPath); });
   const requireStub = stubs.require || ((p) => { throw new Error("unexpected require " + p + " in " + relPath); });
-  const fn = new Function("module", "exports", "require", "invoke", src + "\n//# sourceURL=" + relPath);
+  const fn = new Function("module", "exports", "require", "invoke", src + extraSource + "\n//# sourceURL=" + relPath);
   fn(module, module.exports, requireStub, invokeStub);
   return module.exports;
 }
@@ -3424,8 +3872,9 @@ function crossCheck() {
     realRates.reset();
   }
   // ---- D2 inventory/shop vectors vs the real pre-cutover JS modules ----
+  const realPrivateStoreLimits = loadPreCutover("src/GameServer/PrivateStoreLimits.js");
   const realInventoryLimits = loadPreCutover("src/GameServer/Inventory/InventoryLimits.js", {
-    require: (p) => { if (p === "../PrivateStoreLimits") return {}; throw new Error("unexpected require " + p); },
+    require: (p) => { if (p === "../PrivateStoreLimits") return realPrivateStoreLimits; throw new Error("unexpected require " + p); },
   });
   const realBeginnerShots = loadPreCutover("src/GameServer/Items/C4BeginnerShots.js");
   const realSellRules = loadPreCutover("src/GameServer/Items/NpcSellRules.js", {
@@ -3522,6 +3971,92 @@ function crossCheck() {
       assertClose(Math.round(v.inputs.lostExp * clamped / 100), v.expected.restoredExp, "pet revive formula " + v.id);
     }
   }
+  // ---- D2 trade receiver capacity vectors vs the real pre-cutover BotTradeService.js ----
+  const realTradeService = loadPreCutover("src/GameServer/Bot/BotTradeService.js", {
+    require: (p) => {
+      if (p === "../../FailureLog") return {};
+      if (p === "../Items/C4BeginnerShots") return realBeginnerShots;
+      if (p === "../Items/C4EnchantScrolls") return {};
+      if (p === "../Inventory/InventoryMutationQueue") return {};
+      if (p === "../Inventory/InventoryLimits") return realInventoryLimits;
+      if (p === "../Model/Item") return class {};
+      if (p === "../Item/ItemTemplateIndex") return {};
+      throw new Error("unexpected require " + p);
+    },
+    invoke: (name) => {
+      if (name === "GameServer/DataCache") return {};
+      if (name === "Database") return {};
+      if (name === "GameServer/Network/Response") return {};
+      if (name === "GameServer/SpeckMath") return { Point3D: class {} };
+      if (name === "GameServer/Bot/AI/BotWorkflowTelemetry") return {};
+      if (name === "GameServer/Bot/Economy/BotEconomyPricing") return { MAX_ADENA };
+      throw new Error("unexpected invoke " + name);
+    },
+  }, "\nmodule.exports.__inventoryCapacity = inventoryCapacity;");
+  if (!realTradeService || typeof realTradeService.__inventoryCapacity !== "function") throw new Error("D2 trade JS cross-check module unavailable");
+  function tradeJsCapacity(inputs) {
+    const maxLoad = refTradeMaxLoad(inputs);
+    const items = (inputs.bag || []).map((r) => ({
+      fetchId: () => Number(r.id),
+      fetchSelfId: () => Number(r.selfId),
+      fetchAmount: () => Number(r.amount),
+      fetchEnchantLevel: () => Number(r.enchant || 0),
+      fetchEquipped: () => r.equipped === true,
+      fetchStackable: () => r.stackable === true,
+      fetchMass: () => Number(r.mass || 0),
+    }));
+    const actor = {
+      fetchRace: () => inputs.race,
+      fetchMaxLoad: () => maxLoad,
+      skillset: { fetchSkill: (id) => (id === 1372 && Number(inputs.expandInventoryLevel) > 0 ? { fetchLevel: () => inputs.expandInventoryLevel } : null) },
+      backpack: { fetchItems: () => items },
+    };
+    const incoming = (inputs.incoming || []).map((line) => ({
+      selfId: Number(line.selfId),
+      count: Number(line.amount),
+      stackable: line.stackable === true,
+      enchant: Number(line.enchant || 0),
+      item: { fetchMass: () => Number(line.mass || 0) },
+      name: "item",
+    }));
+    const outgoing = (inputs.outgoing || []).map((line) => ({
+      objectId: Number(line.objectId),
+      count: Number(line.amount),
+      item: { fetchMass: () => Number(line.mass || 0) },
+    }));
+    return realTradeService.__inventoryCapacity({ actor }, incoming, outgoing);
+  }
+  function tradeJsSnapshot(out) {
+    return {
+      slotLimit: out.maxItems,
+      currentRows: out.rawItems,
+      remainingRows: out.projectedRawItems - out.incomingNew,
+      incomingNewRows: out.incomingNew,
+      projectedRows: out.projectedRawItems,
+      slotsOk: out.ok,
+      currentLoad: out.load,
+      projectedLoad: out.projectedLoad,
+      weightOk: out.weightOk,
+      stackOk: out.stackOk,
+      failure: !out.ok ? "slots" : !out.weightOk ? "weight" : !out.stackOk ? "stack" : null,
+    };
+  }
+  const tradeFile = JSON.parse(files.get("oracle-vectors/trade-capacity.json"));
+  for (const v of tradeFile.vectors) {
+    if (v.inputs.bag) {
+      assertClose(refTradeCapacityDeliveryAware(v.inputs), v.expected, "trade ref " + v.id);
+      const js = tradeJsSnapshot(tradeJsCapacity(v.inputs));
+      if (v.referenceDivergence) assertClose(v.referenceDivergence.jsInventoryCapacity, js, "trade JS divergence " + v.id);
+      else assertClose(js, v.expected, "trade JS " + v.id);
+    } else {
+      const refA = refTradeCapacityDeliveryAware(v.inputs.receiverA);
+      const refB = refTradeCapacityDeliveryAware(v.inputs.receiverB);
+      assertClose({ aFailure: refA.failure, bFailure: refB.failure, settlementFailure: refTradeCombineFailures(refA, refB) }, v.expected, "trade settlement ref " + v.id);
+      const jsA = tradeJsSnapshot(tradeJsCapacity(v.inputs.receiverA));
+      const jsB = tradeJsSnapshot(tradeJsCapacity(v.inputs.receiverB));
+      assertClose({ aFailure: jsA.failure, bFailure: jsB.failure, settlementFailure: refTradeCombineFailures(jsA, jsB) }, v.expected, "trade settlement JS " + v.id);
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -3593,6 +4128,7 @@ buildSpoil();
 buildEconomyAdenaStack();
 buildWarehouse();
 buildInventoryCapacity();
+buildTradeCapacity();
 buildShopSell();
 buildD2DataBaseline();
 

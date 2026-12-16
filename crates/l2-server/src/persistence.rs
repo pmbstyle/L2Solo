@@ -24,6 +24,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_economy_verified::{merge_stacks, split_stack, warehouse_deposit_fee, MAX_ADENA, MAX_STACK};
+use l2_items_core::trade_capacity::{
+    combine_trade_capacity_failures, project_trade_receiver_capacity, TradeBagRow,
+    TradeCapacityFailure, TradeIncomingLine, TradeOutgoingLine, TradeReceiverProjection,
+};
 use l2_progression_verified::{level_for_experience, resolve_exp_progression};
 use l2_quest_core::beginner_reward::{flag_for_new_character, NewbiePolicy};
 use l2_quest_core::json::write_json_escaped;
@@ -5309,9 +5313,19 @@ impl WorldStore {
 
     /// Atomically settles a two-sided player trade (`TradeDone` confirmed by
     /// both parties): re-validates every offered line against the current
-    /// inventory, checks both receiving characters' inventory slot/weight/stack
-    /// limits after their own outgoing offers are released, then removes both
-    /// offers and delivers each side's items in one `IMMEDIATE` transaction.
+    /// inventory, checks both receiving characters' capacity after their own
+    /// outgoing offers are released, then removes both offers and delivers each
+    /// side's items in one `IMMEDIATE` transaction.
+    ///
+    /// The receiver capacity policy matches pre-cutover JS
+    /// `BotTradeService.inventoryCapacity`: projected raw rows must not exceed
+    /// `max(slot_limit, current_rows)` and projected load must not exceed
+    /// `max(max_load, current_load)`, so an already over-capacity/overweight
+    /// character may still give items away without worsening its state.
+    /// Incoming stackable lines merge into the lowest-id remaining delivery
+    /// target `(selfId, enchant, equipped = 0, petData IS NULL)` and must stay
+    /// within `MAX_STACK`. Failure priority across both receivers is slots,
+    /// then weight, then stack overflow.
     ///
     /// On any error nothing is committed and the caller cancels the trade; a
     /// crash before commit also leaves both inventories untouched.
@@ -5364,6 +5378,7 @@ impl WorldStore {
             self_id: u32,
             amount: i64,
             enchant: i64,
+            equipped: bool,
             pet_data: Option<String>,
         }
 
@@ -5458,7 +5473,7 @@ impl WorldStore {
         let load_bag = |char_id: i64| -> Result<Vec<BagRow>, PlayerTradeFailure> {
             let mut stmt = tx
                 .prepare(
-                    "SELECT id, selfId, amount, enchant, petData FROM items \
+                    "SELECT id, selfId, amount, enchant, equipped, petData FROM items \
                      WHERE characterId = ?1 AND amount > 0 ORDER BY id",
                 )
                 .map_err(|_| PlayerTradeFailure::Storage)?;
@@ -5469,20 +5484,24 @@ impl WorldStore {
                         r.get::<_, i64>(1)?,
                         r.get::<_, i64>(2)?,
                         r.get::<_, i64>(3)?,
-                        r.get::<_, Option<String>>(4)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, Option<String>>(5)?,
                     ))
                 })
                 .map_err(|_| PlayerTradeFailure::Storage)?;
             let mut out = Vec::new();
             for row in rows {
-                let (id, self_id_raw, amount, enchant, pet_data) =
+                let (id, self_id_raw, amount, enchant, equipped, pet_data) =
                     row.map_err(|_| PlayerTradeFailure::Storage)?;
                 let self_id = u32::try_from(self_id_raw).unwrap_or(0);
                 out.push(BagRow {
                     id,
                     self_id,
                     amount,
-                    enchant: enchant.max(0),
+                    // Keep the raw DB enchant so the projection matches the
+                    // delivery SQL target query (`enchant = line.enchant`).
+                    enchant,
+                    equipped: equipped != 0,
                     pet_data,
                 });
             }
@@ -5492,81 +5511,77 @@ impl WorldStore {
         let a_bag = load_bag(a_char_id)?;
         let b_bag = load_bag(b_char_id)?;
 
-        let check_receiver = |char_id: i64,
-                              race: i32,
-                              bag: &[BagRow],
-                              outgoing: &[ResolvedLine],
-                              incoming: &[ResolvedLine],
-                              max_load: f64|
-         -> Result<(), PlayerTradeFailure> {
-            let mut outgoing_qty: HashMap<i64, i64> = HashMap::with_capacity(outgoing.len());
-            for line in outgoing {
-                outgoing_qty.insert(line.object_id, line.amount);
-            }
-            let mut slots: usize = 0;
-            let mut load = 0.0f64;
-            let mut stacks: HashMap<(u32, i64), u64> = HashMap::new();
-            for row in bag {
-                let remaining = row.amount - outgoing_qty.get(&row.id).copied().unwrap_or(0);
-                if remaining <= 0 {
-                    continue;
-                }
-                let wire = world_data
-                    .as_deref()
-                    .and_then(|wd| wd.item_wire.get(&row.self_id));
-                let stackable = wire.is_some_and(|w| w.stackable) && row.pet_data.is_none();
-                if stackable {
-                    slots = slots.saturating_add(1);
-                    // Delivery merges an incoming stackable line into the target's
-                    // first (lowest-id) row for `(selfId, enchant)`. Keep that
-                    // row's amount for the overflow check: a duplicate later row
-                    // must neither overwrite it (false overflow) nor hide it.
-                    stacks
-                        .entry((row.self_id, row.enchant))
-                        .or_insert(remaining as u64);
-                } else {
-                    slots = slots.saturating_add(remaining as usize);
-                }
-                if let Some(w) = wire {
-                    if w.mass.is_finite() && w.mass > 0.0 {
-                        load += w.mass * (remaining as f64);
-                    }
-                }
-            }
-            for line in incoming {
-                if line.stackable {
-                    let key = (line.self_id, line.enchant);
-                    if let Some(prev) = stacks.get_mut(&key) {
-                        let merged = merge_stacks(*prev, line.amount as u64, MAX_STACK)
-                            .filter(|m| m.second == 0)
-                            .ok_or(PlayerTradeFailure::StackOverflow)?;
-                        *prev = merged.first;
-                    } else {
-                        if line.amount as u64 > MAX_STACK {
-                            return Err(PlayerTradeFailure::StackOverflow);
-                        }
-                        slots = slots.saturating_add(1);
-                        stacks.insert(key, line.amount as u64);
-                    }
-                } else {
-                    slots = slots.saturating_add(line.amount as usize);
-                }
-                load += line.mass * (line.amount as f64);
-            }
+        let project_receiver = |char_id: i64,
+                                race: i32,
+                                bag: &[BagRow],
+                                outgoing: &[ResolvedLine],
+                                incoming: &[ResolvedLine],
+                                max_load: f64|
+         -> Result<TradeReceiverProjection, PlayerTradeFailure> {
             let slot_limit = tx_inventory_slot_limit(&tx, char_id, race)
                 .map_err(|_| PlayerTradeFailure::Storage)?;
-            if slots > slot_limit {
-                return Err(PlayerTradeFailure::SlotsFull);
-            }
-            if max_load.is_finite() && max_load > 0.0 && load > max_load {
-                return Err(PlayerTradeFailure::WeightLimit);
-            }
-            Ok(())
+            let rows: Vec<TradeBagRow> = bag
+                .iter()
+                .map(|row| {
+                    let wire = world_data
+                        .as_deref()
+                        .and_then(|wd| wd.item_wire.get(&row.self_id));
+                    TradeBagRow {
+                        id: row.id,
+                        self_id: row.self_id,
+                        amount: row.amount,
+                        enchant: row.enchant,
+                        equipped: row.equipped,
+                        pet_data: row.pet_data.is_some(),
+                        mass: wire
+                            .map(|w| w.mass)
+                            .filter(|m| m.is_finite() && *m > 0.0)
+                            .unwrap_or(0.0),
+                    }
+                })
+                .collect();
+            let outgoing_lines: Vec<TradeOutgoingLine> = outgoing
+                .iter()
+                .map(|line| TradeOutgoingLine {
+                    object_id: line.object_id,
+                    amount: line.amount,
+                    mass: line.mass,
+                })
+                .collect();
+            let incoming_lines: Vec<TradeIncomingLine> = incoming
+                .iter()
+                .map(|line| TradeIncomingLine {
+                    self_id: line.self_id,
+                    amount: line.amount,
+                    enchant: line.enchant,
+                    stackable: line.stackable,
+                    mass: line.mass,
+                })
+                .collect();
+            Ok(project_trade_receiver_capacity(
+                &rows,
+                &outgoing_lines,
+                &incoming_lines,
+                slot_limit,
+                max_load,
+                MAX_STACK,
+            ))
         };
 
-        // The receiving side is A for B's offer and B for A's offer.
-        check_receiver(a_char_id, a_race, &a_bag, &a_out, &b_out, a_max_load)?;
-        check_receiver(b_char_id, b_race, &b_bag, &b_out, &a_out, b_max_load)?;
+        // The receiving side is A for B's offer and B for A's offer. Compute
+        // both projections before choosing a failure so the JS error priority
+        // (capacity for either side, then weight, then stack) is preserved.
+        let a_projection =
+            project_receiver(a_char_id, a_race, &a_bag, &a_out, &b_out, a_max_load)?;
+        let b_projection =
+            project_receiver(b_char_id, b_race, &b_bag, &b_out, &a_out, b_max_load)?;
+        if let Some(failure) = combine_trade_capacity_failures(&a_projection, &b_projection) {
+            return Err(match failure {
+                TradeCapacityFailure::Slots => PlayerTradeFailure::SlotsFull,
+                TradeCapacityFailure::Weight => PlayerTradeFailure::WeightLimit,
+                TradeCapacityFailure::Stack => PlayerTradeFailure::StackOverflow,
+            });
+        }
 
         let remove_outgoing = |char_id: i64, lines: &[ResolvedLine]| -> Result<(), PlayerTradeFailure> {
             for line in lines {
@@ -9141,6 +9156,335 @@ mod tests {
         let ch = s.character_by_id(hero_id).unwrap();
         assert_eq!((ch.level, ch.exp), (10, 51_325));
     }
+    #[test]
+    fn settle_player_trade_allows_overweight_give_away_and_weight_neutral_swap() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-overweight-give");
+        // Builtin Dagger (10) mass 1160. A carries 2320 > its 1000 max load.
+        let a_d1 = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let a_d2 = trade_add_stack(&mut s, a_id, 10, 1, false);
+        // Giving one dagger away lowers load to 1160 <= max(1000, 2320).
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[trade_line(a_d1, 10, 1, 0, false)],
+            &[],
+            1000.0,
+            100_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s, a_id, 10), vec![(a_d2, 1)]);
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 1);
+
+        // Both sides overloaded and swapping equal weight keep exactly their load.
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-overweight-swap");
+        let a2_d1 = trade_add_stack(&mut s2, a2, 10, 1, false);
+        let _a2_d2 = trade_add_stack(&mut s2, a2, 10, 1, false);
+        let b2_d1 = trade_add_stack(&mut s2, b2, 10, 1, false);
+        let _b2_d2 = trade_add_stack(&mut s2, b2, 10, 1, false);
+        s2.settle_player_trade(
+            a2,
+            b2,
+            &[trade_line(a2_d1, 10, 1, 0, false)],
+            &[trade_line(b2_d1, 10, 1, 0, false)],
+            1000.0,
+            1000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_total(&s2, a2, 10), 2);
+        assert_eq!(trade_item_total(&s2, b2, 10), 2);
+    }
+
+    #[test]
+    fn settle_player_trade_allows_over_capacity_give_away() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-over-capacity-give");
+        // 83 raw rows > 80-row cap; giving one dagger drops to 82 <= max(80, 83).
+        let mut a_daggers = Vec::new();
+        for _ in 0..83 {
+            a_daggers.push(trade_add_stack(&mut s, a_id, 10, 1, false));
+        }
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[trade_line(a_daggers[0], 10, 1, 0, false)],
+            &[],
+            1_000_000.0,
+            1_000_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s, a_id, 10).len(), 82);
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 1);
+
+        // Duplicate stackable rows each count as a raw row: an 82-row bag with
+        // two potion rows can give one whole potion row (81 remaining <= 82).
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-over-capacity-dup");
+        for _ in 0..80 {
+            trade_add_stack(&mut s2, a2, 10, 1, false);
+        }
+        let a_potion = trade_add_stack(&mut s2, a2, 1060, 2, true);
+        let a_potion_dup = trade_add_stack(&mut s2, a2, 1060, 1, true);
+        s2.settle_player_trade(
+            a2,
+            b2,
+            &[trade_line(a_potion_dup, 1060, 1, 0, true)],
+            &[],
+            1_000_000.0,
+            1_000_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s2, a2, 1060), vec![(a_potion, 2)]);
+        assert_eq!(trade_item_total(&s2, b2, 1060), 1);
+    }
+
+    #[test]
+    fn settle_player_trade_rejects_growing_overweight_or_over_capacity_state() {
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-overweight-grow");
+        let _a1 = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let _a2 = trade_add_stack(&mut s, a_id, 10, 1, false);
+        let b_dagger = trade_add_stack(&mut s, b_id, 10, 1, false);
+        // A already carries 2320 > 1000; receiving another 1160 dagger -> 3480.
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[],
+                &[trade_line(b_dagger, 10, 1, 0, false)],
+                1000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::WeightLimit
+        );
+        assert_eq!(trade_item_rows(&s, a_id, 10).len(), 2);
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 1);
+
+        // An 83-row bag giving one dagger but receiving two new stack kinds
+        // would grow to 84 rows > max(80, 83).
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-overcapacity-grow");
+        let mut a_daggers = Vec::new();
+        for _ in 0..83 {
+            a_daggers.push(trade_add_stack(&mut s2, a2, 10, 1, false));
+        }
+        let b_potion = trade_add_stack(&mut s2, b2, 1060, 1, true);
+        let b_shot = trade_add_stack(&mut s2, b2, 1835, 1, true);
+        assert_eq!(
+            s2.settle_player_trade(
+                a2,
+                b2,
+                &[trade_line(a_daggers[0], 10, 1, 0, false)],
+                &[
+                    trade_line(b_potion, 1060, 1, 0, true),
+                    trade_line(b_shot, 1835, 1, 0, true),
+                ],
+                1_000_000.0,
+                1_000_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::SlotsFull
+        );
+        assert_eq!(trade_item_rows(&s2, a2, 10).len(), 83);
+        assert_eq!(trade_item_total(&s2, b2, 1060), 1);
+        assert_eq!(trade_item_total(&s2, b2, 1835), 1);
+    }
+
+    #[test]
+    fn settle_player_trade_stacks_follow_delivery_target_keys() {
+        // Receiver full at 80 rows with an enchant-0 potion row; an enchant-1
+        // potion offer needs its own delivery row (81 > 80), so it is rejected.
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-enchant-mismatch");
+        let a_enchant1 = trade_add_stack(&mut s, a_id, 1060, 1, true);
+        s.conn
+            .execute("UPDATE items SET enchant = 1 WHERE id = ?1", params![a_enchant1])
+            .unwrap();
+        trade_add_stack(&mut s, b_id, 10, 79, false);
+        trade_add_stack(&mut s, b_id, 1060, 1, true);
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[trade_line(a_enchant1, 1060, 1, 1, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::SlotsFull
+        );
+        assert_eq!(trade_item_total(&s, a_id, 1060), 1);
+        assert_eq!(trade_item_total(&s, b_id, 1060), 1);
+
+        // With a matching enchant-1 target the offer merges and is admitted.
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-enchant-merge");
+        let a2_enchant1 = trade_add_stack(&mut s2, a2, 1060, 1, true);
+        s2.conn
+            .execute("UPDATE items SET enchant = 1 WHERE id = ?1", params![a2_enchant1])
+            .unwrap();
+        trade_add_stack(&mut s2, b2, 10, 79, false);
+        let b2_target = trade_add_stack(&mut s2, b2, 1060, 1, true);
+        s2.conn
+            .execute("UPDATE items SET enchant = 1 WHERE id = ?1", params![b2_target])
+            .unwrap();
+        s2.settle_player_trade(
+            a2,
+            b2,
+            &[trade_line(a2_enchant1, 1060, 1, 1, true)],
+            &[],
+            100_000.0,
+            100_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s2, b2, 1060), vec![(b2_target, 2)]);
+        assert_eq!(trade_item_total(&s2, a2, 1060), 0);
+
+        // An equipped stackable row is not a delivery merge target: the
+        // incoming potion needs a new row, so the full receiver is rejected.
+        let (_dir3, mut s3, a3, b3) = trade_fixture("trade-equipped-target");
+        let a3_potion = trade_add_stack(&mut s3, a3, 1060, 1, true);
+        trade_add_stack(&mut s3, b3, 10, 79, false);
+        let b3_potion = trade_add_stack(&mut s3, b3, 1060, 1, true);
+        s3.conn
+            .execute("UPDATE items SET equipped = 1 WHERE id = ?1", params![b3_potion])
+            .unwrap();
+        assert_eq!(
+            s3.settle_player_trade(
+                a3,
+                b3,
+                &[trade_line(a3_potion, 1060, 1, 0, true)],
+                &[],
+                100_000.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::SlotsFull
+        );
+        assert_eq!(trade_item_total(&s3, b3, 1060), 1);
+        assert_eq!(trade_item_total(&s3, a3, 1060), 1);
+    }
+
+    #[test]
+    fn settle_player_trade_reports_capacity_before_weight_before_stack() {
+        // A fails weight (gives Adena+potion, receives a 1160-mass dagger on a
+        // 100 max load); B fails slots (80 daggers - 1 + two new stack kinds).
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-priority-slots-weight");
+        let a_adena = trade_add_stack(&mut s, a_id, 57, 10, true);
+        let a_potion = trade_add_stack(&mut s, a_id, 1060, 1, true);
+        let b_dagger = trade_add_stack(&mut s, b_id, 10, 80, false);
+        assert_eq!(
+            s.settle_player_trade(
+                a_id,
+                b_id,
+                &[
+                    trade_line(a_adena, 57, 5, 0, true),
+                    trade_line(a_potion, 1060, 1, 0, true),
+                ],
+                &[trade_line(b_dagger, 10, 1, 0, false)],
+                100.0,
+                100_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::SlotsFull
+        );
+        assert_eq!(trade_item_total(&s, a_id, 57), 10);
+        assert_eq!(trade_item_total(&s, a_id, 1060), 1);
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 80);
+
+        // A fails stack overflow (Adena near MAX_STACK receives 100 more); B
+        // fails weight (gives Adena, receives a 1160-mass dagger on a 100 max).
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-priority-weight-stack");
+        let a2_adena = trade_add_stack(&mut s2, a2, 57, MAX_STACK as i64 - 5, true);
+        let a2_dagger = trade_add_stack(&mut s2, a2, 10, 1, false);
+        let _b2_dagger = trade_add_stack(&mut s2, b2, 10, 1, false);
+        let b2_adena = trade_add_stack(&mut s2, b2, 57, 100, true);
+        assert_eq!(
+            s2.settle_player_trade(
+                a2,
+                b2,
+                &[trade_line(a2_dagger, 10, 1, 0, false)],
+                &[trade_line(b2_adena, 57, 100, 0, true)],
+                100_000.0,
+                100.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::WeightLimit
+        );
+        assert_eq!(trade_item_total(&s2, a2, 57), MAX_STACK as i64 - 5);
+        assert_eq!(trade_item_total(&s2, a2, 10), 1);
+        assert_eq!(trade_item_total(&s2, b2, 57), 100);
+        assert_eq!(trade_item_total(&s2, b2, 10), 1);
+        assert_eq!(trade_item_rows(&s2, a2, 57), vec![(a2_adena, MAX_STACK as i64 - 5)]);
+    }
+
+    #[test]
+    fn settle_player_trade_respects_dwarf_and_expanded_slot_limits() {
+        // Dwarf race 4 has a 100-slot base: 102 rows giving one dagger drop to
+        // 101 <= max(100, 102).
+        let (_dir, mut s, a_id, b_id) = trade_fixture("trade-dwarf-slots");
+        s.conn
+            .execute("UPDATE characters SET race = 4 WHERE id = ?1", params![b_id])
+            .unwrap();
+        let mut b_daggers = Vec::new();
+        for _ in 0..102 {
+            b_daggers.push(trade_add_stack(&mut s, b_id, 10, 1, false));
+        }
+        s.settle_player_trade(
+            a_id,
+            b_id,
+            &[],
+            &[trade_line(b_daggers[0], 10, 1, 0, false)],
+            1_000_000.0,
+            1_000_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s, b_id, 10).len(), 101);
+        assert_eq!(trade_item_rows(&s, a_id, 10).len(), 1);
+
+        // Expand Inventory Lv2 (skill 1372) gives 80 + 12 = 92 slots: 95 rows
+        // giving one dagger drop to 94 <= max(92, 95).
+        let (_dir2, mut s2, a2, b2) = trade_fixture("trade-expand-slots");
+        s2.conn
+            .execute(
+                "INSERT INTO skills (selfId, name, passive, level, characterId) \
+                 VALUES (1372, 'Expand Inventory', 1, 2, ?1)",
+                params![b2],
+            )
+            .unwrap();
+        let mut b2_daggers = Vec::new();
+        for _ in 0..95 {
+            b2_daggers.push(trade_add_stack(&mut s2, b2, 10, 1, false));
+        }
+        s2.settle_player_trade(
+            a2,
+            b2,
+            &[],
+            &[trade_line(b2_daggers[0], 10, 1, 0, false)],
+            1_000_000.0,
+            1_000_000.0,
+        )
+        .unwrap();
+        assert_eq!(trade_item_rows(&s2, b2, 10).len(), 94);
+        assert_eq!(trade_item_rows(&s2, a2, 10).len(), 1);
+
+        // The allowance is not unbounded: 94 rows receiving two new stack kinds
+        // would grow to 96 > max(92, 94).
+        let a_potion = trade_add_stack(&mut s2, a2, 1060, 1, true);
+        let a_shot = trade_add_stack(&mut s2, a2, 1835, 1, true);
+        assert_eq!(
+            s2.settle_player_trade(
+                a2,
+                b2,
+                &[
+                    trade_line(a_potion, 1060, 1, 0, true),
+                    trade_line(a_shot, 1835, 1, 0, true),
+                ],
+                &[],
+                1_000_000.0,
+                1_000_000.0,
+            )
+            .unwrap_err(),
+            PlayerTradeFailure::SlotsFull
+        );
+        assert_eq!(trade_item_rows(&s2, b2, 10).len(), 94);
+    }
+
 }
 
 #[cfg(test)]

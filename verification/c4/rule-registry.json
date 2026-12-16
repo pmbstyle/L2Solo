@@ -9,12 +9,12 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline and D1 M2-3 resurrection batch",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 400,
+      "specTheoremAudits": 421,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (351 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs and the M2-2 custom explicit no-penalty reason proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops and Npc have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (421 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs and C4Spec.Trade receiver capacity proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc and Trade have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -138,7 +138,7 @@
           "C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast"
         ],
         "status": "proven",
-        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (351 spec theorem audits, including C4Spec/Npc Strong Type max HP proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
+        "notes": "C4Spec/Rewards.lean rational definitions and proofs build/audit clean (421 spec theorem audits, including C4Spec/Npc Strong Type max HP, C4Spec.Trade receiver capacity, M2-2 explicit no-penalty reason and M2-3 resurrection proofs). No generated Aeneas implementation exists for Rewards, so runtime f64 arithmetic remains tested-only through oracle vectors."
       },
       "knownDivergences": [
         {
@@ -7895,7 +7895,7 @@
         {
           "classification": "implementation_edge",
           "severity": "low",
-          "summary": "Caller parity edges are tested-only and tracked under D2-5/D2-6: craft checks an existing product stack only when enchant == 0 while JS matches by selfId; duplicate legacy stack rows are merged first-row-only; warehouse DB slot counting differs for non-stackable legacy rows with amount > 1; trade over-capacity give-away policy differs (D2-5, issue 320). The split/merge arithmetic itself has no confirmed bug."
+          "summary": "Caller parity edges are tested-only and tracked under D2-5/D2-6: craft checks an existing product stack only when enchant == 0 while JS matches by selfId; duplicate legacy stack rows are merged first-row-only; warehouse DB slot counting differs for non-stackable legacy rows with amount > 1; trade receiver give-away allowance and delivery-target stack projection are covered by trade.capacity_guards (D2-5, issue 320). The split/merge arithmetic itself has no confirmed bug."
         }
       ],
       "citationIds": [
@@ -7943,7 +7943,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Pure split/merge arithmetic is proved and vector-pinned. Remaining gaps are caller-level policy/accounting edges tracked in D2-5 (issue 320) and D2-6; no confirmed split/merge arithmetic bug.",
+      "gapNotes": "Pure split/merge arithmetic is proved and vector-pinned. Remaining gaps are caller-level policy/accounting edges tracked in D2-6 (craft/warehouse row conventions; trade receiver capacity and delivery-target stack projection are now covered by trade.capacity_guards) and residual D2-5 trade escrow conservation; no confirmed split/merge arithmetic bug.",
       "owner": "m3-d2",
       "issue": null
     },
@@ -8671,6 +8671,220 @@
       "gapNotes": "Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only.",
       "owner": "m3-d2",
       "issue": null
+    },
+    {
+      "id": "trade.capacity_guards",
+      "title": "Player trade receiver capacity projection and give-away allowance",
+      "description": "Player-to-player trade settlement checks each receiver after releasing its own outgoing offers. The projection follows the pre-cutover JS BotTradeService.inventoryCapacity allowance: raw inventory rows (positive amount, including equipped rows) are counted, and the projected row count may not exceed max(slotLimit, currentRows), so an already over-capacity character can give items away (or receive stack merges) without growing its row count; projected load may not exceed max(maxLoad, currentLoad), so an already overweight character can give weight away but cannot get heavier, and a non-finite maxLoad (NaN or +/-Infinity) disables the weight guard. Incoming stackable lines merge into the lowest-id remaining delivery target matching (selfId, enchant) with equipped = 0 and pet metadata IS NULL, otherwise they insert one new row; non-stackable lines add one row per unit; a fully consumed outgoing row frees its slot while a partial stack keeps its row. Incoming stack totals must stay within MAX_STACK. Failure priority across both receivers is slots, then weight, then stack overflow. Conservation (both offers removed before delivery, single IMMEDIATE transaction, rollback) and revalidation (resolve lines against current DB rows) are unchanged.",
+      "formula": "projectedRows = remainingRows + incomingNewRows; slotsOk = projectedRows <= max(slotLimit, currentRows); projectedLoad = currentLoad - outgoingLineLoad + incomingLineLoad; weightOk = !isFinite(maxLoad) || projectedLoad <= max(maxLoad, currentLoad); stackOk = every incoming stackable line merged into its delivery target (lowest-id remaining row matching (selfId, enchant) with equipped = 0 and pet metadata IS NULL) stays <= MAX_STACK; settlementFailure(a, b) = slots if either side !slotsOk, else weight if either side !weightOk, else stack if either side !stackOk, else none",
+      "authority": "pre-cutover L2Solo JS BotTradeService.inventoryCapacity/prepareCommit/validateLine at commit b7df731ac2c00d773611f4e354ed4615398aa414 > C4 inventory capacity (80/100 + Expand Inventory 1372), item mass and MAX_STACK rules; native delivery-target SQL rule (selfId, enchant, equipped=0, pet metadata NULL); C4Spec/Trade.lean proves the exact integer/rational allowance and stack-cap model",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-bot-trade-service",
+          "symbol": "inventoryCapacity",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/BotTradeService.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/BotTradeService.js"
+        },
+        {
+          "citationId": "l2solo-js-bot-trade-service",
+          "symbol": "prepareCommit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/BotTradeService.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/BotTradeService.js"
+        },
+        {
+          "citationId": "l2solo-js-bot-trade-service",
+          "symbol": "validateLine",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/BotTradeService.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/BotTradeService.js"
+        },
+        {
+          "citationId": "l2solo-js-bot-trade-service",
+          "symbol": "finishCommit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Bot/BotTradeService.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/BotTradeService.js"
+        },
+        {
+          "citationId": "l2solo-js-inventory-limits",
+          "symbol": "forActor",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Inventory/InventoryLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/InventoryLimits.js"
+        },
+        {
+          "citationId": "l2solo-js-inventory-limits",
+          "symbol": "capacity",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Inventory/InventoryLimits.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/InventoryLimits.js"
+        },
+        {
+          "citationId": "l2solo-rust-economy-verified",
+          "symbol": "MAX_STACK",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-economy-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-economy-verified/src/lib.rs"
+        },
+        {
+          "citationId": "l2solo-rust-economy-verified",
+          "symbol": "merge_stacks",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "crates/l2-economy-verified/src/lib.rs",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-economy-verified/src/lib.rs"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Bot/BotTradeService.js",
+          "src/GameServer/Inventory/InventoryLimits.js"
+        ],
+        "symbols": [
+          "inventoryCapacity",
+          "prepareCommit",
+          "validateLine",
+          "finishCommit",
+          "transferEntries",
+          "forActor",
+          "capacity",
+          "MAX_CAPACITY"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-items-core/src/trade_capacity.rs",
+            "symbol": "project_trade_receiver_capacity",
+            "lines": "144-252"
+          },
+          {
+            "path": "crates/l2-items-core/src/trade_capacity.rs",
+            "symbol": "combine_trade_capacity_failures",
+            "lines": "113-126"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "settle_player_trade",
+            "lines": "5332-5674"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "tx_inventory_slot_limit",
+            "lines": "3547-3558"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/trade.rs",
+            "symbol": "on_trade_done",
+            "lines": "750-851"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/trade-capacity.json"
+      ],
+      "arithmetic": "integer raw rows/stack counts + f64 load projection; SQL transaction and delivery tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Trade.lean",
+        "definitions": [
+          "C4Spec.Trade.maxStack",
+          "C4Spec.Trade.slotsAllowed",
+          "C4Spec.Trade.remainingRowCount",
+          "C4Spec.Trade.weightAllowed",
+          "C4Spec.Trade.stackMergeAllowed"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Trade.slotsAllowed_eq",
+          "C4Spec.Proofs.Trade.slotsAllowed_imp_le_max",
+          "C4Spec.Proofs.Trade.slotsAllowed_of_le_limit",
+          "C4Spec.Proofs.Trade.slotsAllowed_under_limit_iff",
+          "C4Spec.Proofs.Trade.slotsAllowed_over_limit_iff",
+          "C4Spec.Proofs.Trade.slotsAllowed_giveaway_over_limit",
+          "C4Spec.Proofs.Trade.slotsAllowed_freed_row",
+          "C4Spec.Proofs.Trade.slotsAllowed_full_bag_new_row",
+          "C4Spec.Proofs.Trade.remainingRowCount_full",
+          "C4Spec.Proofs.Trade.remainingRowCount_partial",
+          "C4Spec.Proofs.Trade.remainingRowCount_le_one",
+          "C4Spec.Proofs.Trade.weightAllowed_eq",
+          "C4Spec.Proofs.Trade.weightAllowed_under_limit_iff",
+          "C4Spec.Proofs.Trade.weightAllowed_over_limit_iff",
+          "C4Spec.Proofs.Trade.weightAllowed_giveaway_over_limit",
+          "C4Spec.Proofs.Trade.weightAllowed_overweight_cannot_get_heavier",
+          "C4Spec.Proofs.Trade.weightAllowed_neutral_equal",
+          "C4Spec.Proofs.Trade.weightAllowed_mono_current",
+          "C4Spec.Proofs.Trade.stackMergeAllowed_eq",
+          "C4Spec.Proofs.Trade.stackMergeAllowed_overflow",
+          "C4Spec.Proofs.Trade.stackMergeAllowed_known_values"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Trade.lean models the raw-row allowance projectedRows <= max slotLimit currentRows, the row-freed predicate, the exact-rational weight allowance projectedLoad <= max maxLoad currentLoad and the MAX_STACK stack merge cap; C4Spec/Proofs/Trade.lean proves 21 properties audited in C4Spec/CheckAxioms.lean (421 total C4Spec audits). Runtime f64 mass summation, SQLite slot-limit reads and SQL delivery-target selection remain tested-only; pre-cutover JS keys stack targets by selfId only (documented divergence)."
+      },
+      "knownDivergences": [
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "Pre-cutover JS inventoryCapacity keys stack targets and incomingNew by selfId only and ignores equipped/pet metadata rows. Native projection follows the settlement delivery SQL target rule (lowest-id remaining row matching (selfId, enchant), equipped = 0, pet metadata IS NULL), so enchanted, equipped and pet metadata rows can be admitted or rejected differently from JS; the delivery-consistent result keeps admission equal to the post-settlement row count. Vectors enchanted-stack-*, equipped-stack-row-not-delivery-target and pet-row-stack-not-delivery-target record the real JS output in referenceDivergence and are cross-checked against BotTradeService.inventoryCapacity."
+        },
+        {
+          "classification": "policy",
+          "severity": "low",
+          "summary": "Bot-vs-player trade limits are policy, not C4 receiver capacity (D2-12, no dedicated issue): pre-cutover BotTradeService also enforces MIN_ADENA_RETAIN, MAX_ITEM_AMOUNT and MAX_TRADE_LINES = 8 and rejects empty trades. Native player-to-player trade is a general escrow with 64 lines and allows an empty swap (existing settlement test). This rule adopts the give-away allowance for both sides of the general player trade; the bot-trade policy limits are intentionally not applied, and native player-to-bot trade remains a feature gap (D2-9, adjacent issues 289 and 291)."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
+      ],
+      "domain": "D2",
+      "inScope": true,
+      "semanticOwner": "l2-items-core (trade_capacity pure projection) + l2-server persistence trade settlement runtime",
+      "c4Authority": "C4 inventory capacity/weight/stack rules (80/100 + Expand Inventory 1372, item mass, MAX_STACK) and pre-cutover L2Solo JS BotTradeService.inventoryCapacity as parity reference; delivery-target SQL rule for stack merge projection",
+      "model": "C4Spec/Trade.lean exact integer/rational model of slotsAllowed, remainingRowCount, weightAllowed and stackMergeAllowed; C4Spec/Proofs/Trade.lean adds 21 audited theorems. Runtime f64 load, SQLite slot-limit lookups and SQL delivery-target selection are tested-only through trade-capacity.json vectors (cross-checked against real BotTradeService.inventoryCapacity with recorded divergences).",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity",
+          "crates/l2-items-core/src/trade_capacity.rs::combine_trade_capacity_failures"
+        ],
+        "runtime": [
+          "crates/l2-server/src/persistence.rs::settle_player_trade",
+          "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
+          "crates/l2-server/src/game_server/trade.rs::on_trade_done"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Bot/BotTradeService.js",
+          "src/GameServer/Inventory/InventoryLimits.js"
+        ],
+        "symbols": [
+          "inventoryCapacity",
+          "prepareCommit",
+          "validateLine",
+          "finishCommit",
+          "transferEntries",
+          "forActor",
+          "capacity",
+          "MAX_CAPACITY"
+        ]
+      },
+      "dataAudit": "trade-capacity.json has 30 vectors: normal in-limit/at-limit trades, exact/over weight, overweight give-away and equal-weight swap, finite-zero/NaN/Infinity maxLoad edges, over-capacity give-away (83-row sender, 82-row over-limit neutral merge, 80-row partial-stack and growth checks, duplicate stack rows), duplicate stack target/overflow, enchanted stack keys and equipped/pet metadata delivery-target eligibility (JS divergence recorded), dwarf 100 and Expand Inventory Lv2 92 slot limits, and two-receiver error priority; JS-aligned vectors are cross-checked against real BotTradeService.inventoryCapacity and divergent vectors against the recorded JS output.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences.",
+      "owner": "m3-trade-capacity",
+      "issue": "https://github.com/TON14/L2Solo/issues/320"
     },
     {
       "id": "npc.strong_type_max_hp",
@@ -9908,6 +10122,17 @@
         "l2solo-js-progression-rates",
         "l2solo-js-spoil-sweep",
         "lisvus-attackable"
+      ]
+    },
+    "oracle-vectors/trade-capacity.json": {
+      "sha256": "3e482163d112e7f7241c324047f0b44bd010cda447d04f0201db49a2c913467c",
+      "rules": [
+        "trade.capacity_guards"
+      ],
+      "citationIds": [
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
       ]
     },
     "oracle-vectors/warehouse.json": {

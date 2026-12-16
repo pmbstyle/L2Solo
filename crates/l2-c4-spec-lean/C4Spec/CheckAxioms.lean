@@ -8,6 +8,7 @@ import C4Spec.Proofs.Karma
 import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
+import C4Spec.Proofs.Trade
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -413,3 +414,24 @@ import C4Spec.Proofs.Npc
 #print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_mono_mul
 #print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_min_clamp
 #print axioms C4Spec.Proofs.Npc.strongTypeMaxHp_known_values
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_eq
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_imp_le_max
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_of_le_limit
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_under_limit_iff
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_over_limit_iff
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_giveaway_over_limit
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_freed_row
+#print axioms C4Spec.Proofs.Trade.slotsAllowed_full_bag_new_row
+#print axioms C4Spec.Proofs.Trade.remainingRowCount_full
+#print axioms C4Spec.Proofs.Trade.remainingRowCount_partial
+#print axioms C4Spec.Proofs.Trade.remainingRowCount_le_one
+#print axioms C4Spec.Proofs.Trade.weightAllowed_eq
+#print axioms C4Spec.Proofs.Trade.weightAllowed_under_limit_iff
+#print axioms C4Spec.Proofs.Trade.weightAllowed_over_limit_iff
+#print axioms C4Spec.Proofs.Trade.weightAllowed_giveaway_over_limit
+#print axioms C4Spec.Proofs.Trade.weightAllowed_overweight_cannot_get_heavier
+#print axioms C4Spec.Proofs.Trade.weightAllowed_neutral_equal
+#print axioms C4Spec.Proofs.Trade.weightAllowed_mono_current
+#print axioms C4Spec.Proofs.Trade.stackMergeAllowed_eq
+#print axioms C4Spec.Proofs.Trade.stackMergeAllowed_overflow
+#print axioms C4Spec.Proofs.Trade.stackMergeAllowed_known_values

@@ -1,0 +1,166 @@
+import C4Spec.Trade
+
+set_option linter.unusedVariables false
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+
+namespace C4Spec.Proofs.Trade
+
+open C4Spec.Trade
+
+/-! Clean-room proofs for the D2-5 player trade receiver capacity rules. Every
+    theorem is audited in `C4Spec/CheckAxioms.lean`. -/
+
+theorem slotsAllowed_eq (currentRows projectedRows slotLimit : Nat) :
+    slotsAllowed currentRows projectedRows slotLimit = true ↔
+      projectedRows ≤ max slotLimit currentRows := by
+  unfold slotsAllowed
+  exact decide_eq_true_iff
+
+theorem slotsAllowed_imp_le_max {currentRows projectedRows slotLimit : Nat}
+    (h : slotsAllowed currentRows projectedRows slotLimit = true) :
+    projectedRows ≤ max slotLimit currentRows :=
+  (slotsAllowed_eq currentRows projectedRows slotLimit).mp h
+
+theorem slotsAllowed_of_le_limit {currentRows projectedRows slotLimit : Nat}
+    (h : projectedRows ≤ slotLimit) :
+    slotsAllowed currentRows projectedRows slotLimit = true := by
+  rw [slotsAllowed_eq]
+  exact Nat.le_trans h (Nat.le_max_left slotLimit currentRows)
+
+theorem slotsAllowed_under_limit_iff {currentRows projectedRows slotLimit : Nat}
+    (h : currentRows ≤ slotLimit) :
+    slotsAllowed currentRows projectedRows slotLimit = true ↔
+      projectedRows ≤ slotLimit := by
+  rw [slotsAllowed_eq, Nat.max_eq_left h]
+
+theorem slotsAllowed_over_limit_iff {currentRows projectedRows slotLimit : Nat}
+    (h : slotLimit ≤ currentRows) :
+    slotsAllowed currentRows projectedRows slotLimit = true ↔
+      projectedRows ≤ currentRows := by
+  rw [slotsAllowed_eq, Nat.max_eq_right h]
+
+theorem slotsAllowed_giveaway_over_limit {currentRows projectedRows slotLimit : Nat}
+    (hlimit : slotLimit < currentRows) (hrows : projectedRows ≤ currentRows) :
+    slotsAllowed currentRows projectedRows slotLimit = true := by
+  rw [slotsAllowed_eq]
+  have hle : slotLimit ≤ currentRows := by omega
+  rw [Nat.max_eq_right hle]
+  exact hrows
+
+theorem slotsAllowed_freed_row {currentRows projectedRows slotLimit : Nat}
+    (hrows : projectedRows ≤ currentRows) :
+    slotsAllowed currentRows projectedRows slotLimit = true := by
+  rw [slotsAllowed_eq]
+  exact Nat.le_trans hrows (Nat.le_max_right slotLimit currentRows)
+
+theorem slotsAllowed_full_bag_new_row {currentRows slotLimit : Nat}
+    (hlimit : slotLimit ≤ currentRows) :
+    slotsAllowed currentRows (currentRows + 1) slotLimit = false := by
+  unfold slotsAllowed
+  have hmax : max slotLimit currentRows = currentRows := Nat.max_eq_right hlimit
+  rw [hmax, decide_eq_false_iff_not]
+  omega
+
+theorem remainingRowCount_full {rowAmount outgoingAmount : Nat}
+    (h : rowAmount ≤ outgoingAmount) :
+    remainingRowCount rowAmount outgoingAmount = 0 := by
+  unfold remainingRowCount
+  rw [if_neg (by omega)]
+
+theorem remainingRowCount_partial {rowAmount outgoingAmount : Nat}
+    (h : outgoingAmount < rowAmount) :
+    remainingRowCount rowAmount outgoingAmount = 1 := by
+  unfold remainingRowCount
+  rw [if_pos h]
+
+theorem remainingRowCount_le_one (rowAmount outgoingAmount : Nat) :
+    remainingRowCount rowAmount outgoingAmount ≤ 1 := by
+  unfold remainingRowCount
+  split <;> omega
+
+theorem weightAllowed_eq (currentLoad projectedLoad maxLoad : Rat) :
+    weightAllowed currentLoad projectedLoad maxLoad = true ↔
+      projectedLoad ≤ max maxLoad currentLoad := by
+  unfold weightAllowed
+  exact decide_eq_true_iff
+
+theorem weightAllowed_under_limit_iff {currentLoad projectedLoad maxLoad : Rat}
+    (h : currentLoad ≤ maxLoad) :
+    weightAllowed currentLoad projectedLoad maxLoad = true ↔
+      projectedLoad ≤ maxLoad := by
+  rw [weightAllowed_eq, Rat.max_def]
+  by_cases hle : maxLoad ≤ currentLoad
+  · rw [if_pos hle]
+    have heq : maxLoad = currentLoad := Rat.le_antisymm hle h
+    rw [← heq]
+  · rw [if_neg hle]
+
+theorem weightAllowed_over_limit_iff {currentLoad projectedLoad maxLoad : Rat}
+    (h : maxLoad ≤ currentLoad) :
+    weightAllowed currentLoad projectedLoad maxLoad = true ↔
+      projectedLoad ≤ currentLoad := by
+  rw [weightAllowed_eq, Rat.max_def, if_pos h]
+
+theorem weightAllowed_giveaway_over_limit {currentLoad projectedLoad maxLoad : Rat}
+    (hlimit : maxLoad < currentLoad) (hload : projectedLoad ≤ currentLoad) :
+    weightAllowed currentLoad projectedLoad maxLoad = true :=
+  (weightAllowed_over_limit_iff (Rat.le_of_lt hlimit)).mpr hload
+
+theorem weightAllowed_overweight_cannot_get_heavier {currentLoad projectedLoad maxLoad : Rat}
+    (hlimit : maxLoad ≤ currentLoad) (hload : currentLoad < projectedLoad) :
+    weightAllowed currentLoad projectedLoad maxLoad = false := by
+  unfold weightAllowed
+  rw [Rat.max_def, if_pos hlimit]
+  exact decide_eq_false (Rat.not_le.mpr hload)
+
+theorem weightAllowed_neutral_equal (currentLoad maxLoad : Rat) :
+    weightAllowed currentLoad currentLoad maxLoad = true := by
+  rw [weightAllowed_eq, Rat.max_def]
+  by_cases h : maxLoad ≤ currentLoad
+  · rw [if_pos h]
+    exact Rat.le_refl
+  · rw [if_neg h]
+    exact Rat.le_of_lt (Rat.not_le.mp h)
+
+theorem weightAllowed_mono_current {currentLoad1 currentLoad2 projectedLoad maxLoad : Rat}
+    (h : weightAllowed currentLoad1 projectedLoad maxLoad = true)
+    (hc : currentLoad1 ≤ currentLoad2) :
+    weightAllowed currentLoad2 projectedLoad maxLoad = true := by
+  rw [weightAllowed_eq] at h ⊢
+  rw [Rat.max_def] at h ⊢
+  by_cases hm1 : maxLoad ≤ currentLoad1
+  · have hm2 : maxLoad ≤ currentLoad2 := Rat.le_trans hm1 hc
+    rw [if_pos hm1] at h
+    rw [if_pos hm2]
+    exact Rat.le_trans h hc
+  · by_cases hm2 : maxLoad ≤ currentLoad2
+    · rw [if_neg hm1] at h
+      rw [if_pos hm2]
+      exact Rat.le_trans h hm2
+    · rw [if_neg hm1] at h
+      rw [if_neg hm2]
+      exact h
+
+theorem stackMergeAllowed_eq (targetAmount incomingAmount : Nat) :
+    stackMergeAllowed targetAmount incomingAmount = true ↔
+      targetAmount + incomingAmount ≤ maxStack := by
+  unfold stackMergeAllowed
+  exact decide_eq_true_iff
+
+theorem stackMergeAllowed_overflow {targetAmount incomingAmount : Nat}
+    (h : maxStack < targetAmount + incomingAmount) :
+    stackMergeAllowed targetAmount incomingAmount = false := by
+  unfold stackMergeAllowed
+  rw [decide_eq_false_iff_not]
+  omega
+
+theorem stackMergeAllowed_known_values :
+    stackMergeAllowed 0 maxStack = true ∧
+      stackMergeAllowed (maxStack - 1) 1 = true ∧
+      stackMergeAllowed maxStack 1 = false ∧
+      stackMergeAllowed maxStack maxStack = false := by
+  unfold stackMergeAllowed maxStack
+  decide
+
+end C4Spec.Proofs.Trade
