@@ -279,6 +279,170 @@ fn recv_until_any_opcode(client: &mut RawClient, opcodes: &[u8], timeout: Durati
     recv_until_any_packet(client, opcodes, timeout).and_then(|pkt| pkt.first().copied())
 }
 
+/// Parses the clan fields of a C4 UserInfo (0x04):
+/// (clan_id, crest_id, ally_id, ally_crest_id, relation, privileges, large_crest_id).
+fn parse_user_info_clan(pkt: &[u8]) -> (i32, i32, i64, i32, i32, i32, i32) {
+    let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x04), "expected UserInfo");
+    for _ in 0..5 {
+        r.read_d().unwrap(); // x, y, z, boat, id
+    }
+    let _ = r.read_s().unwrap(); // name
+    for _ in 0..11 {
+        r.read_d().unwrap(); // race, sex, class, level, exp, STR..MEN
+    }
+    for _ in 0..5 {
+        r.read_d().unwrap(); // max_hp, hp, max_mp, mp, sp
+    }
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap(), r.read_d().unwrap()); // loads + 0x28
+    for _ in 0..32 {
+        r.read_d().unwrap(); // paperdoll ids + self ids
+    }
+    for _ in 0..10 {
+        r.read_d().unwrap(); // p_atk .. m_def
+    }
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // pvp_flag, karma
+    for _ in 0..8 {
+        r.read_d().unwrap(); // run, walk, swim, floating/flying
+    }
+    for _ in 0..4 {
+        r.read_f().unwrap(); // move_mult, atk_spd_mult, radius, size
+    }
+    for _ in 0..4 {
+        r.read_d().unwrap(); // hair, hair_color, face, is_gm
+    }
+    let _ = r.read_s().unwrap(); // title
+    let clan_id = r.read_d().unwrap();
+    let crest_id = r.read_d().unwrap();
+    let ally_id = i64::from(r.read_d().unwrap());
+    let ally_crest_id = r.read_d().unwrap();
+    let relation = r.read_d().unwrap();
+    let _ = (
+        r.read_c().unwrap(),
+        r.read_c().unwrap(),
+        r.read_c().unwrap(),
+    ); // mount, private store, crafter
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // pk, pvp
+    let cubics = r.read_h().unwrap();
+    for _ in 0..cubics {
+        r.read_h().unwrap();
+    }
+    let _ = r.read_c().unwrap(); // party matching
+    let _ = r.read_d().unwrap(); // abnormal mask
+    let _ = r.read_c().unwrap();
+    let privileges = r.read_d().unwrap();
+    for _ in 0..7 {
+        r.read_d().unwrap();
+    }
+    let _ = (
+        r.read_h().unwrap(),
+        r.read_h().unwrap(),
+        r.read_d().unwrap(),
+        r.read_h().unwrap(),
+    ); // rec_remain, eval, mount_npc, inv_limit
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // class_id, 0
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // max_cp, cp
+    let _ = (r.read_c().unwrap(), r.read_c().unwrap()); // enchant, team
+    let large_crest_id = r.read_d().unwrap();
+    (
+        clan_id,
+        crest_id,
+        ally_id,
+        ally_crest_id,
+        relation,
+        privileges,
+        large_crest_id,
+    )
+}
+
+/// Parses the clan fields of a C4 CharInfo (0x03):
+/// (clan_id, crest_id, ally_id, ally_crest_id, large_crest_id).
+fn parse_char_info_clan(pkt: &[u8]) -> (i32, i32, i64, i32, i32) {
+    let mut r = l2_c4_protocol::wire::PacketReader::new(pkt);
+    assert_eq!(r.opcode(), Some(0x03), "expected CharInfo");
+    for _ in 0..5 {
+        r.read_d().unwrap(); // x, y, z, boat, id
+    }
+    let _ = r.read_s().unwrap(); // name
+    for _ in 0..14 {
+        r.read_d().unwrap(); // race..hair slot
+    }
+    for _ in 0..6 {
+        r.read_d().unwrap(); // pvp, karma, cast, atk, pvp, karma
+    }
+    for _ in 0..8 {
+        r.read_d().unwrap(); // run, walk, swim, floating/flying
+    }
+    for _ in 0..4 {
+        r.read_f().unwrap(); // move_mult, atk_spd_mult, radius, size
+    }
+    for _ in 0..3 {
+        r.read_d().unwrap(); // hair, hair_color, face
+    }
+    let _ = r.read_s().unwrap(); // title
+    let clan_id = r.read_d().unwrap();
+    let crest_id = r.read_d().unwrap();
+    let ally_id = i64::from(r.read_d().unwrap());
+    let ally_crest_id = r.read_d().unwrap();
+    let _ = r.read_d().unwrap(); // 0
+    for _ in 0..7 {
+        r.read_c().unwrap(); // standing..private store
+    }
+    let cubics = r.read_h().unwrap();
+    for _ in 0..cubics {
+        r.read_h().unwrap();
+    }
+    let _ = r.read_c().unwrap(); // party matching
+    let _ = r.read_d().unwrap(); // abnormal mask
+    let _ = r.read_c().unwrap(); // swimming
+    let _ = (r.read_h().unwrap(), r.read_d().unwrap()); // eval, mount_npc
+    let _ = (r.read_d().unwrap(), r.read_d().unwrap()); // class_id, 0
+    let _ = (r.read_c().unwrap(), r.read_c().unwrap()); // enchant, team
+    let large_crest_id = r.read_d().unwrap();
+    (clan_id, crest_id, ally_id, ally_crest_id, large_crest_id)
+}
+
+fn recv_char_info_for(
+    client: &mut RawClient,
+    object_id: i64,
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if let Some(pkt) = client.try_recv_packet(Duration::from_millis(50)) {
+            if pkt.first() == Some(&0x03) {
+                let mut r = l2_c4_protocol::wire::PacketReader::new(&pkt);
+                for _ in 0..4 {
+                    r.read_d().unwrap();
+                }
+                if r.read_d().unwrap() == object_id as i32 {
+                    return Some(pkt);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn recv_user_info_with_crest(
+    client: &mut RawClient,
+    expected_crest: i32,
+    timeout: Duration,
+) -> Option<(i32, i32, i64, i32, i32, i32, i32)> {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if let Some(pkt) = client.try_recv_packet(Duration::from_millis(50)) {
+            if pkt.first() == Some(&0x04) {
+                let parsed = parse_user_info_clan(&pkt);
+                if parsed.1 == expected_crest {
+                    return Some(parsed);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn send_move(client: &mut RawClient, dst_x: i32, dst_y: i32, dst_z: i32, src_x: i32, src_y: i32, src_z: i32) {
     let mut buf = vec![0x01];
     for value in [dst_x, dst_y, dst_z, src_x, src_y, src_z] {
@@ -985,4 +1149,136 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         Some(0x01),
         "grade 1 may move after load drops"
     );
+}
+
+#[test]
+fn clan_fields_populate_user_info_and_char_info_and_refresh_on_crest() {
+    let env = StatsEnv::start("stats_clan_fields");
+    let leader = env.seed_character(
+        "headless_cl1",
+        "ClanLeader",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let member = env.seed_character(
+        "headless_cl2",
+        "ClanMate",
+        0,
+        0,
+        10,
+        100.0,
+        Vec::new(),
+        Vec::new(),
+    );
+    let (clan_id, initial_crest) = {
+        let mut store = env.store.lock().unwrap();
+        let clan = store.create_clan("PacketClan", leader).unwrap();
+        store.set_clan_level(clan.id, 3).unwrap();
+        let crest = store
+            .set_clan_crest(clan.id, b"DDS initial-crest")
+            .unwrap()
+            .expect("initial crest");
+        store
+            .set_clan_display_for_test(clan.id, 0x1000_0003, "AllyClan", 0x1000_0004, 0x1000_0005)
+            .unwrap();
+        assert!(store
+            .assign_clan_members_batch(&[(member, clan.id)])
+            .unwrap()
+            .into_iter()
+            .all(|ok| ok));
+        assert!(store.set_character_clan_privileges(member, 8).unwrap());
+        (clan.id, crest)
+    };
+
+    // Leader login: UserInfo carries clan/crest/ally/ally-crest/relation/privileges/large-crest.
+    let (mut leader_client, leader_packets) = env.login_capture("headless_cl1");
+    let leader_ui = leader_packets
+        .iter()
+        .rev()
+        .find(|pkt| pkt.first() == Some(&0x04))
+        .expect("leader UserInfo at login");
+    let (l_clan, l_crest, l_ally, l_ally_crest, l_rel, l_priv, l_large) =
+        parse_user_info_clan(leader_ui);
+    assert_eq!(l_clan, clan_id as i32, "leader clan id");
+    assert_eq!(l_crest, initial_crest, "leader crest id");
+    assert_eq!(l_ally, 0x1000_0003, "leader ally id");
+    assert_eq!(l_ally_crest, 0x1000_0004, "leader ally crest id");
+    assert_eq!(l_rel, 0x40, "leader relation bit in UserInfo");
+    assert_eq!(l_priv, 2047, "leader clan privileges");
+    assert_eq!(l_large, 0x1000_0005, "leader large crest id");
+
+    // Member login: same clan display fields, no leader relation bit, member privileges.
+    let (mut member_client, member_packets) = env.login_capture("headless_cl2");
+    let member_ui = member_packets
+        .iter()
+        .rev()
+        .find(|pkt| pkt.first() == Some(&0x04))
+        .expect("member UserInfo at login");
+    let (m_clan, m_crest, m_ally, m_ally_crest, m_rel, m_priv, m_large) =
+        parse_user_info_clan(member_ui);
+    assert_eq!(m_clan, clan_id as i32, "member clan id");
+    assert_eq!(m_crest, initial_crest, "member crest id");
+    assert_eq!(m_ally, 0x1000_0003, "member ally id");
+    assert_eq!(m_ally_crest, 0x1000_0004, "member ally crest id");
+    assert_eq!(m_rel, 0, "plain member has no leader relation bit");
+    assert_eq!(m_priv, 8, "member privileges");
+    assert_eq!(m_large, 0x1000_0005, "member large crest id");
+
+    // Viewer CharInfo (member's Appeared broadcast to the leader) carries crest/ally ids.
+    drain_packets(&mut leader_client, Duration::from_millis(80));
+    member_client.send_packet(vec![0x30]);
+    let member_char_info =
+        recv_char_info_for(&mut leader_client, member, Duration::from_millis(1500))
+            .expect("leader receives member CharInfo");
+    let (c_clan, c_crest, c_ally, c_ally_crest, c_large) = parse_char_info_clan(&member_char_info);
+    assert_eq!(c_clan, clan_id as i32, "CharInfo clan id");
+    assert_eq!(c_crest, initial_crest, "CharInfo crest id");
+    assert_eq!(c_ally, 0x1000_0003, "CharInfo ally id");
+    assert_eq!(c_ally_crest, 0x1000_0004, "CharInfo ally crest id");
+    assert_eq!(c_large, 0x1000_0005, "CharInfo large crest id");
+
+    // Upload a new crest: both online members must get refreshed UserInfo with the
+    // new crest id (Pledge helpers + UserInfo refresh as in JS broadcastAppearance).
+    let new_crest_data = b"DDS refreshed-crest".to_vec();
+    let mut upload = vec![0x53];
+    upload.extend_from_slice(&(new_crest_data.len() as i32).to_le_bytes());
+    upload.extend_from_slice(&new_crest_data);
+    drain_packets(&mut leader_client, Duration::from_millis(80));
+    drain_packets(&mut member_client, Duration::from_millis(80));
+    leader_client.send_packet(upload);
+    let new_crest = {
+        let start = Instant::now();
+        loop {
+            let id = env.store.lock().unwrap().clan_by_id(clan_id).unwrap().crest_id;
+            if id != initial_crest {
+                break id;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(2),
+                "crest upload not processed"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let leader_refreshed = recv_user_info_with_crest(&mut leader_client, new_crest, Duration::from_millis(1500))
+        .expect("leader refreshed UserInfo carries new crest");
+    assert_eq!(leader_refreshed.4, 0x40, "leader relation stays 0x40");
+    assert_eq!(leader_refreshed.5, 2047, "leader privileges stay 2047");
+    let member_refreshed = recv_user_info_with_crest(&mut member_client, new_crest, Duration::from_millis(1500))
+        .expect("member refreshed UserInfo carries new crest");
+    assert_eq!(member_refreshed.4, 0, "member relation stays 0");
+    assert_eq!(member_refreshed.5, 8, "member privileges stay 8");
+
+    // Viewer CharInfo refreshes to the new crest as well.
+    drain_packets(&mut leader_client, Duration::from_millis(80));
+    member_client.send_packet(vec![0x30]);
+    let refreshed_char_info =
+        recv_char_info_for(&mut leader_client, member, Duration::from_millis(1500))
+            .expect("leader receives refreshed member CharInfo");
+    let (_, c_crest2, _, _, _) = parse_char_info_clan(&refreshed_char_info);
+    assert_eq!(c_crest2, new_crest, "refreshed CharInfo crest id");
 }

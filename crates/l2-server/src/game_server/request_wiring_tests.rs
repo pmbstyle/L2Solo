@@ -265,6 +265,12 @@ fn expect_silence(client: &mut RawClient) {
     );
 }
 
+/// Drains queued broadcast packets (for example the clan crest appearance
+/// refresh) before an assertion that expects the next packet to be a reply.
+fn drain_client(client: &mut RawClient) {
+    while client.try_recv_packet(Duration::from_millis(80)).is_some() {}
+}
+
 fn send_expect_action_failed(client: &mut RawClient, body: Vec<u8>) {
     client.send_packet(body);
     let reply = client.recv_packet();
@@ -1968,6 +1974,10 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let mut mir = PacketReader::new(&member_info);
     let _ = mir.read_d().unwrap();
     assert_eq!(mir.read_d().unwrap(), crest_id);
+    // Crest upload broadcasts appearance (UserInfo/CharInfo/RelationChanged) to
+    // online clan members; drain those before the next request assertion.
+    drain_client(&mut leader);
+    drain_client(&mut member);
 
     // RequestPledgeCrest (0x68) serves the stored blob; unknown id fails.
     member.send_packet(d_packet(0x68, crest_id));
@@ -2039,6 +2049,8 @@ fn live_clan_info_crest_power_title_and_oust_over_tcp() {
     let _ = cmr.read_d().unwrap();
     assert_eq!(cmr.read_d().unwrap(), 0);
     assert_eq!(env.store.lock().unwrap().clan_by_id(clan_id).unwrap().crest_id, 0);
+    drain_client(&mut leader);
+    drain_client(&mut member);
 
     // RequestOustPledgeMember (0x27): non-leader and self are rejected.
     let mut member_oust = vec![0x27];

@@ -820,9 +820,11 @@ impl GameRuntime {
             return;
         }
 
-        // The native UserInfo/CharInfo wire builders do not yet carry crest ids,
-        // so online members receive PledgeShowInfoUpdate (0x88) with the new crest.
-        let (info_pkt, clan_conns) = {
+        // JS RequestSetPledgeCrest: PledgeShowInfoUpdate to the uploader plus
+        // broadcastAppearance to every online clan member (UserInfo, viewer
+        // CharInfo and RelationChanged) so the new crest id reaches UserInfo and
+        // CharInfo fields immediately.
+        let (info_pkt, clan_conns, leader_id) = {
             let Ok(store) = self.store.lock() else {
                 return;
             };
@@ -832,10 +834,22 @@ impl GameRuntime {
             (
                 build_pledge_info_packet(&store, state, &clan, now_ms.max(0) as u64),
                 online_clan_conns(state, clan_id),
+                clan.leader_id,
             )
         };
         for cid in clan_conns {
             queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+            let _ = refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                state,
+                cid,
+                true,
+                true,
+                false,
+                outbound,
+            );
+            broadcast_relation_changed_for(state, cid, clan_id, Some(leader_id), outbound);
         }
     }
 

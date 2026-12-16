@@ -238,6 +238,11 @@ struct PlayerActorView {
     expand_inventory_level: i32,
     clan_id: i64,
     clan_privileges: i32,
+    /// Clan crest/ally display fields resolved from the loaded clan row.
+    clan_crest_id: i32,
+    clan_large_crest_id: i32,
+    clan_ally_id: i64,
+    clan_ally_crest_id: i32,
     private_store_type: u8,
     seated: bool,
     abnormal_mask: u32,
@@ -1887,6 +1892,11 @@ mod tests {
             karma: 0,
             clan_id: 0,
             clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items,
             passive_skills: Vec::new(),
         };

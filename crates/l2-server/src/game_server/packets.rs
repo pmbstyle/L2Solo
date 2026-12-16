@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// C4 UserInfo relation field bit set for a clan leader (JS UserInfo
+/// `(isLeader ? 0x40 : 0) | siege`); RelationChanged uses its own 0x40/0x80 mask.
+const USER_INFO_RELATION_LEADER: i32 = 0x40;
+
 /// JS `SendPacket.writeD` truncates fractional numbers toward zero
 /// (`Buffer.writeInt32LE`). `UserInfo` writes several unrounded collective
 /// stats directly, so match that conversion when packing wire ints.
@@ -742,6 +746,15 @@ pub(super) fn build_user_info_and_view_with_context(
         )
     };
 
+    // JS UserInfo relation: (isLeader ? 0x40 : 0) | siege; the native server has
+    // no siege relation state, so a clan leader carries 0x40 and members 0.
+    // (RelationChanged uses its own 0x40 member / 0x80 leader mask.)
+    let clan_relation = if ch.clan_id != 0 && ch.clan_leader_id == ch.id {
+        USER_INFO_RELATION_LEADER
+    } else {
+        0
+    };
+
     let mut ints = [0i32; USER_INFO_INTS_LEN];
     ints[0] = ch.loc_x;
     ints[1] = ch.loc_y;
@@ -798,7 +811,10 @@ pub(super) fn build_user_info_and_view_with_context(
     ints[70] = ch.face;
     ints[71] = 0; // is_gm
     ints[72] = bounded_i64_to_i32(ch.clan_id); // clan_id
-    ints[73..77].fill(0); // crest/ally/relation
+    ints[73] = ch.clan_crest_id; // clan crest id
+    ints[74] = bounded_i64_to_i32(ch.clan_ally_id); // ally id
+    ints[75] = ch.clan_ally_crest_id; // ally crest id
+    ints[76] = clan_relation; // leader/siege relation flags
     ints[77] = 0; // mount_type
     ints[78] = i32::from(private_store_type);
     ints[79] = is_crafter;
@@ -809,12 +825,13 @@ pub(super) fn build_user_info_and_view_with_context(
     } else {
         0
     };
-    ints[83..87].fill(0);
+    ints[83] = ch.clan_privileges; // clan privileges
+    ints[84..87].fill(0);
     ints[87] = inventory_limit(ch.race, expand_inventory_level);
     ints[88] = ui_max_cp;
     ints[89] = ui_cp;
     ints[90] = weapon_enchant_effect(&paperdoll);
-    ints[91] = 0;
+    ints[91] = ch.clan_large_crest_id;
 
     let f64s: [f64; USER_INFO_F64S_LEN] = [total_load, max_load, move_mult, atk_spd_mult, radius, size];
     let packet = encode_user_info(&ints, &f64s, &ch.name, &ch.title, &[]);
@@ -859,6 +876,10 @@ pub(super) fn build_user_info_and_view_with_context(
         expand_inventory_level,
         clan_id: ch.clan_id,
         clan_privileges: ch.clan_privileges,
+        clan_crest_id: ch.clan_crest_id,
+        clan_large_crest_id: ch.clan_large_crest_id,
+        clan_ally_id: ch.clan_ally_id,
+        clan_ally_crest_id: ch.clan_ally_crest_id,
         private_store_type,
         seated,
         abnormal_mask,
@@ -917,7 +938,9 @@ pub(super) fn build_char_info_packet(
     ints[25] = view.hair_color;
     ints[26] = view.face;
     ints[27] = bounded_i64_to_i32(view.clan_id); // clan_id
-    ints[28..31].fill(0); // crest/ally/ally crest
+    ints[28] = view.clan_crest_id; // clan crest id
+    ints[29] = bounded_i64_to_i32(view.clan_ally_id); // ally id
+    ints[30] = view.clan_ally_crest_id; // ally crest id
     ints[31] = i32::from(!view.seated); // standing
     ints[32] = i32::from(!view.walking); // running gait (0 while walking)
     ints[33] = i32::from(is_dead);
@@ -926,7 +949,7 @@ pub(super) fn build_char_info_packet(
     ints[36] = view.abnormal_mask as i32; // abnormal_mask
     ints[37..40].fill(0);
     ints[40] = weapon_enchant_effect(&view.paperdoll);
-    ints[41] = 0;
+    ints[41] = view.clan_large_crest_id;
 
     let f64s: [f64; CHAR_INFO_F64S_LEN] = [
         view.move_mult,
@@ -1239,6 +1262,11 @@ mod tests {
             karma: 0,
             clan_id: 0,
             clan_privileges: 0,
+            clan_crest_id: 0,
+            clan_large_crest_id: 0,
+            clan_ally_id: 0,
+            clan_ally_crest_id: 0,
+            clan_leader_id: 0,
             items,
             passive_skills: Vec::new(),
         }
