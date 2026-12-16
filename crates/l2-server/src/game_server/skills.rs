@@ -1190,6 +1190,22 @@ pub(super) fn tick_player_skill_cast(
                 }
             }
 
+            // createItem re-check before payment: if the material stack vanished
+            // mid-cast, fail cleanly without spending MP (the landing helper also
+            // verifies before consuming the material).
+            if cast.is_create_item_skill
+                && !super::skill_requirements::create_item_material_available(
+                    world_data, store, player_id, &cast,
+                )
+            {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
+
             // Consume MP (and HP if any) + broadcast StatusUpdate vitals to caster
             let new_mp = (f64::from(psnap.mp) - cast.mp_cost).max(0.0) as f32;
             let new_hp = if cast.hp_cost > 0.0 {
@@ -1985,8 +2001,16 @@ mod tests {
         // 3. Sufficient MP starts Wind Strike cast: SkillStarted (0x48), SkillDurationBar (0x6d), ConsoleText(46)
         state.hot_world.set_vitals(player_id, 159.58, 159.58, 58.4, 58.4, 63.83, 63.83);
         out.clear();
-        let t0 = state.wall_clock.now_ms();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
+        let land_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Wind Strike cast")
+            .land_at_ms;
         let pkts = packets_of(&out);
         let ops: Vec<u8> = pkts.iter().map(|p| p[0]).collect();
         assert_eq!(ops, vec![0x48, 0x6d, 0x64]);
@@ -2003,15 +2027,16 @@ mod tests {
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1177, false, &mut out);
         assert_eq!(packets_of(&out).iter().map(|p| p[0]).collect::<Vec<_>>(), vec![0x25]);
 
-        // 5. At hitTime - 400 ms (3600 ms): MagicSkillLaunched (0x76) is emitted
+        // 5. At hitTime - 400 ms: MagicSkillLaunched (0x76) is emitted. Use the
+        // cast's own deadline so a slow request start cannot make t0+4000 miss it.
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 3600, &mut out);
+        tick_combat(&world_data, &store, &mut state, land_at - 200, &mut out);
         let launch_pkts = packets_of(&out);
         assert!(launch_pkts.iter().any(|p| p[0] == 0x76));
 
-        // 6. At hitTime (4000 ms): MP consumed (58.4 - 9 = 49.4), StatusUpdate emitted, damage kills mob (Die 0x06)
+        // 6. At hitTime: MP consumed (58.4 - 9 = 49.4), StatusUpdate emitted, damage kills mob (Die 0x06)
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land_at, &mut out);
         let land_pkts = packets_of(&out);
         let land_ops: Vec<u8> = land_pkts.iter().map(|p| p[0]).collect();
         assert!(land_ops.contains(&0x0e)); // StatusUpdate for MP + target HP
@@ -2161,6 +2186,7 @@ mod tests {
                 dispellable: true,
                 toggle: false,
                 stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+                conditional_stats: Vec::new(),
                 bool_stats: bools.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
                 dot: None,
                 hot: None,
@@ -2198,6 +2224,7 @@ mod tests {
             dispellable: true,
             toggle: false,
             stats: stats.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            conditional_stats: Vec::new(),
             bool_stats: bools.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
             dot: None,
             hot: None,
@@ -2490,6 +2517,9 @@ mod tests {
             is_drain_skill: true,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            spoil_on_hit: false,
             is_summon_skill: false,
             absorb_part: 0.4,
             absorb_abs: 0.0,
@@ -2639,8 +2669,6 @@ mod tests {
             let caster = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
             caster.level = 40;
         }
-        let now = state.wall_clock.now_ms();
-
         // 1. No Spirit Ore: cast is rejected before SkillStarted and nothing is consumed.
         let mut out = Vec::new();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1047, false, &mut out);
@@ -2680,11 +2708,19 @@ mod tests {
         // 3. 7 Spirit Ore: cast starts and consumes all 7 at landing.
         add(&store, 1);
         out.clear();
-        let t0 = state.wall_clock.now_ms();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1047, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48), "with 7 ore the cast starts");
+        let land_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Mana Regeneration cast")
+            .land_at_ms;
         let mut land_out = Vec::new();
-        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut land_out);
+        tick_combat(&world_data, &store, &mut state, land_at, &mut land_out);
         let remaining: i64 = store
             .lock()
             .unwrap()
@@ -2700,7 +2736,6 @@ mod tests {
             state.sessions.get(&1).unwrap().effects.iter().any(|e| e.key == "mana_regeneration"),
             "Mana Regeneration buff lands after consuming Spirit Ore"
         );
-        let _ = now;
     }
 
     #[test]

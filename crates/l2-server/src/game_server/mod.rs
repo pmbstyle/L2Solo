@@ -1595,6 +1595,8 @@ mod request_wiring_tests;
 
 #[cfg(test)]
 mod combat_skills_tests;
+
+#[cfg(test)]
 mod stats_regression_tests;
 
 #[cfg(test)]

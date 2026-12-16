@@ -360,21 +360,14 @@ pub(super) fn toggle_requirements_met(
 /// stack (`itemConsumeId`/`itemConsumeCount`), award the created product
 /// (`createItemId`/`createItemCount`) and refresh `ItemsList` / `UserInfo`.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn apply_create_item(
+/// Resolves a createItem skill's `(material_id, material_count, product_id,
+/// product_count)` from the C4 rule (falling back to the level definition).
+fn resolve_create_item_spec(
     world_data: &LoadedWorldData,
-    store: &Arc<Mutex<WorldStore>>,
-    state: &mut WorldState,
-    conn_id: u64,
-    player_id: u32,
     cast: &PlayerActiveCast,
-    outbound: &mut Vec<OutboundCmd>,
-) -> bool {
-    let Some(def) = world_data.skill_def(cast.skill_id) else {
-        return false;
-    };
-    let Some(level_def) = def.resolve_level_def(cast.skill_level) else {
-        return false;
-    };
+) -> Option<(u32, i64, u32, i64)> {
+    let def = world_data.skill_def(cast.skill_id)?;
+    let level_def = def.resolve_level_def(cast.skill_level)?;
     let semantic = resolve_rule(
         cast.skill_id as i32,
         level_def.level,
@@ -403,8 +396,48 @@ pub(super) fn apply_create_item(
         .map(|count| count.max(0.0) as i64)
         .unwrap_or(0);
     if item_id == 0 || item_count <= 0 || created_id == 0 || created_count <= 0 {
-        return false;
+        return None;
     }
+    Some((item_id, item_count, created_id, created_count))
+}
+
+/// Re-checks createItem material availability before the landing payment. The
+/// cast start already validated requirements; this guards a material stack that
+/// vanished mid-cast so MP is not spent on an item that cannot be created.
+pub(super) fn create_item_material_available(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+) -> bool {
+    let Some((item_id, item_count, _, _)) = resolve_create_item_spec(world_data, cast) else {
+        return false;
+    };
+    let Ok(st) = store.lock() else {
+        return false;
+    };
+    let Some(ch) = st.character_by_id(i64::from(player_id)) else {
+        return false;
+    };
+    ch.items
+        .iter()
+        .any(|item| item.self_id == item_id && item.amount >= item_count)
+}
+
+pub(super) fn apply_create_item(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let Some((item_id, item_count, created_id, created_count)) =
+        resolve_create_item_spec(world_data, cast)
+    else {
+        return false;
+    };
     let material_stackable = world_data
         .item_wire
         .get(&item_id)

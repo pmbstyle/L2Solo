@@ -28,11 +28,11 @@ pub(super) struct ToggleState {
     pub mana_per_level: bool,
     pub requires_seated: bool,
     pub stop_at_full_hp: bool,
-    /// Read by `is_silent_moving` (NPC aggro, TON14/L2Solo#278).
-    #[allow(dead_code)]
+    /// Read by `is_silent_moving` (NPC aggro sweep, TON14/L2Solo#427).
     pub silent_moving: bool,
     pub fake_death: bool,
-    /// Read by `is_relaxing` (seated regen, TON14/L2Solo#265).
+    /// Read by `is_relaxing` (seated regen;
+    /// https://github.com/TON14/L2Solo/issues/297).
     #[allow(dead_code)]
     pub relaxing: bool,
 }
@@ -77,13 +77,14 @@ pub(super) fn is_fake_dead(session: &ConnSession) -> bool {
     active_toggle_flag(session, |entry| entry.fake_death)
 }
 
-/// `Silent Move` / `Rest of Chameleon` stealth state (`NpcAggro`, TON14/L2Solo#278).
-#[allow(dead_code)]
+/// `Silent Move` / `Rest of Chameleon` stealth state (`NpcAggro`,
+/// TON14/L2Solo#427 aggro sweep).
 pub(super) fn is_silent_moving(session: &ConnSession) -> bool {
     active_toggle_flag(session, |entry| entry.silent_moving)
 }
 
-/// `Relax` / `Rest of Chameleon` resting state (seated regen, TON14/L2Solo#265).
+/// `Relax` / `Rest of Chameleon` resting state (seated regen;
+/// https://github.com/TON14/L2Solo/issues/297).
 #[allow(dead_code)]
 pub(super) fn is_relaxing(session: &ConnSession) -> bool {
     active_toggle_flag(session, |entry| entry.relaxing)

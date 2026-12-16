@@ -2258,6 +2258,87 @@ mod tests {
     }
 
     #[test]
+    fn serialize_restore_keeps_conditional_bool_and_periodic_fields() {
+        let now = 10_000u64;
+        let cond = EffectConditionalStat {
+            condition: l2_skills_core::skill_rules::CondStatConditionDef {
+                actor_hp_percent_at_most: Some(60.0),
+                moving: None,
+                seated: None,
+                walking: None,
+            },
+            requires: None,
+            stats: vec![("p_atk".to_string(), 1.5)],
+        };
+        let make = |stats: Vec<(String, f64)>,
+                    conditional: Vec<EffectConditionalStat>,
+                    bools: Vec<(String, bool)>,
+                    dot: Option<PeriodicTick>,
+                    hot: Option<PeriodicTick>| ActiveEffect {
+            key: "combo".to_string(),
+            id: 9900,
+            level: 1,
+            name: "Combo".to_string(),
+            kind: EffectKind::Buff,
+            category: "combo".to_string(),
+            stack_family: None,
+            stack_order: 1.0,
+            dispellable: true,
+            toggle: false,
+            stats,
+            conditional_stats: conditional,
+            bool_stats: bools,
+            dot,
+            hot,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 9001,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 1,
+        };
+        let tick = |amount: f64| PeriodicTick {
+            interval_ms: 1_000,
+            remaining: 3,
+            amount,
+            next_at_ms: now + 1_000,
+        };
+        let eff = make(
+            vec![("p_def".to_string(), 5.0)],
+            vec![cond.clone()],
+            vec![("silentMoving".to_string(), true)],
+            Some(tick(10.0)),
+            Some(tick(20.0)),
+        );
+        assert!(eff.has_stats(), "stats/conditional/bool keep has_stats true");
+        let json = serialize_effects_json(std::slice::from_ref(&eff), now);
+        assert!(json.contains("\"conditionalStats\""), "conditionalStats persisted: {json}");
+        assert!(json.contains("\"silentMoving\":true"), "bool stats persisted in stats: {json}");
+        assert!(!json.contains("\"dot\""), "periodic tick state is not persisted: {json}");
+        let mut next_seq = 2;
+        let restored = restore_effects_from_json(&json, now + 500, &mut next_seq);
+        assert_eq!(restored.len(), 1, "buff restored");
+        let r = &restored[0];
+        assert!(
+            r.stats.iter().any(|(k, v)| k == "p_def" && (*v - 5.0).abs() < 1e-9),
+            "numeric stats restored: {:?}",
+            r.stats
+        );
+        assert_eq!(r.conditional_stats, eff.conditional_stats);
+        assert_eq!(r.bool_stats, eff.bool_stats);
+        assert!(
+            r.dot.is_none() && r.hot.is_none(),
+            "DoT/HoT tick state is not restored (documented persistence gap)"
+        );
+        assert!(r.has_stats());
+        // has_stats also holds when only conditional stats are present, and stays
+        // false for a periodic-only effect with no stat payload.
+        let conditional_only = make(Vec::new(), vec![cond], Vec::new(), None, None);
+        assert!(conditional_only.has_stats());
+        let periodic_only = make(Vec::new(), Vec::new(), Vec::new(), Some(tick(10.0)), None);
+        assert!(!periodic_only.has_stats());
+    }
+
+    #[test]
     fn self_buff_updates_stats_emits_abnormal_expires_and_persists() {
         let (world_data, store, mut state, player_id) = buff_test_world();
         let base_p_def = state.sessions.get(&1).unwrap().actor.as_ref().unwrap().combat.p_def;
@@ -2267,8 +2348,17 @@ mod tests {
         let mut out = Vec::new();
         handle_skill_use_request(&world_data, &store, &mut state, 1, 1040, false, &mut out);
         assert!(packets_of(&out).iter().any(|p| p[0] == 0x48)); // SkillStarted
+        let land_at = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .as_ref()
+            .expect("active Shield cast")
+            .land_at_ms;
         out.clear();
-        tick_combat(&world_data, &store, &mut state, t0 + 4000, &mut out);
+        tick_combat(&world_data, &store, &mut state, land_at, &mut out);
         let pkts = packets_of(&out);
         let abn = pkts.iter().find(|p| p[0] == 0x7f).expect("AbnormalStatusUpdate");
         let mut r = PacketReader::new(abn);
@@ -2356,6 +2446,7 @@ mod tests {
             dispellable: true,
             toggle: false,
             stats: Vec::new(),
+            conditional_stats: Vec::new(),
             bool_stats: Vec::new(),
             dot: None,
             hot: None,

@@ -11,7 +11,9 @@ use std::sync::{Arc, Condvar, Mutex};
 
 use l2_c4_protocol::wire::PacketReader;
 use l2_hot_combat_core::CombatRng;
-use l2_hot_world_core::{EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_REAL_PLAYER};
+use l2_hot_world_core::{
+    EntitySpec, DEFAULT_SPATIAL_CELL_SIZE, FLAG_ALIVE, FLAG_HOSTILE, FLAG_RAID_BOSS, FLAG_REAL_PLAYER,
+};
 
 use crate::auth_server::SessionAdmissionBook;
 use crate::data_loader::{
@@ -34,7 +36,9 @@ const DAGGER_ID: u32 = 10;
 const SWORD_ID: u32 = 2369;
 const LEATHER_SHIELD_ID: u32 = 18;
 const DUAL_FIST_ID: u32 = 2368;
-const ARROW_GRADE_A_ID: u32 = 1461;
+const CRYSTAL_A_GRADE_ID: u32 = 1461;
+const MITHRIL_ARROW_ID: u32 = 1344;
+const HELPER_NPC_ID: u32 = 5199;
 const CONSOLE_DEPLETED_MP: i32 = 24;
 
 fn gremlin_template(mob_hp: f64) -> NpcTemplate {
@@ -91,6 +95,9 @@ struct WorldSpec<'a> {
     player_x: i32,
     mob_x: i32,
     mob_hp: f64,
+    mob_hostile: bool,
+    mob_clan: &'a str,
+    spawn_helper: bool,
     seed: u64,
     hp_fraction: f64,
     seated: bool,
@@ -105,6 +112,9 @@ fn base_spec<'a>() -> WorldSpec<'a> {
         player_x: MOB_X - 30,
         mob_x: MOB_X,
         mob_hp: 50_000.0,
+        mob_hostile: false,
+        mob_clan: "",
+        spawn_helper: false,
         seed: 7,
         hp_fraction: 1.0,
         seated: false,
@@ -118,6 +128,7 @@ struct CombatWorld {
     state: WorldState,
     player_id: u32,
     mob_id: u32,
+    helper_id: Option<u32>,
 }
 
 impl CombatWorld {
@@ -139,8 +150,10 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
     world_data.npc_templates.clear();
     world_data.npc_spawns.clear();
     world_data.seven_signs_npcs.clear();
+    let mut gremlin = gremlin_template(spec.mob_hp);
+    gremlin.hostile = spec.mob_hostile;
     world_data.add_test_npc(
-        gremlin_template(spec.mob_hp),
+        gremlin,
         NpcSpawnArea {
             self_id: "ti_combat_skills_mob".to_string(),
             bounds: Vec::new(),
@@ -163,6 +176,33 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
             }],
         },
     );
+    if spec.spawn_helper {
+        let mut helper = gremlin_template(spec.mob_hp);
+        helper.self_id = HELPER_NPC_ID;
+        helper.name = "Gremlin Helper".to_string();
+        helper.hostile = false;
+        world_data.add_test_npc(
+            helper,
+            NpcSpawnArea {
+                self_id: "ti_combat_skills_helper".to_string(),
+                bounds: Vec::new(),
+                spawns: vec![NpcSpawnDef {
+                    self_id: HELPER_NPC_ID,
+                    name: "Gremlin Helper".to_string(),
+                    coords: vec![NpcSpawnCoord {
+                        loc_x: spec.mob_x + 150,
+                        loc_y: WORLD_Y,
+                        loc_z: WORLD_Z,
+                        head: 1,
+                    }],
+                    total: 1,
+                    respawn_sec: 10,
+                    bias_sec: 0,
+                    period: SpawnPeriod::Always,
+                }],
+            },
+        );
+    }
     let (mut store, _) = WorldStore::open(&dir.path.join("world.sqlite")).unwrap();
     store.ensure_account("headless_1", "").unwrap();
     let mut starter_items = Vec::new();
@@ -242,11 +282,30 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
     let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
     let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
     let mut npc_world = NpcWorld::new(spec.seed);
+    let expected_spawns = if spec.spawn_helper { 2 } else { 1 };
     assert_eq!(
         spawn_initial_npcs(&world_data, &mut npc_world, &mut hot_world, &mut aoi_grid),
-        1
+        expected_spawns
     );
-    let mob_id = *npc_world.npcs.keys().next().unwrap();
+    let mob_id = npc_world
+        .npcs
+        .values()
+        .find(|npc| npc.template.self_id == 5198)
+        .expect("gremlin spawned")
+        .id;
+    let helper_id = npc_world
+        .npcs
+        .values()
+        .find(|npc| npc.template.self_id == HELPER_NPC_ID)
+        .map(|npc| npc.id);
+    if !spec.mob_clan.is_empty() {
+        for npc in npc_world.npcs.values_mut() {
+            let blueprint = npc.blueprint.as_mut().expect("spawned blueprint");
+            let blueprint = Arc::get_mut(blueprint).expect("unique spawn blueprint");
+            blueprint.clan_name = Arc::from(spec.mob_clan);
+            blueprint.help_radius = 300.0;
+        }
+    }
     let player_id = ch.id as u32;
     hot_world
         .upsert_entity(EntitySpec {
@@ -321,6 +380,7 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
         state,
         player_id,
         mob_id,
+        helper_id,
     }
 }
 
@@ -661,7 +721,7 @@ fn active_skill_charge_and_item_requirements() {
     assert!(w.entity_hp(w.mob_id) < hp_before, "charged Sonic Blaster deals damage");
     assert_eq!(etc_charges(&pkts), Some(0), "Sonic Blaster consumes the required charge");
 
-    // --- Items: Quiver of Arrow: Grade A (323) needs Arrow (1461) x1. ---
+    // --- Items: Quiver of Arrow: Grade A (323) needs Crystal: A-Grade (1461) x1. ---
     let mut w = build_world(
         "item_missing",
         WorldSpec {
@@ -672,7 +732,7 @@ fn active_skill_charge_and_item_requirements() {
     let mp_before = w.entity_mp(w.player_id);
     let pkts = request_skill(&mut w, 323);
     let ops = opcodes(&pkts);
-    assert!(!ops.contains(&0x48), "Quiver without arrows must be rejected: {ops:?}");
+    assert!(!ops.contains(&0x48), "Quiver without Crystal: A-Grade must be rejected: {ops:?}");
     assert!(ops.contains(&0x25));
     assert_eq!(speak_text(&pkts).as_deref(), Some("Not enough required items."));
     assert_eq!(w.entity_mp(w.player_id), mp_before);
@@ -680,7 +740,7 @@ fn active_skill_charge_and_item_requirements() {
     let mut w = build_world(
         "item_present",
         WorldSpec {
-            carried: &[(ARROW_GRADE_A_ID, 1)],
+            carried: &[(CRYSTAL_A_GRADE_ID, 1)],
             skills: &[(323, 1)],
             ..base_spec()
         },
@@ -688,7 +748,7 @@ fn active_skill_charge_and_item_requirements() {
     let pkts = request_skill(&mut w, 323);
     assert!(
         opcodes(&pkts).contains(&0x48),
-        "Quiver with arrows must start: {:?}",
+        "Quiver with Crystal: A-Grade must start: {:?}",
         opcodes(&pkts)
     );
 }
@@ -777,6 +837,16 @@ fn item_row_id(w: &CombatWorld, self_id: u32) -> i64 {
         .id
 }
 
+/// Arms a spawned NPC as a hostile auto-aggro candidate for the #427 agg sweep.
+fn arm_hostile_aggro(w: &mut CombatWorld, npc_id: u32, extra_flags: u32) {
+    let snap = w.state.hot_world.get_entity(npc_id).expect("npc snapshot");
+    let _ = w
+        .state
+        .hot_world
+        .set_flags(npc_id, snap.flags | FLAG_HOSTILE | extra_flags);
+    assert!(w.state.hot_world.set_aggro_state(npc_id, 500.0, 0));
+}
+
 #[test]
 fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
     let mut w = build_world(
@@ -843,20 +913,34 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
     assert_eq!(dealt, 0, "apply_damage_to_player skips fake-dead targets");
     assert_eq!(w.entity_hp(w.player_id), hp_before);
 
-    // Even a fight forced while fake-dead is ended by the NPC tick without hitting.
+    // Defense in depth: a new fight cannot be started against a fake-dead actor
+    // (aggro sweep, social assist, guard and DoT paths all go through
+    // enter_npc_combat); a stale fight forced while fake-dead is ended by the
+    // NPC tick without hitting.
     let now_forced = w.state.wall_clock.now_ms();
     let mut out = Vec::new();
     super::combat::enter_npc_combat(&mut w.state, w.mob_id, w.player_id, now_forced, &mut out);
+    assert!(
+        w.state.npc_world.npcs.get(&w.mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "Fake Death prevents a new NPC fight"
+    );
     if let Some(npc) = w.state.npc_world.npcs.get_mut(&w.mob_id) {
-        if let Some(combat) = npc.combat.as_mut() {
-            combat.pending_hit = Some(super::npc_world::NpcPendingHit {
+        npc.state_run = true;
+        npc.state_attack = true;
+        npc.combat = Some(super::npc_world::NpcCombatState {
+            target_id: w.player_id,
+            combat_start_at_ms: now_forced,
+            combat_active_at_ms: now_forced,
+            swing_end_ms: 0,
+            pending_hit: Some(super::npc_world::NpcPendingHit {
                 target_id: w.player_id,
                 hit_at_ms: now_forced + 1_500,
                 damage: 50,
                 landed: true,
-            });
-        }
+            }),
+        });
     }
+    w.state.npc_world.register_combat_npc(w.mob_id);
     for step in 0..6 {
         let mut out = Vec::new();
         tick_combat(
@@ -897,6 +981,153 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
         "NPC hits resume after Fake Death OFF ({} -> {})",
         hp_before,
         w.entity_hp(w.player_id)
+    );
+}
+
+#[test]
+fn silent_move_toggle_suppresses_aggro_sweep() {
+    // Silent Move (221) is a toggle whose effect carries `silentMoving` as a
+    // boolean stat; the #427 aggro sweep must treat it like the C4 silent state.
+    let mut w = build_world(
+        "silent_move_aggro",
+        WorldSpec {
+            skills: &[(221, 1)],
+            ..base_spec()
+        },
+    );
+    let mob_id = w.mob_id;
+    let now = w.state.wall_clock.now_ms();
+    arm_hostile_aggro(&mut w, mob_id, 0);
+    let pkts = request_skill(&mut w, 221);
+    assert!(has_toggle_effect(&w, 221), "Silent Move toggle active: {:?}", opcodes(&pkts));
+
+    // Sweep with Silent Move on: the hostile NPC must not auto-aggro the actor.
+    for step in 0..3 {
+        let mut out = Vec::new();
+        tick_combat(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            now + 10_000 + step * 1_000,
+            &mut out,
+        );
+    }
+    assert!(
+        w.state.npc_world.npcs.get(&mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "Silent Move toggle must suppress the 1 Hz aggro sweep"
+    );
+
+    // Off: the next sweep engages normally (positive control: the same hostile
+    // NPC and position start a fight once stealth ends).
+    let pkts = request_skill(&mut w, 221);
+    assert!(!has_toggle_effect(&w, 221), "Silent Move off: {:?}", opcodes(&pkts));
+    let mut out = Vec::new();
+    tick_combat(&w.world_data, &w.store, &mut w.state, now + 14_000, &mut out);
+    assert_eq!(
+        w.state
+            .npc_world
+            .npcs
+            .get(&mob_id)
+            .and_then(|n| n.combat.as_ref())
+            .map(|c| c.target_id),
+        Some(w.player_id),
+        "aggro sweep engages after Silent Move is turned off"
+    );
+}
+
+#[test]
+fn fake_death_excludes_aggro_and_social_aggro() {
+    let mut w = build_world(
+        "fake_death_aggro",
+        WorldSpec {
+            skills: &[(60, 1)],
+            mob_clan: "Goblin",
+            spawn_helper: true,
+            ..base_spec()
+        },
+    );
+    let mob_id = w.mob_id;
+    let helper_id = w.helper_id.expect("helper spawned");
+    let player_id = w.player_id;
+    // Arm the primary as a hostile raid boss: raid bosses see through Silent
+    // Move, but Fake Death must still remove the actor from aggro candidates.
+    arm_hostile_aggro(&mut w, mob_id, FLAG_RAID_BOSS);
+    let now = w.state.wall_clock.now_ms();
+    let pkts = request_skill(&mut w, 60);
+    assert!(has_toggle_effect(&w, 60), "Fake Death active: {:?}", opcodes(&pkts));
+
+    // Repeated sweeps never start a new fight while Fake Death is on.
+    for step in 0..4 {
+        let mut out = Vec::new();
+        tick_combat(
+            &w.world_data,
+            &w.store,
+            &mut w.state,
+            now + 10_000 + step * 1_000,
+            &mut out,
+        );
+    }
+    assert!(
+        w.state.npc_world.npcs.get(&mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "fake-dead player must not be auto-aggroed by any sweep"
+    );
+    assert!(
+        w.state.npc_world.npcs.get(&helper_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "fake-dead player must not pull social-assist helpers"
+    );
+
+    // Direct defense: enter_npc_combat and social assist both refuse a fake-dead target.
+    let mut out = Vec::new();
+    super::combat::enter_npc_combat(&mut w.state, mob_id, player_id, now + 15_000, &mut out);
+    super::combat::notify_social_aggro(
+        &mut w.state,
+        mob_id,
+        player_id,
+        now + 15_000,
+        &mut out,
+    );
+    assert!(
+        w.state.npc_world.npcs.get(&mob_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "fake-dead player cannot be pulled into a new fight"
+    );
+    assert!(
+        w.state.npc_world.npcs.get(&helper_id).and_then(|n| n.combat.as_ref()).is_none(),
+        "social aggro skips a fake-dead attacker"
+    );
+
+    // Off: the next sweep engages the hostile actor and social assist joins with
+    // the same-clan helper.
+    let pkts = request_skill(&mut w, 60);
+    assert!(!has_toggle_effect(&w, 60), "Fake Death off: {:?}", opcodes(&pkts));
+    let mut out = Vec::new();
+    tick_combat(&w.world_data, &w.store, &mut w.state, now + 16_000, &mut out);
+    assert_eq!(
+        w.state
+            .npc_world
+            .npcs
+            .get(&mob_id)
+            .and_then(|n| n.combat.as_ref())
+            .map(|c| c.target_id),
+        Some(player_id),
+        "aggro sweep resumes after Fake Death is turned off"
+    );
+    let mut out = Vec::new();
+    super::combat::notify_social_aggro(
+        &mut w.state,
+        mob_id,
+        player_id,
+        now + 16_100,
+        &mut out,
+    );
+    assert_eq!(
+        w.state
+            .npc_world
+            .npcs
+            .get(&helper_id)
+            .and_then(|n| n.combat.as_ref())
+            .map(|c| c.target_id),
+        Some(player_id),
+        "social assist joins after Fake Death is turned off"
     );
 }
 
@@ -1018,17 +1249,24 @@ fn toggle_equipment_sync_drops_invalid_toggles() {
 }
 
 #[test]
-fn quiver_create_item_consumes_material_and_creates_product() {
+fn create_item_quiver_recipes_consume_crystal_and_create_arrows() {
+    // Quiver of Arrow: Grade A (323): 1 Crystal: A-Grade (1461) -> 450 Mithril
+    // Arrows (1344). Grade S (324): 1 Crystal: S Grade (1462) -> 650 Shining
+    // Arrows (1345).
     let mut w = build_world(
         "create_item_quiver",
         WorldSpec {
-            carried: &[(ARROW_GRADE_A_ID, 1)],
+            carried: &[(CRYSTAL_A_GRADE_ID, 1)],
             skills: &[(323, 1)],
             ..base_spec()
         },
     );
     let pkts = request_skill(&mut w, 323);
-    assert!(opcodes(&pkts).contains(&0x48), "Quiver with arrows must start: {:?}", opcodes(&pkts));
+    assert!(
+        opcodes(&pkts).contains(&0x48),
+        "Quiver with Crystal: A-Grade must start: {:?}",
+        opcodes(&pkts)
+    );
     let hit_ms = skill_started_hit_time(&pkts);
     let pkts = land_skill(&mut w, hit_ms);
     let items = {
@@ -1036,13 +1274,13 @@ fn quiver_create_item_consumes_material_and_creates_product() {
         st.character_by_id(w.player_id as i64).unwrap().items
     };
     assert!(
-        items.iter().all(|item| item.self_id != ARROW_GRADE_A_ID),
-        "Arrow (1461) material must be consumed"
+        items.iter().all(|item| item.self_id != CRYSTAL_A_GRADE_ID),
+        "Crystal: A-Grade (1461) material must be consumed"
     );
     let created = items
         .iter()
-        .find(|item| item.self_id == 1344)
-        .expect("Quiver of Arrow: Grade A (1344) created");
+        .find(|item| item.self_id == MITHRIL_ARROW_ID)
+        .expect("Mithril Arrow (1344) created");
     assert_eq!(created.amount, 450, "createItemCount 450");
     let ops = opcodes(&pkts);
     assert!(ops.contains(&0x1b), "ItemsList after material consume/create: {ops:?}");
@@ -1054,6 +1292,46 @@ fn quiver_create_item_consumes_material_and_creates_product() {
     let award_items = ops.iter().rposition(|&op| op == 0x1b).expect("award ItemsList");
     assert!(first_items < user_info && user_info < award_items, "ItemsList -> UserInfo -> ItemsList: {ops:?}");
     assert!(first_items < award_items && ops[first_items..user_info].contains(&0x0e), "load StatusUpdate between consume and award: {ops:?}");
+
+    // Mid-cast material loss: the landing re-checks the material before payment,
+    // so the cast fails with ActionFailed, spends no MP and creates no product.
+    let mut w = build_world(
+        "create_item_mid_cast_loss",
+        WorldSpec {
+            carried: &[(CRYSTAL_A_GRADE_ID, 1)],
+            skills: &[(323, 1)],
+            ..base_spec()
+        },
+    );
+    let player_id = w.player_id;
+    let mp_before = w.entity_mp(player_id);
+    let pkts = request_skill(&mut w, 323);
+    assert!(opcodes(&pkts).contains(&0x48), "cast starts with material present");
+    let land_at = w
+        .session()
+        .combat
+        .active_cast
+        .as_ref()
+        .expect("active createItem cast")
+        .land_at_ms;
+    let row_id = item_row_id(&w, CRYSTAL_A_GRADE_ID);
+    assert!(
+        w.store
+            .lock()
+            .unwrap()
+            .consume_item(player_id as i64, row_id, 1, true)
+            .is_ok(),
+        "material removed mid-cast"
+    );
+    let mut out = Vec::new();
+    tick_combat(&w.world_data, &w.store, &mut w.state, land_at, &mut out);
+    let pkts = packets_of(&out);
+    let ops = opcodes(&pkts);
+    assert_eq!(ops.iter().filter(|&&op| op == 0x25).count(), 1, "missing material at landing fails: {ops:?}");
+    assert!(!ops.contains(&0x04) && !ops.contains(&0x1b), "no award packets: {ops:?}");
+    assert_eq!(w.entity_mp(player_id), mp_before, "no MP spent when material vanished");
+    let items = w.store.lock().unwrap().character_by_id(player_id as i64).unwrap().items;
+    assert!(items.iter().all(|item| item.self_id != MITHRIL_ARROW_ID), "no Mithril Arrow created");
 }
 
 #[test]
@@ -1175,6 +1453,7 @@ fn basic_actions_gated_by_fake_death_and_stun() {
         dispellable: true,
         toggle: false,
         stats: vec![],
+        conditional_stats: vec![],
         bool_stats: vec![],
         dot: None,
         hot: None,
@@ -1476,6 +1755,7 @@ fn inject_stun_debuff(w: &mut CombatWorld) {
             dispellable: true,
             toggle: false,
             stats: Vec::new(),
+            conditional_stats: Vec::new(),
             bool_stats: Vec::new(),
             dot: None,
             hot: None,
@@ -1552,6 +1832,7 @@ fn inject_magic_mute_debuff(w: &mut CombatWorld) {
             dispellable: true,
             toggle: false,
             stats: Vec::new(),
+            conditional_stats: Vec::new(),
             bool_stats: vec![("magicMute".to_string(), true)],
             dot: None,
             hot: None,

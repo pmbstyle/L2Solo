@@ -563,6 +563,17 @@ fn enter_npc_combat_impl(
     outbound: &mut Vec<OutboundCmd>,
     require_attackable: bool,
 ) {
+    // Fake Death (`EffectRestrictions.canAttack` / Npc canAggro): no new NPC
+    // fight may start against a fake-dead player, regardless of the caller
+    // (aggro sweep, social assist, guard engagement, DoT re-aggro).
+    if state
+        .char_to_conn
+        .get(&i64::from(attacker_id))
+        .and_then(|conn_id| state.sessions.get(conn_id))
+        .is_some_and(super::toggle_skills::is_fake_dead)
+    {
+        return;
+    }
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
             return;
@@ -1174,13 +1185,21 @@ fn start_player_melee_swing(
 /// Whether `session`'s actor is hidden from ordinary monster aggro via a
 /// `silentMoving` effect (Silent Move / Chameleon Rest / Dance of Shadow).
 fn session_is_silent_moving(session: &ConnSession, now_ms: u64) -> bool {
-    session.effects.iter().any(|eff| {
-        eff.expires_at_ms.is_none_or(|exp| exp > now_ms)
-            && eff
-                .stats
-                .iter()
-                .any(|(key, value)| key == "silentMoving" && *value != 0.0)
-    })
+    // Toggle skills (Silent Move, Rest of Chameleon) carry the flag both in
+    // their toggle state and as a boolean effect stat; other stealth effects
+    // (Dance of Shadow) may build `silentMoving` as a bool or numeric stat.
+    super::toggle_skills::is_silent_moving(session)
+        || session.effects.iter().any(|eff| {
+            eff.expires_at_ms.is_none_or(|exp| exp > now_ms)
+                && (eff
+                    .bool_stats
+                    .iter()
+                    .any(|(key, value)| key == "silentMoving" && *value)
+                    || eff
+                        .stats
+                        .iter()
+                        .any(|(key, value)| key == "silentMoving" && *value != 0.0))
+        })
 }
 
 /// 1 Hz C4 auto-aggro sweep (`NpcAggro.tickLiveActors`): live players pull
@@ -1243,6 +1262,15 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
         if !live {
             continue;
         }
+        // Fake Death removes the actor from aggro candidates entirely, including
+        // raid bosses that see through Silent Move.
+        if state
+            .sessions
+            .get(&conn_id)
+            .is_some_and(super::toggle_skills::is_fake_dead)
+        {
+            continue;
+        }
         // Native has no hot-path geodata line-of-sight reader; JS
         // `GeodataEngine.hasLineOfSight` also returns true when geodata is
         // unloaded, so the sweep treats LOS as clear.
@@ -1260,7 +1288,8 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 return None;
             }
             let actor = session.actor.as_ref()?;
-            (actor.karma > 0).then_some(actor.char_id as u32)
+            ((actor.karma > 0) && !super::toggle_skills::is_fake_dead(session))
+                .then_some(actor.char_id as u32)
         })
         .collect();
     for actor_id in red_actors {
@@ -1336,6 +1365,15 @@ pub(super) fn notify_social_aggro(
         .unwrap_or(attacker_id);
     if effective_attacker == attacked_npc_id
         || !state.char_to_conn.contains_key(&i64::from(effective_attacker))
+    {
+        return;
+    }
+    // Fake Death removes the attacker from social-assist candidate selection.
+    if state
+        .char_to_conn
+        .get(&i64::from(effective_attacker))
+        .and_then(|conn_id| state.sessions.get(conn_id))
+        .is_some_and(super::toggle_skills::is_fake_dead)
     {
         return;
     }
@@ -2506,6 +2544,12 @@ mod tests {
             toggle: true,
             stats: vec![("silentMoving".to_string(), 1.0)],
             conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
             expires_at_ms: None,
             sequence: 0,
         }
