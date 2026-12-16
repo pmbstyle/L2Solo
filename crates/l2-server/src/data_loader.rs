@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
-    ClassTemplate, ClassVitals, ExperienceTable, ItemTemplate, ItemTextMeta, RevitalizeTable,
-    StaticWorldData, ADENA_ITEM_ID, ITEM_FLAG_CONSUMABLE, ITEM_FLAG_QUEST, ITEM_FLAG_STACKABLE,
-    ITEM_FLAG_STACKABLE_STRICT, ITEM_RANK_A, ITEM_RANK_B, ITEM_RANK_C, ITEM_RANK_D, ITEM_RANK_NONE,
-    ITEM_RANK_S,
+    ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
+    ItemTextMeta, RawNpcRewardInput, RevitalizeTable, StaticWorldData, ADENA_ITEM_ID,
+    ITEM_FLAG_CONSUMABLE, ITEM_FLAG_QUEST, ITEM_FLAG_STACKABLE, ITEM_FLAG_STACKABLE_STRICT,
+    ITEM_RANK_A, ITEM_RANK_B, ITEM_RANK_C, ITEM_RANK_D, ITEM_RANK_NONE, ITEM_RANK_S,
 };
 
 use crate::json::{parse_json, JsonValue};
@@ -424,6 +424,7 @@ impl LoadedWorldData {
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
+        let npc_rewards = load_npc_rewards(data_dir)?;
 
         let fingerprint = compute_fingerprint(
             items.len(),
@@ -437,7 +438,7 @@ impl LoadedWorldData {
             fingerprint,
             items,
             item_meta,
-            Vec::new(),
+            npc_rewards,
             HashMap::new(),
             HashMap::new(),
             experience,
@@ -1041,6 +1042,21 @@ impl LoadedWorldData {
     /// Registers an item wire metadata entry on an existing dataset (for isolated unit/TCP tests).
     pub fn add_test_item_wire(&mut self, wire: ItemWireMeta) {
         self.item_wire.insert(wire.self_id, wire);
+    }
+
+    /// Registers deterministic drop/spoil groups for an NPC (for isolated unit/TCP tests).
+    ///
+    /// The world must still uniquely own its `StaticWorldData` (true for
+    /// `minimal_builtin()` and freshly loaded datasets).
+    pub fn add_test_reward(
+        &mut self,
+        self_id: u32,
+        rewards: Vec<l2_world_data::DropGroup>,
+        spoils: Vec<l2_world_data::DropGroup>,
+    ) {
+        if let Some(static_world) = Arc::get_mut(&mut self.static_world) {
+            static_world.register_reward(self_id, rewards, spoils);
+        }
     }
 
     /// Return the default starter spawn point for `class_id` (falling back to
@@ -2279,6 +2295,223 @@ fn insert_npc_array(
     }
 }
 
+/// Reward zone files in the exact pre-cutover load order (`DataCache.npcRewards`):
+/// `Pets/c4-quest-npcs.json` rewards, then `rewards.json` (minus selfId 135),
+/// then the per-zone files in this order. First row wins per NPC id.
+const NPC_REWARD_ZONE_FILES: &[&str] = &[
+    "c4_swamp_of_screams.json",
+    "c4_garden_of_beasts.json",
+    "c4_valley_of_saints.json",
+    "c4_forest_of_the_dead.json",
+    "c4_devils_isle.json",
+    "c4_elmore_northeast_coast.json",
+    "c4_devastated_castle.json",
+    "c4_ketra_orc_outpost.json",
+    "c4_varka_silenos_stronghold.json",
+    "c4_hot_springs.json",
+    "c4_wall_of_argos.json",
+    "c4_shrine_of_loyalty.json",
+    "c4_forge_of_the_gods.json",
+    "c4_fields_of_silence_and_whispers.json",
+    "c4_maille_lizardmen.json",
+    "c4_alligator_island.json",
+    "c4_heathen_camp.json",
+    "c4_imperial_tomb.json",
+    "c4_tower_of_insolence.json",
+    "c4_blazing_swamp.json",
+    "c4_devastated_castle_outskirts.json",
+    "c4_antharas_lair.json",
+    "c4_devils_isle_elites.json",
+    "c4_cemetery.json",
+    "c4_forsaken_plains.json",
+    "c4_fields_of_massacre.json",
+    "c4_ancient_battleground.json",
+    "c4_tower_of_insolence_lower_floors.json",
+    "c4_skyshadow_meadow.json",
+    "c4_beast_farm.json",
+    "c4_mobius_monsters.json",
+    "c4_remaining_high_level_monsters.json",
+    "c4_necropolis_of_sacrifice.json",
+    "c4_catacomb_of_the_branded.json",
+    "c4_catacomb_of_the_witch.json",
+    "c4_necropolis_of_the_disciples.json",
+    "c4_necropolis_of_saints.json",
+    "c4_necropolis_of_patriots.json",
+    "c4_necropolis_of_ascetics.json",
+    "c4_necropolis_of_pilgrims.json",
+    "c4_necropolis_of_worshipers.json",
+    "c4_necropolis_of_martyrs.json",
+    "c4_catacomb_of_dark_omen.json",
+    "c4_catacomb_of_the_apostate.json",
+    "c4_catacomb_of_the_heretics.json",
+    "c4_catacomb_of_the_forbidden_path.json",
+    "c4_low_level_raid_bosses.json",
+    "c4_raid_bosses.json",
+    "c4_raid_boss_minions.json",
+    "c4_group_leader_minions.json",
+];
+
+fn parse_reward_groups(value: Option<&JsonValue>) -> Vec<DropGroup> {
+    let Some(groups) = value.and_then(JsonValue::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::with_capacity(groups.len());
+    for group in groups {
+        let Some(items_arr) = group.get("items").and_then(JsonValue::as_array) else {
+            continue;
+        };
+        let mut items = Vec::with_capacity(items_arr.len());
+        for item in items_arr {
+            let Some(item_id) = item.get("selfId").and_then(JsonValue::as_u32) else {
+                continue;
+            };
+            let min = item.get("min").and_then(JsonValue::as_i64).unwrap_or(1).max(0) as u32;
+            let max = item
+                .get("max")
+                .and_then(JsonValue::as_i64)
+                .unwrap_or(i64::from(min))
+                .max(i64::from(min)) as u32;
+            let chance = item.get("chance").and_then(JsonValue::as_f64).unwrap_or(0.0).max(0.0);
+            items.push(DropItemEntry {
+                item_id,
+                min,
+                max,
+                chance,
+            });
+        }
+        if items.is_empty() {
+            continue;
+        }
+        let overall_raw = group.get("overall").and_then(JsonValue::as_f64);
+        let overall = overall_raw.unwrap_or(0.0).max(0.0);
+        // JS `Number(group.overall ?? group.chance ?? 100)`; an explicit 0 overall stays 0.
+        let stream_overall = overall_raw
+            .or_else(|| group.get("chance").and_then(JsonValue::as_f64))
+            .unwrap_or(100.0);
+        let epic = group.get("epic").and_then(JsonValue::as_bool).unwrap_or(false);
+        let has_adena = items.iter().any(|item| item.item_id == ADENA_ITEM_ID);
+        out.push(DropGroup {
+            overall,
+            stream_overall,
+            epic,
+            has_adena,
+            items,
+        });
+    }
+    out
+}
+
+fn append_reward_rows(
+    rows: &[JsonValue],
+    skip_self_id_135: bool,
+    out: &mut Vec<RawNpcRewardInput>,
+) {
+    for row in rows {
+        let Some(self_id) = row.get("selfId").and_then(JsonValue::as_u32) else {
+            continue;
+        };
+        if skip_self_id_135 && self_id == 135 {
+            continue;
+        }
+        let name_lower = row
+            .get("template")
+            .and_then(|t| t.get("name"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let rewards = parse_reward_groups(row.get("rewards"));
+        let spoils = parse_reward_groups(row.get("spoils"));
+        if rewards.is_empty() && spoils.is_empty() && name_lower.is_empty() {
+            continue;
+        }
+        out.push(RawNpcRewardInput {
+            npc_id: self_id,
+            name_lower,
+            rewards,
+            spoils,
+        });
+    }
+}
+
+/// Applies the `GrandBosses.epicDrops` overlay (`DataCache.npcRewards` map):
+/// an epic jewelry row replaces any existing group carrying that item and is
+/// appended as one group with `epic: true` and 100% item chance.
+fn apply_epic_drops(data_dir: &Path, rows: &mut [RawNpcRewardInput]) -> Result<(), DataLoadError> {
+    let path = data_dir.join("RaidBoss").join("c4_grand_bosses.json");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let root = read_json_file(&path)?;
+    let Some(drops) = root.get("epicDrops").and_then(JsonValue::as_array) else {
+        return Ok(());
+    };
+    for drop in drops {
+        let (Some(npc_id), Some(item_id)) = (
+            drop.get("npcId").and_then(JsonValue::as_u32),
+            drop.get("itemId").and_then(JsonValue::as_u32),
+        ) else {
+            continue;
+        };
+        let min = drop.get("min").and_then(JsonValue::as_i64).unwrap_or(1).max(0) as u32;
+        let max = drop
+            .get("max")
+            .and_then(JsonValue::as_i64)
+            .unwrap_or(i64::from(min))
+            .max(i64::from(min)) as u32;
+        let chance = drop.get("chance").and_then(JsonValue::as_f64).unwrap_or(0.0);
+        let group = DropGroup {
+            overall: chance,
+            stream_overall: chance,
+            epic: true,
+            has_adena: item_id == ADENA_ITEM_ID,
+            items: vec![DropItemEntry {
+                item_id,
+                min,
+                max,
+                chance: 100.0,
+            }],
+        };
+        for row in rows.iter_mut().filter(|row| row.npc_id == npc_id) {
+            row.rewards
+                .retain(|existing| !existing.items.iter().any(|item| item.item_id == item_id));
+            row.rewards.push(group.clone());
+        }
+    }
+    Ok(())
+}
+
+/// Loads the NPC drop/spoil reward rows in the same order as `DataCache.npcRewards`.
+fn load_npc_rewards(data_dir: &Path) -> Result<Vec<RawNpcRewardInput>, DataLoadError> {
+    let mut out: Vec<RawNpcRewardInput> = Vec::with_capacity(2600);
+    let quest_npcs_path = data_dir.join("Pets").join("c4-quest-npcs.json");
+    if quest_npcs_path.is_file() {
+        let root = read_json_file(&quest_npcs_path)?;
+        if let Some(rows) = root.get("rewards").and_then(JsonValue::as_array) {
+            append_reward_rows(rows, false, &mut out);
+        }
+    }
+    let rewards_path = data_dir.join("Npcs").join("Rewards").join("rewards.json");
+    let root = read_json_file(&rewards_path)?;
+    let rows = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+        path: rewards_path.clone(),
+        message: "expected top-level array of NPC rewards".to_string(),
+    })?;
+    append_reward_rows(rows, true, &mut out);
+    for file in NPC_REWARD_ZONE_FILES {
+        let path = data_dir.join("Npcs").join("Rewards").join(file);
+        let root = read_json_file(&path)?;
+        let rows = root.as_array().ok_or_else(|| DataLoadError::InvalidSchema {
+            path: path.clone(),
+            message: "expected top-level array of NPC rewards".to_string(),
+        })?;
+        append_reward_rows(rows, false, &mut out);
+    }
+    apply_epic_drops(data_dir, &mut out)?;
+    Ok(out)
+}
+
+
 fn load_npc_templates(data_dir: &Path) -> Result<HashMap<u32, Arc<NpcTemplate>>, DataLoadError> {
     let npcs_dir = data_dir.join("Npcs");
     let mut out: HashMap<u32, Arc<NpcTemplate>> = HashMap::with_capacity(8192);
@@ -2939,6 +3172,29 @@ mod tests {
             .expect("Gremlin spawn area");
         assert_eq!(gremlin_area.bounds.len(), 4);
         assert_eq!(gremlin_area.spawns[0].total, 10);
+
+        // Verify the NPC reward catalog is loaded in DataCache.npcRewards order:
+        // quest-NPC rewards, rewards.json, per-zone files, and the epic overlay.
+        assert!(world.static_world.reward_rows_len() > 2500, "reward rows were not loaded");
+        assert!(world.static_world.rewards_len() > 2000);
+        let wolf_reward = world.static_world.get_reward(120).expect("Wolf reward");
+        assert!(wolf_reward
+            .rewards
+            .iter()
+            .any(|g| g.has_adena && g.items.iter().any(|i| i.item_id == 57 && i.chance == 100.0)));
+        let gremlin_reward = world.static_world.get_reward(5198).expect("Gremlin reward");
+        assert!(gremlin_reward.rewards.iter().any(|g| g.has_adena));
+        // First-match precedence: c4-quest-npcs rewards are loaded before rewards.json.
+        let maille = world.static_world.get_reward(919).expect("Q-NPC reward");
+        assert!(maille
+            .spoils
+            .iter()
+            .any(|g| g.items.iter().any(|i| i.item_id == 5220)));
+        // GrandBosses.epicDrops overlay: Queen Ant 12001 gains epic item 6660 at 30%.
+        let queen_ant = world.static_world.get_reward(12001).expect("Queen Ant reward");
+        let epic = queen_ant.rewards.iter().find(|g| g.epic).expect("epic drop group");
+        assert!(epic.items.iter().any(|i| i.item_id == 6660));
+        assert!((epic.overall - 30.0).abs() < 1e-9);
 
         // Verify CON/MEN-scaled vitals at level 1 for Human Fighter (base HP=80, CON=43 -> 1.58x)
         let (hp, mp, cp) = world.vitals_for(0, 1);
