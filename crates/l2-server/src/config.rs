@@ -166,7 +166,8 @@ pub struct GeneralConfig {
     /// `[General] questRewardRate`: base multiplier for quest EXP/SP/Adena
     /// rewards (scaled by the progression preset like `ProgressionRates`).
     /// Per-type overrides (`questExpRate`, `questSpRate`, `questAdenaRate`)
-    /// fall back to this value when unset.
+    /// fall back to this value when unset; blank INI values are treated as
+    /// absent by `get_opt`, so the default 1.0 applies.
     pub quest_reward_rate: f64,
     /// `[General] questExpRate`: overrides `questRewardRate` for quest EXP.
     pub quest_exp_rate: Option<f64>,
@@ -174,7 +175,9 @@ pub struct GeneralConfig {
     pub quest_sp_rate: Option<f64>,
     /// `[General] questAdenaRate`: overrides `questRewardRate` for quest
     /// Adena (item 57); when absent the shared `questRewardRate` applies
-    /// (JS `questAdenaRate ?? questRewardRate`).
+    /// (JS `questAdenaRate ?? questRewardRate`). A blank INI value is treated
+    /// as absent and falls back to `questRewardRate` (pre-cutover JS
+    /// `numberOr('')` instead falls back to 1; see the gap report).
     pub quest_adena_rate: Option<f64>,
     /// `[General] pkDeathDropChance`: C4 `KarmaRateDrop` roll (0..=1, default 0.7).
     pub pk_death_drop_chance: f64,
@@ -1245,6 +1248,19 @@ mod tests {
         assert_eq!(cfg.general.resolved_quest_adena_rate(), 5.0);
         // PkDropPolicy.dropChance: out-of-range config falls back to 0.7.
         assert_eq!(cfg.general.pk_death_drop_chance, 0.7);
+
+        // Blank questAdenaRate is treated as absent by get_opt and falls back
+        // to questRewardRate (JS numberOr('') would fall back to 1 instead;
+        // documented in the gap report and quest-adena-scaling vectors).
+        fs::write(
+            &ini,
+            "[General]\nquestRewardRate = 3.0\nquestAdenaRate =\n",
+        )
+        .expect("write ini");
+        let cfg = load_config_with_env(Some(&ini), None, None, &CliOverrides::default())
+            .expect("load config with blank questAdenaRate");
+        assert_eq!(cfg.general.quest_adena_rate, None);
+        assert_eq!(cfg.general.resolved_quest_adena_rate(), 3.0);
 
         // Negative control: defaults keep every quest rate at x1 and the C4
         // KarmaRateDrop at 70%.

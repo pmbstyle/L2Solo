@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 217 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64 runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 266 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64 runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -283,7 +283,7 @@ withdraw functions (not a Rust export).
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
 C4 progression and rewards rules for exact integers/rationals. `verification/check-proofs.sh
-c4-spec` builds it, scans for `sorry`/`admit` and audits all **217** theorems in
+c4-spec` builds it, scans for `sorry`/`admit` and audits all **266** theorems in
 `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound` or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -293,7 +293,9 @@ c4-spec` builds it, scans for `sorry`/`admit` and audits all **217** theorems in
 | `C4Spec/Party.lean` | 1..9 bonus table, squared-level cutoff, share weights and rounding | `partyBonus_monotone`, `partyBonus_of_gt_nine`, `validMemberIndexes_nonempty/sorted/bounded`, `cutoffFactor_le_inv`, `shares_weights_sum_to_one`, `sum_rawShares_eq`, `roundedShare_spec` |
 | `C4Spec/DeathPenalty.lean` | 10/7/4% bps brackets, quartering, interval selection, half-up rounding, Lucky/no-penalty predicates | `deathExpLossBps_low/mid/high/quarter`, `deathExpLossRate_spec`, `deathExpLossRate_le_interval`, `deathExpLoss_getD_le_interval`, `deathLevelInterval_at_isMaxLevel`, `hasLuckyProtection_true_iff`, `deathPenaltyLoss_le_expBefore/interval` |
 | `C4Spec/Resurrect.lean` | WIT-scaled restore with base floor and base+20/100 cap | `resurrectRestorePct_bounds`, `resurrectRestorePct_between`, `resurrectRestorePct_le_base_add_twenty`, `resurrectRestorePct_mono_wit` |
-| `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up | `questEffectiveRates_sp_override/fallback`, `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, scaling monotonicity |
+| `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up, Adena rate fallback and floor scaling | `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, `questAdenaEffectiveRate_override/fallback`, `questAdenaReward_of_integer_rate`, `questAdenaReward_bounds_of_nonneg_rate`, `floorClamped_spec_of_nonneg` |
+| `C4Spec/Karma.lean` | karma constants, PK-kill karma formula (max(1)-normalized levels), EXP-driven wash/lost cap | `pkKillKarma_le_max/ge_min`, `pkKillKarma_eq_min_of_low_pk`, `pkKillKarma_known_values` (incl. level-0 normalization), `karmaWashForExperience_spec/mono`, `karmaLostForExperience_le_held/le_wash`, `karmaLostForExperience_eq_held_of_wash_ge` |
+| `C4Spec/Pvp.lean` | PvP flag predicate, kill-outcome matrix, PvP/PK/karma tally transitions | `flagsAttacker_true_iff`, `killOutcome_flagged_white_pair`, `killOutcome_mutual_war`, `killOutcome_karma_victim`, `killOutcome_summon_white_unflagged`, `killOutcome_not_player`, `tallyAfterKill_pk/pvp/karma`, `tallyAfterKill_karma_reads_before_pk`, `tallyAfterKill_karma_le_max` |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -302,16 +304,27 @@ c4-spec` builds it, scans for `sorry`/`admit` and audits all **217** theorems in
 `level_for_experience_refines`, `death_exp_loss_bps_refines`, `death_exp_loss_refines` (plus
 `clamp_level_wp` and `thresholdsFn_eq_getElem` helper lemmas). Refinement covers the discrete
 progression and death-penalty cores; reward/party/quest/resurrection runtime code is f64/pipeline
-logic with no generated Aeneas model and stays in the tested-only column.
+logic with no generated Aeneas model and stays in the tested-only column. Karma/Pvp clean-room
+proofs cover the integer formulas and outcome/tally matrix, but their Rust runtime counters/callers
+have no Aeneas model and their registry rules also stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 16 rules (14 classified `tested-only`, 2 `proven` for the
-existing `l2-c4-rules-verified` death EXP-loss bracket and quartering functions). `verification/c4/oracle-vectors/`
-contains 11 files / 944 vectors with provenance from public C4 references and the pre-cutover JS
-reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies
-semantic drift (1e-9 relative tolerance for f64 fields) and committed hashes; `check-citations.py
---check` validates citation closure, vector hashes and forbidden-token hygiene.
+`verification/c4/rule-registry.json` has 26 rules (20 classified `tested-only`, 6 `proven`:
+the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
+table, plus `progression.max_level`, `progression.exp_cap_award` and
+`progression.level_resolution` proven via `C4Spec/Progression` + `ProgressionLean` +
+`C4Refinement`). `verification/c4/oracle-vectors/` contains 17 files / 1139 vectors with
+provenance from public C4 references and the pre-cutover JS reference; expected values are never
+computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
+for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
+vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
+`coverage-matrix.md`) maps all 89 rows — 26 registry rules, 54 open-gap/residual areas, 2
+data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
+enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
+status consistency. G-07 preset xN and `L2NODE_PROGRESSION_RATE` env override, blank-quest-rate INI
+semantics, over-cap policy and the raw stage-gives Adena exception are recorded in
+`rule-registry.json` `knownDivergences` / vector annotations.
 
 ### 8.3 Resolved player-core discrepancies from the gap report
 
@@ -320,10 +333,19 @@ semantic drift (1e-9 relative tolerance for f64 fields) and committed hashes; `c
   794 = 2x -> 4206 EXP / 274 SP; Water Giant 798 = 5224 / 362; Gremlin 5198 stays 29 / 2).
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
+- **Quest Adena scaling (G-09)**: `General.questAdenaRate` (fallback `questRewardRate`) is now
+  parsed and the effective `preset * rate` is passed into declarative quest contexts, so authored
+  `RewardDef` Adena is `floor(adena * rate)` (Q303 1000 -> 30000 at x10/rate 3; Q257 1100 -> 33000;
+  x1/rate 1 -> 1000; `questAdenaRate=2.0` overrides to 20000). Raw `stage.gives` item-57 entries
+  such as Q370 (3600) are granted verbatim and remain unscaled, matching pre-cutover JS/Lisvus.
+  C4Spec/Quest Adena floor proofs, 14 quest-Adena vectors and the blank-rate native/JS divergence
+  note are included.
 
 Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
-context wiring (tracked by issue 295), hot NPC combat max HP not yet using Strong Type scaling,
-pet/summon reward shares, and reference-emulator divergences. The Lean asset inventory of the
+context wiring and PvP player-vs-player kill credit (tracked by issue 295), hot NPC combat max HP
+not yet using Strong Type scaling, servitor EXP penalty runtime hook (pure rule proven, no call
+site; G-05), pet/summon reward shares, reference-emulator divergences, and the JS-only
+`L2NODE_PROGRESSION_RATE` QA override. The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).
 

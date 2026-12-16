@@ -4,8 +4,8 @@ Analysis baseline: worktree commit `50cf7912b2b93a9241e8b401ac3edeca1c50ea20`; t
 
 Verification used for this report:
 
-- `node verification/c4/gen-oracle-vectors.mjs --check` with project Node v22.23.0: 17 vector files, 1137 vectors, hashes match.
-- `python3 verification/c4/check-citations.py --check`: 26 rules, 75 citations, 17 vector files, 1137 vectors, hashes match, forbidden-token scan clean.
+- `node verification/c4/gen-oracle-vectors.mjs --check` with project Node v22.23.0: 17 vector files, 1139 vectors, hashes match.
+- `python3 verification/c4/check-citations.py --check`: 26 rules, 75 citations, 17 vector files, 1139 vectors, hashes match, forbidden-token scan clean.
 - `python3 verification/c4/check-coverage.py --check`: 89 rows (26 registry rules, 54 open-gap, 2 data-verified, 7 out-of-scope), 8 domains, 0 unmapped, forbidden-token scan clean.
 - `verification/check-proofs.sh c4-spec`: 266 clean-room C4Spec theorems build and audit with only standard axioms (propext, Classical.choice, Quot.sound); no sorry/admit.
 - Exhaustive death-rounding cross-check over all 78 C4 levels and both normal/quartered modes: 156/156 JS float-order results equal the integer round-half-up formula.
@@ -61,6 +61,7 @@ Verification used for this report:
 - Pre-cutover JS `NpcDied.js` applies `PetRuntime.rewardDamage` to the base EXP/SP before party shares, then awards pet owner share and multiplies by `(1 - servitorExpPenaltyPct / 100)` before `experienceReward`. `l2-c4-rules-verified::servitor_exp_penalty_pct` exists, and the D1 slice now registers it as `servitor.exp_penalty` (proven via `C4Lean.Proofs.servitor_exp_penalty_spec`, with `oracle-vectors/servitor-exp-penalty.json` pinning all mapped/boundary skill ids and Lisvus XML expPenalty values). No runtime call site uses it in `crates/l2-server` yet, and `SummonState` lacks the summon skill id.
 - The native server currently has no pet attack/item domain (`crates/l2-server/src/game_server/client_requests.rs` marks pet requests as having no native domain yet), so there is no active pet reward formula to be wrong. Treat this as an unimplemented-feature compatibility gap rather than a current numeric mismatch. Revisit when native pets/summons are wired.
 - Reference divergence: Lisvus solo applies the servitor penalty to EXP only, while `L2Party.distributeXpAndSp` applies it to EXP and SP; pre-cutover JS and the `servitor.exp_penalty` rule follow EXP-only.
+- Issue tracking: no existing TON14/L2Solo issue accurately covers this G-05 runtime hook; the registry `servitor.exp_penalty.issue` is left null and the lead will open/track a dedicated issue rather than mislink #295.
 
 ### G-06 Low - Overhit context consumption edge when no party participants are eligible
 
@@ -84,6 +85,7 @@ Verification used for this report:
 - Concrete reproduction (RED before fix): Q303 authored Adena 1000 at preset x10 and questRewardRate 3.0 granted 1000 instead of 30000; Q257 10-item turn-in (100 sale + 1000 bonus = 1100 authored) granted 1100 instead of 33000; Q303 with `questAdenaRate = 2.0` granted 1000 instead of 20000. The new Rust tests were run with the rate temporarily forced to 1.0 to confirm the assertions fail (Q257 1100 vs 33000; Q303 override 1000 vs 20000).
 - Fix in this branch (`feat/c4-d1-slice`): added optional `General.questAdenaRate` (fallback `questRewardRate`) in `config.rs`; added pure `l2-cold-world-core::rewards::quest_adena_rate`; computed the effective preset x rate in `quests.rs::effective_quest_adena_rate` and passed it into every `ActorContext`; updated `config/default.ini` comments and config/docs; added Q303/Q257/override/x1 Rust tests (all green), `oracle-vectors/quest-adena-scaling.json` (cross-checked against real `ProgressionRates.profile()`), and C4Spec `questAdenaReward` floor proofs.
 - Status: **fixed in this branch**; default x1/rate 1 behaviour remains authored Adena (negative control 1000). No issue opened before the fix; fold into the D1 slice PR.
+- Exceptions and edge semantics: raw stage-gives item-57 entries are not passed through `compute_rewards` (Q370 Deliver gives `(57, 3600)`, granted verbatim, matching pre-cutover JS `QuestStep.apply` and Lisvus raw item rewards; vector `q370-raw-stage-gives-3600-unscaled`). A blank INI `questAdenaRate` is treated as absent by native `get_opt` (falls back to `questRewardRate`, e.g. 3.0 -> 3000 for authored 1000), while JS `numberOr('')` falls back to 1 (vector `blank-adena-rate-fallback` expects 1000 and annotates native `currentL2SoloBehavior`); config test pins the native blank-as-absent fallback.
 
 ## 3. Reference divergences (not L2Solo bugs)
 
@@ -101,6 +103,8 @@ These are recorded so future audits do not switch the canonical rule based on on
 10. **PvP flag duration** (`pvp.kill_tally`): L2Solo `PvpRules.FLAG_MS = 15000` is explicitly "ours, not C4"; Lisvus `PVP.properties` defaults are `PvPVsNormalTime=40000` and `PvPVsPvPTime=20000`. The rule vectors record the L2Solo constant and both Lisvus defaults; the duration is not changed in this slice.
 11. **Servitor EXP penalty party SP path** (`servitor.exp_penalty`): Lisvus solo applies the penalty to EXP only, while `L2Party.distributeXpAndSp` applies `(1 - penalty)` to both EXP and SP. Pre-cutover JS and the rule follow EXP-only; the pure table is what is proven/vector-pinned.
 12. **Karma wash secondary branch**: Lisvus `L2PcInstance.onDieUpdateKarma` (used only when delevel is disabled) computes `round(BaseKarmaLost * level * (level / 100))`, where `level / 100` is integer division (0 for C4 levels 1..78) and default `BaseKarmaLost=0`; effective loss in the C4 range is 0 and L2Solo does not model that branch.
+13. **L2NODE_PROGRESSION_RATE env override** (`rates.progression_profile`): pre-cutover JS `ProgressionRates.profile()` prefers the `L2NODE_PROGRESSION_RATE` environment variable over the configured preset (QA tooling). Native `ServerConfig` reads only `[General] progressionPreset`, and `launcher/main/controller.cjs` strips `L2NODE_PROGRESSION_RATE` from the child environment. The `env-overrides-preset` vector records the JS x50 reference result with a `currentL2SoloBehavior` annotation (native x10), and `rates.progression_profile` is `partial` for this reason.
+14. **Blank quest rate INI values** (`quest.adena_scaling`): native `get_opt` treats an empty INI value as absent, so blank `questAdenaRate` falls back to `questRewardRate`; pre-cutover JS treats `''` as a configured value and `numberOr('')` falls back to 1. Non-blank configurations agree; the blank vector annotates the native difference.
 
 ## 4. f64-tested-only items
 

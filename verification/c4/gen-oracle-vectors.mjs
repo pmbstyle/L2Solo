@@ -859,6 +859,15 @@ function buildRatesProfile() {
     const inputs = { env: c.env, general: c.general };
     const vector = vec("rates.progression_profile", c.id, inputs, expected, "f64", baseCitations, "reference_formula_checked_against_js");
     if (c.general.progressionPreset === "x2") vector.currentL2SoloBehavior = { note: "G-07: native accepts x2; pre-cutover JS normalizes it to x1." };
+    if (c.id === "env-overrides-preset") {
+      vector.notes = "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override (profile() prefers it over the configured preset). Native ServerConfig reads only [General] progressionPreset and the launcher strips L2NODE_PROGRESSION_RATE from the child environment.";
+      vector.currentL2SoloBehavior = {
+        preset: "x10",
+        multiplier: 10,
+        exp: 10,
+        note: "Native has no env override; the configured progressionPreset x10 applies (launcher strips L2NODE_PROGRESSION_RATE).",
+      };
+    }
     vectors.push(vector);
   }
   const presetCases = ["x1", "x10", "x50", " X10 ", "X50", "x2", "x5", "x0", "x-1", "x", "", "banana", "xNaN", "xInfinity", "x1e1", "x10.0", "x01", "x 10"];
@@ -909,18 +918,30 @@ function buildQuestAdena() {
     { id: "negative-reward-rate-js-fallback", authoredAdena: 1000, preset: "x1", general: { questRewardRate: -1 }, citations: [] },
     { id: "blank-adena-rate-fallback", authoredAdena: 1000, preset: "x1", general: { questRewardRate: 3, questAdenaRate: "" }, citations: [] },
     { id: "adena-take-unscaled", authoredAdena: 0, takenAdena: 500, preset: "x10", general: { questRewardRate: 3 }, citations: [] },
+    { id: "q370-raw-stage-gives-3600-unscaled", questId: 370, authoredAdena: 0, rawStageGivesAdena: 3600, preset: "x10", general: { questRewardRate: 3 }, citations: ["l2solo-js-quest-step", "l2solo-rust-quest-low-level"] },
   ];
   for (const c of cases) {
     const reward = refQuestAdenaReward(c.authoredAdena, c.preset, c.general);
     const expected = { ...reward };
     if (c.takenAdena !== undefined) expected.takenAdenaUnscaled = c.takenAdena;
+    if (c.rawStageGivesAdena !== undefined) expected.rawStageGivesAdenaUnscaled = c.rawStageGivesAdena;
     const inputs = { authoredAdena: c.authoredAdena, preset: c.preset, general: c.general };
     if (c.questId !== undefined) inputs.questId = c.questId;
     if (c.takenAdena !== undefined) inputs.takenAdena = c.takenAdena;
+    if (c.rawStageGivesAdena !== undefined) inputs.rawStageGivesAdena = c.rawStageGivesAdena;
     const citations = [...commonCitations, ...c.citations];
     const vector = vec("quest.adena_scaling", c.id, inputs, expected, "f64+integer", citations, "reference_formula_checked_against_js");
-    if (c.id === "negative-reward-rate-js-fallback" || c.id === "blank-adena-rate-fallback") {
-      vector.notes = "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values.";
+    if (c.id === "negative-reward-rate-js-fallback") {
+      vector.notes = "Pre-cutover JS numberOr fallback; the native INI parser rejects negative/non-numeric quest rate values.";
+    } else if (c.id === "blank-adena-rate-fallback") {
+      vector.notes = "Pre-cutover JS treats an empty string as a configured value: numberOr('') falls back to 1. Native get_opt treats a blank INI value as absent, so questAdenaRate falls back to questRewardRate (3.0); the native outcome is annotated in currentL2SoloBehavior.";
+      vector.currentL2SoloBehavior = {
+        questAdenaRate: 3,
+        grantedAdena: 3000,
+        note: "Native get_opt drops empty INI values; blank questAdenaRate is absent and falls back to questRewardRate 3.0.",
+      };
+    } else if (c.id === "q370-raw-stage-gives-3600-unscaled") {
+      vector.notes = "Raw stage.gives item-57 entries (Q370 Deliver gives 57:3600) are granted verbatim and not passed through compute_rewards, matching pre-cutover JS QuestStep.apply and Lisvus raw item rewards; only authored RewardDef Adena and QuestService.rewardAdena are floor-scaled.";
     }
     vectors.push(vector);
   }
@@ -1012,6 +1033,7 @@ function buildPvpKillTally() {
     { id: "none-outcome", killer: { pvp: 1, pk: 2, karma: 30, level: 40 }, outcome: "none", victimLevel: 20, expected: { pvp: 1, pk: 2, karma: 30 } },
     { id: "karma-cap-10000", killer: { pvp: 0, pk: 20, karma: 0, level: 80 }, outcome: "pk", victimLevel: 1, expected: { pvp: 0, pk: 21, karma: 10000 } },
     { id: "zero-levels-js-fallback", killer: { pvp: 0, pk: 0, karma: 0, level: 0 }, outcome: "pk", victimLevel: 0, expected: { pvp: 0, pk: 1, karma: 240 } },
+    { id: "zero-victim-level-level40", killer: { pvp: 0, pk: 0, karma: 0, level: 40 }, outcome: "pk", victimLevel: 0, expected: { pvp: 0, pk: 1, karma: 9600 } },
     { id: "killer-karma-adds", killer: { pvp: 0, pk: 1, karma: 500, level: 40 }, outcome: "pk", victimLevel: 20, expected: { pvp: 0, pk: 2, karma: 740 } },
   ];
   for (const c of tallyCases) {

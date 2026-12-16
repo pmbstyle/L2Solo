@@ -31,10 +31,16 @@ def xpDivider : Nat := 260
 /-- `Karma.MIN_KARMA_LOST`: floor for the EXP-driven karma wash. -/
 def minKarmaLost : Nat := 0
 
-/-- `Karma.pkKillKarma`: `min(10000, 240 * max(1, floor(pk / 2)) * max(1, floor(actorLevel / victimLevel)))`. -/
+/-- Normalize a level before division: JS `Math.max(1, Number(level) || 1)` / Rust
+`level.max(1)`. -/
+def normalizeLevel (level : Nat) : Nat := max 1 level
+
+/-- `Karma.pkKillKarma`: `min(10000, 240 * max(1, floor(pk / 2)) * max(1, floor(actorLevel / victimLevel)))`
+with both levels normalized by `normalizeLevel` before the division. -/
 def pkKillKarma (actorPk actorLevel victimLevel : Nat) : Nat :=
   min maxKarma
-    (minKarma * max 1 (actorPk / 2) * max 1 (actorLevel / victimLevel))
+    (minKarma * max 1 (actorPk / 2) *
+      max 1 (normalizeLevel actorLevel / normalizeLevel victimLevel))
 
 /-- `Karma.karmaWashForExperience`: `max(0, floor(|exp| / 260))` over the
 non-negative EXP magnitude. -/

@@ -120,8 +120,12 @@ dependency-free generator does not load.
   `questSpRate = preset * (questSpRate ?? questRewardRate)`. Quest Adena (item 57)
   scales independently as `floor(authoredAdena * questAdenaRate)` where
   `questAdenaRate = preset * (questAdenaRate ?? questRewardRate)`; quest items and
-  objectives keep their authored counts. The DB transaction then applies the
-  effective max-level/content cap.
+  objectives keep their authored counts. Raw stage-gives item-57 entries are an
+  exception: Q370 Deliver gives 3600 Adena verbatim (not rate-scaled), matching
+  pre-cutover JS `QuestStep.apply` and Lisvus. A blank INI quest rate is treated
+  as absent by the native parser (fallback questRewardRate), while JS
+  `numberOr('')` falls back to 1. The DB transaction then applies the effective
+  max-level/content cap.
 - **Death EXP loss (C4 brackets):** `loss = Math.round(levelInterval * (bps / 100) / 100)`
   with `levelInterval = table[level] - table[level - 1]` (or
   `table[maxLevel - 1] - table[maxLevel - 2]` at/above `maxLevel`). The Rust

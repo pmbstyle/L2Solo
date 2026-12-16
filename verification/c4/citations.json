@@ -1189,7 +1189,7 @@
       ]
     },
     "oracle-vectors/pvp-kill-tally.json": {
-      "sha256": "06b2db2885cd24393968d98e2171dcab39418bffffc95e5e304d915856c41c81",
+      "sha256": "de17a84cd9e3684721c62bdf5b687a947e497b22c3500fe202ff712593de4cfd",
       "rules": [
         "pvp.kill_tally"
       ],
@@ -1202,7 +1202,7 @@
       ]
     },
     "oracle-vectors/quest-adena-scaling.json": {
-      "sha256": "188a0d37ff34e250be8fd9e70975825af803c07d9c2eecb421124b3d49902dfd",
+      "sha256": "7d97fdd219756a4f81af6918213effa06427cfe7e3ff80a04838af81eb8d2224",
       "rules": [
         "quest.adena_scaling"
       ],
@@ -1211,6 +1211,7 @@
         "l2solo-js-progression-rates",
         "l2solo-js-quest-native",
         "l2solo-js-quest-service",
+        "l2solo-js-quest-step",
         "l2solo-rust-quest-beginner",
         "l2solo-rust-quest-declarative",
         "l2solo-rust-quest-low-level",
@@ -1232,7 +1233,7 @@
       ]
     },
     "oracle-vectors/rates-profile.json": {
-      "sha256": "15e5c7397a85d7786cd898596c48cb606b3fa4221f25c2648549ff7a6dcd81f8",
+      "sha256": "6a22e8a3c2a860c0dc1413d6c372972150982ecc360039b3eedce5a4f66a7b61",
       "rules": [
         "rates.progression_profile",
         "rates.preset_normalization"

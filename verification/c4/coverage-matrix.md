@@ -120,7 +120,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 | `progression.exp_cap_award` | `progression.exp_cap_award` | Level cap, max-level and award clamping | proven | yes | proven | proven | 1 | closed | m2-d1 | - |
 | `progression.level_resolution` | `progression.level_resolution` | Level cap, max-level and award clamping | proven | yes | proven | proven | 1 | closed | m2-d1 | - |
 | `progression.overcap_policy` | `progression.overcap_policy` | Level cap, max-level and award clamping | tested-only | yes | not-modeled | none | 1 | partial | m2-d1 | - |
-| `rates.progression_profile` | `rates.progression_profile` | Event, rate and preset scaling | tested-only | yes | not-modeled | none | 1 | closed | m2-d1 | - |
+| `rates.progression_profile` | `rates.progression_profile` | Event, rate and preset scaling | tested-only | yes | not-modeled | none | 1 | partial | m2-d1 | - |
 | `rates.preset_normalization` | `rates.preset_normalization` | Event, rate and preset scaling | tested-only | yes | not-modeled | none | 1 | partial | m2-d1 | - |
 | `quest.adena_scaling` | `quest.adena_scaling` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | closed | m2-d1 | - |
 | `karma.exp_wash` | `karma.exp_wash` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | partial | m2-d1 | [#295](https://github.com/TON14/L2Solo/issues/295) |
@@ -467,10 +467,10 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Lean: module `crates/l2-c4-spec-lean/C4Spec/Progression.lean`; status `proven`; theorems `C4Spec.Proofs.Progression.c4MaxLevel_eq`, `C4Spec.Proofs.Progression.effectiveLevelCap_c4`, `C4Spec.Proofs.Progression.effectiveLevelCap_le_left`, `C4Spec.Proofs.Progression.effectiveLevelCap_le_right`, `C4Spec.Proofs.Progression.clampLevel_spec`, `C4Spec.Proofs.Progression.maximumAllowedExperience_le`, `C4Spec.Proofs.Progression.maximumAllowedExperience_valid`
 - Refinement: status `proven`; module `crates/l2-c4-refinement-lean/C4Refinement/Progression.lean`; theorems `C4Refinement.Progression.effective_level_cap_refines`, `C4Refinement.Progression.clamp_level_refines`, `C4Refinement.Progression.maximum_allowed_experience_refines`
 - Oracle vectors: `oracle-vectors/progression-cap.json`
-- Rust implementation: pureCore: `crates/l2-progression-verified/src/lib.rs::effective_level_cap`, `crates/l2-progression-verified/src/lib.rs::clamp_level`, `crates/l2-progression-verified/src/lib.rs::maximum_allowed_experience`; runtime: `crates/l2-server/src/config.rs::load_config_with_env`, `crates/l2-server/src/game_server/simulation.rs::effective_max_level`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`
+- Rust implementation: pureCore: `crates/l2-progression-verified/src/lib.rs::effective_level_cap`, `crates/l2-progression-verified/src/lib.rs::clamp_level`, `crates/l2-progression-verified/src/lib.rs::maximum_allowed_experience`; runtime: `crates/l2-server/src/config.rs::load_config_with_env`, `crates/l2-server/src/game_server/simulation.rs::effective_max_level`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/config.rs::ServerConfig::effective_max_level`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/ProgressionCap.js`, `data/Templates/Experience/experience.json`; symbols `C4_MAX_LEVEL`, `validate`, `effectiveLevelCap`, `clampLevel`, `maximumAllowedExperience`
 - Data audit: Experience table 1..78 compared against Lisvus and Mobius C4 (exp-table-comparison.json); cap boundaries derive from thresholds[C]; contentCap and admin set-level are L2Solo tooling extensions.
-- Gap status: `closed` - Config validation tested in config.rs; cap/award/level-resolution models proven and refined; over-cap runtime policy is tracked separately in progression.overcap_policy.
+- Gap status: `closed` - Cap/award/level-resolution models proven and refined; config/admin validation is tested-only in config.rs and admin tests, and runtime effective_max_level inline min is not yet wired to the verified helper. Over-cap runtime policy is tracked separately in progression.overcap_policy.
 - Issue: none
 - Cross domains: D8
 
@@ -550,7 +550,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier`, `crates/l2-cold-world-core/src/rewards.rs::quest_rates`, `crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate`; runtime: `crates/l2-server/src/config.rs::load_config_with_env`, `crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`, `crates/l2-server/src/game_server/quests.rs::apply_step_and_notify`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/ProgressionRates.js`; symbols `PRESETS`, `buildProfile`, `numberOr`, `normalizePreset`, `questAdena`
 - Data audit: Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.
-- Gap status: `closed` - Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; G-07 non-standard xN preset parser extension is documented under rates.preset_normalization; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately).
+- Gap status: `partial` - Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately). G-07 non-standard xN preset parser extension is documented under rates.preset_normalization. L2NODE_PROGRESSION_RATE env override is JS QA only and stripped by the launcher; native uses [General] progressionPreset only.
 - Issue: none
 - Cross domains: D2
 
@@ -590,7 +590,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate`, `crates/l2-quest-core/src/declarative.rs::compute_rewards`, `crates/l2-server/src/config.rs::GeneralConfig::resolved_quest_adena_rate`; runtime: `crates/l2-server/src/config.rs::load_config_with_env`, `crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate`, `crates/l2-server/src/game_server/quests.rs::build_actor_context`, `crates/l2-server/src/game_server/quests.rs::apply_step_and_notify`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/ProgressionRates.js`, `src/GameServer/Quest/DeclarativeQuest.js`, `src/GameServer/Quest/QuestService.js`, `src/QuestNative.js`; symbols `buildProfile`, `buildActorCtx`, `rewardAdena`, `normalizeQuestAdenaRate`, `questAdena`
 - Data audit: Authored Q303 Adena 1000 and Q257 10-item bonus Adena 1000 / sale+bonus 1100 audited against pinned Rust quest definitions at the pre-cutover commit; vectors enumerate preset x1/x10/x50 and rate overrides.
-- Gap status: `closed` - C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only.
+- Gap status: `closed` - C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only. Blank questAdenaRate INI semantics and the raw stage.gives item-57 exception (Q370 3600) are documented in knownDivergences and vectors.
 - Issue: none
 - Cross domains: D2, D7
 
@@ -650,7 +650,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::servitor_exp_penalty_pct`, `crates/l2-c4-rules-core/src/lib.rs::servitor_exp_penalty_pct`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `servitorExpPenaltyPct`, `npcDied`
 - Data audit: All 18 nonzero expPenalty skill ids verified against Lisvus fdc7e33 XML ranges 0000-0099, 0200-0299, 0300-0399, 1100-1199, 1200-1299, 1300-1399; L2Solo table matches exactly; unknown/boundary ids return 0.
-- Gap status: `open` - Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired.
+- Gap status: `open` - Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. No existing issue URL accurately covers this G-05 runtime hook; issue left null pending lead tracking.
 - Issue: none
 - Cross domains: D3
 
@@ -796,7 +796,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Rust implementation: Discovery target: progression_preset_multiplier and kill/quest/drop rate consumers.
 - JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/ProgressionRates.js, src/GameServer/Events/Christmas.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/Quest/QuestStep.js
 - Data audit: Planned: audit preset and event rate configuration values and compose order against public references.
-- Gap status: `partial` - rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension is documented (not changed). Open: event reward overrides and festival kill ordering.
+- Gap status: `partial` - rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension and the JS-only L2NODE_PROGRESSION_RATE env override are documented (currentL2SoloBehavior; native reads only [General] progressionPreset). Open: event reward overrides and festival kill ordering.
 - Issue: none
 - Cross domains: D2
 - Plan: Add event reward override rules/vectors (Seven Signs festival kill, Christmas drops) when event/D6 scope lands; keep G-07 as documented divergence unless product decides to restrict native presets.

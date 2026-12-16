@@ -18,22 +18,24 @@ theorem minKarmaLost_eq : minKarmaLost = 0 := rfl
 
 theorem pkKillKarma_le_max (actorPk actorLevel victimLevel : Nat) :
     pkKillKarma actorPk actorLevel victimLevel ≤ maxKarma := by
-  unfold pkKillKarma
+  unfold pkKillKarma normalizeLevel
   exact Nat.min_le_left _ _
 
 theorem pkKillKarma_ge_min (actorPk actorLevel victimLevel : Nat) :
     minKarma ≤ pkKillKarma actorPk actorLevel victimLevel := by
-  unfold pkKillKarma
+  unfold pkKillKarma normalizeLevel
   have h1 : 1 ≤ max 1 (actorPk / 2) := Nat.le_max_left 1 _
-  have h2 : 1 ≤ max 1 (actorLevel / victimLevel) := Nat.le_max_left 1 _
+  have h2 : 1 ≤ max 1 (max 1 actorLevel / max 1 victimLevel) := Nat.le_max_left 1 _
   have hprod :
       minKarma ≤
-        minKarma * max 1 (actorPk / 2) * max 1 (actorLevel / victimLevel) := by
+        minKarma * max 1 (actorPk / 2) *
+          max 1 (max 1 actorLevel / max 1 victimLevel) := by
     have hm1 : minKarma ≤ minKarma * max 1 (actorPk / 2) := by
       simpa using Nat.mul_le_mul_left minKarma h1
     have hm2 :
         minKarma * max 1 (actorPk / 2) ≤
-          (minKarma * max 1 (actorPk / 2)) * max 1 (actorLevel / victimLevel) := by
+          (minKarma * max 1 (actorPk / 2)) *
+            max 1 (max 1 actorLevel / max 1 victimLevel) := by
       simpa using Nat.mul_le_mul_left (minKarma * max 1 (actorPk / 2)) h2
     exact Nat.le_trans hm1 hm2
   rw [Nat.le_min]
@@ -44,22 +46,17 @@ theorem pkKillKarma_ge_min (actorPk actorLevel victimLevel : Nat) :
 theorem pkKillKarma_eq_min_of_low_pk {actorPk actorLevel victimLevel : Nat}
     (hpk : actorPk ≤ 3) (hlv : actorLevel ≤ victimLevel) :
     pkKillKarma actorPk actorLevel victimLevel = minKarma := by
-  unfold pkKillKarma
+  unfold pkKillKarma normalizeLevel
   have hpkdiv_le : actorPk / 2 ≤ 1 := by
     rw [Nat.div_le_iff_le_mul (by omega : 0 < 2)]
     omega
   have hmaxpk : max 1 (actorPk / 2) = 1 := by
     exact Nat.max_eq_left hpkdiv_le
-  have hmaxlv : max 1 (actorLevel / victimLevel) = 1 := by
-    rcases Nat.lt_or_eq_of_le hlv with hlt | heq
-    · rw [Nat.div_eq_of_lt hlt]
-      rfl
-    · subst heq
-      by_cases h0 : actorLevel = 0
-      · subst h0
-        rfl
-      · rw [Nat.div_self (Nat.pos_of_ne_zero h0)]
-        rfl
+  have hmaxlv : max 1 (max 1 actorLevel / max 1 victimLevel) = 1 := by
+    have hdiv_le : max 1 actorLevel / max 1 victimLevel ≤ 1 := by
+      rw [Nat.div_le_iff_le_mul (by omega : 0 < max 1 victimLevel)]
+      omega
+    exact Nat.max_eq_left hdiv_le
   rw [hmaxpk, hmaxlv]
   have hval : minKarma * 1 * 1 = minKarma := by
     rw [Nat.mul_one, Nat.mul_one]
@@ -71,7 +68,9 @@ theorem pkKillKarma_known_values :
     pkKillKarma 0 40 20 = 480 ∧
       pkKillKarma 4 10 10 = 480 ∧
       pkKillKarma 20 80 1 = 10000 ∧
-      pkKillKarma 0 10 80 = 240 := by
+      pkKillKarma 0 10 80 = 240 ∧
+      pkKillKarma 0 0 0 = 240 ∧
+      pkKillKarma 0 40 0 = 9600 := by
   decide
 
 theorem karmaWashForExperience_zero :

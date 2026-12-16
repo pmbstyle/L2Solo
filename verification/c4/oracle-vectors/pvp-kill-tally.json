@@ -729,6 +729,36 @@
       }
     },
     {
+      "id": "tally-zero-victim-level-level40",
+      "ruleId": "pvp.kill_tally",
+      "arithmetic": "integer",
+      "inputs": {
+        "killer": {
+          "pvp": 0,
+          "pk": 0,
+          "karma": 0,
+          "level": 40
+        },
+        "outcome": "pk",
+        "victimLevel": 0
+      },
+      "expected": {
+        "pvp": 0,
+        "pk": 1,
+        "karma": 9600
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-pvp-rules",
+          "l2solo-js-karma",
+          "l2solo-js-received-hit",
+          "lisvus-pvp-properties",
+          "lisvus-pc-death"
+        ]
+      }
+    },
+    {
       "id": "tally-killer-karma-adds",
       "ruleId": "pvp.kill_tally",
       "arithmetic": "integer",

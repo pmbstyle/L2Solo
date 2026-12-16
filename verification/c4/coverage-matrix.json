@@ -1281,7 +1281,8 @@
         "runtime": [
           "crates/l2-server/src/config.rs::load_config_with_env",
           "crates/l2-server/src/game_server/simulation.rs::effective_max_level",
-          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience"
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/config.rs::ServerConfig::effective_max_level"
         ]
       },
       "jsRef": {
@@ -1300,7 +1301,7 @@
       },
       "dataAudit": "Experience table 1..78 compared against Lisvus and Mobius C4 (exp-table-comparison.json); cap boundaries derive from thresholds[C]; contentCap and admin set-level are L2Solo tooling extensions.",
       "gapStatus": "closed",
-      "gapNotes": "Config validation tested in config.rs; cap/award/level-resolution models proven and refined; over-cap runtime policy is tracked separately in progression.overcap_policy.",
+      "gapNotes": "Cap/award/level-resolution models proven and refined; config/admin validation is tested-only in config.rs and admin tests, and runtime effective_max_level inline min is not yet wired to the verified helper. Over-cap runtime policy is tracked separately in progression.overcap_policy.",
       "owner": "m2-d1",
       "issue": null,
       "crossDomains": [
@@ -1569,8 +1570,8 @@
         ]
       },
       "dataAudit": "Lisvus Rates.properties defaults (RateXp/RateSp/RateDropAdena/RateDropItems/RateDropSpoil/RateQuestReward*/RateKarmaExpLost all 1) compared with the profile vectors.",
-      "gapStatus": "closed",
-      "gapNotes": "Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; G-07 non-standard xN preset parser extension is documented under rates.preset_normalization; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately).",
+      "gapStatus": "partial",
+      "gapNotes": "Valid preset profiles match pre-cutover JS including spRate/spoilRate/questAdenaRate fallbacks and independent epicDrop; native config parses rate fallbacks at load time and stores RateProfile without quest fields (quest rates computed separately). G-07 non-standard xN preset parser extension is documented under rates.preset_normalization. L2NODE_PROGRESSION_RATE env override is JS QA only and stripped by the launcher; native uses [General] progressionPreset only.",
       "owner": "m2-d1",
       "issue": null,
       "crossDomains": [
@@ -1708,7 +1709,7 @@
       },
       "dataAudit": "Authored Q303 Adena 1000 and Q257 10-item bonus Adena 1000 / sale+bonus 1100 audited against pinned Rust quest definitions at the pre-cutover commit; vectors enumerate preset x1/x10/x50 and rate overrides.",
       "gapStatus": "closed",
-      "gapNotes": "C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only.",
+      "gapNotes": "C4-D1-1 fixed in this branch: General.questAdenaRate (fallback questRewardRate) parsed, effective preset x rate passed into ActorContext, declarative floor unchanged. Q303 1000*10*3=30000, Q257 1100*10*3=33000, x1/rate1=1000, override 2.0=20000 tests green; G-09 updated. f64 rate/floor remains tested-only. Blank questAdenaRate INI semantics and the raw stage.gives item-57 exception (Q370 3600) are documented in knownDivergences and vectors.",
       "owner": "m2-d1",
       "issue": null,
       "crossDomains": [
@@ -1934,7 +1935,7 @@
       },
       "dataAudit": "All 18 nonzero expPenalty skill ids verified against Lisvus fdc7e33 XML ranges 0000-0099, 0200-0299, 0300-0399, 1100-1199, 1200-1299, 1300-1399; L2Solo table matches exactly; unknown/boundary ids return 0.",
       "gapStatus": "open",
-      "gapNotes": "Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired.",
+      "gapNotes": "Pure table proven and vectors pin all mapped/nonzero/boundary skill ids; runtime hook absent (G-05) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. No existing issue URL accurately covers this G-05 runtime hook; issue left null pending lead tracking.",
       "owner": "m2-d1",
       "issue": null,
       "crossDomains": [
@@ -2203,7 +2204,7 @@
       "crossDomains": [
         "D2"
       ],
-      "gapNotes": "rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension is documented (not changed). Open: event reward overrides and festival kill ordering."
+      "gapNotes": "rates.progression_profile and rates.preset_normalization are registered and vector-pinned; G-07 xN extension and the JS-only L2NODE_PROGRESSION_RATE env override are documented (currentL2SoloBehavior; native reads only [General] progressionPreset). Open: event reward overrides and festival kill ordering."
     },
     {
       "rowId": "D2.adena-items-stacks",

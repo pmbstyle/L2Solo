@@ -52,9 +52,9 @@ Vector files cover:
 - `death-exp-loss.json`: brackets, quartering, max-level interval handling and rounding ties.
 - `death-no-penalty.json`: Lucky 194 and no-penalty context priorities, plus clan-war/festival quartering.
 - `quest-reward-scaling.json`: preset/rate/expMul scaling, rounding ties and representative Q-table EXP/SP reward rows.
-- `quest-adena-scaling.json`: quest Adena (item 57) rate `preset * numberOr(questAdenaRate ?? questRewardRate, 1)`, `floor(authoredAdena * rate)`, Q303/Q257 authored rows, override/fallback, floor ties and unscaled Adena takes.
+- `quest-adena-scaling.json`: quest Adena (item 57) rate `preset * numberOr(questAdenaRate ?? questRewardRate, 1)`, `floor(authoredAdena * rate)`, Q303/Q257 authored rows, override/fallback, floor ties, unscaled Adena takes, blank-rate JS/native annotation and the raw stage-gives exception (Q370 3600 unscaled).
 - `progression-cap.json`: level cap/content-cap validation, maximum allowed EXP, award clamp/acceptance accounting, level resolution and over-cap policy (reference vs native `currentL2SoloBehavior`).
-- `rates-profile.json`: full `ProgressionRates` profile composition (preset x per-path rates, sp/spoil/quest fallbacks, independent epicDrop, invalid-value fallbacks) and preset normalization including G-07 current native behaviour.
+- `rates-profile.json`: full `ProgressionRates` profile composition (preset x per-path rates, sp/spoil/quest fallbacks, independent epicDrop, invalid-value fallbacks, JS-only `L2NODE_PROGRESSION_RATE` env override annotated with current native behaviour) and preset normalization including G-07 current native behaviour.
 - `karma-exp-wash.json`: EXP-driven karma wash/lost/cap, negative EXP, overflow annotation and death-loss PvP-zone suppression (EXP-gain path unaffected).
 - `pvp-kill-tally.json`: PvP/PK outcome matrix, flags, tally transitions, PK-kill karma (including caps/negative inputs), arena/siege suppression scenarios and the 15 s L2Solo flag constant vs Lisvus defaults.
 - `servitor-exp-penalty.json`: all mapped servitor summon EXP penalty skill ids, boundary/unknown/fractional inputs, verified against pinned Lisvus skill XML expPenalty rows.

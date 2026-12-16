@@ -113,6 +113,13 @@
           "l2solo-js-progression-rates",
           "lisvus-rates-properties"
         ]
+      },
+      "notes": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override (profile() prefers it over the configured preset). Native ServerConfig reads only [General] progressionPreset and the launcher strips L2NODE_PROGRESSION_RATE from the child environment.",
+      "currentL2SoloBehavior": {
+        "preset": "x10",
+        "multiplier": 10,
+        "exp": 10,
+        "note": "Native has no env override; the configured progressionPreset x10 applies (launcher strips L2NODE_PROGRESSION_RATE)."
       }
     },
     {

@@ -15,6 +15,7 @@
       "l2solo-js-progression-rates",
       "l2solo-js-quest-native",
       "l2solo-js-quest-service",
+      "l2solo-js-quest-step",
       "l2solo-rust-quest-beginner",
       "l2solo-rust-quest-declarative",
       "l2solo-rust-quest-low-level",
@@ -361,7 +362,7 @@
           "lisvus-rates-properties"
         ]
       },
-      "notes": "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values."
+      "notes": "Pre-cutover JS numberOr fallback; the native INI parser rejects negative/non-numeric quest rate values."
     },
     {
       "id": "blank-adena-rate-fallback",
@@ -390,7 +391,12 @@
           "lisvus-rates-properties"
         ]
       },
-      "notes": "Pre-cutover JS numberOr fallback; the native INI parser rejects non-numeric/negative quest rate values."
+      "notes": "Pre-cutover JS treats an empty string as a configured value: numberOr('') falls back to 1. Native get_opt treats a blank INI value as absent, so questAdenaRate falls back to questRewardRate (3.0); the native outcome is annotated in currentL2SoloBehavior.",
+      "currentL2SoloBehavior": {
+        "questAdenaRate": 3,
+        "grantedAdena": 3000,
+        "note": "Native get_opt drops empty INI values; blank questAdenaRate is absent and falls back to questRewardRate 3.0."
+      }
     },
     {
       "id": "adena-take-unscaled",
@@ -420,6 +426,39 @@
           "lisvus-rates-properties"
         ]
       }
+    },
+    {
+      "id": "q370-raw-stage-gives-3600-unscaled",
+      "ruleId": "quest.adena_scaling",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "authoredAdena": 0,
+        "preset": "x10",
+        "general": {
+          "questRewardRate": 3
+        },
+        "questId": 370,
+        "rawStageGivesAdena": 3600
+      },
+      "expected": {
+        "questAdenaRate": 30,
+        "grantedAdena": 0,
+        "rawStageGivesAdenaUnscaled": 3600
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-progression-rates",
+          "l2solo-js-declarative-quest",
+          "l2solo-js-quest-service",
+          "l2solo-js-quest-native",
+          "l2solo-rust-quest-declarative",
+          "lisvus-rates-properties",
+          "l2solo-js-quest-step",
+          "l2solo-rust-quest-low-level"
+        ]
+      },
+      "notes": "Raw stage.gives item-57 entries (Q370 Deliver gives 57:3600) are granted verbatim and not passed through compute_rewards, matching pre-cutover JS QuestStep.apply and Lisvus raw item rewards; only authored RewardDef Adena and QuestService.rewardAdena are floor-scaled."
     }
   ]
 }
