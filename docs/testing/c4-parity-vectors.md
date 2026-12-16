@@ -8,7 +8,9 @@ compares their output with those vectors. It never recomputes an expected value
 using the Rust implementation under test.
 
 C4 reference behavior means the public C4 client/world behavior and the public C4
-database references at <https://l2hub.info/c4/>.
+database references at <https://l2hub.info/c4/>. The authoritative pre-cutover JS
+reference is `2dc729593^` / `b7df731ac`; the older `559c85a0b` snapshot predates the
+C4 death EXP bracket fix (see §5 for the independent C4 reference layer).
 
 ## 1. Provenance and regeneration
 
@@ -125,3 +127,40 @@ and level-up (2/79/2).
    run `cargo test -p l2-server --test c4_parity_vectors`.
 4. If a value intentionally changes, update the generator and fixture together and
    explain the reference or rounding change in the PR/commit body.
+
+## 5. C4 reference vectors (rules, enchant, death EXP, economy)
+
+The second fixture `crates/l2-server/tests/fixtures/c4_reference_vectors.json` pairs with
+`scripts/testing/generate-c4-reference-vectors.js` and the consumer
+`crates/l2-server/tests/c4_reference_vectors.rs`. Unlike `c4_parity_vectors.json`, its
+expected values are **not** produced by executing the pre-cutover JS modules: they encode
+public Chronicle 4 reference behavior and canonical C4 rules/data
+(<https://l2hub.info/c4/>). The base-stat tables are embedded canonical C4 reference data
+(cross-checked against the reference for all 594 entries; not an independently derived
+table), while the other families are computed by independent rule functions in the
+generator. This gives a reference layer independent of the JS reference modules and of the
+Rust implementation under test. The generator needs only Node.js built-ins and the
+committed C4 experience table `data/Templates/Experience/experience.json`; it does not use
+git history or `node_modules`, and its output is deterministic integers.
+
+```bash
+node scripts/testing/generate-c4-reference-vectors.js   # regenerate fixture
+cargo test -p l2-server --test c4_reference_vectors      # consume vectors
+```
+
+| Family | Cases | Rust consumer | Notes |
+| --- | --- | --- | --- |
+| `baseStatBonus` | 626 | `l2_c4_rules_core::base_stat_bonus_pct` | Full 6 × 99 canonical C4 base-stat bonus tables (STR/DEX/CON/INT/WIT/MEN) + clamp edges (0 / negative / 100 / 250) + unknown stat kinds (0). The tables are embedded canonical C4 reference data cross-checked against the reference for all 594 entries (not independently derived); the cases are derived from those tables. |
+| `enchantScaling` | 302 | `weapon_enchant_patk_bonus`, `weapon_enchant_matk_bonus`, `armor_enchant_def_bonus`, `default_weapon_enchant_chance_pct` | C4 enchant rules: +1..+3 linear, weapon over-enchant above +3 counts double per step (with the per-grade per-step table and 1H/2H/bow classes), armor over-enchant above +3 gives +3 each, fighter 66% / mage 40%. |
+| `deathExp` | 156 | `death_exp_loss_bps` + `death_exp_loss` | All 78 levels × {normal, clan-war/festival quarter}: bracket bps `1000` (L1–19) / `700` (L20–39) / `400` (L40+), quartered as `floor(base/4)` → `250/175/100`; `interval = table[level] - table[level-1]` (clamped to `table[77]-table[76]` at max level 78); `loss = Math.round(interval * bps / 10000)`, with exact .5 ties rounding up. 8 of the 156 cases are exact ties (e.g. level-2 interval 295 at 10% → 30); the Lean theorem `death_exp_loss_spec` pins the exact value `loss = (interval*2*bps + 10000) / 20000`, so a half-down tie result (29) is excluded. Verified 156/156 parity with the latest pre-cutover `DeathExperience` (which delegates to `C4RulesNative.deathExpLossBps`) and with the exact round-half-up integer formula. **The older `559c85a0b` linear `6.5 - 0.07 * level` taper is superseded by these C4 brackets** (issue TON14/L2Solo#147); `l2-c4-rules-verified::death_exp_loss_bps` is the canonical helper. |
+| `weightPenalty` | 22 | `weight_penalty_grade`, `weight_penalty_run_spd_pct`, `weight_penalty_regen_pct`, `weight_penalty_blocks_combat`, `weight_penalty_blocks_move` | Exact C4 boundaries (<50% / ≥50% / ≥66.67% / ≥80% / ≥100%), run speed 100/100/50/50/0%, regen 100/50/50/10/10%, combat blocked from grade 3, movement from grade 4. |
+| `economy` | 71 | `l2_economy_verified::{transfer_adena, split_stack, merge_stacks, warehouse_deposit_fee, warehouse_deposit, warehouse_withdraw, apply_enchant, siege_mass_teleporter_delay_ms}` | C4 Adena/stack cap 2,147,483,647; warehouse deposit fee 30 Adena per line; atomic deposit/withdraw conservation and overflow rejection; enchant safe zone +3 / blessed / break-to-zero transitions with hard limit 32,767; siege mass gatekeeper delay 30 s / 8 min. |
+
+All families are consumed by `c4_reference_vectors.rs`, which runs in PR CI as part of
+`cargo test --workspace --locked`. The deterministic integer rules are additionally
+machine-proven in Lean 4 (`crates/l2-c4-rules-lean`, `crates/l2-economy-lean`; see
+`verification/COVERAGE.md` §6–§7): the proven tables cover the functions listed there as
+proven; the economy composition theorem `deposit_then_withdraw_spec` is about a
+Lean-defined helper built from the verified deposit/withdraw functions (not a Rust export).
+The `death_exp_loss` helper (`l2-c4-rules-verified`) implements the interval/rounding model
+so runtime death-penalty code can call the same proven helper as the vectors.
