@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use l2_cold_world_core::rng::js_round;
+use l2_hot_combat_core::{is_undead_trait, DamageModifierStats, EffectStatModifiers};
 use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
@@ -245,7 +246,16 @@ pub struct NpcTemplate {
     /// `Npc.fetchAcquiredExp` / `fetchRewardSp` multiply the template EXP/SP
     /// by this before the level-gap factor is applied.
     pub strong_type_max_hp_mul: f64,
+    /// C4 NPC trait race string (`traits.race`, e.g. `undead`, `animal`);
+    /// read by `HitRules.raceStat` through `Attack.hitModifier`.
+    pub race: String,
     pub undead: bool,
+    /// Permanent target/PvP modifier stats resolved from the NPC's passive
+    /// skill bindings (`NpcSkills.passiveSkillsFor`): weapon/element
+    /// vulnerabilities such as 4274 bluntWpnVuln and 4276 bowWpnVuln, plus any
+    /// attacker target bonuses a bound passive carries. Active NPC effects are
+    /// merged at hit time.
+    pub passive_damage_modifiers: DamageModifierStats,
 }
 
 impl NpcTemplate {
@@ -473,6 +483,7 @@ impl LoadedWorldData {
         // scale; the overlay replaces the 12 placeholder template rows.
         apply_grand_boss_npc_overlay(data_dir, &mut npc_templates, &mut npc_clans)?;
         apply_npc_strong_type_max_hp_muls(data_dir, &mut npc_templates)?;
+        apply_npc_passive_damage_modifiers(data_dir, &mut npc_templates)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
@@ -2356,10 +2367,23 @@ fn parse_npc_template(raw: &JsonValue) -> Option<NpcTemplate> {
             .and_then(JsonValue::as_i64)
             .unwrap_or(0),
         strong_type_max_hp_mul: 1.0,
-        undead: traits
-            .and_then(|t| t.get("undead"))
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(false),
+        race: traits
+            .and_then(|t| t.get("race"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or("")
+            .to_string(),
+        // Pre-cutover NpcTraits.isUndead: the undead flag or race 'undead'.
+        undead: is_undead_trait(
+            traits
+                .and_then(|t| t.get("undead"))
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false),
+            traits
+                .and_then(|t| t.get("race"))
+                .and_then(JsonValue::as_str)
+                .unwrap_or(""),
+        ),
+        passive_damage_modifiers: DamageModifierStats::default(),
     })
 }
 
@@ -2912,10 +2936,30 @@ fn apply_grand_boss_npc_overlay(
 fn load_npc_strong_type_max_hp_muls(
     data_dir: &Path,
 ) -> Result<HashMap<u32, f64>, DataLoadError> {
-    let skills_dir = data_dir.join("Npcs").join("Skills");
     let mut out: HashMap<u32, f64> = HashMap::new();
-    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
     let mut cache: HashMap<(i32, i32), Option<f64>> = HashMap::new();
+    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
+        let max_hp_mul = *cache
+            .entry((skill_id, level))
+            .or_insert_with(|| resolved_skill_max_hp_mul(skill_id, level));
+        let Some(max_hp_mul) = max_hp_mul else {
+            continue;
+        };
+        if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
+            *out.entry(npc_id).or_insert(1.0) *= max_hp_mul;
+        }
+    }
+    out.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
+    Ok(out)
+}
+
+/// Collects deduplicated `(npcId, skillId, level)` assignment rows from
+/// `data/Npcs/Skills/*.json` and `data/Pets/c4-quest-npcs.json#skills` in
+/// sorted-file order (the sources pre-cutover `NpcSkills.js` combines).
+fn collect_npc_skill_bindings(data_dir: &Path) -> Result<Vec<(u32, i32, i32)>, DataLoadError> {
+    let skills_dir = data_dir.join("Npcs").join("Skills");
+    let mut out = Vec::new();
+    let mut seen: HashSet<(u32, i32, i32)> = HashSet::new();
     if skills_dir.exists() {
         let entries = fs::read_dir(&skills_dir).map_err(|err| DataLoadError::Io {
             path: skills_dir.clone(),
@@ -2936,9 +2980,9 @@ fn load_npc_strong_type_max_hp_muls(
         for path in files {
             let root = read_json_file(&path)?;
             if let Some(arr) = root.as_array() {
-                accumulate_npc_strong_type_muls(arr, &mut seen, &mut cache, &mut out);
+                collect_npc_binding_rows(arr, &mut seen, &mut out);
             } else if let Some(rows) = root.get("rows").and_then(JsonValue::as_array) {
-                accumulate_npc_strong_type_muls(rows, &mut seen, &mut cache, &mut out);
+                collect_npc_binding_rows(rows, &mut seen, &mut out);
             }
         }
     }
@@ -2946,18 +2990,16 @@ fn load_npc_strong_type_max_hp_muls(
     if quest_npcs_path.exists() {
         let root = read_json_file(&quest_npcs_path)?;
         if let Some(rows) = root.get("skills").and_then(JsonValue::as_array) {
-            accumulate_npc_strong_type_muls(rows, &mut seen, &mut cache, &mut out);
+            collect_npc_binding_rows(rows, &mut seen, &mut out);
         }
     }
-    out.retain(|_, value| value.is_finite() && *value > 0.0 && *value != 1.0);
     Ok(out)
 }
 
-fn accumulate_npc_strong_type_muls(
+fn collect_npc_binding_rows(
     rows: &[JsonValue],
     seen: &mut HashSet<(u32, i32, i32)>,
-    cache: &mut HashMap<(i32, i32), Option<f64>>,
-    out: &mut HashMap<u32, f64>,
+    out: &mut Vec<(u32, i32, i32)>,
 ) {
     for row in rows {
         let Some(npc_id) = row.get("npcId").and_then(JsonValue::as_u32) else {
@@ -2975,17 +3017,8 @@ fn accumulate_npc_strong_type_muls(
             .and_then(JsonValue::as_i64)
             .map(|value| value.clamp(1, i64::from(i32::MAX)) as i32)
             .unwrap_or(1);
-        if !seen.insert((npc_id, skill_id, level)) {
-            continue;
-        }
-        let max_hp_mul = *cache
-            .entry((skill_id, level))
-            .or_insert_with(|| resolved_skill_max_hp_mul(skill_id, level));
-        let Some(max_hp_mul) = max_hp_mul else {
-            continue;
-        };
-        if max_hp_mul.is_finite() && max_hp_mul > 0.0 {
-            *out.entry(npc_id).or_insert(1.0) *= max_hp_mul;
+        if seen.insert((npc_id, skill_id, level)) {
+            out.push((npc_id, skill_id, level));
         }
     }
 }
@@ -3023,6 +3056,67 @@ fn apply_npc_strong_type_max_hp_muls(
             if mul.is_finite() && mul > 0.0 {
                 Arc::make_mut(template).strong_type_max_hp_mul = mul;
             }
+        }
+    }
+    Ok(())
+}
+
+/// Resolves permanent NPC target/PvP/race/undead damage modifiers from the
+/// passive skills bound to each NPC template (`NpcSkills.passiveSkillsFor`).
+/// Target weakness stats such as 4274 `bluntWpnVuln` 1.1 and 4276
+/// `bowWpnVuln` 1.1 are multiplicative across bound passives (default 1.0).
+/// Active NPC effects are merged at hit time; the data carries no separate
+/// template natural-vulnerability block.
+fn load_npc_passive_damage_modifiers(
+    data_dir: &Path,
+) -> Result<HashMap<u32, DamageModifierStats>, DataLoadError> {
+    let mut out: HashMap<u32, DamageModifierStats> = HashMap::new();
+    let mut cache: HashMap<(i32, i32), Option<DamageModifierStats>> = HashMap::new();
+    for (npc_id, skill_id, level) in collect_npc_skill_bindings(data_dir)? {
+        let modifiers = *cache
+            .entry((skill_id, level))
+            .or_insert_with(|| resolved_passive_damage_modifiers(skill_id, level));
+        let Some(modifiers) = modifiers else {
+            continue;
+        };
+        if modifiers == DamageModifierStats::default() {
+            continue;
+        }
+        out.entry(npc_id)
+            .or_insert_with(DamageModifierStats::default)
+            .merge(&modifiers);
+    }
+    Ok(out)
+}
+
+/// Applies one bound passive skill's stats to the target/PvP modifier
+/// snapshot; non-passive skills resolve to `None`.
+fn resolved_passive_damage_modifiers(skill_id: i32, level: i32) -> Option<DamageModifierStats> {
+    let semantic = l2_skills_core::skill_rules::resolve_rule(
+        skill_id, level, "", 0.0, 0.0, false, 0.0,
+    );
+    if semantic.skill_type != "passive" {
+        return None;
+    }
+    let mut mods = EffectStatModifiers::default();
+    for (key, value) in &semantic.stats {
+        if let l2_skills_core::skill_rules::StatValue::Num(num) = value {
+            if num.is_finite() {
+                mods.apply_stat(key, *num);
+            }
+        }
+    }
+    Some(DamageModifierStats::from_modifiers(&mods))
+}
+
+fn apply_npc_passive_damage_modifiers(
+    data_dir: &Path,
+    templates: &mut HashMap<u32, Arc<NpcTemplate>>,
+) -> Result<(), DataLoadError> {
+    let modifiers = load_npc_passive_damage_modifiers(data_dir)?;
+    for (self_id, template) in templates.iter_mut() {
+        if let Some(&mods) = modifiers.get(self_id) {
+            Arc::make_mut(template).passive_damage_modifiers = mods;
         }
     }
     Ok(())
@@ -3166,7 +3260,9 @@ fn synthetic_town_npc_template(
         exp: 0.1,
         sp: 10,
         strong_type_max_hp_mul: 1.0,
+        race: String::new(),
         undead: false,
+        passive_damage_modifiers: Default::default(),
     }
 }
 
@@ -3213,7 +3309,9 @@ fn synthetic_ziggurat_template(self_id: u32) -> NpcTemplate {
         exp: 0.0,
         sp: 0,
         strong_type_max_hp_mul: 1.0,
+        race: String::new(),
         undead: false,
+        passive_damage_modifiers: Default::default(),
     }
 }
 
@@ -4154,5 +4252,147 @@ mod tests {
             "same skill at different levels is not collapsed by the (npcId, skillId, level) key"
         );
         assert_eq!(muls.get(&8), Some(&0.5), "Pets/c4-quest-npcs.json skills array is scanned");
+    }
+
+    #[test]
+    fn loads_npc_race_undead_and_passive_damage_modifiers() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data dir");
+        let templates: Vec<&NpcTemplate> =
+            world.npc_templates.values().map(|t| t.as_ref()).collect();
+        // Data audit (verification/c4/oracle-vectors/damage-modifiers.json):
+        // 2,362 loaded templates carry traits.race, 796 map to a player race
+        // bonus stat, 365 are undead under NpcTraits.isUndead (348 traits.undead
+        // + 17 race 'undead' only) and 956 carry bound passive vulnerability
+        // stats. Synthetic gatekeeper/Seven Signs templates add none of these.
+        assert_eq!(
+            templates.iter().filter(|t| !t.race.is_empty()).count(),
+            2362,
+            "templates with traits.race"
+        );
+        assert_eq!(
+            templates
+                .iter()
+                .filter(|t| l2_hot_combat_core::race_stat(&t.race).is_some())
+                .count(),
+            796,
+            "templates mapping to a race bonus stat"
+        );
+        assert_eq!(
+            templates.iter().filter(|t| t.undead).count(),
+            365,
+            "undead templates under NpcTraits.isUndead"
+        );
+        assert_eq!(
+            templates
+                .iter()
+                .filter(|t| t.passive_damage_modifiers != DamageModifierStats::default())
+                .count(),
+            956,
+            "templates with passive target/PvP damage modifiers"
+        );
+
+        let template = |self_id: u32| {
+            world
+                .npc_templates
+                .get(&self_id)
+                .unwrap_or_else(|| panic!("NPC {self_id} template"))
+                .as_ref()
+        };
+        // Race-only undead: traits.race 'undead' without the undead flag.
+        assert_eq!(template(409).name, "Soul Scavenger");
+        assert_eq!(template(409).race, "undead");
+        assert!(template(409).undead, "race 'undead' marks Soul Scavenger 409 undead");
+        assert_eq!(template(10044).race, "undead");
+        assert!(template(10044).undead, "Barion 10044 is undead by race");
+
+        // Past Knight 956: undead flag + 4274 bluntWpnVuln 1.1 and 4275 holyVuln 1.2.
+        let past_knight = template(956);
+        assert_eq!(past_knight.race, "undead");
+        assert!(past_knight.undead);
+        assert!((past_knight.passive_damage_modifiers.blunt_wpn_vuln_mul - 1.1).abs() < 1e-12);
+        assert!((past_knight.passive_damage_modifiers.holy_vuln_mul - 1.2).abs() < 1e-12);
+
+        // Bloody Liviona 1086: construct + 4276 bowWpnVuln 1.1 + 4281 windVuln 1.15.
+        let liviona = template(1086);
+        assert_eq!(liviona.race, "construct");
+        assert!(!liviona.undead);
+        assert!((liviona.passive_damage_modifiers.bow_wpn_vuln_mul - 1.1).abs() < 1e-12);
+        assert!((liviona.passive_damage_modifiers.wind_vuln_mul - 1.15).abs() < 1e-12);
+
+        // Alligator 135: beast + 4071 lvl 3 bowWpnVuln 0.5.
+        let alligator = template(135);
+        assert_eq!(alligator.race, "beast");
+        assert!(!alligator.undead);
+        assert!((alligator.passive_damage_modifiers.bow_wpn_vuln_mul - 0.5).abs() < 1e-12);
+
+        // Maille Lizardman Guard 921: quest-NPC binding 4071 lvl 3 (bowWpnVuln 0.5).
+        let guard = template(921);
+        assert_eq!(guard.race, "humanoid");
+        assert!(!guard.undead);
+        assert!((guard.passive_damage_modifiers.bow_wpn_vuln_mul - 0.5).abs() < 1e-12);
+
+        // Gremlin 5198 control: fairy, no undead, no passive damage modifiers.
+        let gremlin = template(5198);
+        assert_eq!(gremlin.race, "fairy");
+        assert!(!gremlin.undead);
+        assert_eq!(gremlin.passive_damage_modifiers, DamageModifierStats::default());
+    }
+
+    #[test]
+    fn npc_passive_damage_modifiers_merge_and_dedupe_bindings() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "l2_npc_damage_mods_{}_{}",
+            std::process::id(),
+            unique
+        ));
+        let skills = root.join("Npcs").join("Skills");
+        std::fs::create_dir_all(&skills).unwrap();
+        // NPC 1: two different passive weaknesses; NPC 2: duplicate triple;
+        // NPC 3: same stat key from two passives multiplies (0.5 * 1.1);
+        // NPC 4: non-passive damage skill ignored; NPC 5: non-modifier passive;
+        // NPC 6: dagger vulnerability.
+        std::fs::write(
+            skills.join("a.json"),
+            r#"[
+                {"npcId":1,"skillId":4274,"level":1},
+                {"npcId":1,"skillId":4276,"level":1},
+                {"npcId":2,"skillId":4071,"level":3},
+                {"npcId":2,"skillId":4071,"level":3},
+                {"npcId":3,"skillId":4071,"level":3},
+                {"npcId":3,"skillId":4276,"level":1},
+                {"npcId":4,"skillId":1177,"level":1},
+                {"npcId":5,"skillId":4302,"level":1},
+                {"npcId":6,"skillId":4273,"level":2}
+            ]"#,
+        )
+        .unwrap();
+        let mods = load_npc_passive_damage_modifiers(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let close = |actual: f64, expected: f64, label: &str| {
+            assert!(
+                (actual - expected).abs() < 1e-12,
+                "{label}: expected {expected}, got {actual}"
+            );
+        };
+        let npc1 = mods.get(&1).expect("npc 1 modifiers");
+        close(npc1.blunt_wpn_vuln_mul, 1.1, "npc1 blunt");
+        close(npc1.bow_wpn_vuln_mul, 1.1, "npc1 bow");
+        let npc2 = mods.get(&2).expect("npc 2 modifiers");
+        close(npc2.bow_wpn_vuln_mul, 0.5, "npc2 duplicate triple must not square");
+        let npc3 = mods.get(&3).expect("npc 3 modifiers");
+        close(
+            npc3.bow_wpn_vuln_mul,
+            0.55,
+            "npc3 same-key passive vulnerabilities multiply",
+        );
+        assert!(mods.get(&4).is_none(), "non-passive skill ignored");
+        assert!(mods.get(&5).is_none(), "non-modifier passive ignored");
+        let npc6 = mods.get(&6).expect("npc 6 modifiers");
+        close(npc6.dagger_wpn_vuln_mul, 0.7, "npc6 dagger");
     }
 }

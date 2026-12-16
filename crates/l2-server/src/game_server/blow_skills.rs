@@ -5,7 +5,7 @@
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
 use l2_hot_combat_core::{
     blow_lands, calc_blow_damage, calc_melee_damage, is_behind_target, is_facing, js_round,
-    physical_skill_crit_rate, roll_critical, roll_shield_use, shield_block_rate,
+    physical_skill_crit_rate, roll_critical, roll_shield_use, shield_block_rate, PvpDamageKind,
     DEFAULT_SHIELD_DEFENCE_ANGLE,
     SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
 };
@@ -37,9 +37,12 @@ struct BlowTarget {
     shield_dex: i32,
     head: i32,
     npc_attackable: bool,
+    /// Target weakness/race/undead/PvP terms from the shared resolver.
+    terms: super::damage_modifiers::TargetHitTerms,
 }
 
-fn resolve_blow_target(state: &WorldState, target_id: u32) -> Option<BlowTarget> {
+fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Option<BlowTarget> {
+    let terms = super::damage_modifiers::target_hit_terms(state, target_id, now_ms)?;
     if let Some(npc) = state.npc_world.npcs.get(&target_id) {
         if npc.dead {
             return None;
@@ -51,6 +54,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32) -> Option<BlowTarget>
             shield_dex: 0,
             head: npc.head,
             npc_attackable: npc.template.is_attackable(),
+            terms,
         });
     }
     if let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) {
@@ -62,6 +66,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32) -> Option<BlowTarget>
             shield_dex: target.combat.dex,
             head: target.head,
             npc_attackable: false,
+            terms,
         });
     }
     let bot = super::bot_visibility::bot_melee_target(state, target_id)?;
@@ -75,6 +80,7 @@ fn resolve_blow_target(state: &WorldState, target_id: u32) -> Option<BlowTarget>
         shield_dex: bot.dex,
         head: bot.head,
         npc_attackable: false,
+        terms,
     })
 }
 
@@ -224,7 +230,7 @@ fn apply_blow_damage(
     let (Some(psnap), Some(tsnap), Some(target)) = (
         state.hot_world.get_entity(player_id),
         state.hot_world.get_entity(cast.target_id),
-        resolve_blow_target(state, cast.target_id),
+        resolve_blow_target(state, cast.target_id, now_ms),
     ) else {
         return;
     };
@@ -317,6 +323,24 @@ fn apply_blow_damage(
     // the blow; the loaded flag is cleared at landing by the cast dispatcher.
     let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
     let spread_roll = state.npc_world.rng.next_f64();
+    // HitRules.physicalSkill multiplies the blow formula by
+    // hitModifier(attacker, target) * C4WeaponSA.pvpMultiplier(attacker,
+    // target, 'skill') before Math.round.
+    let modifier = super::damage_modifiers::combined_damage_modifier(
+        false,
+        true,
+        cast.trait_kind,
+        combat_stats.weapon_kind,
+        true,
+        PvpDamageKind::PhysicalSkill,
+        &combat_stats.damage_modifiers,
+        &target.terms,
+    );
+    let eff_modifier = if modifier.is_finite() && modifier >= 0.0 {
+        modifier
+    } else {
+        1.0
+    };
     let raw = calc_blow_damage(
         combat_stats.p_atk,
         combat_stats.p_atk_rnd,
@@ -327,7 +351,7 @@ fn apply_blow_damage(
         combat_stats.crit_damage_add,
         spread_roll,
     );
-    let mut damage = f64_to_i32(js_round(raw)).max(0);
+    let mut damage = f64_to_i32(js_round(raw * eff_modifier)).max(0);
     // HitRules.physicalSkill rolls the skill's critical after the rounded
     // formula and doubles the result; no current blow skill has a BaseCritRate,
     // so this path activates for future/data-driven blow crit rates.
@@ -380,6 +404,25 @@ fn apply_charge_spender_damage(
     else {
         return true;
     };
+    let Some(target_terms) = super::damage_modifiers::target_hit_terms(state, cast.target_id, now_ms)
+    else {
+        return true;
+    };
+    let modifier = super::damage_modifiers::combined_damage_modifier(
+        false,
+        true,
+        cast.trait_kind,
+        combat_stats.weapon_kind,
+        true,
+        PvpDamageKind::PhysicalSkill,
+        &combat_stats.damage_modifiers,
+        &target_terms,
+    );
+    let eff_modifier = if modifier.is_finite() && modifier >= 0.0 {
+        modifier
+    } else {
+        1.0
+    };
     // ChargeLifecycle.consume: the damage multiplier reads the count before the
     // required charges are spent (C4SkillEffects uses activeSkillChargeCount).
     let (ok, previous) =
@@ -403,7 +446,9 @@ fn apply_charge_spender_damage(
         combat_stats.crit_damage_add,
         spread_roll,
     );
-    let mut base = f64_to_i32(js_round(raw)).max(0);
+    // C4SkillEffects applies prepareSkillDamage (rounded formula x modifier,
+    // then the physical-skill critical) first and then the charge multiplier.
+    let mut base = f64_to_i32(js_round(raw * eff_modifier)).max(0);
     let skill_crit_rate =
         physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
     if skill_crit_rate > 0.0

@@ -1594,6 +1594,103 @@ mod source_tests {
     }
 
     #[test]
+    fn target_and_pvp_damage_modifier_stats_flow_through_full_snapshot() {
+        // 6602 Demon Splinter - Focus: inline weapon SA stats include
+        // pvpPhysDmg / pvpPhysSkillsDmg / pvpMagicalDmg 1.05.
+        let pvp = add(&character(vec![gear(1, 6602, 7, 0)], vec![])).mods;
+        close(pvp.pvp_phys_dmg_mul, 1.05);
+        close(pvp.pvp_phys_skills_dmg_mul, 1.05);
+        close(pvp.pvp_magical_dmg_mul, 1.05);
+
+        // 6657 Necklace of Valakas (equipment item skill 3557): fireVuln 0.85.
+        let fire = add(&character(vec![gear(1, 6657, 3, 0)], vec![])).mods;
+        close(fire.fire_vuln_mul, 0.85);
+        close(fire.pvp_phys_dmg_mul, 1.0);
+
+        // The same snapshot populates PlayerCombatStats.damage_modifiers.
+        let ch = character(vec![gear(1, 6602, 7, 0), gear(2, 6657, 3, 0)], vec![]);
+        let additions = add(&ch);
+        let combat = l2_hot_combat_core::compute_player_combat_stats_with_effects(
+            &l2_hot_combat_core::PlayerGearInputs {
+                level: 60,
+                is_spellcaster: false,
+                base_str: 40,
+                base_dex: 30,
+                base_con: 43,
+                base_int: 21,
+                base_wit: 11,
+                base_men: 25,
+                tmpl_p_atk: 4.0,
+                tmpl_m_atk: 6.0,
+                tmpl_p_def: 80.0,
+                tmpl_m_def: 41.0,
+                tmpl_crit: 40.0,
+                tmpl_atk_spd: 300.0,
+                tmpl_walk_spd: 80,
+                tmpl_run_spd: 115,
+                tmpl_swim_spd: 50,
+                weapon_equipped: true,
+                weapon_kind: l2_hot_combat_core::WeaponKind::DualFist,
+                weapon_p_atk: 100.0,
+                weapon_p_atk_rnd: 10.0,
+                weapon_m_atk: 50.0,
+                weapon_atk_spd: 300.0,
+                weapon_crit: 80.0,
+                weapon_accur: 0.0,
+                weapon_attack_range: 0.0,
+                weapon_reuse_delay: 1500.0,
+                head_p_def: None,
+                chest_p_def: None,
+                pants_p_def: None,
+                full_armor_p_def: None,
+                hands_p_def: None,
+                feet_p_def: None,
+                underwear_p_def: None,
+                cloak_p_def: None,
+                shield_p_def: 0.0,
+                shield_rate: 0.0,
+                neck_m_def: None,
+                ear_r_m_def: None,
+                ear_l_m_def: None,
+                ring_r_m_def: None,
+                ring_l_m_def: None,
+                armor_evasion: 0.0,
+            },
+            &additions.mods,
+        );
+        close(combat.damage_modifiers.pvp_phys_dmg_mul, 1.05);
+        close(combat.damage_modifiers.pvp_phys_skills_dmg_mul, 1.05);
+        close(combat.damage_modifiers.pvp_magical_dmg_mul, 1.05);
+        close(combat.damage_modifiers.target_vuln_mul("fireVuln"), 0.85);
+
+        // Active-effect base modifiers (e.g. Holy Blade 196 pAtkUndeadMul 1.3,
+        // Eye of Hunter 359 race bonuses, Mental Shield 1035 resist adds) pass
+        // through compute_stat_additions into the full snapshot.
+        let mut active = EffectStatModifiers::default();
+        active.apply_stat("pAtkUndeadMul", 1.3);
+        active.apply_stat("pAtk-insects", 1.5);
+        active.apply_stat("pAtk-plants", 1.5);
+        active.apply_stat("rootResist", 70.0);
+        active.apply_stat("sleepResist", 70.0);
+        active.apply_stat("mentalResist", 70.0);
+        let plain = character(vec![], vec![]);
+        let resolved = compute_stat_additions(
+            real_world(),
+            &plain,
+            &active,
+            &[],
+            0,
+            &situation(plain.hp, plain.max_hp),
+        );
+        close(resolved.mods.p_atk_undead_mul, 1.3);
+        close(resolved.mods.p_atk_insects_mul, 1.5);
+        close(resolved.mods.p_atk_plants_mul, 1.5);
+        close(resolved.mods.root_resist, 70.0);
+        close(resolved.mods.sleep_resist, 70.0);
+        close(resolved.mods.mental_resist, 70.0);
+    }
+
+    #[test]
     fn non_sa_item_skill_and_epic_jewelry_dedupe() {
         // 6658 Ring of Baium (no weapon_sa entry; item skill 3561):
         // pAtkSpdMul 1.04, castSpdMul 1.04, pAccuracyCombatAdd 2.

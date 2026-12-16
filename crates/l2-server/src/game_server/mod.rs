@@ -51,6 +51,7 @@ mod blow_skills;
 mod clan;
 mod combat;
 mod craft;
+mod damage_modifiers;
 mod death;
 mod effects;
 mod enchant;
@@ -3458,7 +3459,9 @@ mod tests {
             exp: 0.0,
             sp: 0,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         let cat_npc = NpcInstance {
             id: 1_033_995,
@@ -3571,7 +3574,9 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         let helper_tmpl = NpcTemplate {
             self_id: 7009,
@@ -3967,7 +3972,9 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         world_data.add_test_npc(
             mob_tmpl,
@@ -4497,7 +4504,9 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         let mystic_spawn = world_data.default_spawn_for_class(10);
         world_data.add_test_npc(

@@ -8,7 +8,7 @@ use l2_c4_protocol::game_responses::{
 use l2_hot_combat_core::{
     action_stop_coords, attack_times, critical_anger_add, distance_2d, is_facing, is_within_range,
     movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
-    resolve_melee_hit, MeleeAttacker, MeleeDefender,
+    resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD};
 use l2_cold_world_core::rewards::OverhitInput;
@@ -1197,6 +1197,22 @@ pub(super) fn start_player_melee_swing(
     if target_dead || (psnap.flags & FLAG_ALIVE) == 0 {
         return;
     }
+    // Attack.hitModifier(attacker, target) * C4WeaponSA.pvpMultiplier(...):
+    // the player's full stat snapshot supplies undead/race bonuses and PvP
+    // stats; the target supplies weapon/element weaknesses, race and undead.
+    let Some(target_terms) = damage_modifiers::target_hit_terms(state, target_id, now_ms) else {
+        return;
+    };
+    let modifier = damage_modifiers::combined_damage_modifier(
+        false,
+        false,
+        DamageTrait::None,
+        combat_stats.weapon_kind,
+        true,
+        PvpDamageKind::Melee,
+        &combat_stats.damage_modifiers,
+        &target_terms,
+    );
 
     let px = f64::from(psnap.x);
     let py = f64::from(psnap.y);
@@ -1262,7 +1278,7 @@ pub(super) fn start_player_melee_swing(
         pos_ctx,
         pz - tz,
         facing,
-        1.0,
+        modifier,
         &mut state.npc_world.rng,
     );
 
@@ -2140,6 +2156,25 @@ fn tick_single_npc_combat(
             .get(&npc_id)
             .map(|effects| super::effects::compute_modifiers(effects, now_ms))
             .unwrap_or_default();
+        // Attack.prepareNpcMeleeHit: NPC attackers apply hitModifier(src, dst)
+        // and never a PvP multiplier (NPCs are not playable actors). Attacker
+        // target bonuses come from its passive + active effect snapshot; the
+        // player target's weakness stats come from its full stat snapshot.
+        let Some(target_terms) = damage_modifiers::target_hit_terms(state, target_id, now_ms) else {
+            return true;
+        };
+        let attacker_mods = damage_modifiers::npc_damage_modifiers(state, npc_id, &tmpl, now_ms);
+        let attacker_weapon = damage_modifiers::npc_weapon_kind(world_data, &tmpl);
+        let modifier = damage_modifiers::combined_damage_modifier(
+            false,
+            false,
+            DamageTrait::None,
+            attacker_weapon,
+            false,
+            PvpDamageKind::Melee,
+            &attacker_mods,
+            &target_terms,
+        );
         let attacker = MeleeAttacker {
             p_atk: tmpl.p_atk,
             p_atk_rnd: tmpl.p_atk_rnd,
@@ -2167,7 +2202,7 @@ fn tick_single_npc_combat(
             pos_ctx,
             nz - tz,
             facing,
-            1.0,
+            modifier,
             &mut state.npc_world.rng,
         );
 
@@ -2297,7 +2332,9 @@ mod tests {
             exp: 29.0,
             sp: 2,
             strong_type_max_hp_mul: 1.0,
+            race: String::new(),
             undead: false,
+            passive_damage_modifiers: Default::default(),
         };
         let town_npc = NpcTemplate {
             self_id: 7009,
