@@ -1218,6 +1218,8 @@ fn live_simple_wired_requests_over_tcp() {
     assert_eq!(sit_r.read_d().unwrap(), char_id as i32);
     assert_eq!(sit_r.read_d().unwrap(), 0);
     let _ = (sit_r.read_d().unwrap(), sit_r.read_d().unwrap(), sit_r.read_d().unwrap());
+    // Sitting sets FLAG_SEATED and rebuilds stats/UserInfo (C4 stance passives/regen).
+    assert_eq!(c.recv_packet()[0], 0x04, "sit -> recomputed UserInfo");
     c.send_packet(d_packet(0x1d, 0));
     assert_eq!(c.recv_packet()[0], 0x25, "already seated -> ActionFailed");
     c.send_packet(d_packet(0x1d, 1));
@@ -1226,6 +1228,7 @@ fn live_simple_wired_requests_over_tcp() {
     let mut stand_r = PacketReader::new(&stand);
     assert_eq!(stand_r.read_d().unwrap(), char_id as i32);
     assert_eq!(stand_r.read_d().unwrap(), 1);
+    assert_eq!(c.recv_packet()[0], 0x04, "stand -> recomputed UserInfo");
     c.send_packet(d_packet(0x1d, 2));
     expect_silence(&mut c);
 
@@ -1237,12 +1240,14 @@ fn live_simple_wired_requests_over_tcp() {
     let mut str = PacketReader::new(&sit_toggle);
     assert_eq!(str.read_d().unwrap(), char_id as i32);
     assert_eq!(str.read_d().unwrap(), 0);
+    assert_eq!(c.recv_packet()[0], 0x04, "ActionUse 0x00 sit -> UserInfo");
     send_action_use(&mut c, 0x00, 0, 0);
     let stand_toggle = c.recv_packet();
     assert_eq!(stand_toggle[0], 0x2f, "ActionUse 0x00 stand -> ChangeWaitType");
     let mut sdr = PacketReader::new(&stand_toggle);
     assert_eq!(sdr.read_d().unwrap(), char_id as i32);
     assert_eq!(sdr.read_d().unwrap(), 1);
+    assert_eq!(c.recv_packet()[0], 0x04, "ActionUse 0x00 stand -> UserInfo");
 
     // ActionUse 0x45 action 0x01: walk/run toggle -> WalkAndRun (0x2e) + UserInfo.
     send_action_use(&mut c, 0x01, 0, 0);

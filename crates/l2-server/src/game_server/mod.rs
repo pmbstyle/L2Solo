@@ -29,7 +29,7 @@ use l2_c4_protocol::social_responses::{
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
     EntitySpec, HotWorldEngine, MultiRateClock, BASE_DT_SEC, BASE_HZ, DEFAULT_SPATIAL_CELL_SIZE,
-    FLAG_ALIVE, FLAG_COMBAT, FLAG_REAL_PLAYER,
+    FLAG_ALIVE, FLAG_COMBAT, FLAG_MOVING, FLAG_REAL_PLAYER, FLAG_SEATED,
 };
 use l2_net_tokio::{NetEvent, TcpServerHandle};
 use l2_sim_clock::{SimClock, WallClock};
@@ -225,6 +225,9 @@ struct PlayerActorView {
     atk_spd_mult: f64,
     /// C4 walk/run mode toggled through ActionUse / WalkAndRun.
     walking: bool,
+    /// Hot-world moving state the current view was built for; movement-conditioned
+    /// stat refresh compares this with the live FLAG_MOVING state each tick.
+    moving: bool,
     swim_speed: i32,
     cast_spd: i32,
     atk_spd: i32,
@@ -244,6 +247,14 @@ struct PlayerActorView {
     /// actor's conditional stats; a combat/regen HP change crossing one of
     /// these rebuilds the view (JS `CalculateStats.refresh`).
     hp_condition_thresholds: Vec<f64>,
+    /// Per-second base HP/MP/CP regeneration before the hot-world posture state
+    /// multiplier (seated 1.5 / moving 0.7 / idle 1.1).
+    hp_regen_per_s: f64,
+    mp_regen_per_s: f64,
+    cp_regen_per_s: f64,
+    /// True when a passive or active-effect stat block depends on moving/walking,
+    /// so a hot-world movement transition must rebuild this actor's stats/regen.
+    has_movement_conditioned_stats: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1019,8 +1030,31 @@ impl GameRuntime {
         state.tick_count = state.tick_count.saturating_add(1);
         let _ = state.hot_world.advance_tick();
 
+        // Actors with movement-conditioned stat blocks (171/1297/225) rebuild
+        // when the hot-world moving flag changes (move start / arrival / stop).
+        let movement_tracked: Vec<(u64, i64, bool)> = state
+            .sessions
+            .iter()
+            .filter_map(|(&conn_id, session)| {
+                let actor = session.actor.as_ref()?;
+                if !actor.has_movement_conditioned_stats {
+                    return None;
+                }
+                Some((conn_id, actor.char_id, actor.moving))
+            })
+            .collect();
         let arrived = state.hot_world.step_movement(dt_sec, false);
         let arrived_set: HashSet<u32> = arrived.into_iter().collect();
+        let movement_changed: Vec<u64> = movement_tracked
+            .iter()
+            .filter_map(|&(conn_id, char_id, was_moving)| {
+                let now_moving = state
+                    .hot_world
+                    .get_entity(char_id as u32)
+                    .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+                (now_moving != was_moving).then_some(conn_id)
+            })
+            .collect();
         // HP-percent conditional stats (Rsk. Evasion, Final Frenzy, ...) must
         // follow regen ticks; only actors with tracked thresholds are checked.
         let regen_tracked: Vec<(u64, i64, f32)> = state
@@ -1043,6 +1077,18 @@ impl GameRuntime {
             &regen_tracked,
             &mut outbound,
         );
+        for conn_id in movement_changed {
+            let _ = items::refresh_actor_equipment_and_stats(
+                &self.world_data,
+                &self.store,
+                &mut state,
+                conn_id,
+                true,
+                true,
+                false,
+                &mut outbound,
+            );
+        }
         let _ = state
             .hot_world
             .evaluate_lod(1500.0, 2000.0, 3500.0, 6000.0, 9000.0);
@@ -1474,6 +1520,9 @@ impl Drop for GameServer {
 
 #[cfg(test)]
 mod request_wiring_tests;
+
+#[cfg(test)]
+mod stats_regression_tests;
 
 #[cfg(test)]
 mod tests {

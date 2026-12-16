@@ -2312,6 +2312,7 @@ mod tests {
             dispellable: true,
             toggle: true,
             stats: vec![("silentMoving".to_string(), 1.0)],
+            conditional_stats: Vec::new(),
             expires_at_ms: None,
             sequence: 0,
         }

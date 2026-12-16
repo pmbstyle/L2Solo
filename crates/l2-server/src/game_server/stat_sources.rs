@@ -23,6 +23,7 @@ use l2_skills_core::skill_rules::{
 use crate::data_loader::{LoadedWorldData, WeaponSaDef};
 use crate::persistence::{CharacterRecord, ItemRecord};
 
+use super::effects::{ActiveEffect, EffectConditionalRequires};
 use super::f64_to_i32;
 
 const EXPERTISE_SKILL_ID: u32 = 239;
@@ -45,15 +46,20 @@ pub(super) struct StatSituation {
 }
 
 impl StatSituation {
-    /// Situation for a standing or seated player. Movement flags are false
-    /// because hot-world player movement is not mirrored into the actor model
-    /// that UserInfo rebuilds from; the night flag follows the JS GameTime rule.
-    pub(super) fn for_character(ch: &CharacterRecord, seated: bool) -> Self {
+    /// Situation for a player: posture comes from the session/hot-world state
+    /// (seated flag, walk/run gait, and the hot-world FLAG_MOVING state) and the
+    /// night flag follows the JS GameTime rule.
+    pub(super) fn for_character(
+        ch: &CharacterRecord,
+        seated: bool,
+        walking: bool,
+        moving: bool,
+    ) -> Self {
         Self {
             hp: ch.hp,
             max_hp: ch.max_hp,
-            moving: false,
-            walking: false,
+            moving,
+            walking,
             seated,
             night: is_game_night_now(),
         }
@@ -84,6 +90,8 @@ pub(super) fn compute_stat_additions(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
     base_mods: &EffectStatModifiers,
+    effects: &[ActiveEffect],
+    now_ms: u64,
     situation: &StatSituation,
 ) -> StatSourceAdditions {
     let gear = build_gear_context(world_data, ch);
@@ -93,6 +101,7 @@ pub(super) fn compute_stat_additions(
     apply_equipment_item_skills(&mut mods, world_data, ch, situation);
     apply_armor_sets(&mut mods, &gear);
     apply_passive_skills(&mut mods, world_data, ch, &gear, situation);
+    apply_effect_conditional_stats(&mut mods, effects, now_ms, &gear, situation);
     apply_grade_penalty(&mut mods, world_data, ch);
 
     StatSourceAdditions {
@@ -133,28 +142,56 @@ fn effective_max_hp(
     (base_hp * mods.max_hp_mul + mods.max_hp_add).max(1.0)
 }
 
-/// Resolves stat sources, evaluating HP-percent conditions against the
-/// effective max HP from the active effects + gear/passive max-HP modifiers.
-///
-/// Mirrors CalculateStats.js ordering: a max-HP buff or gear change moves the
-/// HP-percent base for Rsk. Evasion/Final Frenzy and the other thresholded
-/// passives. A max-HP stat gated by an HP-percent condition would be
-/// circular; no current rule does that, and the loop is bounded regardless.
+/// Resolves stat sources without active effects (tests only; runtime callers use
+/// `resolve_stat_additions_with_effects`).
+#[cfg(test)]
 pub(super) fn resolve_stat_additions(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
     base_mods: &EffectStatModifiers,
     seated: bool,
 ) -> ResolvedStatSources {
-    let mut situation = StatSituation::for_character(ch, seated);
-    let mut additions = compute_stat_additions(world_data, ch, base_mods, &situation);
+    resolve_stat_additions_with_effects(
+        world_data,
+        ch,
+        base_mods,
+        &[],
+        0,
+        seated,
+        false,
+        false,
+    )
+}
+
+/// Resolves stat sources, evaluating HP-percent conditions (passives, equipment
+/// and active-effect conditional blocks) against the effective max HP from the
+/// active effects + gear/passive max-HP modifiers.
+///
+/// Mirrors CalculateStats.js ordering: a max-HP buff or gear change moves the
+/// HP-percent base for Rsk. Evasion/Final Frenzy and the other thresholded
+/// passives. A max-HP stat gated by an HP-percent condition would be
+/// circular; no current rule does that, and the loop is bounded regardless.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_stat_additions_with_effects(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    base_mods: &EffectStatModifiers,
+    effects: &[ActiveEffect],
+    now_ms: u64,
+    seated: bool,
+    walking: bool,
+    moving: bool,
+) -> ResolvedStatSources {
+    let mut situation = StatSituation::for_character(ch, seated, walking, moving);
+    let mut additions =
+        compute_stat_additions(world_data, ch, base_mods, effects, now_ms, &situation);
     let mut effective = effective_max_hp(world_data, ch, &additions.mods);
     for _ in 0..3 {
         if (effective - situation.max_hp).abs() < 1e-6 {
             break;
         }
         situation.max_hp = effective;
-        additions = compute_stat_additions(world_data, ch, base_mods, &situation);
+        additions = compute_stat_additions(world_data, ch, base_mods, effects, now_ms, &situation);
         effective = effective_max_hp(world_data, ch, &additions.mods);
     }
     ResolvedStatSources {
@@ -243,14 +280,29 @@ fn collect_skill_hp_thresholds(skill_id: i32, level: i32, out: &mut Vec<f64>) {
     }
 }
 
-/// HP-percent thresholds of every stat block that currently holds for this
-/// actor (all non-HP conditions and gear requirements met). A combat/regen HP
-/// change that flips any of these booleans must rebuild PlayerActorView, as
-/// JS `CalculateStats.refresh` does through `EffectStats.inputKey`.
+/// HP-percent thresholds of every passive/equipment stat block that currently
+/// holds for this actor (tests only; runtime callers use
+/// `hp_condition_thresholds_with_effects`).
+#[cfg(test)]
 pub(super) fn hp_condition_thresholds(
     world_data: &LoadedWorldData,
     ch: &CharacterRecord,
     situation: &StatSituation,
+) -> Vec<f64> {
+    hp_condition_thresholds_with_effects(world_data, ch, situation, &[], 0)
+}
+
+/// HP-percent thresholds of every stat block that currently holds for this
+/// actor (passives, equipment and active-effect conditional blocks; all
+/// non-HP conditions and gear requirements met). A combat/regen HP change that
+/// flips any of these booleans must rebuild PlayerActorView, as JS
+/// `CalculateStats.refresh` does through `EffectStats.inputKey`.
+pub(super) fn hp_condition_thresholds_with_effects(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    situation: &StatSituation,
+    effects: &[ActiveEffect],
+    now_ms: u64,
 ) -> Vec<f64> {
     let gear = build_gear_context(world_data, ch);
     let mut thresholds: Vec<f64> = Vec::new();
@@ -304,6 +356,24 @@ pub(super) fn hp_condition_thresholds(
             }
         } else if let Some(item_skill) = equipment_skills::resolve_item(self_id) {
             collect_skill_hp_thresholds(item_skill.skill_id, item_skill.level, &mut thresholds);
+        }
+    }
+
+    // Active-effect conditional stat blocks (e.g. 292 Totem Spirit: Bison at
+    // <= 60% HP): crossing their threshold must rebuild the actor view too.
+    for eff in effects {
+        if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+            continue;
+        }
+        for entry in &eff.conditional_stats {
+            if !non_hp_cond_stat_condition_met(&entry.condition, situation)
+                || !effect_cond_stat_requires_met(entry.requires.as_ref(), &gear)
+            {
+                continue;
+            }
+            if let Some(threshold) = entry.condition.actor_hp_percent_at_most {
+                push_threshold(&mut thresholds, threshold);
+            }
         }
     }
 
@@ -577,6 +647,135 @@ fn apply_passive_skills(
             }
         }
     }
+}
+
+/// `EffectStats` active-effect conditional blocks: each block applies when its
+/// HP/posture condition and gear requirement hold (e.g. 292 Totem Spirit:
+/// Bison at <= 60% HP -> pAtkMul 1.125, pCritRateAdd 200).
+fn apply_effect_conditional_stats(
+    mods: &mut EffectStatModifiers,
+    effects: &[ActiveEffect],
+    now_ms: u64,
+    gear: &GearContext,
+    situation: &StatSituation,
+) {
+    for eff in effects {
+        if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+            continue;
+        }
+        for entry in &eff.conditional_stats {
+            if cond_stat_condition_met(&entry.condition, situation)
+                && effect_cond_stat_requires_met(entry.requires.as_ref(), gear)
+            {
+                for (key, value) in &entry.stats {
+                    if value.is_finite() {
+                        mods.apply_stat(key, *value);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Gear requirements for an active-effect conditional block (`SkillRequirements`).
+fn effect_cond_stat_requires_met(
+    requires: Option<&EffectConditionalRequires>,
+    gear: &GearContext,
+) -> bool {
+    let Some(requires) = requires else {
+        return true;
+    };
+    if let Some(kind) = requires.armor_kind.as_deref() {
+        if !gear.armor_kinds.iter().any(|worn| worn == kind) {
+            return false;
+        }
+    }
+    if !requires.armor_kinds.is_empty()
+        && !requires
+            .armor_kinds
+            .iter()
+            .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
+    {
+        return false;
+    }
+    if requires
+        .excluded_armor_kinds
+        .iter()
+        .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
+    {
+        return false;
+    }
+    true
+}
+
+/// Per-second player HP/MP/CP regeneration (before the hot-world posture state
+/// multiplier) derived from the C4 revitalize table, effective CON/MEN, and the
+/// `regHp`/`regMp`/`regCp` effect/grade/weight modifiers.
+pub(super) fn player_regen_per_second(
+    world_data: &LoadedWorldData,
+    level: i32,
+    eff_con: i32,
+    eff_men: i32,
+    mods: &EffectStatModifiers,
+) -> (f64, f64, f64) {
+    let level_f = f64::from(level.max(1));
+    let rev = world_data.static_world.revitalize();
+    let (hp_tick, mp_tick, cp_tick) = l2_stat_core::player_regen_tick_amounts(
+        rev.hp_at(level_f),
+        rev.mp_at(level_f),
+        level_f,
+        f64::from(eff_con),
+        f64::from(eff_men),
+        mods.reg_hp_mul,
+        mods.reg_hp_add,
+        mods.reg_mp_mul,
+        mods.reg_mp_add,
+        mods.reg_cp_mul,
+    );
+    let tick = l2_stat_core::REGEN_TICK_SECONDS;
+    (hp_tick / tick, mp_tick / tick, cp_tick / tick)
+}
+
+/// True when any passive or active-effect conditional stat block depends on the
+/// moving/walking situation (171, 1297, 225, ...), so a hot-world movement
+/// transition must rebuild the actor stats and regen fields.
+pub(super) fn has_movement_conditioned_stats(
+    world_data: &LoadedWorldData,
+    ch: &CharacterRecord,
+    effects: &[ActiveEffect],
+    now_ms: u64,
+) -> bool {
+    let gear = build_gear_context(world_data, ch);
+    for eff in effects {
+        if eff.expires_at_ms.is_some_and(|exp| exp <= now_ms) {
+            continue;
+        }
+        for entry in &eff.conditional_stats {
+            if (entry.condition.moving.is_some() || entry.condition.walking.is_some())
+                && effect_cond_stat_requires_met(entry.requires.as_ref(), &gear)
+            {
+                return true;
+            }
+        }
+    }
+    for &(self_id, level) in &ch.passive_skills {
+        let name = world_data
+            .skill_def(self_id)
+            .map(|def| def.name.as_str())
+            .unwrap_or("");
+        let semantic = resolve_rule(self_id as i32, level, name, 0.0, 0.0, false, 0.0);
+        if !passive_requires_met(semantic.requires.as_ref(), &gear) {
+            continue;
+        }
+        for entry in &semantic.conditional_stats {
+            if (entry.condition.moving.is_some() || entry.condition.walking.is_some())
+                && cond_stat_requires_met(entry.requires.as_ref(), &gear)
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn apply_semantic_stats(mods: &mut EffectStatModifiers, stats: &[(String, StatValue)]) {
@@ -1104,6 +1303,8 @@ mod source_tests {
             real_world(),
             ch,
             &EffectStatModifiers::default(),
+            &[],
+            0,
             sit,
         )
     }

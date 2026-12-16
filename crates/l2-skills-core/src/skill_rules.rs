@@ -179,7 +179,7 @@ pub struct CleanseEntryDef {
     pub max_level_by_level: &'static [i32],
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CondStatConditionDef {
     pub actor_hp_percent_at_most: Option<f64>,
     pub moving: Option<bool>,
@@ -187,7 +187,7 @@ pub struct CondStatConditionDef {
     pub walking: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CondStatRequiresDef {
     pub armor_kind: Option<&'static str>,
     pub armor_kinds: &'static [&'static str],

@@ -69,6 +69,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
         mods,
         abnormal_mask,
         pvp_flag,
+        effects,
+        moving,
     ) = {
         let session = state.sessions.get(&conn_id)?;
         let actor = session.actor.as_ref()?;
@@ -79,6 +81,11 @@ pub(super) fn refresh_actor_equipment_and_stats(
         let mods = super::effects::compute_modifiers(&session.effects, now_ms);
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
+        let moving = state
+            .hot_world
+            .get_entity(actor.char_id as u32)
+            .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
+        let effects = session.effects.clone();
         (
             actor.char_id,
             actor.head,
@@ -90,6 +97,8 @@ pub(super) fn refresh_actor_equipment_and_stats(
             mods,
             mask,
             pvp_flag,
+            effects,
+            moving,
         )
     };
 
@@ -113,19 +122,21 @@ pub(super) fn refresh_actor_equipment_and_stats(
     }
     super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
 
-    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
-        build_user_info_and_view_with_effects_and_pvp(
-        &ch,
-        world_data,
-        expand_inv_level,
-        true,
-        prev_store_type,
-        prev_seated,
-        &mods,
-        abnormal_mask,
+    let stat_ctx = PlayerStatContext {
+        expand_inventory_level: expand_inv_level,
+        use_computed_stats: true,
+        private_store_type: prev_store_type,
+        seated: prev_seated,
         walking,
+        moving,
+        mods: &mods,
+        abnormal_mask,
+        effects: &effects,
+        now_ms,
         pvp_flag,
-    );
+    };
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
+        build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
     let items_pkt = if send_items_list {
         Some(build_items_list_sorted_packet(false, &ch.items))
     } else {
@@ -156,6 +167,12 @@ pub(super) fn refresh_actor_equipment_and_stats(
             max_mp as f32,
             clamped_cp as f32,
             max_cp as f32,
+        );
+        let _ = state.hot_world.set_regen(
+            entity_id,
+            view.hp_regen_per_s as f32,
+            view.mp_regen_per_s as f32,
+            view.cp_regen_per_s as f32,
         );
     }
 
@@ -214,6 +231,8 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         mods,
         abnormal_mask,
         pvp_flag,
+        effects,
+        moving,
     )) = state.sessions.get(&conn_id).and_then(|session| {
         let actor = session.actor.as_ref()?;
         if actor.hp_condition_thresholds.is_empty() {
@@ -234,6 +253,8 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         let mods = super::effects::compute_modifiers(&session.effects, now_ms);
         let mask = super::effects::compute_abnormal_mask(&session.effects, now_ms);
         let pvp_flag = i32::from(now_ms < session.pvp_flag_until_ms);
+        let moving = (snap.flags & FLAG_MOVING) != 0;
+        let effects = session.effects.clone();
         Some((
             actor.char_id,
             actor.hp_condition_thresholds.clone(),
@@ -246,6 +267,8 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
             mods,
             mask,
             pvp_flag,
+            effects,
+            moving,
         ))
     })
     else {
@@ -285,19 +308,21 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         ch.max_cp = f64::from(snap.max_cp);
     }
 
-    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
-        build_user_info_and_view_with_effects_and_pvp(
-        &ch,
-        world_data,
-        expand_inv_level,
-        true,
-        prev_store_type,
-        prev_seated,
-        &mods,
+    let stat_ctx = PlayerStatContext {
+        expand_inventory_level: expand_inv_level,
+        use_computed_stats: true,
+        private_store_type: prev_store_type,
+        seated: prev_seated,
+        walking: prev_walking,
+        moving,
+        mods: &mods,
         abnormal_mask,
-        prev_walking,
+        effects: &effects,
+        now_ms,
         pvp_flag,
-    );
+    };
+    let (user_info_pkt, view, max_hp, max_mp, max_cp) =
+        build_user_info_and_view_with_context(&ch, world_data, &stat_ctx);
     let (clamped_hp, clamped_mp, clamped_cp) = state
         .hot_world
         .get_entity(char_id as u32)
@@ -322,6 +347,12 @@ pub(super) fn refresh_player_conditional_stats_after_hp_change(
         max_mp as f32,
         clamped_cp as f32,
         max_cp as f32,
+    );
+    let _ = state.hot_world.set_regen(
+        char_id as u32,
+        view.hp_regen_per_s as f32,
+        view.mp_regen_per_s as f32,
+        view.cp_regen_per_s as f32,
     );
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.actor = Some(view.clone());
@@ -1439,8 +1470,10 @@ mod tests {
         );
         assert!((5.0..=6.0).contains(&(at_400.evasion - base_evasion)));
 
-        // Regen across 30% upward: 470 -> 490 over 10s (2.0 hp/s) drops Final Frenzy,
-        // keeps Rsk. Evasion (<60%) and emits self StatusUpdate (with load attrs) + UserInfo.
+        // Regen across 30% upward over 10s drops Final Frenzy, keeps Rsk. Evasion
+        // (<60%) and emits self StatusUpdate (with load attrs) + UserInfo.
+        // C4 parity: class 0 level 60 HP tick = 7.4*1.49*1.58 = 17.42108 / 3 s,
+        // idle x1.1 -> 6.387729 hp/s, so 470 -> 533.877 over 10 s.
         let snap = state.hot_world.get_entity(char_id as u32).unwrap();
         let _ = state.hot_world.set_vitals(
             char_id as u32,
@@ -1463,7 +1496,12 @@ mod tests {
         );
         assert_eq!(rebuilt, 1);
         let snap_490 = state.hot_world.get_entity(char_id as u32).unwrap();
-        assert!((f64::from(snap_490.hp) - 490.0).abs() < 0.01);
+        let expected_hp = 470.0 + 10.0 * (7.4 * 1.49 * 1.58 / 3.0) * 1.1;
+        assert!(
+            (f64::from(snap_490.hp) - expected_hp).abs() < 0.05,
+            "regen across 30%: expected {expected_hp}, got {}",
+            snap_490.hp
+        );
         let at_490 = actor_combat(&state);
         assert!(
             (at_490.p_atk - base_p_atk).abs() < 1e-6,

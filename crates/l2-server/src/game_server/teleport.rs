@@ -659,7 +659,9 @@ pub(super) fn teleport_to(
     cancel_player_attack_and_approach(state, conn_id);
     let _ = state.hot_world.stop_movement(entity_id);
     if let Some(snap) = state.hot_world.get_entity(entity_id) {
-        let _ = state.hot_world.set_flags(entity_id, snap.flags & !FLAG_COMBAT);
+        let _ = state
+            .hot_world
+            .set_flags(entity_id, snap.flags & !FLAG_COMBAT & !FLAG_SEATED);
     }
 
     if let Some(session) = state.sessions.get_mut(&conn_id) {

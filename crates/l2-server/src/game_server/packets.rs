@@ -244,6 +244,25 @@ pub(super) fn build_user_info_and_view_with_posture(
     (pkt, view)
 }
 
+/// Runtime player stat/packet inputs beyond the persisted character record:
+/// active effects (conditional stats, HP thresholds), posture/movement state,
+/// the build clock used to ignore expired effects, and the PvP flag.
+#[derive(Clone, Copy)]
+pub(super) struct PlayerStatContext<'a> {
+    pub expand_inventory_level: i32,
+    pub use_computed_stats: bool,
+    pub private_store_type: u8,
+    pub seated: bool,
+    pub walking: bool,
+    pub moving: bool,
+    pub mods: &'a l2_hot_combat_core::EffectStatModifiers,
+    pub abnormal_mask: u32,
+    pub effects: &'a [super::effects::ActiveEffect],
+    pub now_ms: u64,
+    pub pvp_flag: i32,
+}
+
+/// Backwards-compatible wrapper for static callers without active effects.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects(
     ch: &CharacterRecord,
@@ -270,6 +289,8 @@ pub(super) fn build_user_info_and_view_with_effects(
     )
 }
 
+/// Backwards-compatible PvP-flagged wrapper for static callers without active
+/// effects (e.g. PvP flag refresh and peace-zone tests).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     ch: &CharacterRecord,
@@ -283,6 +304,38 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     walking: bool,
     pvp_flag: i32,
 ) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
+    let ctx = PlayerStatContext {
+        expand_inventory_level,
+        use_computed_stats,
+        private_store_type,
+        seated,
+        walking,
+        moving: false,
+        mods,
+        abnormal_mask,
+        effects: &[],
+        now_ms: 0,
+        pvp_flag,
+    };
+    build_user_info_and_view_with_context(ch, world_data, &ctx)
+}
+
+/// Builds UserInfo (0x04), PlayerActorView, and effective max HP/MP/CP from the
+/// character record plus the full runtime stat context (active-effect
+/// conditional stats, movement/posture situation and clan display fields).
+pub(super) fn build_user_info_and_view_with_context(
+    ch: &CharacterRecord,
+    world_data: &LoadedWorldData,
+    ctx: &PlayerStatContext<'_>,
+) -> (Vec<u8>, PlayerActorView, f64, f64, f64) {
+    let expand_inventory_level = ctx.expand_inventory_level;
+    let use_computed_stats = ctx.use_computed_stats;
+    let private_store_type = ctx.private_store_type;
+    let seated = ctx.seated;
+    let walking = ctx.walking;
+    let mods = ctx.mods;
+    let abnormal_mask = ctx.abnormal_mask;
+    let pvp_flag = ctx.pvp_flag;
     let class_u32 = ch.class_id as u32;
     let tmpl = world_data
         .static_world
@@ -296,11 +349,32 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     // Everything that feeds the collective stats beyond active effects:
     // passive skills, armor sets, equipment item skills, weapon SAs and the
     // Expertise grade penalty (CalculateStats.js + EffectStats.js).
-    let (additions, hp_condition_thresholds) = if use_computed_stats {
-        let resolved = super::stat_sources::resolve_stat_additions(world_data, ch, mods, seated);
-        let thresholds =
-            super::stat_sources::hp_condition_thresholds(world_data, ch, &resolved.situation);
-        (resolved.additions, thresholds)
+    let (additions, hp_condition_thresholds, has_movement_conditioned_stats) = if use_computed_stats
+    {
+        let resolved = super::stat_sources::resolve_stat_additions_with_effects(
+            world_data,
+            ch,
+            mods,
+            ctx.effects,
+            ctx.now_ms,
+            seated,
+            walking,
+            ctx.moving,
+        );
+        let thresholds = super::stat_sources::hp_condition_thresholds_with_effects(
+            world_data,
+            ch,
+            &resolved.situation,
+            ctx.effects,
+            ctx.now_ms,
+        );
+        let movement = super::stat_sources::has_movement_conditioned_stats(
+            world_data,
+            ch,
+            ctx.effects,
+            ctx.now_ms,
+        );
+        (resolved.additions, thresholds, movement)
     } else {
         (
             super::stat_sources::StatSourceAdditions {
@@ -308,6 +382,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
                 armor_bonus_mp: 0.0,
             },
             Vec::new(),
+            false,
         )
     };
     let mods = &additions.mods;
@@ -472,6 +547,14 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
     let eff_int = l2_hot_combat_core::apply_base_stat_mod(base_int, mods.int_add, mods.int_mul);
     let eff_wit = l2_hot_combat_core::apply_base_stat_mod(base_wit, mods.wit_add, mods.wit_mul);
     let eff_men = l2_hot_combat_core::apply_base_stat_mod(base_men, mods.men_add, mods.men_mul);
+
+    // C4 revitalize-curve regeneration per second, before the hot-world posture
+    // state multiplier (seated 1.5 / moving 0.7 / idle 1.1).
+    let (hp_regen_per_s, mp_regen_per_s, cp_regen_per_s) = if use_computed_stats {
+        super::stat_sources::player_regen_per_second(world_data, ch.level, eff_con, eff_men, mods)
+    } else {
+        (0.0, 0.0, 0.0)
+    };
 
     let tmpl_walk_speed = motion.map(|m| m.walk_speed).unwrap_or(80).max(1);
     let tmpl_run_speed = motion.map(|m| m.run_speed).unwrap_or(115).max(1);
@@ -769,6 +852,7 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
             1.0
         },
         walking,
+        moving: ctx.moving,
         swim_speed,
         cast_spd: cast_spd_i32,
         atk_spd: atk_spd_i32,
@@ -785,6 +869,10 @@ pub(super) fn build_user_info_and_view_with_effects_and_pvp(
         paperdoll,
         combat,
         hp_condition_thresholds,
+        hp_regen_per_s,
+        mp_regen_per_s,
+        cp_regen_per_s,
+        has_movement_conditioned_stats,
     };
 
     (packet, view, calc_max_hp, calc_max_mp, eff_max_cp)

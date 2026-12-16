@@ -2547,6 +2547,7 @@ mod tests {
             dispellable: true,
             toggle: false,
             stats: Vec::new(),
+            conditional_stats: Vec::new(),
             expires_at_ms: Some(before_debuff_ms + 60_000),
             sequence: 9999,
         });

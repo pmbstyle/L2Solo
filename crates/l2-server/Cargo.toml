@@ -39,6 +39,7 @@ l2-items-core = { path = "../l2-items-core" }
 l2-net-tokio = { path = "../l2-net-tokio" }
 l2-quest-core = { path = "../l2-quest-core" }
 l2-skills-core = { path = "../l2-skills-core" }
+l2-stat-core = { path = "../l2-stat-core" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 l2-sim-clock = { path = "../l2-sim-clock" }
 l2-spatial-core = { path = "../l2-spatial-core" }
