@@ -9,6 +9,7 @@ import C4Spec.Proofs.Pvp
 import C4Spec.Proofs.Drops
 import C4Spec.Proofs.Npc
 import C4Spec.Proofs.Trade
+import C4Spec.Proofs.Economy
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -435,3 +436,32 @@ import C4Spec.Proofs.Trade
 #print axioms C4Spec.Proofs.Trade.stackMergeAllowed_eq
 #print axioms C4Spec.Proofs.Trade.stackMergeAllowed_overflow
 #print axioms C4Spec.Proofs.Trade.stackMergeAllowed_known_values
+#print axioms C4Spec.Proofs.Economy.taxLimitPct_known_values
+#print axioms C4Spec.Proofs.Economy.effectiveTaxPct_le_limit
+#print axioms C4Spec.Proofs.Economy.effectiveTaxPct_le_tax
+#print axioms C4Spec.Proofs.Economy.taxQuoteAtRate_le_price
+#print axioms C4Spec.Proofs.Economy.taxQuote_le_price
+#print axioms C4Spec.Proofs.Economy.taxQuote_zero_tax
+#print axioms C4Spec.Proofs.Economy.taxQuote_known_values
+#print axioms C4Spec.Proofs.Economy.displayPrice_eq
+#print axioms C4Spec.Proofs.Economy.display_price_rounding_discrepancy
+#print axioms C4Spec.Proofs.Economy.purchaseCharge_eq
+#print axioms C4Spec.Proofs.Economy.purchaseCharge_ge_subtotal
+#print axioms C4Spec.Proofs.Economy.purchaseCharge_ge_tax
+#print axioms C4Spec.Proofs.Economy.treasuryCredit_le_amount
+#print axioms C4Spec.Proofs.Economy.treasuryCredit_le_remaining
+#print axioms C4Spec.Proofs.Economy.creditTreasury_ge_current
+#print axioms C4Spec.Proofs.Economy.creditTreasury_le_max
+#print axioms C4Spec.Proofs.Economy.adenCreditFor_le_tribute
+#print axioms C4Spec.Proofs.Economy.adenTreasuryFor_le_max
+#print axioms C4Spec.Proofs.Economy.shopTaxQuote_none_of_no_owner
+#print axioms C4Spec.Proofs.Economy.shopTaxQuote_known_values
+#print axioms C4Spec.Proofs.Economy.quoteMatches_self
+#print axioms C4Spec.Proofs.Economy.quoteChanged_self
+#print axioms C4Spec.Proofs.Economy.distributeTax_tribute_le_tax
+#print axioms C4Spec.Proofs.Economy.distributeTax_sellerCredit_le_share
+#print axioms C4Spec.Proofs.Economy.distributeTax_adenCredit_le_tribute
+#print axioms C4Spec.Proofs.Economy.distributeTax_totalCredit_le_tax
+#print axioms C4Spec.Proofs.Economy.distributeTax_sellerTreasury_le_max
+#print axioms C4Spec.Proofs.Economy.distributeTax_adenTreasury_le_max_some
+#print axioms C4Spec.Proofs.Economy.distributeTax_no_tribute_for_none_aden

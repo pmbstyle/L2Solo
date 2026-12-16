@@ -9,12 +9,12 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-16",
-    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity",
+    "scope": "C4 progression, rewards, D2a economy/inventory/drop foundation, D3a Strong Type NPC combat max HP, M2-2 death-context/karma/PK-drop rules, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity and D2-1 castle shop tax/treasury",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 421,
+      "specTheoremAudits": 450,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 9,
@@ -27,7 +27,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (421 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs and C4Spec.Trade receiver capacity proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc and Trade have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
+      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (450 theorem audits after adding C4Spec.Karma, C4Spec.Pvp, Quest Adena floor, C4Spec.Drops Deep Blue/spoil, C4Spec.Npc Strong Type max HP proofs, the M2-2 custom explicit no-penalty reason proofs, the M2-3 resurrection restoration/mass/pet/entitlement proofs, C4Spec.Trade receiver capacity proofs and C4Spec.Economy castle shop tax/treasury proofs) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade and Economy have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only."
     }
   },
   "authorityOrder": [
@@ -104,13 +104,13 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "301-303",
+            "lines": "268-490",
             "notes": "base EXP multiplied by Strong Type maxHpMul before the gap factor"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "251-252",
+            "lines": "181-372",
             "notes": "base EXP multiplied by Strong Type maxHpMul before the gap factor"
           },
           {
@@ -302,19 +302,19 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "301-303",
+            "lines": "268-490",
             "notes": "hot solo path applies strong_type_max_hp_mul to base EXP/SP before the gap factor (PR #434 fix)"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "251-252",
+            "lines": "181-372",
             "notes": "hot party path applies strong_type_max_hp_mul to base EXP/SP before the gap factor (PR #434 fix)"
           },
           {
             "path": "crates/l2-server/src/data_loader.rs",
             "symbol": "apply_npc_strong_type_max_hp_muls",
-            "lines": "2945-2958",
+            "lines": "2968-2981",
             "notes": "loads permanent NPC Strong Type maxHpMul from data/Npcs/Skills and quest NPC skill rows"
           }
         ]
@@ -465,13 +465,13 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "361-367",
+            "lines": "268-490",
             "notes": "calls kill_base_rewards, which applies the level-gap factor"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "252-259",
+            "lines": "181-372",
             "notes": "calls kill_base_rewards, which applies the level-gap factor"
           }
         ]
@@ -607,13 +607,13 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "361-367, 406-408",
+            "lines": "268-490",
             "notes": "kill_base_rewards overhit input; eligible bonus emits SystemMessage 361"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "252-267",
+            "lines": "181-372",
             "notes": "kill_base_rewards overhit input; eligible bonus emits SystemMessage 361"
           }
         ]
@@ -957,7 +957,7 @@
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "260",
+            "lines": "181-372",
             "notes": "shares_for_levels applies the party bonus table"
           }
         ]
@@ -1230,7 +1230,7 @@
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "276-372",
+            "lines": "181-372",
             "notes": "per-share award loop applies shares_for_levels and rates"
           }
         ]
@@ -1709,12 +1709,12 @@
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "277-278"
+            "lines": "215-366"
           },
           {
             "path": "crates/l2-cold-world-core/src/death.rs",
             "symbol": "death_penalty",
-            "lines": "288"
+            "lines": "269-303"
           }
         ]
       },
@@ -2733,7 +2733,7 @@
           {
             "path": "crates/l2-server/src/game_server/quests.rs",
             "symbol": "apply_step_and_notify",
-            "lines": "779-799",
+            "lines": "702-891",
             "notes": "quest rates composition and reward scaling block (function 702-891)"
           }
         ]
@@ -3835,7 +3835,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5843-5929"
+            "lines": "6089-6175"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
@@ -4050,22 +4050,22 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "apply_death_experience",
-            "lines": "5746-5835"
+            "lines": "5992-6081"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5843-5929"
+            "lines": "6089-6175"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "clear_character_death_experience",
-            "lines": "5724-5740"
+            "lines": "5970-5986"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "fetch_character_death_experience",
-            "lines": "5714-5719"
+            "lines": "5960-5965"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
@@ -4406,7 +4406,7 @@
           {
             "path": "crates/l2-server/src/config.rs",
             "symbol": "build_server_config",
-            "lines": "827-838, 912-931",
+            "lines": "775-1142",
             "notes": "validates General.maxLevel in 1..=78 and Progression.contentCap in 1..=maxLevel; config/admin validation is tested-only, not Lean-modelled"
           },
           {
@@ -4418,7 +4418,7 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "372-380",
+            "lines": "268-490",
             "notes": "reads effective_max_level and resolves the cap (function 268-490)"
           },
           {
@@ -4613,17 +4613,17 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "374-392"
+            "lines": "268-490"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "294-309"
+            "lines": "181-372"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "apply_quest_step",
-            "lines": "6066-6105",
+            "lines": "6181-6384",
             "notes": "EXP award clamp, SP accounting and granted/accepted sums"
           }
         ]
@@ -4786,18 +4786,18 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "374-392"
+            "lines": "268-490"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "apply_quest_step",
-            "lines": "6073-6090",
+            "lines": "6181-6384",
             "notes": "resolve_exp_progression and over-cap overlay block"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "restore_character_death_experience",
-            "lines": "5843-5929"
+            "lines": "6089-6175"
           }
         ]
       },
@@ -4942,25 +4942,25 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "381-391",
+            "lines": "268-490",
             "notes": "preserves over-cap level and EXP on kill awards"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "301-309",
+            "lines": "181-372",
             "notes": "preserves over-cap level and EXP on party awards"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "apply_quest_step",
-            "lines": "6070-6086",
+            "lines": "6181-6384",
             "notes": "preserves over-cap level and EXP on quest awards"
           },
           {
             "path": "crates/l2-server/src/game_server/death.rs",
             "symbol": "on_player_died",
-            "lines": "294-300",
+            "lines": "215-366",
             "notes": "preserves an over-cap level when resolving the death penalty level"
           }
         ]
@@ -5172,7 +5172,7 @@
           {
             "path": "crates/l2-server/src/config.rs",
             "symbol": "build_server_config",
-            "lines": "862-895",
+            "lines": "775-1142",
             "notes": "parses General rate keys with expRate->spRate, dropChanceRate->spoilRate and questRewardRate fallbacks; blank values are treated as absent by get_opt"
           },
           {
@@ -5183,17 +5183,17 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "357-360"
+            "lines": "268-490"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "269-273"
+            "lines": "181-372"
           },
           {
             "path": "crates/l2-server/src/game_server/quests.rs",
             "symbol": "apply_step_and_notify",
-            "lines": "779-787",
+            "lines": "702-891",
             "notes": "quest_rates composition from General progressionPreset and quest rates"
           }
         ]
@@ -5337,12 +5337,12 @@
           {
             "path": "crates/l2-server/src/game_server/progression.rs",
             "symbol": "grant_kill_experience",
-            "lines": "357-360"
+            "lines": "268-490"
           },
           {
             "path": "crates/l2-server/src/game_server/party_rewards.rs",
             "symbol": "grant_party_kill_experience",
-            "lines": "269-273"
+            "lines": "181-372"
           },
           {
             "path": "crates/l2-server/src/game_server/quests.rs",
@@ -5525,7 +5525,7 @@
           {
             "path": "crates/l2-server/src/config.rs",
             "symbol": "build_server_config",
-            "lines": "892-895",
+            "lines": "775-1142",
             "notes": "parses General.questAdenaRate as a non-negative finite f64"
           },
           {
@@ -7646,7 +7646,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "sell_to_npc",
-            "lines": "4392-4516"
+            "lines": "4627-4751"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
@@ -7851,12 +7851,12 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4541-4702"
+            "lines": "4776-4937"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_withdraw_batch",
-            "lines": "4706-4931"
+            "lines": "4941-5166"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
@@ -8056,12 +8056,12 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "compute_wh_deposit_fee",
-            "lines": "3200-3217"
+            "lines": "3301-3318"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4541-4702"
+            "lines": "4776-4937"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
@@ -8254,12 +8254,12 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_deposit_batch",
-            "lines": "4541-4702"
+            "lines": "4776-4937"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "warehouse_withdraw_batch",
-            "lines": "4706-4931"
+            "lines": "4941-5166"
           },
           {
             "path": "crates/l2-server/src/game_server/warehouse.rs",
@@ -8412,7 +8412,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_inventory_slot_limit",
-            "lines": "3543-3554"
+            "lines": "3644-3653"
           },
           {
             "path": "crates/l2-server/src/game_server/private_store.rs",
@@ -8493,7 +8493,7 @@
     {
       "id": "shop.sell_price_and_guards",
       "title": "NPC sale price and sell eligibility guards",
-      "description": "NPC liquidation price for one item is 0 when the base price is non-positive, otherwise max(1, floor(basePrice / 2)) (the pre-cutover JS NpcSellRules delegates to the shared C4 helper; native npc_buy_price uses integer division on positive i64 and returns 0 for non-positive). An item is sellable only when it exists, has positive amount, is not equipped, is not Adena 57, is not a beginner shot (5789/5790), is not castle regalia (6834..6841), is not kind Other.Quest, has class2 != 3, and is not pet-locked. Sell lines must have unique object ids, owned amounts, a matching active sell-list price snapshot and bounded line/total payout; consumption and payout happen atomically. No NPC-sale tax applies in C4 JS or native.",
+      "description": "NPC liquidation price for one item is 0 when the base price is non-positive, otherwise max(1, floor(basePrice / 2)) (the pre-cutover JS NpcSellRules delegates to the shared C4 helper; native npc_buy_price uses integer division on positive i64 and returns 0 for non-positive). An item is sellable only when it exists, has positive amount, is not equipped, is not Adena 57, is not a beginner shot (5789/5790), is not castle regalia (6834..6841), is not kind Other.Quest, has class2 != 3, and is not pet-locked. Sell lines must have unique object ids, owned amounts, a matching active sell-list price snapshot and bounded line/total payout; consumption and payout happen atomically. No NPC-sale tax applies in C4 JS or native; castle shop purchase tax/treasury is covered by `shop.castle_tax`.",
       "formula": "npcBuyPrice(basePrice) = basePrice <= 0 ? 0 : max(1, floor(basePrice / 2)); canSell(item) iff item exists && amount > 0 && selfId != 57 && selfId not in {5789,5790} && selfId not in 6834..6841 && kind != Other.Quest && class2 != 3 && !petLocked && !equipped; line payout = npcBuyPrice(basePrice); line/total payout <= i32::MAX; no sale tax",
       "authority": "pre-cutover L2Solo JS NpcSellRules.canSell/npcBuyPrice/rows and NpcSellRules eligibility data > L2J Lisvus merchant sell price > C4; npc_buy_price_spec proves the non-positive/positive bounds and exact quotient is pinned by vectors/tests",
       "referenceSources": [
@@ -8566,27 +8566,27 @@
           {
             "path": "crates/l2-server/src/game_server/shop.rs",
             "symbol": "can_sell_item",
-            "lines": "79-94"
+            "lines": "148-163"
           },
           {
             "path": "crates/l2-server/src/game_server/shop.rs",
             "symbol": "sell_unit_price",
-            "lines": "96-106"
+            "lines": "165-175"
           },
           {
             "path": "crates/l2-server/src/game_server/shop.rs",
             "symbol": "build_sell_rows_and_map",
-            "lines": "152-184"
+            "lines": "221-253"
           },
           {
             "path": "crates/l2-server/src/game_server/shop.rs",
             "symbol": "on_sell",
-            "lines": "588-716"
+            "lines": "883-1011"
           },
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "sell_to_npc",
-            "lines": "4392-4516"
+            "lines": "4627-4751"
           }
         ]
       },
@@ -8668,7 +8668,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only.",
+      "gapNotes": "Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only. Castle shop purchase tax/treasury is covered by `shop.castle_tax`; NPC sales remain untaxed.",
       "owner": "m3-d2",
       "issue": null
     },
@@ -8775,7 +8775,7 @@
           {
             "path": "crates/l2-server/src/persistence.rs",
             "symbol": "tx_inventory_slot_limit",
-            "lines": "3547-3558"
+            "lines": "3644-3653"
           },
           {
             "path": "crates/l2-server/src/game_server/trade.rs",
@@ -8890,6 +8890,401 @@
       "gapNotes": "D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences.",
       "owner": "m3-trade-capacity",
       "issue": "https://github.com/TON14/L2Solo/issues/320"
+    },
+    {
+      "id": "shop.castle_tax",
+      "title": "Castle shop tax quote, aggregate charge and treasury distribution",
+      "description": "When a merchant NPC is in a castle territory whose castle has an owner and a non-zero residence tax, the displayed purchase-list price for each entry is base + floor(base * min(tax, SevenSigns.taxLimit) / 100) (per-item floor), while a purchase charges baseSubtotal + floor(baseSubtotal * min(tax, taxLimit) / 100) (one aggregate floor) and credits the tax to the selling castle treasury. When Aden is a different owned castle, tribute = floor(tax * min(adenTax, taxLimit) / 100) is redirected to Aden; seller and Aden treasuries are each capped at MAX_ADENA and a capped share is not redirected. A buy-list quote snapshots castle, owner and effective rate; it is invalidated by shop/talk/window change, player death or leaving range, owner change, or effective-rate change including Seven Signs Strife limit changes. The Seven Signs Strife ceiling is [15, 5, 25] for none/Dusk/Dawn. NPC sales are not taxed. Tax income is recorded in minute buckets for the 24h observer total.",
+      "formula": "taxQuote(price, tax, limit) = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)) with taxLimitPct = [15,5,25][strife]; displayPrice(base) = base + taxQuote(base, tax, limit); purchaseCharge(subtotal) = subtotal + taxQuote(subtotal, tax, limit) <= MAX_ADENA; tribute = (aden owned && aden != seller) ? taxQuote(tax, adenTax, limit) : 0; sellerCredit = min(tax - tribute, MAX_ADENA - sellerTreasury); adenCredit = min(tribute, MAX_ADENA - adenTreasury); quoteChanged = (owner/rate snapshot != current) including untaxed->taxed and taxed->untaxed",
+      "authority": "C4 castle tax rules via public L2J Lisvus Castle.setTaxPercent Strife ceilings (Dawn 25, Dusk 5, no owner 15), Castle.addToTreasury Aden share and MAX_ADENA treasury cap, and RequestBuyItem aggregate subtotal tax; pre-cutover L2Solo JS CastleFinance/CastleServices/BuyShop/Purchase/SevenSigns as parity reference for per-item display tax, quote invalidation and Aden-owned-only tribute",
+      "referenceSources": [
+        {
+          "citationId": "l2solo-js-castle-finance",
+          "symbol": "taxQuote",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Siege/CastleFinance.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleFinance.js"
+        },
+        {
+          "citationId": "l2solo-js-castle-finance",
+          "symbol": "distributeTax",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Siege/CastleFinance.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleFinance.js"
+        },
+        {
+          "citationId": "l2solo-js-castle-services",
+          "symbol": "shopTaxes",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Siege/CastleServices.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleServices.js"
+        },
+        {
+          "citationId": "l2solo-js-castle-services",
+          "symbol": "purchaseTaxedShop",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Siege/CastleServices.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleServices.js"
+        },
+        {
+          "citationId": "l2solo-js-castle-services",
+          "symbol": "setTax",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Siege/CastleServices.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Siege/CastleServices.js"
+        },
+        {
+          "citationId": "l2solo-js-buy-shop",
+          "symbol": "castleTax",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/World/Generics/NpcBypasses/BuyShop.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcBypasses/BuyShop.js"
+        },
+        {
+          "citationId": "l2solo-js-purchase",
+          "symbol": "consume",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Network/Request/Purchase.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/Purchase.js"
+        },
+        {
+          "citationId": "l2solo-js-seven-signs",
+          "symbol": "strife",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Events/SevenSigns/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/index.js"
+        },
+        {
+          "citationId": "l2solo-js-seven-signs",
+          "symbol": "taxLimit",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Events/SevenSigns/index.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/index.js"
+        },
+        {
+          "citationId": "lisvus-castle",
+          "symbol": "setTaxPercent",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/entity/Castle.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/entity/Castle.java"
+        },
+        {
+          "citationId": "lisvus-castle",
+          "symbol": "addToTreasury",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/model/entity/Castle.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/entity/Castle.java"
+        },
+        {
+          "citationId": "lisvus-request-buy-item",
+          "symbol": "runImpl",
+          "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+          "file": "core/java/net/sf/l2j/gameserver/network/clientpackets/RequestBuyItem.java",
+          "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/network/clientpackets/RequestBuyItem.java"
+        },
+        {
+          "citationId": "l2solo-js-seven-signs-rules",
+          "symbol": "controls",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Events/SevenSigns/Rules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Rules.js"
+        },
+        {
+          "citationId": "l2solo-js-seven-signs-rules",
+          "symbol": "STRIFE",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Events/SevenSigns/Rules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Rules.js"
+        },
+        {
+          "citationId": "l2solo-js-seven-signs-rules",
+          "symbol": "VALIDATE",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Events/SevenSigns/Rules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Events/SevenSigns/Rules.js"
+        },
+        {
+          "citationId": "l2solo-js-npc-sell-rules",
+          "symbol": "npcBuyPrice",
+          "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+          "file": "src/GameServer/Items/NpcSellRules.js",
+          "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/NpcSellRules.js"
+        }
+      ],
+      "l2soloReferenceJs": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Siege/CastleFinance.js",
+          "src/GameServer/Siege/CastleServices.js",
+          "src/GameServer/World/Generics/NpcBypasses/BuyShop.js",
+          "src/GameServer/Network/Request/Purchase.js",
+          "src/GameServer/Events/SevenSigns/index.js",
+          "src/GameServer/Events/SevenSigns/Rules.js",
+          "src/GameServer/Items/NpcSellRules.js"
+        ],
+        "symbols": [
+          "STRIFE",
+          "VALIDATE",
+          "controls",
+          "distributeTax",
+          "npcBuyPrice",
+          "purchaseTaxedShop",
+          "setTax",
+          "shopTaxes",
+          "strife",
+          "taxLimit",
+          "taxQuote"
+        ]
+      },
+      "rustImplementation": {
+        "pureCore": [
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "tax_limit_pct",
+            "lines": "25-31"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "tax_quote",
+            "lines": "54-56"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "display_price_at_rate",
+            "lines": "60-62"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "purchase_charge",
+            "lines": "80-90"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "shop_tax_quote",
+            "lines": "122-141"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "quote_changed",
+            "lines": "148-150"
+          },
+          {
+            "path": "crates/l2-siege-core/src/tax.rs",
+            "symbol": "distribute_tax",
+            "lines": "182-227"
+          }
+        ],
+        "runtime": [
+          {
+            "path": "crates/l2-server/src/game_server/shop.rs",
+            "symbol": "handle_bypass_buy_shop",
+            "lines": "256-360"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/shop.rs",
+            "symbol": "on_purchase",
+            "lines": "415-880"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "purchase_from_npc_with_castle_finance",
+            "lines": "4463-4530"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "load_castle_finance",
+            "lines": "4535-4567"
+          },
+          {
+            "path": "crates/l2-server/src/persistence.rs",
+            "symbol": "castle_tax_income_24h",
+            "lines": "4597-4620"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/living_world.rs",
+            "symbol": "initialize",
+            "lines": "956-1247"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/observer_bridge.rs",
+            "symbol": "build_live",
+            "lines": "139-502"
+          },
+          {
+            "path": "crates/l2-server/src/game_server/seven_signs.rs",
+            "symbol": "strife",
+            "lines": "106-112"
+          }
+        ]
+      },
+      "oracleVectors": [
+        "oracle-vectors/shop-tax.json"
+      ],
+      "arithmetic": "integer Adena (i64/i32) tax/display/charge/treasury arithmetic and boolean quote predicates; SQLite IMMEDIATE transaction, minute buckets and observer projection tested-only",
+      "classification": "tested-only",
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Economy.lean",
+        "definitions": [
+          "C4Spec.Economy.taxQuote",
+          "C4Spec.Economy.displayPrice",
+          "C4Spec.Economy.purchaseCharge",
+          "C4Spec.Economy.distributeTax",
+          "C4Spec.Economy.shopTaxQuote"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Economy.taxLimitPct_known_values",
+          "C4Spec.Proofs.Economy.effectiveTaxPct_le_limit",
+          "C4Spec.Proofs.Economy.effectiveTaxPct_le_tax",
+          "C4Spec.Proofs.Economy.taxQuoteAtRate_le_price",
+          "C4Spec.Proofs.Economy.taxQuote_le_price",
+          "C4Spec.Proofs.Economy.taxQuote_zero_tax",
+          "C4Spec.Proofs.Economy.taxQuote_known_values",
+          "C4Spec.Proofs.Economy.displayPrice_eq",
+          "C4Spec.Proofs.Economy.display_price_rounding_discrepancy",
+          "C4Spec.Proofs.Economy.purchaseCharge_eq",
+          "C4Spec.Proofs.Economy.purchaseCharge_ge_subtotal",
+          "C4Spec.Proofs.Economy.purchaseCharge_ge_tax",
+          "C4Spec.Proofs.Economy.treasuryCredit_le_amount",
+          "C4Spec.Proofs.Economy.treasuryCredit_le_remaining",
+          "C4Spec.Proofs.Economy.creditTreasury_ge_current",
+          "C4Spec.Proofs.Economy.creditTreasury_le_max",
+          "C4Spec.Proofs.Economy.adenCreditFor_le_tribute",
+          "C4Spec.Proofs.Economy.adenTreasuryFor_le_max",
+          "C4Spec.Proofs.Economy.shopTaxQuote_none_of_no_owner",
+          "C4Spec.Proofs.Economy.shopTaxQuote_known_values",
+          "C4Spec.Proofs.Economy.quoteMatches_self",
+          "C4Spec.Proofs.Economy.quoteChanged_self",
+          "C4Spec.Proofs.Economy.distributeTax_tribute_le_tax",
+          "C4Spec.Proofs.Economy.distributeTax_sellerCredit_le_share",
+          "C4Spec.Proofs.Economy.distributeTax_adenCredit_le_tribute",
+          "C4Spec.Proofs.Economy.distributeTax_totalCredit_le_tax",
+          "C4Spec.Proofs.Economy.distributeTax_sellerTreasury_le_max",
+          "C4Spec.Proofs.Economy.distributeTax_adenTreasury_le_max_some",
+          "C4Spec.Proofs.Economy.distributeTax_no_tribute_for_none_aden"
+        ],
+        "status": "proven",
+        "notes": "C4Spec/Economy.lean and C4Spec/Proofs/Economy.lean model the exact integer tax/display/charge/treasury/quote rules (29 audited theorems, including the 33-price per-item display vs aggregate charge discrepancy and per-treasury MAX_ADENA caps). The Rust pure helpers mirror the model but have no Aeneas refinement, and the shop/persistence/observer wiring is SQL/runtime tested-only; the rule is therefore classified tested-only with a proven clean-room model. No Aeneas refinement is claimed; the model is Nat-domain and edge differences (Some 0 owner in adenTribute, taxLimit>100 rate clamp, observer is_some) are recorded in knownDivergences."
+      },
+      "knownDivergences": [
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "L2J Lisvus Castle.addToTreasury subtracts Aden's share from the selling castle even when Aden is unowned (and does not add it to Aden); pre-cutover JS only redirects tribute when Aden has an owner. Vectors and native follow the JS owned-Aden-only tribute rule."
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "Per-item display tax is L2Solo pre-cutover JS behavior; Lisvus RequestBuyItem taxes only the aggregate subtotal (its buy-list prices are raw). Native display and charge follow the JS mix and the two can differ by 1+ Adena (33x2 at 15%: display 74, charge 75)."
+        },
+        {
+          "classification": "intentional_divergence",
+          "severity": "low",
+          "summary": "Native initializes each castle residence tax to STARTING_TAX = 15 and loads persisted residence tax/treasury from castle_sieges; pre-cutover JS firstState can start without residence.tax until setTax or bot-finance migration. Unowned castles report taxRate 0 and treasury 0 in both."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Native has no castle-service dialog/admin setTax or treasury-spending flow in this slice: tax_percent is seeded/loaded and updated only through the state/persistence API; castle ownership and schedule remain in-memory simulation state. Observer taxRate reports the raw residence tax like WorldObserver/CastleSieges.js, while the shop applies min(tax, Strife taxLimit)."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "Taxed-path guard failures speak the JS messages (quote changed, unknown shop item, invalid shop order, enter a valid whole amount); the untaxed path keeps the native ActionFailed ordering. SQL atomicity, 24h bucket pruning and observer output are covered by runtime/persistence tests rather than vectors."
+        },
+        {
+          "classification": "implementation_gap",
+          "severity": "low",
+          "summary": "Merchant proximity and pending-transaction guards differ from JS: pre-cutover CastleServices.near uses a 3D distance <=250 with no merchant-template check, while native is_nearby_npc_talk uses x/y distance <=300 plus |dz|<=300 and require_merchant=true (with living-player/active-talk/dead-NPC checks). JS also rejects a taxed purchase while transactionBusy (activeTrade/botTrade/private store/enchant/persistent mode) or session.castleServicePending/characterLeaving is set; native has no transactionBusy/castleServicePending/leaving check on this path. Ordinary in-range purchases match; these edge states can differ."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "Malformed-packet guard order and messages differ from JS: native rejects empty/odd flat item lists, invalid self-id conversion and non-positive amounts with ActionFailed before JS-style taxed order checks; JS consume validates list shape/amount range first (ActionFailed) and purchaseTaxedShop then speaks specific order/count messages. Native taxed purchases validate quote/range before parsing items and speak JS quote/order/count messages for the remaining guards; the untaxed path keeps native ActionFailed ordering. Valid packets and acceptance/rollback match; malformed-packet packet sequences/text can differ."
+        },
+        {
+          "classification": "modeling_edge",
+          "severity": "low",
+          "summary": "C4Spec/Economy is a clean-room Nat model with no Aeneas refinement and has edge-domain differences from Rust: C4Spec adenTribute treats any Some owner as owned (including Some 0) while Rust/JS require owner > 0; C4Spec taxQuoteAtRate does not clamp a rate above 100 while Rust clamps to 0..=100 (C4 tax limits are only 15/5/25, so in-domain inputs agree); the observer's owned check is owner_clan_id.is_some() vs JS owner truthiness, so Some(0) would be treated as owned natively."
+        },
+        {
+          "classification": "implementation_edge",
+          "severity": "low",
+          "summary": "tx_save_castle_finance resets malformed castle_sieges state: unreadable/non-object state JSON or a non-object residence is treated as {} and replaced with a minimal {\"residence\":{\"tax\",\"treasury\"}} object on the next finance write (load skips unreadable rows); pre-cutover JS JSON.parse would throw and preserve/abort instead. Valid JS-shaped states keep all unknown fields."
+        }
+      ],
+      "citationIds": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
+      ],
+      "domain": "D2",
+      "inScope": true,
+      "semanticOwner": "l2-siege-core tax pure core + l2-server shop/persistence/living-world/observer runtime",
+      "c4Authority": "C4 castle tax via public L2J Lisvus Castle.setTaxPercent Strife ceilings (Dawn 25, Dusk 5, no owner 15), Castle.addToTreasury Aden share/MAX_ADENA cap and RequestBuyItem aggregate subtotal tax; pre-cutover L2Solo JS CastleFinance/CastleServices/BuyShop/Purchase/SevenSigns parity reference",
+      "model": "C4Spec.Economy defines Nat taxLimitPct/effectiveTaxPct/taxQuote/displayPrice/purchaseCharge/treasuryCredit/creditTreasury/shopTaxQuote/quoteChanged/adenTribute/distributeTax; C4Spec/Proofs/Economy.lean proves 29 audited theorems (floor bounds, 33-price display-vs-charge discrepancy, quote invalidation, per-treasury caps, tribute<=tax and total credit<=tax). Rust pure helpers in l2-siege-core/src/tax.rs mirror the model; the SQLite purchase transaction, wall-clock minute buckets and observer wiring are tested-only; no Aeneas refinement is claimed and Nat-domain edge behavior is recorded in knownDivergences.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-siege-core/src/tax.rs::tax_limit_pct",
+          "crates/l2-siege-core/src/tax.rs::tax_quote",
+          "crates/l2-siege-core/src/tax.rs::display_price_at_rate",
+          "crates/l2-siege-core/src/tax.rs::purchase_charge",
+          "crates/l2-siege-core/src/tax.rs::shop_tax_quote",
+          "crates/l2-siege-core/src/tax.rs::quote_changed",
+          "crates/l2-siege-core/src/tax.rs::distribute_tax"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop",
+          "crates/l2-server/src/game_server/shop.rs::on_purchase",
+          "crates/l2-server/src/persistence.rs::purchase_from_npc_with_castle_finance",
+          "crates/l2-server/src/persistence.rs::load_castle_finance",
+          "crates/l2-server/src/persistence.rs::castle_tax_income_24h",
+          "crates/l2-server/src/game_server/living_world.rs::initialize",
+          "crates/l2-server/src/game_server/observer_bridge.rs::build_live",
+          "crates/l2-server/src/game_server/seven_signs.rs::strife"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Siege/CastleFinance.js",
+          "src/GameServer/Siege/CastleServices.js",
+          "src/GameServer/World/Generics/NpcBypasses/BuyShop.js",
+          "src/GameServer/Network/Request/Purchase.js",
+          "src/GameServer/Events/SevenSigns/index.js",
+          "src/GameServer/Events/SevenSigns/Rules.js",
+          "src/GameServer/Items/NpcSellRules.js"
+        ],
+        "symbols": [
+          "STRIFE",
+          "VALIDATE",
+          "controls",
+          "distributeTax",
+          "npcBuyPrice",
+          "purchaseTaxedShop",
+          "setTax",
+          "shopTaxes",
+          "strife",
+          "taxLimit",
+          "taxQuote"
+        ]
+      },
+      "dataAudit": "shop-tax.json has 50 vectors: 6 Seven Signs Strife tax ceilings, 11 taxQuote/display floor cases (0/1/33/100/163202/MAX with tax limits 5/15/25), 6 per-item display vs aggregate charge matrices (including 33x2=74 vs 75 and Short Sword 883x3=3045 vs 3046), 9 quote owner/tax/limit state transitions, 9 Aden tribute/cap distributions, 8 purchase-charge cap boundaries (MAX_ADENA 1,867,377,085/086), and 1 untaxed NPC-sale control. Expected values come from the pre-cutover JS formulas and are cross-checked in the generator against real CastleFinance/CastleServices/SevenSigns Rules/NpcSellRules modules; no expected value calls Rust.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write.",
+      "owner": "m3-shop-tax",
+      "issue": "https://github.com/TON14/L2Solo/issues/317"
     },
     {
       "id": "npc.strong_type_max_hp",
@@ -10115,6 +10510,23 @@
         "l2solo-js-c4-rules-native",
         "l2solo-js-npc-sell-rules",
         "l2solo-rust-c4-rules-verified"
+      ]
+    },
+    "oracle-vectors/shop-tax.json": {
+      "sha256": "cbfde5fc4647d1f3656853393d959d2ff89ba370b3f2d4bb0022965ecf0dc3b8",
+      "rules": [
+        "shop.castle_tax"
+      ],
+      "citationIds": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-castle-finance",
+        "l2solo-js-castle-services",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-purchase",
+        "l2solo-js-seven-signs",
+        "l2solo-js-seven-signs-rules",
+        "lisvus-castle",
+        "lisvus-request-buy-item"
       ]
     },
     "oracle-vectors/spoil.json": {

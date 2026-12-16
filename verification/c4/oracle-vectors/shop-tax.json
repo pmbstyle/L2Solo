@@ -1,0 +1,1723 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "shop.castle_tax"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula"
+    ],
+    "citationIds": [
+      "l2solo-js-buy-shop",
+      "l2solo-js-castle-finance",
+      "l2solo-js-castle-services",
+      "l2solo-js-npc-sell-rules",
+      "l2solo-js-purchase",
+      "l2solo-js-seven-signs",
+      "l2solo-js-seven-signs-rules",
+      "lisvus-castle",
+      "lisvus-request-buy-item"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "tax-limit-none",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 0,
+        "winner": 0,
+        "ownersStrife": 0
+      },
+      "expected": {
+        "strife": 0,
+        "taxLimitPct": 15
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-limit-validate-dawn",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 3,
+        "winner": 2,
+        "ownersStrife": 2
+      },
+      "expected": {
+        "strife": 2,
+        "taxLimitPct": 25
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-limit-validate-dusk",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 3,
+        "winner": 1,
+        "ownersStrife": 1
+      },
+      "expected": {
+        "strife": 1,
+        "taxLimitPct": 5
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-limit-validate-draw",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 3,
+        "winner": 0,
+        "ownersStrife": 0
+      },
+      "expected": {
+        "strife": 0,
+        "taxLimitPct": 15
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-limit-validate-uncontrolled",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 3,
+        "winner": 2,
+        "ownersStrife": 1
+      },
+      "expected": {
+        "strife": 0,
+        "taxLimitPct": 15
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-limit-compete",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "period": 1,
+        "winner": 2,
+        "ownersStrife": 2
+      },
+      "expected": {
+        "strife": 0,
+        "taxLimitPct": 15
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-0-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 0,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 0,
+        "displayPrice": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-1-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 1,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 0,
+        "displayPrice": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-33-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 33,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 4,
+        "displayPrice": 37
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Per-item floor tax: 33 * 15 / 100 = 4.95 -> 4, so the displayed price is 37."
+    },
+    {
+      "id": "tax-quote-100-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 100,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 15,
+        "displayPrice": 115
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-163202-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 163202,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 24480,
+        "displayPrice": 187682
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-100-tax20-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 100,
+        "taxPct": 20,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 15,
+        "displayPrice": 115
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-100-tax20-limit5",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 100,
+        "taxPct": 20,
+        "taxLimitPct": 5
+      },
+      "expected": {
+        "tax": 5,
+        "displayPrice": 105
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-100-tax20-limit25",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 100,
+        "taxPct": 20,
+        "taxLimitPct": 25
+      },
+      "expected": {
+        "tax": 20,
+        "displayPrice": 120
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-100-tax0-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 100,
+        "taxPct": 0,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 0,
+        "displayPrice": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-33-tax25-limit5",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 33,
+        "taxPct": 25,
+        "taxLimitPct": 5
+      },
+      "expected": {
+        "tax": 1,
+        "displayPrice": 34
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "tax-quote-2147483647-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "price": 2147483647,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "tax": 322122547,
+        "displayPrice": 2469606194
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "display-vs-charge-33x2-at-15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 33,
+        "count": 2,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "displayUnit": 37,
+        "displaySum": 74,
+        "subtotal": 66,
+        "tax": 9,
+        "charge": 75
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Two 33-Adena items: displayed 37 + 37 = 74, charged 66 + floor(9.9) = 75."
+    },
+    {
+      "id": "display-vs-charge-33x3-at-15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 33,
+        "count": 3,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "displayUnit": 37,
+        "displaySum": 111,
+        "subtotal": 99,
+        "tax": 14,
+        "charge": 113
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "display-vs-charge-883x3-at-15-short-sword",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 883,
+        "count": 3,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "displayUnit": 1015,
+        "displaySum": 3045,
+        "subtotal": 2649,
+        "tax": 397,
+        "charge": 3046
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "display-vs-charge-100x2-at-15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 100,
+        "count": 2,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "displayUnit": 115,
+        "displaySum": 230,
+        "subtotal": 200,
+        "tax": 30,
+        "charge": 230
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "display-vs-charge-883x1-at-0",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 883,
+        "count": 1,
+        "taxPct": 0,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "displayUnit": 883,
+        "displaySum": 883,
+        "subtotal": 883,
+        "tax": 0,
+        "charge": 883
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "display-vs-charge-33x2-at-20-limit-5",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 33,
+        "count": 2,
+        "taxPct": 20,
+        "taxLimitPct": 5
+      },
+      "expected": {
+        "displayUnit": 34,
+        "displaySum": 68,
+        "subtotal": 66,
+        "tax": 3,
+        "charge": 69
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-ownerless-to-ownerless",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": null,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": null,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": null,
+        "currentQuote": null,
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-ownerless-to-taxed",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": null,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": null,
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-owner-change",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 11,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 11,
+          "rate": 15
+        },
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-tax-change",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 5,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 5
+        },
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-limit-lowers-rate",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 20,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 20,
+          "taxLimitPct": 5
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 5
+        },
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-limit-raises-rate",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 20,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 20,
+          "taxLimitPct": 25
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 20
+        },
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-tax-goes-to-zero",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 0,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": null,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-owner-lost",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": null,
+          "taxPct": 15,
+          "taxLimitPct": 15
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 15
+        },
+        "currentQuote": null,
+        "changed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "quote-unchanged-taxed",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "initial": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 10,
+          "taxLimitPct": 15
+        },
+        "current": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 10,
+          "taxLimitPct": 25
+        }
+      },
+      "expected": {
+        "initialQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 10
+        },
+        "currentQuote": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "rate": 10
+        },
+        "changed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-no-aden-snapshot",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 0
+        },
+        "aden": null,
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 0,
+        "sellerCredit": 75,
+        "sellerTreasury": 75,
+        "adenCredit": 0,
+        "adenTreasury": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-aden-unowned",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 0
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": null,
+          "taxPct": 5,
+          "treasury": 0
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 0,
+        "sellerCredit": 75,
+        "sellerTreasury": 75,
+        "adenCredit": 0,
+        "adenTreasury": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-aden-tribute-5pct",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 0
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 0
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 3,
+        "sellerCredit": 72,
+        "sellerTreasury": 72,
+        "adenCredit": 3,
+        "adenTreasury": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-aden-tribute-limited-to-15pct",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 0
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 20,
+          "treasury": 0
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 11,
+        "sellerCredit": 64,
+        "sellerTreasury": 64,
+        "adenCredit": 11,
+        "adenTreasury": 11
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-seller-treasury-cap",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 2147483642
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 0
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 3,
+        "sellerCredit": 5,
+        "sellerTreasury": 2147483647,
+        "adenCredit": 3,
+        "adenTreasury": 3
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-aden-treasury-cap",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 0
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 2147483646
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 3,
+        "sellerCredit": 72,
+        "sellerTreasury": 72,
+        "adenCredit": 1,
+        "adenTreasury": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-both-treasuries-capped",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 2147483647
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 2147483647
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 3,
+        "sellerCredit": 0,
+        "sellerTreasury": 2147483647,
+        "adenCredit": 0,
+        "adenTreasury": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-zero-tax",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 1,
+          "ownerClanId": 10,
+          "taxPct": 15,
+          "treasury": 10
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 0
+        },
+        "taxLimitPct": 15,
+        "tax": 0
+      },
+      "expected": {
+        "tribute": 0,
+        "sellerCredit": 0,
+        "sellerTreasury": 10,
+        "adenCredit": 0,
+        "adenTreasury": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "distribute-seller-is-aden",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "seller": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 10
+        },
+        "aden": {
+          "castleId": 5,
+          "ownerClanId": 20,
+          "taxPct": 5,
+          "treasury": 10
+        },
+        "taxLimitPct": 15,
+        "tax": 75
+      },
+      "expected": {
+        "tribute": 0,
+        "sellerCredit": 75,
+        "sellerTreasury": 85,
+        "adenCredit": 0,
+        "adenTreasury": 10
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-0-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 0,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": true,
+        "tax": 0,
+        "charge": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-66-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 66,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": true,
+        "tax": 9,
+        "charge": 75
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-2649-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 2649,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": true,
+        "tax": 397,
+        "charge": 3046
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-2147483647-tax0-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 2147483647,
+        "taxPct": 0,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": true,
+        "tax": 0,
+        "charge": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-2147483647-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 2147483647,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": false,
+        "tax": null,
+        "charge": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-1867377085-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 1867377085,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": true,
+        "tax": 280106562,
+        "charge": 2147483647
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-1867377086-tax15-limit15",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 1867377086,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "valid": false,
+        "tax": null,
+        "charge": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "purchase-charge-100-tax20-limit5",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "subtotal": 100,
+        "taxPct": 20,
+        "taxLimitPct": 5
+      },
+      "expected": {
+        "valid": true,
+        "tax": 5,
+        "charge": 105
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    },
+    {
+      "id": "sale-no-castle-tax",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "basePrice": 768,
+        "taxPct": 15,
+        "taxLimitPct": 15
+      },
+      "expected": {
+        "npcBuyPrice": 384,
+        "saleTax": 0
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      }
+    }
+  ]
+}

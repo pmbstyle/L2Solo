@@ -15,7 +15,9 @@ models that back the runtime rules:
 * `C4Lean.L2C4RulesVerified` (death EXP loss brackets and exact interval
   rounding);
 * `EconomyLean.L2EconomyVerified` (imported here for the shared kernel/toolchain
-  check; economy/adena rules are outside this C4 specification batch).
+  check; the extracted economy rules are outside this C4 specification batch,
+  and the clean-room `C4Spec/Economy.lean` castle tax/treasury model has no
+  Aeneas refinement theorem yet).
 
 Proven refinement theorems: `effective_level_cap_refines`, `clamp_level_wp`,
 `clamp_level_refines`, `maximum_allowed_experience_refines`,

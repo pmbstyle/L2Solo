@@ -4,12 +4,12 @@
 
 Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `834e0d8ae07b4eec49abc9595f553321118713ed`
 
-Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch and D2-5 trade receiver capacity registered
+Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Type NPC combat max HP), M2-2 death-context/karma/PK-drop, D2 data-audit baseline, D1 M2-3 resurrection batch, D2-5 trade receiver capacity and D2-1 castle shop tax/treasury registered
 
 ## Summary
 
-- Rows: **109**
-- Registry rules mapped: **49**
+- Rows: **110**
+- Registry rules mapped: **50**
 - Open-gap rows: **53**
 - Data-verified rows: **2**
 - Out-of-scope boundaries: **7**
@@ -21,14 +21,14 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Progression & rewards | 40 | 33 | 7 | 0 | 0 |
-| D2 | Economy / inventory / trade / items | 21 | 15 | 8 | 0 | 0 |
+| D2 | Economy / inventory / trade / items | 22 | 16 | 8 | 0 | 0 |
 | D3 | Combat / stats / skills / effects / enchant | 12 | 1 | 11 | 0 | 0 |
 | D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
 | D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
 | D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
 | D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
 | D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
-| **Total** | | **109** | **49** | **53** | **2** | **7** |
+| **Total** | | **110** | **50** | **53** | **2** | **7** |
 
 ### Rows by classification
 
@@ -36,7 +36,7 @@ Scope: C4 reference model coverage across domains D1-D8; D1, D2a, D3a (Strong Ty
 | --- | --- | --- |
 | `proven` | 11 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
 | `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
-| `tested-only` | 36 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `tested-only` | 37 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
 | `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
 | `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
 | `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
@@ -960,7 +960,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | Adena, items and stacks | `D2.adena-items-stacks`, `adena.wire_cap`, `stack.split_merge_cap` |
 | Inventory capacity, weight and slots | `D2.inventory-weight-slots`, `inventory.capacity` |
 | Drops, spoil and Adena rounding | `D2.drops-spoil-adena`, `drop.deep_blue`, `drop.group_rate`, `drop.chance_roll`, `drop.item_selection`, `drop.amount_roll`, `spoil.chance_and_amount` |
-| Shops, prices and tax | `D2.shops-prices-tax`, `shop.sell_price_and_guards` |
+| Shops, prices and tax | `D2.shops-prices-tax`, `shop.sell_price_and_guards`, `shop.castle_tax` |
 | Warehouse and fees | `D2.warehouse-fees`, `warehouse.deposit_fee`, `warehouse.deposit_withdraw_conservation` |
 | Trade escrow, settlement and conservation | `D2.trade-escrow`, `trade.capacity_guards` |
 | Crafting and recipes | `D2.crafting-recipes` |
@@ -991,6 +991,7 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 | `inventory.capacity` | `inventory.capacity` | Inventory capacity, weight and slots | tested-only | yes | not-modeled | none | 1 | closed | m3-d2 | - |
 | `trade.capacity_guards` | `trade.capacity_guards` | Trade escrow, settlement and conservation | tested-only | yes | proven | none | 1 | closed | m3-trade-capacity | [#320](https://github.com/TON14/L2Solo/issues/320) |
 | `shop.sell_price_and_guards` | `shop.sell_price_and_guards` | Shops, prices and tax | proven | yes | proven | none | 1 | partial | m3-d2 | - |
+| `shop.castle_tax` | `shop.castle_tax` | Shops, prices and tax | tested-only | yes | proven | none | 1 | partial | m3-shop-tax | [#317](https://github.com/TON14/L2Solo/issues/317) |
 
 #### Row details
 
@@ -1057,25 +1058,25 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Cross domains: D1, D3
 - Plan: Remaining: implement Grand Boss drop context (main damage contributor + <= npcLevel+8 attacker filter, issue 336); record attacker levels on DoT ticks like JS EffectTicker (issue 293); party loot distribution modes (issue 298) and Spoil Festival override (issue 296); define land_sweep capacity/overflow retention policy (D2-8 family, no issue); optionally align scatter draw order/geodata landing (R-D2-1 documented simplification); keep RNG/f64 tested-only.
 
-##### `D2.shops-prices-tax` - Shops, prices and tax (residual after D2a)
+##### `D2.shops-prices-tax` - Shops, prices and tax (residual after D2a and D2-1)
 
 - Rule mapping: planned area or boundary (no registry rule yet)
 - Area: Shops, prices and tax
 - In scope: yes
-- Formula: Registered: shop.sell_price_and_guards (npcBuyPrice = 0 for non-positive else max(1, floor(base/2)), canSell eligibility, no sale tax). Residual: NPC buy-list price resolution, castle tax/treasury and quote invalidation, buy guards, canonical shop data audit.
-- Model: C4Lean npc_buy_price_spec proves non-positive/positive bounds; exact halving and eligibility pinned by shop-sell.json; castle tax/treasury unimplemented.
+- Formula: Registered: shop.sell_price_and_guards (npcBuyPrice = 0 for non-positive else max(1, floor(base/2)), canSell eligibility, no sale tax) and shop.castle_tax (taxQuote floor, per-item display vs aggregate charge, Aden tribute/treasury caps, quote invalidation). Residual: NPC buy-list price resolution/rate=1 registration, buy guards, canonical shop data audit.
+- Model: C4Lean npc_buy_price_spec proves non-positive/positive bounds; exact halving and eligibility are pinned by shop-sell.json; C4Spec/Economy proves the castle tax/treasury/quote model and shop-tax.json pins it. NPC buy-list price resolution and buy-guard matrices are not yet modelled.
 - C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
-- Semantic owner: l2-c4-rules-verified (npc_buy_price) + l2-server shop runtime + castle/siege tax owner; row owner: m3-d2
-- Public citations: `l2solo-js-npc-sell-rules`, `l2solo-js-c4-beginner-shots`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`
+- Semantic owner: l2-c4-rules-verified (npc_buy_price) + l2-siege-core tax + l2-server shop runtime; row owner: m3-d2
+- Public citations: `l2solo-js-npc-sell-rules`, `l2solo-js-c4-beginner-shots`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`, `l2solo-js-castle-finance`, `l2solo-js-castle-services`, `l2solo-js-buy-shop`, `l2solo-js-purchase`, `l2solo-js-seven-signs`, `lisvus-castle`, `lisvus-request-buy-item`, `l2solo-js-seven-signs-rules`
 - Lean: status `not-modeled`
 - Refinement: status `none`
 - Oracle vectors: `oracle-vectors/shop-sell.json`
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::npc_buy_price`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/shop.rs::sell_unit_price`, `crates/l2-server/src/game_server/shop.rs::build_sell_rows_and_map`, `crates/l2-server/src/game_server/shop.rs::on_sell`, `crates/l2-server/src/persistence.rs::sell_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `canSell`, `isRestricted`, `npcBuyPrice`, `npc_buy_price`, `rows`
-- Data audit: D2a registered: 15 liquidation-price vectors and 15 canSell eligibility vectors cross-checked against real NpcSellRules. The D2 data baseline (item.data_reference_integrity, issue 318) audits the embedded shop buy lists: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique item ids, 0 missing item templates, 3,799 explicit + 33 fallback base prices, 0 bad base prices, 0 missing NPC references; list 71 is unreferenced and the data module provenance generator is still untracked. Residual: canonical C4 item/shop price/weight audit (D2-11) not started; no data files modified.
-- Gap status: `partial` - D2a registered shop.sell_price_and_guards as a proven-bounds rule with price/eligibility vectors. Open gaps: native NPC shop purchases lack C4 castle tax/treasury and quote invalidation (D2-1, issue 317); buy-list price resolution/buy guards and canonical shop data audit remain open (the embedded buy-list reference closure and base-price bounds are now pinned by the D2 data baseline, with unreferenced list 71 and untracked provenance recorded under issue 318); can_sell_item lacks the JS pet-locked guard while sell_to_npc rejects any pet-metadata row (D2-6, adjacent to G-05 issue 322); native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference).
+- Data audit: D2a: 15 liquidation-price and 15 canSell eligibility vectors cross-checked against real NpcSellRules. D2-1: 50 castle-tax vectors cross-checked against real CastleFinance/CastleServices/SevenSigns Rules. Residual: embedded NPC shop buy-list provenance and canonical C4 item/shop price/weight audit (D2-11) not started; no data files modified.
+- Gap status: `partial` - D2-1 is implemented in shop.castle_tax (native shop tax/treasury, quote invalidation, persistence and observer reporting) with shop-tax.json and C4Spec/Economy proofs. Open gaps: buy-list price resolution/buy guards are not yet registered; canonical shop data audit remains open; can_sell_item lacks the JS pet-locked guard while sell_to_npc rejects any pet-metadata row (D2-6, adjacent to G-05 issue 322); native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference). Native still has no castle-service setTax/treasury-spend dialog and castle ownership/schedule persistence remains in-memory. Shop guard parity (JS near 3D <=250 vs native 300/|dz|<=300 require_merchant; JS transactionBusy/leaving checks) and malformed-packet ordering differences are documented in shop.castle_tax knownDivergences/gapNotes.
 - Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
-- Plan: Remaining: implement D2-1 castle tax/treasury and quote invalidation (issue 317); register shop.price_resolution/buy guards and audit shop price resolution against canonical C4 (D2-11); reconcile can_sell_item pet-locked guard (D2-6, adjacent issue 322), sell-line cap and fractional base rounding; pin Lisvus merchant sell/RequestBuyItem citations when accessible; clean up unreferenced buy list 71 and track buy-list provenance (issue 318).
+- Plan: Remaining: register shop.price_resolution and shop.buy_guards with rounding/guard matrices; audit embedded shop lists against canonical C4 (D2-11); reconcile can_sell_item pet-locked guard (D2-6, adjacent #322), sell-line cap and fractional base rounding.
 
 ##### `D2.warehouse-fees` - Warehouse deposit/withdraw fees and conservation (residual after D2a)
 
@@ -1413,8 +1414,28 @@ Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/
 - Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::npc_buy_price`; runtime: `crates/l2-server/src/game_server/shop.rs::can_sell_item`, `crates/l2-server/src/game_server/shop.rs::sell_unit_price`, `crates/l2-server/src/game_server/shop.rs::build_sell_rows_and_map`, `crates/l2-server/src/game_server/shop.rs::on_sell`, `crates/l2-server/src/persistence.rs::sell_to_npc`
 - JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/C4RulesNative.js`, `src/GameServer/Items/C4BeginnerShots.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `canSell`, `isRestricted`, `npcBuyPrice`, `rows`
 - Data audit: shop-sell.json price vectors (0, negative, 1..5, 99..101, 163202, 999999, 48800000, 2147483646/7) and canSell eligibility vectors (normal items, Adena 57, beginner shots 5789/5790, regalia 6834/6835/6841/6842, Other.Quest, class2 3, pet-locked, equipped, zero/negative base); cross-checked against real NpcSellRules.
-- Gap status: `partial` - Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only.
+- Gap status: `partial` - Price bounds are proved (npc_buy_price_spec) and price/eligibility vectors match real JS NpcSellRules. Remaining gaps: pet-locked guard inconsistency in can_sell_item (D2-6, adjacent to G-05 issue 322), native 250 vs JS 148 sell-line cap and pre-rounding in sell_unit_price (no observed integer-data difference), and SQL stale-list/overflow guards tested-only. Castle shop purchase tax/treasury is covered by `shop.castle_tax`; NPC sales remain untaxed.
 - Issue: none
+- Cross domains: D4, D8
+
+##### `shop.castle_tax` - Castle shop tax quote, aggregate charge and treasury distribution
+
+- Rule mapping: registry rule `shop.castle_tax`
+- Area: Shops, prices and tax
+- In scope: yes
+- Formula: taxQuote(price, tax, limit) = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)) with taxLimitPct = [15,5,25][strife]; displayPrice(base) = base + taxQuote(base, tax, limit); purchaseCharge(subtotal) = subtotal + taxQuote(subtotal, tax, limit) <= MAX_ADENA; tribute = (aden owned && aden != seller) ? taxQuote(tax, adenTax, limit) : 0; sellerCredit = min(tax - tribute, MAX_ADENA - sellerTreasury); adenCredit = min(tribute, MAX_ADENA - adenTreasury); quoteChanged = (owner/rate snapshot != current) including untaxed->taxed and taxed->untaxed
+- Model: C4Spec.Economy defines Nat taxLimitPct/effectiveTaxPct/taxQuote/displayPrice/purchaseCharge/treasuryCredit/creditTreasury/shopTaxQuote/quoteChanged/adenTribute/distributeTax; C4Spec/Proofs/Economy.lean proves 29 audited theorems (floor bounds, 33-price display-vs-charge discrepancy, quote invalidation, per-treasury caps, tribute<=tax and total credit<=tax). Rust pure helpers in l2-siege-core/src/tax.rs mirror the model; the SQLite purchase transaction, wall-clock minute buckets and observer wiring are tested-only; no Aeneas refinement is claimed and Nat-domain edge behavior is recorded in knownDivergences.
+- C4 authority: C4 castle tax via public L2J Lisvus Castle.setTaxPercent Strife ceilings (Dawn 25, Dusk 5, no owner 15), Castle.addToTreasury Aden share/MAX_ADENA cap and RequestBuyItem aggregate subtotal tax; pre-cutover L2Solo JS CastleFinance/CastleServices/BuyShop/Purchase/SevenSigns parity reference
+- Semantic owner: l2-siege-core tax pure core + l2-server shop/persistence/living-world/observer runtime; row owner: m3-shop-tax
+- Public citations: `l2solo-js-buy-shop`, `l2solo-js-castle-finance`, `l2solo-js-castle-services`, `l2solo-js-npc-sell-rules`, `l2solo-js-purchase`, `l2solo-js-seven-signs`, `l2solo-js-seven-signs-rules`, `lisvus-castle`, `lisvus-request-buy-item`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Economy.lean`; status `proven`; theorems `C4Spec.Proofs.Economy.taxLimitPct_known_values`, `C4Spec.Proofs.Economy.effectiveTaxPct_le_limit`, `C4Spec.Proofs.Economy.effectiveTaxPct_le_tax`, `C4Spec.Proofs.Economy.taxQuoteAtRate_le_price`, `C4Spec.Proofs.Economy.taxQuote_le_price`, `C4Spec.Proofs.Economy.taxQuote_zero_tax`, `C4Spec.Proofs.Economy.taxQuote_known_values`, `C4Spec.Proofs.Economy.displayPrice_eq`, `C4Spec.Proofs.Economy.display_price_rounding_discrepancy`, `C4Spec.Proofs.Economy.purchaseCharge_eq`, `C4Spec.Proofs.Economy.purchaseCharge_ge_subtotal`, `C4Spec.Proofs.Economy.purchaseCharge_ge_tax`, `C4Spec.Proofs.Economy.treasuryCredit_le_amount`, `C4Spec.Proofs.Economy.treasuryCredit_le_remaining`, `C4Spec.Proofs.Economy.creditTreasury_ge_current`, `C4Spec.Proofs.Economy.creditTreasury_le_max`, `C4Spec.Proofs.Economy.adenCreditFor_le_tribute`, `C4Spec.Proofs.Economy.adenTreasuryFor_le_max`, `C4Spec.Proofs.Economy.shopTaxQuote_none_of_no_owner`, `C4Spec.Proofs.Economy.shopTaxQuote_known_values`, `C4Spec.Proofs.Economy.quoteMatches_self`, `C4Spec.Proofs.Economy.quoteChanged_self`, `C4Spec.Proofs.Economy.distributeTax_tribute_le_tax`, `C4Spec.Proofs.Economy.distributeTax_sellerCredit_le_share`, `C4Spec.Proofs.Economy.distributeTax_adenCredit_le_tribute`, `C4Spec.Proofs.Economy.distributeTax_totalCredit_le_tax`, `C4Spec.Proofs.Economy.distributeTax_sellerTreasury_le_max`, `C4Spec.Proofs.Economy.distributeTax_adenTreasury_le_max_some`, `C4Spec.Proofs.Economy.distributeTax_no_tribute_for_none_aden`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/shop-tax.json`
+- Rust implementation: pureCore: `crates/l2-siege-core/src/tax.rs::tax_limit_pct`, `crates/l2-siege-core/src/tax.rs::tax_quote`, `crates/l2-siege-core/src/tax.rs::display_price_at_rate`, `crates/l2-siege-core/src/tax.rs::purchase_charge`, `crates/l2-siege-core/src/tax.rs::shop_tax_quote`, `crates/l2-siege-core/src/tax.rs::quote_changed`, `crates/l2-siege-core/src/tax.rs::distribute_tax`; runtime: `crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop`, `crates/l2-server/src/game_server/shop.rs::on_purchase`, `crates/l2-server/src/persistence.rs::purchase_from_npc_with_castle_finance`, `crates/l2-server/src/persistence.rs::load_castle_finance`, `crates/l2-server/src/persistence.rs::castle_tax_income_24h`, `crates/l2-server/src/game_server/living_world.rs::initialize`, `crates/l2-server/src/game_server/observer_bridge.rs::build_live`, `crates/l2-server/src/game_server/seven_signs.rs::strife`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Siege/CastleFinance.js`, `src/GameServer/Siege/CastleServices.js`, `src/GameServer/World/Generics/NpcBypasses/BuyShop.js`, `src/GameServer/Network/Request/Purchase.js`, `src/GameServer/Events/SevenSigns/index.js`, `src/GameServer/Events/SevenSigns/Rules.js`, `src/GameServer/Items/NpcSellRules.js`; symbols `STRIFE`, `VALIDATE`, `controls`, `distributeTax`, `npcBuyPrice`, `purchaseTaxedShop`, `setTax`, `shopTaxes`, `strife`, `taxLimit`, `taxQuote`
+- Data audit: shop-tax.json has 50 vectors: 6 Seven Signs Strife tax ceilings, 11 taxQuote/display floor cases (0/1/33/100/163202/MAX with tax limits 5/15/25), 6 per-item display vs aggregate charge matrices (including 33x2=74 vs 75 and Short Sword 883x3=3045 vs 3046), 9 quote owner/tax/limit state transitions, 9 Aden tribute/cap distributions, 8 purchase-charge cap boundaries (MAX_ADENA 1,867,377,085/086), and 1 untaxed NPC-sale control. Expected values come from the pre-cutover JS formulas and are cross-checked in the generator against real CastleFinance/CastleServices/SevenSigns Rules/NpcSellRules modules; no expected value calls Rust.
+- Gap status: `partial` - D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write.
+- Issue: [#317](https://github.com/TON14/L2Solo/issues/317)
 - Cross domains: D4, D8
 
 

@@ -972,12 +972,14 @@ pub(super) fn handle_bypass_admin_shop(
         return;
     };
     let mut prices = HashMap::with_capacity(item_ids.len());
+    let mut base_prices = HashMap::with_capacity(item_ids.len());
     let mut rows = Vec::with_capacity(item_ids.len() * PURCHASE_LIST_F64_STRIDE);
     for self_id in item_ids {
         let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
             continue;
         };
         prices.insert(self_id, 0);
+        base_prices.insert(self_id, 0);
         let temp_id = session.next_shop_item_id;
         session.next_shop_item_id = session.next_shop_item_id.saturating_add(1);
         rows.push(f64::from(wire.class1));
@@ -997,6 +999,8 @@ pub(super) fn handle_bypass_admin_shop(
         npc_self_id: 0,
         npc_object_id: 0,
         prices,
+        base_prices,
+        castle_tax: None,
         is_admin: true,
     });
 

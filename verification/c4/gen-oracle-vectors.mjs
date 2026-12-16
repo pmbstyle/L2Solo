@@ -1030,6 +1030,74 @@ function refTradeCapacityJsLike(inputs) {
   };
 }
 
+// ---- D2 castle shop tax / treasury reference formulas (pre-cutover JS) ----
+const CASTLE_MAX_ADENA = 2_147_483_647;
+const CASTLE_STARTING_TAX = 15;
+const CASTLE_TAX_LIMITS = [15, 5, 25];
+const CASTLE_ADEN_ID = 5;
+function refEffectiveTaxPct(taxPct, taxLimitPct) {
+  const tax = Number(taxPct) || 0;
+  const limit = Number(taxLimitPct) || 0;
+  return Math.max(0, Math.min(tax, Math.max(0, limit)));
+}
+function refTaxQuoteAtRate(price, ratePct) {
+  if (!(Number(price) > 0)) return 0;
+  return Math.floor(Number(price) * Math.max(0, Math.min(100, Number(ratePct) || 0)) / 100);
+}
+function refTaxQuote(price, taxPct, taxLimitPct) {
+  return refTaxQuoteAtRate(price, refEffectiveTaxPct(taxPct, taxLimitPct));
+}
+function refDisplayPrice(basePrice, taxPct, taxLimitPct) {
+  return Number(basePrice) + refTaxQuote(basePrice, taxPct, taxLimitPct);
+}
+function refPurchaseCharge(subtotal, taxPct, taxLimitPct) {
+  const value = Number(subtotal);
+  if (!Number.isSafeInteger(value) || value < 0 || value > CASTLE_MAX_ADENA) return null;
+  const tax = refTaxQuote(value, taxPct, taxLimitPct);
+  const charge = value + tax;
+  if (charge > CASTLE_MAX_ADENA) return null;
+  return { tax, charge };
+}
+function refStrifeTax({ period, winner, ownersStrife }) {
+  const strife = period === 3 && winner !== 0 && ownersStrife === winner ? ownersStrife : 0;
+  return { strife, taxLimitPct: CASTLE_TAX_LIMITS[strife] };
+}
+function refShopTaxQuote({ castleId, ownerClanId, taxPct, taxLimitPct }) {
+  if (ownerClanId === null || ownerClanId === undefined || Number(ownerClanId) <= 0) return null;
+  const rate = refEffectiveTaxPct(taxPct, taxLimitPct);
+  if (rate <= 0) return null;
+  return { castleId: Number(castleId), ownerClanId: Number(ownerClanId), rate };
+}
+function refQuoteChanged(initial, current) {
+  const before = refShopTaxQuote(initial);
+  const after = refShopTaxQuote(current);
+  const same = before === null ? after === null
+    : after !== null && before.castleId === after.castleId
+      && before.ownerClanId === after.ownerClanId && before.rate === after.rate;
+  return !same;
+}
+function refAdenTribute(sellerId, aden, taxLimitPct, tax) {
+  if (!aden || aden.castleId === sellerId || aden.ownerClanId === null
+      || aden.ownerClanId === undefined || Number(aden.ownerClanId) <= 0) return 0;
+  return refTaxQuote(tax, aden.taxPct, taxLimitPct);
+}
+function refTreasuryCredit(current, amount) {
+  if (current < 0 || current > CASTLE_MAX_ADENA || amount < 0) return null;
+  const credited = Math.min(amount, CASTLE_MAX_ADENA - current);
+  return credited <= 0 ? null : { treasury: current + credited, credited };
+}
+function refDistributeTax({ seller, aden, taxLimitPct, tax }) {
+  const tribute = refAdenTribute(seller.castleId, aden, taxLimitPct, tax);
+  const sellerResult = refTreasuryCredit(seller.treasury, tax - tribute);
+  const sellerCredit = sellerResult ? sellerResult.credited : 0;
+  const sellerTreasury = sellerResult ? sellerResult.treasury : seller.treasury;
+  const adenInitial = aden ? aden.treasury : 0;
+  const adenResult = tribute > 0 ? refTreasuryCredit(adenInitial, tribute) : null;
+  const adenCredit = adenResult ? adenResult.credited : 0;
+  const adenTreasury = adenResult ? adenResult.treasury : adenInitial;
+  return { tribute, sellerCredit, sellerTreasury, adenCredit, adenTreasury };
+}
+
 function vec(ruleId, id, inputs, expected, arithmetic, citationIds, method) {
   return { id, ruleId, arithmetic, inputs, expected, provenance: { method, citationIds } };
 }
@@ -3364,6 +3432,135 @@ function crossCheckD2DataBaseline() {
   }
 }
 
+function buildShopTax() {
+  const citations = [
+    "l2solo-js-castle-finance", "l2solo-js-castle-services", "l2solo-js-buy-shop",
+    "l2solo-js-purchase", "l2solo-js-seven-signs", "l2solo-js-seven-signs-rules",
+    "l2solo-js-npc-sell-rules", "lisvus-castle", "lisvus-request-buy-item",
+  ];
+  const vectors = [];
+  const push = (id, inputs, expected, arithmetic, extra = {}) => {
+    const vector = vec("shop.castle_tax", id, inputs, expected, arithmetic, citations, "reference_formula_checked_against_js");
+    Object.assign(vector, extra);
+    vectors.push(vector);
+    return vector;
+  };
+  // 1. Seven Signs Strife tax ceiling: `[15, 5, 25][strife()]`.
+  const strifeCases = [
+    { id: "none", period: 0, winner: 0, ownersStrife: 0 },
+    { id: "validate-dawn", period: 3, winner: 2, ownersStrife: 2 },
+    { id: "validate-dusk", period: 3, winner: 1, ownersStrife: 1 },
+    { id: "validate-draw", period: 3, winner: 0, ownersStrife: 0 },
+    { id: "validate-uncontrolled", period: 3, winner: 2, ownersStrife: 1 },
+    { id: "compete", period: 1, winner: 2, ownersStrife: 2 },
+  ];
+  for (const c of strifeCases) {
+    const inputs = { period: c.period, winner: c.winner, ownersStrife: c.ownersStrife };
+    push("tax-limit-" + c.id, inputs, refStrifeTax(inputs), "integer");
+  }
+  // 2. taxQuote = floor(price * min(tax, taxLimit) / 100); per-item display price.
+  const quoteCases = [
+    [0, 15, 15], [1, 15, 15], [33, 15, 15], [100, 15, 15], [163202, 15, 15],
+    [100, 20, 15], [100, 20, 5], [100, 20, 25], [100, 0, 15], [33, 25, 5],
+    [2_147_483_647, 15, 15],
+  ];
+  for (const [price, taxPct, taxLimitPct] of quoteCases) {
+    const inputs = { price, taxPct, taxLimitPct };
+    const expected = { tax: refTaxQuote(price, taxPct, taxLimitPct), displayPrice: refDisplayPrice(price, taxPct, taxLimitPct) };
+    const vector = push("tax-quote-" + price + "-tax" + taxPct + "-limit" + taxLimitPct, inputs, expected, "integer");
+    if (price === 33 && taxPct === 15 && taxLimitPct === 15) {
+      vectors[vectors.length - 1].notes = "Per-item floor tax: 33 * 15 / 100 = 4.95 -> 4, so the displayed price is 37.";
+    }
+  }
+  // 3. Per-item display floor vs aggregate purchase floor.
+  const displayCases = [
+    { id: "33x2-at-15", basePrice: 33, count: 2, taxPct: 15, taxLimitPct: 15 },
+    { id: "33x3-at-15", basePrice: 33, count: 3, taxPct: 15, taxLimitPct: 15 },
+    { id: "883x3-at-15-short-sword", basePrice: 883, count: 3, taxPct: 15, taxLimitPct: 15 },
+    { id: "100x2-at-15", basePrice: 100, count: 2, taxPct: 15, taxLimitPct: 15 },
+    { id: "883x1-at-0", basePrice: 883, count: 1, taxPct: 0, taxLimitPct: 15 },
+    { id: "33x2-at-20-limit-5", basePrice: 33, count: 2, taxPct: 20, taxLimitPct: 5 },
+  ];
+  for (const c of displayCases) {
+    const subtotal = c.basePrice * c.count;
+    const charge = refPurchaseCharge(subtotal, c.taxPct, c.taxLimitPct);
+    if (!charge) throw new Error("display case over Adena cap: " + c.id);
+    const inputs = { basePrice: c.basePrice, count: c.count, taxPct: c.taxPct, taxLimitPct: c.taxLimitPct };
+    const displayUnit = refDisplayPrice(c.basePrice, c.taxPct, c.taxLimitPct);
+    const expected = { displayUnit, displaySum: displayUnit * c.count, subtotal, tax: charge.tax, charge: charge.charge };
+    const vector = push("display-vs-charge-" + c.id, inputs, expected, "integer");
+    if (c.id === "33x2-at-15") {
+      vector.notes = "Two 33-Adena items: displayed 37 + 37 = 74, charged 66 + floor(9.9) = 75.";
+    }
+  }
+  // 4. Quote existence and invalidation (owner, tax, tax limit, range is runtime).
+  const quoteStates = [
+    { id: "ownerless-to-ownerless", initial: { castleId: 1, ownerClanId: null, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: null, taxPct: 15, taxLimitPct: 15 } },
+    { id: "ownerless-to-taxed", initial: { castleId: 1, ownerClanId: null, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 15, taxLimitPct: 15 } },
+    { id: "owner-change", initial: { castleId: 1, ownerClanId: 10, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 11, taxPct: 15, taxLimitPct: 15 } },
+    { id: "tax-change", initial: { castleId: 1, ownerClanId: 10, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 5, taxLimitPct: 15 } },
+    { id: "limit-lowers-rate", initial: { castleId: 1, ownerClanId: 10, taxPct: 20, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 20, taxLimitPct: 5 } },
+    { id: "limit-raises-rate", initial: { castleId: 1, ownerClanId: 10, taxPct: 20, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 20, taxLimitPct: 25 } },
+    { id: "tax-goes-to-zero", initial: { castleId: 1, ownerClanId: 10, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 0, taxLimitPct: 15 } },
+    { id: "owner-lost", initial: { castleId: 1, ownerClanId: 10, taxPct: 15, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: null, taxPct: 15, taxLimitPct: 15 } },
+    { id: "unchanged-taxed", initial: { castleId: 1, ownerClanId: 10, taxPct: 10, taxLimitPct: 15 }, current: { castleId: 1, ownerClanId: 10, taxPct: 10, taxLimitPct: 25 } },
+  ];
+  for (const c of quoteStates) {
+    const inputs = { initial: c.initial, current: c.current };
+    const expected = {
+      initialQuote: refShopTaxQuote(c.initial),
+      currentQuote: refShopTaxQuote(c.current),
+      changed: refQuoteChanged(c.initial, c.current),
+    };
+    push("quote-" + c.id, inputs, expected, "boolean+integer");
+  }
+  // 5. distributeTax: Aden tribute, caps and no-tribute branches.
+  const seller = (treasury) => ({ castleId: 1, ownerClanId: 10, taxPct: 15, treasury });
+  const aden = (ownerClanId, treasury, taxPct = 5) => ({ castleId: 5, ownerClanId, taxPct, treasury });
+  const distCases = [
+    { id: "no-aden-snapshot", seller: seller(0), aden: null, taxLimitPct: 15, tax: 75 },
+    { id: "aden-unowned", seller: seller(0), aden: aden(null, 0), taxLimitPct: 15, tax: 75 },
+    { id: "aden-tribute-5pct", seller: seller(0), aden: aden(20, 0, 5), taxLimitPct: 15, tax: 75 },
+    { id: "aden-tribute-limited-to-15pct", seller: seller(0), aden: aden(20, 0, 20), taxLimitPct: 15, tax: 75 },
+    { id: "seller-treasury-cap", seller: seller(CASTLE_MAX_ADENA - 5), aden: aden(20, 0, 5), taxLimitPct: 15, tax: 75 },
+    { id: "aden-treasury-cap", seller: seller(0), aden: aden(20, CASTLE_MAX_ADENA - 1, 5), taxLimitPct: 15, tax: 75 },
+    { id: "both-treasuries-capped", seller: seller(CASTLE_MAX_ADENA), aden: aden(20, CASTLE_MAX_ADENA, 5), taxLimitPct: 15, tax: 75 },
+    { id: "zero-tax", seller: seller(10), aden: aden(20, 0, 5), taxLimitPct: 15, tax: 0 },
+    { id: "seller-is-aden", seller: { castleId: 5, ownerClanId: 20, taxPct: 5, treasury: 10 }, aden: aden(20, 10, 5), taxLimitPct: 15, tax: 75 },
+  ];
+  for (const c of distCases) {
+    const inputs = { seller: c.seller, aden: c.aden, taxLimitPct: c.taxLimitPct, tax: c.tax };
+    push("distribute-" + c.id, inputs, refDistributeTax(inputs), "integer");
+  }
+  // 6. Purchase charge bounds with the MAX_ADENA cap.
+  const chargeCases = [
+    { subtotal: 0, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 66, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 2649, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 2_147_483_647, taxPct: 0, taxLimitPct: 15 },
+    { subtotal: 2_147_483_647, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 1_867_377_085, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 1_867_377_086, taxPct: 15, taxLimitPct: 15 },
+    { subtotal: 100, taxPct: 20, taxLimitPct: 5 },
+  ];
+  for (const c of chargeCases) {
+    const result = refPurchaseCharge(c.subtotal, c.taxPct, c.taxLimitPct);
+    const expected = result
+      ? { valid: true, tax: result.tax, charge: result.charge }
+      : { valid: false, tax: null, charge: null };
+    const id = "purchase-charge-" + c.subtotal + "-tax" + c.taxPct + "-limit" + c.taxLimitPct;
+    push(id, { subtotal: c.subtotal, taxPct: c.taxPct, taxLimitPct: c.taxLimitPct }, expected, "integer");
+  }
+  // 7. NPC sales stay untaxed (no sale tax in C4/JS).
+  push(
+    "sale-no-castle-tax",
+    { basePrice: 768, taxPct: 15, taxLimitPct: 15 },
+    { npcBuyPrice: refNpcBuyPrice(768), saleTax: 0 },
+    "integer",
+  );
+  addFile("shop-tax.json", makeFile(["shop.castle_tax"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+}
+
 // Load the real pre-cutover JS modules from git when available and cross-check the transcription.
 function gitShow(relPath) {
   try {
@@ -4057,6 +4254,157 @@ function crossCheck() {
       assertClose({ aFailure: jsA.failure, bFailure: jsB.failure, settlementFailure: refTradeCombineFailures(jsA, jsB) }, v.expected, "trade settlement JS " + v.id);
     }
   }
+  // ---- D2 castle shop tax/treasury vectors vs pre-cutover JS ----------------
+  const cfState = {
+    castleId: 1,
+    taxLimitPct: 15,
+    npc: { locX: -86385, locY: 243267, locZ: -3717 },
+    siege: null,
+    adenSiege: null,
+  };
+  const realSsqRules = loadPreCutover("src/GameServer/Events/SevenSigns/Rules.js");
+  const realCastleFinance = loadPreCutover("src/GameServer/Siege/CastleFinance.js", {
+    require: (p) => {
+      if (p === "./Rules") return { territoryCastleId: () => cfState.castleId };
+      if (p === "../Events/SevenSigns") return { taxLimit: () => cfState.taxLimitPct };
+      if (p === "./Runtime") return { battlefield: (id) => (id === 5 ? cfState.adenSiege : cfState.siege) };
+      throw new Error("unexpected require " + p);
+    },
+  });
+  const realCastleServices = loadPreCutover("src/GameServer/Siege/CastleServices.js", {
+    require: (p) => {
+      if (p === "./Rules") {
+        return {
+          distance: () => 0,
+          position: (npc) => ({ locX: npc.locX, locY: npc.locY, locZ: npc.locZ, head: 0 }),
+          contains: () => true,
+          side: () => null,
+          territoryCastleId: () => cfState.castleId,
+        };
+      }
+      if (p === "./Runtime") return { battlefield: (id) => (id === 5 ? cfState.adenSiege : cfState.siege) };
+      if (p === "../World/NpcObjectIndex") return { find: () => cfState.npc };
+      if (p === "./CastleFinance") return realCastleFinance;
+      if (p === "../Clan/ClanRules" || p === "../Item/ItemTemplateIndex"
+        || p === "../Inventory/InventoryLimits" || p === "../Inventory/InventoryMutationQueue"
+        || p === "../Items/C4MercTickets" || p === "../World/GroundItems") return {};
+      throw new Error("unexpected require " + p);
+    },
+    invoke: () => ({}),
+  });
+  if (!realSsqRules || !realCastleFinance || !realCastleServices || !realSellRules) {
+    throw new Error("D2 castle tax JS cross-check module unavailable");
+  }
+  const taxQuoteJs = (price, taxPct, taxLimitPct) => {
+    cfState.taxLimitPct = taxLimitPct;
+    return realCastleFinance.taxQuote({ state: { residence: { tax: taxPct } } }, price);
+  };
+  const shopQuoteJs = (state) => {
+    cfState.castleId = state.castleId;
+    cfState.taxLimitPct = state.taxLimitPct;
+    cfState.siege = {
+      definition: { id: state.castleId },
+      state: { owner: state.ownerClanId || 0, residence: { tax: state.taxPct } },
+    };
+    const result = realCastleServices.shopTaxes({ activeNpcTalk: { objectId: 1 } }, []);
+    return result ? { castleId: state.castleId, ownerClanId: state.ownerClanId, rate: result.rate } : null;
+  };
+  const shopTaxFile = JSON.parse(files.get("oracle-vectors/shop-tax.json"));
+  for (const v of shopTaxFile.vectors) {
+    if (v.id.startsWith("tax-limit-")) {
+      const state = {
+        period: v.inputs.period,
+        winner: v.inputs.winner,
+        owners: [0, 0, 0, v.inputs.ownersStrife],
+      };
+      const strife = realSsqRules.controls(state, realSsqRules.STRIFE)
+        ? state.owners[realSsqRules.STRIFE] : 0;
+      assertClose({ strife, taxLimitPct: [15, 5, 25][strife] }, v.expected, "tax limit " + v.id);
+    } else if (v.id.startsWith("tax-quote-")) {
+      const tax = taxQuoteJs(v.inputs.price, v.inputs.taxPct, v.inputs.taxLimitPct);
+      assertClose({ tax, displayPrice: v.inputs.price + tax }, v.expected, "tax quote " + v.id);
+    } else if (v.id.startsWith("display-vs-charge-")) {
+      const displayUnit = v.inputs.basePrice
+        + taxQuoteJs(v.inputs.basePrice, v.inputs.taxPct, v.inputs.taxLimitPct);
+      const subtotal = v.inputs.basePrice * v.inputs.count;
+      const tax = taxQuoteJs(subtotal, v.inputs.taxPct, v.inputs.taxLimitPct);
+      assertClose({
+        displayUnit,
+        displaySum: displayUnit * v.inputs.count,
+        subtotal,
+        tax,
+        charge: subtotal + tax,
+      }, v.expected, "display vs charge " + v.id);
+    } else if (v.id.startsWith("quote-")) {
+      const initialQuote = shopQuoteJs(v.inputs.initial);
+      const currentQuote = shopQuoteJs(v.inputs.current);
+      const same = initialQuote === null ? currentQuote === null
+        : currentQuote !== null && initialQuote.castleId === currentQuote.castleId
+          && initialQuote.ownerClanId === currentQuote.ownerClanId
+          && initialQuote.rate === currentQuote.rate;
+      assertClose({ initialQuote, currentQuote, changed: !same }, v.expected, "quote state " + v.id);
+    } else if (v.id.startsWith("distribute-")) {
+      const { seller, aden, taxLimitPct, tax } = v.inputs;
+      cfState.taxLimitPct = taxLimitPct;
+      cfState.adenSiege = aden ? {
+        definition: { id: aden.castleId },
+        state: {
+          owner: aden.ownerClanId || 0,
+          residence: { tax: aden.taxPct, treasury: aden.treasury },
+        },
+      } : null;
+      const sellerSiege = {
+        definition: { id: seller.castleId },
+        state: {
+          owner: seller.ownerClanId || 0,
+          residence: { tax: seller.taxPct, treasury: seller.treasury },
+        },
+      };
+      // When Aden itself is the selling castle, `Runtime.battlefield(5)` is the
+      // same object as the seller siege, so JS `aden !== siege` is false (no tribute).
+      if (seller.castleId === 5) cfState.adenSiege = sellerSiege;
+      const residence = { tax: seller.taxPct, treasury: seller.treasury };
+      const result = realCastleFinance.distributeTax(sellerSiege, residence, tax);
+      const expectedIncome = [];
+      if (v.expected.sellerCredit > 0) expectedIncome.push([seller.castleId, v.expected.sellerCredit]);
+      if (v.expected.adenCredit > 0) expectedIncome.push([5, v.expected.adenCredit]);
+      assertClose(
+        [...result.income].map(([id, amount]) => [id, amount]),
+        expectedIncome,
+        "distribute income " + v.id,
+      );
+      assertClose(residence.treasury, v.expected.sellerTreasury, "distribute seller treasury " + v.id);
+      if (v.expected.adenCredit > 0) {
+        const other = result.otherCastles.find(([castle]) => castle.definition.id === 5);
+        if (!other) throw new Error("distribute aden credit missing " + v.id);
+        assertClose(other[1].residence.treasury, v.expected.adenTreasury, "distribute aden treasury " + v.id);
+      } else {
+        assertClose(v.expected.adenTreasury, aden ? aden.treasury : 0, "distribute aden unchanged " + v.id);
+      }
+      const tribute = aden && aden.ownerClanId !== null && aden.ownerClanId !== undefined
+        && Number(aden.ownerClanId) > 0 && aden.castleId !== seller.castleId
+        ? taxQuoteJs(tax, aden.taxPct, taxLimitPct) : 0;
+      assertClose(tribute, v.expected.tribute, "distribute tribute " + v.id);
+    } else if (v.id.startsWith("purchase-charge-")) {
+      const tax = taxQuoteJs(v.inputs.subtotal, v.inputs.taxPct, v.inputs.taxLimitPct);
+      const charge = v.inputs.subtotal + tax;
+      if (v.expected.valid) {
+        assertClose(
+          { valid: charge <= CASTLE_MAX_ADENA, tax, charge },
+          v.expected,
+          "purchase charge " + v.id,
+        );
+      } else {
+        // `CastleServices.purchaseTaxedShop` calls bounded(subtotal + tax, MAX_ADENA).
+        if (charge <= CASTLE_MAX_ADENA) throw new Error("expected JS Adena-cap rejection " + v.id);
+        assertClose({ valid: false, tax: null, charge: null }, v.expected, "purchase charge reject " + v.id);
+      }
+    } else if (v.id === "sale-no-castle-tax") {
+      assertClose({ npcBuyPrice: realSellRules.npcBuyPrice(v.inputs.basePrice), saleTax: 0 }, v.expected, "sale no tax " + v.id);
+    } else {
+      throw new Error("unexpected shop-tax vector " + v.id);
+    }
+  }
 }
 
 function validateGeneratedFiles() {
@@ -4130,6 +4478,7 @@ buildWarehouse();
 buildInventoryCapacity();
 buildTradeCapacity();
 buildShopSell();
+buildShopTax();
 buildD2DataBaseline();
 
 validateGeneratedFiles();
