@@ -1,7 +1,7 @@
 import Aeneas
 import GeodataLean.L2GeodataVerified
 
-open Aeneas Aeneas.Std Result GeodataLean
+open Aeneas Aeneas.Std Result l2_geodata_verified
 
 namespace GeodataLean.Proofs
 

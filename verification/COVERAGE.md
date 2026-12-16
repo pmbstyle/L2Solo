@@ -1,4 +1,4 @@
-# Verification coverage report — EXP progression, C4 rules, and economy/inventory
+# Verification coverage report — 8 promoted verified cores (EXP progression, C4 rules, economy, combat, stat, geodata, planner, wish)
 
 This report is deliberately explicit about what is machine-proven, what is only tested, and what is
 outside the Aeneas scope. No claim below is stronger than the linked theorem or test.
@@ -10,10 +10,17 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | §1–§5 | Kill/party/death/quest-commit/persistence/living-world EXP paths call the verified helpers (`resolve_exp_progression` / `level_for_experience`). |
 | `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 19 | §6 | Re-exported by `l2-c4-rules-core`; called by stat/enchant/price/weight rule paths (see §6.3). |
 | `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | §7 | Called by `l2-persist-core` (Adena/stack) and `l2-server` (enchant, warehouse/persistence; see §7.3). |
+| `crates/l2-combat-verified` | `crates/l2-combat-lean` | 7 | §9.1 | `l2-matchup-core` calls `whole_pull` / `clamp_hit_chance_permille`; `l2-hot-combat-core` calls `clamp_hit_chance_permille` / `melee_reflection_split`; the other functions are exact discrete specs (see §9.1). |
+| `crates/l2-stat-verified` | `crates/l2-stat-lean` | 7 | §9.2 | All six verified functions are called by `l2-stat-core`. |
+| `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
+| `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
+| `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
 | `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 217 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64 runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
-work); §6 covers `l2-c4-rules-verified` and §7 covers `l2-economy-verified`.
+work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
+clean-room reference model, and §9 covers the five promoted prototype pairs. All eight Aeneas/Lean
+proof pairs are gated by `verification/verify.sh` and `.github/workflows/lean-verification.yml`.
 
 **Authoritative JS reference:** the commit immediately before the native Rust cutover
 (`2dc729593^`, also `b7df731ac`) is the reference for behavior; the older snapshot `559c85a0b`
@@ -105,8 +112,9 @@ tested-only. This decision is coordinated with exp-fix and the test program.
 - SQLite persistence of `level`/`exp`/`sp`, `CharacterWriteQueue`, relogin behaviour.
 - Level-up side effects: stat/vital recalculation, skill learning, packets (`UserInfo`,
   `StatusUpdate`, `SystemMessage`/`ConsoleText`), death EXP loss, karma, party/raid split.
-- `f64` combat/stat/gap/base formulas (existing Lean work covers separate integer stat/combat
-  primitives in `crates/l2-*-verified`; see `crates/README.md`).
+- `f64` combat/stat/gap/base formulas and continuous expected-hit/expected-cost math (the promoted
+  pairs cover separate integer stat/combat/geodata/planner/wish primitives; see §9 and
+  `crates/README.md`).
 
 ## 5. Known limitations and follow-ups
 
@@ -316,5 +324,141 @@ semantic drift (1e-9 relative tolerance for f64 fields) and committed hashes; `c
 Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
 context wiring (tracked by issue 295), hot NPC combat max HP not yet using Strong Type scaling,
 pet/summon reward shares, and reference-emulator divergences. The Lean asset inventory of the
-eight existing proof pairs is in `verification/c4/lean-assets.md` (three canonical, five
-prototypes outside `verify.sh`).
+eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
+prototypes now covered by `verify.sh` and `lean-verification.yml`).
+
+## 9. Promoted prototype pairs — combat, stat, geodata, planner, wish
+
+These five pairs were previously runtime-wired prototypes outside `verify.sh`, `check-proofs.sh`,
+`extract-lean.sh` and the Lean CI path filters. They are promoted in this change: each now has a
+checked-in root module (`CombatLean.lean`, `StatLean.lean`, `GeodataLean.lean`,
+`PlannerLean.lean`, `WishLean.lean`), an Aeneas-generated model that matches fresh extraction
+byte-for-byte, `Proofs.lean`, and a `CheckAxioms.lean` that audits every theorem. The geodata model
+was regenerated from Aeneas so its generated namespace is `l2_geodata_verified` (no hand-edit), and
+`GeodataLean/Proofs.lean` opens that namespace while keeping its proof namespace
+`GeodataLean.Proofs`.
+
+| Pair | Verified crate | Lean crate | Theorems | Axiom audit | Extraction drift | CI |
+|---|---|---|---:|---|---|---|
+| combat | `crates/l2-combat-verified` | `crates/l2-combat-lean` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| stat | `crates/l2-stat-verified` | `crates/l2-stat-lean` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| geodata | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| planner | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| wish | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | 11/11 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+
+All 43 prototype theorems depend only on `propext`, `Classical.choice`, `Quot.sound`; no Lean
+crate contains `sorry` or `admit`. Each verified Rust crate is a Cargo workspace member with inline
+`#[cfg(test)]` tests, so `cargo test --workspace --locked` (and the `progression-core` CI job) runs
+them; `VERIFY_KEYS` defaults to all eight pairs in `verification/verify.sh`. Each matrix job builds
+one prototype Lean project per runner to avoid materializing five ~7.3 GB Mathlib trees on one
+runner.
+
+### 9.1 Combat — `l2-combat-verified` / `crates/l2-combat-lean`
+
+| Verified function | Lean theorem(s) | Proven property |
+|---|---|---|
+| `whole_pull` | `whole_pull_spec` | result `≥ 1`; input `≥ 1` is preserved |
+| `clamp_hit_chance_permille` | `clamp_hit_chance_spec` | result in `[200, 980]` for every `u64` |
+| `clamp_magic_success_centipct` | `clamp_magic_success_spec` | result in `[100, 9900]` for every `u64` |
+| `melee_reflection_split` | `melee_reflection_split_spec` | bow redirects nothing; `out_damage ≤ damage`, `reflected ≤ damage`, `reflected ≤ max_hp`, `out_damage + reflected ≤ damage` (under `damage * percent ≤ u64::MAX`) |
+| `owner_hate_cap` | `owner_hate_cap_spec` | `cap ≤ pet_damage`; tight (`pet_damage < cap + owner_hit`) when `owner_hit > 0` |
+| `pack_factor_2000` | `pack_factor_2000_spec` | for `1 ≤ k ≤ 1e9`: `(k+1)*1000 ≤ result ≤ 2*k*1000` |
+| `spot_penalty_score` | `spot_penalty_score_spec` | result `≤ 500`; `≤ 250` when `solo_safety = false` |
+
+- **Runtime wiring:** `l2-matchup-core` calls `whole_pull` and `clamp_hit_chance_permille`;
+  `l2-hot-combat-core` calls `clamp_hit_chance_permille` and `melee_reflection_split`.
+- **Tested only / not proven:** the continuous expected-hit `f64` formulas and other `f64` wrappers
+  in `l2-matchup-core` / `l2-hot-combat-core`; the discrete `clamp_magic_success_centipct`,
+  `owner_hate_cap`, `pack_factor_2000` and `spot_penalty_score` functions are exact runtime-tested
+  specifications of rules whose continuous counterparts stay in `f64`, and they are not called on
+  the hot runtime path. `melee_reflection_split_spec` assumes the product fits in `u64` (C4 values
+  do).
+- **Limitations:** the overflow-fit precondition above; combat `f64` parity stays covered by crate
+  tests and C4 reference vectors, not by Lean.
+
+### 9.2 Stat — `l2-stat-verified` / `crates/l2-stat-lean`
+
+| Verified function | Lean theorem(s) | Proven property |
+|---|---|---|
+| `clamp_effective_base_stat` | `clamp_effective_base_stat_spec` | result `≥ 1`; raw values `≥ 1` preserved |
+| `clamp_vital_index` | `clamp_vital_index_spec` | for `1 ≤ table_len`, index `< table_len` (panic-freedom) |
+| `clamp_magic_crit_permille` | `clamp_magic_crit_permille_spec` | result `≤ 300` for every `i64` |
+| `clamp_positive_stat` | `clamp_positive_stat_spec` | result `≥ 1`; raw values `≥ 1` preserved |
+| `clamp_nonneg_stat` | `clamp_nonneg_stat_spec` | non-positive raw maps to `0`; non-negative raw preserved |
+| `requirements_bitmask_holds` | `requirements_bitmask_unconditional`, `requirements_bitmask_shield_required` | zero requirement flags always pass; `REQ_FLAG_SHIELD` set with no shield always fails |
+
+- **Runtime wiring:** `l2-stat-core` imports and calls all six verified functions.
+- **Tested only / not proven:** the full branch-by-branch equivalence of `requirements_bitmask_holds`
+  for every weapon/armor/set/shield flag combination (only the two claims above are proven); the
+  `f64` stat accumulation/multiplier logic, class vital tables and C4 reference data in
+  `l2-stat-core` and `l2-c4-rules-core`; requirement matching against actual gear catalogs.
+- **Limitations:** the two bitmask theorems are specific properties, not a full functional
+  specification of `numbersPass`; the verified surface is integer/bitmask clamping and those two
+  claims.
+
+### 9.3 Geodata — `l2-geodata-verified` / `crates/l2-geodata-lean`
+
+| Verified function | Lean theorem(s) | Proven property |
+|---|---|---|
+| `decode_cell_z` | `decode_cell_z_spec` | total; output in `[-16384, 16376]` and a multiple of 8 |
+| `decode_cell_nswe` | `decode_cell_nswe_spec` | total; output in `[0, 15]` |
+| `cell_step_allowed` | `cell_step_allowed_spec`, `cell_step_closed_or_steep_rejected` | exact iff `(from_nswe & exit) ≠ 0 ∧ to_nswe ≠ 0 ∧ to_z - from_z ≤ 64`; blocked destination or climb `> 64` is rejected |
+| `block_index_in_region` | `block_index_in_region_spec` | total; output `< 65536` for all `u32` pairs |
+| `cell_in_block` | `cell_in_block_spec` | total; output `< 64` for all `u32` pairs |
+| `vertical_heuristic_units` | `vertical_heuristic_units_spec`, `vertical_heuristic_symmetric` | multiple of 16; 0 at goal; exact ceiling steps; symmetric in its endpoints |
+| `see_over_clear` | `see_over_clear_spec` | total; `true ↔ cur_z - ref_z ≤ 64` |
+
+- **Runtime wiring:** `l2-geodata-core` imports and calls all seven verified functions; `l2-server`
+  geodata paths use `l2-geodata-core`.
+- **Tested only / not proven:** A* search/priority-queue behavior, path reconstruction, straight-walk
+  and multi-point LOS loops, barrier/obstacle and virtual-obstacle data, region/cell layer storage
+  and map loading in `l2-geodata-core`. Only the integer primitives above are proven.
+- **Limitations:** the generated model uses Aeneas's namespace `l2_geodata_verified`; the proof
+  namespace remains `GeodataLean.Proofs`. Theorems are stated over the Aeneas `Std` scalar types
+  (`U16`/`U32`/`I32`).
+
+### 9.4 Planner — `l2-planner-verified` / `crates/l2-planner-lean`
+
+| Verified function | Lean theorem(s) | Proven property |
+|---|---|---|
+| `deep_blue_penalty_capped` | `deep_blue_penalty_capped_spec`, `deep_blue_penalty_monotone` | total; in `[0, 100]`; exact bands (0 below gap 9, 100 at gap ≥ 20, `(gap-8)*9` between); non-decreasing in killer level |
+| `voluntary_hunt_band_ok` | `voluntary_hunt_band_ok_spec`, `voluntary_hunt_band_economic_superset` | raids and non-positive levels admitted; exact `-7` / `-15` thresholds otherwise; economic band is a superset of ordinary band |
+| `solo_safe_level_ok` | `solo_safe_level_ok_spec` | raid/hard-party always false; otherwise exact `target_level ≤ solo_bound` |
+| `max_source_level_ok` | `max_source_level_ok_spec` | uncapped searches and raids admitted; otherwise exact `target_level ≤ max_source_level` |
+| `spot_suitable_density_ok` | `spot_suitable_density_ok_spec` | total across all `u32` (no `eligible * 4` overflow); exact density predicates |
+| `spot_habit_fnv_step` | `spot_habit_fnv_step_total` | total/panic-free for all `u32` |
+| `mulberry_mix` | `mulberry_mix_total` | total/panic-free for all `u32` |
+
+- **Runtime wiring:** `l2-planner-core` imports and calls all seven verified functions (including its
+  `deep_blue_rule`, hunt-band/level gates, spot suitability and `spot_habit_roll`).
+- **Tested only / not proven:** spot ranking/scoring, gear acquisition planning, expected drop
+  value `f64` math, `HABIT_BAND` comparisons, source routes and habit-band parity with JS; the FNV
+  step and Mulberry finalizer are proven total/panic-free only (distribution/parity is tested, not
+  proven).
+- **Limitations:** the proofs cover the integer gate predicates and totality, not the search/ranking
+  algorithms built on top of them.
+
+### 9.5 Wish — `l2-wish-verified` / `crates/l2-wish-lean`
+
+| Verified function | Lean theorem(s) | Proven property |
+|---|---|---|
+| `remaining_quantity` | `remaining_quantity_spec` | total for all `u64`; `used_physical ≤ free_physical`; `used_incoming ≤ accepted_incoming`; `used_physical + used_incoming + to_order = required`; `to_execute = used_incoming + to_order` |
+| `cash_charge` | `cash_charge_spec` | never panics; result equals `price - reserved` (natural difference) and `≤ price` |
+| `allocate_item_stock` | `allocate_item_stock_spec` | under inventory-fit and prior-claim preconditions: no double-spend, monotone `used`, exact claim conservation |
+| `merge_used_bound` | `merge_used_bound_spec` | monotone merge of two claims; preserves any inventory cap that bounds both inputs |
+| `ceil_batches` | `ceil_batches_spec` | for divisor `≥ 1` and `amount < u64::MAX`: covers `amount` and is tight |
+| `command_draws` | `command_draws_spec` | same coverage/tightness for native command draws |
+| `is_better_rank` | `is_better_rank_irrefl`, `is_better_rank_asymm`, `is_better_rank_trans` | strict weak ordering (irreflexive, asymmetric, transitive) |
+| `merged_branches` | `merged_branches_base_spec` | base cases `kinds ≤ 1` or `batches = 0` return `1` without panic |
+| `scale_until_success` | `scale_until_success_spec` | expected cost `≥ cost`; equals `cost` at `10000` bps (under `cost * 10000 ≤ u64::MAX`) |
+
+- **Runtime wiring:** `l2-wish-core` imports and calls `allocate_item_stock` (which internally calls
+  `remaining_quantity`), `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`;
+  `l2-wish-core` is a direct `l2-server` dependency.
+- **Tested only / not proven:** the general recursion of `merged_branches` for `kinds = 2,
+  batches > 0` (the runtime branch-count path), `cash_charge`, `is_better_rank` and
+  `scale_until_success` whose runtime counterparts in `l2-wish-core` are separate `f64`/ordering
+  implementations (for example `admit.rs` cash charge, plan ranking and `until_success` scaling),
+  plus the wish-network search, branch enumeration and candidate ranking as a whole.
+- **Limitations:** no end-to-end optimality or completeness claim for the wish solver; only the
+  listed discrete invariants are proven.

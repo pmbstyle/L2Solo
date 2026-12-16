@@ -1,8 +1,19 @@
 #!/usr/bin/env bash
 # Re-extract an Aeneas/Lean 4 model from a verified Rust crate via Charon + Aeneas.
 #
-#   verification/extract-lean.sh <progression|c4-rules|economy>            # regenerate model
-#   verification/extract-lean.sh <progression|c4-rules|economy> --check    # drift check
+#   verification/extract-lean.sh <key>            # regenerate model
+#   verification/extract-lean.sh <key> --check    # drift check
+#   verification/extract-lean.sh --help           # list supported keys
+#
+# Supported keys (all 8 promoted verified/Lean pairs):
+#   progression   l2-progression-verified -> l2-progression-lean/ProgressionLean
+#   c4-rules      l2-c4-rules-verified    -> l2-c4-rules-lean/C4Lean
+#   economy       l2-economy-verified     -> l2-economy-lean/EconomyLean
+#   combat        l2-combat-verified      -> l2-combat-lean/CombatLean
+#   stat          l2-stat-verified        -> l2-stat-lean/StatLean
+#   geodata       l2-geodata-verified     -> l2-geodata-lean/GeodataLean
+#   planner       l2-planner-verified     -> l2-planner-lean/PlannerLean
+#   wish          l2-wish-verified        -> l2-wish-lean/WishLean
 #
 # Portable overrides (no paths are hard-coded):
 #   AENEAS_TOOLCHAIN_DIR  directory holding charon, aeneas and backends/lean
@@ -15,9 +26,29 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 
+usage() {
+  cat <<'EOF'
+usage: verification/extract-lean.sh <key> [extract|--check]
+
+Keys (8 promoted verified/Lean pairs):
+  progression  c4-rules  economy  combat  stat  geodata  planner  wish
+
+  extract (default)  regenerate the checked-in Aeneas Lean model
+  --check            fail if the checked-in model differs from a fresh extraction
+
+Environment overrides:
+  AENEAS_TOOLCHAIN_DIR, CHARON, AENEAS, AENEAS_LEAN_DIR, RUSTUP_TOOLCHAIN,
+  VERIFY_CARGO_TARGET_DIR
+EOF
+}
+
 KEY="${1:-}"
 MODE="${2:-extract}"
 case "$KEY" in
+  -h|--help)
+    usage
+    exit 0
+    ;;
   progression)
     LLBC_NAME="L2ProgressionVerified"
     CRATE_DIR="$REPO/crates/l2-progression-verified"
@@ -33,8 +64,33 @@ case "$KEY" in
     CRATE_DIR="$REPO/crates/l2-economy-verified"
     OUT_DIR="$REPO/crates/l2-economy-lean/EconomyLean"
     ;;
+  combat)
+    LLBC_NAME="L2CombatVerified"
+    CRATE_DIR="$REPO/crates/l2-combat-verified"
+    OUT_DIR="$REPO/crates/l2-combat-lean/CombatLean"
+    ;;
+  stat)
+    LLBC_NAME="L2StatVerified"
+    CRATE_DIR="$REPO/crates/l2-stat-verified"
+    OUT_DIR="$REPO/crates/l2-stat-lean/StatLean"
+    ;;
+  geodata)
+    LLBC_NAME="L2GeodataVerified"
+    CRATE_DIR="$REPO/crates/l2-geodata-verified"
+    OUT_DIR="$REPO/crates/l2-geodata-lean/GeodataLean"
+    ;;
+  planner)
+    LLBC_NAME="L2PlannerVerified"
+    CRATE_DIR="$REPO/crates/l2-planner-verified"
+    OUT_DIR="$REPO/crates/l2-planner-lean/PlannerLean"
+    ;;
+  wish)
+    LLBC_NAME="L2WishVerified"
+    CRATE_DIR="$REPO/crates/l2-wish-verified"
+    OUT_DIR="$REPO/crates/l2-wish-lean/WishLean"
+    ;;
   *)
-    echo "usage: $0 <progression|c4-rules|economy> [extract|--check]" >&2
+    usage >&2
     exit 2
     ;;
 esac
@@ -100,7 +156,7 @@ case "$MODE" in
     echo "OK: checked-in $LLBC_NAME Lean model matches Aeneas extraction byte-for-byte"
     ;;
   *)
-    echo "usage: $0 <progression|c4-rules|economy> [extract|--check]" >&2
+    usage >&2
     exit 2
     ;;
 esac
