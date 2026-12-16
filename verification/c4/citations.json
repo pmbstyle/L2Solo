@@ -2543,7 +2543,7 @@
   },
   "oracleVectorFiles": {
     "oracle-vectors/damage-modifiers.json": {
-      "sha256": "1e46d92edaa9c1cc25e6e60c0e5ad8344d6e1effe023a2aed026fe5f9600eef8",
+      "sha256": "c4020585bbb679f67cf09504ee99a313dc771ed6f04dbdaedf94ad1cc4b71abc",
       "rules": [
         "stats.effect_stat_keys",
         "damage.target_modifiers",
@@ -2864,7 +2864,7 @@
       ]
     },
     "oracle-vectors/npc-template-content.json": {
-      "sha256": "1bf9155b9dfc3f02faf510a88c5eb1f627ea6a14f1674067c7e84f5de1f238fd",
+      "sha256": "cddcd30425f68eef82df8cca34b2f9916865adcc5546f98fd5e7328f5b9953ae",
       "rules": [
         "npc.grand_boss_overlay"
       ],

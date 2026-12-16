@@ -3509,7 +3509,17 @@ function buildNpcTemplateContent() {
   }, { perNpc: rewardBasisPerNpc }, 'f64+integer', ['l2solo-data-grand-bosses', 'l2solo-js-mob-experience', 'l2solo-js-grand-boss-rules'], 'reference_formula'));
   vectors.push(vec('npc.grand_boss_overlay', 'overlay-unmodeled-sections', {
     overlaySource: GRAND_BOSS_OVERLAY_PATH,
-    modeledSlice: 'NpcTemplate fields only; template.grandBoss/raidCurse/ai, traits.race, skillRows/skillTemplates, minions/ambientSpawns/respawnHours/locations, and RaidBossBalance are outside this slice',
+    modeledSlice: 'NpcTemplate combat/vitals/clan/EXP-SP fields, traits.race with NpcTraits.isUndead (12054/12055 undead), and passive skillRows for target/PvP modifiers and Strong Type bindings are wired. Outside this slice: active overlay skill execution/catalogue (39 skillRows, 11 skillTemplates), template.grandBoss/raidCurse/ai flags and AI assignment, grandBossOwnerId/minions/ambientSpawns/respawnHours/locations encounter runtime, and the RaidBossBalance 0.75 policy.',
+    wiredSections: [
+      'traits.race and NpcTraits.isUndead (12054 Death Knight and 12055 Death Wraith undead; 365 loaded undead templates)',
+      'passive skillRows for target/PvP modifiers and Strong Type bindings (12001/12169 bow+fire vulnerabilities, 12054/12055 holy vulnerability; zero Strong Type maxHpMul bindings)',
+    ],
+    residualUnmodeled: [
+      'active overlay skill execution/catalogue/rotation (39 skillRows, 11 skillTemplates)',
+      'template.grandBoss/raidCurse/ai flags and AI assignment',
+      'grandBossOwnerId/minions (9)/ambientSpawns (27)/respawnHours/locations encounter runtime',
+      'RaidBossBalance 0.75 policy (issue 335)',
+    ],
   }, unmodeled, 'integer+boolean', ['l2solo-data-grand-bosses', 'l2solo-js-grand-boss-rules', 'l2solo-js-grand-boss-runtime', 'l2solo-js-ai-data', 'l2solo-js-npc-traits'], 'reference_data_comparison'));
   addFile('npc-template-content.json', makeFile(['npc.grand_boss_overlay'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_data_comparison', 'reference_formula', 'public_reference_extract'], citationIds: [] }, vectors));
 }
@@ -5343,7 +5353,7 @@ const DM_RACE_STATS = { animal: 'pAtk-animals', beast: 'pAtk-monsters', construc
 // outside the target/PvP/race/undead/vulnerability/resist subset. They are not
 // "unhandled": the census reports their occurrences separately.
 const DM_HANDLED_EXISTING_KEYS = ['reflectDam'];
-const DM_MODIFIER_KEY_RE = /^(?:pAtkUndeadMul|pAtk-[a-z]+|pvp[A-Za-z]+Dmg|[A-Za-z]+WpnVuln|[A-Za-z]+Vuln|[A-Za-z]+Resist|shieldDefAngle|absorbDam(?:Mul)?|atkReuseMul|mCritRate|reflectSkill[A-Za-z]+|cancelAdd|reflectDam|breathAdd|gainHpMul)$/;
+const DM_MODIFIER_KEY_RE = /^(?:pAtkUndeadMul|pAtk-[a-z]+|pvp[A-Za-z]+Dmg|[A-Za-z]+WpnVuln|[A-Za-z]+Vuln|valakasPhysDmg|[A-Za-z]+Resist|shieldDefAngle|absorbDam(?:Mul)?|atkReuseMul|mCritRate|reflectSkill[A-Za-z]+|cancelAdd|reflectDam|breathAdd|gainHpMul)$/;
 const DM_SOURCE_FILES = {
   weaponSa: 'data/Items/weapon_sa.json',
   equipmentSkills: 'crates/l2-items-core/src/equipment_skills_data.rs',
@@ -5723,7 +5733,7 @@ function buildDamageModifiers() {
     relation: 'multiplicative keys (attacker bonuses, target weapon/element vulnerabilities, PvP damage) multiply, default 1; trait resistance keys add, default 0',
   }, keyAudit, 'integer+data_census', hitCitations.concat(['l2solo-js-skill-rules-data', 'l2solo-js-equipment-skills-data', 'l2solo-js-weapon-sa-data']), 'reference_data_comparison'));
   vectors[vectors.length - 1].notes =
-    'Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot.';
+    'Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln/valakasPhysDmg and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot.';
 
   // ---- damage.target_modifiers: HitRules.targetModifier matrix ----
   const targetVec = (id, hit, targetStats, attackerStats, method = 'reference_formula_checked_against_js') => {

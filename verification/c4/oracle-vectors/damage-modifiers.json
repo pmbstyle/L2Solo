@@ -472,6 +472,7 @@
             "shieldDefAngle",
             "sleepVuln",
             "stunVuln",
+            "valakasPhysDmg",
             "valakasVuln"
           ]
         }
@@ -487,7 +488,7 @@
           "l2solo-js-weapon-sa-data"
         ]
       },
-      "notes": "Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot."
+      "notes": "Remaining modifier-family keys still ignored by EffectStatModifiers::apply_stat are listed under unhandledModifierKeysBySource (weapon SA, equipment item skills, armor sets and skill rules), including armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, skill-rule valakasVuln/valakasPhysDmg and trait effect vulnerabilities. reflectDam is already handled by apply_stat and is reported under handledExistingModifierKeyOccurrences, not as unhandled; physicalDmg/magicalDmg do not occur in these data sources. Seven of the 13 resist keys (cancelResist plus the six elemental resists) have no current data source; the accumulator still supports them for the full snapshot."
     },
     {
       "id": "magic-element-fire",

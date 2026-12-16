@@ -249,6 +249,10 @@ fn data_audit_vectors_are_consistent_with_loaded_data() {
         .filter_map(Value::as_str)
         .collect();
     assert!(skill_unhandled.contains(&"valakasVuln"), "valakasVuln is an unhandled skill-rule vulnerability");
+    assert!(
+        skill_unhandled.contains(&"valakasPhysDmg"),
+        "valakasPhysDmg (2232 Slay Valakas 1.11) is an unhandled skill-rule damage stat"
+    );
     for list in [&weapon_unhandled, &armor_unhandled, &skill_unhandled] {
         assert!(!list.contains(&"reflectDam"), "reflectDam is handled by apply_stat, not unhandled");
         assert!(!list.contains(&"physicalDmg") && !list.contains(&"magicalDmg"));
