@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 351 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection, quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 400 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules and D3a Strong Type NPC combat max HP, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -285,9 +285,9 @@ withdraw functions (not a Rust export).
 ### 8.1 Proven in Lean 4
 
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression, rewards, D2 drop/spoil and D3a Strong Type NPC max HP rules for exact integers/rationals.
+C4 progression, rewards, D2 drop/spoil, D3a Strong Type NPC max HP and D1 resurrection rules for exact integers/rationals.
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**351** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**400** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -296,7 +296,7 @@ or none).
 | `C4Spec/Rewards.lean` | `level² * coeff`, gap `(5/6)^(gap-5)`, overhit `min(1/4, dmg/maxHp)`, round-before-rate pipeline | `calcAcquiredExpRat_natCast`, `gapFactor_of_le/gt`, `gapFactor_le_one`, `gapFactor_antitone_killer`, `overhitBonus_spec`, `adjustedExp_bounds`, `soloPipeline_order_matters` |
 | `C4Spec/Party.lean` | 1..9 bonus table, squared-level cutoff, share weights and rounding | `partyBonus_monotone`, `partyBonus_of_gt_nine`, `validMemberIndexes_nonempty/sorted/bounded`, `cutoffFactor_le_inv`, `shares_weights_sum_to_one`, `sum_rawShares_eq`, `roundedShare_spec` |
 | `C4Spec/DeathPenalty.lean` | 10/7/4% bps brackets, quartering, interval selection, half-up rounding, Lucky/no-penalty predicates and custom explicit reason fallback (`context.reason || explicit_no_penalty`) | `deathExpLossBps_low/mid/high/quarter`, `deathExpLossRate_spec`, `deathExpLossRate_le_interval`, `deathExpLoss_getD_le_interval`, `deathLevelInterval_at_isMaxLevel`, `hasLuckyProtection_true_iff`, `deathNoPenaltyReason_explicit/custom/empty`, `deathPenaltyLoss_le_expBefore/interval` |
-| `C4Spec/Resurrect.lean` | WIT-scaled restore with base floor and base+20/100 cap | `resurrectRestorePct_bounds`, `resurrectRestorePct_between`, `resurrectRestorePct_le_base_add_twenty`, `resurrectRestorePct_mono_wit` |
+| `C4Spec/Resurrect.lean` | WIT-scaled restore with base floor and base+20/100 cap; WIT-scaling scope (1016/1254 vs scrolls/pet); death restoration credit/total/applied caps; Mass Resurrection corpse-ally eligibility (dead, clan/alliance, radius, self excluded); pet revive restore; pending-entitlement single-use restore/clear | `resurrectRestorePct_bounds`, `resurrectRestorePct_between`, `resurrectRestorePct_le_base_add_twenty`, `resurrectRestorePct_mono_wit`, `skillRecoveryPct_1016`, `skillRecoveryPct_1254`, `skillRecoveryPct_raw_scrolls`, `deathRestoreCredit_le_expLost`, `deathRestoredExp_full_percent`, `deathRestoredExp_40_percent`, `deathRestoredExp_half_tie`, `massResurrectEligible_of_same_clan`, `massResurrectEligible_out_of_range`, `massResurrectEligible_self_excluded`, `petReviveRestoredExp_le_lost`, `petReviveRestoredExp_half_tie`, `entitlementRestore_once`, `entitlementRestore_after_clear` |
 | `C4Spec/Quest.lean` | quest rate composition, EXP/SP scaling with round-half-up, Adena rate fallback and floor scaling | `questRewardExp_of_integer_rates`, `questRewardSp_of_integer_rate`, `questAdenaEffectiveRate_override/fallback`, `questAdenaReward_of_integer_rate`, `questAdenaReward_bounds_of_nonneg_rate`, `floorClamped_spec_of_nonneg` |
 | `C4Spec/Karma.lean` | karma constants, PK-kill karma formula (max(1)-normalized levels), EXP-driven wash/lost cap | `pkKillKarma_le_max/ge_min`, `pkKillKarma_eq_min_of_low_pk`, `pkKillKarma_known_values` (incl. level-0 normalization), `karmaWashForExperience_spec/mono`, `karmaLostForExperience_le_held/le_wash`, `karmaLostForExperience_eq_held_of_wash_ge` |
 | `C4Spec/Pvp.lean` | PvP flag predicate, kill-outcome matrix, PvP/PK/karma tally transitions | `flagsAttacker_true_iff`, `killOutcome_flagged_white_pair`, `killOutcome_mutual_war`, `killOutcome_karma_victim`, `killOutcome_summon_white_unflagged`, `killOutcome_not_player`, `tallyAfterKill_pk/pvp/karma`, `tallyAfterKill_karma_reads_before_pk`, `tallyAfterKill_karma_le_max` |
@@ -321,7 +321,7 @@ skill lookup have no Aeneas model and stay `tested-only`.
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 43 rules (30 classified `tested-only`, 11 `proven`
+`verification/c4/rule-registry.json` has 48 rules (35 classified `tested-only`, 11 `proven`
 and 2 `open-gap` data baselines: the `open-gap` rules `item.data_reference_integrity` and
 `craft.recipe_data` pin the D2 data-invariant baseline under issue 318). The `proven` rules are
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
@@ -333,11 +333,11 @@ proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
 `death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
 against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`.
-`verification/c4/oracle-vectors/` contains 28 files / 1542 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 30 files / 1917 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 103 rows — 43 registry rules (30 tested-only, 11 proven, 2 open-gap
+`coverage-matrix.md`) maps all 108 rows — 48 registry rules (35 tested-only, 11 proven, 2 open-gap
 data baselines), 51 planned/residual open-gap areas plus the 2 open-gap rules (53 open-gap rows),
 2 data-verified controls and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
@@ -350,7 +350,9 @@ distinct missing ids in 634 references, 3,368 reward rows / 8,178 groups (11 ove
 semantics, over-cap policy, the raw stage-gives Adena exception, the D2-2 attacker-level fix, the
 scatter geodata landing simplification (R-D2-1), the 0.0001%-per-million Deep Blue floor
 equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot policy are recorded in
-`rule-registry.json` `knownDivergences` / vector annotations.
+`rule-registry.json` `knownDivergences` / vector annotations. The M2-3 resurrection batch records the pre-cutover JS base-floor divergence for WIT below 20, the DB credited-vs-applied restoration delta when `expBeforeDeath` caps, and the Lisvus vs pre-cutover pet revive `_expBeforeDeath`/`lostExp` difference in `resurrect.*` `knownDivergences` and vector annotations.
+
+The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`) with 49 new C4Spec/Resurrect theorems, 990 base-power/WIT vectors, 52 mass/pet vectors and 26 restoration/lifecycle vectors; `resurrect-restore.json` was extended from 693 to 990 vectors. Runtime 1016/scroll single-target resurrection, scroll reagent consumption, restoration rounding/caps and the pending-entitlement lifecycle are tested; mass 1254 and pet 2179 remain explicitly rejected (issue 295).
 
 ### 8.3 Resolved player-core discrepancies from the gap report
 
@@ -367,6 +369,7 @@ equivalence, overall > 100 yield semantics and the D2-4 warehouse 300-slot polic
   round-half-up/min-1 model and `npc-strong-type-hp.json` audits all 588 Strong Type NPC rows plus
   formula boundaries and the raw binding/skill-rule maxHpAdd scan. Strong Type reward scaling
   remains the PR #434 fix above.
+- **Resurrection batch (D1 M2-3)**: added `l2-cold-world-core::resurrect` (skill base-power/WIT scope, death restoration credit/total/applied caps, Mass Resurrection 1254 corpse-ally selection, pet 2179 revive restore, pending-entitlement lifecycle) and wired the restoration/respawn/clamp helpers into `persistence.rs`/`skills.rs`/`interaction.rs` plus scroll reagent consumption for 2014/2049/2062. Runtime tests cover scrolls 0/100/100, missing-scroll rejection, non-player corpse targets (dead NPC/summon, disconnected actors) rejected without reagent consumption, restoration rounding/extremes/caps, duplicate/relogin/restore-once and non-penalty clears; pet revive non-finite recovery clamps to 0 like PetRules; mass 1254 and pet 2179 remain explicitly rejected with issue 295 tracking.
 - **Resurrection base floor**: `calc_resurrect_restore_pct` now floors the WIT-scaled result at the
   base power; Shillien Oracle (base WIT 19) restores 70% for power 70 instead of 66.5%.
 - **Quest Adena scaling (G-09)**: `General.questAdenaRate` (fallback `questRewardRate`) is now

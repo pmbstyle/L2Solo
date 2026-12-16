@@ -1159,10 +1159,13 @@
         "skill 1228 expPenalty 0.9",
         "skill 1276 expPenalty 0.1",
         "skill 1277 expPenalty 0.1",
-        "skill 1278 expPenalty 0.1"
+        "skill 1278 expPenalty 0.1",
+        "skill 1254 power 0.0..55.0",
+        "skill 1254 TARGET_CORPSE_ALLY",
+        "skill 1254 skillRadius 900"
       ],
       "contentSha256": "ccb2949f0ae37fbc13def3cc181f945533c397f2d6a85ddf7a5e819d65afaebe",
-      "notes": "Lisvus skill XML 1200-1299.xml: expPenalty values for summon/servitor skills."
+      "notes": "Lisvus skill XML 1200-1299.xml: expPenalty values for summon/servitor skills and Mass Resurrection (1254) levels 1..6 power 0/20/30/40/50/55, TARGET_CORPSE_ALLY, skillRadius 900."
     },
     "lisvus-skills-xml-1300-1399": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1300-1399.xml",
@@ -1679,6 +1682,183 @@
       ],
       "contentSha256": "e51555aa97e1dc1a9b3dc819d854ad7b49e05aa2e2523c85ca1ef0df6735e694",
       "notes": "Native data loader contract used by the audit for load order and manifest closure: base item files before c4_* overrides, grand-boss overlay after catalogs, the reward file manifest, and the inline late-town NPC table. The loader source is hashed in the D2 data-audit source manifest."
+    },
+    "l2solo-js-revive": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/Revive.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/Revive.js",
+      "symbols": [
+        "revive",
+        "finishRevive"
+      ],
+      "contentSha256": "06de569d68189bd87b1f7482053b4e16d6eb27f126215b104379922d745c9df8",
+      "notes": "Pre-cutover JS Revive: 70% max HP respawn, EXP restore via DeathExperience.restoreFromResurrection, SocialAction 9 and non-resurrection clearPendingRestoration."
+    },
+    "l2solo-js-backpack": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Backpack.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Backpack.js",
+      "symbols": [
+        "useResurrectionItem",
+        "canResurrectTarget",
+        "applyResurrection",
+        "fetchSelectedResurrectionTarget",
+        "useSkillItem"
+      ],
+      "contentSha256": "29acbbc6a1bd4664a9b32c716d38abd6256637e06516d3ecc112ac2cd1e7fbf2",
+      "notes": "Pre-cutover JS item-use path: scroll items map to item skills (737/3936/3959, 6387), target validity (dead, range 400) and resurrection call consume the scroll at cast start."
+    },
+    "l2solo-js-attack": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Attack.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Attack.js",
+      "symbols": [
+        "resolveSkillTargets",
+        "isValidSkillTarget",
+        "distance2d"
+      ],
+      "contentSha256": "08fbaef67d4f8d37756bb3274f4d4c0abee4311f63fdbe6e3f8ecd33622d3112",
+      "notes": "Pre-cutover JS target expansion: corpse_ally mass resurrection selects dead clan/alliance members inside caster-centered radius 900; corpse_player/player-pet target validity."
+    },
+    "l2solo-js-skill-exec": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Actor/Generics/SkillExec.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Actor/Generics/SkillExec.js",
+      "symbols": [
+        "startCast"
+      ],
+      "contentSha256": "e54d3dfc1bc306eaec996d023ea88ff7add9a8fb8e2cbe3546323586f46fee85",
+      "notes": "Pre-cutover JS caster-centered cast dispatch: TARGET_CORPSE_ALLY starts a caster-centered cast; Attack expands targets."
+    },
+    "l2solo-js-pet-runtime": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Pets/PetRuntime.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Pets/PetRuntime.js",
+      "symbols": [
+        "revive",
+        "die"
+      ],
+      "contentSha256": "f6b69e351b40c08eb16c9fcd2e130d6a0198d3c75798d8861edf239b49a56752",
+      "notes": "Pre-cutover JS pet revive: restores round(lostExp * clamp(recovery,0,100)/100) EXP, recomputes pet level, clears dead/lostExp and restores HP/MP."
+    },
+    "l2solo-js-pet-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Pets/PetRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Pets/PetRules.js",
+      "symbols": [
+        "deathLoss",
+        "levelFor",
+        "clamp",
+        "POLICY"
+      ],
+      "contentSha256": "5faa964bf6646a25800d8c7458e3b875fc9cbbe8713322cf1640de4fc8ee71f4",
+      "notes": "Pre-cutover JS pet rules: pet level scan from c4-stats exp table, 20-minute corpse window and death-loss formula."
+    },
+    "l2solo-js-summon-control": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Npc/SummonControl.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Npc/SummonControl.js",
+      "symbols": [
+        "revivePet"
+      ],
+      "contentSha256": "8062c14e5c50539d0bbc02dff759a60cdfccb3b575f9fc09ac60547b8bae06d3",
+      "notes": "Pre-cutover JS pet resurrection dispatch (SummonControl.revivePet -> PetRuntime.revive) and pet revive packets."
+    },
+    "l2solo-js-active-skills-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Skills/Active/active.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Skills/Active/active.json",
+      "symbols": [
+        "skill 1016 levels/power",
+        "skill 1254 levels/power",
+        "skill 2014 power 0",
+        "skill 2049 power 100",
+        "skill 2062 power 100 item 3959",
+        "skill 2179 power 100 item 6387"
+      ],
+      "contentSha256": "8eacb73ea05ed8f9a363f480bf4dceb2008f6530249a20eced79c55e3bf5b31c",
+      "notes": "Pre-cutover L2Solo active-skill data: resurrection base powers, hit/reuse times and item consumption levels."
+    },
+    "l2solo-js-pet-stats-data": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/data/Pets/c4-stats.json",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "data/Pets/c4-stats.json",
+      "symbols": [
+        "rows"
+      ],
+      "contentSha256": "f6b6a6042dba59ab66e7541df0ff6f482682cfd12cb473e87f418e7a3bce210d",
+      "notes": "Pre-cutover L2Solo pet stats/EXP table used for pet revive level recomputation and pet death-loss interval audit."
+    },
+    "lisvus-skills-xml-1000-1099": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/1000-1099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/1000-1099.xml",
+      "symbols": [
+        "skill 1016 power 0.0..70.0",
+        "skill 1016 TARGET_CORPSE_PLAYER"
+      ],
+      "contentSha256": "6f9196b9ef6f464263314b824b8af7834cf87e7892e73c1515bf6da6ed16a4c2",
+      "notes": "Lisvus skill XML 1000-1099.xml: Resurrection (1016) levels 1..9 power table 0/20/30/40/50/55/60/65/70."
+    },
+    "lisvus-skills-xml-2000-2099": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/2000-2099.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/2000-2099.xml",
+      "symbols": [
+        "skill 2014 itemConsumeId 737",
+        "skill 2049 power 100 itemConsumeId 3936",
+        "skill 2062 power 100 itemConsumeId 3959"
+      ],
+      "contentSha256": "3dd5fbeb97ed4e94e187d36cd3307f0263a059f8772c82df124df7aae0bf5906",
+      "notes": "Lisvus skill XML 2000-2099.xml: resurrection scrolls 2014 (power 0), 2049 (power 100) and 2062 (power 100) with their consumed scroll item ids."
+    },
+    "lisvus-skills-xml-2100-2199": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/skills/2100-2199.xml",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/skills/2100-2199.xml",
+      "symbols": [
+        "skill 2179 power 100 itemConsumeId 6387"
+      ],
+      "contentSha256": "b1a8a2a0244a8468d1e4b050616fd165cc238e1aa49fdd0e38e224e5817a3a76",
+      "notes": "Lisvus skill XML 2100-2199.xml: Blessed Scroll of Resurrection: For Pets (2179), TARGET_CORPSE_PET, power 100, item 6387."
+    },
+    "lisvus-pet-instance": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/actor/instance/L2PetInstance.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/actor/instance/L2PetInstance.java",
+      "symbols": [
+        "doRevive",
+        "restoreExp",
+        "deathPenalty"
+      ],
+      "contentSha256": "2a5c99711800fa51e57b9fe1efaf17df34a83df1d2a75904cc5cc1e5d245e880",
+      "notes": "Lisvus L2PetInstance: doRevive(revivePower) restores lost pet EXP and revives; L2Solo pre-cutover JS uses the recorded lostExp instead of _expBeforeDeath."
     }
   },
   "oracleVectorFiles": {
@@ -2026,8 +2206,50 @@
         "lisvus-rates-properties"
       ]
     },
+    "oracle-vectors/resurrect-death-restoration.json": {
+      "sha256": "84eb15d9e3616f5253e981208e9034824ff21f677dba21777a9132c8dc6cea03",
+      "rules": [
+        "resurrect.death_restoration",
+        "resurrect.entitlement_lifecycle"
+      ],
+      "citationIds": [
+        "l2solo-js-database",
+        "l2solo-js-death-experience",
+        "l2solo-js-progression-cap",
+        "l2solo-js-revive",
+        "lisvus-formulas-resurrect",
+        "lisvus-pc-death"
+      ]
+    },
+    "oracle-vectors/resurrect-mass-pet.json": {
+      "sha256": "6237afc53e6f52e551192262723c55369a4f946db19796fa899482c019917b0b",
+      "rules": [
+        "resurrect.skill_recovery",
+        "resurrect.mass",
+        "resurrect.pet"
+      ],
+      "citationIds": [
+        "l2solo-js-active-skills-data",
+        "l2solo-js-attack",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-rules-native",
+        "l2solo-js-c4-skill-effects",
+        "l2solo-js-death-experience",
+        "l2solo-js-pet-rules",
+        "l2solo-js-pet-runtime",
+        "l2solo-js-pet-stats-data",
+        "l2solo-js-skill-exec",
+        "l2solo-js-summon-control",
+        "lisvus-formulas-resurrect",
+        "lisvus-pet-instance",
+        "lisvus-skills-xml-1000-1099",
+        "lisvus-skills-xml-1200-1299",
+        "lisvus-skills-xml-2000-2099",
+        "lisvus-skills-xml-2100-2199"
+      ]
+    },
     "oracle-vectors/resurrect-restore.json": {
-      "sha256": "9589cf23ac3c42a51bc1e3512e193edb8df1bdf966bdf76e07fe2b4d5a0c6942",
+      "sha256": "42955401723fa079b44958b9254ac8ddb0765e9ec145f7d738dda8628dab303c",
       "rules": [
         "resurrect.restore_percent"
       ],

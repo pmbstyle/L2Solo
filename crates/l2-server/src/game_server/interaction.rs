@@ -516,7 +516,7 @@ impl GameRuntime {
             "restart_to_town",
         );
 
-        let respawn_hp = (f64::from(snap.max_hp) * 0.7).round().max(1.0) as f32;
+        let respawn_hp = l2_cold_world_core::resurrect::respawn_hp(f64::from(snap.max_hp)) as f32;
         let spawn = self
             .world_data
             .default_spawn_for_class(class_id.max(0) as u32);

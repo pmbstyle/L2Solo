@@ -155,8 +155,15 @@ fn skill_item_requirement(
 
 /// JS Attack.shouldConsumeSkillItems: only DAMAGE, EFFECT, HEAL_PERCENT and
 /// SIEGE_FLAG casts consume generic reagents (summons use their own path).
+/// Resurrection scrolls 2014/2049/2062 are item-skill casts in JS
+/// (`Backpack.useResurrectionItem` spends the scroll at cast start), so the
+/// native skill-path scroll casts consume the same item (737/3936/3959) at
+/// landing; 1016 has no reagent and 1254/2179 are rejected before casting.
 fn should_consume_skill_items(skill_type: &str) -> bool {
-    matches!(skill_type, "damage" | "effect" | "healPercent" | "siegeFlag")
+    matches!(
+        skill_type,
+        "damage" | "effect" | "healPercent" | "siegeFlag" | "resurrect"
+    )
 }
 
 fn has_required_skill_items(
@@ -267,7 +274,9 @@ fn target_is_valid(
     };
     let target_i64 = i64::from(target_id);
     if session.known_bots.contains(&target_i64) {
-        if semantic.target == "corpse_mob" {
+        // Corpse-target skills only accept their own corpse domain; bot corpses
+        // are not player resurrection targets (and cannot be revived by scrolls).
+        if semantic.target == "corpse_mob" || semantic.target == "corpse_player" {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         // Bot targets: offensive skills only (bots have no effect store yet).
@@ -291,6 +300,12 @@ fn target_is_valid(
         return Ok((x, y, z, radius));
     }
     if session.known_npcs.contains(&target_id) {
+        // Player resurrection skills (1016/2014/2049/2062) only target playable
+        // corpses. Reject NPC/summon corpses before the cast starts so a scroll
+        // reagent can never be consumed for a target that cannot be revived.
+        if semantic.target == "corpse_player" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
         let Some(npc) = state.npc_world.npcs.get(&target_id) else {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         };
@@ -328,6 +343,12 @@ fn target_is_valid(
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         if semantic.target == "enemy" {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        // A player resurrection target must have a live player session; a dead
+        // actor with no connection (for example a bot actor or a disconnected
+        // corpse) is rejected before casting instead of consuming a scroll later.
+        if semantic.target == "corpse_player" && !state.char_to_conn.contains_key(&target_i64) {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
         let Some(tsnap) = state.hot_world.get_entity(target_id) else {
@@ -614,11 +635,16 @@ fn begin_skill_cast(
     // 2014/2049/2062 use base power unchanged. `caster_wit` comes from the
     // refreshed actor combat view, which already folds equipment and effects.
     let resurrect_percent = if is_resurrect_skill {
-        if skill_id == 1016 {
+        let resolved = l2_cold_world_core::resurrect::resurrect_recovery_percent(
+            skill_id,
+            u32::try_from(skill_level).unwrap_or(0),
+            caster_wit,
+        );
+        resolved.unwrap_or(if skill_id == 1016 {
             calc_resurrect_restore_pct(power, caster_wit)
         } else {
             power
-        }
+        })
     } else {
         0.0
     };
@@ -1175,6 +1201,22 @@ pub(super) fn tick_player_skill_cast(
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = None;
                 }
+                return;
+            }
+
+            // A resurrection cast must land on a connected player corpse; if the
+            // target lost its session mid-cast, abort before consuming any scroll
+            // reagent so the item is not spent on a no-op revive.
+            if cast.is_resurrect_skill
+                && !state
+                    .char_to_conn
+                    .contains_key(&i64::from(cast.target_id))
+            {
+                if let Some(s) = state.sessions.get_mut(&conn_id) {
+                    s.combat.active_cast = None;
+                }
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
 
@@ -1817,7 +1859,7 @@ fn apply_resurrection_skill(
     if (snap.flags & FLAG_ALIVE) != 0 {
         return;
     }
-    let respawn_hp = (f64::from(snap.max_hp) * 0.7).round().max(1.0) as f32;
+    let respawn_hp = l2_cold_world_core::resurrect::respawn_hp(f64::from(snap.max_hp)) as f32;
     let _ = state.hot_world.set_flags(
         target_id,
         (snap.flags | FLAG_ALIVE) & !l2_hot_world_core::FLAG_COMBAT,
@@ -1850,11 +1892,9 @@ fn apply_resurrection_skill(
             true,
         );
     }
-    let restore_percent = if cast.resurrect_percent.is_finite() {
-        cast.resurrect_percent.clamp(0.0, 100.0)
-    } else {
-        0.0
-    };
+    let restore_percent = l2_cold_world_core::resurrect::clamp_resurrection_percent(
+        cast.resurrect_percent,
+    );
     let _ = super::death::restore_on_resurrection(
         world_data,
         store,
