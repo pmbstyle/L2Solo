@@ -1351,7 +1351,10 @@ impl LivingWorld {
             bot.phase = if near { "hot".to_string() } else { "cold".to_string() };
         }
 
-        // Parallel cold resolution: only bots whose resolve timer is due.
+        // Parallel cold resolution: only non-dead hunting bots whose resolve
+        // timer is due. AFK merchants stand in town with an open store and must
+        // not resolve cold kills (their stale or placeholder mob fields are not
+        // a hunting spot).
         let preset = preset_multiplier(&config.general.progression_preset);
         let exp_mult = (preset * config.general.exp_rate).max(0.0);
         let sp_mult = (preset * config.general.sp_rate).max(0.0);
@@ -1360,7 +1363,10 @@ impl LivingWorld {
             .bots
             .iter()
             .enumerate()
-            .filter_map(|(i, b)| (!b.dead && now_ms >= b.next_resolve_ms).then_some(i))
+            .filter_map(|(i, b)| {
+                (!b.dead && b.activity != "merchant" && now_ms >= b.next_resolve_ms)
+                    .then_some(i)
+            })
             .collect();
         if !due_indices.is_empty() {
             let snapshots: Vec<BotState> = due_indices.iter().map(|&i| self.bots[i].clone()).collect();
@@ -3082,6 +3088,93 @@ mod tests {
         assert_eq!(restored.merchant_title.as_deref(), Some(title.as_str()));
         let listing = market_listing_for_bot(&world, restored).expect("restored merchant listing");
         assert_eq!(listing.name, title);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[allow(clippy::field_reassign_with_default)]
+    fn single_bot_living(
+        tag: &str,
+        region: &str,
+        level: i32,
+        activity: &str,
+        now: i64,
+    ) -> (
+        PathBuf,
+        Arc<Mutex<WorldStore>>,
+        Arc<LoadedWorldData>,
+        SimulationConfig,
+        LivingWorld,
+    ) {
+        let (dir, store, world) = temp_dir(tag);
+        let config = profession_config();
+        let mut living = LivingWorld::default();
+        living.initialized = true;
+        living.spots = build_spots(&world);
+        living.next_wave_ms = now + 1_000_000;
+        living.next_party_ms = now + 1_000_000;
+        living.next_clan_review_ms = now + 1_000_000;
+        living.next_raid_review_ms = now + 1_000_000;
+        living.next_siege_tick_ms = now + 1_000_000;
+        living.next_market_ms = now + 1_000_000;
+        living.next_persist_ms = now + 1_000_000;
+        let mut bot = make_bot(&world, &[], &store, 0, region, 0, Some(level), now)
+            .expect("create single bot");
+        bot.activity = activity.to_string();
+        bot.merchant_title = if activity == "merchant" {
+            Some("WTS".to_string())
+        } else {
+            None
+        };
+        // Placeholder mob fields that a restored merchant keeps because restore
+        // skips apply_spot for merchants.
+        bot.mob_level = 1.0;
+        bot.mob_exp = 0.0;
+        bot.mob_sp = 0.0;
+        bot.mob_max_hp = 1.0;
+        bot.kill_progress = 0.0;
+        bot.last_resolved_ms = now - 5_000;
+        bot.next_resolve_ms = now;
+        bot.kills = 0;
+        bot.deaths = 0;
+        bot.exp = 0;
+        bot.adena = 0;
+        let id = bot.id;
+        living.by_id.insert(id, 0);
+        living.bots.push(bot);
+        (dir, store, world, config, living)
+    }
+
+    // AFK merchants stand in town with a private store; they must not cold-hunt
+    // (restored merchants carry placeholder mob stats and would otherwise report
+    // phantom 0-EXP kills and Adena every resolve).
+    #[test]
+    fn afk_merchant_does_not_cold_hunt_or_gain_phantom_kills() {
+        let now = 5_000_000i64;
+        let (dir, store, world, config, mut living) =
+            single_bot_living("merchant-cold", "dwarf", 10, "merchant", now);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        assert_eq!(
+            living.bots[0].kills, 0,
+            "AFK merchant must not resolve cold kills"
+        );
+        assert_eq!(
+            living.bots[0].adena, 0,
+            "AFK merchant must not gain phantom kill Adena"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Positive control: the same placeholder mob stats resolve kills for a hunter.
+    #[test]
+    fn hunter_with_placeholder_mob_stats_resolves_kills_positive_control() {
+        let now = 5_000_000i64;
+        let (dir, store, world, config, mut living) =
+            single_bot_living("hunter-cold-pc", "human", 5, "hunting", now);
+        living.tick(&world, &config, &store, now + 5_000, &[]);
+        assert!(
+            living.bots[0].kills > 0,
+            "hunting bot resolves its cold kills"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
