@@ -1,0 +1,1970 @@
+# C4 Reference Model Coverage Matrix
+
+> Generated from `coverage-matrix.json` by `verification/c4/check-coverage.py --write`. Do not hand-edit; `--check` fails when this file is out of sync.
+
+Schema version: 1 - Generated: 2026-12-16 - Registry: `rule-registry.json` - Matrix base commit: `32078e574d874a6850332e8a6921796d47c5b115`
+
+Scope: C4 reference model v1.0 coverage skeleton across domains D1-D8
+
+## Summary
+
+- Rows: **79**
+- Registry rules mapped: **16**
+- Open-gap rows: **54**
+- Data-verified rows: **2**
+- Out-of-scope boundaries: **7**
+- Domains present: **8/8**
+- Unmapped rows: **0** (enforced by `check-coverage.py`)
+
+### Rows by domain
+
+| Domain | Name | Rows | Registry rules | Open-gap | Data-verified | Out-of-scope |
+| --- | --- | --- | --- | --- | --- | --- |
+| D1 | Progression & rewards | 23 | 16 | 7 | 0 | 0 |
+| D2 | Economy / inventory / trade / items | 8 | 0 | 8 | 0 | 0 |
+| D3 | Combat / stats / skills / effects / enchant | 12 | 0 | 12 | 0 | 0 |
+| D4 | World / actor rules | 8 | 0 | 7 | 0 | 1 |
+| D5 | PvP / karma / PK, party / raid | 6 | 0 | 6 | 0 | 0 |
+| D6 | Social / events | 6 | 0 | 6 | 0 | 0 |
+| D7 | Quests / NPC / content rules | 4 | 0 | 4 | 0 | 0 |
+| D8 | Data & cross-cutting | 12 | 0 | 4 | 2 | 6 |
+| **Total** | | **79** | **16** | **54** | **2** | **7** |
+
+### Rows by classification
+
+| Classification | Rows | Definition |
+| --- | --- | --- |
+| `proven` | 2 | Lean 4 theorems prove the rule model and the rule is classified proven; requires a Lean module and non-empty theorem evidence. |
+| `refined` | 0 | A Lean refinement theorem links an extracted Rust implementation to the proven model; requires Lean module/theorems plus refinement module/theorems. |
+| `tested-only` | 14 | Behaviour is pinned by oracle vectors (or a documented vectors field) but not fully proven; required for runtime f64 paths. |
+| `modeled-invariant` | 0 | The rule or invariant is expressed as a Lean model without a full behavioural proof. |
+| `data-verified` | 2 | Reference data or a verification process control is verified by auditable evidence (data audit, oracle vectors or checker evidence). |
+| `out-of-scope` | 7 | Implementation/platform boundary intentionally excluded from the C4 reference/Lean model; requires an explicit reason. |
+| `open-gap` | 54 | Not yet modelled/registered or a known open gap; requires a concrete plan and, where known, an issue. |
+
+### Status vocabulary for Lean, refinement and gap fields
+
+| Vocabulary | Status | Meaning |
+| --- | --- | --- |
+| leanStatus | `proven` | Lean definitions and proofs are build/audit clean in the named module. |
+| leanStatus | `proven-component` | A verified component is proven (for example level resolution/award capping) while the data table itself is reference-compared. |
+| leanStatus | `modeled-invariant` | Lean model/invariant exists without a full proof. |
+| leanStatus | `not-modeled` | No Lean model yet. |
+| leanStatus | `not-applicable` | Out-of-scope boundary or non-Lean process control; no Lean model applies. |
+| refinementStatus | `proven` | A refinement theorem links the extracted Rust implementation to the proven model. |
+| refinementStatus | `partial` | Refinement covers a named subset (for example rounding only) and leaves other helpers unrefined. |
+| refinementStatus | `none` | No Aeneas/refinement bridge exists for this rule. |
+| refinementStatus | `open` | Refinement bridge planned or in progress. |
+| refinementStatus | `not-applicable` | Out-of-scope boundary or process control; no refinement applies. |
+| gapStatus | `closed` | No open implementation discrepancy for the in-scope rule; reference divergences are recorded. |
+| gapStatus | `partial` | Part of the rule or an edge path has a known gap/edge documented; no blanket closure. |
+| gapStatus | `open` | Known open gap, usually with an issue or plan. |
+| gapStatus | `planned` | Coverage work not yet performed; tracked by the row plan and issue. |
+| gapStatus | `not-applicable` | Out-of-scope boundary; no gap status applies. |
+
+## Out-of-scope boundaries
+
+| Row | Domain | Area | Justification | Owner |
+| --- | --- | --- | --- | --- |
+| `D4.oos-bot-ai` | D4 | Out-of-scope: bot AI, planner, wish and knowledge systems | Parked bot track: bot AI/planner/wish/knowledge systems are implementation/simulation behaviour, not C4 reference rules; excluded from the C4 Lean model and matrix rule coverage. Pure kernels in l2-bot-*, l2-planner-* and l2-wish-* remain tracked in their own issues. | lead |
+| `D8.oos-network-protocols` | D8 | Out-of-scope: network protocols and packet bytes | Network protocols and packet bytes are implementation wire behavior, not C4 rule semantics; excluded from the C4 reference/Lean model (protocol parity may use separate tests). | lead |
+| `D8.oos-sqlite-persistence` | D8 | Out-of-scope: SQLite and persistence implementation | SQLite schema and persistence implementation are storage behavior, not a C4 rule; excluded from the C4 reference/Lean model (data-rule invariants remain in D2). | lead |
+| `D8.oos-event-loop` | D8 | Out-of-scope: event loop, timers and scheduler | Event loop, timer and scheduler implementation is runtime architecture, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
+| `D8.oos-ui-localization` | D8 | Out-of-scope: UI, HTML and localization | UI, HTML and localization behavior is presentation, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
+| `D8.oos-anticheat-security` | D8 | Out-of-scope: anticheat and security | Anticheat and security enforcement are platform/policy behavior, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
+| `D8.oos-performance` | D8 | Out-of-scope: performance as such | Performance engineering and benchmarks are non-functional concerns, not C4 rule semantics; excluded from the C4 reference/Lean model. | lead |
+
+## Domains
+
+
+### D1 - Progression & rewards
+
+Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection (single/mass/pet), party/raid/command-channel, quest rewards/state, pet/servitor shares, Strong Type, event/rates/presets, experience table 1-78.
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| EXP/SP award sources and kill rewards | `exp.acquired_exp`, `exp.level_gap_factor`, `exp.overhit_bonus`, `exp.kill_pipeline_rounding`, `D1.sp-sources-caps` |
+| Level cap, max-level and award clamping | `D1.level-cap-award-clamping` |
+| Death, karma and PK loss | `death.exp_loss_brackets`, `death.quarter_penalty`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `D1.karma-pk-death-loss` |
+| Resurrection (single, mass, pet) | `resurrect.restore_percent`, `D1.mass-pet-resurrection` |
+| Party, raid and command-channel rewards | `exp.party_bonus_table`, `exp.party_valid_cutoff`, `exp.party_shares`, `D1.command-channel-rewards` |
+| Quest rewards and progression state | `quest.reward_scaling` |
+| Pet and servitor reward shares | `D1.pet-servitor-shares` |
+| Strong Type reward scaling | `exp.strong_type_reward` |
+| Event, rate and preset scaling | `D1.event-rates-presets` |
+| Experience table 1-78 | `exp.experience_table` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `exp.acquired_exp` | `exp.acquired_exp` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `exp.strong_type_reward` | `exp.strong_type_reward` | Strong Type reward scaling | tested-only | yes | proven | none | 2 | closed | lead | - |
+| `exp.level_gap_factor` | `exp.level_gap_factor` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `exp.overhit_bonus` | `exp.overhit_bonus` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | partial | lead | - |
+| `exp.kill_pipeline_rounding` | `exp.kill_pipeline_rounding` | EXP/SP award sources and kill rewards | tested-only | yes | proven | none | 1 | partial | lead | - |
+| `exp.party_bonus_table` | `exp.party_bonus_table` | Party, raid and command-channel rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `exp.party_valid_cutoff` | `exp.party_valid_cutoff` | Party, raid and command-channel rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `exp.party_shares` | `exp.party_shares` | Party, raid and command-channel rewards | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `death.exp_loss_brackets` | `death.exp_loss_brackets` | Death, karma and PK loss | proven | yes | proven | proven | 1 | closed | lead | - |
+| `death.quarter_penalty` | `death.quarter_penalty` | Death, karma and PK loss | proven | yes | proven | proven | 1 | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `death.level_interval_rounding` | `death.level_interval_rounding` | Death, karma and PK loss | tested-only | yes | proven | partial | 1 | closed | lead | - |
+| `death.lucky_protection` | `death.lucky_protection` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `death.no_penalty_contexts` | `death.no_penalty_contexts` | Death, karma and PK loss | tested-only | yes | proven | none | 1 | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `quest.reward_scaling` | `quest.reward_scaling` | Quest rewards and progression state | tested-only | yes | proven | none | 1 | closed | lead | - |
+| `resurrect.restore_percent` | `resurrect.restore_percent` | Resurrection (single, mass, pet) | tested-only | yes | proven | none | 1 | partial | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `exp.experience_table` | `exp.experience_table` | Experience table 1-78 | tested-only | yes | proven-component | proven | 1 | closed | lead | - |
+| `D1.sp-sources-caps` | - | EXP/SP award sources and kill rewards | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
+| `D1.level-cap-award-clamping` | - | Level cap, max-level and award clamping | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
+| `D1.karma-pk-death-loss` | - | Death, karma and PK loss | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
+| `D1.mass-pet-resurrection` | - | Resurrection (single, mass, pet) | open-gap | yes | not-modeled | none | - | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D1.command-channel-rewards` | - | Party, raid and command-channel rewards | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
+| `D1.pet-servitor-shares` | - | Pet and servitor reward shares | open-gap | yes | not-modeled | none | - | open | d1-discovery | - |
+| `D1.event-rates-presets` | - | Event, rate and preset scaling | open-gap | yes | not-modeled | none | - | planned | d1-discovery | - |
+
+#### Row details
+
+##### `exp.acquired_exp` - Acquired base EXP = level^2 * reward coefficient
+
+- Rule mapping: registry rule `exp.acquired_exp`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: acquiredExp = level^2 * rewardExpCoefficient
+- Model: C4Spec.Rewards.calcAcquiredExpRat/Nat exact rational model (level^2 * coefficient); runtime f64 multiplication then later rounding.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards); row owner: lead
+- Public citations: `nodel2-formulas`, `lisvus-attackable`, `mobius-attackable`, `l2solo-js-formulas`, `l2solo-js-model-npc`, `l2solo-js-npc-data`, `l2solo-js-legacy-npc-data`, `l2solo-js-npcs-data`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rewards.lean`; status `proven`; theorems `C4Spec.Proofs.Rewards.calcAcquiredExpRat_nonneg`, `C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level`, `C4Spec.Proofs.Rewards.calcAcquiredExpRat_natCast`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-acquired.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::calc_acquired_exp`; runtime: `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`, `crates/l2-cold-world-core/src/rewards.rs::progression_for_fight`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/Model/Npc.js`; symbols `calcAcquiredExp`, `fetchAcquiredExp`
+- Data audit: Reference data comparison against Lisvus NPC rows and Mobius C4 NPC XML in npc-coefficient-comparison.json; coefficient and Strong Type effective values audited for NPCs 794, 798, 5198 and 1.
+- Gap status: `closed` - Acquired EXP formula matches references; G-02 Strong Type reward gap fixed in PR #434; cold-bot level^2 note (issue 302) is parked bot-track scope.
+- Issue: none
+
+##### `exp.strong_type_reward` - Strong Type maxHpMul scales NPC EXP/SP rewards
+
+- Rule mapping: registry rule `exp.strong_type_reward`
+- Area: Strong Type reward scaling
+- In scope: yes
+- Formula: effectiveExp = level^2 * rewardExpCoefficient * maxHpMul; effectiveSp = rewardSp * maxHpMul
+- Model: C4Spec.Rewards.calcAcquiredExpRat/Nat model with integer maxHpMul applied to base EXP/SP; runtime f64 coefficient product.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards) + l2-server NPC template loading; row owner: lead
+- Public citations: `l2solo-js-npc`, `l2solo-js-npc-skills`, `l2solo-js-npc-skills-data`, `l2solo-js-npc-data`, `l2solo-js-legacy-npc-data`, `l2solo-js-npcs-data`, `lisvus-npc-instance`, `lisvus-npcskills-sql`, `lisvus-npc-sql`, `mobius-npc-20700`, `mobius-npc-18300`, `mobius-npc-20000`, `mobius-npc`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rewards.lean`; status `proven`; theorems `C4Spec.Proofs.Rewards.calcAcquiredExpRat_mono_level`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-acquired.json`, `oracle-vectors/npc-coefficient-comparison.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::progression_for_fight`; runtime: `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Npc/Npc.js`, `src/GameServer/Npc/NpcSkills.js`, `data/Npcs/Skills/c4_mobius_monsters.json`; symbols `fetchRewardMaxHpMultiplier`, `templateMaxHpMultiplierFor`
+- Data audit: NPC Strong Type skill data (4303..4311) in data/Npcs/Skills and quest NPC skill rows audited; effective EXP/SP pinned for NPCs 794, 798, 5198 and quest NPC 919.
+- Gap status: `closed` - G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded; hot NPC combat max HP is tracked separately in issue 316 under D3.
+- Issue: none
+- Cross domains: D3
+
+##### `exp.level_gap_factor` - Level-gap EXP/SP penalty (5/6)^(gap-5) for gap > 5
+
+- Rule mapping: registry rule `exp.level_gap_factor`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: factor = gap > 5 ? (5/6)^(gap-5) : 1; gap = killerLevel - targetLevel
+- Model: C4Spec.Rewards.gapFactor exact rational model of (5/6)^(gap-5) or 1; runtime f64 powf.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards); row owner: lead
+- Public citations: `l2solo-js-mob-experience`, `lisvus-attackable`, `mobius-attackable`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rewards.lean`; status `proven`; theorems `C4Spec.Proofs.Rewards.gapFactor_of_le`, `C4Spec.Proofs.Rewards.gapFactor_of_gt`, `C4Spec.Proofs.Rewards.gapFactor_le_one`, `C4Spec.Proofs.Rewards.gapFactor_antitone_killer`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-level-gap.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::mob_experience_rewards`; runtime: `crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/MobExperience.js`; symbols `gapFactor`, `rewards`
+- Data audit: No rule-owned data table; formula-only. Reference default config values audited through citations (Lisvus/Mobius).
+- Gap status: `closed` - Boundaries match references and pre-cutover JS; reference divergences recorded in gap-report section 3.
+- Issue: none
+
+##### `exp.overhit_bonus` - Overhit bonus ratio capped at 25% and Math.round bonus
+
+- Rule mapping: registry rule `exp.overhit_bonus`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: bonusRatio = min(0.25, overhitDamage / targetMaxHp); bonusExp = Math.round(baseExp * bonusRatio); adjustedExp = baseExp + bonusExp; eligible = bonusExp > 0
+- Model: C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards); row owner: lead
+- Public citations: `l2solo-js-overhit`, `l2solo-js-npc-died`, `lisvus-attackable`, `mobius-attackable`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rewards.lean`; status `proven`; theorems `C4Spec.Proofs.Rewards.overhitRatio_le_quarter`, `C4Spec.Proofs.Rewards.overhitRatio_eq_quarter_of_ge`, `C4Spec.Proofs.Rewards.overhitBonus_spec`, `C4Spec.Proofs.Rewards.adjustedExp_ge_base`, `C4Spec.Proofs.Rewards.roundHalfUp_spec`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-overhit.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::resolve_overhit`; runtime: `crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards`, `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/OverhitReward.js`, `src/GameServer/Actor/Generics/NpcDied.js`; symbols `resolveContext`, `MAX_BONUS_RATIO`
+- Data audit: No rule-owned data table; formula-only.
+- Gap status: `partial` - G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch.
+- Issue: none
+- Cross domains: D3
+
+##### `exp.kill_pipeline_rounding` - Kill reward ordering and per-member rate/expMul rounding
+
+- Rule mapping: registry rule `exp.kill_pipeline_rounding`
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: gap -> overhit -> sharesForLevels(gapAdjusted) -> per member round(share * expRate * expMul) and round(share * spRate); 361 iff overhit.eligible
+- Model: C4Spec.Rewards pipeline models and C4Spec.Party share/rounding models; runtime f64 ordering then round-half-up.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards) + l2-server progression/party_rewards; row owner: lead
+- Public citations: `l2solo-js-npc-died`, `l2solo-js-mob-experience`, `l2solo-js-overhit`, `l2solo-js-party-math`, `l2solo-js-experience-reward`, `lisvus-attackable`, `lisvus-party`, `mobius-attackable`, `l2solo-rust-c4-rules-verified`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Rewards.lean`; status `proven`; theorems `C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-kill-pipeline.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards`, `crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward`, `crates/l2-cold-world-core/src/rewards.rs::solo_kill_experience`, `crates/l2-party-core/src/shares.rs::party_kill_rewards`; runtime: `crates/l2-server/src/game_server/progression.rs::grant_kill_experience`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`, `crates/l2-server/src/game_server/death.rs::SYSTEM_MESSAGE_OVERHIT`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/Generics/NpcDied.js`, `src/GameServer/Actor/Generics/ExperienceReward.js`; symbols `npcDied`, `experienceReward`
+- Data audit: No dedicated table; representative party and pipeline rows pinned in exp-kill-pipeline.json and exp-party.json.
+- Gap status: `partial` - G-05 pet/servitor reward pipeline absent (unimplemented feature, no active numeric mismatch); G-06 overhit context edge in party path; G-02 fixed in PR #434.
+- Issue: none
+- Cross domains: D3, D5
+
+##### `exp.party_bonus_table` - Party EXP/SP bonus table for 1..9 members
+
+- Rule mapping: registry rule `exp.party_bonus_table`
+- Area: Party, raid and command-channel rewards
+- In scope: yes
+- Formula: partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1]
+- Model: C4Spec.Party.partyBonus 9-entry rational table and clampPartyCount model.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-party-core (shares); row owner: lead
+- Public citations: `l2solo-js-party-math`, `lisvus-party`, `mobius-party`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Party.lean`; status `proven`; theorems `C4Spec.Proofs.Party.partyBonus_nine`, `C4Spec.Proofs.Party.partyBonus_of_gt_nine`, `C4Spec.Proofs.Party.partyBonus_monotone`, `C4Spec.Proofs.Party.partyBonus_bounds`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-party.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::party_bonus`; runtime: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`; symbols `partyBonus`
+- Data audit: No data table; 9-entry bonus table transcribed from Lisvus and pre-cutover JS.
+- Gap status: `closed` - 9-entry table matches Lisvus/JS; Mobius 8-entry divergence recorded in gap-report section 3.
+- Issue: none
+- Cross domains: D5
+
+##### `exp.party_valid_cutoff` - Party level-cutoff eligibility via marginal bonus
+
+- Rule mapping: registry rule `exp.party_valid_cutoff`
+- Area: Party, raid and command-channel rewards
+- In scope: yes
+- Formula: cutoff = sum(normalizedLevel(level)^2) * (1 - 1/(1 + partyBonus(n) - partyBonus(n-1))); valid iff normalizedLevel^2 >= cutoff
+- Model: C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-party-core (shares); row owner: lead
+- Public citations: `l2solo-js-party-math`, `lisvus-party`, `lisvus-config`, `mobius-party`, `mobius-player-ini`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Party.lean`; status `proven`; theorems `C4Spec.Proofs.Party.validMemberIndexes_bounded`, `C4Spec.Proofs.Party.validMemberIndexes_sorted`, `C4Spec.Proofs.Party.validMemberIndexes_nonempty`, `C4Spec.Proofs.Party.validCount_pos`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-party.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::valid_member_indexes`; runtime: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-server/src/game_server/party_rewards.rs::reward_participants`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`; symbols `validMemberIndexes`
+- Data audit: Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.
+- Gap status: `closed` - Lisvus AUTO marginal-bonus formula matches; Mobius/config divergences recorded in gap-report section 3.
+- Issue: none
+- Cross domains: D5
+
+##### `exp.party_shares` - Party shares by squared level with Math.round
+
+- Rule mapping: registry rule `exp.party_shares`
+- Area: Party, raid and command-channel rewards
+- In scope: yes
+- Formula: weight = level^2 / sum(valid level^2); share = max(0, Math.round(base * partyBonus(validCount) * weight))
+- Model: C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round.
+- C4 authority: C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-party-core (shares); row owner: lead
+- Public citations: `l2solo-js-party-math`, `l2solo-js-experience-reward`, `lisvus-party`, `mobius-party`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Party.lean`; status `proven`; theorems `C4Spec.Proofs.Party.shares_weights_sum_to_one`, `C4Spec.Proofs.Party.roundedShare_spec`, `C4Spec.Proofs.Party.roundedShare_nonneg`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/exp-party.json`
+- Rust implementation: pureCore: `crates/l2-party-core/src/shares.rs::shares_for_levels`, `crates/l2-party-core/src/shares.rs::scale_share`; runtime: `crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Actor/PartyRewardMath.js`, `src/GameServer/Actor/Generics/ExperienceReward.js`; symbols `sharesForLevels`, `experienceReward`
+- Data audit: No rule-owned data table; formula-only.
+- Gap status: `closed` - Squared-level shares and rounding match references; non-finite input edge documented in knownDivergences.
+- Issue: none
+- Cross domains: D5
+
+##### `death.exp_loss_brackets` - Death EXP loss brackets 10% / 7% / 4%
+
+- Rule mapping: registry rule `death.exp_loss_brackets`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: bps = level <= 19 ? 1000 : level <= 39 ? 700 : 400
+- Model: C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model, also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty.
+- C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)
+- Semantic owner: l2-c4-rules-verified (death); row owner: lead
+- Public citations: `l2solo-js-death-experience`, `l2solo-js-c4-rules-native`, `l2solo-rust-c4-rules-verified`, `lisvus-pc-death`, `mobius-player`, `mobius-experience-loss-data`, `mobius-experience-loss-xml`
+- Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven`; theorems `C4Lean.Proofs.death_exp_loss_bps_spec`
+- Refinement: status `proven`; module `crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean`; theorems `C4Refinement.DeathPenalty.death_exp_loss_bps_refines`
+- Oracle vectors: `oracle-vectors/death-exp-loss.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps`; runtime: `crates/l2-cold-world-core/src/death.rs::death_penalty`, `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`, `src/GameServer/C4RulesNative.js`; symbols `calculateLoss`, `deathExpLossBps`
+- Data audit: Bracket values derived from canonical C4 rule (10/7/4%); Lisvus/Mobius per-level death tables audited as reference divergences.
+- Gap status: `closed` - Canonical 10/7/4 brackets proven and reference divergences recorded; runtime context wiring gap is on quarter/no-penalty rows (issue 295).
+- Issue: none
+- Cross domains: D5
+
+##### `death.quarter_penalty` - Clan war / festival death EXP loss quartering
+
+- Rule mapping: registry rule `death.quarter_penalty`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival
+- Model: Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines.
+- C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-c4-rules-verified (death); row owner: lead
+- Public citations: `l2solo-js-death-experience`, `l2solo-rust-c4-rules-verified`, `lisvus-pc-death`, `mobius-player`
+- Lean: module `crates/l2-c4-rules-lean/C4Lean/Proofs.lean`; status `proven`; theorems `C4Lean.Proofs.death_exp_loss_bps_spec`
+- Refinement: status `proven`; module `crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean`; theorems `C4Refinement.DeathPenalty.death_exp_loss_bps_refines`
+- Oracle vectors: `oracle-vectors/death-exp-loss.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps`; runtime: `crates/l2-cold-world-core/src/death.rs::death_penalty`, `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`; symbols `calculateLoss`
+- Data audit: No data table; quartering factor applied to bracket basis points.
+- Gap status: `open` - G-03: live runtime never sets clan_war/festival so quartering does not occur for players; tracked in issue 295.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D5, D6
+
+##### `death.level_interval_rounding` - Death EXP loss interval selection and Math.round
+
+- Rule mapping: registry rule `death.level_interval_rounding`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: interval = level >= maxLevel ? table[maxLevel-1]-table[maxLevel-2] : table[level]-table[level-1]; loss = Math.round(interval * (bps/100) / 100)
+- Model: C4Spec.DeathPenalty interval/rate/loss model plus C4Refinement.DeathPenalty.death_exp_loss_refines for the l2-c4-rules-verified rounding function; the l2-cold-world-core death_level_interval helper is not refined.
+- C4 authority: C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference
+- Semantic owner: l2-c4-rules-verified (death) + l2-cold-world-core (death); row owner: lead
+- Public citations: `l2solo-js-death-experience`, `l2solo-js-progression-cap`, `l2solo-rust-c4-rules-verified`, `lisvus-experience`, `mobius-experience-xml`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean`; status `proven`; theorems `C4Spec.Proofs.DeathPenalty.deathExpLossRate_spec`, `C4Spec.Proofs.DeathPenalty.deathExpLoss_eq_some`, `C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap`, `C4Spec.Proofs.DeathPenalty.deathLevelInterval_at_isMaxLevel`, `C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval`
+- Refinement: status `partial`; module `crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean`; theorems `C4Refinement.DeathPenalty.death_exp_loss_refines`
+- Oracle vectors: `oracle-vectors/death-exp-loss.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/death.rs::death_level_interval`, `crates/l2-cold-world-core/src/death.rs::death_experience_loss`, `crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss`; runtime: `crates/l2-server/src/game_server/death.rs::on_player_died`, `crates/l2-cold-world-core/src/death.rs::death_penalty`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`, `src/GameServer/Progression/ProgressionCap.js`; symbols `levelInterval`, `calculateLoss`, `maxLevel`
+- Data audit: Experience thresholds 1..78 and death-interval fixtures audited in death-exp-loss.json; 156/156 JS float-order cross-check for levels 1..78 normal and quartered.
+- Gap status: `closed` - C4 levels 1..78 normal and quartered 156/156 match exact integer rounding; non-C4 maxLevel=1 edge documented in knownDivergences.
+- Issue: none
+- Cross domains: D5
+
+##### `death.lucky_protection` - Lucky skill 194 prevents death EXP loss at low levels
+
+- Rule mapping: registry rule `death.lucky_protection`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: hasLuckyProtection(level, skill194) = level <= 4 && skill194; reason = 'lucky'
+- Model: C4Spec.DeathPenalty hasLuckyProtection/deathNoPenaltyReason boolean model (level <= 4, Lucky skill 194 or context lucky flag).
+- C4 authority: C4 client/public C4 > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (death); row owner: lead
+- Public citations: `l2solo-js-death-experience`, `l2hub-c4-skill-194-lucky`, `lisvus-pc-death`, `mobius-player`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean`; status `proven`; theorems `C4Spec.Proofs.DeathPenalty.hasLuckyProtection_true_iff`, `C4Spec.Proofs.DeathPenalty.hasLuckyProtection_false_of_gt_four`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/death-no-penalty.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/death.rs::has_lucky_protection`, `crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason`; runtime: `crates/l2-server/src/game_server/death.rs::on_player_died`, `crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`; symbols `hasLuckyProtection`, `noPenaltyReason`
+- Data audit: Lucky skill 194 public C4 skill data and level-gate rule audited; Mobius level <= 9 recorded as divergence.
+- Gap status: `closed` - Lucky 194 protection and explicit no-penalty are wired (issue 295 item 3); Mobius level <= 9 divergence recorded.
+- Issue: none
+- Cross domains: D5
+
+##### `death.no_penalty_contexts` - Death EXP no-penalty contexts and priority order
+
+- Rule mapping: registry rule `death.no_penalty_contexts`
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: priority: explicit_no_penalty > arena/event/duel > lucky > pvp_zone > siege_participant
+- Model: C4Spec.DeathPenalty DeathPenaltyContext/deathNoPenaltyReason priority model (explicit, arena, event, duel, lucky, pvp zone, siege, clan war, festival).
+- C4 authority: C4 client/public C4 > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (death); row owner: lead
+- Public citations: `l2solo-js-death-experience`, `lisvus-pc-death`, `mobius-player`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean`; status `proven`; theorems `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_arena`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_pvp_zone`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_siege`, `C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_none_of_clear`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/death-no-penalty.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason`; runtime: `crates/l2-server/src/game_server/death.rs::on_player_died`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Progression/DeathExperience.js`; symbols `noPenaltyReason`
+- Data audit: No data table; context flag priority audited against pre-cutover JS and gap-report G-03/G-04.
+- Gap status: `open` - G-03: arena/event/duel/pvp_zone/siege/clan_war/festival context flags are not wired at runtime; G-04 custom reason not representable; tracked in issue 295.
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D4, D5
+
+##### `quest.reward_scaling` - Quest step EXP/SP scaling by quest rates, preset and expMul
+
+- Rule mapping: registry rule `quest.reward_scaling`
+- Area: Quest rewards and progression state
+- In scope: yes
+- Formula: preset multiplier x numberOr(questExpRate ?? questRewardRate, 1); exp = max(0, Math.round(stepExp * questExpRate * expMul)); sp = max(0, Math.round(stepSp * questSpRate))
+- Model: C4Spec.Quest QuestRates/questEffectiveRates/scaledReward/questRewardExp/questRewardSp model; runtime f64 rates/expMul and rounding.
+- C4 authority: C4 client/public C4 > pre-cutover L2Solo JS reference
+- Semantic owner: l2-cold-world-core (rewards); row owner: lead
+- Public citations: `l2solo-js-quest-step`, `l2solo-js-progression-rates`, `l2solo-js-experience-reward`, `l2solo-rust-quest-low-level`, `l2solo-rust-quest-second-prof`, `l2solo-rust-quest-forest-watch`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Quest.lean`; status `proven`; theorems `C4Spec.Proofs.Quest.questRewardExp_spec_of_nonneg`, `C4Spec.Proofs.Quest.questRewardSp_spec_of_nonneg`, `C4Spec.Proofs.Quest.questEffectiveRates_exp_override`, `C4Spec.Proofs.Quest.questEffectiveRates_exp_fallback`, `C4Spec.Proofs.Quest.questEffectiveRates_sp_override`, `C4Spec.Proofs.Quest.questEffectiveRates_sp_fallback`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/quest-reward-scaling.json`
+- Rust implementation: pureCore: `crates/l2-cold-world-core/src/rewards.rs::quest_rates`, `crates/l2-cold-world-core/src/rewards.rs::quest_reward_experience`, `crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier`; runtime: `crates/l2-server/src/game_server/quests.rs::apply_step_and_notify`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Quest/QuestStep.js`, `src/GameServer/ProgressionRates.js`; symbols `apply`, `buildProfile`
+- Data audit: Representative quest reward rows Q303, Q213, Q1002, Q1003 audited against pinned pre-cutover JS commit.
+- Gap status: `closed` - Valid preset rate composition matches; G-07 non-standard preset parser divergence documented as intentional.
+- Issue: none
+- Cross domains: D7
+
+##### `resurrect.restore_percent` - Resurrection EXP restore percent with WIT scaling, base+20/100 cap and base floor
+
+- Rule mapping: registry rule `resurrect.restore_percent`
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: scaled = base * ((100 + WITbonusPct(wit))/100); result = clamp(scaled, base, min(base+20, 100)); base in {0,100} unchanged
+- Model: C4Spec.Resurrect resurrectRestorePct/resurrectCap/clampBetween rational model with base floor and min(base+20, 100) cap.
+- C4 authority: C4 client/public C4 and L2J Lisvus Formula > Mobius (divergent cap) > pre-cutover L2Solo JS/native (missing floor)
+- Semantic owner: l2-c4-rules-core (resurrect); row owner: lead
+- Public citations: `lisvus-formulas-resurrect`, `lisvus-basestats-xml`, `mobius-formulas`, `l2hub-c4-skill-1016-resurrection`, `l2solo-js-formulas`, `l2solo-js-c4-rules-native`, `l2solo-js-c4-skill-effects`, `l2solo-rust-c4-rules-core`
+- Lean: module `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`; status `proven`; theorems `C4Spec.Proofs.Resurrect.resurrectRestorePct_bounds`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_between`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_le_base_add_twenty`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_mono_wit`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_zero_base`, `C4Spec.Proofs.Resurrect.resurrectRestorePct_hundred_base`
+- Refinement: status `none`
+- Oracle vectors: `oracle-vectors/resurrect-restore.json`
+- Rust implementation: pureCore: `crates/l2-c4-rules-core/src/lib.rs::calc_resurrect_restore_pct`, `crates/l2-c4-rules-core/src/lib.rs::base_stat_mod`; runtime: `crates/l2-server/src/game_server/skills.rs::begin_skill_cast`, `crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `src/GameServer/Formulas.js`, `src/GameServer/C4RulesNative.js`, `src/GameServer/Skills/C4SkillEffects.js`; symbols `calcResurrectRestorePercent`, `calcResurrectRestorePct`
+- Data audit: WIT base-stat bonus table and skill 1016 base powers 0/30/40/50/60/70/100 audited; exact-rational cross-check in resurrect-restore.json.
+- Gap status: `partial` - G-01 base floor fixed in PR #434 (commit 0a5f4a7e1); G-08 mass and pet resurrection paths remain unwired (issue 295).
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+
+##### `exp.experience_table` - C4 experience thresholds 1..78 across references
+
+- Rule mapping: registry rule `exp.experience_table`
+- Area: Experience table 1-78
+- In scope: yes
+- Formula: threshold(level) defines cumulative EXP at that level; level interval = threshold(level+1) - threshold(level)
+- Model: l2-progression-lean levelForExperience/resolve_exp_progression and C4Refinement/Progression.lean refinement; threshold values compared as reference data for levels 1..78.
+- C4 authority: C4 client/public C4 > public C4 reference emulators
+- Semantic owner: l2-world-data + l2-progression-lean; row owner: lead
+- Public citations: `l2solo-js-experience-data`, `lisvus-experience`, `mobius-experience-xml`
+- Lean: module `crates/l2-progression-lean/ProgressionLean/Proofs.lean`; status `proven-component`; theorems `ProgressionLean.Proofs.level_for_experience_spec`, `ProgressionLean.Proofs.resolve_exp_progression_spec`
+- Refinement: status `proven`; module `crates/l2-c4-refinement-lean/C4Refinement/Progression.lean`; theorems `C4Refinement.Progression.effective_level_cap_refines`, `C4Refinement.Progression.clamp_level_refines`, `C4Refinement.Progression.maximum_allowed_experience_refines`, `C4Refinement.Progression.apply_exp_award_refines`, `C4Refinement.Progression.level_for_experience_refines`
+- Oracle vectors: `oracle-vectors/exp-table-comparison.json`
+- Rust implementation: pureCore: `crates/l2-world-data/src/lib.rs::ExperienceTable`; runtime: `crates/l2-cold-world-core/src/death.rs::death_level_interval`, `crates/l2-progression-verified/src/lib.rs::resolve_exp_progression`
+- JS reference: commit `b7df731ac2c00d773611f4e354ed4615398aa414`; paths `data/Templates/Experience/experience.json`; symbols `experience`
+- Data audit: data/Templates/Experience/experience.json thresholds 1..78 compared against Lisvus and Mobius C4 tables; all 78 levels match.
+- Gap status: `closed` - 78/78 levels match Lisvus and Mobius C4 tables; level resolution and award capping refined in C4Refinement/Progression.lean.
+- Issue: none
+- Cross domains: D8
+
+##### `D1.sp-sources-caps` - SP sources, SP cap and award rounding
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: EXP/SP award sources and kill rewards
+- In scope: yes
+- Formula: TBD: spAward = f(source: kill/quest/party/death-restore, baseSp, multipliers); SP cap per class/level where applicable
+- Model: Planned: exact integer/rational SP source composition and cap model; identify all SP sources and caps.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-cold-world-core (rewards) and l2-server progression/quest paths; row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-cold-world-core rewards and l2-server progression/party/quest SP paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/MobExperience.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Quest/QuestStep.js, src/GameServer/World/Generics/NpcRewards.js
+- Data audit: Planned: audit SP caps and reward tables against public C4/Lisvus/Mobius data.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D7
+- Plan: D1 discovery inventories every SP source (kill, quest, party, death/restore, events) and SP caps; register rule ids, add public citations and oracle vectors for rounding/cap edges; keep f64 runtime paths tested-only where applicable.
+
+##### `D1.level-cap-award-clamping` - Level cap, max-level and EXP award clamping
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Level cap, max-level and award clamping
+- In scope: yes
+- Formula: effectiveLevelCap = min(configured cap, content cap); clamp level and EXP awards to [0, maximumAllowedExp(level)]
+- Model: Planned: reuse C4Refinement/Progression.lean models (effective_level_cap_refines, clamp_level_refines, maximum_allowed_experience_refines, apply_exp_award_refines) and document runtime wiring and edge cases.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-progression-lean + l2-server progression; row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Reference models exist in crates/l2-progression-lean and crates/l2-c4-refinement-lean; record the runtime call-site map for cap/max-level helpers.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/ProgressionCap.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Actor/Generics/LevelUp.js
+- Data audit: Planned: audit max-level and cap configuration/data values and level-up rollover behavior.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D8
+- Plan: Map every runtime cap/max-level and EXP award clamp to the proven progression models; add oracle vectors for cap edges, level 78 max-level and overflow; register rule ids where gaps exist.
+
+##### `D1.karma-pk-death-loss` - Karma and PK death loss consequences
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Death, karma and PK loss
+- In scope: yes
+- Formula: TBD: karma reduction on death/PK, PK item drop count and interaction with death EXP loss
+- Model: Planned: rule-level karma/PK death consequences cross-linked with D5 karma/PK state and D2 item drops; not yet modelled.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server death/karma paths + l2-cold-world-core (death); row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server death/karma and PK item drop paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Karma.js, src/GameServer/Actor/Generics/PkDeathDrop.js, src/GameServer/Progression/DeathExperience.js
+- Data audit: Planned: audit karma and PK drop tables/thresholds against public C4 references.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D5, D2
+- Plan: Inventory karma/PK death consequences (karma reduction, PK item drop rules, interaction with death EXP loss and no-penalty contexts); cross-link D5 flags/karma/PK and D2 item drops; register rule ids and vectors.
+
+##### `D1.mass-pet-resurrection` - Mass and pet resurrection runtime paths
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Resurrection (single, mass, pet)
+- In scope: yes
+- Formula: restorePercent = resurrectRestorePct(basePower, casterWit); applies to skill 1016 and to mass (1254), other group (2014/2049/2062) and pet (2179) paths when wired
+- Model: Planned: shared restore-percent model exists (resurrect.restore_percent); target selection, HP/EXP restore and replay guards for mass/pet paths are not modelled.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server skills resurrection paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: crates/l2-server/src/game_server/skills.rs currently scales only single-target skill 1016; mass 1254 and pet 2179 are not wired.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Formulas.js, src/GameServer/C4RulesNative.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Actor/Generics/Revive.js
+- Data audit: Planned: audit mass/pet resurrection base powers and target-selection data against public C4 skill data.
+- Gap status: `open`
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D3
+- Plan: Wire mass resurrection (skill 1254), other group resurrections (2014/2049/2062) and pet resurrection (2179) to the shared restore formula; add vectors/tests for target selection, HP/EXP restore and replay guards; tracked in issue 295.
+
+##### `D1.command-channel-rewards` - Command-channel reward rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Party, raid and command-channel rewards
+- In scope: yes
+- Formula: TBD: command-channel bonus/share/cutoff rules and their differences from standard party rewards
+- Model: Planned: standard party bonus/cutoff/shares models exist (exp.party_*); command-channel-specific rules not yet modelled.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-party-core (shares) + l2-server party/command-channel paths; row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-party-core and l2-server party/command-channel reward paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/PartyRewardMath.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/World/Generics/NativePartyHubProtocol.js, src/GameServer/World/Generics/NativePartyProtocol.js
+- Data audit: Planned: audit command-channel member/level rules and config defaults against Lisvus/Mobius.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D5
+- Plan: Audit C4 command-channel reward semantics (member count, bonus table, share/cutoff differences) against references and pre-cutover JS; add vectors and register rule ids; current exp.party_* rows cover standard party only.
+
+##### `D1.pet-servitor-shares` - Pet and servitor reward shares
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Pet and servitor reward shares
+- In scope: yes
+- Formula: TBD: pet damage share, pet owner share and servitor EXP penalty applied before/within the kill reward pipeline
+- Model: Planned: no native pet/servitor reward pipeline counterpart; rule model must be derived from pre-cutover JS and C4 references.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-cold-world-core (rewards) + l2-server pet/summon paths (not yet present); row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: crates/l2-c4-rules-verified::servitor_exp_penalty_pct exists but has no runtime call site; native l2-server has no pet attack/item domain yet (G-05).
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/Actor/Generics/ExperienceReward.js, src/GameServer/Npc/SummonControl.js
+- Data audit: Planned: audit pet/servitor penalty percentages and share rules against public C4 data.
+- Gap status: `open`
+- Issue: none
+- Cross domains: D3
+- Plan: When the native pet/summon domain lands, model rewardDamage, owner share and servitor EXP penalty (G-05); derive vectors from pre-cutover JS NpcDied and register rule ids; keep no active numeric claim until wired.
+
+##### `D1.event-rates-presets` - Event, rate and preset scaling
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Event, rate and preset scaling
+- In scope: yes
+- Formula: TBD: rate composition = preset x event multipliers x per-path rates (kill/quest/drop), including normalization of non-standard presets
+- Model: Planned: quest rate composition is modelled in quest.reward_scaling; general kill/event/drop rate composition and preset normalization are not yet modelled.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-cold-world-core (rewards) + l2-server progression rates; row owner: d1-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: progression_preset_multiplier and kill/quest/drop rate consumers.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/ProgressionRates.js, src/GameServer/Events/Christmas.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/Quest/QuestStep.js
+- Data audit: Planned: audit preset and event rate configuration values and compose order against public references.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D2
+- Plan: Inventory event multipliers, rate profiles and preset normalization across kill/quest/drop paths; document G-07 preset parser divergence (Rust accepts any positive x<N>, pre-cutover JS falls back to x1); add vectors for rate composition and register rule ids.
+
+
+### D2 - Economy / inventory / trade / items
+
+Goal scope: Adena/items/stacks; inventory/weight/slot; drops/spoil/adena; shops/prices/tax; warehouse/fees; trade escrow/settlement/conservation; crafting/recipes; item data invariants.
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| Adena, items and stacks | `D2.adena-items-stacks` |
+| Inventory capacity, weight and slots | `D2.inventory-weight-slots` |
+| Drops, spoil and Adena rounding | `D2.drops-spoil-adena` |
+| Shops, prices and tax | `D2.shops-prices-tax` |
+| Warehouse and fees | `D2.warehouse-fees` |
+| Trade escrow, settlement and conservation | `D2.trade-escrow` |
+| Crafting and recipes | `D2.crafting-recipes` |
+| Item data invariants | `D2.item-data-invariants` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D2.adena-items-stacks` | - | Adena, items and stacks | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D2.inventory-weight-slots` | - | Inventory capacity, weight and slots | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D2.drops-spoil-adena` | - | Drops, spoil and Adena rounding | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D2.shops-prices-tax` | - | Shops, prices and tax | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D2.warehouse-fees` | - | Warehouse and fees | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D2.trade-escrow` | - | Trade escrow, settlement and conservation | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D2.crafting-recipes` | - | Crafting and recipes | open-gap | yes | not-modeled | none | - | planned | d2-discovery | - |
+| `D2.item-data-invariants` | - | Item data invariants | open-gap | yes | not-modeled | none | - | planned | d2-discovery | [#287](https://github.com/TON14/L2Solo/issues/287) |
+
+#### Row details
+
+##### `D2.adena-items-stacks` - Adena, items and stack arithmetic
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Adena, items and stacks
+- In scope: yes
+- Formula: TBD: Adena/item counts, stack limits, integer bounds and item identity invariants
+- Model: Planned: exact integer model of Adena and item stack counts/limits and item identity invariants.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-items-core / l2-trade-core; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-items-core, crates/l2-trade-core and l2-server inventory/trade paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Item/Item.js, src/GameServer/Model/Item.js, src/GameServer/Actor/Backpack.js, src/GameServer/Inventory/InventoryLimits.js
+- Data audit: Planned: audit C4 item data (stack limits, IDs, types) and Adena bounds.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D8, D3
+- Plan: Inventory Adena/item/stack arithmetic (stack limits, item counts, integer bounds, item identity) against C4 item data; extract pure integer invariants into the owning economy/item core with vectors from public C4 item data; cross-link D8 item data and D3 weapon/armor stats.
+
+##### `D2.inventory-weight-slots` - Inventory capacity, weight and slots
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Inventory capacity, weight and slots
+- In scope: yes
+- Formula: TBD: slot capacity, weight/load accounting and equip/unequip weight interactions
+- Model: Planned: exact integer/rational inventory slot and weight/load invariants.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-items-core / l2-server inventory and load paths; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-items-core and l2-server inventory/load paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Inventory/PickupCapacity.js, src/GameServer/Model/Backpack.js, src/GameServer/Items/C4WeightPenalty.js
+- Data audit: Planned: audit inventory slot/weight limits and item weights from C4 item data.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D3
+- Plan: Model inventory slot limits, weight/load accounting and equip/unequip weight interactions; cross-link D3 weight penalty (issue 268 landed); add vectors for slot/weight boundaries and register rule ids.
+
+##### `D2.drops-spoil-adena` - Drops, spoil and Adena rounding
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Drops, spoil and Adena rounding
+- In scope: yes
+- Formula: TBD: drop/spoil/Adena chance composition, rounding and party loot distribution
+- Model: Planned: rational/integer chance and rounding model for drops, spoil/sweep and Adena.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server drop/loot paths and l2-hot-world-core; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server drop/loot paths and l2-hot-world-core spoil/sweep; issue 296 records Spoil Festival timing residual.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Npc/SpoilSweep.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/World/Generics/SpawnItem.js, src/GameServer/World/Generics/NpcRewards.js
+- Data audit: Planned: audit C4 drop/spoil tables and rates and party loot rules.
+- Gap status: `planned`
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D1, D3
+- Plan: Audit drop/spoil/Adena chance and rounding semantics (drop rate composition, spoil/sweep, Spoil Festival target-capture timing in issue 296, party loot) from C4 data and pre-cutover JS; add vectors and register rule ids.
+
+##### `D2.shops-prices-tax` - Shop prices, buy/sell and tax
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Shops, prices and tax
+- In scope: yes
+- Formula: TBD: NPC shop buy/sell price, tax and price modifier rounding
+- Model: Planned: exact integer/rational pricing and tax model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server shop paths and l2-items-core pricing; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server shop paths and l2-items-core pricing.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/World/Generics/NpcShopPriceScale.js, src/GameServer/World/Generics/PurchaseItem.js, src/GameServer/World/Generics/PurchaseItems.js, src/GameServer/Items/NpcSellRules.js, src/GameServer/Inventory/CommitNpcSale.js
+- Data audit: Planned: audit C4 shop price/tax data and rounding.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Plan: Audit NPC shop buy/sell prices, tax and price modifiers against C4 shop data; extract integer/rational pricing rules and vectors; cross-link D2 item data and D8 tables.
+
+##### `D2.warehouse-fees` - Warehouse deposit/withdraw fees and conservation
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Warehouse and fees
+- In scope: yes
+- Formula: TBD: warehouse fee, capacity and item conservation on deposit/withdraw
+- Model: Planned: integer fee and item-conservation invariants.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server warehouse paths; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server account and clan/inventory warehouse paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Warehouse/PersonalWarehouse.js, src/GameServer/Warehouse/PersonalWarehouseLimits.js, src/GameServer/Warehouse/WarehouseWithdrawLimits.js, src/GameServer/Warehouse/ClanWarehouse.js, src/GameServer/Warehouse/WarehouseItemRules.js
+- Data audit: Planned: audit warehouse fee and capacity configuration and conservation invariants.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Plan: Audit warehouse deposit/withdraw fees, item conservation and capacity; add pure rules/vectors and register rule ids.
+
+##### `D2.trade-escrow` - Trade escrow, settlement and conservation
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Trade escrow, settlement and conservation
+- In scope: yes
+- Formula: TBD: atomic trade escrow, settlement and item/Adena conservation (no duplication or loss)
+- Model: Planned: state-machine invariants and conservation model for player trade.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-trade-core / l2-server trade paths; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-trade-core and l2-server trade paths (player escrow delivered under issue 189).
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/PrivateStoreTrade.js, src/GameServer/Network/Request/AddTradeItem.js, src/GameServer/Network/Request/TradeDone.js, src/GameServer/Network/Request/TradeRequest.js
+- Data audit: Planned: audit trade conservation invariants using deterministic fixtures.
+- Gap status: `planned`
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Plan: Model atomic player trade escrow, settlement and item/Adena conservation invariants; add state-machine invariants and vectors; player escrow delivered under issue 189, map rules and register ids.
+
+##### `D2.crafting-recipes` - Crafting and recipe rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Crafting and recipes
+- In scope: yes
+- Formula: TBD: recipe inputs/outputs, success rates and craft-stamp scope
+- Model: Planned: recipe data/invariant model and C4 crafting rules.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-items-core / l2-server crafting paths; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: native crafting runtime and data.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Crafting/RecipeCrafting.js, src/GameServer/Crafting/CraftMaterials.js, src/GameServer/Crafting/StationRecipe.js, src/GameServer/Items/C4RecipeItems.js
+- Data audit: Planned: audit C4 recipe/item data and success-rate rules.
+- Gap status: `planned`
+- Issue: none
+- Plan: Inventory C4 crafting/recipe rules (recipe inputs/outputs, success rates, craft-stamp scope notes); derive data audit and vectors; register rule ids; record hot/cold scope differences explicitly.
+
+##### `D2.item-data-invariants` - Item data invariants
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Item data invariants
+- In scope: yes
+- Formula: TBD: item ID/reference, stackable, weight, price and SA/type invariants
+- Model: Planned: data schema and cross-reference invariants for C4 item data.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data item loaders and l2-items-core; row owner: d2-discovery
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data item loaders and l2-items-core.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Item/ItemTemplateIndex.js, src/GameServer/Items/C4WeaponSA.js, src/GameServer/WorldDataNative.js
+- Data audit: Planned: data audit inventory of C4 item tables and references.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D3, D8
+- Plan: Validate C4 item data invariants (IDs, stackable flags, weights, prices, SA/type links) with data audit vectors and schema checks; cross-link D3 weapons/armor/SA and D8 tables.
+
+
+### D3 - Combat / stats / skills / effects / enchant
+
+Goal scope: Stats/modifiers/caps; hit/crit/land/resist; physical/magic/blow/overhit; skills/effects/summons; soulshots/spiritshots; regen; weight penalty; weapons/armor/SA; enchant; PvP damage; bitfields/requirements (bv_decide where appropriate).
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| Stats, modifiers and caps | `D3.stats-modifiers-caps` |
+| Hit, critical, land and resist | `D3.hit-crit-land-resist` |
+| Physical, magic, blow and overhit damage | `D3.physical-magic-blow-overhit` |
+| Skills, effects and summons | `D3.skills-effects-summons` |
+| Soulshots and spiritshots | `D3.soulshots-spiritshots` |
+| HP/MP/CP regeneration | `D3.regen` |
+| Weight penalty | `D3.weight-penalty` |
+| Weapons, armor and Special Abilities | `D3.weapons-armor-sa` |
+| Enchant and upgrade rules | `D3.enchant-upgrade` |
+| PvP damage | `D3.pvp-damage` |
+| Strong Type NPC combat max HP | `D3.strong-type-npc-max-hp` |
+| Bitfields, requirements and bv_decide candidates | `D3.bitfields-requirements` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D3.stats-modifiers-caps` | - | Stats, modifiers and caps | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.hit-crit-land-resist` | - | Hit, critical, land and resist | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.physical-magic-blow-overhit` | - | Physical, magic, blow and overhit damage | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.skills-effects-summons` | - | Skills, effects and summons | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `D3.soulshots-spiritshots` | - | Soulshots and spiritshots | open-gap | yes | not-modeled | none | - | planned | lead | [#293](https://github.com/TON14/L2Solo/issues/293) |
+| `D3.regen` | - | HP/MP/CP regeneration | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `D3.weight-penalty` | - | Weight penalty | open-gap | yes | not-modeled | none | - | planned | lead | [#287](https://github.com/TON14/L2Solo/issues/287) |
+| `D3.weapons-armor-sa` | - | Weapons, armor and Special Abilities | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D3.enchant-upgrade` | - | Enchant and upgrade rules | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D3.pvp-damage` | - | PvP damage | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D3.strong-type-npc-max-hp` | - | Strong Type NPC combat max HP | open-gap | yes | not-modeled | none | - | open | lead | [#316](https://github.com/TON14/L2Solo/issues/316) |
+| `D3.bitfields-requirements` | - | Bitfields, requirements and bv_decide candidates | open-gap | yes | not-modeled | none | - | planned | lead | - |
+
+#### Row details
+
+##### `D3.stats-modifiers-caps` - Stats, modifiers and caps
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Stats, modifiers and caps
+- In scope: yes
+- Formula: TBD: stat = base + modifiers; conditional stat application; caps/clamps for combat stats
+- Model: Planned: compose the proven stat models with C4 rule-level stat/cap definitions.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-stat-core + l2-hot-combat-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-stat-core, l2-hot-combat-core and l2-server stat/modifier paths; issue 297 records hall/castle recovery and conditional consumers.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/CalculateStats.js, src/GameServer/Actor/CharacterStatus.js, src/GameServer/Effects/EffectStats.js
+- Data audit: Planned: audit C4 stat tables and caps.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Plan: Formalize stat modifier composition, caps and conditional stat application against C4 formulas; issue 297 tracks residuals (hall/castle recovery, conditional consumers); add vectors and register rule ids.
+
+##### `D3.hit-crit-land-resist` - Hit, critical, land and resist rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Hit, critical, land and resist
+- In scope: yes
+- Formula: TBD: hit/critical/land/resist probability and bounds (accuracy, evasion, level difference, modifiers)
+- Model: Planned: integer/rational probability and bound model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-combat-core / l2-combat-verified; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-hot-combat-core and l2-combat-verified.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Actor/Generics/ReceivedHit.js
+- Data audit: Planned: audit C4 hit/crit/land/resist constants and caps.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Plan: Model hit/critical/land/resist probability and bounds rules (accuracy/evasion, level difference, lucky and conditional modifiers) from C4/Lisvus/Mobius and pre-cutover JS; extract exact integer/rational bounds and vectors.
+
+##### `D3.physical-magic-blow-overhit` - Physical, magic, blow and overhit damage
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Physical, magic, blow and overhit damage
+- In scope: yes
+- Formula: TBD: physical/magic/blow/overhit damage formulas and caps
+- Model: Planned: integer/rational damage formula and cap model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-combat-core / l2-combat-verified; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-hot-combat-core and l2-combat-verified damage paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/AttackExec.js, src/GameServer/Skills/C4SkillRules.js
+- Data audit: Planned: audit C4 damage constants, weapon/SA contributions and caps.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D1
+- Plan: Model physical/magic/blow/overhit damage formulas and caps; cross-link D1 exp.overhit_bonus (reward side already oracle-tested) and issue 288 blow/effect parity; add vectors and register rule ids.
+
+##### `D3.skills-effects-summons` - Skills, effects and summons
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Skills, effects and summons
+- In scope: yes
+- Formula: TBD: skill effect timing, land/DoT/CC, buff/debuff state, summon/servitor combat and requirements
+- Model: Planned: rule-level effect state and timing model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-skills-core / l2-hot-combat-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-skills-core, l2-hot-combat-core and l2-server skill paths; issue 293 hot-skill gaps.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Skills/C4SkillRules.js, src/GameServer/Skills/C4SkillEffects.js, src/GameServer/Effects/BuffCatalog.js, src/GameServer/Effects/EffectStore.js, src/GameServer/Actor/Generics/SkillExec.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/Npc/SummonControl.js
+- Data audit: Planned: audit C4 skill/effect data and durations/requirements.
+- Gap status: `planned`
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D4
+- Plan: Inventory skill effect timing, land/DoT/CC, buff/debuff state, summon/servitor combat rules and requirements; issue 293 lists hot-skill gaps (player heal/fear/confusion, DoT persistence); add invariant models and vectors.
+
+##### `D3.soulshots-spiritshots` - Soulshots and spiritshots
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Soulshots and spiritshots
+- In scope: yes
+- Formula: TBD: shot consumption and damage multipliers by grade/type (soulshot, spiritshot, blessed variants)
+- Model: Planned: integer/rational shot multiplier and consumption model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-skills-core / l2-items-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server hot combat shot paths and cold-bot shot stock model; issue 293 item 2.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Inventory/ShotStock.js, src/GameServer/Items/C4BeginnerShots.js, src/GameServer/Actor/BowResources.js, src/GameServer/Network/Request/AutoSoulShot.js
+- Data audit: Planned: audit C4 shot item grades, consumption and damage multiplier data.
+- Gap status: `planned`
+- Issue: [#293](https://github.com/TON14/L2Solo/issues/293)
+- Cross domains: D2
+- Plan: Model shot consumption and damage multipliers against C4 item/skill data; hot-server shot consumption gap tracked in issue 293; add vectors and register rule ids.
+
+##### `D3.regen` - HP/MP/CP regeneration
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: HP/MP/CP regeneration
+- In scope: yes
+- Formula: TBD: HP/MP/CP regen tick formulas (revitalize/level/CON-MEN/effects/grade/weight, sit/stand, hall/castle multipliers)
+- Model: Planned: integer/rational regen tick and bound model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-stat-core / l2-server regen paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-stat-core and l2-server regen tick paths; issue 297 hall/castle recovery residual.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/Posture.js, src/GameServer/Automation.js, src/GameServer/Actor/CharacterStatus.js
+- Data audit: Planned: audit C4 regen constants and stat multipliers.
+- Gap status: `planned`
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Plan: Model regen tick formulas and bounds; issue 297 tracks hall/castle recovery multipliers and tick residuals; add vectors and register rule ids.
+
+##### `D3.weight-penalty` - Weight penalty
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Weight penalty
+- In scope: yes
+- Formula: TBD: weight/load thresholds and effects on movement/attack speed and regen
+- Model: Planned: threshold and multiplier invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-stat-core / l2-items-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-stat-core and l2-server weight/load paths (weight penalty landed under issue 268).
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeightPenalty.js, src/GameServer/Inventory/InventoryLimits.js, src/GameServer/Actor/Generics/CalculateStats.js
+- Data audit: Planned: audit weight/load thresholds and multipliers.
+- Gap status: `planned`
+- Issue: [#287](https://github.com/TON14/L2Solo/issues/287)
+- Cross domains: D2
+- Plan: Model weight/load penalty thresholds and effects; issue 297 records weight edge coverage; add vectors and register rule ids.
+
+##### `D3.weapons-armor-sa` - Weapons, armor and Special Abilities
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Weapons, armor and Special Abilities
+- In scope: yes
+- Formula: TBD: weapon/armor stats and Special Ability data/formula interactions
+- Model: Planned: data-invariant and stat/formula model for weapon, armor and Special Ability interactions.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data / l2-items-core / l2-stat-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data, l2-items-core and l2-stat-core weapon/armor/SA paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Items/C4WeaponSA.js, src/GameServer/Items/C4ArmorSets.js, src/GameServer/Items/C4WeaponSAExchange.js, src/GameServer/Items/WeaponSAService.js
+- Data audit: Planned: audit C4 weapon/armor/SA tables against public references.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D2, D8
+- Plan: Audit C4 weapon/armor stats and Special Ability data against public C4 item data; add data-invariant and formula vectors; cross-link D2 item data invariants and D8 tables.
+
+##### `D3.enchant-upgrade` - Enchant and upgrade rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Enchant and upgrade rules
+- In scope: yes
+- Formula: TBD: enchant success/failure, safe/max enchant, grade and over-enchant consequences
+- Model: Planned: enchant state and outcome invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server enchant paths and l2-items-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server enchant paths and l2-items-core.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Enchant.js, src/GameServer/EnchantLimits.js, src/GameServer/Items/C4EnchantRules.js, src/GameServer/Items/C4EnchantScrolls.js
+- Data audit: Planned: audit enchant scroll/item data and success-rate rules.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D2
+- Plan: Model enchant success/failure, safe/max enchant and over-enchant consequences (item destruction, blessed scrolls) from C4 rules and pre-cutover JS; register rule ids and data-audit vectors; note any hot-server gaps.
+
+##### `D3.pvp-damage` - PvP damage rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: PvP damage
+- In scope: yes
+- Formula: TBD: PvP damage modifiers and caps, including relation/flag context
+- Model: Planned: rule-level PvP damage modifier and cap model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-combat-core / l2-server PvP paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-hot-combat-core and l2-server PvP damage paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Attack.js, src/GameServer/Actor/Generics/ReceivedHit.js, src/GameServer/Social/PvpAggression.js, src/GameServer/World/ArenaCombatRules.js
+- Data audit: Planned: audit PvP damage configuration and modifiers.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D5
+- Plan: Model PvP damage modifiers and caps (PvP damage reduction, flags/relation) and cross-link D5; add vectors once player-vs-player targeting and rules are mapped; register rule ids.
+
+##### `D3.strong-type-npc-max-hp` - Strong Type NPC combat max HP scaling
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Strong Type NPC combat max HP
+- In scope: yes
+- Formula: effectiveNpcMaxHp = baseNpcMaxHp * maxHpMul(Strong Type skill 4303..4311)
+- Model: Planned: apply loaded Strong Type maxHpMul to hot NPC spawn/effective max HP consistently with the cold path and pre-cutover JS fetchMaxHp; not yet modelled.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server npc_world/NpcTemplate + l2-hot-world-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Hot NpcTemplate.max_hp is loaded from data and used for spawn HP without Strong Type scaling; cold path carries max_hp_mul. Tracked in issue 316.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/Model/Npc.js, src/GameServer/Effects/EffectStats.js
+- Data audit: Audited: Strong Type 4303..4311 multipliers map 584 NPCs in data/Npcs/Skills; Blade Stakato 794 1593 x2 = 3186 and Water Giant 798 1870 x2 = 3740; add oracle vectors.
+- Gap status: `open`
+- Issue: [#316](https://github.com/TON14/L2Solo/issues/316)
+- Cross domains: D1
+- Plan: Apply the loaded Strong Type maxHpMul to hot NPC spawn/effective max HP (cold path already carries max_hp_mul); add RED-to-GREEN tests and data vectors for 4303..4311 multipliers; tracked in issue 316.
+
+##### `D3.bitfields-requirements` - Bitfields, requirements and bv_decide candidates
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Bitfields, requirements and bv_decide candidates
+- In scope: yes
+- Formula: TBD: bitfield/flag predicates and skill/equipment requirement checks
+- Model: Planned: boolean/bitvector models suitable for Lean bv_decide; candidate list to be documented.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-stat-core / l2-skills-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: flag/requirement checks in l2-stat-core, l2-skills-core and l2-server.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Skills/SkillRequirements.js, src/GameServer/Skills/SkillItemRequirements.js, src/GameServer/Skills/WeaponMask.js, src/GameServer/Actor/Generics/CalculateStats.js
+- Data audit: Planned: audit bitfield/flag definitions from C4 data.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D8
+- Plan: Identify bitfield/flag predicates and skill/equipment requirement checks suitable for Lean bv_decide or boolean models; document candidate set and invariants; register rule ids where C4 semantics are defined.
+
+
+### D4 - World / actor rules
+
+Goal scope: Movement/geodata/pathfinding rules; zones; aggro/hatred/targeting; spawn/respawn; death/restart; NPC AI rule boundaries; relation to existing geodata/planner prototypes (planner/wish are implementation models, not C4-reference).
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| Movement, geodata and pathfinding rules | `D4.movement-geodata-pathfinding` |
+| Zones and region boundaries | `D4.zones-boundaries` |
+| Aggro, hatred and targeting | `D4.aggro-hatred-targeting` |
+| Spawn and respawn | `D4.spawn-respawn` |
+| Death and restart destinations | `D4.death-restart-destinations` |
+| NPC AI rule boundaries | `D4.npc-ai-boundaries` |
+| Geodata/planner/wish prototype boundary | `D4.prototype-boundary` |
+| Out-of-scope: bot AI, planner, wish and knowledge systems | `D4.oos-bot-ai` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D4.movement-geodata-pathfinding` | - | Movement, geodata and pathfinding rules | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D4.zones-boundaries` | - | Zones and region boundaries | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
+| `D4.aggro-hatred-targeting` | - | Aggro, hatred and targeting | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
+| `D4.spawn-respawn` | - | Spawn and respawn | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D4.death-restart-destinations` | - | Death and restart destinations | open-gap | yes | not-modeled | none | - | open | lead | [#295](https://github.com/TON14/L2Solo/issues/295) |
+| `D4.npc-ai-boundaries` | - | NPC AI rule boundaries | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D4.prototype-boundary` | - | Geodata/planner/wish prototype boundary | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D4.oos-bot-ai` | - | Out-of-scope: bot AI, planner, wish and knowledge systems | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+
+#### Row details
+
+##### `D4.movement-geodata-pathfinding` - Movement, geodata and pathfinding rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Movement, geodata and pathfinding rules
+- In scope: yes
+- Formula: TBD: movement speed, collision/LOS and path-cost rule boundaries
+- Model: Planned: rule-level movement/geodata boundaries only; existing geodata prototype is an implementation model and not C4 authority.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-geodata-core / l2-spatial-core (implementation models; C4 rule mapping pending); row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Existing prototypes: crates/l2-geodata-core, l2-geodata-verified and l2-spatial-core; map rule-level C4 boundaries separately from path implementation.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Geodata/GeodataEngine.js, src/GameServer/Geodata/PlayerMoveDestination.js, src/GameServer/Geodata/PathfindingWorker.js, src/GameServer/Actor/Generics/MoveTo.js
+- Data audit: Planned: geodata fixtures vs C4 reference boundaries.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D3, D8
+- Plan: Extract C4 movement/pathfinding/geodata rule boundaries (walk/run speed, collision/LOS, path cost) and distinguish implementation models from C4 authority; map existing geodata prototypes; add boundary vectors, not full pathfinding.
+
+##### `D4.zones-boundaries` - Zones and region boundaries
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Zones and region boundaries
+- In scope: yes
+- Formula: TBD: zone predicates (peace/town, PvP, siege, event/duel, no-restart) and containment boundaries
+- Model: Planned: zone predicate and containment boundary model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data / l2-hot-world-core zone loader; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data zone data and l2-hot-world-core/l2-server zone checks.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/World/WorldAreaCatalog.js, src/GameServer/Geodata/GardenOfEvaBarriers.js, src/GameServer/World/GiranArena.js, src/GameServer/Actor/PvpFlag.js
+- Data audit: Planned: audit C4 zone data and bounds.
+- Gap status: `planned`
+- Issue: [#296](https://github.com/TON14/L2Solo/issues/296)
+- Cross domains: D5, D6
+- Plan: Model zone predicates and containment boundaries; core peace/PvP zone work landed under issue 284 and live bot-population acceptance is tracked in issue 296; register rule ids and vectors.
+
+##### `D4.aggro-hatred-targeting` - Aggro, hatred and targeting
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Aggro, hatred and targeting
+- In scope: yes
+- Formula: TBD: aggro range, LOS, level/relation rules, social aggro and target selection
+- Model: Planned: aggro/hatred predicate and target-selection invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-world-core NPC aggro/targeting; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-hot-world-core and l2-server aggro/targeting paths; issue 296 geodata LOS and hot-bot/summon aggro notes.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Npc/NpcAggro.js, src/GameServer/Npc/NpcHate.js, src/GameServer/Npc/SocialAggro.js, src/GameServer/Actor/Generics/Select.js
+- Data audit: Planned: audit aggro ranges and NPC data.
+- Gap status: `planned`
+- Issue: [#296](https://github.com/TON14/L2Solo/issues/296)
+- Cross domains: D3
+- Plan: Model aggro/hatred rules (range, LOS, level/relation, social aggro, target selection) from references; issue 296 tracks geodata LOS and hot-bot/summon aggro prerequisites; add invariants and vectors.
+
+##### `D4.spawn-respawn` - Spawn and respawn rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Spawn and respawn
+- In scope: yes
+- Formula: TBD: spawn/respawn timers, respawn location and spawn density rules
+- Model: Planned: rule-level spawn/respawn boundary model (scheduling implementation excluded).
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-world-core spawn paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-hot-world-core and l2-server spawn/respawn paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/World/Generics/SpawnNpcs.js, src/GameServer/World/DayNightSpawnManager.js, src/GameServer/World/Generics/NpcDecay.js, src/GameServer/World/TownRespawn.js
+- Data audit: Planned: audit spawn tables and respawn timing data.
+- Gap status: `planned`
+- Issue: none
+- Plan: Inventory spawn/respawn timers, respawn location and spawn density rules; treat scheduling implementation as out of scope (D8 boundary) and model only rule boundaries.
+
+##### `D4.death-restart-destinations` - Death and restart destinations
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Death and restart destinations
+- In scope: yes
+- Formula: TBD: RestartPoint destination selection (locations 0/1/2/3) and clan hall/castle/headquarters restart flags
+- Model: Planned: destination/flag selection model based on C4 RestartPoint rules.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server death/restart paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Hot world currently supports only RestartPoint location 0 (town); no player clan-hall/castle/siege restart destination model (issue 295 item 1).
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/Die.js, src/GameServer/Actor/Generics/Revive.js, src/GameServer/Actor/Generics/TeleportTo.js, src/GameServer/World/TownRespawn.js
+- Data audit: Planned: audit RestartPoint data and flags.
+- Gap status: `open`
+- Issue: [#295](https://github.com/TON14/L2Solo/issues/295)
+- Cross domains: D1, D6
+- Plan: Model C4 RestartPoint destination selection and clan-hall/castle/headquarters restart flags; issue 295 tracks the native restart-destination model (only town location 0 supported today); add table/vectors.
+
+##### `D4.npc-ai-boundaries` - NPC AI rule boundaries
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: NPC AI rule boundaries
+- In scope: yes
+- Formula: TBD: cast/attack decisions, skill selection, leash/return rule boundaries
+- Model: Planned: deterministic rule-predicate model; scheduling and performance excluded.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-hot-world-core NPC AI paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-hot-world-core and l2-server NPC AI paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Npc/NpcCombatChoice.js, src/GameServer/Npc/NpcWander.js, src/GameServer/Npc/NpcTraits.js, src/GameServer/Actor/Generics/AttackRequest.js
+- Data audit: Planned: audit NPC AI decision data (skills, ranges, timers).
+- Gap status: `planned`
+- Issue: none
+- Plan: Define C4 rule boundaries for NPC AI (cast/attack decisions, skill selection, leash/return) without modelling scheduling or performance; register only deterministic rule predicates.
+
+##### `D4.prototype-boundary` - Geodata/planner/wish prototype boundary
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Geodata/planner/wish prototype boundary
+- In scope: yes
+- Formula: Not a numeric formula: classification of existing Lean prototypes as C4-derived rule models versus implementation models
+- Model: Planned: boundary classification table; geodata rule-level mapping is covered by D4.movement-geodata-pathfinding.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: lead (C4 reference boundary review); row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: References: crates/l2-geodata-lean, l2-planner-lean and l2-wish-lean (implementation-model prototypes).
+- JS reference: Not applicable: prototype classification over existing Lean crates; no pre-cutover JS mapping is claimed.
+- Data audit: Planned: prototype-to-rule mapping table.
+- Gap status: `planned`
+- Issue: none
+- Plan: Document which existing geodata/planner/wish Lean prototypes are C4-derived rule models versus implementation models; planner/wish are implementation models and must not be cited as C4 authority; link to D8 authority/divergence row.
+
+##### `D4.oos-bot-ai` - Bot AI, planner, wish and knowledge systems (parked bot track)
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: bot AI, planner, wish and knowledge systems
+- In scope: no - Parked bot track: bot AI/planner/wish/knowledge systems are implementation/simulation behaviour, not C4 reference rules; excluded from the C4 Lean model and matrix rule coverage. Pure kernels in l2-bot-*, l2-planner-* and l2-wish-* remain tracked in their own issues.
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+
+### D5 - PvP / karma / PK, party / raid
+
+Goal scope: Flags/flagging, karma, PK, duel/arena, party/raid state and invariants (cross-link with D1/D3).
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| PvP flags and flagging | `D5.pvp-flags-flagging` |
+| Karma and PK state | `D5.karma-pk-state` |
+| PK item drop and death consequences | `D5.pk-item-drop-death-consequences` |
+| Duel and arena rules | `D5.duel-arena` |
+| Party and raid state invariants | `D5.party-raid-state` |
+| Command channel state | `D5.command-channel-state` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D5.pvp-flags-flagging` | - | PvP flags and flagging | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
+| `D5.karma-pk-state` | - | Karma and PK state | open-gap | yes | not-modeled | none | - | planned | lead | [#296](https://github.com/TON14/L2Solo/issues/296) |
+| `D5.pk-item-drop-death-consequences` | - | PK item drop and death consequences | open-gap | yes | not-modeled | none | - | planned | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D5.duel-arena` | - | Duel and arena rules | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D5.party-raid-state` | - | Party and raid state invariants | open-gap | yes | not-modeled | none | - | planned | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
+| `D5.command-channel-state` | - | Command channel state | open-gap | yes | not-modeled | none | - | planned | lead | - |
+
+#### Row details
+
+##### `D5.pvp-flags-flagging` - PvP flags and flagging
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: PvP flags and flagging
+- In scope: yes
+- Formula: TBD: PvP flag state machine (attack/flag triggers, 15s expiry, viewer-dependent relation updates, peace-zone refusal)
+- Model: Planned: state-machine invariants for PvP flags and relation updates.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server PvP/relation paths and l2-hot-world-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Core PvP flag/karma/RelationChanged delivered under issue 284; map l2-server PvP/relation paths and l2-hot-world-core.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/PvpFlag.js, src/GameServer/Social/PvpAggression.js, src/GameServer/Social/PvpResponsibility.js, src/GameServer/World/Generics/NpcBypasses/Arena.js
+- Data audit: Planned: audit flag/expiry/relation rules and fixtures.
+- Gap status: `planned`
+- Issue: [#296](https://github.com/TON14/L2Solo/issues/296)
+- Cross domains: D3, D4
+- Plan: Model PvP flag state machine and peace-zone refusal/relation rules; core delivered under issue 284 and live bot-population TCP acceptance is tracked in issue 296; add state invariants and vectors.
+
+##### `D5.karma-pk-state` - Karma and PK state
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Karma and PK state
+- In scope: yes
+- Formula: TBD: karma and PK counters, thresholds, kill tally rules and relation effects
+- Model: Planned: integer counters/thresholds and relation invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server karma/PK paths and l2-hot-world-core; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Karma/PK tally persistence delivered under issue 284; player-vs-player tally extension noted in issue 295 item 5.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Karma.js, src/GameServer/Actor/Generics/PkDeathDrop.js, src/GameServer/Actor/PvpFlag.js
+- Data audit: Planned: audit karma/PK thresholds and tally rules.
+- Gap status: `planned`
+- Issue: [#296](https://github.com/TON14/L2Solo/issues/296)
+- Cross domains: D4
+- Plan: Model karma/PK counters, kill tally rules, karma thresholds and relation effects; issue 295 item 5 notes player-vs-player kill tallies can extend beyond bot targets; add invariants and vectors.
+
+##### `D5.pk-item-drop-death-consequences` - PK item drop and death consequences
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: PK item drop and death consequences
+- In scope: yes
+- Formula: TBD: PK item drop count/type, protections and inventory selection with death penalty interaction
+- Model: Planned: rule-level PK drop selection and protection model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server death/PK item drop paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server PK item drop and death paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/Generics/PkDeathDrop.js, src/GameServer/Actor/Generics/Die.js, src/GameServer/Model/Backpack.js
+- Data audit: Planned: audit PK drop rules and item protection data.
+- Gap status: `planned`
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D1, D2
+- Plan: Model C4 PK item drop rules (drop count/type, blessed/scroll protections, inventory selection) and interaction with death penalty; cross-link D1 death rules and D2 item data; add data-audit and oracle vectors.
+
+##### `D5.duel-arena` - Duel and arena rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Duel and arena rules
+- In scope: yes
+- Formula: TBD: duel/arena start/end/cancel rules, no-penalty contexts and cooldown/restart behavior
+- Model: Planned: rule-level duel/arena state and no-penalty context model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server duel/arena paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server duel/arena paths; issue 295 arena/duel no-penalty context wiring.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/World/ArenaDuelService.js, src/GameServer/World/ArenaCombatRules.js, src/GameServer/World/ArenaBuffEligibility.js, src/GameServer/World/GiranArena.js
+- Data audit: Planned: audit duel/arena configuration and rules.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D1
+- Plan: Inventory C4 duel/arena start/end/cancel rules, no-penalty contexts and cooldown/restart behavior; cross-link D1 death.no_penalty_contexts and issue 295 arena/duel context wiring; register rule ids and vectors.
+
+##### `D5.party-raid-state` - Party and raid state invariants
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Party and raid state invariants
+- In scope: yes
+- Formula: TBD: party/raid membership, leader, loot/EXP sharing eligibility, range/level rules
+- Model: Planned: party/raid state invariants; reward formulas are modelled in exp.party_* rows.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-party-core / l2-server party state; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Party state delivered under issue 285; map l2-party-core and l2-server party state paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Actor/PartyRewardMath.js, src/GameServer/World/PartyMembershipPublication.js, src/GameServer/World/PvpPartyMembershipKeys.js, src/GameServer/World/Generics/NativePartyProtocol.js
+- Data audit: Planned: audit party/raid eligibility rules and fixtures.
+- Gap status: `planned`
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D1
+- Plan: Model party/raid state invariants (membership, leader, loot/EXP sharing eligibility, range/level rules) and cross-link D1 party reward formulas; party state delivered under issue 285 and parity tests tracked in issue 288; add invariants and vectors.
+
+##### `D5.command-channel-state` - Command-channel state rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Command channel state
+- In scope: yes
+- Formula: TBD: command-channel membership, bonus and state rules
+- Model: Planned: command-channel state invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-party-core / l2-server command-channel paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server command-channel state paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/World/Generics/NativePartyHubProtocol.js, src/GameServer/World/Generics/NativePartyProtocol.js, src/GameServer/Actor/PartyRewardMath.js
+- Data audit: Planned: audit command-channel membership/state rules.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D1
+- Plan: Model command-channel membership/bonus/state rules and differences from party; coordinate with D1 command-channel reward row; register rule ids and vectors.
+
+
+### D6 - Social / events
+
+Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, Olympiad/heroes/noblesse, manor/fishing/dimensional rift (rule-level).
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| Clans and alliances | `D6.clans-alliances` |
+| Clan wars | `D6.clan-wars` |
+| Sieges, castles and clan halls | `D6.sieges-castles-clan-halls` |
+| Seven Signs | `D6.seven-signs` |
+| Olympiad, heroes and noblesse | `D6.olympiad-heroes-noblesse` |
+| Manor, fishing and dimensional rift | `D6.manor-fishing-rift` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D6.clans-alliances` | - | Clans and alliances | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `D6.clan-wars` | - | Clan wars | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `D6.sieges-castles-clan-halls` | - | Sieges, castles and clan halls | open-gap | yes | not-modeled | none | - | planned | lead | [#297](https://github.com/TON14/L2Solo/issues/297) |
+| `D6.seven-signs` | - | Seven Signs | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D6.olympiad-heroes-noblesse` | - | Olympiad, heroes and noblesse | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D6.manor-fishing-rift` | - | Manor, fishing and dimensional rift | open-gap | yes | not-modeled | none | - | planned | lead | - |
+
+#### Row details
+
+##### `D6.clans-alliances` - Clans and alliances
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Clans and alliances
+- In scope: yes
+- Formula: TBD: clan/alliance membership, privileges, crest/ally transitions and contribution rules
+- Model: Planned: clan/alliance state invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core / l2-server clan paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-clan-core and l2-server clan paths; issue 297 clan maintenance/parity residuals.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Clan/ClanRules.js, src/GameServer/Clan/ClanMembershipPolicy.js, src/GameServer/Clan/ClanAllianceRules.js, src/GameServer/Clan/ClanAllianceService.js
+- Data audit: Planned: audit clan/alliance data and privilege tables.
+- Gap status: `planned`
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Cross domains: D5
+- Plan: Model clan/alliance membership, privileges, crest/ally transitions and contribution rules; issue 297 tracks clan maintenance/parity residuals; add state invariants and data audits.
+
+##### `D6.clan-wars` - Clan wars
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Clan wars
+- In scope: yes
+- Formula: TBD: clan war declaration/period/relation rules and death-penalty quartering interaction
+- Model: Planned: clan war state/relation and quartering-interaction model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-clan-core / l2-server clan war paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server clan war relation paths; issue 297 player RelationChanged clan-war bits.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Clan/ClanWarRules.js, src/GameServer/Clan/ClanWarConfig.js, src/GameServer/Clan/ClanWarRuntime.js, src/GameServer/Clan/ClanWarPolicy.js
+- Data audit: Planned: audit clan-war period/relation data and rules.
+- Gap status: `planned`
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Cross domains: D1, D5
+- Plan: Model clan war declaration/period/relation rules and quartering interaction (cross-link D1 death.quarter_penalty runtime gap in issue 295); issue 297 tracks player clan-war relation bits; add rule models and vectors.
+
+##### `D6.sieges-castles-clan-halls` - Sieges, castles and clan halls
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Sieges, castles and clan halls
+- In scope: yes
+- Formula: TBD: siege participation/relation, castle/clan-hall ownership and recovery multipliers, restart flags
+- Model: Planned: siege/castle/clan-hall state and recovery invariant model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-siege-core / l2-server siege and castle paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-siege-core and l2-server siege/castle/clan-hall paths; issue 297 relation sync and recovery; issue 295 restart flags.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Siege/Rules.js, src/GameServer/Siege/CastleSiege.js, src/GameServer/Siege/PlayerSiege.js, src/GameServer/ClanHall/Policy.js, src/GameServer/ClanHall/Runtime.js
+- Data audit: Planned: audit siege/castle/clan-hall data and recovery values.
+- Gap status: `planned`
+- Issue: [#297](https://github.com/TON14/L2Solo/issues/297)
+- Cross domains: D1, D4
+- Plan: Model siege participation/relation, castle/clan-hall ownership and recovery multipliers, and restart flags; issues 297 (relation sync/recovery) and 295 (restart destinations) track residuals; add invariants.
+
+##### `D6.seven-signs` - Seven Signs rules
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Seven Signs
+- In scope: yes
+- Formula: TBD: Seven Signs registration, seal/victory state and reward rules
+- Model: Planned: rule-level Seven Signs state and reward model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Seven Signs paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server Seven Signs paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Events/SevenSigns/Rules.js, src/GameServer/Events/SevenSigns/Status.js, src/GameServer/Events/SevenSigns/Festival.js, src/GameServer/Events/SevenSigns/Mammon.js
+- Data audit: Planned: audit Seven Signs data and reward rules.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D2, D7
+- Plan: Inventory C4 Seven Signs registration, seal/victory state and reward rules; add data audits and vectors; cross-link D2/D7 rewards.
+
+##### `D6.olympiad-heroes-noblesse` - Olympiad, heroes and noblesse
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Olympiad, heroes and noblesse
+- In scope: yes
+- Formula: TBD: Olympiad match/points, hero and noblesse status rules
+- Model: Planned: rule-level Olympiad/hero/noblesse state model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server Olympiad/noblesse paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server Olympiad/hero/noblesse paths.
+- JS reference: No pre-cutover JS files for Olympiad, heroes or noblesse found under src/GameServer at commit b7df731ac2c00d773611f4e354ed4615398aa414; confirm scope in discovery.
+- Data audit: Planned: audit Olympiad and noblesse data/rules.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D5
+- Plan: Inventory Olympiad match/points, hero and noblesse status rules; add data audits and vectors; record unimplemented subsystems honestly as open-gap.
+
+##### `D6.manor-fishing-rift` - Manor, fishing and dimensional rift
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Manor, fishing and dimensional rift
+- In scope: yes
+- Formula: TBD: rule-level manor, fishing and dimensional rift mechanics
+- Model: Planned: rule-level subsystem models; unimplemented subsystems stay open-gap.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server manor/fishing/rift paths; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server manor, fishing and dimensional rift paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Manor/ManorData.js, src/GameServer/Siege/CastleManor.js, src/GameServer/Items/DimensionalDiamondCatalog.js; no dedicated fishing or rift JS files found under src/GameServer.
+- Data audit: Planned: audit manor/fishing/rift data and rule tables.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D2
+- Plan: Inventory rule-level manor, fishing and dimensional rift mechanics; confirm runtime/data availability and mark unimplemented subsystems with honest open-gap status; register rule ids where C4 semantics are defined.
+
+
+### D7 - Quests / NPC / content rules
+
+Goal scope: General quest runtime/state/reward; NPC skills/spawns; data/content audits; individual quests via data audit + representative invariants, not line-by-line Lean.
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| Quest runtime and state | `D7.quest-runtime-state` |
+| Quest rewards and representative quest invariants | `D7.quest-rewards-representative` |
+| NPC skills, spawns and templates | `D7.npc-skills-spawns-templates` |
+| Data/content audits | `D7.data-content-audits` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D7.quest-runtime-state` | - | Quest runtime and state | open-gap | yes | not-modeled | none | - | planned | lead | [#292](https://github.com/TON14/L2Solo/issues/292) |
+| `D7.quest-rewards-representative` | - | Quest rewards and representative quest invariants | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D7.npc-skills-spawns-templates` | - | NPC skills, spawns and templates | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D7.data-content-audits` | - | Data/content audits | open-gap | yes | not-modeled | none | - | planned | lead | [#288](https://github.com/TON14/L2Solo/issues/288) |
+
+#### Row details
+
+##### `D7.quest-runtime-state` - Quest runtime and state
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Quest runtime and state
+- In scope: yes
+- Formula: TBD: quest start/step/talk/attack/kill transitions, party credit and persistence state
+- Model: Planned: quest state-transition invariants; reward scaling is modelled in quest.reward_scaling.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-quest-core / l2-server quests; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: crates/l2-quest-core and l2-server quests paths; issue 292 remaining onKill consumers.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Quest/QuestState.js, src/GameServer/Quest/QuestService.js, src/GameServer/Quest/QuestStep.js, src/GameServer/Quest/QuestRegistry.js, src/GameServer/World/Generics/NpcTalk.js
+- Data audit: Planned: audit quest state data and representative quest flows.
+- Gap status: `planned`
+- Issue: [#292](https://github.com/TON14/L2Solo/issues/292)
+- Cross domains: D1, D5
+- Plan: Model generic quest runtime/state transitions with invariants; hook infrastructure delivered under issue 283 and remaining second-profession/clan/party onKill consumers tracked in issue 292; cross-link D1 quest.reward_scaling.
+
+##### `D7.quest-rewards-representative` - Quest rewards and representative quest invariants
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Quest rewards and representative quest invariants
+- In scope: yes
+- Formula: TBD: representative quest reward rows and invariants beyond Q303/Q213/Q1002/Q1003
+- Model: Planned: representative quest reward invariants and data audit; formula model is quest.reward_scaling.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-server quest reward data and l2-cold-world-core (rewards); row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-server quest reward tables and l2-cold-world-core quest scaling.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Quest/QuestStep.js, src/GameServer/Quest/LowLevelDefinitions.js, src/GameServer/Quest/ForestWatchQuests.js, src/GameServer/Quest/BeginnerReward.js
+- Data audit: Planned: extend representative quest row audit beyond current four rows.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D1, D8
+- Plan: Extend quest reward data audits and representative invariants beyond the four current rows (Q303/Q213/Q1002/Q1003); cross-link D1 quest.reward_scaling and D8 tables; add data audit vectors.
+
+##### `D7.npc-skills-spawns-templates` - NPC skills, spawns and templates
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: NPC skills, spawns and templates
+- In scope: yes
+- Formula: TBD: NPC template, skill and spawn data/rule invariants (including Strong Type multipliers and quest NPC skills)
+- Model: Planned: NPC data-invariant audit; combat max HP rule is tracked in D3.strong-type-npc-max-hp.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data NPC loaders and l2-server NPC templates; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data NPC templates/skills/spawns and l2-server NpcTemplate loading.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Model/Npc.js, src/GameServer/Npc/Npc.js, src/GameServer/Npc/NpcSkills.js, src/GameServer/World/Generics/SpawnNpcs.js, src/GameServer/World/DayNightSpawnManager.js
+- Data audit: Planned: audit NPC template/skill/spawn tables including Strong Type and quest NPC skill rows.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D3, D4, D8
+- Plan: Audit NPC template/skill/spawn data against public C4 data; cross-link D3 Strong Type NPC max HP (issue 316) and D8 tables; add data audit vectors and register rule ids.
+
+##### `D7.data-content-audits` - Data/content audits
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Data/content audits
+- In scope: yes
+- Formula: TBD: data/content audit coverage (IDs, cross-references, drop/shop/spawn tables, schema invariants)
+- Model: Planned: data-invariant and cross-reference audit model.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data / data audit scripts; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data loaders and data audit scripts.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/WorldDataNative.js, src/GameServer/Item/ItemTemplateIndex.js, src/GameServer/Knowledge/GameDataCatalogue.js, src/GameServer/Knowledge/SpawnCatalog.js
+- Data audit: Planned: data/content audit inventory with hash-anchored citations.
+- Gap status: `planned`
+- Issue: [#288](https://github.com/TON14/L2Solo/issues/288)
+- Cross domains: D2, D8
+- Plan: Establish data/content audit coverage and link representative audits per domain; issue 288 tracks data/content parity and test expansion; cross-link D2/D8 and record audit vectors.
+
+
+### D8 - Data & cross-cutting
+
+Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical models, RNG-bound/roll semantics, citations/privacy, coverage/metrics. Out-of-scope implementation/platform boundaries are also recorded here with justification.
+
+#### Area inventory
+
+| Area | Rows |
+| --- | --- |
+| C4 tables and schemas | `D8.c4-tables-schemas` |
+| Authority order and reference divergences | `D8.authority-divergences` |
+| f64 mathematical models and rounding semantics | `D8.f64-models` |
+| RNG bounds and roll semantics | `D8.rng-roll-semantics` |
+| Citations, privacy and forbidden-token hygiene | `D8.citations-privacy-hygiene` |
+| Coverage matrix, metrics and registry schema | `D8.coverage-matrix-metrics` |
+| Out-of-scope: network protocols and packet bytes | `D8.oos-network-protocols` |
+| Out-of-scope: SQLite and persistence implementation | `D8.oos-sqlite-persistence` |
+| Out-of-scope: event loop, timers and scheduler | `D8.oos-event-loop` |
+| Out-of-scope: UI, HTML and localization | `D8.oos-ui-localization` |
+| Out-of-scope: anticheat and security | `D8.oos-anticheat-security` |
+| Out-of-scope: performance as such | `D8.oos-performance` |
+
+#### Rows
+
+| Row | Rule ID | Area | Classification | In scope | Lean | Refinement | Vectors | Gap | Owner | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `D8.c4-tables-schemas` | - | C4 tables and schemas | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D8.authority-divergences` | - | Authority order and reference divergences | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D8.f64-models` | - | f64 mathematical models and rounding semantics | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D8.rng-roll-semantics` | - | RNG bounds and roll semantics | open-gap | yes | not-modeled | none | - | planned | lead | - |
+| `D8.citations-privacy-hygiene` | - | Citations, privacy and forbidden-token hygiene | data-verified | yes | not-applicable | not-applicable | - | closed | coverage | - |
+| `D8.coverage-matrix-metrics` | - | Coverage matrix, metrics and registry schema | data-verified | yes | not-applicable | not-applicable | - | closed | coverage | - |
+| `D8.oos-network-protocols` | - | Out-of-scope: network protocols and packet bytes | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `D8.oos-sqlite-persistence` | - | Out-of-scope: SQLite and persistence implementation | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `D8.oos-event-loop` | - | Out-of-scope: event loop, timers and scheduler | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `D8.oos-ui-localization` | - | Out-of-scope: UI, HTML and localization | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `D8.oos-anticheat-security` | - | Out-of-scope: anticheat and security | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+| `D8.oos-performance` | - | Out-of-scope: performance as such | out-of-scope | no | not-applicable | not-applicable | - | not-applicable | lead | - |
+
+#### Row details
+
+##### `D8.c4-tables-schemas` - C4 tables and schemas
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: C4 tables and schemas
+- In scope: yes
+- Formula: TBD: schema invariants and hash-anchored citations for experience, NPC, item, skill, drop, shop and spawn tables
+- Model: Planned: table/schema invariant inventory; the experience table is already covered by exp.experience_table.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: l2-world-data + verification/c4; row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: l2-world-data loaders and the tables consumed by rule models.
+- JS reference: Not applicable: table/schema inventory over C4 data and public references; JS paths are recorded per rule row.
+- Data audit: Planned: table/schema inventory with hash anchors.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D1, D7
+- Plan: Inventory all C4 tables consumed by rules with schema invariants and hash-anchored public citations; cross-link exp.experience_table and D7 data audits.
+
+##### `D8.authority-divergences` - Authority order and reference divergences
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Authority order and reference divergences
+- In scope: yes
+- Formula: Not a numeric formula: canonical choice and accepted divergence record per rule
+- Model: Planned: structured reference-divergence catalog (authority order, canonical source, divergent emulator behavior).
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: lead (C4 reference authority review); row owner: lead
+- Public citations: none - No single citation for the divergence catalog yet; public references are cited inside gap-report and registry entries; add catalog citations in the divergence round.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Not applicable: reference-divergence catalog over public sources and registry metadata.
+- JS reference: Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.
+- Data audit: Partially covered: gap-report.md and rule-registry knownDivergences; no structured divergence catalog yet.
+- Gap status: `planned`
+- Issue: none
+- Plan: Make reference divergences machine-tracked: lift knownDivergences and reference-divergence entries from gap-report and registry into structured catalog rows with citations and the accepted canonical choice; keep gap-report.md in sync.
+
+##### `D8.f64-models` - f64 mathematical models and rounding semantics
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: f64 mathematical models and rounding semantics
+- In scope: yes
+- Formula: TBD: error-bound/rounding models for f64 rules (level-gap powf, overhit ratio, party weights/cutoff, quest/resurrect scaling)
+- Model: Planned: exact-rational or interval/error-bound models usable by Lean; f64 rules stay tested-only until proven.
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: lean-infra + lead (C4 mathematical models); row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Applies to f64 paths in l2-cold-world-core rewards, l2-party-core shares and l2-c4-rules-core resurrect.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Progression/MobExperience.js, src/GameServer/Progression/OverhitReward.js, src/GameServer/Actor/PartyRewardMath.js, src/GameServer/Quest/QuestStep.js, src/GameServer/Formulas.js
+- Data audit: Not applicable to model design; existing oracle vectors pin f64 expected values within 1e-9 relative tolerance.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D1, D3
+- Plan: Define error-bound/rounding models for the f64 rules currently classified tested-only; determine exact-rational or interval models usable by Lean and keep tested-only until proven.
+
+##### `D8.rng-roll-semantics` - RNG bounds and roll semantics
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: RNG bounds and roll semantics
+- In scope: yes
+- Formula: TBD: uniform range bounds (inclusive/exclusive), roll composition, RNG consumption order and seeded replay semantics
+- Model: Planned: rule-level probability bounds and consumption invariants; separate from RNG implementation/scheduling (out of scope).
+- C4 authority: C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414
+- Semantic owner: lead (determinism/RNG rules); row owner: lead
+- Public citations: none - No citation yet; the owning discovery round adds public C4/Lisvus/Mobius/pre-cutover JS citations before rule registration.
+- Lean: status `not-modeled`
+- Refinement: status `none`
+- Oracle vectors: none - No oracle vectors yet; add parity/data vectors with the rule (see plan).
+- Rust implementation: Discovery target: deterministic RNG consumers in l2-hot-combat-core and l2-server drop/combat paths.
+- JS reference: Pre-cutover JS at commit b7df731ac2c00d773611f4e354ed4615398aa414: src/GameServer/Combat/HitRules.js, src/GameServer/Actor/Generics/NpcDied.js, src/GameServer/World/Generics/SpawnItem.js, src/GameServer/Npc/SpoilSweep.js
+- Data audit: Planned: audit roll ranges from C4/Lisvus/Mobius data and pre-cutover JS.
+- Gap status: `planned`
+- Issue: none
+- Cross domains: D4
+- Plan: Model RNG-bound and roll semantics (uniform ranges, inclusive/exclusive bounds, consumption order, seeded replay) and distinguish implementation/scheduling concerns (out of scope) from rule-level probability invariants.
+
+##### `D8.citations-privacy-hygiene` - Citations, privacy and forbidden-token hygiene
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Citations, privacy and forbidden-token hygiene
+- In scope: yes
+- Formula: Not a numeric formula: public https citations, hash anchors and forbidden-token hygiene
+- Model: Process control: check-citations.py validates citation closure, public https URLs, hash metadata and scans verification/c4 for forbidden tokens; check-coverage.py scans matrix files with the same patterns.
+- C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
+- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: coverage
+- Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
+- Rust implementation: Not applicable: verification tooling (Python checkers).
+- JS reference: Not applicable: verification tooling.
+- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, forbidden-token scan across verification/c4) and verification/c4/check-coverage.py --check (forbidden-token scan of matrix files). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`
+- Gap status: `closed`
+- Issue: none
+
+##### `D8.coverage-matrix-metrics` - Coverage matrix, metrics and registry schema
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Coverage matrix, metrics and registry schema
+- In scope: yes
+- Formula: Not a numeric formula: row/domain/status counts and closure checks
+- Model: Process control: check-coverage.py validates 0 unmapped rows, 8 domains, registry/matrix rule closure, status consistency, citation/vector/Lean closure and JSON/MD sync; metrics are rendered in coverage-matrix.md.
+- C4 authority: No C4 numeric authority; public-reference hygiene, coverage metrics and checking policy for the C4 reference model.
+- Semantic owner: verification/c4 tooling (coverage/checkers); row owner: coverage
+- Public citations: none - No C4 citation applies: this is a verification/process control; evidence is recorded in dataEvidence.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
+- Rust implementation: Not applicable: verification tooling (Python checkers).
+- JS reference: Not applicable: verification tooling.
+- Data audit: Verified by verification/c4/check-coverage.py --check: 0 unmapped rows, all 8 domains, registry/matrix rule closure, status consistency, citation/vector/Lean closure and MD sync; summary metrics rendered in coverage-matrix.md. Evidence: `verification/c4/check-coverage.py`, `verification/c4/coverage-matrix.json`
+- Gap status: `closed`
+- Issue: none
+
+##### `D8.oos-network-protocols` - Network protocols and packet bytes
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: network protocols and packet bytes
+- In scope: no - Network protocols and packet bytes are implementation wire behavior, not C4 rule semantics; excluded from the C4 reference/Lean model (protocol parity may use separate tests).
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+##### `D8.oos-sqlite-persistence` - SQLite and persistence implementation
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: SQLite and persistence implementation
+- In scope: no - SQLite schema and persistence implementation are storage behavior, not a C4 rule; excluded from the C4 reference/Lean model (data-rule invariants remain in D2).
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+##### `D8.oos-event-loop` - Event loop, timers and scheduler
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: event loop, timers and scheduler
+- In scope: no - Event loop, timer and scheduler implementation is runtime architecture, not C4 rule semantics; excluded from the C4 reference/Lean model.
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+##### `D8.oos-ui-localization` - UI, HTML and localization
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: UI, HTML and localization
+- In scope: no - UI, HTML and localization behavior is presentation, not C4 rule semantics; excluded from the C4 reference/Lean model.
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+##### `D8.oos-anticheat-security` - Anticheat and security
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: anticheat and security
+- In scope: no - Anticheat and security enforcement are platform/policy behavior, not C4 rule semantics; excluded from the C4 reference/Lean model.
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none
+
+##### `D8.oos-performance` - Performance as such
+
+- Rule mapping: planned area or boundary (no registry rule yet)
+- Area: Out-of-scope: performance as such
+- In scope: no - Performance engineering and benchmarks are non-functional concerns, not C4 rule semantics; excluded from the C4 reference/Lean model.
+- Formula: Not a C4 rule (out-of-scope boundary).
+- Model: Not modelled: out-of-scope implementation/platform concern.
+- C4 authority: No C4 authority claim - out-of-scope implementation/platform boundary.
+- Semantic owner: Platform/runtime boundary (not a C4 rule); row owner: lead
+- Public citations: none - Out of scope; no C4 citation applies. Justification is recorded in outOfScopeReason.
+- Lean: status `not-applicable`
+- Refinement: status `not-applicable`
+- Oracle vectors: none - Not applicable: out-of-scope boundary, no oracle vectors.
+- Rust implementation: Not applicable (out of scope).
+- JS reference: Not applicable (out of scope).
+- Data audit: Not applicable: out-of-scope boundary.
+- Gap status: `not-applicable`
+- Issue: none

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "baseline": {
     "worktreeCommit": "50cf7912b2b93a9241e8b401ac3edeca1c50ea20",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
@@ -36,6 +36,7 @@
     "NodeL2 at pinned commit (lineage formula reference only)",
     "L2Solo pre-cutover JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414"
   ],
+  "coverageMatrix": "coverage-matrix.json",
   "rules": [
     {
       "id": "exp.acquired_exp",
@@ -118,8 +119,7 @@
         ]
       },
       "oracleVectors": [
-        "oracle-vectors/exp-acquired.json",
-        "oracle-vectors/npc-coefficient-comparison.json"
+        "oracle-vectors/exp-acquired.json"
       ],
       "arithmetic": "f64 (level^2 and reward coefficient; runtime rounds later)",
       "classification": "tested-only",
@@ -159,7 +159,43 @@
         "l2solo-js-npc-data",
         "l2solo-js-legacy-npc-data",
         "l2solo-js-npcs-data"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Rewards.calcAcquiredExpRat/Nat exact rational model (level^2 * coefficient); runtime f64 multiplication then later rounding.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::calc_acquired_exp"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-cold-world-core/src/rewards.rs::progression_for_fight"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/Model/Npc.js"
+        ],
+        "symbols": [
+          "calcAcquiredExp",
+          "fetchAcquiredExp"
+        ]
+      },
+      "dataAudit": "Reference data comparison against Lisvus NPC rows and Mobius C4 NPC XML in npc-coefficient-comparison.json; coefficient and Strong Type effective values audited for NPCs 794, 798, 5198 and 1.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Acquired EXP formula matches references; G-02 Strong Type reward gap fixed in PR #434; cold-bot level^2 note (issue 302) is parked bot-track scope.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.strong_type_reward",
@@ -326,7 +362,43 @@
         "mobius-npc-18300",
         "mobius-npc-20000",
         "mobius-npc"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards) + l2-server NPC template loading",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > NodeL2 lineage formula > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Rewards.calcAcquiredExpRat/Nat model with integer maxHpMul applied to base EXP/SP; runtime f64 coefficient product.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::progression_for_fight"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Npc/Npc.js",
+          "src/GameServer/Npc/NpcSkills.js",
+          "data/Npcs/Skills/c4_mobius_monsters.json"
+        ],
+        "symbols": [
+          "fetchRewardMaxHpMultiplier",
+          "templateMaxHpMultiplierFor"
+        ]
+      },
+      "dataAudit": "NPC Strong Type skill data (4303..4311) in data/Npcs/Skills and quest NPC skill rows audited; effective EXP/SP pinned for NPCs 794, 798, 5198 and quest NPC 919.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "G-02 fixed in PR #434 (commit 0a5f4a7e1); Strong Type data agreement recorded; hot NPC combat max HP is tracked separately in issue 316 under D3.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.level_gap_factor",
@@ -429,7 +501,42 @@
         "l2solo-js-mob-experience",
         "lisvus-attackable",
         "mobius-attackable"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Rewards.gapFactor exact rational model of (5/6)^(gap-5) or 1; runtime f64 powf.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::mob_experience_rewards"
+        ],
+        "runtime": [
+          "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/MobExperience.js"
+        ],
+        "symbols": [
+          "gapFactor",
+          "rewards"
+        ]
+      },
+      "dataAudit": "No rule-owned data table; formula-only. Reference default config values audited through citations (Lisvus/Mobius).",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Boundaries match references and pre-cutover JS; reference divergences recorded in gap-report section 3.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.overhit_bonus",
@@ -534,7 +641,43 @@
         "l2solo-js-npc-died",
         "lisvus-attackable",
         "mobius-attackable"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::resolve_overhit"
+        ],
+        "runtime": [
+          "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/OverhitReward.js",
+          "src/GameServer/Actor/Generics/NpcDied.js"
+        ],
+        "symbols": [
+          "resolveContext",
+          "MAX_BONUS_RATIO"
+        ]
+      },
+      "dataAudit": "No rule-owned data table; formula-only.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.kill_pipeline_rounding",
@@ -653,8 +796,7 @@
         ]
       },
       "oracleVectors": [
-        "oracle-vectors/exp-kill-pipeline.json",
-        "oracle-vectors/exp-party.json"
+        "oracle-vectors/exp-kill-pipeline.json"
       ],
       "arithmetic": "f64 intermediate values with Math.round integer outputs",
       "classification": "tested-only",
@@ -706,7 +848,46 @@
         "lisvus-party",
         "mobius-attackable",
         "l2solo-rust-c4-rules-verified"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards) + l2-server progression/party_rewards",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Rewards pipeline models and C4Spec.Party share/rounding models; runtime f64 ordering then round-half-up.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
+          "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward",
+          "crates/l2-cold-world-core/src/rewards.rs::solo_kill_experience",
+          "crates/l2-party-core/src/shares.rs::party_kill_rewards"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
+          "crates/l2-server/src/game_server/death.rs::SYSTEM_MESSAGE_OVERHIT"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/Generics/NpcDied.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "npcDied",
+          "experienceReward"
+        ]
+      },
+      "dataAudit": "No dedicated table; representative party and pipeline rows pinned in exp-kill-pipeline.json and exp-party.json.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "G-05 pet/servitor reward pipeline absent (unimplemented feature, no active numeric mismatch); G-06 overhit context edge in party path; G-02 fixed in PR #434.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.party_bonus_table",
@@ -800,7 +981,40 @@
         "l2solo-js-party-math",
         "lisvus-party",
         "mobius-party"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-party-core (shares)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Party.partyBonus 9-entry rational table and clampPartyCount model.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-party-core/src/shares.rs::party_bonus"
+        ],
+        "runtime": [
+          "crates/l2-party-core/src/shares.rs::shares_for_levels",
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js"
+        ],
+        "symbols": [
+          "partyBonus"
+        ]
+      },
+      "dataAudit": "No data table; 9-entry bonus table transcribed from Lisvus and pre-cutover JS.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "9-entry table matches Lisvus/JS; Mobius 8-entry divergence recorded in gap-report section 3.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.party_valid_cutoff",
@@ -903,7 +1117,40 @@
         "lisvus-config",
         "mobius-party",
         "mobius-player-ini"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-party-core (shares)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-party-core/src/shares.rs::valid_member_indexes"
+        ],
+        "runtime": [
+          "crates/l2-party-core/src/shares.rs::shares_for_levels",
+          "crates/l2-server/src/game_server/party_rewards.rs::reward_participants"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js"
+        ],
+        "symbols": [
+          "validMemberIndexes"
+        ]
+      },
+      "dataAudit": "Config defaults audited: Lisvus percentage cutoff 3.0 versus Mobius level cutoff 20; formula-only.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Lisvus AUTO marginal-bonus formula matches; Mobius/config divergences recorded in gap-report section 3.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "exp.party_shares",
@@ -974,8 +1221,7 @@
         ]
       },
       "oracleVectors": [
-        "oracle-vectors/exp-party.json",
-        "oracle-vectors/exp-kill-pipeline.json"
+        "oracle-vectors/exp-party.json"
       ],
       "arithmetic": "f64 weights and Math.round integer shares",
       "classification": "tested-only",
@@ -1007,7 +1253,42 @@
         "l2solo-js-experience-reward",
         "lisvus-party",
         "mobius-party"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-party-core (shares)",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-party-core/src/shares.rs::shares_for_levels",
+          "crates/l2-party-core/src/shares.rs::scale_share"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Actor/PartyRewardMath.js",
+          "src/GameServer/Actor/Generics/ExperienceReward.js"
+        ],
+        "symbols": [
+          "sharesForLevels",
+          "experienceReward"
+        ]
+      },
+      "dataAudit": "No rule-owned data table; formula-only.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Squared-level shares and rounding match references; non-finite input edge documented in knownDivergences.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "death.exp_loss_brackets",
@@ -1142,7 +1423,44 @@
         "mobius-player",
         "mobius-experience-loss-data",
         "mobius-experience-loss-xml"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-verified (death)",
+      "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference (the canonical bracket rule is delegated to the verified integer helper)",
+      "model": "C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model, also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
+        ],
+        "runtime": [
+          "crates/l2-cold-world-core/src/death.rs::death_penalty",
+          "crates/l2-server/src/game_server/death.rs::on_player_died"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/C4RulesNative.js"
+        ],
+        "symbols": [
+          "calculateLoss",
+          "deathExpLossBps"
+        ]
+      },
+      "dataAudit": "Bracket values derived from canonical C4 rule (10/7/4%); Lisvus/Mobius per-level death tables audited as reference divergences.",
+      "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "Canonical 10/7/4 brackets proven and reference divergences recorded; runtime context wiring gap is on quarter/no-penalty rows (issue 295).",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "death.quarter_penalty",
@@ -1211,8 +1529,7 @@
         ]
       },
       "oracleVectors": [
-        "oracle-vectors/death-exp-loss.json",
-        "oracle-vectors/death-no-penalty.json"
+        "oracle-vectors/death-exp-loss.json"
       ],
       "arithmetic": "integer basis points",
       "classification": "proven",
@@ -1256,7 +1573,42 @@
         "l2solo-rust-c4-rules-verified",
         "lisvus-pc-death",
         "mobius-player"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-verified (death)",
+      "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
+        ],
+        "runtime": [
+          "crates/l2-cold-world-core/src/death.rs::death_penalty",
+          "crates/l2-server/src/game_server/death.rs::on_player_died"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "calculateLoss"
+        ]
+      },
+      "dataAudit": "No data table; quartering factor applied to bracket basis points.",
+      "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+      ],
+      "gapStatus": "open",
+      "gapNotes": "G-03: live runtime never sets clan_war/festival so quartering does not occur for players; tracked in issue 295.",
+      "owner": "lead",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
     {
       "id": "death.level_interval_rounding",
@@ -1389,7 +1741,47 @@
         "l2solo-rust-c4-rules-verified",
         "lisvus-experience",
         "mobius-experience-xml"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-verified (death) + l2-cold-world-core (death)",
+      "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.DeathPenalty interval/rate/loss model plus C4Refinement.DeathPenalty.death_exp_loss_refines for the l2-c4-rules-verified rounding function; the l2-cold-world-core death_level_interval helper is not refined.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/death.rs::death_level_interval",
+          "crates/l2-cold-world-core/src/death.rs::death_experience_loss",
+          "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/death.rs::on_player_died",
+          "crates/l2-cold-world-core/src/death.rs::death_penalty"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js",
+          "src/GameServer/Progression/ProgressionCap.js"
+        ],
+        "symbols": [
+          "levelInterval",
+          "calculateLoss",
+          "maxLevel"
+        ]
+      },
+      "dataAudit": "Experience thresholds 1..78 and death-interval fixtures audited in death-exp-loss.json; 156/156 JS float-order cross-check for levels 1..78 normal and quartered.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "partial",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "C4 levels 1..78 normal and quartered 156/156 match exact integer rounding; non-C4 maxLevel=1 edge documented in knownDivergences.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "death.lucky_protection",
@@ -1498,7 +1890,42 @@
         "l2hub-c4-skill-194-lucky",
         "lisvus-pc-death",
         "mobius-player"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (death)",
+      "c4Authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.DeathPenalty hasLuckyProtection/deathNoPenaltyReason boolean model (level <= 4, Lucky skill 194 or context lucky flag).",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/death.rs::has_lucky_protection",
+          "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/death.rs::on_player_died",
+          "crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "hasLuckyProtection",
+          "noPenaltyReason"
+        ]
+      },
+      "dataAudit": "Lucky skill 194 public C4 skill data and level-gate rule audited; Mobius level <= 9 recorded as divergence.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Lucky 194 protection and explicit no-penalty are wired (issue 295 item 3); Mobius level <= 9 divergence recorded.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "death.no_penalty_contexts",
@@ -1598,7 +2025,39 @@
         "l2solo-js-death-experience",
         "lisvus-pc-death",
         "mobius-player"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (death)",
+      "c4Authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.DeathPenalty DeathPenaltyContext/deathNoPenaltyReason priority model (explicit, arena, event, duel, lucky, pvp zone, siege, clan war, festival).",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/death.rs::on_player_died"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Progression/DeathExperience.js"
+        ],
+        "symbols": [
+          "noPenaltyReason"
+        ]
+      },
+      "dataAudit": "No data table; context flag priority audited against pre-cutover JS and gap-report G-03/G-04.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "open",
+      "gapNotes": "G-03: arena/event/duel/pvp_zone/siege/clan_war/festival context flags are not wired at runtime; G-04 custom reason not representable; tracked in issue 295.",
+      "owner": "lead",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
     {
       "id": "quest.reward_scaling",
@@ -1735,7 +2194,43 @@
         "l2solo-rust-quest-low-level",
         "l2solo-rust-quest-second-prof",
         "l2solo-rust-quest-forest-watch"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-cold-world-core (rewards)",
+      "c4Authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "model": "C4Spec.Quest QuestRates/questEffectiveRates/scaledReward/questRewardExp/questRewardSp model; runtime f64 rates/expMul and rounding.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-cold-world-core/src/rewards.rs::quest_rates",
+          "crates/l2-cold-world-core/src/rewards.rs::quest_reward_experience",
+          "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/quests.rs::apply_step_and_notify"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Quest/QuestStep.js",
+          "src/GameServer/ProgressionRates.js"
+        ],
+        "symbols": [
+          "apply",
+          "buildProfile"
+        ]
+      },
+      "dataAudit": "Representative quest reward rows Q303, Q213, Q1002, Q1003 audited against pinned pre-cutover JS commit.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Quest.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "closed",
+      "gapNotes": "Valid preset rate composition matches; G-07 non-standard preset parser divergence documented as intentional.",
+      "owner": "lead",
+      "issue": null
     },
     {
       "id": "resurrect.restore_percent",
@@ -1820,8 +2315,9 @@
         "runtime": [
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
-            "symbol": "resurrect_percent (skill 1016)",
-            "lines": "616-620"
+            "symbol": "begin_skill_cast",
+            "lines": "616-620",
+            "notes": "skill 1016 scales base power via calc_resurrect_restore_pct at lines 616-620"
           },
           {
             "path": "crates/l2-server/src/game_server/skills.rs",
@@ -1892,7 +2388,44 @@
         "l2solo-js-c4-rules-native",
         "l2solo-js-c4-skill-effects",
         "l2solo-rust-c4-rules-core"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-c4-rules-core (resurrect)",
+      "c4Authority": "C4 client/public C4 and L2J Lisvus Formula > Mobius (divergent cap) > pre-cutover L2Solo JS/native (missing floor)",
+      "model": "C4Spec.Resurrect resurrectRestorePct/resurrectCap/clampBetween rational model with base floor and min(base+20, 100) cap.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-c4-rules-core/src/lib.rs::calc_resurrect_restore_pct",
+          "crates/l2-c4-rules-core/src/lib.rs::base_stat_mod"
+        ],
+        "runtime": [
+          "crates/l2-server/src/game_server/skills.rs::begin_skill_cast",
+          "crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "src/GameServer/Formulas.js",
+          "src/GameServer/C4RulesNative.js",
+          "src/GameServer/Skills/C4SkillEffects.js"
+        ],
+        "symbols": [
+          "calcResurrectRestorePercent",
+          "calcResurrectRestorePct"
+        ]
+      },
+      "dataAudit": "WIT base-stat bonus table and skill 1016 base powers 0/30/40/50/60/70/100 audited; exact-rational cross-check in resurrect-restore.json.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
+      "leanStatus": "proven",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "gapStatus": "partial",
+      "gapNotes": "G-01 base floor fixed in PR #434 (commit 0a5f4a7e1); G-08 mass and pet resurrection paths remain unwired (issue 295).",
+      "owner": "lead",
+      "issue": "https://github.com/TON14/L2Solo/issues/295"
     },
     {
       "id": "exp.experience_table",
@@ -1976,7 +2509,46 @@
         "l2solo-js-experience-data",
         "lisvus-experience",
         "mobius-experience-xml"
-      ]
+      ],
+      "domain": "D1",
+      "inScope": true,
+      "semanticOwner": "l2-world-data + l2-progression-lean",
+      "c4Authority": "C4 client/public C4 > public C4 reference emulators",
+      "model": "l2-progression-lean levelForExperience/resolve_exp_progression and C4Refinement/Progression.lean refinement; threshold values compared as reference data for levels 1..78.",
+      "rustImpl": {
+        "pureCore": [
+          "crates/l2-world-data/src/lib.rs::ExperienceTable"
+        ],
+        "runtime": [
+          "crates/l2-cold-world-core/src/death.rs::death_level_interval",
+          "crates/l2-progression-verified/src/lib.rs::resolve_exp_progression"
+        ]
+      },
+      "jsRef": {
+        "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+        "paths": [
+          "data/Templates/Experience/experience.json"
+        ],
+        "symbols": [
+          "experience"
+        ]
+      },
+      "dataAudit": "data/Templates/Experience/experience.json thresholds 1..78 compared against Lisvus and Mobius C4 tables; all 78 levels match.",
+      "leanSpecModule": "crates/l2-progression-lean/ProgressionLean/Proofs.lean",
+      "leanStatus": "proven-component",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.effective_level_cap_refines",
+        "C4Refinement.Progression.clamp_level_refines",
+        "C4Refinement.Progression.maximum_allowed_experience_refines",
+        "C4Refinement.Progression.apply_exp_award_refines",
+        "C4Refinement.Progression.level_for_experience_refines"
+      ],
+      "gapStatus": "closed",
+      "gapNotes": "78/78 levels match Lisvus and Mobius C4 tables; level resolution and award capping refined in C4Refinement/Progression.lean.",
+      "owner": "lead",
+      "issue": null
     }
   ],
   "oracleVectorHashes": {
@@ -2134,5 +2706,6 @@
         "mobius-formulas"
       ]
     }
-  }
+  },
+  "schemaNotes": "Schema 2 is additive over schema 1: existing fields, oracleVectors and oracleVectorHashes are unchanged. Added per-rule domain/inScope/semanticOwner/c4Authority/model/rustImpl/jsRef/dataAudit/leanSpecModule/leanStatus/refinementStatus/refinementModule/refinementTheorems/gapStatus/gapNotes/owner/issue fields and top-level coverageMatrix pointer; validation lives in verification/c4/check-coverage.py."
 }

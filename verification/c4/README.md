@@ -1,6 +1,6 @@
 # C4 Progression & Rewards Reference Registry
 
-This directory holds the first-batch C4 progression and rewards reference registry, public citation map, machine-checkable oracle vectors, a deterministic generator, a citation/confidentiality checker and a gap report against the current Rust implementation.
+This directory holds the first-batch C4 progression and rewards reference registry, public citation map, machine-checkable oracle vectors, a deterministic generator, a citation/confidentiality checker, a D1-D8 coverage matrix with its schema/status checker and a gap report against the current Rust implementation.
 
 Analysis baseline snapshot: worktree commit `50cf7912b2b93a9241e8b401ac3edeca1c50ea20` with the pre-cutover JS reference commit `b7df731ac2c00d773611f4e354ed4615398aa414`; the branch is rebased onto upstream develop after PRs #433/#434 and records the PR #434 resolutions in the gap report/registry. Reference data is pinned to public commits; nothing in this directory modifies Rust runtime code.
 
@@ -17,11 +17,14 @@ Reference emulator disagreements are recorded rather than silently merged; the C
 
 | Path | Purpose |
 | --- | --- |
-| `rule-registry.json` | One entry per rule id: description, formula, public sources, L2Solo JS reference, Rust pure-core and runtime locations, oracle vector files, Lean spec status, tested-only vs proven classification, known divergences and vector hashes. |
+| `rule-registry.json` | One entry per rule id (schema 2): description, formula, public sources, L2Solo JS reference, Rust pure-core and runtime locations, oracle vector files, Lean spec/refinement status and evidence, classification, known divergences, vector hashes and the schema-2 coverage fields (`domain`, `inScope`, `semanticOwner`, `c4Authority`, `model`, `rustImpl`, `jsRef`, `dataAudit`, `leanSpecModule`, `leanStatus`, `refinementStatus`, `refinementModule`, `refinementTheorems`, `gapStatus`, `gapNotes`, `owner`, `issue`). |
 | `citations.json` | Public-only citation entries (https URLs, public commits, repository paths, symbols, SHA-256 content anchors) plus `oracleVectorFiles` hash metadata. |
+| `coverage-matrix.json` | Machine-readable D1-D8 coverage matrix: domain area inventory, one row per registry rule plus planned/open-gap areas, data-verified process controls and out-of-scope boundaries, owners, authorities, citations/vectors/Lean/data fields, plans and issues. |
+| `coverage-matrix.md` | Generated human-readable view of `coverage-matrix.json` (domain summaries, inventories, row tables and details). Never hand-edit; regenerate with `check-coverage.py --write`. |
 | `oracle-vectors/*.json` | Generated machine-checkable vectors: inputs, expected outputs, arithmetic type and provenance. Never hand-edit; regenerate from the generator. |
 | `gen-oracle-vectors.mjs` | Deterministic generator and self-check mode (`--check`). Uses independent reference formulas and cross-checks against the real pre-cutover JS modules when git history is available. |
 | `check-citations.py` | Validator (`--check`) for JSON parsing, citation id closure, vector hashes recorded in both `citations.json` and `rule-registry.json`, vector/registry consistency and forbidden-token hygiene across this directory. |
+| `check-coverage.py` | Validator (`--check`, default) and Markdown generator (`--write`) for the coverage matrix: JSON/MD sync, 0 unmapped rows, allowed classifications, D1-D8 domain/area coverage, registry/citation/vector/Lean/data closure, per-rule oracle-vector membership, declaration-aware Lean theorem evidence, status consistency and forbidden-token hygiene (run before any `--write`). |
 | `README.md` | This document: authority order, update protocol, commands and f64 policy. |
 | `gap-report.md` | Systematic comparison of C4/public references and pre-cutover JS against current Rust pure cores and runtime call sites, with severity and classification. |
 
@@ -53,6 +56,36 @@ Vector files cover:
 - `exp-table-comparison.json`: experience thresholds 1..78 against L2J Lisvus and L2J Mobius C4.
 - `npc-coefficient-comparison.json`: NPC coefficient vs stored full-EXP data and Strong Type multipliers (for example Blade Stakato 794, Water Giant 798, Gremlin 5198 and 1).
 
+## Coverage matrix and registry schema 2
+
+`coverage-matrix.json` and its generated companion `coverage-matrix.md` are the completeness artifact for the C4 reference model. They cover all eight domains from the goal domain definitions:
+
+- **D1** progression and rewards; **D2** economy/inventory/trade/items; **D3** combat/stats/skills/effects/enchant; **D4** world/actor rules; **D5** PvP/karma/PK and party/raid; **D6** social/events; **D7** quests/NPC/content rules; **D8** data and cross-cutting concerns.
+- Each domain lists its `areas` (the goal area inventory); every area must be covered by at least one row. Out-of-scope implementation/platform boundaries are recorded as rows with `inScope: false`, an `outOfScopeReason`, and membership in the top-level `outOfScope` row-id list.
+- A row is one of four kinds: (1) a registry rule (`ruleId` non-null, exactly one row per rule in `rule-registry.json`); (2) a planned/open-gap C4 rule area (`ruleId: null`, classification `open-gap`); (3) a data-verified process control (`ruleId: null`, classification `data-verified`, currently citation hygiene and coverage metrics); or (4) an out-of-scope boundary (`ruleId: null`, `inScope: false`, classification `out-of-scope`). Every row has an `owner`, `semanticOwner`, `c4Authority`, `publicCitations` (or an explicit `citationRationale`), Lean/refinement evidence fields, `oracleVectors` (or `vectorRationale`), `rustImpl`, `jsRef`, `dataAudit`, `gapStatus` and `issue` (nullable); open-gap rows also carry a concrete `plan`.
+- The current skeleton has 79 rows: 16 registry rules (14 `tested-only`, 2 `proven`), 54 `open-gap` planned areas (all 54 carry a concrete plan; 28 also cite known issues, for example issues 295, 316, 287, 288, 296, 297, 293 and 292), 2 `data-verified` process-control rows (citation hygiene and coverage metrics), and 7 `out-of-scope` boundaries.
+- Allowed `classification` statuses: `proven`, `refined`, `tested-only`, `modeled-invariant`, `data-verified`, `out-of-scope`, `open-gap`. Status consistency enforced by the checker: `proven`/`refined` require a Lean module and non-empty theorem evidence that resolves to a real `theorem`/`lemma` declaration outside Lean comments and string literals, with the full dotted name matching the declaration namespace and the claimed module crate/root; proof modules under a `Proofs` segment (for example `C4Spec/Proofs/*.lean`, `C4Lean/Proofs.lean`, `ProgressionLean/Proofs.lean`) resolve through the namespace path, and `C4Refinement/*.lean` matches directly. `refined` also requires a proven refinement module and theorems; `tested-only` requires oracle vectors or a documented `vectorRationale`; `modeled-invariant` requires a Lean module and model/theorem evidence; `data-verified` requires a data audit plus oracle vectors or `dataEvidence`; `open-gap` requires a plan or issue; `out-of-scope` requires `inScope: false` and a reason.
+- `rule-registry.json` schema 2 is additive over schema 1: existing fields, vector file contents and `oracleVectorHashes` are unchanged. Each rule adds `domain`, `inScope`, `semanticOwner`, `c4Authority`, `model`, `rustImpl`, `jsRef`, `dataAudit`, `leanSpecModule`, `leanStatus`, `refinementStatus`, `refinementModule`, `refinementTheorems`, `gapStatus`, `gapNotes`, `owner` and `issue`; the top level adds `coverageMatrix` and `schemaNotes`. Per-rule `oracleVectors` lists were trimmed so every listed file contains vectors for that rule (no vector values or hashes changed). A narrow `outOfScopeReason` and `plan` may be added on future registry rules that are out-of-scope or open-gap.
+
+`check-coverage.py` validates:
+
+1. Coverage matrix JSON parsing, root fields, status vocabulary/definitions, the exact D1-D8 domain list, unique domain areas, non-empty area coverage, and the top-level `outOfScope` list matching the `inScope: false` rows.
+2. 0 unmapped rows: every row has a valid domain/area, concrete owner/semanticOwner/c4Authority and an allowed classification; every domain area has at least one row.
+3. Registry/matrix closure: every `ruleId` exists in `rule-registry.json`, every registry rule appears in exactly one matrix row, existing-rule rows match the registry fields, citation ids, vectors, Lean/refinement evidence, owner, issue and gap status, and every file listed in a rule oracleVectors list contains at least one vector for that ruleId.
+4. Citation, oracle vector, Lean and data closure: citation ids resolve in `citations.json`; vector files exist on disk and are recorded in `citations.json`; Lean/refinement modules exist under `crates/`; theorem evidence is parsed from comment/string-stripped Lean sources with namespace/section tracking, and each full dotted theorem name must resolve to a `theorem`/`lemma` declaration inside the claimed crate whose namespace matches the claimed module path (with an optional `Proofs` segment, e.g. `C4Spec/Party.lean` resolves `C4Spec.Proofs.Party.*` in `C4Spec/Proofs/Party.lean`); `dataEvidence` files exist.
+5. Status consistency rules listed above, plus `leanStatus`/`refinementStatus` vocabulary and evidence checks.
+6. JSON/Markdown sync: `coverage-matrix.md` must equal the generator output; drift reports missing/extra row ids and tells you to run `--write`.
+7. Forbidden-token hygiene for `coverage-matrix.json` and `coverage-matrix.md`, reusing the pattern list from `check-citations.py`; `--write` runs this scan on the input JSON and generated Markdown before touching the file.
+
+Regenerate the Markdown companion after editing the JSON (never hand-edit the MD):
+
+```bash
+python3 verification/c4/check-coverage.py --write
+python3 verification/c4/check-coverage.py --check
+```
+
+`--write` only rewrites `coverage-matrix.md`; it refuses to write while validation or forbidden-token errors exist, so a failing forbidden scan leaves the existing Markdown untouched.
+
 ## Commands
 
 Run from the repository root. Committed vectors are pinned to the project runtime Node v22.23.0 (the launcher runtime used by `l2dev.sh`); regenerate with that runtime. Other Node majors (for example v24.18.0) can change the last floating bits of `Math.pow` in regenerated output, so `--check` compares generated and on-disk JSON semantically instead of requiring byte-identical text: it parses both documents, requires identical structure, ids, rules, provenance, strings, booleans and integer-valued numeric fields exactly, and allows only a 1e-9 relative tolerance for non-integer numeric fields. Committed file SHA-256 hashes are always verified against both `citations.json` and `rule-registry.json`. `--check` passes on both Node v22.23.0 and v24.18.0.
@@ -71,9 +104,10 @@ Self-check without writing (fails on substantive semantic drift or committed-fil
 ```bash
 node verification/c4/gen-oracle-vectors.mjs --check
 python3 verification/c4/check-citations.py --check
+python3 verification/c4/check-coverage.py --check
 ```
 
-`check-citations.py` also runs without `--check`; the flag simply states the read-only intent explicitly. On failure it prints every actionable error (file, record and reason) and exits non-zero.
+`check-citations.py` also runs without `--check`; the flag simply states the read-only intent explicitly. On failure it prints every actionable error (file, record and reason) and exits non-zero. `check-coverage.py` behaves the same way; its `--write` mode regenerates `coverage-matrix.md` from `coverage-matrix.json` and then validates, refusing to write while validation errors exist.
 
 `check-citations.py --check` validates:
 
@@ -94,14 +128,15 @@ The generator cross-checks its internal formulas against the real pre-cutover JS
 
 ## Update protocol
 
-1. Add or change a rule first in `rule-registry.json` (description, formula, authority, public sources with commit/file/symbol, Rust pure-core and runtime locations, Lean module/status, classification, known divergences).
+1. Add or change a rule first in `rule-registry.json` (description, formula, authority, public sources with commit/file/symbol, Rust pure-core and runtime locations, Lean module/status and refinement evidence, classification, known divergences, and the schema-2 coverage fields: `domain`, `inScope`, `semanticOwner`, `c4Authority`, `model`, `rustImpl`, `jsRef`, `dataAudit`, `leanSpecModule`, `leanStatus`, `refinementStatus`, `refinementModule`, `refinementTheorems`, `gapStatus`, `gapNotes`, `owner`, `issue`).
 2. Add public citations to `citations.json` using https URLs, pinned public commits, repository-relative paths, symbols and a SHA-256 content anchor where a file exists.
 3. Change `gen-oracle-vectors.mjs` (not the generated JSON) to add or update vectors and provenance; keep expectations independent of Rust.
 4. Run the generator with the project Node v22.23.0 to rewrite `oracle-vectors/*.json` and update `oracleVectorFiles`/`oracleVectorHashes` in both metadata files.
-5. Run `node verification/c4/gen-oracle-vectors.mjs --check` and `python3 verification/c4/check-citations.py --check`; both must pass.
-6. Update `gap-report.md` when an implementation discrepancy or reference divergence changes, and keep severity, evidence and classification in sync with the registry.
-7. Never put private paths, private archive names, private client-build tokens or private script filenames into this directory. Do not edit `crates/**`, workflows, verify scripts or any Rust code from this workflow.
+5. Update `coverage-matrix.json` when a rule is added or changed, or when a planned area status, plan, owner or issue changes: keep every domain area covered by at least one row, add one row per registry rule, and keep `outOfScope` in sync with `inScope: false` rows. Never mark an area `proven` or `tested-only` without the required Lean theorem or oracle-vector evidence; not-yet-modelled areas stay `open-gap` with a concrete plan and, where known, an issue.
+6. Run `python3 verification/c4/check-coverage.py --write` to regenerate `coverage-matrix.md`, then run `python3 verification/c4/check-coverage.py --check`, `node verification/c4/gen-oracle-vectors.mjs --check` and `python3 verification/c4/check-citations.py --check`; all must pass.
+7. Update `gap-report.md` when an implementation discrepancy or reference divergence changes, and keep severity, evidence and classification in sync with the registry and matrix.
+8. Never put private paths, private archive names, private client-build tokens or private script filenames into this directory. Do not edit `crates/**`, Rust code or verify scripts from this workflow; workflow changes are limited to invoking these checkers.
 
 ## Citation and confidentiality hygiene
 
-Tracked files in this directory must contain only public URLs, public commits and public symbol names. The checker rejects local absolute paths, private archive path tokens, private client-build tokens, private client edition tokens, private archive/prefix names and private script filenames. When adding a citation, verify the public URL and recompute the SHA-256 anchor of the pinned file blob.
+Tracked files in this directory must contain only public URLs, public commits and public symbol names. The checker rejects local absolute paths, private archive path tokens, private client-build tokens, private client edition tokens, private archive/prefix names and private script filenames. When adding a citation, verify the public URL and recompute the SHA-256 anchor of the pinned file blob. The coverage matrix JSON and generated Markdown are scanned with the same pattern list by `check-coverage.py` and by `check-citations.py`.
