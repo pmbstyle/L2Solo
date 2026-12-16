@@ -632,6 +632,10 @@ fn roll_effect_land(
     let effect_depend =
         resolve_effect_level_depend(semantic.level_depend, effect, effective_trait, trait_name);
     let resist_stat = debuff_resist_stat_code(effective_trait, effect);
+    // `HitRules.effectLandChance`: loaded shot flags transform the land rate
+    // (150 soulshot/spiritshot, 200 blessed); the flags are read before the
+    // landing branch clears them.
+    let shots = super::shots::loaded_shots_for_actor(state, caster_id);
     let (stat_code, stat_val) = match resist_stat {
         STAT_CON => (STAT_CON, js_round(target_info.base_con).clamp(0.0, 99.0) as i32),
         STAT_MEN => (STAT_MEN, js_round(target_info.base_men).clamp(0.0, 99.0) as i32),
@@ -643,9 +647,9 @@ fn roll_effect_land(
         magic,
         attacker_m_atk,
         target_info.m_def,
-        false,
-        false,
-        false,
+        shots.soulshot,
+        shots.spiritshot,
+        shots.blessed_active(),
         attacker_level,
         target_info.level,
         semantic.magic_level.unwrap_or(0.0),

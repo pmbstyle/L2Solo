@@ -1098,6 +1098,126 @@ function refDistributeTax({ seller, aden, taxLimitPct, tax }) {
   return { tribute, sellerCredit, sellerTreasury, adenCredit, adenTreasury };
 }
 
+// ---- D3b hot shot stock, load/consume and multiplier reference formulas ----
+// Transcribed from the pre-cutover JS refs (`ShotStock.js`, `AutoSoulShot.js`,
+// `Backpack.js`, `Attack.js`, `Formulas.js`, `HitRules.js`, `Response/index.js`).
+// `crossCheck()` replays the real `ShotStock.js` (grade tables, kindForSelfId,
+// actionShotKind, isCompatibleWithActor) and `Formulas.js` (melee/blow/magic/
+// heal/cast-time); weapon per-action counts are scanned from data/Items/Weapons.
+// Values are never produced by calling Rust.
+const SHOT_RANKS = ["none", "d", "c", "b", "a", "s"];
+const SHOT_SOULSHOT_BY_RANK = { none: 1835, d: 1463, c: 1464, b: 1465, a: 1466, s: 1467 };
+const SHOT_SPIRITSHOT_BY_RANK = { none: 2509, d: 2510, c: 2511, b: 2512, a: 2513, s: 2514 };
+const SHOT_BLESSED_SPIRITSHOT_BY_RANK = { none: 3947, d: 3948, c: 3949, b: 3950, a: 3951, s: 3952 };
+const SHOT_BEGINNER_SOULSHOT = 5789;
+const SHOT_BEGINNER_SPIRITSHOT = 5790;
+const SHOT_GRADE = { none: 0, d: 1, c: 2, b: 3, a: 4, s: 5 };
+function shotNormalizeRank(rank) {
+  const value = String(rank || "none").toLowerCase();
+  return SHOT_SOULSHOT_BY_RANK[value] ? value : "none";
+}
+function refShotKindForId(selfId) {
+  const id = Number(selfId);
+  if (Object.values(SHOT_SOULSHOT_BY_RANK).includes(id) || id === SHOT_BEGINNER_SOULSHOT) return "soulshot";
+  if (Object.values(SHOT_SPIRITSHOT_BY_RANK).includes(id) || id === SHOT_BEGINNER_SPIRITSHOT) return "spiritshot";
+  if (Object.values(SHOT_BLESSED_SPIRITSHOT_BY_RANK).includes(id)) return "blessedSpiritshot";
+  return null;
+}
+function refShotIdFor(kind, rank) {
+  const value = shotNormalizeRank(rank);
+  if (kind === "blessedSpiritshot") return SHOT_BLESSED_SPIRITSHOT_BY_RANK[value];
+  if (kind === "spiritshot") return SHOT_SPIRITSHOT_BY_RANK[value];
+  return SHOT_SOULSHOT_BY_RANK[value];
+}
+function refShotBeginnerId(kind) {
+  if (kind === "soulshot") return SHOT_BEGINNER_SOULSHOT;
+  if (kind === "spiritshot") return SHOT_BEGINNER_SPIRITSHOT;
+  return null;
+}
+function refShotCompatible(kind, itemId, rank) {
+  if (refShotIdFor(kind, rank) === Number(itemId)) return true;
+  return shotNormalizeRank(rank) === "none" && refShotBeginnerId(kind) === Number(itemId);
+}
+function refActionShotKind(magic, ssBoost) {
+  if (magic) return "spiritshot";
+  return Number(ssBoost) <= 0 ? null : "soulshot";
+}
+function refShotGrade(rank) { return SHOT_GRADE[shotNormalizeRank(rank)]; }
+function refShotAttackFlags(used, rank) { return used ? (0x10 | refShotGrade(rank)) : 0; }
+function refWeaponShotCost(kind, soulshots, spiritshots) { return kind === "soulshot" ? soulshots : spiritshots; }
+function refShotLoaded(loaded = {}) {
+  return {
+    soulshot: !!loaded.soulshot,
+    spiritshot: !!loaded.spiritshot,
+    blessedSpiritshot: !!loaded.blessedSpiritshot,
+  };
+}
+function refTryCharge(kind, owned, cost, loaded = {}) {
+  const cur = refShotLoaded(loaded);
+  const isLoaded = kind === "soulshot" ? cur.soulshot : cur.spiritshot;
+  if (isLoaded || !(Number(cost) > 0) || Number(owned) < Number(cost)) {
+    return { charged: false, consumed: 0, loaded: cur };
+  }
+  if (kind === "soulshot") {
+    cur.soulshot = true;
+  } else {
+    cur.spiritshot = true;
+    cur.blessedSpiritshot = kind === "blessedSpiritshot";
+  }
+  return { charged: true, consumed: Number(cost), loaded: cur };
+}
+function refMeleeShotState(loaded = {}, landed = false) {
+  const cur = refShotLoaded(loaded);
+  const swung = cur.soulshot;
+  const used = !!landed && swung;
+  const discharged = swung;
+  if (discharged) cur.soulshot = false;
+  return { swung, used, discharged, loaded: cur };
+}
+function refClearShotForCast(magic, loaded = {}) {
+  const cur = refShotLoaded(loaded);
+  if (magic) { cur.spiritshot = false; cur.blessedSpiritshot = false; }
+  else cur.soulshot = false;
+  return cur;
+}
+function refMeleeShotDamage(pAtk, pAtkRnd, pDef, soulshot, rngRoll = 0) {
+  const variation = Math.floor(rngRoll * (2 * pAtkRnd + 1)) - pAtkRnd;
+  const pAtkRndMul = 1 + variation / 100;
+  return ((70 * (pAtk * (soulshot ? 2 : 1))) / pDef) * pAtkRndMul;
+}
+function refBlowShotDamage(pAtk, pAtkRnd, pDef, power, soulshot, rngRoll = 0) {
+  const damage = (pAtk * (soulshot ? 2 : 1)) + Number(power);
+  return (70 * damage / Math.max(1, pDef)) + (Math.max(0, pAtkRnd) * Math.max(0, Math.min(1, rngRoll)));
+}
+function refMagicShotDamage(mAtk, power, mDef, spiritshot, blessedSpiritshot) {
+  let boosted = Number(mAtk) || 0;
+  if (blessedSpiritshot) boosted *= 4;
+  else if (spiritshot) boosted *= 2;
+  return (91 * Math.sqrt(boosted) * Number(power)) / Number(mDef);
+}
+function refHealShotAmount(power, spiritshot, blessedSpiritshot) {
+  let amount = Number(power) || 0;
+  if (blessedSpiritshot) amount *= 1.5;
+  else if (spiritshot) amount *= 1.3;
+  return Math.max(0, amount);
+}
+function refEffectLandShotModifier(soulshot, spiritshot, blessedSpiritshot) {
+  if (blessedSpiritshot) return 200;
+  return (spiritshot || soulshot) ? 150 : 100;
+}
+function refShotCastHitTime(baseHitTime, speed, magic, spiritshot, staticHitTime = false) {
+  const base = Math.max(0, Number(baseHitTime) || 0);
+  if (staticHitTime) return base;
+  let hitTime = (base / speed) * 333;
+  if (magic && spiritshot) hitTime = Math.floor(hitTime * 0.70);
+  return base >= 500 ? Math.max(500, hitTime) : hitTime;
+}
+function refShotCoolTime(baseCoolMs, speed, magic, spiritshot) {
+  const base = Math.max(0, Number(baseCoolMs) || 0);
+  const scaled = Math.floor((base * 333) / speed);
+  return magic && spiritshot ? Math.floor(scaled * 0.70) : scaled;
+}
+
 function vec(ruleId, id, inputs, expected, arithmetic, citationIds, method) {
   return { id, ruleId, arithmetic, inputs, expected, provenance: { method, citationIds } };
 }
@@ -2998,6 +3118,311 @@ function buildHitCrit() {
   addFile("hit-crit.json", makeFile(
     ["crit.magic", "crit.physical", "crit.physical_skill", "hit.night", "stats.effect_stat_keys"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
+    vectors,
+  ));
+}
+
+// ---- D3b shot stock audit and oracle vectors ----
+function collectWeaponShotAudit() {
+  const dir = path.join(REPO_ROOT, "data/Items/Weapons");
+  const rows = new Map();
+  const files = fs.readdirSync(dir).filter((n) => n.endsWith(".json")).sort();
+  for (const name of files) {
+    let parsed;
+    try { parsed = readRepoJson("data/Items/Weapons/" + name); } catch { continue; }
+    if (!Array.isArray(parsed)) continue;
+    for (const row of parsed) {
+      if (!row || typeof row.selfId !== "number" || rows.has(row.selfId)) continue;
+      const etc = row.etc || {};
+      const template = row.template || {};
+      rows.set(row.selfId, {
+        selfId: row.selfId,
+        name: template.name || "",
+        kind: template.kind || "",
+        rank: shotNormalizeRank(etc.rank),
+        soulshotCost: Math.max(0, Number(etc.soulshot) || 0),
+        spiritshotCost: Math.max(0, Number(etc.spiritshot) || 0),
+        sourcePath: "data/Items/Weapons/" + name,
+      });
+    }
+  }
+  const list = [...rows.values()].sort((a, b) => a.selfId - b.selfId);
+  const countBy = (key) => {
+    const out = {};
+    for (const row of list) {
+      const value = String(row[key]);
+      out[value] = (out[value] || 0) + 1;
+    }
+    return out;
+  };
+  return {
+    rows: list,
+    totalWeaponRows: list.length,
+    files,
+    rankDistribution: countBy("rank"),
+    soulshotCostDistribution: countBy("soulshotCost"),
+    spiritshotCostDistribution: countBy("spiritshotCost"),
+    minSoulshotCost: Math.min(...list.map((row) => row.soulshotCost)),
+    minSpiritshotCost: Math.min(...list.map((row) => row.spiritshotCost)),
+  };
+}
+
+function buildShots() {
+  const audit = collectWeaponShotAudit();
+  const vectors = [];
+  for (const kind of ["soulshot", "spiritshot", "blessedSpiritshot"]) {
+    for (const rank of SHOT_RANKS) {
+      vectors.push(vec(
+        "shot.item_grade_compatibility", `table-${kind}-${rank}`,
+        { kind, rank }, { shotId: refShotIdFor(kind, rank) },
+        "integer", ["l2solo-js-shot-stock"], "reference_formula_checked_against_js",
+      ));
+      vectors.push(vec(
+        "shot.item_grade_compatibility", `compat-${kind}-${rank}-match`,
+        { kind, itemId: refShotIdFor(kind, rank), rank }, { compatible: true },
+        "boolean", ["l2solo-js-shot-stock"], "reference_formula_checked_against_js",
+      ));
+    }
+  }
+  const compatCases = [
+    ["beginner-soulshot-none", "soulshot", 5789, "none", true],
+    ["beginner-soulshot-d", "soulshot", 5789, "d", false],
+    ["beginner-spiritshot-none", "spiritshot", 5790, "none", true],
+    ["beginner-spiritshot-c", "spiritshot", 5790, "c", false],
+    ["beginner-blessed-none", "blessedSpiritshot", 5790, "none", false],
+    ["mismatch-soulshot-1835-on-d", "soulshot", 1835, "d", false],
+    ["mismatch-soulshot-1463-on-c", "soulshot", 1463, "c", false],
+    ["mismatch-soulshot-1467-on-a", "soulshot", 1467, "a", false],
+    ["mismatch-spiritshot-2510-on-none", "spiritshot", 2510, "none", false],
+    ["mismatch-spiritshot-2514-on-a", "spiritshot", 2514, "a", false],
+    ["mismatch-blessed-3950-on-a", "blessedSpiritshot", 3950, "a", false],
+    ["mismatch-blessed-3952-on-b", "blessedSpiritshot", 3952, "b", false],
+    ["mismatch-unknown-item-1060", "soulshot", 1060, "none", false],
+    ["uppercase-rank-d-match", "soulshot", 1463, "D", true],
+  ];
+  for (const [id, kind, itemId, rank, compatible] of compatCases) {
+    const expected = { compatible: refShotCompatible(kind, itemId, rank) };
+    if (expected.compatible !== compatible) throw new Error("shot compatibility reference mismatch " + id);
+    vectors.push(vec(
+      "shot.item_grade_compatibility", `compat-${id}`,
+      { kind, itemId, rank }, expected,
+      "boolean", ["l2solo-js-shot-stock"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const itemId of [1835, 1463, 1467, 2509, 2514, 3952, 5789, 5790, 1060]) {
+    vectors.push(vec(
+      "shot.item_grade_compatibility", `kind-${itemId}`,
+      { itemId }, { kind: refShotKindForId(itemId) },
+      "integer", ["l2solo-js-shot-stock"], "reference_formula_checked_against_js",
+    ));
+  }
+  const actionCases = [
+    ["action-magic-ssboost-0", true, 0, "spiritshot"],
+    ["action-magic-ssboost-1", true, 1, "spiritshot"],
+    ["action-physical-ssboost-1", false, 1, "soulshot"],
+    ["action-physical-ssboost-2", false, 2, "soulshot"],
+    ["action-physical-ssboost-0", false, 0, null],
+    ["action-physical-ssboost-negative", false, -1, null],
+  ];
+  for (const [id, magic, ssBoost, shotKind] of actionCases) {
+    const expected = { shotKind: refActionShotKind(magic, ssBoost) };
+    if (expected.shotKind !== shotKind) throw new Error("actionShotKind reference mismatch " + id);
+    vectors.push(vec(
+      "shot.item_grade_compatibility", id,
+      { magic, ssBoost }, expected,
+      "integer", ["l2solo-js-shot-stock"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const used of [true, false]) {
+    for (const rank of SHOT_RANKS) {
+      vectors.push(vec(
+        "shot.item_grade_compatibility", `flags-${used ? "used" : "unused"}-${rank}`,
+        { usedSoulshot: used, rank }, { flags: refShotAttackFlags(used, rank) },
+        "integer", ["l2solo-js-response-index"], "reference_formula",
+      ));
+    }
+  }
+  for (const selfId of [2, 69, 10, 2369, 6, 5285, 271, 4824]) {
+    const row = audit.rows.find((entry) => entry.selfId === selfId);
+    if (!row) throw new Error("shot weapon audit missing " + selfId);
+    vectors.push(vec(
+      "shot.item_grade_compatibility", `weapon-${selfId}`,
+      { selfId, sourcePath: row.sourcePath },
+      { rank: row.rank, soulshotCost: row.soulshotCost, spiritshotCost: row.spiritshotCost },
+      "integer", ["l2solo-js-shot-stock"], "data_scan",
+    ));
+  }
+  vectors.push(vec(
+    "shot.item_grade_compatibility", "weapon-audit-totals",
+    { audit: "all-weapon-templates" },
+    {
+      totalWeaponRows: audit.totalWeaponRows,
+      minSoulshotCost: audit.minSoulshotCost,
+      minSpiritshotCost: audit.minSpiritshotCost,
+      rankDistribution: audit.rankDistribution,
+      soulshotCostDistribution: audit.soulshotCostDistribution,
+      spiritshotCostDistribution: audit.spiritshotCostDistribution,
+    },
+    "integer", ["l2solo-js-shot-stock"], "data_scan",
+  ));
+  const chargeCases = [
+    ["charge-first-soulshot-10-cost2", "soulshot", 10, 2, {}, { charged: true, consumed: 2, loaded: { soulshot: true, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-first-soulshot-exact-cost", "soulshot", 2, 2, {}, { charged: true, consumed: 2, loaded: { soulshot: true, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-first-spiritshot-4-cost2", "spiritshot", 4, 2, {}, { charged: true, consumed: 2, loaded: { soulshot: false, spiritshot: true, blessedSpiritshot: false } }],
+    ["charge-first-blessed-3-cost1", "blessedSpiritshot", 3, 1, {}, { charged: true, consumed: 1, loaded: { soulshot: false, spiritshot: true, blessedSpiritshot: true } }],
+    ["charge-first-beginner-3-cost1", "soulshot", 3, 1, {}, { charged: true, consumed: 1, loaded: { soulshot: true, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-already-loaded-soulshot", "soulshot", 8, 2, { soulshot: true }, { charged: false, consumed: 0, loaded: { soulshot: true, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-already-loaded-spiritshot", "spiritshot", 8, 2, { spiritshot: true }, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: true, blessedSpiritshot: false } }],
+    ["charge-already-loaded-blessed", "blessedSpiritshot", 8, 2, { spiritshot: true, blessedSpiritshot: true }, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: true, blessedSpiritshot: true } }],
+    ["charge-insufficient-soulshot-2-cost3", "soulshot", 2, 3, {}, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-insufficient-spiritshot-2-cost3", "spiritshot", 2, 3, {}, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-zero-cost-soulshot", "soulshot", 5, 0, {}, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-zero-cost-spiritshot", "spiritshot", 5, 0, {}, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-zero-owned", "soulshot", 0, 2, {}, { charged: false, consumed: 0, loaded: { soulshot: false, spiritshot: false, blessedSpiritshot: false } }],
+    ["charge-spiritshot-while-soulshot-loaded", "spiritshot", 4, 2, { soulshot: true }, { charged: true, consumed: 2, loaded: { soulshot: true, spiritshot: true, blessedSpiritshot: false } }],
+    ["charge-blessed-while-soulshot-loaded", "blessedSpiritshot", 4, 2, { soulshot: true }, { charged: true, consumed: 2, loaded: { soulshot: true, spiritshot: true, blessedSpiritshot: true } }],
+  ];
+  for (const [id, kind, owned, cost, loaded, expected] of chargeCases) {
+    const actual = refTryCharge(kind, owned, cost, loaded);
+    assertClose(actual, expected, "shot " + id);
+    vectors.push(vec(
+      "shot.loading_consumption", id,
+      { kind, owned, cost, loaded: refShotLoaded(loaded) }, expected,
+      "boolean+integer", ["l2solo-js-auto-soulshot", "l2solo-js-backpack"], "reference_formula",
+    ));
+  }
+  const meleeCases = [
+    ["melee-hit-soulshot", { soulshot: true }, true],
+    ["melee-miss-soulshot", { soulshot: true }, false],
+    ["melee-hit-no-shot", {}, true],
+    ["melee-miss-no-shot", {}, false],
+    ["melee-hit-spiritshot-preserved", { soulshot: true, spiritshot: true }, true],
+    ["melee-miss-spiritshot-preserved", { soulshot: true, spiritshot: true, blessedSpiritshot: true }, false],
+  ];
+  for (const [id, loaded, landed] of meleeCases) {
+    const expected = refMeleeShotState(loaded, landed);
+    vectors.push(vec(
+      "shot.loading_consumption", id,
+      { loaded: refShotLoaded(loaded), landed }, expected,
+      "boolean", ["l2solo-js-attack"], "reference_formula",
+    ));
+  }
+  const clearCases = [
+    ["clear-cast-magic-all-loaded", true, { soulshot: true, spiritshot: true, blessedSpiritshot: true }],
+    ["clear-cast-physical-all-loaded", false, { soulshot: true, spiritshot: true, blessedSpiritshot: true }],
+    ["clear-cast-magic-soulshot-only", true, { soulshot: true }],
+    ["clear-cast-physical-spiritshot-only", false, { spiritshot: true, blessedSpiritshot: true }],
+  ];
+  for (const [id, magic, loaded] of clearCases) {
+    const expected = refClearShotForCast(magic, loaded);
+    vectors.push(vec(
+      "shot.loading_consumption", id,
+      { magic, loaded: refShotLoaded(loaded) }, expected,
+      "boolean", ["l2solo-js-attack", "l2solo-js-c4-skill-effects"], "reference_formula",
+    ));
+  }
+  for (const [id, soulshot] of [["melee-mul-no-shot", false], ["melee-mul-soulshot", true]]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { pAtk: 100, pAtkRnd: 0, pDef: 100, soulshot, rngRoll: 0 },
+      { damage: refMeleeShotDamage(100, 0, 100, soulshot, 0) },
+      "f64", ["l2solo-js-formulas", "lisvus-formulas-combat"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const [id, soulshot] of [["blow-mul-no-shot", false], ["blow-mul-soulshot", true]]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { pAtk: 500, pAtkRnd: 0, pDef: 70, power: 1000, soulshot, rngRoll: 0 },
+      { damage: refBlowShotDamage(500, 0, 70, 1000, soulshot, 0) },
+      "f64", ["l2solo-js-formulas", "lisvus-formulas-combat"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const [id, spiritshot, blessedSpiritshot] of [
+    ["magic-mul-none", false, false],
+    ["magic-mul-spiritshot", true, false],
+    ["magic-mul-blessed", true, true],
+  ]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { mAtk: 100, power: 10, mDef: 50, spiritshot, blessedSpiritshot },
+      { damage: refMagicShotDamage(100, 10, 50, spiritshot, blessedSpiritshot) },
+      "f64", ["l2solo-js-formulas", "lisvus-formulas-combat"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const [id, spiritshot, blessedSpiritshot] of [
+    ["heal-mul-none", false, false],
+    ["heal-mul-spiritshot", true, false],
+    ["heal-mul-blessed", true, true],
+  ]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { power: 100, spiritshot, blessedSpiritshot },
+      { amount: refHealShotAmount(100, spiritshot, blessedSpiritshot) },
+      "f64", ["l2solo-js-formulas", "l2solo-js-c4-skill-effects"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const [id, soulshot, spiritshot, blessedSpiritshot] of [
+    ["effect-land-mod-none", false, false, false],
+    ["effect-land-mod-soulshot", true, false, false],
+    ["effect-land-mod-spiritshot", false, true, false],
+    ["effect-land-mod-blessed", true, true, true],
+  ]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { soulshot, spiritshot, blessedSpiritshot },
+      { modifier: refEffectLandShotModifier(soulshot, spiritshot, blessedSpiritshot) },
+      "integer", ["l2solo-js-hit-rules"], "reference_formula",
+    ));
+  }
+  const hitCases = [
+    ["cast-hit-4000-speed333-noshot", 4000, 333, true, false, false],
+    ["cast-hit-4000-speed333-spiritshot", 4000, 333, true, true, false],
+    ["cast-hit-4000-speed333-physical-spiritshot", 4000, 333, false, true, false],
+    ["cast-hit-500-speed500-spiritshot-min500", 500, 500, true, true, false],
+    ["cast-hit-400-speed500-spiritshot-no-min", 400, 500, true, true, false],
+    ["cast-hit-static-4000", 4000, 333, true, true, true],
+  ];
+  for (const [id, baseHitTime, speed, magic, spiritshot, staticHitTime] of hitCases) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { baseHitTime, speed, magic, spiritshot, staticHitTime },
+      { hitTime: refShotCastHitTime(baseHitTime, speed, magic, spiritshot, staticHitTime) },
+      "f64", ["l2solo-js-formulas", "l2solo-js-attack"], "reference_formula_checked_against_js",
+    ));
+  }
+  for (const [id, baseCoolMs, magic, spiritshot] of [
+    ["cool-3000-speed333-noshot", 3000, true, false],
+    ["cool-3000-speed333-spiritshot", 3000, true, true],
+    ["cool-3000-speed333-physical-spiritshot", 3000, false, true],
+  ]) {
+    vectors.push(vec(
+      "shot.damage_heal_multipliers", id,
+      { baseCoolMs, speed: 333, magic, spiritshot },
+      { coolTime: refShotCoolTime(baseCoolMs, 333, magic, spiritshot) },
+      "integer", ["l2solo-js-attack"], "reference_formula",
+    ));
+  }
+  addFile("shots.json", makeFile(
+    ["shot.item_grade_compatibility", "shot.loading_consumption", "shot.damage_heal_multipliers"],
+    {
+      generator: "verification/c4/gen-oracle-vectors.mjs",
+      referenceCommit: JS_REF_COMMIT,
+      methods: ["reference_formula", "reference_formula_checked_against_js", "data_scan"],
+      citationIds: [],
+      shotWeaponAudit: {
+        totalWeaponRows: audit.totalWeaponRows,
+        sourceFiles: audit.files,
+        rankDistribution: audit.rankDistribution,
+        soulshotCostDistribution: audit.soulshotCostDistribution,
+        spiritshotCostDistribution: audit.spiritshotCostDistribution,
+        minSoulshotCost: audit.minSoulshotCost,
+        minSpiritshotCost: audit.minSpiritshotCost,
+        examples: [2, 69, 10, 2369, 6, 5285, 271, 4824].map((selfId) => {
+          const row = audit.rows.find((entry) => entry.selfId === selfId);
+          return { selfId: row.selfId, name: row.name, kind: row.kind, rank: row.rank, soulshotCost: row.soulshotCost, spiritshotCost: row.spiritshotCost, sourcePath: row.sourcePath };
+        }),
+      },
+    },
     vectors,
   ));
 }
@@ -5042,6 +5467,62 @@ function crossCheck() {
   assertClose(realWeaponSA.criticalAnger(angerActor(4681, 13)), 248, "criticalAnger 4681 hp13");
   assertClose(realWeaponSA.criticalAnger(angerActor(4681, 12)), 0, "criticalAnger 4681 hp12");
   assertClose(realWeaponSA.criticalAnger(angerActor(4682, 500)), 0, "criticalAnger 4682");
+  // ---- D3b shot stock/load/multiplier vectors vs the real pre-cutover JS ----
+  const realShotStock = loadPreCutover("src/GameServer/Inventory/ShotStock.js", {
+    require: (p) => {
+      if (p === "../../FailureLog") return { note: () => {} };
+      if (p === "../Item/ItemTemplateIndex") return { find: () => null };
+      if (p === "../Items/C4BeginnerShots") return realBeginnerShots;
+      throw new Error("unexpected require " + p + " in ShotStock.js");
+    },
+    invoke: (name) => {
+      if (name === "GameServer/Bot/Population/PopulationConfig") return { developerDiagnostics: false };
+      return {};
+    },
+  });
+  const realShotFormulas = loadPreCutover("src/GameServer/Formulas.js", {
+    require: (p) => {
+      if (p === "../../data/Templates/class-vitals.json") return readRepoJson("data/Templates/class-vitals.json");
+      if (p === "./C4RulesNative") return {};
+      throw new Error("unexpected require " + p + " in Formulas.js");
+    },
+  });
+  if (!realShotStock || !realShotFormulas) throw new Error("D3b shot JS cross-check modules unavailable");
+  const savedShotUtils = globalThis.utils;
+  globalThis.utils = { sqrt: Math.sqrt };
+  try {
+    const shotsFile = JSON.parse(files.get("oracle-vectors/shots.json"));
+    for (const v of shotsFile.vectors) {
+      if (v.ruleId === "shot.item_grade_compatibility") {
+        if (v.id.startsWith("table-")) {
+          assertClose(realShotStock.planForKind(v.inputs.kind, v.inputs.rank).selfId, v.expected.shotId, "shot table " + v.id);
+        } else if (v.id.startsWith("compat-")) {
+          const actor = { backpack: { fetchEquippedWeapon: () => ({ fetchRank: () => v.inputs.rank }) } };
+          assertClose(realShotStock.isCompatibleWithActor(v.inputs.kind, v.inputs.itemId, actor), v.expected.compatible, "shot compat " + v.id);
+        } else if (v.id.startsWith("kind-")) {
+          assertClose(realShotStock.kindForSelfId(v.inputs.itemId), v.expected.kind, "shot kind " + v.id);
+        } else if (v.id.startsWith("action-")) {
+          assertClose(realShotStock.actionShotKind(v.inputs.magic, v.inputs.ssBoost), v.expected.shotKind, "shot action " + v.id);
+        }
+      } else if (v.ruleId === "shot.damage_heal_multipliers") {
+        const i = v.inputs;
+        if (v.id.startsWith("melee-mul-")) {
+          assertClose(realShotFormulas.calcMeleeDamage(i.pAtk, i.pAtkRnd, i.pDef, { soulshot: i.soulshot, rng: () => i.rngRoll }), v.expected.damage, "shot melee " + v.id);
+        } else if (v.id.startsWith("blow-mul-")) {
+          assertClose(realShotFormulas.calcBlowDamage(i.pAtk, i.pAtkRnd, i.pDef, i.power, { soulshot: i.soulshot, rng: () => i.rngRoll }), v.expected.damage, "shot blow " + v.id);
+        } else if (v.id.startsWith("magic-mul-")) {
+          assertClose(realShotFormulas.calcMagicDamage(i.mAtk, i.power, i.mDef, { spiritshot: i.spiritshot, blessedSpiritshot: i.blessedSpiritshot }), v.expected.damage, "shot magic " + v.id);
+        } else if (v.id.startsWith("heal-mul-")) {
+          assertClose(realShotFormulas.calcHealAmount(i.power, { spiritshot: i.spiritshot, blessedSpiritshot: i.blessedSpiritshot }), v.expected.amount, "shot heal " + v.id);
+        } else if (v.id.startsWith("cast-hit-")) {
+          assertClose(realShotFormulas.calcSkillHitTime(i.baseHitTime, i.speed, { magic: i.magic, spiritshot: i.spiritshot, staticHitTime: i.staticHitTime }), v.expected.hitTime, "shot cast time " + v.id);
+        }
+      }
+    }
+  } finally {
+    if (savedShotUtils === undefined) delete globalThis.utils; else globalThis.utils = savedShotUtils;
+  }
+
 }
 
 function validateGeneratedFiles() {
@@ -5108,6 +5589,7 @@ buildExpTableComparison();
 buildNpcComparison();
 buildNpcStrongTypeHp();
 buildHitCrit();
+buildShots();
 buildDropsDeepBlue();
 buildDropsRoll();
 buildSpoil();

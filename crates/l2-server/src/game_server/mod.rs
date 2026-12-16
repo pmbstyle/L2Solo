@@ -79,6 +79,7 @@ mod seven_signs;
 mod siege;
 mod trade;
 mod shop;
+mod shots;
 mod shortcuts;
 mod simulation;
 mod skill_requirements;
@@ -333,6 +334,11 @@ struct ConnSession {
     macro_revision: i32,
     /// C4 auto-shot item ids toggled on by the client for the current actor.
     auto_soulshots: HashSet<i32>,
+    /// C4 loaded shot flags (`soulshotLoaded`, `spiritshotLoaded`,
+    /// `blessedSpiritshotLoaded`); session state, cleared on relogin.
+    soulshot_loaded: bool,
+    spiritshot_loaded: bool,
+    blessed_spiritshot_loaded: bool,
     /// C4 walk/run movement mode toggled through `ActionUse` / `WalkAndRun`.
     walking: bool,
     dwarven_recipes: Vec<i32>,
@@ -400,6 +406,9 @@ impl ConnSession {
             known_skills: HashMap::new(),
             macro_revision: 0,
             auto_soulshots: HashSet::new(),
+            soulshot_loaded: false,
+            spiritshot_loaded: false,
+            blessed_spiritshot_loaded: false,
             walking: false,
             dwarven_recipes: Vec::new(),
             common_recipes: Vec::new(),

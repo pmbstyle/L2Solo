@@ -535,14 +535,34 @@ fn begin_skill_cast(
         (0, 0, 0)
     };
 
+    // `Attack.beginRemoteCast`: an enabled auto shot is charged before the
+    // cast time is computed; a loaded spiritshot also scales magic hit time
+    // and the next-action cooldown by 0.70 below.
+    super::shots::charge_shot_for_skill(
+        world_data,
+        store,
+        state,
+        conn_id,
+        player_id,
+        magic_skill,
+        semantic.ss_boost.unwrap_or(0.0),
+        outbound,
+    );
+    let cast_spiritshot = super::shots::loaded_shots(state, conn_id).spiritshot;
+
     let speed = if magic_skill {
         f64::from(cast_spd)
     } else {
         f64::from(atk_spd)
     };
     let base_hit_time = semantic.hit_time.unwrap_or(f64::from(def.hit_time));
-    let hit_time_f64 =
-        calc_skill_hit_time(base_hit_time, speed, magic_skill, false, semantic.static_hit_time);
+    let hit_time_f64 = calc_skill_hit_time(
+        base_hit_time,
+        speed,
+        magic_skill,
+        cast_spiritshot,
+        semantic.static_hit_time,
+    );
     let hit_time_wire = js_num_to_wire_i32(hit_time_f64);
     let hit_time_ms = hit_time_f64.round().max(0.0) as u64;
 
@@ -608,7 +628,13 @@ fn begin_skill_cast(
         if base_cool <= 0.0 || semantic.static_hit_time {
             base_cool.round().max(0.0) as u64
         } else {
-            ((base_cool * 333.0) / speed.max(1.0)).floor().max(0.0) as u64
+            let scaled = ((base_cool * 333.0) / speed.max(1.0)).floor().max(0.0);
+            if magic_skill && cast_spiritshot {
+                (scaled * l2_hot_combat_core::shots::cast_time_spiritshot_multiplier(true)).floor()
+                    as u64
+            } else {
+                scaled as u64
+            }
         }
     } else {
         0
@@ -1413,6 +1439,12 @@ pub(super) fn tick_player_skill_cast(
                 );
             }
             if cast.is_effect_skill {
+                // `C4SkillEffects` DAMAGE_EFFECT: the damage branch calls
+                // `prepareSkillDamage`, which clears the loaded shot before
+                // `resistEffect`; pure EFFECT and DRAIN branches roll first.
+                if cast.is_damage_skill {
+                    super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
+                }
                 super::effects::apply_skill_effect_to_target(
                     world_data,
                     store,
@@ -1426,6 +1458,11 @@ pub(super) fn tick_player_skill_cast(
                     outbound,
                 );
             }
+
+            // `C4SkillEffects.clearLoadedShot` / `Attack.finishRemoteCast`: magic
+            // clears spiritshot + blessed, physical clears soulshot. A resisted
+            // effect, missed blow or blocked hit still clears at landing.
+            super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
 
             if cast.cool_end_ms > now_ms {
                 cast.landed = true;
@@ -1470,6 +1507,7 @@ fn compute_skill_damage(
     target_m_def: f64,
     target_p_def: f64,
     cast: &PlayerActiveCast,
+    shots: l2_hot_combat_core::shots::LoadedShots,
     rng: &mut l2_hot_combat_core::CombatRng,
 ) -> i32 {
     if cast.magic_skill {
@@ -1484,8 +1522,8 @@ fn compute_skill_damage(
                 level: attacker_level,
                 m_atk: combat_stats.m_atk,
                 m_crit_rate,
-                spiritshot: false,
-                blessed_spiritshot: false,
+                spiritshot: shots.spiritshot,
+                blessed_spiritshot: shots.blessed_active(),
             },
             &MagicSkillDefender {
                 level: target_level,
@@ -1510,7 +1548,7 @@ fn compute_skill_damage(
             combat_stats.p_atk_rnd,
             target_p_def,
             false,
-            false,
+            shots.soulshot,
             cast.power,
             combat_stats.crit_damage_mul,
             combat_stats.crit_damage_add,
@@ -1565,6 +1603,7 @@ fn apply_skill_damage(
         target_m_def,
         target_p_def,
         cast,
+        super::shots::loaded_shots(state, conn_id),
         &mut state.npc_world.rng,
     );
 
@@ -1658,6 +1697,7 @@ fn apply_skill_drain(
             target_m_def,
             target_p_def,
             cast,
+            super::shots::loaded_shots(state, conn_id),
             &mut state.npc_world.rng,
         );
     }

@@ -1,0 +1,2976 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "shot.item_grade_compatibility",
+    "shot.loading_consumption",
+    "shot.damage_heal_multipliers"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js",
+      "data_scan"
+    ],
+    "citationIds": [
+      "l2solo-js-attack",
+      "l2solo-js-auto-soulshot",
+      "l2solo-js-backpack",
+      "l2solo-js-c4-skill-effects",
+      "l2solo-js-formulas",
+      "l2solo-js-hit-rules",
+      "l2solo-js-response-index",
+      "l2solo-js-shot-stock",
+      "lisvus-formulas-combat"
+    ],
+    "shotWeaponAudit": {
+      "totalWeaponRows": 862,
+      "sourceFiles": [
+        ".schema.json",
+        "c4_necropolis_of_sacrifice.json",
+        "c4_raid_bosses.json",
+        "c4_s_grade.json",
+        "c4_sa_base_weapons.json",
+        "c4_sa_catalog.json",
+        "c4_special_ability_weapons.json",
+        "weapons.json"
+      ],
+      "rankDistribution": {
+        "none": 137,
+        "d": 122,
+        "c": 304,
+        "b": 146,
+        "a": 100,
+        "s": 53
+      },
+      "soulshotCostDistribution": {
+        "1": 360,
+        "2": 251,
+        "3": 217,
+        "6": 6,
+        "7": 4,
+        "8": 13,
+        "9": 5,
+        "10": 6
+      },
+      "spiritshotCostDistribution": {
+        "1": 379,
+        "2": 263,
+        "3": 220
+      },
+      "minSoulshotCost": 1,
+      "minSpiritshotCost": 1,
+      "examples": [
+        {
+          "selfId": 2,
+          "name": "Long Sword",
+          "kind": "Weapon.Sword",
+          "rank": "none",
+          "soulshotCost": 2,
+          "spiritshotCost": 2,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 69,
+          "name": "Bastard Sword",
+          "kind": "Weapon.Sword",
+          "rank": "d",
+          "soulshotCost": 2,
+          "spiritshotCost": 2,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 10,
+          "name": "Dagger",
+          "kind": "Weapon.Knife",
+          "rank": "none",
+          "soulshotCost": 1,
+          "spiritshotCost": 1,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 2369,
+          "name": "Squire's Sword",
+          "kind": "Weapon.Sword",
+          "rank": "none",
+          "soulshotCost": 1,
+          "spiritshotCost": 1,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 6,
+          "name": "Apprentice's Wand",
+          "kind": "Weapon.Blunt",
+          "rank": "none",
+          "soulshotCost": 1,
+          "spiritshotCost": 1,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 5285,
+          "name": "Heavy Sword",
+          "kind": "Weapon.GreatSword",
+          "rank": "d",
+          "soulshotCost": 2,
+          "spiritshotCost": 2,
+          "sourcePath": "data/Items/Weapons/c4_necropolis_of_sacrifice.json"
+        },
+        {
+          "selfId": 271,
+          "name": "Hunting Bow",
+          "kind": "Weapon.Bow",
+          "rank": "none",
+          "soulshotCost": 6,
+          "spiritshotCost": 2,
+          "sourcePath": "data/Items/Weapons/weapons.json"
+        },
+        {
+          "selfId": 4824,
+          "name": "Eminence Bow - Cheap Shot",
+          "kind": "Weapon.Bow",
+          "rank": "c",
+          "soulshotCost": 10,
+          "spiritshotCost": 3,
+          "sourcePath": "data/Items/Weapons/c4_sa_catalog.json"
+        }
+      ]
+    }
+  },
+  "vectors": [
+    {
+      "id": "table-soulshot-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "none"
+      },
+      "expected": {
+        "shotId": 1835
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-none-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1835,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-soulshot-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "d"
+      },
+      "expected": {
+        "shotId": 1463
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-d-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1463,
+        "rank": "d"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-soulshot-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "c"
+      },
+      "expected": {
+        "shotId": 1464
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-c-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1464,
+        "rank": "c"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-soulshot-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "b"
+      },
+      "expected": {
+        "shotId": 1465
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-b-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1465,
+        "rank": "b"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-soulshot-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "a"
+      },
+      "expected": {
+        "shotId": 1466
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-a-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1466,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-soulshot-s",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "soulshot",
+        "rank": "s"
+      },
+      "expected": {
+        "shotId": 1467
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-soulshot-s-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1467,
+        "rank": "s"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "none"
+      },
+      "expected": {
+        "shotId": 2509
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-none-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2509,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "d"
+      },
+      "expected": {
+        "shotId": 2510
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-d-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2510,
+        "rank": "d"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "c"
+      },
+      "expected": {
+        "shotId": 2511
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-c-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2511,
+        "rank": "c"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "b"
+      },
+      "expected": {
+        "shotId": 2512
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-b-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2512,
+        "rank": "b"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "a"
+      },
+      "expected": {
+        "shotId": 2513
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-a-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2513,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-spiritshot-s",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "rank": "s"
+      },
+      "expected": {
+        "shotId": 2514
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-spiritshot-s-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2514,
+        "rank": "s"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "none"
+      },
+      "expected": {
+        "shotId": 3947
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-none-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3947,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "d"
+      },
+      "expected": {
+        "shotId": 3948
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-d-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3948,
+        "rank": "d"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "c"
+      },
+      "expected": {
+        "shotId": 3949
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-c-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3949,
+        "rank": "c"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "b"
+      },
+      "expected": {
+        "shotId": 3950
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-b-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3950,
+        "rank": "b"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "a"
+      },
+      "expected": {
+        "shotId": 3951
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-a-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3951,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "table-blessedSpiritshot-s",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "rank": "s"
+      },
+      "expected": {
+        "shotId": 3952
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-blessedSpiritshot-s-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3952,
+        "rank": "s"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-beginner-soulshot-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 5789,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-beginner-soulshot-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 5789,
+        "rank": "d"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-beginner-spiritshot-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 5790,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-beginner-spiritshot-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 5790,
+        "rank": "c"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-beginner-blessed-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 5790,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-soulshot-1835-on-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1835,
+        "rank": "d"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-soulshot-1463-on-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1463,
+        "rank": "c"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-soulshot-1467-on-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1467,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-spiritshot-2510-on-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2510,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-spiritshot-2514-on-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "spiritshot",
+        "itemId": 2514,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-blessed-3950-on-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3950,
+        "rank": "a"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-blessed-3952-on-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "itemId": 3952,
+        "rank": "b"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-mismatch-unknown-item-1060",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1060,
+        "rank": "none"
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "compat-uppercase-rank-d-match",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "boolean",
+      "inputs": {
+        "kind": "soulshot",
+        "itemId": 1463,
+        "rank": "D"
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-1835",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 1835
+      },
+      "expected": {
+        "kind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-1463",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 1463
+      },
+      "expected": {
+        "kind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-1467",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 1467
+      },
+      "expected": {
+        "kind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-2509",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 2509
+      },
+      "expected": {
+        "kind": "spiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-2514",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 2514
+      },
+      "expected": {
+        "kind": "spiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-3952",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 3952
+      },
+      "expected": {
+        "kind": "blessedSpiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-5789",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 5789
+      },
+      "expected": {
+        "kind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-5790",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 5790
+      },
+      "expected": {
+        "kind": "spiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "kind-1060",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "itemId": 1060
+      },
+      "expected": {
+        "kind": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-magic-ssboost-0",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": true,
+        "ssBoost": 0
+      },
+      "expected": {
+        "shotKind": "spiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-magic-ssboost-1",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": true,
+        "ssBoost": 1
+      },
+      "expected": {
+        "shotKind": "spiritshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-physical-ssboost-1",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": false,
+        "ssBoost": 1
+      },
+      "expected": {
+        "shotKind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-physical-ssboost-2",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": false,
+        "ssBoost": 2
+      },
+      "expected": {
+        "shotKind": "soulshot"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-physical-ssboost-0",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": false,
+        "ssBoost": 0
+      },
+      "expected": {
+        "shotKind": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "action-physical-ssboost-negative",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "magic": false,
+        "ssBoost": -1
+      },
+      "expected": {
+        "shotKind": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "none"
+      },
+      "expected": {
+        "flags": 16
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "d"
+      },
+      "expected": {
+        "flags": 17
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "c"
+      },
+      "expected": {
+        "flags": 18
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "b"
+      },
+      "expected": {
+        "flags": 19
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "a"
+      },
+      "expected": {
+        "flags": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-used-s",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": true,
+        "rank": "s"
+      },
+      "expected": {
+        "flags": 21
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-none",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "none"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-d",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "d"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-c",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "c"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-b",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "b"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-a",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "a"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "flags-unused-s",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "usedSoulshot": false,
+        "rank": "s"
+      },
+      "expected": {
+        "flags": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-response-index"
+        ]
+      }
+    },
+    {
+      "id": "weapon-2",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 2,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "none",
+        "soulshotCost": 2,
+        "spiritshotCost": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-69",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 69,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "d",
+        "soulshotCost": 2,
+        "spiritshotCost": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-10",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 10,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "none",
+        "soulshotCost": 1,
+        "spiritshotCost": 1
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-2369",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 2369,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "none",
+        "soulshotCost": 1,
+        "spiritshotCost": 1
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-6",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 6,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "none",
+        "soulshotCost": 1,
+        "spiritshotCost": 1
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-5285",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 5285,
+        "sourcePath": "data/Items/Weapons/c4_necropolis_of_sacrifice.json"
+      },
+      "expected": {
+        "rank": "d",
+        "soulshotCost": 2,
+        "spiritshotCost": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-271",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 271,
+        "sourcePath": "data/Items/Weapons/weapons.json"
+      },
+      "expected": {
+        "rank": "none",
+        "soulshotCost": 6,
+        "spiritshotCost": 2
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-4824",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "selfId": 4824,
+        "sourcePath": "data/Items/Weapons/c4_sa_catalog.json"
+      },
+      "expected": {
+        "rank": "c",
+        "soulshotCost": 10,
+        "spiritshotCost": 3
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "weapon-audit-totals",
+      "ruleId": "shot.item_grade_compatibility",
+      "arithmetic": "integer",
+      "inputs": {
+        "audit": "all-weapon-templates"
+      },
+      "expected": {
+        "totalWeaponRows": 862,
+        "minSoulshotCost": 1,
+        "minSpiritshotCost": 1,
+        "rankDistribution": {
+          "none": 137,
+          "d": 122,
+          "c": 304,
+          "b": 146,
+          "a": 100,
+          "s": 53
+        },
+        "soulshotCostDistribution": {
+          "1": 360,
+          "2": 251,
+          "3": 217,
+          "6": 6,
+          "7": 4,
+          "8": 13,
+          "9": 5,
+          "10": 6
+        },
+        "spiritshotCostDistribution": {
+          "1": 379,
+          "2": 263,
+          "3": 220
+        }
+      },
+      "provenance": {
+        "method": "data_scan",
+        "citationIds": [
+          "l2solo-js-shot-stock"
+        ]
+      }
+    },
+    {
+      "id": "charge-first-soulshot-10-cost2",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 10,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-first-soulshot-exact-cost",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 2,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-first-spiritshot-4-cost2",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "owned": 4,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-first-blessed-3-cost1",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "owned": 3,
+        "cost": 1,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 1,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-first-beginner-3-cost1",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 3,
+        "cost": 1,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 1,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-already-loaded-soulshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 8,
+        "cost": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-already-loaded-spiritshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "owned": 8,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-already-loaded-blessed",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "owned": 8,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-insufficient-soulshot-2-cost3",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 2,
+        "cost": 3,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-insufficient-spiritshot-2-cost3",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "owned": 2,
+        "cost": 3,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-zero-cost-soulshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 5,
+        "cost": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-zero-cost-spiritshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "owned": 5,
+        "cost": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-zero-owned",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "soulshot",
+        "owned": 0,
+        "cost": 2,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": false,
+        "consumed": 0,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-spiritshot-while-soulshot-loaded",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "spiritshot",
+        "owned": 4,
+        "cost": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "charge-blessed-while-soulshot-loaded",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "kind": "blessedSpiritshot",
+        "owned": 4,
+        "cost": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "charged": true,
+        "consumed": 2,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-auto-soulshot",
+          "l2solo-js-backpack"
+        ]
+      }
+    },
+    {
+      "id": "melee-hit-soulshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        },
+        "landed": true
+      },
+      "expected": {
+        "swung": true,
+        "used": true,
+        "discharged": true,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "melee-miss-soulshot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        },
+        "landed": false
+      },
+      "expected": {
+        "swung": true,
+        "used": false,
+        "discharged": true,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "melee-hit-no-shot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        },
+        "landed": true
+      },
+      "expected": {
+        "swung": false,
+        "used": false,
+        "discharged": false,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "melee-miss-no-shot",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        },
+        "landed": false
+      },
+      "expected": {
+        "swung": false,
+        "used": false,
+        "discharged": false,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "melee-hit-spiritshot-preserved",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        },
+        "landed": true
+      },
+      "expected": {
+        "swung": true,
+        "used": true,
+        "discharged": true,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": false
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "melee-miss-spiritshot-preserved",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        },
+        "landed": false
+      },
+      "expected": {
+        "swung": true,
+        "used": false,
+        "discharged": true,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "clear-cast-magic-all-loaded",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "magic": true,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "expected": {
+        "soulshot": true,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "clear-cast-physical-all-loaded",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "magic": false,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "expected": {
+        "soulshot": false,
+        "spiritshot": true,
+        "blessedSpiritshot": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "clear-cast-magic-soulshot-only",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "magic": true,
+        "loaded": {
+          "soulshot": true,
+          "spiritshot": false,
+          "blessedSpiritshot": false
+        }
+      },
+      "expected": {
+        "soulshot": true,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "clear-cast-physical-spiritshot-only",
+      "ruleId": "shot.loading_consumption",
+      "arithmetic": "boolean",
+      "inputs": {
+        "magic": false,
+        "loaded": {
+          "soulshot": false,
+          "spiritshot": true,
+          "blessedSpiritshot": true
+        }
+      },
+      "expected": {
+        "soulshot": false,
+        "spiritshot": true,
+        "blessedSpiritshot": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "melee-mul-no-shot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 0,
+        "pDef": 100,
+        "soulshot": false,
+        "rngRoll": 0
+      },
+      "expected": {
+        "damage": 70
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "melee-mul-soulshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 0,
+        "pDef": 100,
+        "soulshot": true,
+        "rngRoll": 0
+      },
+      "expected": {
+        "damage": 140
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-mul-no-shot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "pAtk": 500,
+        "pAtkRnd": 0,
+        "pDef": 70,
+        "power": 1000,
+        "soulshot": false,
+        "rngRoll": 0
+      },
+      "expected": {
+        "damage": 1500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "blow-mul-soulshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "pAtk": 500,
+        "pAtkRnd": 0,
+        "pDef": 70,
+        "power": 1000,
+        "soulshot": true,
+        "rngRoll": 0
+      },
+      "expected": {
+        "damage": 2000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-mul-none",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "damage": 182
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-mul-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "spiritshot": true,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "damage": 257.3868683519033
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "magic-mul-blessed",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "mAtk": 100,
+        "power": 10,
+        "mDef": 50,
+        "spiritshot": true,
+        "blessedSpiritshot": true
+      },
+      "expected": {
+        "damage": 364
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "lisvus-formulas-combat"
+        ]
+      }
+    },
+    {
+      "id": "heal-mul-none",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "amount": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "heal-mul-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "amount": 130
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "heal-mul-blessed",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "power": 100,
+        "spiritshot": true,
+        "blessedSpiritshot": true
+      },
+      "expected": {
+        "amount": 150
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-c4-skill-effects"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-mod-none",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "soulshot": false,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "modifier": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-mod-soulshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "soulshot": true,
+        "spiritshot": false,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "modifier": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-mod-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "soulshot": false,
+        "spiritshot": true,
+        "blessedSpiritshot": false
+      },
+      "expected": {
+        "modifier": 150
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules"
+        ]
+      }
+    },
+    {
+      "id": "effect-land-mod-blessed",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "soulshot": true,
+        "spiritshot": true,
+        "blessedSpiritshot": true
+      },
+      "expected": {
+        "modifier": 200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-4000-speed333-noshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 3999.9999999999995
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-4000-speed333-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 2799
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-4000-speed333-physical-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 3999.9999999999995
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-500-speed500-spiritshot-min500",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 500,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 500
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-400-speed500-spiritshot-no-min",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 400,
+        "speed": 500,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": false
+      },
+      "expected": {
+        "hitTime": 186
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cast-hit-static-4000",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "f64",
+      "inputs": {
+        "baseHitTime": 4000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true,
+        "staticHitTime": true
+      },
+      "expected": {
+        "hitTime": 4000
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cool-3000-speed333-noshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": false
+      },
+      "expected": {
+        "coolTime": 3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cool-3000-speed333-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": true,
+        "spiritshot": true
+      },
+      "expected": {
+        "coolTime": 2100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    },
+    {
+      "id": "cool-3000-speed333-physical-spiritshot",
+      "ruleId": "shot.damage_heal_multipliers",
+      "arithmetic": "integer",
+      "inputs": {
+        "baseCoolMs": 3000,
+        "speed": 333,
+        "magic": false,
+        "spiritshot": true
+      },
+      "expected": {
+        "coolTime": 3000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-attack"
+        ]
+      }
+    }
+  ]
+}

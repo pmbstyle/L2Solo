@@ -300,13 +300,16 @@ fn apply_blow_damage(
         } else {
             0.0
         };
+    // `Attack.prepareSkillDamage`: a loaded soulshot doubles the P.Atk term of
+    // the blow; the loaded flag is cleared at landing by the cast dispatcher.
+    let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
     let spread_roll = state.npc_world.rng.next_f64();
     let raw = calc_blow_damage(
         combat_stats.p_atk,
         combat_stats.p_atk_rnd,
         guarded_p_def,
         cast.power,
-        false,
+        soulshot,
         combat_stats.crit_damage_mul,
         combat_stats.crit_damage_add,
         spread_roll,
@@ -374,13 +377,14 @@ fn apply_charge_spender_damage(
         return;
     }
     let charge_count = previous.max(required_charges);
+    let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
     let spread_roll = state.npc_world.rng.next_f64();
     let raw = calc_melee_damage(
         combat_stats.p_atk,
         combat_stats.p_atk_rnd,
         target_p_def,
         false,
-        false,
+        soulshot,
         cast.power,
         combat_stats.crit_damage_mul,
         combat_stats.crit_damage_add,

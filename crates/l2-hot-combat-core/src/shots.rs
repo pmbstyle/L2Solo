@@ -1,0 +1,579 @@
+//! Chronicle 4 soulshot/spiritshot stock, compatibility and loaded-shot rules.
+//!
+//! Mirrors the pre-cutover L2Solo JS `Inventory/ShotStock.js`, `Network/Request/AutoSoulShot.js`,
+//! `Actor/Backpack.js` (`consumeSoulshot` / `consumeSpiritshot` / `shotChargeInfo`),
+//! `Actor/Attack.js` (`actionShotKind`, `chargeShotForSkill`, `clearLoadedShot`, swing discharge,
+//! `soulshotFlags`), `Formulas.js` and `Skills/C4SkillEffects.js`.
+//!
+//! Everything here is pure integer/rational state and table logic; item persistence, RNG draws
+//! and network packets remain in the server runtime and are pinned by oracle vectors/tests.
+
+use crate::HITFLAG_USESS;
+
+/// Soulshot item id by C4 weapon rank (`none/d/c/b/a/s`).
+pub const SOULSHOT_BY_RANK: [(&str, i32); 6] = [
+    ("none", 1835),
+    ("d", 1463),
+    ("c", 1464),
+    ("b", 1465),
+    ("a", 1466),
+    ("s", 1467),
+];
+/// Spiritshot item id by C4 weapon rank (`none/d/c/b/a/s`).
+pub const SPIRITSHOT_BY_RANK: [(&str, i32); 6] = [
+    ("none", 2509),
+    ("d", 2510),
+    ("c", 2511),
+    ("b", 2512),
+    ("a", 2513),
+    ("s", 2514),
+];
+/// Blessed Spiritshot item id by C4 weapon rank (`none/d/c/b/a/s`).
+pub const BLESSED_SPIRITSHOT_BY_RANK: [(&str, i32); 6] = [
+    ("none", 3947),
+    ("d", 3948),
+    ("c", 3949),
+    ("b", 3950),
+    ("a", 3951),
+    ("s", 3952),
+];
+/// Quest beginner soulshot (no-grade weapons only).
+pub const BEGINNER_SOULSHOT_ID: i32 = 5789;
+/// Quest beginner spiritshot (no-grade weapons only).
+pub const BEGINNER_SPIRITSHOT_ID: i32 = 5790;
+
+/// Shot families carried by the C4 stock and auto-shot sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShotKind {
+    Soulshot,
+    Spiritshot,
+    BlessedSpiritshot,
+}
+
+impl ShotKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ShotKind::Soulshot => "soulshot",
+            ShotKind::Spiritshot => "spiritshot",
+            ShotKind::BlessedSpiritshot => "blessedSpiritshot",
+        }
+    }
+
+    pub const fn is_soulshot(self) -> bool {
+        matches!(self, ShotKind::Soulshot)
+    }
+
+    pub const fn is_spirit(self) -> bool {
+        !self.is_soulshot()
+    }
+
+    pub const fn is_blessed(self) -> bool {
+        matches!(self, ShotKind::BlessedSpiritshot)
+    }
+
+    /// `ShotStock.kindForSelfId`: shot item id -> kind (beginner ids included).
+    pub fn from_item_id(self_id: i32) -> Option<Self> {
+        if SOULSHOT_BY_RANK.iter().any(|&(_, id)| id == self_id) || self_id == BEGINNER_SOULSHOT_ID
+        {
+            return Some(ShotKind::Soulshot);
+        }
+        if SPIRITSHOT_BY_RANK.iter().any(|&(_, id)| id == self_id)
+            || self_id == BEGINNER_SPIRITSHOT_ID
+        {
+            return Some(ShotKind::Spiritshot);
+        }
+        if BLESSED_SPIRITSHOT_BY_RANK
+            .iter()
+            .any(|&(_, id)| id == self_id)
+        {
+            return Some(ShotKind::BlessedSpiritshot);
+        }
+        None
+    }
+
+    /// The grade-matched shop shot for a weapon rank; unknown ranks fall back to `none`.
+    pub fn self_id_for(self, rank: &str) -> i32 {
+        let rank = normalize_rank(rank);
+        let table = match self {
+            ShotKind::Soulshot => &SOULSHOT_BY_RANK[..],
+            ShotKind::Spiritshot => &SPIRITSHOT_BY_RANK[..],
+            ShotKind::BlessedSpiritshot => &BLESSED_SPIRITSHOT_BY_RANK[..],
+        };
+        table
+            .iter()
+            .find(|&&(name, _)| name == rank)
+            .map(|&(_, id)| id)
+            .unwrap_or(table[0].1)
+    }
+
+    /// Quest beginner shot id, only for soulshot and spiritshot.
+    pub const fn beginner_id(self) -> Option<i32> {
+        match self {
+            ShotKind::Soulshot => Some(BEGINNER_SOULSHOT_ID),
+            ShotKind::Spiritshot => Some(BEGINNER_SPIRITSHOT_ID),
+            ShotKind::BlessedSpiritshot => None,
+        }
+    }
+
+    /// `Backpack.shotChargeInfo` fallback skill ids (the item-skill table overrides these).
+    pub const fn fallback_skill_id(self) -> i32 {
+        match self {
+            ShotKind::Soulshot => 2039,
+            _ => 2047,
+        }
+    }
+}
+
+/// C4 weapon grade for shot compatibility; normalized case-insensitively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WeaponRank {
+    None,
+    D,
+    C,
+    B,
+    A,
+    S,
+}
+
+impl WeaponRank {
+    pub fn parse(rank: &str) -> Self {
+        match rank.trim().to_ascii_lowercase().as_str() {
+            "d" => WeaponRank::D,
+            "c" => WeaponRank::C,
+            "b" => WeaponRank::B,
+            "a" => WeaponRank::A,
+            "s" => WeaponRank::S,
+            _ => WeaponRank::None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            WeaponRank::None => "none",
+            WeaponRank::D => "d",
+            WeaponRank::C => "c",
+            WeaponRank::B => "b",
+            WeaponRank::A => "a",
+            WeaponRank::S => "s",
+        }
+    }
+
+    /// C4 `Attack` soulshot grade bits (`SOULSHOT_GRADES` in `Response/index.js`).
+    pub const fn grade_flag(self) -> u8 {
+        match self {
+            WeaponRank::None => 0,
+            WeaponRank::D => 1,
+            WeaponRank::C => 2,
+            WeaponRank::B => 3,
+            WeaponRank::A => 4,
+            WeaponRank::S => 5,
+        }
+    }
+}
+
+/// `ShotStock.normalizeRank`: unknown ranks fall back to `none`.
+pub fn normalize_rank(rank: &str) -> &'static str {
+    WeaponRank::parse(rank).as_str()
+}
+
+/// The grade-matched shot item id for `kind` and `weapon_rank`.
+pub fn shot_id_for(kind: ShotKind, rank: &str) -> i32 {
+    kind.self_id_for(rank)
+}
+
+/// Weapon rank -> attack packet grade bits (0..=5).
+pub fn shot_grade_flag(rank: &str) -> u8 {
+    WeaponRank::parse(rank).grade_flag()
+}
+
+/// `ShotStock.isCompatibleWithActor` against an equipped weapon rank: the exact
+/// grade-matched shot, or a quest beginner shot on a no-grade weapon.
+pub fn is_compatible(kind: ShotKind, item_id: i32, weapon_rank: &str) -> bool {
+    if kind.self_id_for(weapon_rank) == item_id {
+        return true;
+    }
+    WeaponRank::parse(weapon_rank) == WeaponRank::None && kind.beginner_id() == Some(item_id)
+}
+
+/// `ShotStock.actionShotKind`: magic casts load a spiritshot, physical skills only
+/// when their `ssBoost` is positive, and normal attacks (no skill) load a soulshot.
+pub fn action_shot_kind(magic: bool, ss_boost: f64) -> Option<ShotKind> {
+    if magic {
+        return Some(ShotKind::Spiritshot);
+    }
+    if ss_boost.is_finite() && ss_boost > 0.0 {
+        Some(ShotKind::Soulshot)
+    } else {
+        None
+    }
+}
+
+/// Weapon `etc.soulshot` (soulshot) or `etc.spiritshot` (spiritshot/blessed) count.
+pub fn weapon_shot_cost(kind: ShotKind, soulshots: u8, spiritshots: u8) -> u32 {
+    if kind.is_soulshot() {
+        u32::from(soulshots)
+    } else {
+        u32::from(spiritshots)
+    }
+}
+
+/// Loaded-shot booleans mirroring the pre-cutover actor fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LoadedShots {
+    pub soulshot: bool,
+    pub spiritshot: bool,
+    pub blessed_spiritshot: bool,
+}
+
+impl LoadedShots {
+    pub const fn is_loaded(self, kind: ShotKind) -> bool {
+        match kind {
+            ShotKind::Soulshot => self.soulshot,
+            ShotKind::Spiritshot | ShotKind::BlessedSpiritshot => self.spiritshot,
+        }
+    }
+
+    pub fn set_loaded(&mut self, kind: ShotKind) {
+        match kind {
+            ShotKind::Soulshot => self.soulshot = true,
+            ShotKind::Spiritshot => {
+                self.spiritshot = true;
+                self.blessed_spiritshot = false;
+            }
+            ShotKind::BlessedSpiritshot => {
+                self.spiritshot = true;
+                self.blessed_spiritshot = true;
+            }
+        }
+    }
+
+    /// `Attack.clearLoadedShot`: magic clears spiritshot + blessed, physical clears soulshot.
+    pub fn clear_for_cast(&mut self, magic: bool) {
+        if magic {
+            self.spiritshot = false;
+            self.blessed_spiritshot = false;
+        } else {
+            self.soulshot = false;
+        }
+    }
+
+    /// Effective blessed flag: blessed only applies while a spiritshot is loaded.
+    pub const fn blessed_active(self) -> bool {
+        self.spiritshot && self.blessed_spiritshot
+    }
+}
+
+/// Result of charging one shot action (auto first charge, manual use, attack/skill reload).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShotCharge {
+    /// True when a charge was consumed and the loaded flag was set.
+    pub charged: bool,
+    /// Number of shot items consumed (0 on a failed/already-loaded charge).
+    pub consumed: i64,
+}
+
+/// `Backpack.consumeSoulshot` / `consumeSpiritshot` + `AutoSoulShot.chargeFirstShot`:
+/// a charge succeeds only when the matching loaded flag is clear, the weapon cost is
+/// positive and the owned stack covers the cost. Already-loaded shots are not reloaded.
+pub fn try_charge_shot(
+    kind: ShotKind,
+    owned: i64,
+    cost: u32,
+    loaded: &mut LoadedShots,
+) -> ShotCharge {
+    let cost = i64::from(cost);
+    if loaded.is_loaded(kind) || cost <= 0 || owned < cost {
+        return ShotCharge {
+            charged: false,
+            consumed: 0,
+        };
+    }
+    loaded.set_loaded(kind);
+    ShotCharge {
+        charged: true,
+        consumed: cost,
+    }
+}
+
+/// `swungWithSoulshot` captured at swing start (`Attack.meleeHit`).
+pub const fn melee_swung_with_soulshot(loaded: &LoadedShots) -> bool {
+    loaded.soulshot
+}
+
+/// `usedSoulshot = hitLanded && swungWithSoulshot`: a miss never applies the bonus.
+pub const fn melee_used_soulshot(loaded: &LoadedShots, landed: bool) -> bool {
+    landed && loaded.soulshot
+}
+
+/// Swing completion: a loaded shot is discharged even when every swing missed or was
+/// blocked (`dischargeSoulshot = swungWithSoulshot || hits.some(usedSoulshot)`); no
+/// soulshot loaded at swing start leaves the state untouched.
+pub fn finish_melee_swing(loaded: &mut LoadedShots, swung_with_soulshot: bool) {
+    if swung_with_soulshot {
+        loaded.soulshot = false;
+    }
+}
+
+/// `Response.attack.soulshotFlags`: `HITFLAG_USESS | grade(weapon)` when a soulshot
+/// was used, otherwise 0.
+pub fn soulshot_attack_flags(used_soulshot: bool, weapon_rank: &str) -> u8 {
+    if used_soulshot {
+        HITFLAG_USESS | shot_grade_flag(weapon_rank)
+    } else {
+        0
+    }
+}
+
+/// `Formulas.calcMeleeDamage` / `calcBlowDamage`: soulshot doubles P.Atk only.
+pub fn melee_p_atk_multiplier(soulshot: bool) -> f64 {
+    if soulshot {
+        2.0
+    } else {
+        1.0
+    }
+}
+
+/// `Formulas.calcMagicDamage`: spiritshot doubles M.Atk, blessed quadruples it.
+pub fn magic_m_atk_multiplier(spiritshot: bool, blessed_spiritshot: bool) -> f64 {
+    if blessed_spiritshot {
+        4.0
+    } else if spiritshot {
+        2.0
+    } else {
+        1.0
+    }
+}
+
+/// `Formulas.calcHealAmount`: spiritshot x1.3, blessed x1.5 (hot heal helper is S2).
+pub fn heal_power_multiplier(spiritshot: bool, blessed_spiritshot: bool) -> f64 {
+    if blessed_spiritshot {
+        1.5
+    } else if spiritshot {
+        1.3
+    } else {
+        1.0
+    }
+}
+
+/// `HitRules.effectLandChance` shot modifier: 200 blessed, 150 any other shot, 100 none.
+pub fn effect_land_shot_modifier(
+    soulshot: bool,
+    spiritshot: bool,
+    blessed_spiritshot: bool,
+) -> f64 {
+    if blessed_spiritshot {
+        200.0
+    } else if spiritshot || soulshot {
+        150.0
+    } else {
+        100.0
+    }
+}
+
+/// `Formulas.calcSkillHitTime` / `Attack.calculatedSkillCoolTime` spiritshot factor.
+pub fn cast_time_spiritshot_multiplier(spiritshot: bool) -> f64 {
+    if spiritshot {
+        0.70
+    } else {
+        1.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shot_tables_match_c4_grades_and_beginner_ids() {
+        let ranks = ["none", "d", "c", "b", "a", "s"];
+        let soul = [1835, 1463, 1464, 1465, 1466, 1467];
+        let spirit = [2509, 2510, 2511, 2512, 2513, 2514];
+        let blessed = [3947, 3948, 3949, 3950, 3951, 3952];
+        for (idx, rank) in ranks.iter().enumerate() {
+            assert_eq!(shot_id_for(ShotKind::Soulshot, rank), soul[idx]);
+            assert_eq!(shot_id_for(ShotKind::Spiritshot, rank), spirit[idx]);
+            assert_eq!(shot_id_for(ShotKind::BlessedSpiritshot, rank), blessed[idx]);
+        }
+        assert_eq!(shot_id_for(ShotKind::Soulshot, "bogus"), 1835);
+        assert_eq!(shot_id_for(ShotKind::Spiritshot, " "), 2509);
+        assert_eq!(shot_id_for(ShotKind::Soulshot, "D"), 1463);
+        assert!(ShotKind::from_item_id(BEGINNER_SOULSHOT_ID).is_some_and(|k| k.is_soulshot()));
+        assert_eq!(
+            ShotKind::from_item_id(BEGINNER_SPIRITSHOT_ID),
+            Some(ShotKind::Spiritshot)
+        );
+        assert_eq!(
+            ShotKind::from_item_id(3952),
+            Some(ShotKind::BlessedSpiritshot)
+        );
+        assert_eq!(ShotKind::from_item_id(1060), None);
+    }
+
+    #[test]
+    fn compatibility_is_exact_grade_or_beginner_on_no_grade() {
+        assert!(is_compatible(ShotKind::Soulshot, 1835, "none"));
+        assert!(!is_compatible(ShotKind::Soulshot, 1835, "d"));
+        assert!(is_compatible(ShotKind::Soulshot, 1463, "d"));
+        assert!(!is_compatible(ShotKind::Soulshot, 1463, "c"));
+        assert!(is_compatible(ShotKind::Spiritshot, 2510, "D"));
+        assert!(is_compatible(ShotKind::BlessedSpiritshot, 3950, "b"));
+        assert!(!is_compatible(ShotKind::BlessedSpiritshot, 1463, "d"));
+        assert!(is_compatible(ShotKind::Soulshot, 5789, "none"));
+        assert!(!is_compatible(ShotKind::Soulshot, 5789, "d"));
+        assert!(is_compatible(ShotKind::Spiritshot, 5790, "none"));
+        assert!(!is_compatible(ShotKind::Spiritshot, 5790, "c"));
+        assert!(!is_compatible(ShotKind::BlessedSpiritshot, 5790, "none"));
+    }
+
+    #[test]
+    fn action_shot_kind_matches_js_branches() {
+        assert_eq!(action_shot_kind(true, 0.0), Some(ShotKind::Spiritshot));
+        assert_eq!(action_shot_kind(true, 1.0), Some(ShotKind::Spiritshot));
+        assert_eq!(action_shot_kind(false, 1.0), Some(ShotKind::Soulshot));
+        assert_eq!(action_shot_kind(false, 0.0), None);
+        assert_eq!(action_shot_kind(false, -1.0), None);
+        assert_eq!(action_shot_kind(false, f64::NAN), None);
+    }
+
+    #[test]
+    fn first_charge_consumes_weapon_cost_and_sets_loaded() {
+        let mut loaded = LoadedShots::default();
+        let out = try_charge_shot(ShotKind::Soulshot, 10, 2, &mut loaded);
+        assert_eq!(
+            out,
+            ShotCharge {
+                charged: true,
+                consumed: 2
+            }
+        );
+        assert!(loaded.soulshot);
+        assert!(!loaded.spiritshot);
+        // Already loaded: no second charge, no consumption.
+        let again = try_charge_shot(ShotKind::Soulshot, 8, 2, &mut loaded);
+        assert_eq!(
+            again,
+            ShotCharge {
+                charged: false,
+                consumed: 0
+            }
+        );
+        // Insufficient stack and zero cost never charge.
+        let mut low = LoadedShots::default();
+        assert_eq!(
+            try_charge_shot(ShotKind::Soulshot, 1, 2, &mut low),
+            ShotCharge {
+                charged: false,
+                consumed: 0
+            }
+        );
+        assert!(!low.soulshot);
+        assert_eq!(
+            try_charge_shot(ShotKind::Soulshot, 5, 0, &mut low),
+            ShotCharge {
+                charged: false,
+                consumed: 0
+            }
+        );
+        assert!(!low.soulshot);
+    }
+
+    #[test]
+    fn blessed_charge_sets_spiritshot_and_blessed_flags() {
+        let mut loaded = LoadedShots::default();
+        let out = try_charge_shot(ShotKind::BlessedSpiritshot, 3, 1, &mut loaded);
+        assert_eq!(
+            out,
+            ShotCharge {
+                charged: true,
+                consumed: 1
+            }
+        );
+        assert!(loaded.spiritshot);
+        assert!(loaded.blessed_spiritshot);
+        assert!(loaded.blessed_active());
+        loaded.clear_for_cast(true);
+        assert!(!loaded.spiritshot && !loaded.blessed_spiritshot);
+        assert!(!loaded.blessed_active());
+        // Ordinary spiritshot clears a previous blessed flag.
+        loaded.set_loaded(ShotKind::BlessedSpiritshot);
+        loaded.clear_for_cast(true);
+        loaded.set_loaded(ShotKind::Spiritshot);
+        assert!(loaded.spiritshot && !loaded.blessed_spiritshot);
+    }
+
+    #[test]
+    fn melee_miss_still_discharges_and_hit_applies_bonus() {
+        let mut loaded = LoadedShots {
+            soulshot: true,
+            ..LoadedShots::default()
+        };
+        assert!(melee_swung_with_soulshot(&loaded));
+        assert!(!melee_used_soulshot(&loaded, false));
+        assert!(melee_used_soulshot(&loaded, true));
+        finish_melee_swing(&mut loaded, true);
+        assert!(
+            !loaded.soulshot,
+            "a missed swing still discharges the loaded soulshot"
+        );
+        let mut none = LoadedShots::default();
+        finish_melee_swing(&mut none, false);
+        assert!(!none.soulshot);
+    }
+
+    #[test]
+    fn cast_clear_matches_magic_and_physical_rules() {
+        let both = LoadedShots {
+            soulshot: true,
+            spiritshot: true,
+            blessed_spiritshot: true,
+        };
+        let mut magic = both;
+        magic.clear_for_cast(true);
+        assert_eq!(
+            magic,
+            LoadedShots {
+                soulshot: true,
+                spiritshot: false,
+                blessed_spiritshot: false,
+            }
+        );
+        let mut physical = both;
+        physical.clear_for_cast(false);
+        assert_eq!(
+            physical,
+            LoadedShots {
+                soulshot: false,
+                spiritshot: true,
+                blessed_spiritshot: true,
+            }
+        );
+    }
+
+    #[test]
+    fn grade_flags_and_multipliers_match_js_tables() {
+        let ranks = ["none", "d", "c", "b", "a", "s"];
+        for (grade, rank) in ranks.iter().enumerate() {
+            assert_eq!(u8::try_from(grade).unwrap(), shot_grade_flag(rank));
+            assert_eq!(
+                HITFLAG_USESS | u8::try_from(grade).unwrap(),
+                soulshot_attack_flags(true, rank)
+            );
+            assert_eq!(0, soulshot_attack_flags(false, rank));
+        }
+        assert_eq!(0, shot_grade_flag("bogus"));
+        assert_eq!(2.0, melee_p_atk_multiplier(true));
+        assert_eq!(1.0, melee_p_atk_multiplier(false));
+        assert_eq!(1.0, magic_m_atk_multiplier(false, false));
+        assert_eq!(2.0, magic_m_atk_multiplier(true, false));
+        assert_eq!(4.0, magic_m_atk_multiplier(true, true));
+        assert_eq!(1.0, heal_power_multiplier(false, false));
+        assert_eq!(1.3, heal_power_multiplier(true, false));
+        assert_eq!(1.5, heal_power_multiplier(true, true));
+        assert_eq!(100.0, effect_land_shot_modifier(false, false, false));
+        assert_eq!(150.0, effect_land_shot_modifier(true, false, false));
+        assert_eq!(150.0, effect_land_shot_modifier(false, true, false));
+        assert_eq!(200.0, effect_land_shot_modifier(true, true, true));
+        assert_eq!(0.70, cast_time_spiritshot_multiplier(true));
+        assert_eq!(1.0, cast_time_spiritshot_multiplier(false));
+    }
+}

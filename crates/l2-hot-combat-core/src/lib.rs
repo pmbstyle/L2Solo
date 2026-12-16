@@ -15,6 +15,7 @@ use l2_c4_rules_core::{
 use l2_combat_verified::{clamp_hit_chance_permille, melee_reflection_split};
 
 pub mod effects;
+pub mod shots;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
     can_use_basic_action, check_effect_displacement, included_in_buff_count, limit_packet_effects,
@@ -825,8 +826,9 @@ pub fn calc_melee_damage(
     } else {
         1.0
     };
-    let mut damage = (finite_or_zero(p_atk) * if soulshot { 2.0 } else { 1.0 })
-        + finite_or_zero(skill_power);
+    let mut damage =
+        (finite_or_zero(p_atk) * shots::melee_p_atk_multiplier(soulshot))
+            + finite_or_zero(skill_power);
     if critical {
         let mul = if crit_damage_mul.is_finite() && crit_damage_mul > 0.0 {
             crit_damage_mul
@@ -903,8 +905,8 @@ pub fn calc_blow_damage(
     } else {
         1.0
     };
-    let mut damage = (finite_or_zero(p_atk) * if soulshot { 2.0 } else { 1.0 })
-        + finite_or_zero(power);
+    let mut damage =
+        (finite_or_zero(p_atk) * shots::melee_p_atk_multiplier(soulshot)) + finite_or_zero(power);
     damage = (mul * damage) + (finite_or_zero(crit_damage_add) * 6.5);
     let rnd_span = finite_or_zero(p_atk_rnd).max(0.0);
     let r = finite_or_zero(rng_roll).clamp(0.0, 1.0);
@@ -1114,7 +1116,7 @@ pub fn calc_skill_hit_time(
     }
     let mut hit_time = calc_remote_atk_time(base, speed);
     if magic && spiritshot {
-        hit_time = (hit_time * 0.70).floor();
+        hit_time = (hit_time * shots::cast_time_spiritshot_multiplier(true)).floor();
     }
     if base >= 500.0 {
         hit_time.max(500.0)
@@ -1200,11 +1202,7 @@ pub fn calc_magic_damage(
     magic_critical: bool,
 ) -> f64 {
     let mut boosted = finite_or_zero(m_atk).max(0.0);
-    if blessed_spiritshot {
-        boosted *= 4.0;
-    } else if spiritshot {
-        boosted *= 2.0;
-    }
+    boosted *= shots::magic_m_atk_multiplier(spiritshot, blessed_spiritshot);
     let safe_mdef = if m_def.is_finite() && m_def > 0.0 {
         m_def
     } else {
