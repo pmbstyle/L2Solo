@@ -24,7 +24,7 @@ use l2_c4_protocol::game_responses::{
     encode_teleport_to_location, encode_validate_location,
 };
 use l2_c4_protocol::social_responses::{
-    encode_relation_changed, encode_shortcut_init,
+    encode_etc_status_update, encode_relation_changed, encode_shortcut_init,
 };
 use l2_c4_protocol::{frame_packet, unframe_body, C4XorCipher};
 use l2_hot_world_core::{
@@ -290,6 +290,9 @@ struct ConnSession {
     skill_reuse_until: HashMap<u32, u64>,
     /// Original reuse duration (ms) per skill id, for `SkillCoolTime` UI duration.
     skill_reuse_duration_ms: HashMap<u32, u64>,
+    /// Last reported Expertise penalty grade (`C4GradePenalty.penalty`); used to
+    /// emit `EtcStatusUpdate` only when the grade changes.
+    expertise_penalty: i32,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -334,6 +337,7 @@ impl ConnSession {
             active_enchant_item: None,
             skill_reuse_until: HashMap::new(),
             skill_reuse_duration_ms: HashMap::new(),
+            expertise_penalty: 0,
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -444,6 +448,28 @@ fn f64_to_i32(val: f64) -> i32 {
 
 fn bounded_i64_to_i32(val: i64) -> i32 {
     val.clamp(0, i64::from(i32::MAX)) as i32
+}
+
+/// Recomputes the actor's Expertise penalty grade and emits `EtcStatusUpdate`
+/// only when it changed from the last reported grade (matching
+/// `C4GradePenalty.sync`). The wire flag is `min(grade, 1)`.
+fn sync_expertise_penalty_flag(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    ch: &CharacterRecord,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let next = stat_sources::expertise_penalty_grade(world_data, ch);
+    let Some(session) = state.sessions.get_mut(&conn_id) else {
+        return;
+    };
+    if session.expertise_penalty == next {
+        return;
+    }
+    session.expertise_penalty = next;
+    let pkt = encode_etc_status_update(0, 0, 0, 0, i32::from(next > 0));
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
 fn coords_within_world_bounds(x: i32, y: i32, z: i32) -> bool {

@@ -57,6 +57,7 @@ pub(super) fn despawn_session_actor(
         session.known_skills.clear();
         session.skill_reuse_until.clear();
         session.skill_reuse_duration_ms.clear();
+        session.expertise_penalty = 0;
         session.auto_soulshots.clear();
         session.walking = false;
         session.dwarven_recipes.clear();
@@ -94,6 +95,7 @@ pub(super) fn despawn_session_actor(
     session.known_skills.clear();
     session.skill_reuse_until.clear();
     session.skill_reuse_duration_ms.clear();
+    session.expertise_penalty = 0;
     session.auto_soulshots.clear();
     session.walking = false;
     session.dwarven_recipes.clear();

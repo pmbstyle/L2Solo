@@ -150,6 +150,8 @@ impl GameRuntime {
         state.npc_world.next_effect_seq = next_seq;
         let mods = super::effects::compute_modifiers(&restored_effects, now_ms);
         let abnormal_mask = super::effects::compute_abnormal_mask(&restored_effects, now_ms);
+        let expertise_penalty =
+            super::stat_sources::expertise_penalty_grade(&self.world_data, &ch);
         let has_restored_effects = !restored_effects.is_empty();
         let abn_pkt = if has_restored_effects {
             Some(super::effects::build_abnormal_status_update_packet(
@@ -266,6 +268,7 @@ impl GameRuntime {
             session.pickup_approach = None;
             session.next_effect_expiry_ms = super::effects::next_expiry_ms(&restored_effects);
             session.effects = restored_effects;
+            session.expertise_penalty = expertise_penalty;
             session.pending_death_effect_recompute = false;
             session.combat.reset();
             session.actor = Some(view);
@@ -307,10 +310,15 @@ impl GameRuntime {
             encode_sunrise()
         };
         let henna_pkt = encode_henna_info([0; 6], &[]);
-        // EtcStatusUpdate is conditional in JS (expertise penalty / charges); the
-        // native server has neither state yet, so emit the all-zero state at the
-        // observed login position until Wave 2 tracks those debuffs.
-        let etc_status_pkt = encode_etc_status_update(0, 0, 0, 0, 0);
+        // Emit the observed login EtcStatusUpdate position with the Expertise
+        // grade-penalty flag that matches the stats computed above.
+        let etc_status_pkt = encode_etc_status_update(
+            0,
+            0,
+            0,
+            0,
+            i32::from(expertise_penalty > 0),
+        );
         let welcome_pkt = encode_console_text(34, &[]);
         let party_delete_pkt = encode_party_small_window_delete_all();
 

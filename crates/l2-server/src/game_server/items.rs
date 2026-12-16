@@ -108,6 +108,7 @@ pub(super) fn refresh_actor_equipment_and_stats(
         ch.cp = f64::from(snap.cp);
         ch.max_cp = f64::from(snap.max_cp);
     }
+    super::sync_expertise_penalty_flag(world_data, state, conn_id, &ch, outbound);
 
     let (user_info_pkt, view, max_hp, max_mp, max_cp) = build_user_info_and_view_with_effects(
         &ch,
